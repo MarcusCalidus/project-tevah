@@ -172,6 +172,9 @@ test('two fingers pinching away from the middle keep the land between them in pl
   await page.touchscreen.tap(p.x, p.y);
   await expect(map(page)).not.toHaveAttribute('data-selected', '');
   const hex = await data(page, 'selected');
+  // The tap opened the place's panel, which lies over this part of the map: close it before the fingers come down.
+  await page.keyboard.press('Escape');
+  await expect(map(page)).toHaveAttribute('data-selected', '');
   const before = Number(await data(page, 'zoom'));
   await touch(page, [
     [
