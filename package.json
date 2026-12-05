@@ -18,6 +18,7 @@
     "content:sync": "node tools/content-sync/index.ts",
     "assets": "node tools/asset-check/index.ts",
     "assets:build": "${BLENDER:-blender} --background --factory-startup --python-exit-code 1 --python tools/blender/build.py && node tools/assets/manifest.ts",
+    "assets:doc": "node tools/assets/credits.ts",
     "assets:manifest": "node tools/assets/manifest.ts",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

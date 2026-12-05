@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ASSET_BUDGET_BYTES, checkAssets, checkBuild, checkManifest, checkSource, checkStray } from '../../tools/asset-check/check.ts';
+import { renderCredits } from '../../tools/assets/credits.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
 const roots: string[] = [];
@@ -319,6 +320,8 @@ describe('asset check: all parts together', () => {
 
   it('passes on a clean small repository', () => {
     const root = repo({ 'assets/a.glb': 'x', 'dist/a.glb': 'x', 'dist/index.html': '', 'src/a.ts': 'export const a = 1;' }, withFiles([entry('assets/a.glb', 'x')]));
+    expect(checkAssets(root)).toEqual([expect.stringContaining('docs/assets.md')]); // the credits page is generated (decision 63)
+    writeFileSync(join(root, 'docs', 'assets.md'), renderCredits(root));
     expect(checkAssets(root)).toEqual([]);
   });
 });
