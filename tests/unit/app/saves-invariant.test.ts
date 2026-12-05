@@ -351,26 +351,32 @@ describe('the invariant of the saves', () => {
     vi.useRealTimers();
   });
 
-  it(`holds for ${SEEDS} seeded runs of ${STEPS} steps with two tabs and a failing store`, async () => {
-    let conflicts = 0;
-    let runsWithWrites = 0;
-    let returnsFromComplete = 0;
-    let hung = 0;
-    let landedLate = 0;
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const run = await runSeed(seed);
-      hung += run.hung;
-      landedLate += run.landedLate;
-      conflicts += run.conflicts;
-      runsWithWrites += run.written;
-      returnsFromComplete += run.returnsFromComplete;
-    }
-    expect(returnsFromComplete).toBeGreaterThan(0);
+  // The seeds run in chunks, each its own test: on a machine busy with other work the whole run took more than
+  // a minute and timed out, although nothing was wrong. The totals are checked after the last chunk.
+  const CHUNK = 25;
+  const totals = { conflicts: 0, runsWithWrites: 0, returnsFromComplete: 0, hung: 0, landedLate: 0, seeds: 0 };
+  for (let first = 1; first <= SEEDS; first += CHUNK) {
+    const last = Math.min(SEEDS, first + CHUNK - 1);
+    it(`holds for seeds ${first} to ${last}, ${STEPS} steps each, with two tabs and a failing store`, async () => {
+      for (let seed = first; seed <= last; seed++) {
+        const run = await runSeed(seed);
+        totals.hung += run.hung;
+        totals.landedLate += run.landedLate;
+        totals.conflicts += run.conflicts;
+        totals.runsWithWrites += run.written;
+        totals.returnsFromComplete += run.returnsFromComplete;
+        totals.seeds++;
+      }
+    }, 60_000);
+  }
+
+  it(`reaches the interesting states over all ${SEEDS} seeds, not only the quiet ones`, () => {
+    expect(totals.seeds).toBe(SEEDS);
+    expect(totals.returnsFromComplete).toBeGreaterThan(0);
     // Operations hung, and late writes landed, in many runs.
-    expect(hung).toBeGreaterThan(SEEDS / 4);
-    expect(landedLate).toBeGreaterThan(10);
-    // The runs reach the interesting states, not only the quiet ones.
-    expect(runsWithWrites).toBeGreaterThan(SEEDS / 2);
-    expect(conflicts).toBeGreaterThan(SEEDS / 4);
-  }, 60_000);
+    expect(totals.hung).toBeGreaterThan(SEEDS / 4);
+    expect(totals.landedLate).toBeGreaterThan(10);
+    expect(totals.runsWithWrites).toBeGreaterThan(SEEDS / 2);
+    expect(totals.conflicts).toBeGreaterThan(SEEDS / 4);
+  });
 });
