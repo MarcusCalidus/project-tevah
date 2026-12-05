@@ -334,7 +334,11 @@ Marco looked at the samples page and asked how the family will be rendered and w
 
 Marco also asked that the family be shown to him only when at least one full pass is done. That is blocking checkpoint 2.
 
-The lead's reading, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements.
+| 63 | Where a reader finds what was used | **The documentation links to the models used.** Marco: "Please also add the links in the documentation to the models used." `docs/assets.md` lists every asset from a third party (models, textures, fonts) with a link to its page at the source, its author and a link to its licence. | |
+
+The lead's reading of decision 63: the page is generated from `assets/manifest.json`, so that it cannot fall behind; the gate fails when the two differ; the README links to it.
+
+The lead's reading of decision 61, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements.
 
 ## 2026-12-05: painting into a canvas
 
