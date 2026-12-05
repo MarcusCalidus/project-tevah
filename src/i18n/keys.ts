@@ -672,12 +672,19 @@ export function eventLines<K extends EventId>(id: K, params: EventParams[K]): { 
 /** The parts of the forecast that become a note. */
 export type ForecastNotesInput = Pick<
   Forecast,
-  'foodLastsToHarvest' | 'foodSeasons' | 'foodSeasonsWithCrop' | 'expectedCrop' | 'wornTools' | 'stage' | 'yearsLeft'
+  | 'foodLastsToHarvest'
+  | 'foodSeasons'
+  | 'foodSeasonsWithCrop'
+  | 'expectedCrop'
+  | 'wornTools'
+  | 'stage'
+  | 'yearsLeft'
+  | 'severalWarnUnprepared'
 >;
 
 /**
  * Forecast notes that the simulation names by id (decision 64). `several_warn_unprepared` has no parameters.
- * The simulation does not send it yet; the key is here so that the line is ready.
+ * The forecast's `severalWarnUnprepared` flag becomes this note.
  */
 export type ForecastNoteId = 'several_warn_unprepared';
 const FORECAST_NOTE_KEYS: Readonly<Record<ForecastNoteId, TextKey>> = {
@@ -700,6 +707,7 @@ export function forecastNotes(forecast: ForecastNotesInput): readonly Line[] {
   for (const worn of forecast.wornTools) {
     notes.push(line('ui.forecast.tools_worn', { set: name(toolSetKey(worn.set)), condition: name(toolConditionKey(worn.condition)) }));
   }
+  if (forecast.severalWarnUnprepared) notes.push(line(forecastNoteKey('several_warn_unprepared')));
   const stage = forecast.stage;
   if (stage === null) {
     notes.push(line('ui.forecast.all_stages_done'));

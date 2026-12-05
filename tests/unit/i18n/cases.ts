@@ -76,8 +76,8 @@ export function keyCases(): Case[] {
   for (const id of controller.LOAD_NOTICES) out.push(plain(`load notice ${id}`, loadNoticeKey(id)));
   for (const id of controller.STATUS_KINDS) out.push(plain(`status ${id}`, statusKey(id)));
   for (const id of controller.SAVING_STATUSES) out.push(plain(`saving ${id}`, savingKey(id)));
-  // Waiting for the simulation: it does not send this forecast note yet (decision 64). Tests the key only.
-  out.push(plain('forecast note several_warn_unprepared (waiting for the simulation)', keys.forecastNoteKey('several_warn_unprepared')));
+  // The forecast's flag `severalWarnUnprepared` (decision 64) becomes this note.
+  out.push(plain('forecast note several_warn_unprepared', keys.forecastNoteKey('several_warn_unprepared')));
   for (const kind of sim.WARN_RESPONSE_KINDS) {
     for (let variant = 0; variant < sim.VARIANT_COUNT; variant++) {
       // A response takes the member who warned.
@@ -197,6 +197,8 @@ export function paramCases(): Case[] {
             foodSeasonsWithCrop: 5,
             expectedCrop: 10,
             wornTools: sim.TOOL_SETS.map((set) => ({ set, condition: 'blunt' as const })),
+            // With and without the note for warning unprepared (decision 64).
+            severalWarnUnprepared: lastsToHarvest,
             stage,
             yearsLeft,
           })
