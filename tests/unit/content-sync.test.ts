@@ -96,6 +96,19 @@ describe('content sync, step 1b (point 8)', () => {
     ['a line starting with "*"', cleared.replace(/^- /, '* ')],
     ['a line starting with "+"', cleared.replace(/^- /, '+ ')],
     ['a line without the bullet space', cleared.replace(/^- /, '-')],
+    ['a numbered list item', cleared.replace(/^- /, '1. ')],
+    ['a numbered list item with a bracket', cleared.replace(/^- /, '2) ')],
+    ['an en dash as the bullet', cleared.replace(/^- /, '– ')],
+    ['an em dash as the bullet', cleared.replace(/^- /, '— ')],
+    ['a bullet sign', cleared.replace(/^- /, '• ')],
+    ['a blockquote', `> ${cleared}`],
+    ['a nested blockquote', `> > ${cleared}`],
+    ['a blockquote without a space', `>${cleared}`],
+    ['a zero-width space in front', `\u200b${cleared}`],
+    ['a byte order mark in front', `\ufeff${cleared}`],
+    ['a no-break space in front', `\u00a0${cleared}`],
+    ['a zero-width joiner after the bullet', cleared.replace(/^- /, '-\u200d ')],
+    ['a line with no bullet', cleared.replace(/^- /, '')],
   ])('reports %s as a problem, so that the item is not silently re-added unchecked', (_name, text) => {
     const result = computeSync(repo(`${text}\n${cleared.replace('[x]', '[ ]')}`), [item]);
     expect(result.problems.join('\n')).toContain('A checklist line must start with');

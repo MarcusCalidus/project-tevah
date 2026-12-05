@@ -15,8 +15,14 @@ export interface Report {
   data?: Record<string, string>;
 }
 
+export interface Comment {
+  readonly value: string;
+  readonly loc: { readonly start: { readonly line: number }; readonly end: { readonly line: number } };
+}
+
 export interface RuleContext {
   readonly filename: string;
+  readonly sourceCode: { getAllComments(): Comment[] };
   readonly options: readonly unknown[];
   report(descriptor: Report): void;
 }

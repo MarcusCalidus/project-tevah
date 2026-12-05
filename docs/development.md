@@ -56,7 +56,8 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 - Code holds keys. `src/lang/en/*.json` holds the English text, `src/lang/de/*.json` holds `[text, fingerprint]` pairs, where the fingerprint is that of the English line the German was made from.
 - Keys are lowercase words joined by `_` inside a dotted namespace: `ui.season.end_season`, `event.lamech_death.body`, `report.felled`.
 - A line with changing parts is a template with named placeholders: `"{member} felled {logs} logs."`
-- **The pseudo-language** `?lang=xx` exists for tests only. It wraps every looked-up string in markers, so a browser test can find text on screen that did not come from the translation files.
+- **The pseudo-language** `?lang=xx` exists for tests only. It marks what the i18n layer produces, so a browser test can find text on screen that did not come from the translation files. Only the literal parts of a template are wrapped in `⟦ ⟧`; a value filled into a placeholder keeps what it is: a text from `t()` is a marked segment of its own, a number is formatted by `formatNumber` and wrapped in `⟪ ⟫`, and a string that code wrote itself stays bare, where the test finds it. The rule of the browser test (`tests/e2e/text-rules.ts`): once a string contains a marked segment, nothing but white space may be left outside the markers; a bare string may be only digits, punctuation and signs. So a number that belongs to a sentence goes through a template parameter, never glued on in code.
+- **Numbers** that reach a template as parameters are formatted by `formatNumber()` in `src/i18n/index.ts` for the current language (German "1.234,5", English "1,234.5"). `label()` in `src/render/label.ts` does the same as `t()`.
 
 ## Content and its check status
 
@@ -81,6 +82,30 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim` |
 | `nosave=1` | Does not read or write IndexedDB |
 
+## Checks that guard the rules
+
+| Rule | Where |
+| --- | --- |
+| Layers, absolute `/src/...` paths, `new URL(..., import.meta.url)`, `new Worker(...)` | ESLint `tevah/layers` |
+| `src/sim`: no clock, timer, DOM, `Math.random`, `Intl`, `Temporal`, `WeakRef`, `.constructor`, `localeCompare`, `toLocale*` | ESLint `tevah/sim` and the `no-restricted-*` rules; its TypeScript project has no DOM |
+| No file with the extension `.mts`, `.cts`, `.tsx` or `.jsx` under `src/`; no `.env*` file anywhere | ESLint (src) and `tests/unit/repo-files.test.ts` |
+| No request to a remote host from the game, a tool or a test (local `127.0.0.1` and `localhost` are allowed); any request to jw.org or wol.jw.org names CONTRIBUTING section 1; `<link rel=prefetch|preload|preconnect|dns-prefetch>` | ESLint `tevah/no-network`; `npm run assets` for the `<link>` |
+| The link that the player opens (`<a href>` to wol.jw.org, built by `chapterAddress` or listed in the content index) is the one allowed address | `src/content/` only |
+| No text on the canvas, also through a computed member (`ctx[k]`, `PIXI[k]`) | ESLint `tevah/no-canvas-text`; the list of PixiJS text classes is in `tools/eslint-rules/canvas-text.ts` and `tests/unit/canvas-text-list.test.ts` checks it against `pixi.js` once that is installed |
+| `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
+| No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
+| `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |
+| Text that appears later in a browser test (a toast, delayed text, a changed attribute, a panel built hidden and shown later) | the recorder (`tests/e2e/recorder.ts`) that the shared fixture `tests/e2e/fixtures.ts` installs in every test that takes `test` from it. That is enforced by the lint rule `tevah/fixture-only`: in `tests/e2e/`, `test` and `expect` may not be imported from `@playwright/test` (exempt: `fixtures.ts` and `pseudo-check.ts`) |
+| The pseudo-language markers ⟦ ⟧ ⟪ ⟫ are made by `src/i18n/index.ts` only; numbers are marked only inside a template in `t()` | not exported; ESLint `tevah/no-marker-characters` for `src/` |
+| A literal that names jw.org | ESLint `tevah/no-network`: an error everywhere except `src/content/` and `tests/unit/` (and the rule files) |
+
+## Ports
+
+The gate starts servers: the browser tests use the base port and the base port plus 1 (the deployed build and the pseudo-language build), and the unit test of the checkpoint script uses the base port plus 2. A server that is already running is never reused. To let two checkouts (for example two git worktrees) run `npm run gate` at the same time, each needs its own base:
+
+- `TEVAH_PORT_BASE=<number>` sets it (`TEVAH_E2E_PORT` is the old name and still works).
+- Without it the base comes from the path of the checkout, a number from 4200 to 9190 in steps of 10 (`tools/lib/ports.ts`), so two checkouts normally differ. If two happen to share one, the second run stops with a "port already used" message; set `TEVAH_PORT_BASE` in one of them.
+
 ## Scripts
 
 | Script | What it does |
@@ -94,7 +119,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `npm run strings` | String check: missing, orphan, stale and unused keys |
 | `npm run content:sync` | See above; `-- --report` lists every item cleared with `[x]`, with its fingerprints |
 | `npm run test:unit` | Vitest |
-| `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German |
+| `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German (ports: see above) |
 | `npm run assets` | Fails if `dist/` holds an image, audio or font file, or if the source refers to a remote or embedded one; the gate runs it after the build |
 | `npm run campaign` | Headless campaign harness; `-- --quick` for the gate |
 | `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept |

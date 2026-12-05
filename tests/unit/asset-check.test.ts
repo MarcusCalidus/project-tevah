@@ -12,6 +12,22 @@ afterEach(() => {
   for (const root of roots.splice(0)) removeRepo(root);
 });
 
+describe('asset check: links that fetch ahead (step 1c, point 5)', () => {
+  it.each(['prefetch', 'preload', 'preconnect', 'dns-prefetch', 'prerender', 'modulepreload', 'stylesheet preload', 'PRELOAD'])('fails on <link rel="%s"> in index.html', (rel) => {
+    const root = repo({ 'index.html': `<head><link rel="${rel}" href="./a.css"></head>` });
+    expect(checkSource(root)).toHaveLength(1);
+  });
+
+  it('fails on the attribute order href first, and on single quotes, and on a remote address', () => {
+    expect(checkSource(repo({ 'index.html': '<link href="./a.css" rel="preload">' }))).toHaveLength(1);
+    expect(checkSource(repo({ 'index.html': "<link rel='preconnect' href='https://example.com'>" })).length).toBeGreaterThan(0);
+  });
+
+  it('accepts a stylesheet and an icon-free head', () => {
+    expect(checkSource(repo({ 'index.html': '<head><link rel="stylesheet" href="./a.css"></head>' }))).toEqual([]);
+  });
+});
+
 describe('asset check', () => {
   it('accepts a build of html, script and style only', () => {
     const root = repo({ 'dist/index.html': '<html></html>', 'dist/assets/a.js': '1', 'dist/assets/a.css': 'a{}' });
