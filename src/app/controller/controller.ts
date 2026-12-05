@@ -314,6 +314,8 @@ export async function createController(options: ControllerOptions): Promise<Cont
         if (action.seed === undefined) hookSeed = undefined;
         play(newCampaign(seed), emptyPlan(), null);
         slot.settle();
+        // The result says whether the new game was saved or found another text (a third writer, a stale token).
+        await slot.flush();
         return done(true);
       }
       case 'load_save': {

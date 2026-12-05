@@ -44,9 +44,13 @@ export function createSlot(stores: SaveStores, onChange: () => void) {
   let running: Promise<void> | null = null;
   let lastWriteFailed = false;
 
-  /** What a successful read means: a text that differs from the one known is nobody's licence and not ours. */
+  /**
+   * What a successful read means. A text that differs from the one last known is nobody's licence
+   * and not ours. The very text last known keeps what it was, also after a read that failed in
+   * between: if this controller wrote or loaded exactly that text, it is still its own.
+   */
   const learn = (found: string | null): void => {
-    if (!known || found !== text) {
+    if (found !== text) {
       own = false;
       licence = undefined;
     }
