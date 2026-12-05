@@ -15,44 +15,59 @@ const none = { worship: 'none', rest: false } as const;
 const delta = (state: GameState, p: ReturnType<typeof plan>) => resolveOk(state, p).state.unity - state.unity;
 
 describe('section 12: family unity', () => {
-  it('starts at 75 and is shown as a word with a work factor', () => {
-    expect(newGame(1).unity).toBe(75);
+  it('starts at 95 and is shown as a word with a work factor', () => {
+    expect(newGame(1).unity).toBe(95);
+    expect(unityWord(newGame(1))).toBe('close');
     const word = (u: number) => unityWord(patch(newGame(1), { unity: u }));
     const factor = (u: number) => unityFactorOf(u);
-    expect([100, 80, 79, 70, 69, 55, 54, 40, 39, 20, 19, 1].map(word)).toEqual([
+    expect([100, 95, 94, 80, 79, 65, 64, 50, 49, 25, 24, 1].map(word)).toEqual([
       'close', 'close', 'steady', 'steady', 'strained', 'strained', 'tense', 'tense', 'divided', 'divided', 'breaking', 'breaking',
     ]);
-    expect([80, 70, 55, 40, 20, 1].map(factor)).toEqual([1, 1, 0.93, 0.85, 0.7, 0.55]);
+    expect([100, 95, 94, 80, 79, 65, 64, 50, 49, 25, 24, 1].map(factor)).toEqual([1, 1, 0.96, 0.96, 0.9, 0.9, 0.82, 0.82, 0.7, 0.7, 0.55, 0.55]);
   });
 
-  it('has no decline of its own: a season with worship and rest only gains', () => {
+  it('has no decline of its own: a season with worship and rest never loses', () => {
     expect(delta(game(), plan({}, { worship: 'account' }))).toBeGreaterThan(0);
+    expect(delta(patch(game(), { lastWorship: 'account' }), plan({}, { worship: 'account' }))).toBeGreaterThan(0);
   });
 
-  it('worship kept: +3, and +2 more if the format differs from last season’s', () => {
+  it('worship kept: +1, and +1 more if the format differs from the last evening that was held', () => {
     const state = patch(game(), { lastWorship: 'account' });
-    expect(delta(state, plan({}, { worship: 'account', rest: false }))).toBe(3 - 2);
-    expect(delta(state, plan({}, { worship: 'prayer', rest: false }))).toBe(5 - 2);
+    expect(delta(state, plan({}, { worship: 'account' }))).toBe(1);
+    expect(delta(state, plan({}, { worship: 'prayer' }))).toBe(2);
+    expect(resolveOk(state, plan({}, { worship: 'prayer' })).state.lastWorship).toBe('prayer');
+    // The first evening of a game counts as different: there is no earlier one (assumption).
+    expect(delta(patch(game(), { lastWorship: 'none' }), plan({}, { worship: 'retell' }))).toBe(2);
+  });
+
+  it('a season without worship in between does not make the next evening different', () => {
+    const state = patch(game(), { lastWorship: 'account' });
+    const skipped = resolveOk(state, plan({}, { worship: 'none' }));
+    expect(skipped.state.lastWorship).toBe('account');
+    expect(delta(skipped.state, plan({}, { worship: 'account' }))).toBe(1);
+    expect(delta(skipped.state, plan({}, { worship: 'prepare', prepareTopic: 'ridicule' }))).toBe(2);
   });
 
   it('worship neglected: −3 the first season, −5 the second in a row, −7 from the third', () => {
     const p = plan({}, { worship: 'none' });
-    expect(delta(patch(game(), { worshipNeglect: 0 }), p)).toBe(-3 + 1);
-    expect(delta(patch(game(), { worshipNeglect: 1 }), p)).toBe(-5 + 1);
-    expect(delta(patch(game(), { worshipNeglect: 2 }), p)).toBe(-7 + 1);
-    expect(delta(patch(game(), { worshipNeglect: 6 }), p)).toBe(-7 + 1);
+    expect(delta(patch(game(), { worshipNeglect: 0 }), p)).toBe(-3);
+    expect(delta(patch(game(), { worshipNeglect: 1 }), p)).toBe(-5);
+    expect(delta(patch(game(), { worshipNeglect: 2 }), p)).toBe(-7);
+    expect(delta(patch(game(), { worshipNeglect: 6 }), p)).toBe(-7);
     expect(resolveOk(patch(game(), { worshipNeglect: 2 }), p).state.worshipNeglect).toBe(3);
     expect(resolveOk(patch(game(), { worshipNeglect: 2 }), plan()).state.worshipNeglect).toBe(0);
   });
 
-  it('rest kept: +1; neglected: −2, −3, then −4', () => {
+  it('rest kept: 0 (it prevents a loss and adds no gain); neglected: −4, −5, then −6', () => {
     const state = patch(game(), { lastWorship: 'account' });
     const p = plan({}, { worship: 'account', rest: false });
-    expect(delta(state, plan({}, { worship: 'account', rest: true }))).toBe(3 + 1);
-    expect(delta(patch(state, { restNeglect: 0 }), p)).toBe(3 - 2);
-    expect(delta(patch(state, { restNeglect: 1 }), p)).toBe(3 - 3);
-    expect(delta(patch(state, { restNeglect: 2 }), p)).toBe(3 - 4);
-    expect(delta(patch(state, { restNeglect: 5 }), p)).toBe(3 - 4);
+    expect(delta(state, plan({}, { worship: 'account', rest: true }))).toBe(1 + 0);
+    expect(delta(patch(state, { restNeglect: 0 }), p)).toBe(1 - 4);
+    expect(delta(patch(state, { restNeglect: 1 }), p)).toBe(1 - 5);
+    expect(delta(patch(state, { restNeglect: 2 }), p)).toBe(1 - 6);
+    expect(delta(patch(state, { restNeglect: 5 }), p)).toBe(1 - 6);
+    expect(resolveOk(patch(state, { restNeglect: 2 }), p).state.restNeglect).toBe(3);
+    expect(resolveOk(patch(state, { restNeglect: 2 }), plan()).state.restNeglect).toBe(0);
   });
 
   it('stays within 0 to 100', () => {
@@ -75,11 +90,11 @@ describe('section 12: family unity', () => {
     const pair = pairs[drawInt(seed, 0, 'disagreement_pair', 0, 0, 5)]!;
     expect(event.params).toEqual({ variant: drawInt(seed, 0, 'disagreement_variant', 0, 0, 2), couple_a: pair[0], couple_b: pair[1] });
     expect(result.state.disagreement).toMatchObject({ a: pair[0], b: pair[1] });
-    expect(result.state.unity - state.unity).toBe(5 + 1 - 2);
+    expect(result.state.unity - state.unity).toBe(2 + 0 - 2);
     // While open no new one begins; without talk it costs 2 again.
     const open = patch(result.state, { lastWorship: 'none' });
     const kept = resolveOk(open, plan());
-    expect(kept.state.unity - open.unity).toBe(5 + 1 - 2);
+    expect(kept.state.unity - open.unity).toBe(2 + 0 - 2);
     expect(kept.events.filter((e) => e.id === 'disagreement')).toEqual([]);
   });
 
@@ -88,7 +103,7 @@ describe('section 12: family unity', () => {
     const result = resolveOk(state, plan({}, { talk: true }));
     expect(result.state.disagreement).toBeNull();
     expect(result.events).toContainEqual({ id: 'disagreement_resolved', params: { couple_a: 'shem', couple_b: 'ham' } });
-    expect(result.state.unity - state.unity).toBe(5 + 1 + 2);
+    expect(result.state.unity - state.unity).toBe(2 + 0 + 2);
   });
 
   it('talk is ignored while no disagreement is open', () => {
@@ -96,9 +111,10 @@ describe('section 12: family unity', () => {
     expect(delta(state, plan({}, { talk: true }))).toBe(delta(state, plan()));
   });
 
-  it('comfort: +4 in each of the two seasons after a death', () => {
+  it('comfort: +8 in each of the two seasons after a death', () => {
     const state = patch(game(quietSeed(10)), { turn: 10, lamechDeathTurn: 9 });
-    expect(delta(state, plan({}, { comfort: true })) - delta(state, plan())).toBe(4);
+    expect(delta(state, plan({}, { comfort: true })) - delta(state, plan())).toBe(8);
+    expect(delta(patch(state, { turn: 11 }), plan({}, { comfort: true })) - delta(patch(state, { turn: 11 }), plan())).toBe(8);
     const late = patch(state, { lamechDeathTurn: 7 });
     expect(delta(late, plan({}, { comfort: true })) - delta(late, plan())).toBe(0);
   });
@@ -153,6 +169,59 @@ describe('section 12: family unity', () => {
   });
 });
 
+describe('rules decided in code, pinned as they are (review)', () => {
+  it('which topic each worship format tells: account and retell share one cycle; prayer and prepare do not advance it', () => {
+    let state = patch(game(), { stock: { ...game().stock, stores: 1e6 } });
+    const told: unknown[] = [];
+    const steps = [
+      { worship: 'account' },
+      { worship: 'retell' },
+      { worship: 'prayer' },
+      { worship: 'prepare', prepareTopic: 'violence' },
+      { worship: 'prepare', prepareTopic: null },
+      { worship: 'none' },
+      { worship: 'retell' },
+      { worship: 'account' },
+      { worship: 'account' },
+      { worship: 'account' },
+      { worship: 'retell' },
+    ] as const;
+    for (const step of steps) {
+      const r = resolveOk(patch(state, { turn: 0, disagreement: null }), plan({}, step));
+      told.push(r.events.find((e) => e.id === 'worship')?.params ?? null);
+      state = patch(r.state, { unity: 50 });
+    }
+    expect(told).toEqual([
+      { format: 'account', topic: 'creation' },
+      { format: 'retell', topic: 'garden' },
+      { format: 'prayer' },
+      { format: 'prepare', topic: 'violence' },
+      { format: 'prepare' },
+      null,
+      { format: 'retell', topic: 'promise' },
+      { format: 'account', topic: 'abel' },
+      { format: 'account', topic: 'enoch' },
+      { format: 'account', topic: 'ark_instructions' },
+      { format: 'retell', topic: 'creation' },
+    ]);
+  });
+
+  it('an explore order whose target lies within 2 steps of a settlement counts for ridicule there', () => {
+    const settlement = map.settlements[0]!;
+    const target = map.hexes.find((h) => h.terrain !== 'water' && distance(h.index, settlement) === 2)!.index;
+    let hits = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const state = patch(game(seed, 50), { violence: 60, namedEvents: 4, turn: 1 });
+      const r = resolveSeason(state, plan({ shem: { task: 'explore', hex: target } }));
+      if (!r.ok) continue;
+      const expected = draw(seed, 1, 'settlement_ridicule', 0) < (60 / 100) * 0.3;
+      expect(r.events.some((e) => e.id === 'settlement_ridicule'), `seed ${seed}`).toBe(expected);
+      if (expected) hits++;
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+});
+
 describe('section 13: the warning', () => {
   const settlement = map.settlements[0]!;
   const warn = { noah: { task: 'warn', hex: settlement } } as const;
@@ -186,10 +255,11 @@ describe('section 13: the warning', () => {
 
   it('shows a reminder when a year begins after four seasons or more without a visit; it has no effect', () => {
     const at = (turn: number, lastWarnTurn: number) => resolveOk(patch(game(quietSeed(turn)), { turn, lastWarnTurn }), plan());
-    expect(at(3, -1).events).toContainEqual({ id: 'warn_reminder', params: {} });
+    expect(at(3, -1).events).toContainEqual({ id: 'warn_reminder', params: { ever_warned: false } });
     expect(at(3, 0).events.some((e) => e.id === 'warn_reminder')).toBe(false);
-    expect(at(7, 0).events).toContainEqual({ id: 'warn_reminder', params: {} });
-    expect(at(7, 3).events).toContainEqual({ id: "warn_reminder", params: {} });
+    expect(at(7, 0).events).toContainEqual({ id: 'warn_reminder', params: { ever_warned: true } });
+    expect(at(7, 3).events).toContainEqual({ id: 'warn_reminder', params: { ever_warned: true } });
+    expect(at(7, -1).events).toContainEqual({ id: 'warn_reminder', params: { ever_warned: false } });
     expect(at(7, 4).events.some((e) => e.id === "warn_reminder")).toBe(false);
     expect(at(6, -1).events.some((e) => e.id === 'warn_reminder')).toBe(false);
     expect(at(7, 0).state.unity).toBe(at(7, 4).state.unity);
@@ -197,7 +267,7 @@ describe('section 13: the warning', () => {
 });
 
 describe('section 14: the death of Lamech', () => {
-  it('is told at the end of the season in which the coating becomes the current stage, once; unity −10', () => {
+  it('is told at the end of the season in which the coating becomes the current stage, once; unity −20', () => {
     const all = learn(game(quietSeed(20), 60), 'carpentry', 'joinery', 'scaffolding');
     const state = patch(atStage(patch(all, { turn: 20 }), 'compartments'), { stock: { ...all.stock, beams: 50 } });
     const nearly = patch(state, { built: { ...state.built, compartments: 355 } });
@@ -206,7 +276,7 @@ describe('section 14: the death of Lamech', () => {
     expect(result.state.lamechDeathTurn).toBe(20);
     const without = resolveOk(state, plan({ shem: { task: 'join', hex: map.ark } }));
     expect(without.events.some((e) => e.id === 'lamech_death')).toBe(false);
-    expect(without.state.unity - result.state.unity).toBe(10);
+    expect(without.state.unity - result.state.unity).toBe(20);
     const next = resolveOk(result.state, plan({}, { comfort: true }));
     expect(next.events.some((e) => e.id === 'lamech_death')).toBe(false);
   });

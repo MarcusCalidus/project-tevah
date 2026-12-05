@@ -16,11 +16,12 @@ import type {
   SkillId,
   StageId,
   TaskId,
+  ToolSet,
   WorshipFormat,
 } from './ids.ts';
 
-/** Parameters of a report entry, event or failure: ids and numbers only, never text. */
-export type Params = Readonly<Record<string, string | number>>;
+/** Parameters of a report entry, event or failure: ids, numbers and yes/no values only, never text. */
+export type Params = Readonly<Record<string, string | number | boolean>>;
 
 /** One line of a season's report (section 20). The interface looks up `report.<id>`. */
 export interface ReportEntry {
@@ -41,12 +42,16 @@ export interface Failure {
   readonly params: Params;
 }
 
-/** An order for one member (section 5). Every order except `stay` names a target hex by index. */
+/**
+ * An order for one member (section 5). Every order except `stay` names a target hex by index.
+ * `haul` names its cargo; `visit_smith` names the sets of tools to repair (one or both, section 22).
+ */
 export type Order =
   | { readonly task: 'stay' }
   | { readonly task: 'haul'; readonly hex: number; readonly cargo: Cargo }
+  | { readonly task: 'visit_smith'; readonly hex: number; readonly sets: readonly ToolSet[] }
   | {
-      readonly task: Exclude<TaskId, 'stay' | 'haul'>;
+      readonly task: Exclude<TaskId, 'stay' | 'haul' | 'visit_smith'>;
       readonly hex: number;
     };
 
@@ -124,6 +129,8 @@ export interface GameState {
     readonly larder: number;
     readonly stores: number;
   };
+  /** Section 22: the condition of each set of tools, 0 to 100; shown only as a word. */
+  readonly tools: Readonly<Record<ToolSet, number>>;
   readonly piles: readonly Pile[];
   /** Logs standing on each hex (0 except on forest hexes), by hex index. */
   readonly timber: readonly number[];
@@ -140,7 +147,7 @@ export interface GameState {
   /** Seasons in a row without worship / without rest. */
   readonly worshipNeglect: number;
   readonly restNeglect: number;
-  /** Last season's worship setting. */
+  /** The format of the last worship evening that was held (section 12); `none` before the first. A season without worship leaves it unchanged. */
   readonly lastWorship: WorshipFormat | 'none';
   /** Index of the next topic for `account` and `retell` (cycles through WORSHIP_TOPICS). */
   readonly nextTopic: number;
@@ -149,6 +156,8 @@ export interface GameState {
   readonly disagreement: Disagreement | null;
   /** Turn at whose end Lamech's death was told; −1 before. */
   readonly lamechDeathTurn: number;
+  /** Section 22 (decision 46): whether the smith's offer has been told (on the first visit to a smith). Not a count. */
+  readonly smithOfferTold: boolean;
   /** Turn of Noah's last warning visit; −1 if none. */
   readonly lastWarnTurn: number;
   /** Learning points per skill. */

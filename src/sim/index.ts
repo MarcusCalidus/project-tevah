@@ -51,7 +51,7 @@ export type { Output } from './resolve.ts';
 export { emptyPlan } from './api.ts';
 
 // The map (section 2).
-/** getMap(): the one fixed map (terrain, regions, fertility, full timber, axial coordinates). Not part of the state. */
+/** getMap(): the one fixed map (terrain, regions, fertility, full timber, axial coordinates, the settlements with a smith or tents). Not part of the state. */
 export { getMap } from './mapgen.ts';
 export type { GameMap, MapHex } from './mapgen.ts';
 /** Hex helpers: hexIndex(col, row), neighbours(index), distance(a, b), hexesWithin(centre, radius). */
@@ -80,7 +80,11 @@ export { isThreatened } from './api.ts';
 export { pathTo } from './api.ts';
 /** seasonOf / yearOf: the season and year of a turn. */
 export { seasonOf, yearOf } from './world.ts';
-/** forecast(source, plan): expected outputs, refused orders, food seasons, current stage's need, years left. */
+/**
+ * forecast(source, plan): expected outputs (with the tools as they are), refused orders, the food
+ * (seasons it lasts, the expected crop, whether it lasts to the next harvest), worn or blunt tools,
+ * the current stage's need, years left.
+ */
 export { forecast } from './api.ts';
 export type { Forecast, SkillInfo, StageInfo } from './queries.ts';
 /** unityWord(source): the word for unity (never the number). */
@@ -106,6 +110,8 @@ export {
   REGION_STATUSES,
   SEASONS,
   TASKS,
+  TOOL_SETS,
+  TOOL_CONDITIONS,
   PRACTICE_GROUPS,
   CARGOS,
   RESOURCES,
@@ -138,6 +144,8 @@ export type {
   RegionStatus,
   SeasonId,
   TaskId,
+  ToolSet,
+  ToolCondition,
   PracticeGroup,
   Cargo,
   ResourceId,

@@ -10,8 +10,9 @@ import {
 import { UNITY_LEVELS } from './data/unity.ts';
 import { COMFORT_COST, REST_COST, TALK_COST, TEAM_MAX, TEAM_STEP, TRAVEL_MIN, TRAVEL_STEP, WORSHIP_COST } from './data/work.ts';
 import { COMFORT_SEASONS } from './data/unity.ts';
-import { PREPARE_TOPICS, SKILLS, WORSHIP_FORMATS } from './ids.ts';
-import type { MemberId, SkillId, TaskId, UnityWord } from './ids.ts';
+import { TOOL_LEVELS, TOOL_OF_TASK } from './data/tools.ts';
+import { PREPARE_TOPICS, SKILLS, TOOL_SETS, WORSHIP_FORMATS } from './ids.ts';
+import type { MemberId, SkillId, TaskId, ToolCondition, ToolSet, UnityWord } from './ids.ts';
 import type { GameState, SeasonPlan } from './types.ts';
 import { hasSkill } from './world.ts';
 
@@ -42,6 +43,25 @@ export function unityFactorOf(unity: number): number {
 /** Section 12: the work factor that belongs to a unity word. */
 export function unityFactorOfWord(word: UnityWord): number {
   return UNITY_LEVELS.find((l) => l.word === word)?.factor ?? 1;
+}
+
+/** Section 22: the word for a set's condition. */
+export function toolWordOf(condition: number): ToolCondition {
+  return (TOOL_LEVELS.find((l) => condition >= l.min) ?? TOOL_LEVELS[TOOL_LEVELS.length - 1])?.word ?? 'blunt';
+}
+
+/** Sections 5 and 22: the `tools` factor of a task, from the condition of the set it uses at the season's start (1 for tasks without tools). */
+export function toolFactor(state: GameState, task: TaskId): number {
+  const set = TOOL_OF_TASK[task];
+  if (!set) return 1;
+  const condition = state.tools[set];
+  return (TOOL_LEVELS.find((l) => condition >= l.min) ?? TOOL_LEVELS[TOOL_LEVELS.length - 1])?.factor ?? 1;
+}
+
+/** Section 22: the sets a `visit_smith` order names, each once, in the order of TOOL_SETS; anything else is dropped. */
+export function orderedSets(sets: unknown): ToolSet[] {
+  if (!Array.isArray(sets)) return [];
+  return TOOL_SETS.filter((set) => sets.includes(set));
 }
 
 /** Section 5: team factor for n members with the same task on the same hex. */

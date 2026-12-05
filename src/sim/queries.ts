@@ -1,16 +1,17 @@
 import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from './data/food.ts';
 import { FORECAST_MAX_SEASONS } from './data/forecast.ts';
-import { SKILL_DEFS } from './data/skills.ts';
+import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { commandedDesign, currentStage, stageAmount, stageFinished, stageList } from './design.ts';
-import { SKILLS } from './ids.ts';
-import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, UnityWord } from './ids.ts';
+import { SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
+import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, ToolSet, UnityWord } from './ids.ts';
+import { getMap } from './mapgen.ts';
 import { doWork } from './resolve.ts';
 import type { Output } from './resolve.ts';
 import type { GameState, SeasonPlan } from './types.ts';
-import { canFocus, normalizePlan, unityWordOf } from './work.ts';
-import { hexStatus } from './world.ts';
+import { canFocus, normalizePlan, toolWordOf, unityWordOf } from './work.ts';
+import { hexStatus, seasonOf } from './world.ts';
 
 /** Section 12: the word for the household's unity (the number is never shown). */
 export function unityWord(state: GameState): UnityWord {
@@ -80,6 +81,24 @@ export interface Forecast {
   readonly refused: readonly { readonly member: MemberId; readonly reason: RefusalReason }[];
   /** How many season ends the food lasts, counting this one, if no more food came in after this season's work. */
   readonly foodSeasons: number;
+  /**
+   * Section 9: the crop that the household's fields are expected to give at the next harvest,
+   * with `sown` and `tended` as they are after this season's work (and `field_care`). 0 in
+   * `harvest` and `fallow`: the next harvest is then a year away and nothing is sown for it yet.
+   */
+  readonly expectedCrop: number;
+  /** Section 9: season ends, counting this one, before the next harvest brings food in (sowing 2, growing 1, harvest 4, fallow 3). */
+  readonly seasonsToHarvest: number;
+  /** Section 9: whether the food in stock after this season's work lasts until the next harvest brings food in. */
+  readonly foodLastsToHarvest: boolean;
+  /**
+   * Section 9: how many season ends the food lasts, counting this one, if the expected crop comes
+   * in at the next harvest and nothing else does. The interface warns when it is short, seasons
+   * before the household would run out.
+   */
+  readonly foodSeasonsWithCrop: number;
+  /** Section 22: each set of tools that is `worn` or `blunt` now; the outputs are expected with the tools as they are. */
+  readonly wornTools: readonly { readonly set: ToolSet; readonly condition: 'worn' | 'blunt' }[];
   /** The current stage after this season's work, and what it still needs. `null` when every stage is finished. */
   readonly stage: {
     readonly stage: StageId;
@@ -110,17 +129,43 @@ export function forecast(state: GameState, plan: SeasonPlan): Forecast {
     .map((r) => ({ member: r.params.member as MemberId, reason: r.params.reason as RefusalReason }));
 
   const kept = state.learned.includes('store_keeping');
-  let larder = after.stock.larder;
-  let stores = after.stock.stores;
-  let foodSeasons = 0;
-  while (foodSeasons < FORECAST_MAX_SEASONS && larder + stores >= FOOD_PER_SEASON - 1e-9) {
-    const fromLarder = Math.min(FOOD_PER_SEASON, larder);
-    larder -= fromLarder;
-    stores = Math.max(0, stores - (FOOD_PER_SEASON - fromLarder));
-    larder *= 1 - (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
-    stores *= 1 - (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
-    foodSeasons++;
-  }
+  /** Season ends the food lasts from this season's end on; `crop` comes into the larder before the eating of season end `cropAt` (1 = this one). */
+  const lasts = (crop: number, cropAt: number): number => {
+    let larder = after.stock.larder;
+    let stores = after.stock.stores;
+    let seasons = 0;
+    while (seasons < FORECAST_MAX_SEASONS) {
+      if (seasons + 1 === cropAt) larder += crop;
+      if (larder + stores < FOOD_PER_SEASON - 1e-9) break;
+      const fromLarder = Math.min(FOOD_PER_SEASON, larder);
+      larder -= fromLarder;
+      stores = Math.max(0, stores - (FOOD_PER_SEASON - fromLarder));
+      larder *= 1 - (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
+      stores *= 1 - (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
+      seasons++;
+    }
+    return seasons;
+  };
+  const foodSeasons = lasts(0, 0);
+
+  // Section 9: the next harvest after this season, and the crop the fields are expected to give then.
+  const season = seasonOf(state.turn);
+  const seasonsToHarvest = (SEASONS.indexOf('harvest') - SEASONS.indexOf(season) + SEASONS.length - 1) % SEASONS.length + 1;
+  const growingNow = season === 'sowing' || season === 'growing';
+  const map = getMap();
+  const care = state.learned.includes('field_care') ? FIELD_CARE_FACTOR : 1;
+  const expectedCrop = growingNow
+    ? after.fields.reduce((sum, f) => {
+        if (f.sown <= 0 || map.settlementFields.includes(f.hex)) return sum;
+        return sum + f.sown * (1 + f.tended / f.sown) * (map.hexes[f.hex]?.fertility ?? 0) * care;
+      }, 0)
+    : 0;
+  const foodLastsToHarvest = foodSeasons >= seasonsToHarvest;
+  const foodSeasonsWithCrop = lasts(expectedCrop, seasonsToHarvest + 1);
+  const wornTools = TOOL_SETS.flatMap((set) => {
+    const condition = toolWordOf(state.tools[set]);
+    return condition === 'sharp' ? [] : [{ set, condition }];
+  });
 
   const current = currentStage(after);
   const amount = current ? stageAmount(after.design, current) : null;
@@ -138,5 +183,5 @@ export function forecast(state: GameState, plan: SeasonPlan): Forecast {
   const yearsLeft =
     state.recentBuilt.length >= SEASONS_PER_YEAR && pace > 0 ? Math.round((remainingMaterial(state) / pace) * 10) / 10 : null;
 
-  return { outputs: work.outputs, refused, foodSeasons, stage, yearsLeft };
+  return { outputs: work.outputs, refused, foodSeasons, expectedCrop, seasonsToHarvest, foodLastsToHarvest, foodSeasonsWithCrop, wornTools, stage, yearsLeft };
 }

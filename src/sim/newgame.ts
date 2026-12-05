@@ -1,11 +1,12 @@
 import { START_LARDER, START_STORES } from './data/food.ts';
 import { START_EXPLORED_RADIUS } from './data/map.ts';
+import { TOOL_FULL } from './data/tools.ts';
 import { UNITY_START } from './data/unity.ts';
 import { VIOLENCE_START } from './data/violence.ts';
 import { emptyDesign } from './design.ts';
 import { HEX_COUNT, hexesWithin } from './hex.ts';
-import { MEMBERS, PRACTICE_GROUPS, REGIONS, SKILLS, STAGES } from './ids.ts';
-import type { PracticeGroup, SkillId, StageId } from './ids.ts';
+import { MEMBERS, PRACTICE_GROUPS, REGIONS, SKILLS, STAGES, TOOL_SETS } from './ids.ts';
+import type { PracticeGroup, SkillId, StageId, ToolSet } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import type { GameState } from './types.ts';
 import { deepFreeze } from './world.ts';
@@ -25,6 +26,7 @@ export function newGame(seed: number): GameState {
     complete: false,
     members: MEMBERS.map((id) => ({ id, practice: zeros<PracticeGroup>(PRACTICE_GROUPS), position: map.home })),
     stock: { logs: 0, beams: 0, rawTar: 0, pitch: 0, larder: START_LARDER, stores: START_STORES },
+    tools: Object.fromEntries(TOOL_SETS.map((set) => [set, TOOL_FULL])) as Record<ToolSet, number>,
     piles: [],
     timber: map.hexes.map((h) => h.fullTimber),
     fields: map.fields.map((hex) => ({ hex, sown: 0, tended: 0 })),
@@ -41,6 +43,7 @@ export function newGame(seed: number): GameState {
     disagreement: null,
     lamechDeathTurn: -1,
     lastWarnTurn: -1,
+    smithOfferTold: false,
     skillPoints: zeros<SkillId>(SKILLS),
     learned: [],
     design: emptyDesign(),
