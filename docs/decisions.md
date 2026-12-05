@@ -135,7 +135,7 @@ What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; M
 - The flat planning view at the farthest zoom stays flat, as the concept asks.
 - The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
 - Colours stay on the one palette: lighting moves a colour along the palette's own ramps and adds no new hue.
-- **A reading of a hard rule that Marco should confirm:** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The lead reads the second as excluding image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed. The `art-audio` agent's definition was reworded from "no bitmap art of any origin" to say this.
+- **Confirmed by Marco on 2026-12-05 (decision 34):** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The second excludes image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed.
 
 For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
 
@@ -148,7 +148,61 @@ Marco asked that the art agent do its best to make the map look like Civilizatio
 
 | # | Topic | Decided |
 | --- | --- | --- |
-| 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+| 33 | How the map is rendered | **Settled by decision 35 (3D).** At the time: not decided yet, on purpose; Marco sees both and then chooses. The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
+## 2026-12-05: the map is 3D
+
+Marco saw the first pass of the painted 2.5D map as a preview, before the planned side-by-side with the 3D sample. His answer, in his words: "2.5D looks cheap, don't use it. I want rich 3d graphics". He then asked whether objects need Blender; the lead answered no: every object is built in code, and a model file would be an asset from outside.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 35 | How the map is rendered | **True 3D, with rich graphics. The painted 2.5D map is not used.** This settles decision 33 and replaces "PixiJS renderer for the hex map" in the concept's stack with three.js for the map. |
+
+What follows from decision 35, as the lead reads it:
+
+- **No assets, as before.** Terrain, trees, dwellings, the ark and the family members are built in code as geometry and materials. No model file, no texture file, no modelling tool.
+- **The painted ground is reused.** The art agent's painter becomes the ground's colour texture without baked light, and its height field becomes the terrain's shape. Light, shadow, tilt and everything that stands up come from the 3D scene.
+- **The flat planning view at the farthest zoom stays 2D,** as the concept asks.
+- **The interface stays DOM** and does not scale with the map.
+- **PixiJS is removed** once nothing uses it.
+- **The first blocking checkpoint** is now the 3D map alone: the look of the terrain and the palette under real light.
+- **Costs the lead named before the decision:** every object needs a shape built in code (the eight family members and the ark's eight stages are the large items); more load on phones and tablets, to be measured on Marco's iPad, Android tablet and iPhone; organic shapes, people above all, come out stylized.
+- **Hard rules that 3D makes harder to keep:** cross shapes can appear from any camera angle (posts and beams, fences, the ark's frame), a conifer must never be a stack of cones, and a round thing must not sit behind a head from the camera's usual angles. The reviewer checks screenshots from several angles.
+
+## 2026-12-05: models, textures and fonts are allowed
+
+After deciding for 3D, Marco said: "model files are not banned. Which other rules restrict well designed graphics?" The lead listed the rules that cap the look (no image files, no font files, "people drawn simply", the phone requirement, the one palette) and asked three questions with the question tool. These answers change the kickoff's hard rule "Procedural art and Web Audio sound only. No image, audio or font assets from outside, and no generated bitmap art".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 36 | Where 3D models come from | **Our own Blender scripts, plus free model packs where they fit.** Blender 5.3 is installed on Marco's Mac and is run by script. | Our scripts only; models supplied by a person; code-built at run time only |
+| 37 | Texture images | **Allowed: textures our own scripts produce, and photographed surface textures from free libraries.** | Only our own; no texture files |
+| 38 | Fonts | **Open-licensed fonts may be bundled with the game.** The lead proposes candidates at the interface checkpoint. | System fonts only |
+
+What stays as it was:
+
+- **Sound:** Web Audio synthesis only, no audio files (decision 30).
+- **No picture from an image generator** (the part of the old rule that these answers do not touch).
+- **Nothing from Civilization or any other game, and nothing from jw.org.**
+- **No request to a server while the game runs:** every asset ships with the game.
+
+The policy the lead derives from these answers; Marco can change any point:
+
+1. **Licences.** A third-party model or texture is used only under CC0 (public domain dedication). A font is used only under the SIL Open Font License. Anything else needs Marco's yes first. The licence is read on the source's own page on the day of download, not assumed.
+2. **A record for every file.** All assets live in `assets/`, and `assets/manifest.json` lists each one with what it is, where it came from, its author, its licence, the date and a checksum. Files our own scripts made name the script. The gate fails on an asset that is not in the manifest, on a licence that is not allowed, and on any audio file.
+3. **What packs are used for.** Things of nature: rock, soil, grass, bark, plants, sky. Man-made things of the time (dwellings, tools, clothing, the ark) are built by our own scripts, because their period details have to be checked and a pack's cannot be taken on trust.
+4. **The content rules apply to every asset,** ours or not: no cross shape from any angle, no conifer that is a stack of cones, no symbol, idol or temple, no snow or frost, nothing that belongs to a later age.
+5. **One look.** A pack asset is used only if it fits the palette and the style of our own models, or is retextured until it does.
+6. **Size.** The first load of the game stays small enough for a phone on mobile data; the lead sets a budget when the first assets are in and reports it.
+7. **Models are reproducible.** The Blender scripts are in the repository under `tools/blender/`, and running them again gives the same files.
+
+## 2026-12-05: painting into a canvas
+
+The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 34 | What "no generated bitmap art" excludes | **Image files and pictures made by an image generator.** Painting into a canvas by code while the game runs is allowed. |
 
 ## 2026-12-05: findings that change the kickoff's assumptions
 

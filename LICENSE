@@ -64,8 +64,10 @@ and synthesizes, the text in every language, and the documentation.
    FROM, OUT OF OR IN CONNECTION WITH THE GAME OR THE USE OR OTHER DEALINGS IN
    THE GAME.
 
-5. Third-party software
+5. Third-party software and assets
 
    The game is built with open-source libraries. Each keeps its own license,
    which is listed in the build output and in the package metadata of this
-   repository. These terms do not change those licenses.
+   repository. The game may also contain models, textures and fonts made by
+   others; each is listed with its author and license in assets/manifest.json
+   and keeps that license. These terms do not change those licenses.
