@@ -712,6 +712,30 @@ def crop_enlarge(path, box, factor):
     im.save()
 
 
+def render_portraits(out_dir, names):
+    """(e) The eight heads close: from the front, three-quarter, and from the game's tilt (36 degrees)."""
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    for k, n in enumerate(names):
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 0.0))
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 20.0), turn=math.radians(35))
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 40.0), turn=math.radians(15))
+    parts = []
+    for row, (y, el) in enumerate(((0.0, 8), (20.0, 8), (40.0, PITCH_CLOSE))):
+        for k in range(8):
+            co = ortho_view(sc, (-7.0 + k * 2.0, y, 1.55 if k % 2 == 0 else 1.45), el, 0, 0.6)
+            p = os.path.join(out_dir, f"_e_{row}_{k}.png")
+            render(sc, p, (300, 300))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    row_paths = []
+    for row in range(3):
+        rp = os.path.join(out_dir, f"_e_row{row}.png")
+        compose(parts[row * 8 : row * 8 + 8], rp)
+        row_paths.append(rp)
+    stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
+
+
 def render_figures():
     _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
@@ -791,26 +815,7 @@ def render_figures():
             bpy.data.objects.remove(co)
         stack(rows, os.path.join(out_dir, f"c_move_{move}.png"))
         print("move sheet", move)
-    # (e) portraits: the eight heads close, from the front and three-quarter
-    sc = reset()
-    ground(80, Vector((0, 0, 0)))
-    for k, n in enumerate(names):
-        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 0.0))
-        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 20.0), turn=math.radians(35))
-    parts = []
-    for row in (0, 1):
-        for k in range(8):
-            co = ortho_view(sc, (-7.0 + k * 2.0, row * 20.0, 1.58 if k % 2 == 0 else 1.48), 12, 0, 0.62)
-            p = os.path.join(out_dir, f"_e_{row}_{k}.png")
-            render(sc, p, (300, 300))
-            parts.append(p)
-            bpy.data.objects.remove(co)
-    row_paths = []
-    for row in (0, 1):
-        rp = os.path.join(out_dir, f"_e_row{row}.png")
-        compose(parts[row * 8 : row * 8 + 8], rp)
-        row_paths.append(rp)
-    stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
+    render_portraits(out_dir, names)
     # (f) the eight sitting together in a loose group beside a house, at the game's closest tilt
     sc = reset()
     ground(200, Vector((0, 0, 0)))
@@ -856,6 +861,11 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
         render_stand(True)
+        return
+    if "--portraits" in argv:
+        out_dir = os.path.join(OUT, "figures")
+        os.makedirs(out_dir, exist_ok=True)
+        render_portraits(out_dir, ["figure_" + n for n in models_figures.ORDER])
         return
     if "--figures" in argv:
         render_figures()

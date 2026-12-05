@@ -213,7 +213,7 @@ def walk_legs(L, u, A, lift=1.0):
         flex = 5.0 + 48.0 * lift * swing ** 1.4 + 9.0 * stance ** 2
         # the foot rolls: heel down at the strike, flat in the stance, heel up and toes down as it
         # pushes off, level again as it swings through
-        roll = keyed([(0.0, -8.0), (0.08, 0.0), (0.38, 0.0), (0.55, 26.0), (0.66, 16.0), (0.84, 0.0), (0.95, -8.0)], v)
+        roll = keyed([(0.0, -6.0), (0.08, 0.0), (0.4, 0.0), (0.55, 14.0), (0.66, 8.0), (0.8, 0.0), (0.95, -6.0)], v)
         leg(L, side, a, flex, 2.5, roll)
     L["hips"] = E(0, 0, -4.0 * math.cos(w))
     L["spine"] = E(3.0, 0, 2.0 * math.cos(w))

@@ -461,7 +461,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "8215b947f05b878b492d2c13fa39643d83eeeaeb1a46ee3abb64a91872154494"
+      "sha256": "db70c28e95ead17c177cb10d18f39441cf0a1d49bc5ef5db0fede80ec957615b"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -474,7 +474,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "9e54bea3e360dbcf816cfbfcb2daa71cd57acc91584248c57e28c6480d18f422"
+      "sha256": "7072ca3f255dd5c94dbb25100b47caff375cb60e705d5e6af81c3b81fc564ed3"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -487,7 +487,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "94b49c5058934358d2dfad90245c2594953b05fc610f64bdcccc27a95cac4b63"
+      "sha256": "e019e91937c0ef4aaea6c56ac7fc1556be4854dd8df7db930582cfb93c62ffa9"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -500,7 +500,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "c92c14b5ac0431b5d078fc8262b60282b082e0ecea4d55205a6592e71ee6ce39"
+      "sha256": "48e1776156cd81213f81bd7d9b0115439dff451ae543e61f0b086b4920aaa55e"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -513,7 +513,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "7abfea1411a65b23e4681c7b2b94bae88f3a417d980c6fefbd898346af19b0fa"
+      "sha256": "121cb587eb4b98ec0d33fe74df316134c8cadee724b07536459d83b62605c03f"
     },
     {
       "path": "assets/models/figure_japheth_lod1.glb",
@@ -526,7 +526,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "eb3843869d6c27985521da5cc7d09096fe91d1a391f4afa86db29372752721bf"
+      "sha256": "6c0b3d72af6a7196eff239ce73e81453e7b9da101e5183c0d85bc248d32f26f2"
     },
     {
       "path": "assets/models/figure_japheth_wife.glb",
@@ -539,7 +539,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "5d40418fbba1d4168e4b347a763d1fbd02367d60553ee072b10eb68886f42c60"
+      "sha256": "474b654797e09f9e004651b2f265c4d3cc07a4bbb329e67631a4e060b4a12cb7"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -552,7 +552,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "34240c79fa68cbbd4a263a84d7a471bd0bc91be5dea28f5b732b95d81a50ffa8"
+      "sha256": "d6d281835d0a1c64395bc7cbb070dae4d086acdc1745540d731d938131f00e06"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -562,7 +562,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "5f29e9f00cf1a9915cf2de032b12f646cd42307d008662772d754653b07486b1"
+      "sha256": "7176a912bbda05bacd4af1e27ca7f4232b3ce5fedca64f9dce9ebfded6fcf359"
     },
     {
       "path": "assets/models/figure_noah.glb",
@@ -575,7 +575,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "58514e0012a7b2b4d7cbcaeab5499be112643be405bc9ca22dd9bb3cb2bb8db9"
+      "sha256": "adb3f02feeef4e9f99382b5d711746e0cf27af4deb0257fb7cdb7ad2567419b2"
     },
     {
       "path": "assets/models/figure_noah_lod1.glb",
@@ -588,7 +588,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "d5138d5b48454fd1314adac01504082b387e6f1449c0543d0da79baf09f430d1"
+      "sha256": "a379336c0c3b6bf43667173b03d3e7bd429f9b00b25d487a15c0a8ef10b9df45"
     },
     {
       "path": "assets/models/figure_noah_wife.glb",
@@ -601,7 +601,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "e9025f7561d4e79959df52e8dad1b98c4f6c654e44ca5a2da115b150cc7c3ce1"
+      "sha256": "04f9c67fbbde38bf5a44d0b65235b76a9060ad7326e871bde7912a4b55c29d72"
     },
     {
       "path": "assets/models/figure_noah_wife_lod1.glb",
@@ -614,7 +614,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "de7136750d9ab32849c200c782718f45c3bcdde726c1a844d0d616979cd474de"
+      "sha256": "b702a6d0cca1ba4f80c23b44dcec612aafde64b16775816162b450963ae4ba13"
     },
     {
       "path": "assets/models/figure_props.glb",
@@ -637,7 +637,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "e3cd6979c803b7e6ee8b8893697409c38f93e2aa755017a9a17ce68af0d56449"
+      "sha256": "4ab9c558a83d2ed917986f90bf5e1a786a64c3247be3352a99739f514ae2d56f"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -650,7 +650,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "a986609e662c9632e92e01c2bd81a3c6453c4ed46667fc666725e627aaf5cd82"
+      "sha256": "6bcaa4cf7f4978967a030e813ac865b4158c01fa18d9e3801a43291b90ae9108"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -663,7 +663,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
       "date": "2026-12-05",
-      "sha256": "a5dd62c3c8b39f58f7a910a551f55899af9377af74a2041825cb093e3d03f5d0"
+      "sha256": "ccca8c1755c1a6e2c8624ce57ed0e339842e402d2a3198ea2a7313f7e49d94f2"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -676,7 +676,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "fbb22a6f5210ba39312c95cf20f8766f15b564c78cd4abebe34a03c885312d4e"
+      "sha256": "b7a143f81450f20f0b5b42272775aae45bbf07ba3c22019fc55d81d1eeef3853"
     },
     {
       "path": "assets/models/goat_grazing.glb",

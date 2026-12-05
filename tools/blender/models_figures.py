@@ -512,7 +512,7 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
     neck_pts = P[neck_sel][:, :2]
     cn = np.array([0.0, float(np.median(neck_pts[:, 1]))]) if len(neck_pts) else ca
     rn = support(neck_pts, cn, dirs)
-    rn = (rn if rn is not None else np.full(sides, 0.06)) + 0.018
+    rn = (rn if rn is not None else np.full(sides, 0.06)) + 0.012
     ex, ey = float(max(rn[0], rn[sides // 2])), float((rn[sides // 4] + rn[3 * sides // 4]) / 2)
     rn = np.array([1.0 / math.sqrt((dirs[k, 0] / ex) ** 2 + (dirs[k, 1] / ey) ** 2) for k in range(sides)])
     half_w = abs(J["upper_arm_l"].x) + 0.035
@@ -584,9 +584,9 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
     lining = []
     for k in range(sides):
         pt = (cc[0] + dirs[k, 0] * (rc[k] - 0.022), cc[1] + dirs[k, 1] * (rc[k] - 0.022), p.b.verts[vrings[-1][k]].z - 0.035)
-        lining.append(p.b.v(pt, col_scale(linear(cfg["garment"]), 0.3)))
+        lining.append(p.b.v(pt, col_scale(linear(cfg["garment"]), 0.6)))
     grid_faces(p, [vrings[-1], lining], sides, "garment", outward=lambda q: (0, 0, 1))
-    mid = p.b.v((cc[0], cc[1], zc - 0.05), col_scale(linear(cfg["garment"]), 0.25))
+    mid = p.b.v((cc[0], cc[1], zc - 0.05), col_scale(linear(cfg["garment"]), 0.5))
     for k in range(sides):
         p.b.face([lining[k], lining[(k + 1) % sides], mid][:: 1], "garment")
     X = p.verts(start)
@@ -771,7 +771,7 @@ def head_frame(SV, zone, body):
     return c, (rx, ry, rz)
 
 
-def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, lining=None, displace=None):
+def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, lining=None, displace=None, taper=False):
     """A layer over the head's own faces (hair, a beard, a wrapped cloth): the faces whose corners are
     all selected, pushed out along the normals by `offset` (a number or a function of the vertex
     index), with the open edge closed back to the head so no gap shows."""
@@ -779,10 +779,19 @@ def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, 
     used = sorted({i for f in faces for i in f})
     start = p.mark()
     outer, base = {}, {}
+    edge_count = {}
+    for f in faces:
+        for k in range(len(f)):
+            key = tuple(sorted((f[k], f[(k + 1) % len(f)])))
+            edge_count[key] = edge_count.get(key, 0) + 1
+    rim = {i for key, n in edge_count.items() if n == 1 for i in key}
     for i in used:
         off = offset(i) if callable(offset) else offset
+        if taper and i in rim:
+            # the layer thins out to the skin at its edge: no rim, no shelf
+            off = min(off, 0.0015)
         q = SV[i] + SN[i] * off
-        if displace is not None:
+        if displace is not None and not (taper and i in rim):
             q = q + displace(i)
         outer[i] = p.b.v(tuple(q), colour(q) if callable(colour) else colour)
     for f in faces:
@@ -795,7 +804,7 @@ def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, 
             key = tuple(sorted(e))
             count.setdefault(key, []).append(e)
     for key, es in count.items():
-        if len(es) != 1:
+        if len(es) != 1 or taper:
             continue
         a, b = es[0]
         for i in (a, b):
@@ -814,24 +823,33 @@ def head_weights(X, body, P, PW):
     return nearest_weights(X, P, PW, allowed=("head",))
 
 
-# Rings of the head from the crown down (t = cos of the polar angle; 1 is the crown, -1 under the chin):
-# placed where the face needs them (brow, eyes, nose tip, mouth, chin, jaw).
-HEAD_T = [0.92, 0.72, 0.48, 0.28, 0.12, -0.06, -0.24, -0.42, -0.6, -0.78, -0.92]
-HEAD_K = 12  # meridians; k = 0 runs down the middle of the face
+# Rings of the head from the crown down (t = cos of the polar angle; 1 is the crown): placed where the
+# face needs them (brow, eyes, nose tip, mouth, chin). Below the head the same meridians run on down
+# as the neck, into the shoulders, so head and neck are one smooth surface.
+HEAD_T = [0.95, 0.84, 0.68, 0.5, 0.33, 0.18, 0.04, -0.1, -0.24, -0.38, -0.52, -0.66, -0.8]
+HEAD_K = 16  # meridians; k = 0 runs down the middle of the face
 
 
 def bump(x, mu, w):
     return math.exp(-(((x - mu) / w) ** 2))
 
 
-def build_head(hc, hr, beard_room=False):
-    """A simple face on an egg-shaped head: brow, nose, cheekbones, a narrower jaw and a chin, and
-    shallow hollows for the eyes (shaded by colour as well, never a dot). Returns arrays and, per
-    vertex, its ring height t, its angle a round the head (0 = the middle of the face) and a shade."""
+def build_head(hc, hr, neck):
+    """A rounded head with a simple, calm face and its neck, one smooth surface.
+
+    The skull is an egg; the jaw narrows to a chin; the nose projects; the brow overhangs a little;
+    the eyes are soft hollows, darker in colour (never a dot or a cut). Below the jaw the meridians
+    run on as the neck (an ellipse measured on the base body: `neck` = (centre y, half width, half
+    depth, joint z)) down into the shoulders, under the garment's neck opening.
+    Returns arrays and per vertex: ring height t (head rings only; the neck rings get t < -1), angle
+    a round the head (0 = the middle of the face), a shade factor, and its weights."""
     rx, ry, rz = hr
-    V, T, A, SH = [], [], [], []
+    ny, nx, nd, nz = neck
+    V, T, A, SH, WH = [], [], [], [], []
+    rows = []
     for t in HEAD_T:
         phi = math.acos(t)
+        row = []
         for k in range(HEAD_K):
             a = 2 * math.pi * k / HEAD_K
             if a > math.pi:
@@ -841,103 +859,129 @@ def build_head(hc, hr, beard_room=False):
             x = rx * math.sin(phi) * sa
             y = -ry * math.sin(phi) * ca
             z = rz * t
-            # jaw and the back of the lower head narrow toward the neck
-            low = smoothstep(-0.1, -0.95, t)
-            x *= 1.0 - 0.28 * low
-            if ca < 0:
-                y *= 1.0 - 0.45 * low
-            else:
-                y *= 1.0 - 0.12 * low
+            # jaw and the back of the lower head narrow toward the neck; the chin stays forward
+            low = smoothstep(-0.05, -0.85, t)
+            x *= 1.0 - 0.3 * low
+            y *= (1.0 - 0.5 * low) if ca < 0 else (1.0 - 0.08 * low)
             shade = 1.0
-            # brow ridge, eye hollows, nose, cheekbones, chin
-            y -= 0.008 * front ** 2 * bump(t, 0.28, 0.1)
-            eye = bump(abs(a), math.radians(30), math.radians(14)) * bump(t, 0.12, 0.09)
-            y += 0.011 * eye
-            shade -= 0.18 * eye
-            nose = bump(a, 0.0, math.radians(11)) * (bump(t, -0.22, 0.12) + 0.5 * bump(t, 0.02, 0.1))
-            y -= 0.024 * nose
-            x *= 1.0 + 0.05 * bump(abs(a), math.radians(60), math.radians(20)) * bump(t, -0.04, 0.12)
-            y -= 0.01 * bump(a, 0.0, math.radians(20)) * bump(t, -0.78, 0.1)
-            shade -= 0.12 * bump(abs(a), math.radians(30), math.radians(25)) * bump(t, -0.12, 0.08)
+            # brow, eyes, nose, cheekbones, mouth, chin: broad, soft shapes
+            y -= 0.007 * front ** 2 * bump(t, 0.33, 0.13)
+            eye = bump(abs(a), math.radians(30), math.radians(16)) * bump(t, 0.16, 0.11)
+            y += 0.006 * eye
+            shade -= 0.16 * eye
+            nose = bump(a, 0.0, math.radians(15)) * (bump(t, -0.2, 0.14) + 0.45 * bump(t, 0.05, 0.12))
+            y -= 0.021 * nose
+            x *= 1.0 + 0.05 * bump(abs(a), math.radians(62), math.radians(22)) * bump(t, -0.04, 0.14)
+            y -= 0.006 * bump(a, 0.0, math.radians(25)) * bump(t, -0.45, 0.1)
+            y -= 0.011 * bump(a, 0.0, math.radians(26)) * bump(t, -0.74, 0.12)
+            shade -= 0.06 * bump(a, 0.0, math.radians(20)) * bump(t, -0.58, 0.07)  # under the lower lip
+            row.append(len(V))
             V.append((hc[0] + x, hc[1] + y, hc[2] + z))
             T.append(t)
             A.append(a)
             SH.append(shade)
-    n = len(V)
-    V.append((hc[0], hc[1] + 0.005, hc[2] + rz * 1.0))
-    V.append((hc[0], hc[1] - ry * 0.35, hc[2] - rz * 0.97))
-    T += [1.0, -1.0]
-    A += [0.0, 0.0]
-    SH += [1.0, 1.0]
+            u = smoothstep(-0.45, -0.85, t) * (1.0 if ca < 0 else 0.3)
+            WH.append({"head": 1.0 - 0.4 * u, "neck": 0.4 * u})
+        rows.append(row)
+    # the neck: from under the jaw down into the shoulders
+    for zz, scale, yshift, wts, tag in (
+        (hc[2] - rz * 0.97, 1.0, -0.012, {"head": 0.55, "neck": 0.45}, -1.1),
+        ((hc[2] - rz * 0.97 + nz) / 2, 0.92, -0.004, {"head": 0.2, "neck": 0.8}, -1.2),
+        (nz - 0.01, 1.08, 0.004, {"neck": 0.7, "chest": 0.3}, -1.3),
+        (nz - 0.07, 1.3, 0.01, {"neck": 0.3, "chest": 0.7}, -1.4),
+    ):
+        row = []
+        for k in range(HEAD_K):
+            a = 2 * math.pi * k / HEAD_K
+            if a > math.pi:
+                a -= 2 * math.pi
+            row.append(len(V))
+            V.append((hc[0] + nx * scale * math.sin(a), ny + yshift - nd * scale * math.cos(a), zz))
+            T.append(tag)
+            A.append(a)
+            SH.append(0.93 if tag < -1.05 else 1.0)
+            WH.append(wts)
+        rows.append(row)
+    top = len(V)
+    V.append((hc[0], hc[1] + 0.004, hc[2] + rz))
+    T.append(1.0)
+    A.append(0.0)
+    SH.append(1.0)
+    WH.append({"head": 1.0})
     F = []
-    R = len(HEAD_T)
-    for j in range(R - 1):
+    for j in range(len(rows) - 1):
         for k in range(HEAD_K):
             k1 = (k + 1) % HEAD_K
-            F.append([j * HEAD_K + k, (j + 1) * HEAD_K + k, (j + 1) * HEAD_K + k1, j * HEAD_K + k1])
+            F.append([rows[j][k], rows[j + 1][k], rows[j + 1][k1], rows[j][k1]])
     for k in range(HEAD_K):
-        k1 = (k + 1) % HEAD_K
-        F.append([n, k, k1])
-        F.append([n + 1, (R - 1) * HEAD_K + k1, (R - 1) * HEAD_K + k])
+        F.append([top, rows[0][k], rows[0][(k + 1) % HEAD_K]])
     V = np.array(V)
-    # wind every face outward from the head's middle
-    c = np.array(hc)
+    # wind every face outward from the axis of head and neck
     out = []
     for f in F:
         pts = V[f]
+        cen = pts.mean(axis=0)
+        axis = np.array([hc[0], hc[1] if cen[2] > hc[2] - rz * 0.9 else ny, min(cen[2], hc[2]) if cen[2] > hc[2] - rz * 0.9 else cen[2]])
         nrm = np.cross(pts[1] - pts[0], pts[2] - pts[0])
-        if np.dot(nrm, pts.mean(axis=0) - c) < 0:
+        if np.dot(nrm, cen - axis) < 0:
             f = list(reversed(f))
         out.append(f)
-    return {"V": V, "F": out, "N": vertex_normals(V, out), "t": np.array(T), "a": np.array(A), "shade": np.array(SH), "c": c, "r": hr}
+    W = np.zeros((len(V), NB))
+    for i, w in enumerate(WH):
+        for bname, val in w.items():
+            W[i, BI[bname]] = val
+    return {"V": V, "F": out, "N": vertex_normals(V, out), "t": np.array(T), "a": np.array(A), "shade": np.array(SH), "W": W, "c": np.array(hc), "r": hr}
 
 
 def hair_and_beard(p, H, body, P, PW, cfg):
-    J = body["joints"]
     hair_col = linear(cfg["hair"])
     rng = rng_for(cfg["name"] + "hair")
     seed = rng.random()
 
     def hcol(q):
         t = 0.5 + 0.5 * n3(Vector((q[0] * 30, q[1] * 30, q[2] * 30)), 1.0, seed)
-        return col_mix(col_scale(hair_col, 0.78), hair_col, t)
+        return col_mix(col_scale(hair_col, 0.8), hair_col, t)
 
     t, a = H["t"], H["a"]
     ca = np.cos(a)
-    # hair: a volume over the crown and the back of the head to the nape; the face stays free
-    # the hairline sits high on the forehead
-    scalp = (t > 0.55) | ((t > 0.3) & (ca < 0.6)) | ((ca < -0.05) & (t > -0.3)) | ((ca < -0.4) & (t > -0.6))
-    thick = 0.02 if cfg["sex"] == "male" else 0.014
+    head = t >= -1.0
+    # hair: a cap over the crown and the back of the head; it meets the forehead in a soft line high
+    # on the brow and stops at the nape
+    scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45)))
+    thick = 0.018 if cfg["sex"] == "male" else 0.012
 
     def off(i):
-        return thick * (0.7 + 0.3 * max(0.0, -ca[i])) + 0.004 * n3(Vector(H["V"][i] * 25), 1.0, seed)
+        return thick * (0.75 + 0.25 * max(0.0, -ca[i])) + 0.003 * n3(Vector(H["V"][i] * 25), 1.0, seed)
 
-    shell(p, H["V"], H["F"], H["N"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)))
+    shell(p, H["V"], H["F"], H["N"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), taper=True)
     if cfg["sex"] != "male":
         return
-    # the beard: a volume over jaw, chin and cheeks below the nose, standing out from the jaw and
-    # longer at the chin (Noah's the longest)
-    length = {"short": 0.006, "full": 0.022, "long": 0.06}[cfg["beard"]]
-    # below the mouth in front, from the cheeks down at the sides: it follows the jaw
-    jaw = ((t <= -0.5) & (ca > -0.35)) | ((t <= -0.2) & (ca > -0.35) & (ca < 0.8))
+    # the beard grows from the cheeks below the cheekbones, round the jaw from ear to ear and under
+    # the chin, with the moustache under the nose: one volume on the face, thicker at the chin
+    length = {"short": 0.006, "full": 0.02, "long": 0.055}[cfg["beard"]]
+    side = np.abs(a)
+    cheeks = head & (t <= -0.12) & (side > math.radians(40)) & (side < math.radians(110))
+    chin = head & (t <= -0.42) & (side <= math.radians(60))
+    lip = head & (t <= -0.3) & (t >= -0.42) & (side <= math.radians(35))
+    under = (t < -1.05) & (t > -1.15) & (ca > 0.0)
+    beard = cheeks | chin | lip | under
 
     def boff(i):
-        return 0.014 + 0.008 * max(0.0, ca[i]) + 0.003 * n3(Vector(H["V"][i] * 30), 1.0, seed + 2)
+        return 0.006 + 0.008 * max(0.0, ca[i]) * smoothstep(-0.3, -0.8, t[i]) + 0.002 * n3(Vector(H["V"][i] * 30), 1.0, seed + 2)
 
     def disp(i):
-        # rounded at the chin: the middle hangs longest, the sides follow the jaw
-        down = max(0.0, ca[i]) * smoothstep(-0.5, -1.0, t[i])
+        down = max(0.0, ca[i]) ** 1.5 * smoothstep(-0.5, -1.0, t[i] if t[i] >= -1.0 else -1.0)
         return np.array([0.0, -0.25 * length * down, -length * down])
 
     def bweights(X):
         W = np.zeros((len(X), NB))
         for i, x in enumerate(X):
-            u = max(0.0, min(1.0, (H["c"][2] - H["r"][2] * 0.8 - x[2]) / 0.08))
+            u = max(0.0, min(1.0, (H["c"][2] - H["r"][2] * 0.9 - x[2]) / 0.07))
             W[i, BI["head"]] = 1.0 - 0.4 * u
             W[i, BI["neck"]] = 0.4 * u
         return W
 
-    shell(p, H["V"], H["F"], H["N"], jaw, boff, hcol, "hair", bweights, displace=disp)
+    shell(p, H["V"], H["F"], H["N"], beard, boff, hcol, "hair", bweights, displace=disp, taper=True)
 
 
 def head_cover(p, H, body, P, PW, cfg, sm):
@@ -947,8 +991,8 @@ def head_cover(p, H, body, P, PW, cfg, sm):
     ca = np.cos(a)
     if kind in ("wrap", "wrap_low"):
         low = {"wrap": 0.32, "wrap_low": 0.2}[kind]
-        sel = (t > low + 0.12 * ca) | ((ca < -0.2) & (t > low - 0.25))
-        puff = {"wrap": 0.042, "wrap_low": 0.034}[kind]
+        sel = (t >= -1.0) & ((t > low + 0.12 * ca) | ((ca < -0.2) & (t > low - 0.25)))
+        puff = {"wrap": 0.034, "wrap_low": 0.03}[kind]
 
         def off(i):
             # turns of a wrapped cloth: low ridges round the head, uneven
@@ -963,27 +1007,18 @@ def head_cover(p, H, body, P, PW, cfg, sm):
 
 
 def head_band(p, H, body, cfg, col):
-    """A rolled cloth band tied round the head above the brow, close to it and thick enough to read."""
-    n = HEAD_K
-    hc = H["c"]
-    start = p.mark()
-    rings = []
-    V = H["V"]
-    for dz, extra in ((-0.024, 0.016), (-0.02, 0.028), (0.0, 0.032), (0.02, 0.028), (0.024, 0.014)):
-        ring = []
-        for k in range(n):
-            ang = 2 * math.pi * k / n
-            d = np.array([math.sin(ang), -math.cos(ang)])
-            z = hc[2] + H["r"][2] * 0.58 + dz - 0.04 * max(0.0, math.cos(ang + math.pi))  # lower at the back
-            sel = np.abs(V[:, 2] - z) < 0.03
-            pts = V[sel][:, :2]
-            r = float(((pts - hc[:2]) @ d).max()) if len(pts) else H["r"][0]
-            pt = (hc[0] + d[0] * (r + extra), hc[1] + d[1] * (r + extra), z)
-            ring.append(p.b.v(pt, col(pt)))
-        rings.append(ring)
-    grid_faces(p, rings, n, "garment", outward=lambda q: (q.x - hc[0], q.y - hc[1], 0.0))
-    X = p.verts(start)
-    p.set_weights(start, np.tile(np.eye(NB)[BI["head"]], (len(X), 1)))
+    """A rolled cloth band tied round the head above the brow, lying on the hair and the forehead:
+    a layer over the head's own faces in a strip round it (lower at the back), so it hugs the head
+    from every side and never stands off it as a ring."""
+    t, a = H["t"], H["a"]
+    ca = np.cos(a)
+    mid = 0.5 - 0.22 * np.clip(-ca, 0.0, 1.0)
+    sel = (t >= -1.0) & (np.abs(t - mid) <= 0.17)
+
+    def off(i):
+        return 0.026 + 0.004 * n3(Vector(H["V"][i] * 20), 1.0, 7.0)
+
+    shell(p, H["V"], H["F"], H["N"], sel, off, col, "garment", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), close_edge=0.006)
 
 
 def veil(p, body, P, PW, cfg, hc, hr, sm, col):
@@ -991,10 +1026,10 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
     the face open, and falls over the shoulders to the upper back and the top of the chest."""
     J = body["joints"]
     nu = 9
-    a0 = math.radians(58)
+    a0 = math.radians(50)
     rows_head = [0.0, 0.3, 0.58, 0.85, 1.0]
     rows_drape = [0.45, 1.0]
-    o = 0.036
+    o = 0.026
     shoulder_z = J["upper_arm_l"].z + 0.035
     z_end = shoulder_z - 0.3
     c_sh, r_sh = ring_at(sm, shoulder_z - 0.04)
@@ -1014,7 +1049,7 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
     start = p.mark()
     grid = []
     for v in rows_head:
-        phi = math.radians(8 + 100 * v)
+        phi = math.radians(3 + 105 * v)
         row = []
         for k in range(nu):
             alpha = a0 + (2 * math.pi - 2 * a0) * k / (nu - 1)
@@ -1043,7 +1078,7 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
     for row in grid:
         ids.append([p.b.v(tuple(q), col(q)) for q in row])
     grid_faces(p, ids, nu, "garment", closed=False, outward=lambda q: (q.x - hc[0], q.y - hc[1], q.z - hc[2] + 0.1))
-    inner_col = col_scale(linear(cfg["head_col"]), 0.55)
+    inner_col = col_scale(linear(cfg["head_col"]), 0.82)
     lin = []
     for row in grid:
         lr = []
@@ -1156,9 +1191,8 @@ def build_parts(name):
     p = Parts()
     hc, hr = head_frame(SV, zone, body)
     # the base head is replaced by our own (a face with brow, nose, cheeks and jaw); its neck stays
-    head_w = SW[:, BI["head"]]
-    jaw_z = hc[2] - hr[2] * 1.0
-    keep_face = [f for f in SF if not (all(zone[i] == "head" for i in f) and (float(np.mean(head_w[f])) > 0.55 or max(SV[i, 2] for i in f) > jaw_z))]
+    # the base body's head and neck are replaced by ours (one smooth surface); hands and feet stay
+    keep_face = [f for f in SF if not all(zone[i] == "head" for i in f)]
     used = sorted({i for f in keep_face for i in f})
     remap = {o: n for n, o in enumerate(used)}
     skin = linear(cfg["skin"])
@@ -1172,19 +1206,21 @@ def build_parts(name):
     for f in keep_face:
         p.b.face([start + remap[i] for i in f], "skin")
     p.set_weights(start, SW[used])
-    H = build_head(hc, hr)
+    # the neck's size, measured on the base body at the neck joint
+    nsel = (np.abs(P[:, 2] - J["neck"].z) < 0.025) & (bw(PW, ("neck",)) > 0.4)
+    NP = P[nsel]
+    ny = float((NP[:, 1].max() + NP[:, 1].min()) / 2)
+    neck = (ny, float(np.abs(NP[:, 0]).max()) * 0.82, float((NP[:, 1].max() - NP[:, 1].min()) / 2) * 0.85, J["neck"].z)
+    # the head sits a little lower on a shorter neck than the base body's
+    hc = hc + np.array([0.0, 0.0, -0.018])
+    H = build_head(hc, hr, neck)
     start = p.mark()
     for i, q in enumerate(H["V"]):
         t = 0.5 + 0.5 * n3(Vector(q * 12.0), 1.0, seed)
-        p.b.v(tuple(q), col_scale(col_mix(col_scale(skin, 0.92), skin, t), H["shade"][i]))
+        p.b.v(tuple(q), col_scale(col_mix(col_scale(skin, 0.93), skin, t), H["shade"][i]))
     for f in H["F"]:
         p.b.face([start + i for i in f], "skin")
-    Wh = np.zeros((len(H["V"]), NB))
-    for i, q in enumerate(H["V"]):
-        u = max(0.0, min(1.0, (hc[2] - hr[2] * 0.75 - q[2]) / 0.06)) * (1.0 if math.cos(H["a"][i]) < 0 else 0.4)
-        Wh[i, BI["head"]] = 1.0 - 0.5 * u
-        Wh[i, BI["neck"]] = 0.5 * u
-    p.set_weights(start, Wh)
+    p.set_weights(start, H["W"])
     sm, levels, hip, armpit = tunic(p, body, P, PW, cfg, cut)
     waist = (J["hips"].z + J["spine"].z) / 2 + 0.02
     sash(p, body, P, PW, cfg, sm, waist, 0.11 if male else 0.085)
@@ -1235,7 +1271,7 @@ def make_armature(joints, name="figure_rig"):
 
 
 def to_skinned_object(p, name, rig):
-    obj = p.b.to_object(name, 60.0)
+    obj = p.b.to_object(name, 85.0)  # smooth: no hard facet edges on skin or cloth
     W = np.array(p.W)
     # every vertex follows some joint: one left without weight takes its nearest weighted neighbour's
     X = np.array([tuple(v) for v in p.b.verts])
