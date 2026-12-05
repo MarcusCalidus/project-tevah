@@ -17,6 +17,7 @@ import {
   REFUSAL_REASONS,
   SEASON_REFUSALS,
   campaignFromState,
+  changeDesign,
   emptyPlan,
   fixtureCampaign,
   getMap,
@@ -365,20 +366,30 @@ describe('controller: determinism and saving', () => {
     const campaignStore = slowStore(log, 'campaign');
     const planStore = slowStore(log, 'plan');
     const controller = await createController({ stores: pair(campaignStore, planStore) });
-    void controller.dispatch({ type: 'new_campaign', seed: 1 });
+    const release = async (): Promise<void> => {
+      for (let i = 0; i < 10 && log.filter((l) => l.startsWith('start')).length > log.filter((l) => l.startsWith('end')).length; i++) {
+        campaignStore.release();
+        planStore.release();
+        await Promise.resolve();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    // A new game waits for its write (its result says whether it was saved).
+    const started = controller.dispatch({ type: 'new_campaign', seed: 1 });
+    await new Promise((resolve) => setImmediate(resolve));
+    await release();
+    expect(await started).toEqual({ ok: true });
+    log.length = 0;
+    // A design change writes the campaign, slowly; the plan changes after it wait.
+    await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.dispatch({ type: 'set_worship', format: 'account', topic: null });
     await controller.dispatch({ type: 'set_order', member: 'shem', order: { task: 'fell', hex: homeForest } });
     // One write runs; the others wait.
     expect(log.filter((l) => l.startsWith('start'))).toHaveLength(1);
-    for (let i = 0; i < 10 && log.filter((l) => l.startsWith('start')).length > log.filter((l) => l.startsWith('end')).length; i++) {
-      campaignStore.release();
-      planStore.release();
-      await Promise.resolve();
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    await release();
     await controller.flush();
-    // The campaign of the start, then only the latest plan: the plans between were overtaken while the first write ran.
+    // The changed campaign, then only the latest plan: the plans between were overtaken while the first write ran.
     expect(log.length).toBe(4);
     // Never two writes at once: every start is followed by its end before the next start.
     for (let i = 0; i < log.length; i += 2) {
@@ -388,7 +399,8 @@ describe('controller: determinism and saving', () => {
     const stored = JSON.parse(planStore.text!) as { plan: SeasonPlan };
     expect(stored.plan).toEqual(controller.plan());
     expect(stored.plan.orders.shem).toEqual({ task: 'fell', hex: homeForest });
-    expect(campaignStore.text).toBe(serializeCampaign(newCampaign(1)));
+    const door = changeDesign(newCampaign(1), 'door', { door_position: 'side' });
+    expect(door.ok && campaignStore.text === serializeCampaign(door.campaign)).toBe(true);
   });
 });
 
