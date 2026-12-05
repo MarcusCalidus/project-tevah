@@ -44,14 +44,16 @@ function num(design: DesignValues, id: DesignParameterId): number | null {
   return typeof v === 'number' ? v : null;
 }
 
-/** Section 8: number of decks in the design (the commanded number while unset, so the stage list can be shown). */
-export function deckCount(design: DesignValues): number {
-  return num(design, 'deck_count') ?? (PARAM_BY_ID.deck_count.commanded as number);
-}
+/** Section 8: the fewest decks a design on offer can have. Every design has at least these deck stages. */
+const FEWEST_DECKS = Math.min(...PARAM_BY_ID.deck_count.options.map(Number));
 
-/** Section 7: the stages of this design, in build order. */
+/**
+ * Sections 7 and 20: the stages of this design, in build order. While the deck count is not set,
+ * the list holds only the deck stages every design on offer has (`deck_1`), so that it tells
+ * nothing of the commanded number; the others appear once the count is set.
+ */
 export function stageList(design: DesignValues): StageId[] {
-  const decks = DECK_STAGES.slice(0, deckCount(design));
+  const decks = DECK_STAGES.slice(0, num(design, 'deck_count') ?? FEWEST_DECKS);
   return STAGES.filter((s) => !s.startsWith('deck_') || decks.includes(s));
 }
 

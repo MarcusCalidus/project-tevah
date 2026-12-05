@@ -74,10 +74,10 @@ describe('section 16: order of one season’s resolution', () => {
 
   it('7 before 8: food runs out before the safety check', () => {
     const base = exploreAll(quietGame());
-    const forest = map.forests.find((f) => map.hexes[f]!.region === 'northern_hills')!;
+    const forest = map.forests.find((f) => map.hexes[f]!.region === 'southern_hills')!;
     const state = patch(base, {
       stock: { ...base.stock, larder: 0 },
-      regions: base.regions.map((r) => (r.id === 'northern_hills' ? { ...r, status: 'threatened' } : r)),
+      regions: base.regions.map((r) => (r.id === 'southern_hills' ? { ...r, status: 'threatened' } : r)),
     });
     const result = resolveSeason(state, plan({ shem: { task: 'fell', hex: forest } }));
     expect(result.ok === false && result.failure.id).toBe('food_out');

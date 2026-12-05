@@ -581,8 +581,10 @@ function planExplore(p: Planner): void {
 /** Beams still to be built into every timber stage. */
 function beamsNeeded(state: GameState): number {
   const commanded = commandedDesign();
+  // The reference player knows the commission: it plans for the commanded design where a section is not set yet.
+  const planned = Object.fromEntries(DESIGN_PARAMETERS.map((p) => [p.id, state.design[p.id] ?? p.commanded])) as DesignValues;
   let need = 0;
-  for (const stage of stageList(state.design)) {
+  for (const stage of stageList(planned)) {
     if (STAGE_DEFS[stage].material !== 'beams') continue;
     const amount = stageAmount(state.design, stage) ?? stageAmount(commanded, stage) ?? 0;
     need += Math.max(0, amount - state.built[stage]);

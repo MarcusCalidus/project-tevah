@@ -418,6 +418,18 @@ The lead showed Marco the figures three times on a private page: the first pass;
 
 Named on that page as still to correct, and not part of what was approved: two tools at the smithy that lean almost upright, and a stray stone on an awning.
 
+## 2026-12-05: the night without the maintainer
+
+Marco: "for the rest of the night you will work unattended. ask open questions now. go with best guess if a blocker arises, record for review". The lead put three questions to him with the question tool; he chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 84 | The blocking checkpoints that come up while he sleeps (the build-design screen, the ark's build stages, the first full interface layout) | **Go on by the lead's own verdict.** The lead judges each, fixes what it finds, goes on with dependent work, and puts every checkpoint on a page for the morning. Each is recorded as not yet approved, and anything Marco rejects is redone. | Stop at each checkpoint |
+| 85 | What should be furthest along in the morning | **A campaign that can be played in the browser:** the interface with the map and orders, the season plan, reports and events, the worship evening, the design screen, the notes view, save and load. Plain where it has to be, playable from the commission onwards, in English and German. | The best-looking scene; both evenly |
+| 86 | The audio worktree, which his own session is still editing | **Merge what is committed and leave the rest to his session.** The review's findings go to that session as a note. | The lead takes over the audio; leave audio alone |
+
+What the lead decides alone in this time is listed in `docs/progress.md` under "Taken unattended, for Marco's review".
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

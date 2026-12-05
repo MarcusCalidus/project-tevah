@@ -26,4 +26,4 @@ export { memorySaveStore, memorySaveStores } from './store.ts';
 export type { ReplaceResult, SaveStore, SaveStores } from './store.ts';
 export { indexedDbSaveStores, SAVE_DATABASE, SAVE_OBJECT_STORE } from './idb.ts';
 export { randomSeed } from './seed.ts';
-export { tokenOf } from './slot.ts';
+export { STORAGE_TIMEOUT_MS, tokenOf } from './slot.ts';

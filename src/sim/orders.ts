@@ -26,6 +26,26 @@ const TASK_TERRAIN: Readonly<Record<Exclude<TaskId, 'stay'>, readonly TerrainId[
   visit_smith: ['settlement'],
 };
 
+/** Section 5: the tasks done at the site. Their place is the `ark` hex (`map.ark`). */
+const SITE_TASKS: readonly TaskId[] = ['hew', 'join', 'boil_tar', 'coat'];
+/** Sections 2 and 5 (decision 79, the lead's reading): the tasks that may name any hex of the ark's footprint. */
+const FOOTPRINT_TASKS: readonly TaskId[] = [...SITE_TASKS, 'store'];
+
+/**
+ * Sections 2 and 5 (decision 79, the lead's reading): the ark's footprint is one place for orders.
+ * A site task given on any footprint hex is the same order on the `ark` hex; `store` given there is
+ * the same order on `home`, where it is given otherwise. Every other order is returned as it is.
+ * `checkOrder` and the resolution both read orders through this one function, so the work, the
+ * path cost `d`, the team and the member's position at the season's end are those of that place.
+ */
+export function normalizeOrder(order: Order): Order {
+  if (order.task === 'stay' || !FOOTPRINT_TASKS.includes(order.task)) return order;
+  const map = getMap();
+  if (!map.arkFootprint.includes(order.hex)) return order;
+  const hex = order.task === 'store' ? map.home : map.ark;
+  return hex === order.hex ? order : { ...order, hex };
+}
+
 /**
  * Section 9 (decision 51): food can be put into the ark only once the compartments stage is
  * finished and its design check has passed.
@@ -38,7 +58,8 @@ export function storeAllowed(state: GameState): boolean {
  * Section 5: whether a member can be given an order now, and if not, why. The checks run in a
  * fixed order so that the reason is the first that applies. Pure and cheap.
  */
-export function checkOrder(state: GameState, member: MemberId, order: Order): OrderCheck {
+export function checkOrder(state: GameState, member: MemberId, given: Order): OrderCheck {
+  const order = normalizeOrder(given);
   if (order.task === 'stay') return { ok: true, cost: 0 };
   const map = getMap();
   const hex = order.hex;
@@ -47,6 +68,10 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
 
   const terrains = TASK_TERRAIN[order.task];
   if (terrains && !terrains.includes(h.terrain)) return { ok: false, reason: 'wrong_place' };
+  if (SITE_TASKS.includes(order.task) && hex !== map.ark) return { ok: false, reason: 'wrong_place' };
+  // Section 2 (decision 79): the footprint is explored from the start and is one place for orders;
+  // `explore` there would leave a member on building ground.
+  if (order.task === 'explore' && map.arkFootprint.includes(hex)) return { ok: false, reason: 'wrong_place' };
   if (order.task === 'haul' && (order.cargo === 'logs') !== (h.terrain === 'forest')) return { ok: false, reason: 'wrong_place' };
   if (order.task === 'visit_smith' && !map.smiths.includes(hex)) return { ok: false, reason: 'no_smith' };
 
@@ -96,10 +121,19 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
   return { ok: true, cost: path.cost };
 }
 
-/** The orders that make sense on a hex (by its terrain), each with its check. */
+/**
+ * The orders that make sense on a hex (by its terrain), each with its check. On every hex of the
+ * ark's footprint these are the orders of the site and `store`, as `normalizeOrder` gives them (on
+ * the `ark` hex and on `home`); `explore` is not offered there, as the footprint is explored from
+ * the start.
+ */
 export function ordersAt(state: GameState, member: MemberId, hex: number): { readonly order: Order; readonly check: OrderCheck }[] {
   const h = getMap().hexes[hex];
   if (!h) return [];
+  if (getMap().arkFootprint.includes(hex)) {
+    const orders = FOOTPRINT_TASKS.map((task) => normalizeOrder({ task, hex } as Order));
+    return orders.map((order) => ({ order, check: checkOrder(state, member, order) }));
+  }
   const orders: Order[] = [];
   for (const [task, terrains] of Object.entries(TASK_TERRAIN) as [Exclude<TaskId, 'stay'>, readonly TerrainId[] | null][]) {
     if (task === 'explore' || (terrains && !terrains.includes(h.terrain))) continue;

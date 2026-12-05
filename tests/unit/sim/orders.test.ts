@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { hexesWithin, neighbours } from '../../../src/sim/hex.ts';
-import { MEMBERS, REFUSAL_REASONS, REGIONS } from '../../../src/sim/ids.ts';
+import { MEMBERS, REFUSAL_REASONS, REGIONS, SKILLS, TASKS } from '../../../src/sim/ids.ts';
 import type { RegionId } from '../../../src/sim/ids.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
-import { checkOrder, ordersAt } from '../../../src/sim/orders.ts';
-import type { GameState } from '../../../src/sim/types.ts';
+import { checkOrder, normalizeOrder, ordersAt } from '../../../src/sim/orders.ts';
+import type { GameState, Order } from '../../../src/sim/types.ts';
 import { pathTo } from '../../../src/sim/world.ts';
 import { atStage, exploreAll, learn, map, patch, plan, quietGame, resolveOk } from './helpers.ts';
 
@@ -44,7 +44,7 @@ describe('section 5: which orders are possible', () => {
     expect(checkOrder(state, 'shem', { task: 'haul', hex: tarpit, cargo: 'logs' })).toEqual({ ok: false, reason: 'wrong_place' });
     expect(checkOrder(state, 'shem', { task: 'haul', hex: nearForest, cargo: 'raw_tar' })).toEqual({ ok: false, reason: 'wrong_place' });
     expect(checkOrder(state, 'shem', { task: 'farm', hex: nearForest })).toEqual({ ok: false, reason: 'wrong_place' });
-    expect(checkOrder(state, 'shem', { task: 'store', hex: map.ark })).toEqual({ ok: false, reason: 'wrong_place' });
+    expect(checkOrder(state, 'shem', { task: 'store', hex: nearForest })).toEqual({ ok: false, reason: 'wrong_place' });
     expect(checkOrder(state, 'shem', { task: 'fell', hex: -1 })).toEqual({ ok: false, reason: 'wrong_place' });
   });
 
@@ -153,5 +153,81 @@ describe('section 5: which orders are possible', () => {
     expect(atArk.find((o) => o.order.task === 'join')!.check).toEqual({ ok: false, reason: 'design_not_set' });
     expect(ordersAt(state, 'noah', settlement).map((o) => o.order.task)).toContain('warn');
     expect(hexesWithin(map.home, 0)).toEqual([map.home]);
+  });
+
+  it('decision 79: the footprint is one place for orders; a site task on any of its hexes is the order at the ark hex', () => {
+    const state = learn(atStage(exploreAll(newGame(1)), 'frame'), 'carpentry', 'tar_boiling');
+    const ready = patch(state, { stock: { ...state.stock, logs: 50, beams: 50, rawTar: 20 } });
+    const ground = map.arkFootprint.filter((h) => h !== map.ark);
+    expect(ground).toHaveLength(23);
+    for (const task of ['hew', 'join', 'boil_tar'] as const) {
+      const atArk = checkOrder(ready, 'shem', { task, hex: map.ark });
+      expect(atArk.ok, task).toBe(true);
+      for (const hex of ground) expect(checkOrder(ready, 'shem', { task, hex }), `${task} at ${hex}`).toEqual(atArk);
+      expect(normalizeOrder({ task, hex: ground[5]! })).toEqual({ task, hex: map.ark });
+    }
+    const coating = learn(atStage(exploreAll(newGame(1)), 'coating'), 'tar_boiling', 'hull_coating');
+    expect(checkOrder(coating, 'shem', { task: 'coat', hex: ground[0]! })).toEqual(checkOrder(coating, 'shem', { task: 'coat', hex: map.ark }));
+    // `store` on the footprint is the order at home, where it is given otherwise.
+    expect(normalizeOrder({ task: 'store', hex: ground[3]! })).toEqual({ task: 'store', hex: map.home });
+    expect(checkOrder(ready, 'shem', { task: 'store', hex: ground[3]! })).toEqual(checkOrder(ready, 'shem', { task: 'store', hex: map.home }));
+    // Other orders and other places are left as they are.
+    expect(normalizeOrder({ task: 'explore', hex: ground[0]! })).toEqual({ task: 'explore', hex: ground[0]! });
+    expect(normalizeOrder({ task: 'fell', hex: nearForest })).toEqual({ task: 'fell', hex: nearForest });
+    expect(checkOrder(ready, 'shem', { task: 'hew', hex: nearForest })).toEqual({ ok: false, reason: 'wrong_place' });
+    // Every footprint hex offers the same orders, each named at its place; explore and stay are not offered there.
+    const offered = ordersAt(ready, 'shem', map.ark);
+    expect(offered.map((o) => o.order.task).sort()).toEqual(['boil_tar', 'coat', 'hew', 'join', 'store']);
+    for (const o of offered) expect(o.order).toEqual({ task: o.order.task, hex: o.order.task === 'store' ? map.home : map.ark });
+    for (const hex of ground) expect(ordersAt(ready, 'shem', hex)).toEqual(offered);
+  });
+
+  it('decision 79: no order on any footprint hex leaves a member on the footprint but on the ark hex', () => {
+    const frame = patch(learn(atStage(exploreAll(newGame(2)), 'frame'), ...SKILLS), { stock: { ...newGame(2).stock, logs: 80, beams: 80, rawTar: 30, larder: 200 } });
+    const coating = patch(learn(atStage(exploreAll(newGame(2)), 'coating'), ...SKILLS), { stock: { ...newGame(2).stock, rawTar: 30, pitch: 30, larder: 200 } });
+    const worn = (s: GameState) => patch(s, { tools: { felling: 50, shaping: 50 } });
+    const orders = (hex: number): Order[] =>
+      TASKS.map((task): Order => {
+        if (task === 'stay') return { task };
+        if (task === 'haul') return { task, hex, cargo: 'logs' };
+        if (task === 'visit_smith') return { task, hex, sets: ['felling', 'shaping'] };
+        return { task, hex };
+      });
+    let atSite = 0;
+    for (const state of [worn(frame), worn(coating)]) {
+      for (const hex of map.arkFootprint) {
+        for (const order of orders(hex)) {
+          const r = resolveOk(state, plan({ shem: order }));
+          const position = r.state.members.find((m) => m.id === 'shem')!.position;
+          const label = `${order.task} at ${hex}`;
+          expect(position === map.ark || !map.arkFootprint.includes(position), label).toBe(true);
+          if (order.task === 'explore') expect(checkOrder(state, 'shem', order), label).toEqual({ ok: false, reason: 'wrong_place' });
+          if (position === map.ark) atSite++;
+        }
+      }
+    }
+    // hew, join and boil_tar in the frame stage; hew, coat and boil_tar in the coating stage: on all 24 hexes.
+    expect(atSite).toBe(24 * 6);
+    expect(checkOrder(frame, 'shem', { task: 'explore', hex: map.ark })).toEqual({ ok: false, reason: 'wrong_place' });
+  });
+
+  it('decision 79: the same plan given on the ark hex or on other footprint hexes resolves to byte-identical states', () => {
+    const state = learn(atStage(exploreAll(newGame(4)), 'frame'), 'carpentry', 'tar_boiling', 'food_drying');
+    const ready = patch(state, { stock: { ...state.stock, logs: 80, beams: 80, rawTar: 30 } });
+    const ground = map.arkFootprint.filter((h) => h !== map.ark);
+    const atSite = plan({ shem: { task: 'hew', hex: map.ark }, ham: { task: 'hew', hex: map.ark }, japheth: { task: 'join', hex: map.ark }, noah: { task: 'boil_tar', hex: map.ark } });
+    const spread = plan({ shem: { task: 'hew', hex: ground[0]! }, ham: { task: 'hew', hex: ground[22]! }, japheth: { task: 'join', hex: ground[9]! }, noah: { task: 'boil_tar', hex: ground[14]! } });
+    const a = resolveOk(ready, atSite);
+    const b = resolveOk(ready, spread);
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    // Two hewers on different footprint hexes are one team at the site, and end the season on the ark hex.
+    expect(b.state.members.filter((m) => ['shem', 'ham', 'japheth', 'noah'].includes(m.id)).map((m) => m.position)).toEqual([map.ark, map.ark, map.ark, map.ark]);
+    // Storing, given on the footprint, is storing at home.
+    const late = learn(atStage(exploreAll(newGame(4)), 'coating'), 'food_drying');
+    const fed = patch(late, { stock: { ...late.stock, larder: 120 } });
+    const home = resolveOk(fed, plan({ shem: { task: 'store', hex: map.home } }));
+    const onGround = resolveOk(fed, plan({ shem: { task: 'store', hex: ground[7]! } }));
+    expect(JSON.stringify(onGround)).toBe(JSON.stringify(home));
+    expect(home.state.stock.stores).toBeGreaterThan(0);
   });
 });

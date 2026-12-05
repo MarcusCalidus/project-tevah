@@ -38,6 +38,7 @@ export interface IdbObjectStoreLike {
 
 export interface IdbTransactionLike {
   readonly error: unknown;
+  abort(): void;
   objectStore(name: string): IdbObjectStoreLike;
   oncomplete: Handler;
   onerror: Handler;
@@ -69,12 +70,16 @@ function failure(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error('indexeddb_failed');
 }
 
-/** How long an open of the database may take before play goes on in memory (milliseconds). */
-export const OPEN_TIMEOUT_MS = 4000;
+/** How long an open of the database, or one transaction, may take before it counts as failed (milliseconds). */
+export const IDB_TIMEOUT_MS = 4000;
 
 export interface IndexedDbOptions {
-  /** How long an open may take; after it, the call rejects and the slot's state stays unknown. Default OPEN_TIMEOUT_MS. */
-  readonly openTimeoutMs?: number;
+  /**
+   * How long an open, or one transaction, may take. After it the call rejects; a transaction is
+   * aborted (it may still commit, which the controller tolerates: it reads before its next write).
+   * Default IDB_TIMEOUT_MS.
+   */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -84,7 +89,7 @@ export interface IndexedDbOptions {
  * is opened again on the next call.
  */
 export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browserFactory(), options: IndexedDbOptions = {}): SaveStores {
-  const timeout = options.openTimeoutMs ?? OPEN_TIMEOUT_MS;
+  const timeout = options.timeoutMs ?? IDB_TIMEOUT_MS;
   let opening: Promise<IdbDatabaseLike> | null = null;
 
   const open = (): Promise<IdbDatabaseLike> => {
@@ -144,14 +149,37 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
   /** A stored value as text; anything that is not text reads as no save. */
   const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+  /** A time limit on a transaction: when it runs out the transaction is aborted and the call rejects. Returns the function that stops it. */
+  const deadline = (tx: IdbTransactionLike, reject: (error: Error) => void): (() => void) => {
+    const timer = setTimeout(() => {
+      reject(new Error('indexeddb_timeout'));
+      try {
+        tx.abort();
+      } catch {
+        // It has finished meanwhile: then it stands, and the controller finds out by reading.
+      }
+    }, timeout);
+    return () => clearTimeout(timer);
+  };
+
   const read = async (key: string): Promise<string | null> => {
     const db = await open();
     return new Promise<string | null>((resolve, reject) => {
       const tx = transaction(db, 'readonly');
+      const stop = deadline(tx, reject);
       const request = tx.objectStore(SAVE_OBJECT_STORE).get(key);
-      request.onsuccess = () => resolve(textOf(request.result));
-      request.onerror = () => reject(failure(request.error));
-      tx.onabort = () => reject(failure(tx.error));
+      request.onsuccess = () => {
+        stop();
+        resolve(textOf(request.result));
+      };
+      request.onerror = () => {
+        stop();
+        reject(failure(request.error));
+      };
+      tx.onabort = () => {
+        stop();
+        reject(failure(tx.error));
+      };
     });
   };
 
@@ -160,9 +188,19 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
     const db = await open();
     return new Promise<void>((resolve, reject) => {
       const tx = transaction(db, 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(failure(tx.error));
-      tx.onabort = () => reject(failure(tx.error));
+      const stop = deadline(tx, reject);
+      tx.oncomplete = () => {
+        stop();
+        resolve();
+      };
+      tx.onerror = () => {
+        stop();
+        reject(failure(tx.error));
+      };
+      tx.onabort = () => {
+        stop();
+        reject(failure(tx.error));
+      };
       change(tx.objectStore(SAVE_OBJECT_STORE));
     });
   };
@@ -179,9 +217,19 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
       const tx = transaction(db, 'readwrite');
       const store = tx.objectStore(SAVE_OBJECT_STORE);
       let result: ReplaceResult = { outcome: 'written' };
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(failure(tx.error));
-      tx.onabort = () => reject(failure(tx.error));
+      const stop = deadline(tx, reject);
+      tx.oncomplete = () => {
+        stop();
+        resolve(result);
+      };
+      tx.onerror = () => {
+        stop();
+        reject(failure(tx.error));
+      };
+      tx.onabort = () => {
+        stop();
+        reject(failure(tx.error));
+      };
       const request = store.get(SAVE_KEYS.campaign);
       request.onsuccess = () => {
         const current = textOf(request.result);

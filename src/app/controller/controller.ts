@@ -30,7 +30,7 @@ import {
 } from '../../sim/index.ts';
 import type { Campaign, Failure, FixtureName, PlayerView, SeasonPlan } from '../../sim/index.ts';
 import { canFocus, fitPlan, normalizeOrder, readPlan, serializePlan, withOrders } from './plan.ts';
-import { createSlot, tokenOf } from './slot.ts';
+import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from './slot.ts';
 import { memorySaveStores } from './store.ts';
 import type { SaveStores } from './store.ts';
 import { ACTION_TYPES } from './types.ts';
@@ -51,6 +51,11 @@ export interface ControllerOptions {
   readonly fixture?: FixtureName;
   /** Tests only: starts from this campaign as if the player had chosen to replace the slot. */
   readonly campaign?: Campaign;
+  /**
+   * How long one storage operation (a read, a compare and swap, a plan write, a delete) may take
+   * before it counts as failed and play goes on in memory. Default STORAGE_TIMEOUT_MS (4 seconds).
+   */
+  readonly storageTimeoutMs?: number;
   /** Gets the error of a listener that throws. Default: thrown again in a microtask, so that it is seen. */
   readonly onListenerError?: (error: unknown) => void;
 }
@@ -147,11 +152,21 @@ export async function createController(options: ControllerOptions): Promise<Cont
   let model: Model = EMPTY_MODEL;
   // `?fixture=` never touches the player's save.
   const stores = options.fixture !== undefined ? memorySaveStores() : options.stores;
-  const slot = createSlot(stores, () => {
-    // A change during an action is told once the action is done.
-    if (inAction) return;
-    if (observe().changed) notify();
-  });
+  const slot = createSlot(
+    stores,
+    () => {
+      // A change during an action is told once the action is done.
+      if (inAction) return;
+      if (observe().changed) notify();
+    },
+    options.storageTimeoutMs ?? STORAGE_TIMEOUT_MS,
+    () => {
+      // A write answered after its time limit: the game being played is saved again (the write reads first).
+      const held = model.campaign;
+      if (held) slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
+      else slot.settle();
+    },
+  );
 
   /** What a stored text is: read once per text. */
   let described: { readonly text: string; readonly kind: Exclude<StoredKind, 'ours'>; readonly turn?: number } | null = null;
@@ -314,6 +329,8 @@ export async function createController(options: ControllerOptions): Promise<Cont
         if (action.seed === undefined) hookSeed = undefined;
         play(newCampaign(seed), emptyPlan(), null);
         slot.settle();
+        // The result says whether the new game was saved or found another text (a third writer, a stale token).
+        await slot.flush();
         return done(true);
       }
       case 'load_save': {
