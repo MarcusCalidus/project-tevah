@@ -610,6 +610,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.violence_events.title', 'note.assumption.violence_events.body'],
     references: ['Genesis 6:4, 11'],
   },
+  // Decisions 75 and 76; docs/history-notes.md, C2 and D (point 2, D2). Genesis 6:4 in its shared wording.
+  {
+    id: 'note.assumption.nephilim_shown',
+    kind: 'note',
+    textKeys: ['note.assumption.nephilim_shown.title', 'note.assumption.nephilim_shown.body'],
+    references: ['Genesis 6:4'],
+  },
   {
     id: 'note.assumption.settlement_people',
     kind: 'note',
@@ -688,6 +695,13 @@ export const contentItems: readonly ContentItem[] = [
     kind: 'note',
     textKeys: ['note.assumption.tools.title', 'note.assumption.tools.body'],
     references: ['Genesis 4:22'],
+  },
+  // Decision 74. No verse and no reason for the tones are given (beyond tier 1 and the decision).
+  {
+    id: 'note.assumption.family_look',
+    kind: 'note',
+    textKeys: ['note.assumption.family_look.title', 'note.assumption.family_look.body'],
+    references: [],
   },
   {
     id: 'note.assumption.clothing',

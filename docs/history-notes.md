@@ -886,7 +886,7 @@ Looked at by the lead on 2026-12-05 at the maintainer's request: one still every
 - A settlement can have a market of stalls under cloth awnings, with pots and baskets. This fits decision 47.
 - The building ground as a clearing with stumps at the forest's edge fits the map.
 - The ark as a long box of plank courses, with a row of openings under the roof and a ramp to the entrance, fits decisions 17 and 19. A row of openings is one of the two readings of Genesis 6:16 (B1).
-- **Not to take over:** the video's paintings brace scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each of these is a cross or a T shape under CONTRIBUTING section 3. Our scaffolds use upright poles and level rails tied at the ends. The video pictures the Nephilim as huge men and shows blows, and the game shows neither (point 2).
+- **Not to take over:** the video's paintings brace scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each of these is a cross or a T shape under CONTRIBUTING section 3. Our scaffolds use upright poles and level rails tied at the ends. The video pictures the Nephilim as huge men and shows blows. The game shows no blows. Since decisions 75 and 76 its map draws figures of the Nephilim about a head taller and broader than other men, as a labelled game assumption; its texts give no height (point 2).
 
 ## Questions for the maintainer
 
