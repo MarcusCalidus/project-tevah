@@ -3,6 +3,13 @@ import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
 import './style.css';
 
+/**
+ * Names that `?fixture=` accepts. The browser tests read them from `data-fixtures` on the page and walk
+ * each one in the pseudo-language (tests/e2e/pseudo.spec.ts), so a name added to the controller's
+ * fixtures must be added here too.
+ */
+const KNOWN_FIXTURES: readonly string[] = [];
+
 const OPTIONS_KEY = 'tevah.options';
 
 const hooks = parseHooks(window.location.search);
@@ -72,6 +79,7 @@ function render(app: HTMLElement): void {
   rotate.setAttribute('role', 'status');
 
   app.replaceChildren(title, rotate);
+  document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
   document.documentElement.dataset['ready'] = '1';
 }
 

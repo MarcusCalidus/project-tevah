@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { english, german } from './catalog.ts';
 import type { TextKey } from './catalog.ts';
 
@@ -13,12 +14,21 @@ export const DEFAULT_LANGUAGE: Language = 'en';
 
 export type Params = Readonly<Record<string, string | number>>;
 
+/**
+ * `?lang=xx` is for tests only. It works in development (`vite`) and in the build that the browser
+ * tests use (`vite build --mode e2e`); in the published build the check is false at build time, so
+ * `xx` is not accepted. Read at call time so that a unit test can change the environment.
+ */
+export function pseudoEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.MODE === 'e2e';
+}
+
 export function isLanguage(value: unknown): value is Language {
   return value === 'en' || value === 'de' || value === 'xx';
 }
 
 /** Reads a language code such as `de`, `de-AT` or `en_US`; returns undefined when it is not supported. */
-export function parseLanguage(value: string | null | undefined, allowPseudo = true): Language | undefined {
+export function parseLanguage(value: string | null | undefined, allowPseudo = pseudoEnabled()): Language | undefined {
   if (!value) return undefined;
   const base = value.toLowerCase().split(/[-_]/)[0];
   if (base === 'xx') return allowPseudo ? 'xx' : undefined;

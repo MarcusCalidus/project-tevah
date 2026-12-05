@@ -1,6 +1,9 @@
 :root {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   line-height: 1.4;
+  /* A phone turned sideways must not enlarge the text on its own. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 html,
@@ -24,7 +27,11 @@ body {
 .screen {
   box-sizing: border-box;
   width: 100%;
-  padding: 16px;
+  /* viewport-fit=cover lets the page run under the notch and the home bar; keep the content clear of them. */
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
   overflow-wrap: anywhere;
 }
 
@@ -65,8 +72,16 @@ body {
   font-size: 0.75rem;
 }
 
-/* A phone held upright shows only the request to turn it. */
-@media (orientation: portrait) and (max-width: 599px) {
+/*
+ * Only a phone held upright shows just the request to turn it. Width alone cannot tell the cases apart:
+ * a narrow desktop window and an iPad in Split View or Slide Over are narrow too, and both are playable.
+ *  - (pointer: coarse) and (hover: none): the main input is a finger, so not a desktop window with a mouse.
+ *  - (max-device-width: 599px): the size of the whole screen, not of the window, so an iPad (768 px or more)
+ *    in a narrow Split View or Slide Over window is not taken for a phone. "device-width" is the old name
+ *    of the screen size and still works in every current browser; there is no newer feature for it.
+ *  - (orientation: portrait): the window is taller than wide.
+ */
+@media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {
   .title-screen {
     display: none;
   }
