@@ -122,8 +122,8 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
 - [ ] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
 - [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
-- [ ] `note.assumption.nephilim_shown` · note · Genesis 6:4 · en:6a6e0ed3 · de:3d89b8c6
-- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:2950217b · de:977b0b1b
+- [ ] `note.assumption.nephilim_shown` · note · Genesis 6:4 · en:aa3e1646 · de:42b5f33f
+- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:51c5e556 · de:48e31951
 - [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
 - [ ] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
@@ -136,7 +136,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
 - [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
 - [ ] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
-- [ ] `note.assumption.family_look` · note · - · en:90f2572a · de:d1947f61
+- [ ] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
