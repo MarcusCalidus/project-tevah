@@ -395,6 +395,19 @@ The lead showed Marco the map in 3D at desktop, tablet and phone size as a priva
 
 Still open from the same evening: the faces of the family figures (accept as they are, look for a better free head, or leave them to the polishing run) and whether the tones are right.
 
+## 2026-12-05: the ark's size on the map, faces, textures, clothing
+
+After the map's approval the lead put three questions to Marco with the question tool. A fourth point came from him unasked.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 79 | How big the ark is on the map, where a hex is drawn 20 m across and houses and people stand at their real size | **True to the people's scale, about seven hexes:** about 134 m long and 13 m high for the commanded design, as high as four house storeys. The map round the home is rearranged for it, and the rules' map data changes. | Three hexes at about half scale (the lead's recommendation); one hex, symbolic |
+| 80 | The family's faces, still simple close up after three passes | **Look for a better free head model.** A CC0 head with real facial shapes, fitted to the figures; the licence has to be clear. | Accept them for the map; leave them to the polishing run |
+| 81 | Whether free library textures may be the surface of man-made things (plaster on mud walls, reed, hewn wood) | **Yes, as a surface on our own models.** Shapes and period details stay ours and are checked as facts. This settles the lead's reading of decision 37. | Only for nature |
+| 82 | Clothing | Marco, unasked: **"clothing texture shall be more detailed (it was more detailed in Paul of Tarsus)".** | |
+
+The lead's reading, not Marco's words: for decision 79 the ark is built from the design the player has set, so its footprint has to hold the largest design on offer (350 by 60 cubits, about 156 by 27 m), with building ground beside it; the ark hex of the rules stays the place where the work is ordered. For decision 82, "more detailed" means cloth that shows its weave, folds, seams, hems and wear, and layered dress (an outer garment over a tunic, a sash with a knot), at the level of the figures in Marco's Paul of Tarsus project; nothing of that project's first-century dress (fringes, cases, Roman dress) is taken over, and the plain long garments of decision 22 stay.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
