@@ -2,6 +2,36 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Steps 2d and 5d: ridicule once per season; texts for the smith, trade and the family's warning
+
+**Done**
+
+- **Step 5d (pull request 11, merged).** Content round 3: the smith's offer, the wares list, the tool sets, seven notes on game assumptions, the warning by any member. `docs/history-notes.md` D2: what the pictures and captions of the video show. Reviewed before the push; six points corrected.
+- **Step 2d.** Decision 60: ridicule after warning weighs once in a season, however many visits met it. Tests for the three gaps the review of step 2c found. The harness has a strategy `many_warn`.
+- **Decisions 60 to 63 recorded:** ridicule once per season; the family on a free base body with our own clothing; free animal models allowed; `docs/assets.md` links to every third-party asset.
+
+**Found on the way**
+
+- Members who stored food could carry off what the scripted player had kept back for the smith and the meal; 2 of 13 such seasons ended with the smith unpaid. Fixed in the scripted player; the rules were right.
+
+**What the harness shows (40 seeds)**
+
+| Scripted player | Completed | Years (first, median, last) |
+| --- | --- | --- |
+| reference | 40 of 40 | 34, 34.5, 37 |
+| always_warn (one member every season) | 40 of 40 | 37, 38, 39 |
+| many_warn (three members every season) | 23 of 40 | 54 to 75; 17 end on lost unity |
+
+`many_warn` prepares for violence whenever a region is threatened and is then unprepared for ridicule. A probe with the household prepared for ridicule throughout: unity never falls below 88, even with all eight warning every season. So decision 60 does what was intended for a household that prepares; an unprepared one that sends several members every season still loses unity over the years. The rules say so now (section 13), and the plan screen has to show it.
+
+**Test status**
+
+`npm run gate` passes on `step/02d-sim`: 898 unit tests, the campaign quick check, the asset check, 539 browser tests.
+
+**Open for Marco**
+
+- Is it right that warning with several members every season wears unity down unless the household has prepared for ridicule in a worship evening? The lead's reading is yes: it gives the `prepare` evening its meaning. Said to him in the session on 2026-12-05.
+
 ## 2026-12-05 · Steps 1d, 2b, 2c, 5b and 5c: assets gate, the smith, any member warns, history notes
 
 Five pull requests since step 2, each merged after the local gate, a review by the `reviewer` agent and a green CI run on its head commit.

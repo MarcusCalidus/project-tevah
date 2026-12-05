@@ -62,7 +62,7 @@ describe('section 13 (decision 48): any member can warn', () => {
     }
   });
 
-  it('more than one member may warn at the same settlement; each ridicule lowers unity by 3, by 1 when prepared', () => {
+  it('more than one member may warn at the same settlement; ridicule lowers unity once, by 3, by 1 when prepared (decision 60)', () => {
     let seed = 1;
     const ridicule = (s: number, m: MemberId) => draw(s, 1, 'warn_kind', index(m)) < 0.5;
     while (!(ridicule(seed, 'noah') && ridicule(seed, 'shem') && !ridicule(seed, 'ham')) || draw(seed, 1, 'disagreement', 0) < 0.06) seed++;
@@ -72,8 +72,8 @@ describe('section 13 (decision 48): any member can warn', () => {
     const three = plan({ noah: warnAt(s0), shem: warnAt(s0), ham: warnAt(s0) });
     const kinds = resolveOk(state, three).events.filter((e) => e.id === 'warn_response').map((e) => e.params.kind);
     expect(kinds).toEqual(['ridicule', 'ridicule', 'indifference']);
-    expect(unity(state) - unity(state, three)).toBe(6);
-    expect(unity(prepared) - unity(prepared, three)).toBe(2);
+    expect(unity(state) - unity(state, three)).toBe(3);
+    expect(unity(prepared) - unity(prepared, three)).toBe(1);
   });
 
   it('the game keeps no count: it remembers only the season of the last visit by anyone', () => {
