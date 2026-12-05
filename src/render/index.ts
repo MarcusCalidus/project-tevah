@@ -1,0 +1,556 @@
+/**
+ * The map renderer of Project Tevah: the map in true 3D with three.js (decision 35). This file is
+ * the only one other layers import from.
+ *
+ *   const view = mountMap(container, { quality: 'auto' });
+ *
+ * mounts the map into `container` (it fills it; the container decides the size) and returns a
+ * MapView:
+ *
+ *   view.setView(playerView)    what the player may see (src/sim playerView): explored hexes, region
+ *                               states, timber, crops, piles. Only what changed is repainted or rebuilt.
+ *   view.setSelection(hex)      marks a hex (index) as selected, or none with null: a hex outline
+ *                               that fades in. The renderer never selects by itself: the interface
+ *                               decides, usually in its onHexTapped handler.
+ *   view.setPath(hexes)         a path preview through these hexes (dotted, ending in a small hollow
+ *                               diamond), or null for none.
+ *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
+ *                               a zoom from 0 (closest) to 1 (farthest, the planning view).
+ *   view.screenOf(hex)          where a hex's middle is on screen, in CSS pixels of the container, and
+ *                               whether it is in view: for the DOM interface to anchor its labels.
+ *                               No word is ever drawn in the scene.
+ *   view.setQuality(name)       'low' | 'medium' | 'high'; view.quality is the current one.
+ *   view.onHexTapped(fn)        fn(hex) after a short tap or click on the map (never after a drag).
+ *   view.onCameraChanged(fn)    fn({ x, z, zoom, planning }) after the camera moved.
+ *   view.stats()                triangles, draw calls, memory: numbers for tuning.
+ *   view.dispose()              removes the canvas and frees everything.
+ *
+ * Both subscriptions return a function that unsubscribes. The renderer reports what was tapped; it
+ * never carries out an order.
+ *
+ * For tests the container carries data attributes: `data-map-ready` (first frame drawn),
+ * `data-painted` (every sharp picture painted), `data-selected` (the selected hex index, or empty),
+ * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
+ * `data-frames` (frames drawn so far: with nothing moving, it does not change).
+ *
+ * The renderer works from the map and a PlayerView only, never from the full game state.
+ */
+
+import { DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { FieldLook } from '../art/ground.ts';
+import { getMap } from '../sim/index.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { MeshStandardMaterial } from 'three';
+import { CameraRig, easeTowards } from './camera.ts';
+import type { CameraState } from './camera.ts';
+import { hexCentre, mapRect } from './coords.ts';
+import { HeightGrid } from './heights.ts';
+import { MapInput } from './input.ts';
+import { Marks } from './marks.ts';
+import { Crops } from './crops.ts';
+import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
+import { loadModels } from './modelfiles.ts';
+import { standInLibrary } from './models.ts';
+import type { ModelKind } from './models.ts';
+import { ObjectLayer } from './objects.ts';
+import { Overlay } from './overlay.ts';
+import { PaintQueue } from './painting.ts';
+import { groundHit, pickHex } from './pick.ts';
+import { Planning } from './planning.ts';
+import { deviceFacts } from './device.ts';
+import { guessQuality, isQualityName, QUALITIES } from './quality.ts';
+import type { QualityName } from './quality.ts';
+import { patchObject, shared } from './shaders.ts';
+import { tone } from './standins.ts';
+import { Terrain } from './terrain.ts';
+import { riverMesh, skyEnvironment } from './water.ts';
+
+export type { QualityName } from './quality.ts';
+export { QUALITY_NAMES } from './quality.ts';
+export type { ModelKind } from './models.ts';
+export { MODEL_KINDS } from './models.ts';
+
+export interface MapOptions {
+  /** The map; the simulation's one fixed map by default. */
+  readonly map?: GameMap;
+  /** A quality level, or 'auto' (default) for the cautious guess. */
+  readonly quality?: QualityName | 'auto';
+  /** No animation at all and every picture painted before the first frame (for screenshots). */
+  readonly still?: boolean;
+  /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
+  readonly assets?: boolean;
+  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
+  readonly start?: { readonly hex?: number; readonly zoom?: number };
+}
+
+export interface CameraInfo {
+  readonly x: number;
+  readonly z: number;
+  readonly zoom: number;
+  readonly planning: number;
+}
+
+export interface RenderStats {
+  readonly quality: QualityName;
+  readonly triangles: number;
+  readonly calls: number;
+  readonly frames: number;
+  readonly geometries: number;
+  readonly textures: number;
+  readonly objectInstances: number;
+  readonly terrainTriangles: number;
+  readonly textureMB: number;
+  readonly shadowMB: number;
+}
+
+export interface MapView {
+  setView(view: PlayerView): void;
+  setSelection(hex: number | null): void;
+  setPath(hexes: readonly number[] | null): void;
+  moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
+  setQuality(name: QualityName): void;
+  readonly quality: QualityName;
+  onHexTapped(fn: (hex: number) => void): () => void;
+  onCameraChanged(fn: (info: CameraInfo) => void): () => void;
+  stats(): RenderStats;
+  dispose(): void;
+}
+
+/** How far beyond the map's rim the land goes on (it fades into haze there). */
+const MARGIN = 2;
+/** Direction towards the sun: from the upper left of the screen (north-west), high. */
+const SUN_DIR = new Vector3(-0.68, 0.95, -0.55).normalize();
+/** Interval of the water's shimmer frames, milliseconds. */
+const SHIMMER_MS = 90;
+
+export function mountMap(container: HTMLElement, options: MapOptions = {}): MapView {
+  const map = options.map ?? getMap();
+  const still = options.still === true;
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = (): boolean => still || motionQuery.matches;
+
+  // ----- Renderer and quality -----
+  const canvas = document.createElement('canvas');
+  canvas.className = 'map-canvas';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.touchAction = 'none';
+  container.append(canvas);
+  const probeGl = canvas.getContext('webgl2', { antialias: false });
+  const guessed = guessQuality(deviceFacts(probeGl));
+  probeGl?.getExtension('WEBGL_lose_context')?.loseContext();
+  // A context once asked for cannot change its options: use a fresh canvas for the renderer.
+  canvas.remove();
+  const glCanvas = document.createElement('canvas');
+  glCanvas.className = 'map-canvas';
+  for (const [k, v] of Object.entries({ display: 'block', width: '100%', height: '100%', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' })) glCanvas.style.setProperty(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v);
+  container.append(glCanvas);
+  let quality = QUALITIES[isQualityName(options.quality) ? options.quality : guessed];
+
+  const renderer = new WebGLRenderer({ canvas: glCanvas, antialias: quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: still });
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 0.82;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.info.autoReset = true;
+
+  // ----- The scene -----
+  const haze = tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25);
+  const scene = new Scene();
+  scene.background = haze;
+  scene.fog = new Fog(haze, 10, 60);
+  shared.uGrid.value.copy(tone('border', 'base'));
+  shared.uUnsafe.value.copy(tone('unsafe', 'base'));
+  shared.uEdge.value.copy(haze);
+  const rect = mapRect(map);
+  shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
+
+  const sun = new DirectionalLight(tone('paper', 'base'), 2.4);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.012;
+  sun.shadow.radius = 3;
+  scene.add(sun, sun.target);
+  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.62);
+  scene.add(sky);
+  const applyShadow = (): void => {
+    sun.castShadow = quality.shadowMap > 0;
+    if (quality.shadowMap > 0 && sun.shadow.mapSize.x !== quality.shadowMap) {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap);
+    }
+  };
+  applyShadow();
+
+  let frames = 0;
+  let pending = false;
+  let disposed = false;
+  const invalidate = (): void => {
+    if (pending || disposed) return;
+    pending = true;
+    requestAnimationFrame(frame);
+  };
+
+  const queue = new PaintQueue(10, () => {
+    container.dataset['painted'] = terrain.refined ? '1' : '0';
+    invalidate();
+  });
+  const ground = new Group();
+  const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
+  let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
+  const level = heights.smoothed();
+  const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
+  const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidate);
+  terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  terrain.build();
+  ground.add(terrain.group);
+  const env = skyEnvironment(renderer);
+  const river = riverMesh(map, heights, env);
+  ground.add(river);
+  const library = standInLibrary();
+  const objects = new ObjectLayer(map, library, heights, quality);
+  objects.buildStatic();
+  ground.add(objects.group);
+  scene.add(ground);
+  const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
+  planning.paint(30);
+  scene.add(planning.mesh);
+  const marks = new Marks(map, heights, 0);
+  const crops = new Crops(map, heights);
+  ground.add(crops.mesh);
+  const exploredOf = (view: PlayerView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
+  scene.add(marks.group);
+
+  // ----- Camera and input -----
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z));
+  const startHex = options.start?.hex ?? map.home;
+  const startAt = hexCentre(map, startHex);
+  let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
+  let goal: CameraState | null = null;
+  let lastCam = '';
+  let width = 1;
+  let height = 1;
+  const resize = (): void => {
+    const r = container.getBoundingClientRect();
+    width = Math.max(1, Math.round(r.width));
+    height = Math.max(1, Math.round(r.height));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
+    renderer.setSize(width, height, false);
+    rig.resize(width, height);
+    cam = rig.clamp(cam);
+    if (goal) goal = rig.clamp(goal);
+    invalidate();
+  };
+  resize();
+  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? 0.45) });
+
+  const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
+  const planningAmount = (): number => rig.planningOf(cam.dist);
+  const pickAt = (px: number, py: number): number => {
+    const flat = planningAmount() > 0.5;
+    return pickHex(map, rig.ray(cam, px, py), heightAtPoint, flat ? 0 : null);
+  };
+
+  const tapped = new Set<(hex: number) => void>();
+  const moved = new Set<(info: CameraInfo) => void>();
+  const input = new MapInput(glCanvas, {
+    rig,
+    state: () => cam,
+    jump: (s) => {
+      goal = null;
+      cam = s;
+      invalidate();
+    },
+    glide: (s) => {
+      if (reduced()) {
+        goal = null;
+        cam = rig.clamp(s);
+      } else goal = rig.clamp(s);
+      invalidate();
+    },
+    // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
+    anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(cam, px, py, 0) : (groundHit(rig.ray(cam, px, py), heightAtPoint) ?? rig.onPlane(cam, px, py, 0))),
+    tap: (px, py) => {
+      const hex = pickAt(px, py);
+      if (hex < 0) return;
+      for (const fn of tapped) fn(hex);
+    },
+  });
+
+  // ----- Shimmer and frames -----
+  let shimmerTimer = 0;
+  const shimmerWanted = (): boolean => quality.shimmer && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
+  const shimmer = (): void => {
+    shimmerTimer = 0;
+    if (disposed || !shimmerWanted()) return;
+    shared.uTime.value = performance.now() / 1000;
+    invalidate();
+    shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+  };
+  const startShimmer = (): void => {
+    if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+  };
+  if (still) shared.uTime.value = 12.3;
+  const onMotion = (): void => {
+    startShimmer();
+    invalidate();
+  };
+  motionQuery.addEventListener('change', onMotion);
+  document.addEventListener('visibilitychange', onMotion);
+
+  let last = performance.now();
+  function frame(now: number): void {
+    pending = false;
+    if (disposed) return;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    let moving = false;
+    if (goal) {
+      const step = easeTowards(cam, goal, dt);
+      cam = step.state;
+      if (step.done) goal = null;
+      else moving = true;
+    }
+    if (marks.step(dt, reduced())) moving = true;
+    rig.place(cam);
+    const zoom = rig.zoomOf(cam.dist);
+    const plan = planningAmount();
+    shared.uZoom.value = zoom;
+    planning.setAmount(plan);
+    marks.setPlanning(plan);
+    ground.visible = plan < 1;
+    // Haze with distance, measured from where the camera is.
+    if (scene.fog instanceof Fog) {
+      scene.fog.near = cam.dist * 0.9;
+      scene.fog.far = cam.dist * 3.4;
+    }
+    // The sun's shadow covers what is in view: sharp close up, still whole far out.
+    if (sun.castShadow) {
+      const extent = Math.min(22, Math.max(1.4, cam.dist * 0.7));
+      const tgt = rig.target(cam);
+      tgt.z -= extent * 0.1;
+      sun.target.position.copy(tgt);
+      sun.position.copy(tgt).addScaledVector(SUN_DIR, 40);
+      const c = sun.shadow.camera;
+      c.left = -extent;
+      c.right = extent;
+      c.top = extent;
+      c.bottom = -extent;
+      c.near = 1;
+      c.far = 90;
+      c.updateProjectionMatrix();
+      sun.target.updateMatrixWorld();
+    }
+    objectsRef.current.setNear(cam.x, cam.z, zoom < 0.5 ? Math.max(1.2, cam.dist * 0.8) : -1);
+    terrain.setFocus(cam.x, cam.z, zoom);
+    if (still && queue.busy) queue.flush();
+    renderer.render(scene, rig.camera);
+    frames++;
+    container.dataset['frames'] = String(frames);
+    container.dataset['mapReady'] = '1';
+    const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
+    if (key !== lastCam) {
+      lastCam = key;
+      container.dataset['zoom'] = zoom.toFixed(3);
+      container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
+      const info = { x: cam.x, z: cam.z, zoom, planning: plan };
+      for (const fn of moved) fn(info);
+    }
+    if (moving) invalidate();
+    else startShimmer();
+  }
+
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(container);
+  container.dataset['quality'] = quality.name;
+  container.dataset['selected'] = '';
+
+  // The model set, its textures and the sky replace the stand-ins once loaded (the stand-ins show meanwhile).
+  const objectsRef = { current: objects };
+  const loadedTextures: { dispose(): void }[] = [];
+  let assetBytes = 0;
+  const loadAssets = async (): Promise<void> => {
+    const catalog = await loadCatalog();
+    if (!catalog || disposed) return;
+    const q = quality;
+    const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    loadedTextures.push(store);
+    const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
+    const [models, layers, skyEnv] = await Promise.all([
+      loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
+      q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high'),
+      q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer),
+    ]);
+    if (disposed) return;
+    if (layers) {
+      shared.uGLayers.value = layers.texture;
+      shared.uGOn.value = 1;
+      shared.uGNormalOn.value = q.name === 'high' ? 1 : 0;
+      loadedTextures.push(layers.texture);
+      assetBytes += layers.bytes;
+    }
+    if (skyEnv) {
+      // The sky lights the shadows and is mirrored in water and tar; the sun stays the one light that casts.
+      scene.environment = skyEnv;
+      scene.environmentIntensity = 0.55;
+      sky.intensity = 0.25;
+      (river.material as MeshStandardMaterial).envMap = skyEnv;
+      loadedTextures.push(skyEnv);
+    }
+    if (models.loaded.length > 0) {
+      library.useFiles(models.loaded, models.materials);
+      objectsRef.current.dispose();
+      ground.remove(objectsRef.current.group);
+      const fresh = new ObjectLayer(map, library, heights, quality);
+      fresh.buildStatic();
+      if (lastView) fresh.update(lastView);
+      ground.add(fresh.group);
+      objectsRef.current = fresh;
+    }
+    invalidate();
+  };
+  const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
+    container.dataset['assets'] = '1';
+    invalidate();
+  });
+  void assetsDone;
+
+  if (still) queue.flush();
+
+  // ----- The interface -----
+  let lastView: PlayerView | null = null;
+  const fieldLooks = (view: PlayerView): Map<number, FieldLook> => {
+    const out = new Map<number, FieldLook>();
+    const season = view.season;
+    const seasonal: FieldLook = season === 'sowing' ? 'sown' : season === 'growing' ? 'growing' : season === 'harvest' ? 'ripe' : 'bare';
+    for (const f of view.fields) {
+      // The household's fields show their own crop; a settlement's fields follow the year, worked by its people.
+      out.set(f.hex, f.household ? (f.sown > 0 ? seasonal : 'bare') : seasonal);
+    }
+    return out;
+  };
+
+  const viewApi: MapView = {
+    setView(view: PlayerView): void {
+      lastView = view;
+      overlay.set(Overlay.looksOf(map, view));
+      const looks = fieldLooks(view);
+      const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
+      prevLooks = looks;
+      terrain.setFields(looks);
+      crops.set(looks, exploredOf(view), quality.groundScale);
+      planning.setFields(looks, changed);
+      objectsRef.current.update(view);
+      if (still) queue.flush();
+      invalidate();
+    },
+    setSelection(hex: number | null): void {
+      const h = hex !== null && hex >= 0 && hex < map.hexes.length ? hex : -1;
+      marks.select(h);
+      if (reduced()) marks.step(1, true);
+      container.dataset['selected'] = h >= 0 ? String(h) : '';
+      invalidate();
+    },
+    setPath(hexes: readonly number[] | null): void {
+      marks.setPath(hexes ? hexes.filter((h) => h >= 0 && h < map.hexes.length) : null);
+      invalidate();
+    },
+    moveTo(hex: number, opts?: { zoom?: number; instant?: boolean }): void {
+      if (hex < 0 || hex >= map.hexes.length) return;
+      const c = hexCentre(map, hex);
+      const s = rig.clamp({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : cam.dist });
+      if (opts?.instant || reduced()) {
+        goal = null;
+        cam = s;
+      } else goal = s;
+      invalidate();
+    },
+    screenOf(hex: number): { x: number; y: number; visible: boolean } | null {
+      if (hex < 0 || hex >= map.hexes.length) return null;
+      const c = hexCentre(map, hex);
+      const plan = planningAmount();
+      const y = plan >= 1 ? 0 : heights.at(c.x, c.z);
+      rig.place(cam);
+      const p = rig.project(new Vector3(c.x, y, c.z));
+      return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
+    },
+    setQuality(name: QualityName): void {
+      if (!isQualityName(name) || name === quality.name) return;
+
+      quality = QUALITIES[name];
+      container.dataset['quality'] = name;
+      applyShadow();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
+      renderer.setSize(width, height, false);
+      terrain.setQuality(quality);
+      objectsRef.current.setQuality(quality, lastView);
+      if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
+      overlay.setScale(quality.name === 'low' ? 48 : 72);
+
+      startShimmer();
+      invalidate();
+    },
+    get quality(): QualityName {
+      return quality.name;
+    },
+    onHexTapped(fn: (hex: number) => void): () => void {
+      tapped.add(fn);
+      return () => tapped.delete(fn);
+    },
+    onCameraChanged(fn: (info: CameraInfo) => void): () => void {
+      moved.add(fn);
+      return () => moved.delete(fn);
+    },
+    stats(): RenderStats {
+      rig.place(cam);
+      renderer.render(scene, rig.camera);
+      const info = renderer.info;
+      const ts = terrain.stats();
+      const os = objectsRef.current.stats();
+      const shadowMB = sun.castShadow ? (quality.shadowMap * quality.shadowMap * 4) / 1e6 : 0;
+      return {
+        quality: quality.name,
+        triangles: info.render.triangles,
+        calls: info.render.calls,
+        frames,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        objectInstances: os.instances,
+        terrainTriangles: ts.triangles,
+        textureMB: Math.round(((ts.textureBytes + overlay.bytes + planning.bytes + assetBytes) / 1e6) * 10) / 10,
+        shadowMB,
+      };
+    },
+    dispose(): void {
+      disposed = true;
+      if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      queue.stop();
+      ro.disconnect();
+      input.dispose();
+      motionQuery.removeEventListener('change', onMotion);
+      document.removeEventListener('visibilitychange', onMotion);
+      terrain.dispose();
+      objectsRef.current.dispose();
+      library.dispose();
+      for (const t of loadedTextures) t.dispose();
+      overlay.dispose();
+      planning.dispose();
+      marks.dispose();
+      crops.dispose();
+      river.geometry.dispose();
+      (river.material as { dispose(): void }).dispose();
+      env.dispose();
+      sun.shadow.map?.dispose();
+      renderer.dispose();
+      glCanvas.remove();
+      heights = new HeightGrid({ x0: 0, z0: 0, x1: 0, z1: 0 }, 1);
+    },
+  };
+  let prevLooks = new Map<number, FieldLook>();
+
+  invalidate();
+  return viewApi;
+}

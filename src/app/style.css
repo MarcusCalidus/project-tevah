@@ -82,11 +82,39 @@ body {
  *  - (orientation: portrait): the window is taller than wide.
  */
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {
-  .title-screen {
+  .title-screen,
+  .map-screen {
     display: none;
   }
 
   .rotate-screen {
     display: block;
   }
+}
+
+/*
+ * The map, full-screen. Pinching on it zooms the map, never the page, and nothing scrolls the page:
+ * the canvas takes every touch (touch-action: none, set by the renderer) and the page itself cannot move.
+ */
+html.map-page,
+html.map-page body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.map-screen {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+}
+
+.map-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }

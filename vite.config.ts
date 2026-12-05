@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  // The models, textures and sky in assets/ (each listed in assets/manifest.json) are served and shipped as they are.
+  publicDir: 'assets',
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -1,0 +1,71 @@
+# Blender model scripts
+
+Every model in `assets/models/` is built by the Python scripts in this folder, run by Blender 5.3
+without its window. Nothing is modelled by hand, and nothing in `assets/models/` comes from a pack.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run assets:build` | Paints the needle cards, builds every model into `assets/models/*.glb`, checks the budget, writes the models' entries into `assets/manifest.json`, then runs `npm run assets:manifest` to write the checksums. Uses `blender` from the `PATH`, or the program named in `BLENDER`. |
+| `npm run assets:manifest` | Adds or updates the checksum of every file under `assets/` and fails on a file without an entry (`-- --check` changes nothing and fails on an out-of-date checksum). The format is described at the top of `tools/assets/manifest.ts`. |
+| `blender --background --factory-startup --python tools/blender/build.py -- --only a,b` | Builds only the named models. |
+| `blender --background --factory-startup --python tools/blender/preview.py` | Renders contact sheets into `tools/out/models/` (git-ignored): per page `<page>_tilt.png` (the game's tilted view), `<page>_low.png` (a low side view), `<page>_top.png` (from above) and `<page>_phone.png` (the tilted view at the size a model has when a hex is 44 px wide, enlarged 4x). |
+| `blender ... --python tools/blender/preview.py -- --each a,b` | One close-up per model in `tools/out/models/each/`: tilted, low and top view side by side. Use this to check shapes. |
+| `blender ... --python tools/blender/preview.py -- --only trees,houses` | Only the named pages (`trees`, `wood`, `houses`, `settlement`, `camp`, `animals`, `walls`, `ground`, `props`, `nature`). |
+
+Run them from the repository root.
+
+## Files
+
+| File | Holds |
+| --- | --- |
+| `palette.py` | The temporary palette: every colour a model uses, as sRGB hex. To be replaced by values from `src/art/palette.ts` once that lands. |
+| `tevah_lib.py` | The `Builder` (sweeps along paths, lathes, noise-shaped blobs, rounded and displaced boxes, ground patches), the material list, ambient occlusion and the export. |
+| `models_conifers.py` | Conifers in two habits, pine-like and cypress-like, six individuals each, and two young trees of each habit. |
+| `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
+| `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
+| `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
+| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen. |
+| `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
+| `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
+| `build.py`, `preview.py` | The two entry points. |
+
+## Scale, axes, origin
+
+- **One Blender unit is one metre.** Models have their real size: a house is about 5 m long, a pine 9 to 13 m tall.
+- **A hex of the map is 20 m across its flat sides.** At 44 px per hex that is 2.2 px per metre, so a house is about 11 px and a sheep 3 px wide. This size was kept: it lets houses, trees and the ark (133.5 m long, about 6.7 hexes) share one scale. The renderer may scale props up for reading.
+- **Axes as exported (glTF, as three.js reads it): +Y is up, the model's front faces +Z.** In Blender the scripts build with +Z up and the front facing -Y; the exporter converts (`export_yup`). The game's camera is meant to look at the front: doorways, the open side of the smithy and the opening of the hearth stones face it. Animals face +X (the camera sees their side).
+- **The origin is at ground level in the centre of the model.** Exceptions: the trees' origin is the foot of the trunk. Parts that go into the ground (tree bases, stakes, foot courses) reach a little below 0.
+
+## What a model file holds
+
+- One mesh per file, one glTF primitive per material.
+- **COLOR_0** (vertex colour, linear): the palette colour of the part, with **ambient occlusion baked in** (creases, contact with the ground, interiors). No sun is baked: the light comes from the game. The AO is computed by ray casting in `tevah_lib.bake_ao` with a fixed ray set, so it is deterministic.
+- **TEXCOORD_0** in metres: one UV unit is one metre of surface. Exception: foliage cards (`needle_card`, `cypress_card`) map the whole card picture, 0 to 1.
+- **Materials by name** (`MATERIALS` in `tevah_lib.py`), with roughness and metalness factors; no images are embedded. A material whose name has a folder under `assets/textures/` uses that texture set: `bark_conifer`, `wood_hewn` (also for `wood_end`), `mud_wall`, `rock`, `soil`, `grass`, `earth_trodden`, `thatch`. The others are plain: `needles`, `shrub`, `tar`, `tar_raw`, `pottery`, `iron`, `cord`, `ash`, `cloth`, `wool`, `hide`, `horn`, and `coals` (a steady emissive glow, never animated here).
+- **Foliage cards** (`needle_card` uses `needle_cards/needle_twig.png`, `cypress_card` uses `needle_cards/cypress_sprig.png`): the picture is grey-scale detail with an alpha mask. The renderer draws these two materials double-sided (the files say so: `doubleSided`) with an alpha test at 0.5; every other material is single-sided. Cards sit on a dark core mass, so a tree never shows through.
+- **How we suggest the game combines them** (and how `preview.py` does it): base colour = COLOR_0 x (texture luminance / mean luminance of the texture), so that the photo gives detail and the palette keeps the hue; plus the set's normal map (OpenGL convention) and roughness map; texture tile sizes in metres are in `TILE_METRES` in `preview.py`.
+
+## Budget (enforced by `build.py`)
+
+- No model above 20,000 triangles.
+- A tree has 300 to 1,500 triangles.
+- All of `assets/` stays under 25 MB.
+
+The build fails when one of these is broken. `tools/out/models/build-report.json` lists every model's triangles, bytes and size.
+
+## Determinism
+
+Every random choice comes from `random.Random` seeded by the model's name (`rng_for`), and all noise from `mathutils.noise` (a fixed table). The needle cards are rendered with Workbench, fixed antialiasing and no date or time in the file's metadata. A full build also removes `.glb` files in `assets/models/` that no script makes any more, and their manifest entries. Two runs of `npm run assets:build` give byte-identical `.glb` and card files (checked on 2026-12-05 with Blender 5.3.0). A different Blender version may change the files: the exporter writes its version into each file, and its float output may differ.
+
+## Rules the scripts keep (CONTRIBUTING section 3)
+
+- A conifer is never a stack of cones or discs, and never a symmetric tiered cone: crowns are scattered tufts round crooked, leaning or forked stems, with gaps.
+- Posts stand at the ends of beams only. The wattle fence's stakes stop level with the top rod inside a closed weave. The trestle's legs splay along the beam as well as across it.
+- Tools lean or are stuck at a slant with head and handle in the plane of the camera's view (the y-z plane), so from the game's view the head lies along the handle. From directly side-on (along x) they would show a T. That is accepted because the game's camera is a fixed tilted view with north up and can never look from there; if the camera ever turns, these props must be revisited.
+- Foliage cards are never set as pairs crossing at right angles (plus signs from above): they fan along each bough or hug the cypress column at uneven angles.
+- No band round a bundle: sheaves are bound with their own straw, logs and stacks have no ties or stakes.
+- Spears lie along a bench, side by side, never crossing each other or a level edge; blades have no guard.
+- No temple, altar, idol, image, banner or symbol; no roof parapet; no lattice in windows; doors in plain openings.
+- No snow, frost or bare winter tree; no saw.

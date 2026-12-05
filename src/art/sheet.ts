@@ -163,7 +163,8 @@ export function sheetPictures(): Picture[] {
 /** A one-hex map of a field (or any terrain) for the sheet. */
 function oneHex(terrain: TerrainId): GameMap {
   const hexes: MapHex[] = [{ index: 0, col: 0, row: 0, q: 0, r: 0, terrain, region: 'home_valley' as RegionId, fertility: 1, fullTimber: 0 }];
-  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields: terrain === 'field' ? [0] : [], forests: [], tarpits: [], settlements: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
+  const fields = terrain === 'field' ? [0] : [];
+  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields, householdFields: fields, settlementFields: [], forests: [], tarpits: [], settlements: [], protectedRegions: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
 }
 
 function fieldsSection(): OffscreenCanvas {

@@ -4,7 +4,7 @@ How the code of Project Tevah is laid out, what may import what, and which scrip
 
 ## Toolchain
 
-Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. PixiJS draws the map. Every dependency has a permissive license.
+Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. three.js (MIT) draws the map in 3D (decision 35); it is used by `src/render` only. The model set, textures and sky in `assets/` are served as Vite's public folder and loaded from relative addresses (`./models/…`); `src/render/assets.ts` reads `assets/manifest.json` to know what exists. PixiJS is no longer used. Every dependency has a permissive license.
 
 ## Layout
 
@@ -19,7 +19,7 @@ src/
   i18n/                   looks a key up in the current language; the pseudo-language for tests
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
   audio/                  Web Audio synthesis
-  render/                 the PixiJS map, the camera, cached terrain textures, selection
+  render/                 the three.js map: terrain, objects (model library), water, overlays, camera, picking, planning view
   ui/                     DOM panels, the three layouts, the build-design screen, the notes view
   app/                    main entry, the controller, saving to IndexedDB
 tools/                    campaign harness, string check, content status sync, checkpoint script
@@ -32,12 +32,12 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 
 | Layer | May import | Must not |
 | --- | --- | --- |
-| `src/sim` | nothing outside `src/sim` | DOM, PixiJS, `Date`, timers, `Math.random`, any text |
+| `src/sim` | nothing outside `src/sim` | DOM, three.js, `Date`, timers, `Math.random`, any text |
 | `src/content` | `src/sim` (ids only) | prose; that lives in `src/lang` |
 | `src/i18n` | `src/lang`, `src/content` | |
-| `src/art`, `src/audio` | `src/sim` (types and ids), PixiJS | the DOM interface |
-| `src/render` | `src/sim`, `src/art`, `src/i18n` | `src/ui` |
-| `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, PixiJS |
+| `src/art`, `src/audio` | `src/sim` (types and ids) | the DOM interface, three.js |
+| `src/render` | `src/sim` (the map and `PlayerView`, never the full state), `src/art`, `src/i18n`, three.js | `src/ui` |
+| `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, three.js |
 | `src/app` | everything | |
 | `tools/campaign` | `src/sim/index.ts` only | |
 
@@ -79,8 +79,13 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
 | `seed=<number>` | Starts a new campaign with that seed |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim` |
+| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. Until the DOM interface exists, the page then shows that state's map full-screen; tapping a hex selects it |
 | `nosave=1` | Does not read or write IndexedDB |
+| `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
+| `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |
+| `hex=<index>`, `zoom=<0 to 1>` | With `fixture`: where the map's camera starts (home and a middle zoom by default; 1 is the planning view) |
+
+The map's container (`.map-view`) carries data attributes for browser tests: `data-map-ready`, `data-painted`, `data-selected`, `data-zoom`, `data-centre-hex`, `data-quality`, `data-frames`. `src/render/index.ts` describes them and the map's interface.
 
 ## Checks that guard the rules
 
@@ -91,7 +96,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | No file with the extension `.mts`, `.cts`, `.tsx` or `.jsx` under `src/`; no `.env*` file anywhere | ESLint (src) and `tests/unit/repo-files.test.ts` |
 | No request to a remote host from the game, a tool or a test (local `127.0.0.1` and `localhost` are allowed); any request to jw.org or wol.jw.org names CONTRIBUTING section 1; `<link rel=prefetch|preload|preconnect|dns-prefetch>` | ESLint `tevah/no-network`; `npm run assets` for the `<link>` |
 | The link that the player opens (`<a href>` to wol.jw.org, built by `chapterAddress` or listed in the content index) is the one allowed address | `src/content/` only |
-| No text on the canvas, also through a computed member (`ctx[k]`, `PIXI[k]`) | ESLint `tevah/no-canvas-text`; the list of PixiJS text classes is in `tools/eslint-rules/canvas-text.ts` and `tests/unit/canvas-text-list.test.ts` checks it against `pixi.js` once that is installed |
+| No text on the canvas, also through a computed member (`ctx[k]`, `PIXI[k]`) | ESLint `tevah/no-canvas-text`; the list of PixiJS text classes is in `tools/eslint-rules/canvas-text.ts` and `tests/unit/canvas-text-list.test.ts` checks it against `pixi.js` once that is installed. three.js's text and font add-ons (`TextGeometry`, `FontLoader`, `TTFLoader`, `CSS2DRenderer`, `CSS3DRenderer`) are not yet on that rule, and the layer rule does not yet list `three` for `src/render` (both open) |
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |

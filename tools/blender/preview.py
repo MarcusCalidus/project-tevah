@@ -1,0 +1,452 @@
+"""Render contact sheets of every model with Blender's own renderer (EEVEE).
+
+Run (from the repository root, after the build):
+    blender --background --factory-startup --python tools/blender/preview.py
+    blender ... --python tools/blender/preview.py -- --only trees,buildings
+
+Writes into tools/out/models/ (git-ignored), per page of models:
+  <page>_tilt.png   the game's tilted view: from the south, about 50 degrees down, perspective;
+  <page>_low.png    a low side view: from south-south-east, 8 degrees above the ground;
+  <page>_top.png    straight from above;
+  <page>_phone.png  the tilted view at the size a model has when a hex (20 m) is 44 px wide,
+                    enlarged 4x with hard pixels so that it can be looked at.
+
+The sun comes from the upper left of the tilted view, as in the game. The sky texture lights the
+scene. Materials get the texture set of the same name from assets/textures/ (if there is one),
+multiplied as detail onto the palette colour that the model carries in its vertex colours: this is
+how we suggest the game combines them.
+"""
+
+import math
+import os
+import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in the repository
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+import models_buildings  # noqa: E402
+import models_camp  # noqa: E402
+import models_nature  # noqa: E402
+import models_props  # noqa: E402
+import models_trees  # noqa: E402
+import models_conifers  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+MODELS = os.path.join(ROOT, "assets", "models")
+TEX = os.path.join(ROOT, "assets", "textures")
+OUT = os.path.join(ROOT, "tools", "out", "models")
+
+# Real size of one tile of each texture set, in metres (UVs are in metres).
+TILE_METRES = {
+    "bark_conifer": 1.2,
+    "wood_hewn": 0.8,
+    "wood_end": 0.5,
+    "mud_wall": 2.0,
+    "rock": 2.0,
+    "soil": 2.0,
+    "grass": 2.0,
+    "earth_trodden": 2.0,
+    "thatch": 1.5,
+}
+# Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
+CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
+# Which texture set a material borrows when it has none of its own.
+BORROW = {"wood_end": "wood_hewn"}
+
+PAGES = [
+    ("trees", [m[0] for m in models_conifers.MODELS]),
+    ("wood", [m[0] for m in models_trees.MODELS]),
+    ("houses", ["home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d"]),
+    ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
+    ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
+    ("animals", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "animal"]),
+    ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
+    ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
+    ("props", [m[0] for m in models_props.MODELS]),
+    ("nature", [m[0] for m in models_nature.MODELS]),
+]
+
+
+def page_filter():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    if "--only" in argv:
+        return set(argv[argv.index("--only") + 1].split(","))
+    return None
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.eevee.taa_render_samples = 48
+    try:
+        sc.view_settings.view_transform = "Standard"
+    except TypeError:
+        pass
+    world = bpy.data.worlds.new("sky")
+    sc.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    bg = nt.nodes["Background"]
+    sky = os.path.join(TEX, "sky", "sky_day_1k.hdr")
+    if os.path.exists(sky):
+        env = nt.nodes.new("ShaderNodeTexEnvironment")
+        env.image = bpy.data.images.load(sky)
+        nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 0.55
+    # The sun: from the upper left of the tilted view (north-west, high).
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy = 2.6
+    sun.angle = math.radians(2.0)
+    so = bpy.data.objects.new("sun", sun)
+    sc.collection.objects.link(so)
+    so.rotation_euler = Vector((-1.0, 0.85, -1.6)).to_track_quat("-Z", "Y").to_euler()
+    return sc
+
+
+_mean_cache = {}
+
+
+def tex_image(set_name, kind):
+    path = os.path.join(TEX, set_name, f"{set_name}_{kind}.webp")
+    if not os.path.exists(path):
+        return None
+    img = bpy.data.images.load(path, check_existing=True)
+    if kind != "color":
+        img.colorspace_settings.name = "Non-Color"
+    return img
+
+
+def mean_colour(img):
+    if img.name in _mean_cache:
+        return _mean_cache[img.name]
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)[:, :3]
+    m = px.mean(axis=0)
+    m = np.where(m > 1e-4, m, 1.0)
+    _mean_cache[img.name] = m
+    return m
+
+
+def preview_material(mat, attr_name):
+    base = mat.name.split(".")[0]
+    roughness = 0.9
+    metallic = 0.0
+    if mat.use_nodes:
+        old = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if old:
+            roughness = old.inputs["Roughness"].default_value
+            metallic = old.inputs["Metallic"].default_value
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    outn = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(bsdf.outputs["BSDF"], outn.inputs["Surface"])
+    vc = nt.nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = attr_name
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    if base in CARDS:
+        card_material(nt, bsdf, vc, base)
+        mat.use_backface_culling = False
+        return
+    set_name = BORROW.get(base, base)
+    color = tex_image(set_name, "color")
+    if color is None:
+        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+        return
+    tile = TILE_METRES.get(base, 1.5)
+    uv = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = (1 / tile, 1 / tile, 1)
+    nt.links.new(uv.outputs["UV"], mapping.inputs["Vector"])
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = color
+    nt.links.new(mapping.outputs["Vector"], tc.inputs["Vector"])
+    m = mean_colour(color)
+    # detail = texture / mean(texture), as grey luminance so that the hue stays the palette's
+    lum = float(0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2])
+    bw = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(tc.outputs["Color"], bw.inputs["Color"])
+    div = nt.nodes.new("ShaderNodeMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = lum
+    nt.links.new(bw.outputs["Val"], div.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(vc.outputs["Color"], mul.inputs[6])
+    nt.links.new(div.outputs["Value"], mul.inputs[7])
+    nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    nrm = tex_image(set_name, "normal")
+    if nrm is not None:
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.image = nrm
+        nt.links.new(mapping.outputs["Vector"], tn.inputs["Vector"])
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = 0.8
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    rough = tex_image(set_name, "rough")
+    if rough is not None:
+        tr = nt.nodes.new("ShaderNodeTexImage")
+        tr.image = rough
+        nt.links.new(mapping.outputs["Vector"], tr.inputs["Vector"])
+        nt.links.new(tr.outputs["Color"], bsdf.inputs["Roughness"])
+
+
+def card_material(nt, bsdf, vc, base):
+    img = bpy.data.images.load(os.path.join(TEX, CARDS[base]), check_existing=True)
+    if img.name not in _mean_cache:
+        px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+        opaque = px[px[:, 3] > 0.5][:, :3]
+        lum = float((opaque @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)).mean()) if len(opaque) else 1.0
+        _mean_cache[img.name] = lum
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = img
+    tc.interpolation = "Linear"
+    bw = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(tc.outputs["Color"], bw.inputs["Color"])
+    div = nt.nodes.new("ShaderNodeMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = _mean_cache[img.name]
+    nt.links.new(bw.outputs["Val"], div.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(vc.outputs["Color"], mul.inputs[6])
+    nt.links.new(div.outputs["Value"], mul.inputs[7])
+    nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(tc.outputs["Alpha"], bsdf.inputs["Alpha"])
+
+
+def ground(size, centre):
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(centre.x, centre.y, -0.002))
+    g = bpy.context.active_object
+    g.scale = (size, size, 1)
+    bpy.ops.object.transform_apply(scale=True)
+    me = g.data
+    uvl = me.uv_layers.active
+    for loop in me.loops:
+        co = me.vertices[loop.vertex_index].co
+        uvl.data[loop.index].uv = (co.x, co.y)
+    ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    for d in ca.data:
+        d.color = (0.16, 0.22, 0.06, 1)
+    mat = bpy.data.materials.new("grass")
+    me.materials.append(mat)
+    preview_material(mat, "Color")
+
+
+def import_model(name):
+    path = os.path.join(MODELS, name + ".glb")
+    if not os.path.exists(path):
+        return None
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before and o.type == "MESH"]
+    obj = new[0]
+    attr = obj.data.color_attributes[0].name if obj.data.color_attributes else "Color"
+    for slot in obj.material_slots:
+        if slot.material and not slot.material.get("_previewed"):
+            preview_material(slot.material, attr)
+            slot.material["_previewed"] = True
+    return obj
+
+
+def bounds(obj):
+    pts = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    return lo, hi
+
+
+def layout(objs):
+    """Place the models in rows along x, front row nearest the camera."""
+    gap = 2.5
+    row_w_max = max(12.0, 2.2 * math.sqrt(sum((bounds(o)[1].x - bounds(o)[0].x + 2.5) * (bounds(o)[1].y - bounds(o)[0].y + 2.5) for o in objs)))
+    x = 0.0
+    y = 0.0
+    row_depth = 0.0
+    placed = []
+    for o in objs:
+        lo, hi = bounds(o)
+        w, d = hi.x - lo.x, hi.y - lo.y
+        if x > 0 and x + w > row_w_max:
+            y += row_depth + gap * 2
+            x = 0.0
+            row_depth = 0.0
+        o.location.x += x - lo.x
+        o.location.y += y - lo.y
+        x += w + gap
+        row_depth = max(row_depth, d)
+        placed.append(o)
+    bpy.context.view_layer.update()
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for o in placed:
+        a, b = bounds(o)
+        lo = Vector((min(lo.x, a.x), min(lo.y, a.y), min(lo.z, a.z)))
+        hi = Vector((max(hi.x, b.x), max(hi.y, b.y), max(hi.z, b.z)))
+    return lo, hi
+
+
+def label(obj, text):
+    lo, hi = bounds(obj)
+    cu = bpy.data.curves.new(text, "FONT")
+    cu.body = text
+    cu.size = 0.45
+    to = bpy.data.objects.new("label_" + text, cu)
+    bpy.context.scene.collection.objects.link(to)
+    to.location = ((lo.x + hi.x) / 2 - len(text) * 0.12, lo.y - 1.0, 0.01)
+    mat = bpy.data.materials.new("label")
+    mat.use_nodes = True
+    next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.02, 0.02, 0.02, 1)
+    cu.materials.append(mat)
+    return to
+
+
+def camera(sc, kind, lo, hi):
+    centre = (lo + hi) / 2
+    span = max(hi.x - lo.x, hi.y - lo.y) + 4
+    cam = bpy.data.cameras.new(kind)
+    co = bpy.data.objects.new(kind, cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    cam.clip_end = 1000
+    if kind == "top":
+        cam.type = "ORTHO"
+        cam.ortho_scale = span
+        co.location = (centre.x, centre.y, hi.z + 50)
+        co.rotation_euler = (0, 0, 0)
+        return co
+    if kind == "low":
+        el, az = math.radians(8), math.radians(20)
+    else:
+        el, az = math.radians(50), 0.0
+    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+    target = Vector((centre.x, centre.y, (lo.z + hi.z) * (0.5 if kind == "low" else 0.3)))
+    cam.type = "ORTHO"
+    cam.ortho_scale = (hi.x - lo.x) + 4 if kind == "low" else span
+    co.location = target + d * 120
+    co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    return co
+
+
+def render(sc, path, res):
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.render.filepath = path
+    sc.render.image_settings.file_format = "PNG"
+    bpy.ops.render.render(write_still=True)
+
+
+def enlarge(path, factor):
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    big = px.repeat(factor, axis=0).repeat(factor, axis=1)
+    out = bpy.data.images.new("big", w * factor, h * factor, alpha=True)
+    out.pixels = big.ravel()
+    out.filepath_raw = path
+    out.file_format = "PNG"
+    out.save()
+
+
+def compose(paths, out):
+    imgs = []
+    for p in paths:
+        im = bpy.data.images.load(p)
+        w, h = im.size
+        imgs.append(np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4))
+        bpy.data.images.remove(im)
+        os.remove(p)
+    h = max(i.shape[0] for i in imgs)
+    row = np.concatenate([np.pad(i, ((h - i.shape[0], 0), (0, 4), (0, 0)), constant_values=1.0) for i in imgs], axis=1)
+    img = bpy.data.images.new("each", row.shape[1], row.shape[0], alpha=True)
+    img.pixels = row.ravel()
+    img.filepath_raw = out
+    img.file_format = "PNG"
+    img.save()
+
+
+def render_each(names):
+    """One picture per model: tilted view, low side view and top view side by side, close up."""
+    out_dir = os.path.join(OUT, "each")
+    os.makedirs(out_dir, exist_ok=True)
+    for name in names:
+        sc = reset()
+        o = import_model(name)
+        if o is None:
+            continue
+        lo, hi = bounds(o)
+        ground(max(hi.x - lo.x, hi.y - lo.y) * 4 + 30, (lo + hi) / 2)
+        size = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
+        parts = []
+        for kind in ("tilt", "low", "top"):
+            co = camera(sc, kind, lo, hi)
+            co.data.ortho_scale = size * 1.35 + 0.4
+            p = os.path.join(out_dir, f"_{name}_{kind}.png")
+            render(sc, p, (640, 560))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+        compose(parts, os.path.join(out_dir, f"{name}.png"))
+        print("each", name)
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    if "--each" in argv:
+        render_each(argv[argv.index("--each") + 1].split(","))
+        return
+    only = page_filter()
+    os.makedirs(OUT, exist_ok=True)
+    for page, names in PAGES:
+        if only and page not in only:
+            continue
+        if not names:
+            continue
+        sc = reset()
+        objs = [o for o in (import_model(n) for n in names) if o is not None]
+        if not objs:
+            continue
+        lo, hi = layout(objs)
+        labels = [label(o, n) for o, n in zip(objs, names)]
+        ground(max(hi.x - lo.x, hi.y - lo.y) * 3 + 60, (lo + hi) / 2)
+        span_x = hi.x - lo.x + 4
+        span_y = hi.y - lo.y + 4
+        for kind in ("tilt", "low", "top"):
+            co = camera(sc, kind, lo, hi)
+            if kind == "low":
+                for t in labels:
+                    t.hide_render = True
+                ry = max(int(1800 * (hi.z - lo.z + 2) / span_x), 400)
+                render(sc, os.path.join(OUT, f"{page}_{kind}.png"), (1800, min(ry, 1400)))
+            else:
+                for t in labels:
+                    t.hide_render = False
+                aspect = (span_y * (0.77 if kind == "tilt" else 1.0) + (hi.z - lo.z) * (0.64 if kind == "tilt" else 0)) / max(span_x, span_y)
+                render(sc, os.path.join(OUT, f"{page}_{kind}.png"), (1800, max(int(1800 * aspect), 600)))
+            bpy.data.objects.remove(co)
+        # phone scale: 44 px per 20 m hex, i.e. 2.2 px per metre, tilted view, enlarged 4x
+        for t in labels:
+            t.hide_render = True
+        co = camera(sc, "tilt", lo, hi)
+        span = co.data.ortho_scale
+        w = max(int(span * 2.2), 16)
+        h = max(int(w * 0.6), 16)
+        sc.eevee.taa_render_samples = 16
+        p = os.path.join(OUT, f"{page}_phone.png")
+        render(sc, p, (w, h))
+        enlarge(p, 4)
+        print("page", page, "done")
+
+
+main()

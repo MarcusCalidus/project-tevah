@@ -1,6 +1,8 @@
 import { getLanguage, resolveLanguage, setLanguage, t } from '../i18n/index.ts';
 import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
+import { isFixture, parseMapHooks, showFixtureMap } from './map-page.ts';
+import { FIXTURES } from '../sim/index.ts';
 import './style.css';
 
 /**
@@ -8,7 +10,7 @@ import './style.css';
  * each one in the pseudo-language (tests/e2e/pseudo.spec.ts), so a name added to the controller's
  * fixtures must be added here too.
  */
-const KNOWN_FIXTURES: readonly string[] = [];
+const KNOWN_FIXTURES: readonly string[] = FIXTURES;
 
 const OPTIONS_KEY = 'tevah.options';
 
@@ -83,10 +85,27 @@ function render(app: HTMLElement): void {
   document.documentElement.dataset['ready'] = '1';
 }
 
+/** With `?fixture=<name>`: the map of that prepared state, full-screen (until the DOM interface exists). */
+function renderFixture(app: HTMLElement, name: string): void {
+  document.title = t('ui.game_title');
+  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
+  document.documentElement.classList.add('map-page');
+  const screen = el('main', 'screen map-screen');
+  const host = el('div', 'map-view');
+  screen.append(host);
+  const rotate = el('div', 'screen rotate-screen', t('ui.rotate_device'));
+  rotate.setAttribute('role', 'status');
+  app.replaceChildren(screen, rotate);
+  document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
+  if (isFixture(name)) showFixtureMap(host, name, parseMapHooks(window.location.search));
+  document.documentElement.dataset['ready'] = '1';
+}
+
 const app = document.getElementById('app');
 if (app) {
   setLanguage(
     hooks.lang ?? resolveLanguage({ saved: readSavedLanguage(), browser: window.navigator.languages }),
   );
-  render(app);
+  if (hooks.fixture !== undefined && KNOWN_FIXTURES.includes(hooks.fixture)) renderFixture(app, hooks.fixture);
+  else render(app);
 }
