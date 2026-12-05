@@ -5,8 +5,31 @@ import { englishLines, germanLines, loadCatalog, writeGermanFile } from '../lib/
 
 const KEY_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)*(\.[a-z0-9]+(_[a-z0-9]+)*)+$/;
 
+/** Texts that are the same in English and German on purpose (names of languages, loan words). */
+export interface AllowSame {
+  readonly texts: readonly string[];
+  readonly keys: readonly string[];
+}
+
+const ALLOW_SAME_FILE = join(import.meta.dirname, 'allow-same.json');
+
+export function loadAllowSame(path = ALLOW_SAME_FILE): AllowSame {
+  const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Record<'texts' | 'keys', unknown>>;
+  const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+  return { texts: list(parsed.texts), keys: list(parsed.keys) };
+}
+
+/** Nothing visible: empty, white space, or only zero-width characters. */
+function isBlank(text: string): boolean {
+  return text.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '') === '';
+}
+
+const normal = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+
 export interface Report {
   readonly problems: readonly string[];
+  /** Things worth a look that do not fail the check, such as a German line identical to the English one. */
+  readonly warnings: readonly string[];
   /** Keys whose German fingerprint differs from the current English line. */
   readonly stale: readonly string[];
 }
@@ -40,10 +63,11 @@ export function scanCode(root: string): { referenced: Set<string>; calls: { key:
   return { referenced, calls };
 }
 
-export function checkStrings(root: string): Report {
+export function checkStrings(root: string, allowSame: AllowSame = loadAllowSame()): Report {
   const catalog = loadCatalog(root);
   const problems: string[] = [...catalog.problems];
   const stale: string[] = [];
+  const warnings: string[] = [];
   const en = englishLines(catalog);
   const de = germanLines(catalog);
 
@@ -52,6 +76,20 @@ export function checkStrings(root: string): Report {
   }
   for (const key of en.keys()) {
     if (!de.has(key)) problems.push(`Missing in German: "${key}".`);
+  }
+  for (const [key, text] of en) {
+    if (isBlank(text)) problems.push(`Empty English text: "${key}".`);
+  }
+  for (const [key, [text]] of de) {
+    if (isBlank(text)) problems.push(`Empty German text: "${key}".`);
+  }
+  for (const [key, [text]] of de) {
+    const english = en.get(key);
+    if (english === undefined || isBlank(text) || isBlank(english)) continue;
+    if (!/\p{L}/u.test(english.replace(/\{[a-z0-9_]+\}/g, '')) || allowSame.keys.includes(key) || allowSame.texts.includes(english)) continue;
+    if (normal(text) === normal(english)) {
+      warnings.push(`Warning: German text of "${key}" is identical to the English one; translate it, or add it to tools/strings/allow-same.json.`);
+    }
   }
   for (const [key, [, fp]] of de) {
     const english = en.get(key);
@@ -70,7 +108,7 @@ export function checkStrings(root: string): Report {
   for (const key of en.keys()) {
     if (!referenced.has(key)) problems.push(`Unused key: "${key}" is not referenced by any code.`);
   }
-  return { problems, stale };
+  return { problems, warnings, stale };
 }
 
 /** Writes the current English fingerprint into the named German entries, after the translation has been checked. */

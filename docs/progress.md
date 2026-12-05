@@ -2,6 +2,91 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 1b: checks hardened, decisions 17 to 29
+
+**What changed**
+
+- The gaps that the review of step 1 found in the checks are closed, each with a test: the "no text in code" browser test, new lint rules against text on the map canvas and against network calls, the import-layer rule, the string check, the rotate screen, and a local gate that behaves like CI.
+- The test-only language is no longer reachable on the published page.
+- Marco accepted the six proposals from the lookup (decisions 17 to 22) and answered the content questions (decisions 23 to 29). Both sets are carried into `CONTRIBUTING.md`, `docs/tier1-rules.md` and the glossary.
+- The content draft exists on its own branch (79 items, 210 texts, English and German, all `needs-check`). It is not pushed: a second agent is checking every scripture line against the Study Edition first.
+
+**Review** (`reviewer` agent, pull request #2)
+
+No blockers; verdict: merge. Fixed before the merge: the documentation had presented three of the lead's own readings as Marco's decisions (no saw, metal-headed mallets, no rudder), and gave a reason for the season rule that the decision did not contain. Several lines in `docs/history-notes.md` that followed their source's sentence shape were reworded.
+
+Open, and fixed in step 1c before the map and the interface rely on them:
+
+1. Text passed into a translated line as a parameter is hidden from the "no text in code" test.
+2. That test now accepts a number glued to a translated word, which the old test refused. This is a check that got weaker.
+3. The guards on `src/sim`, on the network and on canvas text can each still be passed in a few ways.
+4. Nothing proves that the build the test language runs in equals the published build in every other respect.
+
+**A slip by the lead:** one commit on this branch ("Step 1b review: docs say no more than the decisions") lists the reworded history notes and this progress entry in its message, but a script had stopped before writing them. They are in the commit after it.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 160 unit tests, 331 browser tests in eight viewport projects, about 17 seconds. Run five times in a row without a flaky test. `npm run campaign` is still the labelled placeholder.
+
+**Checkpoint:** none. Nothing on screen changed in the three standard viewports.
+
+**For the real devices** (iPad, Android tablet, iPhone): the "rotate your device" screen should appear only on the iPhone held upright. Not confirmed without the devices: an iPad in Split View or Slide Over, and an Android tablet in split-screen.
+
+**Open questions for Marco** (none blocks the next steps)
+
+- Saws: for now none is drawn or heard. The concept lists a saw among the work sounds.
+- "Entrance" or "door" where the game refers to the commission (working choice: "entrance" / „Eingang“).
+- The German working title „Noahs Arche: Elle um Elle“.
+
+**Next**
+
+Step 1c: the remaining gaps in the checks. Step 2: simulation core (in progress), then the campaign harness. Step 5: content, after its audit.
+
+## 2026-12-05 · Step 1: repository skeleton
+
+**What changed**
+
+- Build, lint, type check and test setup: TypeScript, Vite 7, ESLint, Vitest, Playwright. `npm run gate` runs all checks in one command, and CI runs the same command on every pull request and on `main`.
+- A push to `main` deploys to GitHub Pages after the gate has passed in CI. Address: https://marcuscalidus.github.io/project-tevah/
+- A minimal page: title, prototype notice, language switch (English and German), and the rotate screen on a phone held upright.
+- Tools: string check with fingerprints, content status sync for `docs/content-check.md`, asset check, checkpoint script.
+- Looked up terms and historical facts on wol.jw.org and jw.org (29 single pages): `docs/glossary.md` and `docs/history-notes.md`.
+- `docs/tier1-rules.md` updated with what the lookup found (working name "hull frame", new entries for the notes view).
+
+**Decisions and findings**
+
+- Marco: make the repository public and enable Pages (done; `docs/decisions.md`).
+- Vite pinned to version 7, because Vite 8 brings in a package under MPL-2.0.
+- The fetch tool returns a small model's summary of a page, not the page itself. An agent's lookup is therefore weaker than reading the page. Marco's check by hand stays the real one.
+
+**Review** (`reviewer` agent, pull request #1)
+
+No blockers; verdict: merge. It tried to break each check and found gaps that are fixed in the next step before the interface and the renderer rely on them:
+
+1. The pseudo-language browser test misses text mixed into a translated line, text in some attributes and in CSS, and text that appears after the first render. Text drawn on the map canvas cannot be seen by any browser test, so the renderer needs its own guard.
+2. The import-layer lint rule crashes on a forbidden dynamic import and can be passed in three ways.
+3. The string check accepts an empty text.
+4. The rotate screen also appears in a narrow desktop window and in iPad Split View.
+5. The local gate reuses a preview server that is already running, and allows `test.only`.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 53 unit tests, 50 browser tests in five viewport projects. `npm run campaign` is still a labelled placeholder; the real harness comes with step 2.
+
+**Checkpoint** (not blocking): `docs/checkpoints/2026-12-05-skeleton/`, shown to Marco as a private page: https://claude.ai/artifact/VLo9PpWpLXQgJWjpVimb8g
+
+- `desktop-en.png`, `desktop-de.png`
+- `tablet-en.png`, `tablet-de.png`
+- `phone-landscape-en.png`, `phone-landscape-de.png`
+
+**Open questions for Marco** (none blocks the next steps)
+
+The eight questions from the lookup are listed in `docs/content-check.md` and explained in `docs/history-notes.md`: the first stage's name (no keel), the season names, the German failure message, the window on the design screen, the wording about the building time, tools, boiling tar, and "entrance" or "door". Also: the German working title „Noahs Arche: Elle um Elle“.
+
+**Next**
+
+Step 1b: close the gaps the review found in the checks. Step 2: simulation core (in progress) and campaign harness. Content writing starts in parallel.
+
 ## 2026-12-05 · Step 0: kickoff
 
 **What changed**

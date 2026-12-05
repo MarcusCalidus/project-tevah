@@ -11,9 +11,9 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 
 ## 1. Time
 
-- One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. These are internal ids; the names shown to the player are content (`needs-check`).
+- One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are farming names, and the game shows no cold, snow, frost or falling rain (decision 21). The names are content (`needs-check`).
 - The campaign starts in the `sowing` season of year 1, right after the commission.
-- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player.
+- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that the Flood was likely 40 to 50 years away when the instructions came, not that the building took that long (decision 20).
 
 ## 2. Map
 
@@ -91,7 +91,7 @@ A member's **work** in a season is
 | `boil_tar` | `ark` | `tar_boiling` | Turns `0.8 × work` raw tar at the site into pitch |
 | `coat` | `ark` | `hull_coating`, current stage is the coating | Applies `0.6 × work` pitch to the coating stage |
 | `farm` | a `field` hex | not in `fallow` | Section 9 |
-| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into voyage stores |
+| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into ark stores |
 | `explore` | see section 2 | | Explores all hexes within 4 steps of the target |
 | `warn` | a `settlement` hex | Noah only | Section 13 |
 | `stay` | `home` | | Nothing. The default order |
@@ -136,7 +136,8 @@ The ark is built in this fixed order. Each stage needs one skill and one materia
 
 - The number of deck stages follows the design: a design with 2 decks has 2 deck stages, one with 4 has 4. Every deck above the second needs `scaffolding`.
 - A stage is finished when the material built into it reaches its amount.
-- Open point: the concept calls stage 1 "keel and frame". The id here is `frame`; the name shown to the player waits for the check of the ark's shape (`docs/rules-extract.md`, O3).
+- The concept calls stage 1 "keel and frame". The lookup of 2026-12-05 found that *Insight on the Scriptures*, "Ark", describes a chest-like vessel with a flat bottom and does not mention a keel (`docs/history-notes.md`, B1). The id stays `frame`. The name shown to the player is "hull frame", German „Rumpfrahmen“ (decision 17).
+- Stage 8 builds what Genesis 6:16 calls the entrance in the side (German „Eingang“). Genesis 7:16 has "door" (German „Tür“). The id stays `door`; the name shown follows the commission.
 
 ## 8. The design step
 
@@ -151,26 +152,27 @@ Before a stage can be worked on, the player sets the parameters of its design se
 | decks | `deck_count` | 1, 2, 3, 4 | 3 | Genesis 6:16 | One deck stage per deck |
 | compartments | `compartments_layout` | `compartments`, `open_holds` | `compartments` | Genesis 6:14 | `open_holds`: amount × 0.4 |
 | coating | `coating_sides` | `inside`, `outside`, `both` | `both` | Genesis 6:14 | One side only: amount × 0.5 |
-| window | `window_gap` (cubits below the top) | 1, 2, 3 | 1 | Genesis 6:16 | none |
+| window | `window_gap` (cubits) | 1, 2, 3 | 1 | Genesis 6:16 | none |
 | door | `door_position` | `side`, `end`, `top` | `side` | Genesis 6:16 | none |
 
 - The size factor is the mean of `length ÷ 300`, `width ÷ 50` and `height ÷ 30`. It multiplies every timber amount and the pitch amount.
 - The point of the cost effects: a smaller or simpler ark is cheaper, so the player is tempted to cut corners. The check below is what stops that. The lesson is the concept's: obedience in detail, not speed.
 - **The check.** When the last stage of a design section is finished, the section is compared with the commanded values. If any parameter differs, the season fails with `design_mismatch` (section 15). The message names the section, not the parameter, and opens the design screen with the commission panel.
+- The footnote on Genesis 6:16 gives two readings of the window (an opening for light, or a roof sloping about one cubit). The parameter `window_gap` stays, and its label is worded to fit both: it speaks of the window and a number of cubits and does not say "below the top" (decision 19; `docs/history-notes.md`, B1). The notes view names both readings.
 - A section can be changed until its check has passed. After that it is locked. Changing a section whose stage is under way recalculates the amount; material already built in is kept up to the new amount, and any excess is lost.
 
 ## 9. Food
 
-- Two stocks: the **larder** (fresh food) and the **voyage stores** (preserved food for the year on board).
+- Two stocks: the **larder** (fresh food) and the **ark stores** (preserved food for the year on board; decision 29).
 - The household starts with 40 food in the larder.
 - **Farming.** A `field` hex keeps two values per year, `sown` and `tended`.
   - In `sowing`: `sown` grows by the farmers' `work`, up to 20 per field.
   - In `growing`: `tended` grows by the farmers' `work`, up to the field's `sown`.
   - In `harvest`: the crop is `sown × (1 + tended ÷ sown) × fertility`, times 1.25 with `field_care`. Farmers bring in up to `3 × work` of it. The harvest goes to the larder.
   - At the end of `fallow` both values return to 0. A crop that nobody harvested is lost.
-- **Eating.** At the season's end the household eats 8 food, from the larder first and then from the voyage stores. If both together hold less than 8, the season fails with `food_out`.
-- **Spoilage**, after eating: the larder loses 15% per season and the voyage stores 4%. With `store_keeping`: 8% and 1.5%.
-- **Target.** The voyage stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
+- **Eating.** At the season's end the household eats 8 food, from the larder first and then from the ark stores. If both together hold less than 8, the season fails with `food_out`.
+- **Spoilage**, after eating: the larder loses 15% per season and the ark stores 4%. With `store_keeping`: 8% and 1.5%.
+- **Target.** The ark stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
 
 ## 10. Timber and tar
 
@@ -241,7 +243,7 @@ Unity has no decline of its own. It changes only as follows:
 
 | Id | Condition | From the concept |
 | --- | --- | --- |
-| `food_out` | Larder and voyage stores together hold less than the household eats | Yes |
+| `food_out` | Larder and ark stores together hold less than the household eats | Yes |
 | `member_in_danger` | A member ends the season in an `unsafe` region | Yes |
 | `design_mismatch` | A finished design section differs from the commanded design | Yes |
 | `unity_lost` | Unity reaches 0 | Yes |
@@ -290,6 +292,12 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 18. Disagreements between the couples.
 19. The moment at which Lamech's death is told.
 20. Restarting a season and returning to an earlier year. These are aids for the player; the account has one course of events.
+21. That the tar was boiled before it was put on. The account says only that the ark was covered with tar inside and outside (Genesis 6:14).
+22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets (decision 22). It shows no saw for now; that point is still open for Marco.
+23. The clothing of the people.
+24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
+25. The look of the ark's roof and window, and the number and layout of its compartments.
+26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
 
 ## 18. Randomness
 
@@ -299,7 +307,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 
 ## 19. The end of tier 1
 
-When, at a season's end, every design section has passed its check and the voyage stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
+When, at a season's end, every design section has passed its check and the ark stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
 
 ## 20. What the simulation tells the interface
 

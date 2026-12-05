@@ -66,6 +66,41 @@ GitHub refused to enable Pages on the private repository ("Your current plan doe
 - Answer 5 stands: every push to `main` deploys, after the gate has passed in CI.
 - Everything in the repository can now be read by anyone, including `docs/` and the history. The rule that no jw.org or wol.jw.org text appears anywhere in the repository (CONTRIBUTING section 1) now protects a public website.
 
+## 2026-12-05: six proposals from the lookup accepted
+
+After the lookup of terms and history (`docs/history-notes.md`) the lead listed six findings with a proposal each. Marco's answer, in his words: "Accept all six proposals".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 17 | The ark's shape and the first stage's name | **No keel.** The first build stage is called "hull frame", German „Rumpfrahmen“. The ark is drawn as a long box with a flat bottom and square corners, with no keel and no pointed bow. This replaces "keel and frame" in the concept. |
+| 18 | German failure message | **„Noch nicht genau so, wie Gott es gesagt hat“.** The English stays "Not yet as commanded". |
+| 19 | The window on the design screen | **The parameter stays, and its wording fits both readings of Genesis 6:16**: it speaks of the window and one cubit and does not say "below the top". The notes view says that the verse can be read in two ways. |
+| 20 | Building time | **The game says that the Flood was likely 40 to 50 years away when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
+| 21 | Seasons | **Farming names for the four turns** (sowing, growing, harvest, and a fourth). **No cold, snow, frost or falling rain is shown.** |
+| 22 | Tools, tar, clothing | **All three are labelled game assumptions in the notes view.** Metal-headed axes and adzes are drawn plainly. Boiling the tar stays in the game. People wear plain long garments. |
+
+The lead's reading of two points that the proposals left open; Marco can overrule either:
+
+- **Saws.** Nothing that was read mentions saws, so for now no saw is drawn and no saw is heard, and the concept's list of work sounds (axe, saw, mallet) becomes axe, adze and mallet. This is not Marco's decision; it is listed as open in `docs/content-check.md`.
+- **Mallets, rudder.** Mallets are drawn as wooden; the ark is drawn without a rudder or a sail, because the sources describe a vessel that was not steered. Both are the lead's reading, not part of decisions 17 and 22.
+- **The fourth season's name.** The English working name is "fallow season". It is content and stays `needs-check` like every other text.
+
+Still open from the lookup: whether the game says "entrance" or "door" where it refers to the commission (working choice: "entrance" / „Eingang“, the word of Genesis 6:16), and the German working title „Noahs Arche: Elle um Elle“.
+
+## 2026-12-05: content questions 9 to 17
+
+The `content` agent raised nine questions with its draft. Three were already settled (the seasons by decision 21, the window label by decision 19, and a singular form "1 cubit", which is a technical matter). The lead asked the other six with the question tool, in seven questions. Marco chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 23 | Genesis 6:19 says Noah is to bring the animals into the ark; 6:20 says they will come in to him. May the panel leave out "bring"? | **No. The panel tells both verbs.** A paraphrase must not say less than the verse where that changes the meaning. That nobody catches animals is kept by the game itself, which has no such action. | Leave "bring" out |
+| 24 | How the failure text for a member in an unsafe region uses 1 Peter 3:20 | **It states the fact the verse states (eight people came through the Flood in the ark) and then says, as a game rule, that the game lets nobody be lost before then.** Fact and game assumption stay apart. | "All eight had to come through safely"; no reference to 1 Peter |
+| 25 | Lamech's age at his death (777, Genesis 5:31) in the event text | **Keep the age.** The text still names no number of years before the Flood (decision 10). | Leave the age out |
+| 26 | One wording per verse in the notes view | **The notes view shows the instruction panels' own texts for Genesis 6:14-21** and adds only what is new there (the size in metres, the second reading of the window, Genesis 7:2, 3). | Separate wordings |
+| 27 | German names of the deck stages | **Position names as in the German Genesis 6:16: „Unteres Deck“, „Mittleres Deck“, „Oberes Deck“.** A wrongly designed fourth deck is „Viertes Deck“. | Numbered names |
+| 28 | German names of the two states of tar | **„Teer (roh)“ and „Teer (gekocht)“.** English: "Raw tar" and "Prepared tar". | „Rohteer“ and „Kochteer“; „Rohteer“ and „Streichteer“ |
+| 29 | Name of the one-year food store | **"Ark stores" / „Archenvorrat“.** The game does not say "voyage": the ark did not need to travel. This also replaces "voyage stores" in `docs/tier1-rules.md`. | "Food for the ark"; "Voyage stores" |
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

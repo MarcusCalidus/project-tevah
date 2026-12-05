@@ -10,10 +10,15 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 ## Open questions for Marco
 
-These are points an agent could not settle. They are not content items.
+These are points an agent could not settle. They are not content items. Each is explained, with the pages that were read, in `docs/history-notes.md` under "Questions for the maintainer".
 
-- **The names of the four season turns.** Internally they are `sowing`, `growing`, `harvest`, `fallow`. Should the game show farming names like these, or spring, summer, autumn and winter? What the account says about the seasons before the Flood has not been checked. Until this is answered the art shows no snow or frost.
-- **The ark's shape and the first stage's name.** The concept calls the first build stage "keel and frame". The shape of the ark and its parts must be checked in *Insight on the Scriptures* before the stage is named and drawn.
+**Settled on 2026-12-05** (`docs/decisions.md`, decisions 17 to 22): the first stage is the "hull frame" / „Rumpfrahmen“ and the ark has no keel; the German failure message is „Noch nicht genau so, wie Gott es gesagt hat“; the window's wording fits both readings of Genesis 6:16; the game says that 40 or 50 years likely remained; the turns have farming names and no cold, snow or falling rain is shown; tools, boiled tar and clothing are labelled game assumptions.
+
+**Still open**
+
+1. **"Entrance" and "door".** Genesis 6:16 has "entrance" / „Eingang“ and Genesis 7:16 has "door" / „Tür“. Working choice: "entrance" / „Eingang“ where the game refers to the commission.
+2. **Saws.** The lead reads decision 22 as: no saw is drawn or heard, because nothing that was read mentions saws. Say so if you want the saw from the concept's list of work sounds kept.
+3. **The German working title** „Noahs Arche: Elle um Elle“.
 
 ## Items
 

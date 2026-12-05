@@ -2,13 +2,13 @@
 
 The fixed terms of the game in both languages. The `translator` and `content` agents use them exactly and add to this list.
 
-**Status values:** `fixed` (decided), `working` (in use, may still change), `to confirm` (must be looked up in the Study Edition of that language before it is used in the game).
+**Status values:** `fixed` (decided), `working` (in use, may still change), `to confirm` (must be looked up in the Study Edition of that language before it is used in the game), `confirmed from the Study Edition` (looked up by the `content` agent in the Study Edition of each language; the maintainer still checks it by hand).
 
 ## Interface terms
 
 | English | German | Status | Note |
 | --- | --- | --- | --- |
-| season (a turn) | Jahreszeit | working | The four names are an open question in `docs/content-check.md` |
+| season (a turn) | Jahreszeit | working | The four turns have farming names (decision 21) |
 | household | Hausgemeinschaft | to confirm | |
 | build stage | Bauabschnitt | working | |
 | design (of a stage) | Bauplan | working | |
@@ -16,20 +16,58 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | notes (the notes view) | Anmerkungen | working | |
 | game assumption | Spielannahme | working | |
 | not yet checked | noch nicht geprüft | fixed | The mark on unchecked content |
-| not yet as commanded | noch nicht wie geboten | to confirm | The failure message; wording follows Genesis 6:22 in each language's Study Edition |
+| not yet as commanded | noch nicht genau so, wie Gott es gesagt hat | fixed | The failure message (decision 18, 2026-12-05). The German follows the German Genesis 6:22, which has no form of "gebieten": see "Failure message" below |
+| hull frame | Rumpfrahmen | fixed | The first build stage (decision 17, 2026-12-05). The sources describe no keel |
+| sowing season, growing season, harvest season, fallow season | Saatzeit, Wachstumszeit, Erntezeit, Brachzeit | working | Farming names (decision 21). The wording is content and `needs-check` |
 
 ## Terms from the account
 
-All of these are `to confirm`: the `content` agent looks each one up in the English and the German Study Edition before first use and records it here.
+Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/<chapter>`) and in the German Study Edition (`https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/<chapter>`), each in its own language. Names are given without the marks that show stress. A German term that the verse has in an inflected form is given in its base form, with the verse's form in the note.
 
-| English | German | Status | Reference |
-| --- | --- | --- | --- |
-| ark | | to confirm | Genesis 6:14 |
-| cubit | | to confirm | Genesis 6:15 |
-| resinous wood | | to confirm | Genesis 6:14 |
-| tar | | to confirm | Genesis 6:14 |
-| compartments | | to confirm | Genesis 6:14 |
-| Noah, Shem, Ham, Japheth | | to confirm | Genesis 6:10 |
-| Lamech, Methuselah, Enoch | | to confirm | Genesis 5 |
-| Nephilim | | to confirm | Genesis 6:4 |
-| Genesis (book name in references) | | to confirm | |
+| English | German | Status | Reference | Note |
+| --- | --- | --- | --- | --- |
+| ark | Arche | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | Both footnotes explain the word as a large vessel; the English footnote adds that it literally means a chest |
+| resinous wood | harzhaltiges Holz | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | The verse has the dative form "harzhaltigem Holz" |
+| compartments | Räume | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | |
+| tar | Teer | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | Both footnotes give "pitch" / "Pech" as another rendering |
+| cubit | Elle (plural Ellen) | confirmed from the Study Edition | Genesis 6:15 / 1. Mose 6:15 | Both footnotes give about 44.5 cm. The game explains the word once, in a few words |
+| window for light | Lichtöffnung | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | Hebrew *tsohar* (German footnote: *zóhar*). Both footnotes name a second view: a roof sloping about one cubit. See `docs/history-notes.md`, B1 |
+| entrance (in the side) | Eingang | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | The word in the commission. Genesis 7:16 / 1. Mose 7:16 has "door" / "Tür" for what Jehovah shut |
+| door | Tür | confirmed from the Study Edition | Genesis 7:16 / 1. Mose 7:16 | |
+| lower deck, second deck, third deck | unteres Deck, mittleres Deck, oberes Deck | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | English numbers the decks; German names the three by position |
+| male and female | Männchen und Weibchen | confirmed from the Study Edition | Genesis 6:19 / 1. Mose 6:19 | 1. Mose 6:20 has "je zwei" |
+| food | Nahrungsmittel | confirmed from the Study Edition | Genesis 6:21 / 1. Mose 6:21 | The verse has the form "Nahrungsmitteln" |
+| violence | Gewalt | confirmed from the Study Edition | Genesis 6:11-13 / 1. Mose 6:11-13 | |
+| ruined | verdorben | confirmed from the Study Edition | Genesis 6:11-13 / 1. Mose 6:11-13 | The condition of the earth |
+| sons of the true God | Söhne des wahren Gottes | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | An English footnote in 6:1-4 says the phrase refers to angels |
+| men of fame | berühmte Männer | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | The verse has "berühmten Männer" |
+| Noah | Noah | confirmed from the Study Edition | Genesis 5:29; 6:10 / 1. Mose 5:29; 6:10 | |
+| Shem, Ham, Japheth | Sem, Ham, Japhet | confirmed from the Study Edition | Genesis 6:10; 7:13 / 1. Mose 6:10; 7:13 | |
+| Lamech | Lamech | confirmed from the Study Edition | Genesis 5:25-31 / 1. Mose 5:25-31 | Noah's father. Not the Lamech of Genesis 4 |
+| Methuselah | Methusalah | confirmed from the Study Edition | Genesis 5:21-27 / 1. Mose 5:21-27 | German is not "Methusalem" |
+| Enoch | Henoch | confirmed from the Study Edition | Genesis 5:21-24 / 1. Mose 5:21-24 | |
+| Nephilim | Nephilim | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | Never given to a single person by name (decision 11) |
+| Tubal-cain | | to confirm | Genesis 4:22 | English read only; German not looked up |
+
+## Book names in references
+
+From the Bible book list of each Study Edition: `https://wol.jw.org/en/wol/binav/r1/lp-e/nwtsty` and `https://wol.jw.org/de/wol/binav/r10/lp-x/nwtsty`, read on 2026-12-05. A reference is written like "(Genesis 6:14)" and "(1. Mose 6:14)". German numbered books have a period and a space after the number; English ones have a space and no period.
+
+| English | German | Status |
+| --- | --- | --- |
+| Genesis | 1. Mose | confirmed from the Study Edition |
+| Matthew | Matthäus | confirmed from the Study Edition |
+| Mark | Markus | confirmed from the Study Edition |
+| Hebrews | Hebräer | confirmed from the Study Edition |
+| 1 Peter | 1. Petrus | confirmed from the Study Edition |
+| 2 Peter | 2. Petrus | confirmed from the Study Edition |
+| Jude | Judas | confirmed from the Study Edition |
+
+## Failure message (Genesis 6:22)
+
+What the verse has, in single terms: in English, Noah did "just so", as God "had commanded" him; in German, „Genau so“, as God had told him ("gesagt hatte"). In both languages the one who gave the instruction is called God, not Jehovah. The German verse uses no form of "gebieten" or "befehlen".
+
+Proposals by the `content` agent. Marco accepted them on 2026-12-05 (decision 18): the English stays, and the German is the first proposal.
+
+- **English:** "Not yet as commanded" can stay. It keeps the verse's verb and says no more than the verse.
+- **German:** „Noch nicht genau so, wie Gott es gesagt hat“. It keeps the verse's two distinctive terms (genau so, gesagt) in a sentence of its own. A shorter option is „Noch nicht genau wie gesagt“. „Noch nicht wie geboten“ reads well but rests on the English verb, not on the German verse.

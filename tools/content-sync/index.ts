@@ -1,8 +1,17 @@
 import { contentItems } from '../../src/content/items.ts';
-import { computeSync, writeSync } from './sync.ts';
+import { clearedItems, computeSync, writeSync } from './sync.ts';
 
 const root = process.cwd();
 const check = process.argv.includes('--check');
+
+if (process.argv.includes('--report')) {
+  const { problems, lines } = clearedItems(root);
+  for (const problem of problems) console.error(problem);
+  for (const line of lines) console.log(line);
+  console.log(`${lines.length} cleared`);
+  process.exit(problems.length > 0 ? 1 : 0);
+}
+
 const result = computeSync(root, contentItems);
 
 for (const problem of result.problems) console.error(problem);

@@ -22,7 +22,8 @@ if (args[0] === '--list-stale') {
   if (errors.length > 0) process.exit(1);
   console.log(`Recorded ${keys.length} fingerprint(s).`);
 } else if (args.length === 0) {
-  const { problems } = checkStrings(root);
+  const { problems, warnings } = checkStrings(root);
+  for (const warning of warnings) console.warn(warning);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
     console.error(`strings: ${problems.length} problem(s).`);

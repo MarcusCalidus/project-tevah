@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ContentItem } from '../../src/content/items.ts';
 import { fingerprint } from '../../src/i18n/fingerprint.ts';
-import { PLACEHOLDER, computeSync, writeSync } from '../../tools/content-sync/sync.ts';
+import { PLACEHOLDER, clearedItems, computeSync, writeSync } from '../../tools/content-sync/sync.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
 const roots: string[] = [];
@@ -84,6 +84,47 @@ describe('content sync', () => {
     const root = repo(PLACEHOLDER);
     writeSync(root, computeSync(root, [item]));
     expect(readFileSync(join(root, 'docs/content-check.md'), 'utf8')).toContain('`event.lamech_death`');
+  });
+});
+
+describe('content sync, step 1b (point 8)', () => {
+  const cleared = line('x', 'Lamech died.', 'Lamech starb.');
+
+  it.each([
+    ['an indented line', `  ${cleared}`],
+    ['a line with a tab', `\t${cleared}`],
+    ['a line starting with "*"', cleared.replace(/^- /, '* ')],
+    ['a line starting with "+"', cleared.replace(/^- /, '+ ')],
+    ['a line without the bullet space', cleared.replace(/^- /, '-')],
+  ])('reports %s as a problem, so that the item is not silently re-added unchecked', (_name, text) => {
+    const result = computeSync(repo(`${text}\n${cleared.replace('[x]', '[ ]')}`), [item]);
+    expect(result.problems.join('\n')).toContain('A checklist line must start with');
+    const alone = computeSync(repo(text), [item]);
+    expect(alone.problems.length).toBeGreaterThan(0);
+  });
+
+  it('ignores trailing white space: a cleared item stays cleared and nothing counts as changed', () => {
+    const root = repo(`${cleared}   \t`);
+    const result = computeSync(root, [item]);
+    expect(result.problems).toEqual([]);
+    expect(result.checklist).toContain('- [x] `event.lamech_death`');
+    expect(JSON.parse(result.status)).toEqual({ checked: ['event.lamech_death'] });
+    writeSync(root, result);
+    expect(computeSync(root, [item]).changed).toBe(false);
+    // A file that differs from the rebuilt one only by trailing white space is in sync.
+    const padded = repo(`${line(' ', 'Lamech died.', 'Lamech starb.')}  `);
+    expect(computeSync(padded, [item]).changed).toBe(false);
+  });
+
+  it('lists the cleared items with their fingerprints and leaves out the others', () => {
+    const other = '- [ ] `event.other` · event · - · en:11111111 · de:22222222';
+    const root = repo(`${cleared}\n${other}`);
+    const report = clearedItems(root);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toEqual([
+      `event.lamech_death · event · Genesis 5:28-31 · en:${fingerprint('Lamech died.')} · de:${fingerprint('Lamech starb.')}`,
+    ]);
+    expect(clearedItems(repo(PLACEHOLDER)).lines).toEqual([]);
   });
 });
 
