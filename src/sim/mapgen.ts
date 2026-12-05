@@ -51,9 +51,15 @@ export interface GameMap {
   readonly home: number;
   readonly ark: number;
   readonly fields: readonly number[];
+  /** Section 2: fields the household may farm (not next to a settlement). */
+  readonly householdFields: readonly number[];
+  /** Section 2: fields next to a settlement; they belong to it and are not farmed by the household. */
+  readonly settlementFields: readonly number[];
   readonly forests: readonly number[];
   readonly tarpits: readonly number[];
   readonly settlements: readonly number[];
+  /** Section 2: the regions that never become unsafe. */
+  readonly protectedRegions: readonly RegionId[];
   /** Regions that share a border with each region. */
   readonly regionNeighbours: Readonly<Record<RegionId, readonly RegionId[]>>;
 }
@@ -254,9 +260,12 @@ function generate(seed: number): GameMap {
     home,
     ark,
     fields: byTerrain('field'),
+    householdFields: byTerrain('field').filter((f) => !neighbours(f).some((n) => terrain[n] === 'settlement')),
+    settlementFields: byTerrain('field').filter((f) => neighbours(f).some((n) => terrain[n] === 'settlement')),
     forests: byTerrain('forest'),
     tarpits: byTerrain('tarpit'),
     settlements: byTerrain('settlement'),
+    protectedRegions: REGIONS.filter((id) => REGION_DEFS[id].protected),
     regionNeighbours,
   };
 }

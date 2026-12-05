@@ -8,6 +8,7 @@ import { MEMBERS, PRACTICE_GROUPS, REGIONS, SKILLS, STAGES } from './ids.ts';
 import type { PracticeGroup, SkillId, StageId } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import type { GameState } from './types.ts';
+import { deepFreeze } from './world.ts';
 
 /**
  * A new game at turn 0 (sowing of year 1). The map is the same for every seed; the seed drives
@@ -18,7 +19,7 @@ export function newGame(seed: number): GameState {
   const explored = new Array<number>(HEX_COUNT).fill(0);
   for (const h of hexesWithin(map.home, START_EXPLORED_RADIUS)) explored[h] = 1;
   const zeros = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
-  return {
+  return deepFreeze({
     seed: Math.floor(Math.abs(seed)) >>> 0,
     turn: 0,
     complete: false,
@@ -48,5 +49,5 @@ export function newGame(seed: number): GameState {
     recentBuilt: [],
     lastReport: [],
     lastEvents: [{ id: 'commission', params: {} }],
-  };
+  });
 }

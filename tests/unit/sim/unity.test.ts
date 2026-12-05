@@ -3,7 +3,8 @@ import { DISAGREEMENT_CHANCE } from '../../../src/sim/data/unity.ts';
 import { distance } from '../../../src/sim/hex.ts';
 import { HUSBANDS } from '../../../src/sim/ids.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
-import { unityWord, workFactor } from '../../../src/sim/queries.ts';
+import { unityWord } from '../../../src/sim/queries.ts';
+import { unityFactorOf } from '../../../src/sim/work.ts';
 import { draw, drawInt } from '../../../src/sim/random.ts';
 import { resolveSeason } from '../../../src/sim/resolve.ts';
 import type { GameState } from '../../../src/sim/types.ts';
@@ -17,7 +18,7 @@ describe('section 12: family unity', () => {
   it('starts at 75 and is shown as a word with a work factor', () => {
     expect(newGame(1).unity).toBe(75);
     const word = (u: number) => unityWord(patch(newGame(1), { unity: u }));
-    const factor = (u: number) => workFactor(patch(newGame(1), { unity: u }));
+    const factor = (u: number) => unityFactorOf(u);
     expect([100, 80, 79, 70, 69, 55, 54, 40, 39, 20, 19, 1].map(word)).toEqual([
       'close', 'close', 'steady', 'steady', 'strained', 'strained', 'tense', 'tense', 'divided', 'divided', 'breaking', 'breaking',
     ]);
@@ -111,12 +112,20 @@ describe('section 12: family unity', () => {
 
   it('ridicule near a settlement: chance level ÷ 100 × 0.3 when someone works within 2 steps of one; −2', () => {
     const settlement = map.settlements[0]!;
-    const near = map.hexes.find((h) => h.terrain === 'field' && distance(h.index, settlement) <= 2)!;
+    const at = (d: number) =>
+      map.hexes.find((h) => !['water', 'hill'].includes(h.terrain) && distance(h.index, settlement) === d && map.settlements.every((s) => distance(s, h.index) >= d))!;
+    const near = at(2);
+    const outside = at(3);
     const chance = (60 / 100) * 0.3;
     let hit = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const state = patch(game(seed, 50), { violence: 60, namedEvents: 4, turn: 1 });
-      const p = plan({ shem: { task: 'farm', hex: near.index } });
+      const p = plan({ shem: { task: 'explore', hex: near.index } });
+      // Three steps away does not count, and neither does Noah's warning visit.
+      const far = resolveOk(state, plan({ shem: { task: 'explore', hex: outside.index } }));
+      expect(far.events.some((e) => e.id === 'settlement_ridicule')).toBe(false);
+      const warned = resolveOk(state, plan({ noah: { task: 'warn', hex: settlement } }));
+      expect(warned.events.some((e) => e.id === 'settlement_ridicule')).toBe(false);
       const result = resolveSeason(state, p);
       if (!result.ok) continue;
       const expected = draw(seed, 1, 'settlement_ridicule', 0) < chance;

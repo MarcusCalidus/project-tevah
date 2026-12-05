@@ -10,6 +10,7 @@ import { DECK_STAGES, STAGE_DEFS, STAGE_EPSILON } from './data/stages.ts';
 import { DESIGN_PARAMETER_IDS, DESIGN_SECTIONS, STAGES } from './ids.ts';
 import type { DesignParameterId, DesignRefusal, SectionId, StageId } from './ids.ts';
 import type { DesignValues, GameState } from './types.ts';
+import { deepFreeze, owned } from './world.ts';
 
 const PARAM_BY_ID = Object.fromEntries(DESIGN_PARAMETERS.map((p) => [p.id, p])) as Record<DesignParameterId, DesignParameterDef>;
 
@@ -105,7 +106,8 @@ export type SectionValues = Readonly<Partial<Record<DesignParameterId, DesignOpt
  * section's check has passed. Material already built into a stage is kept up to the new amount;
  * the excess is lost. Pure: returns a new state.
  */
-export function setDesign(state: GameState, section: SectionId, values: SectionValues): DesignResult {
+export function setDesign(input: GameState, section: SectionId, values: SectionValues): DesignResult {
+  const state = owned(input);
   if (!DESIGN_SECTIONS.includes(section)) return { ok: false, reason: 'invalid_value' };
   if (state.passed.includes(section)) return { ok: false, reason: 'section_locked' };
   const design: Record<DesignParameterId, DesignOption | null> = { ...state.design };
@@ -126,5 +128,5 @@ export function setDesign(state: GameState, section: SectionId, values: SectionV
     const amount = stageAmount(design, stage);
     if (amount !== null) built[stage] = Math.min(built[stage], amount);
   }
-  return { ok: true, state: { ...state, design, built } };
+  return deepFreeze({ ok: true, state: { ...state, design, built } });
 }

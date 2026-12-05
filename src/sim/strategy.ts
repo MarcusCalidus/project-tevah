@@ -23,25 +23,63 @@ import {
   REFERENCE_TIMBER_WORKERS_LATE,
   REFERENCE_WORSHIP_CYCLE,
 } from './data/strategy.ts';
-import { NAMED_EVENT_LEVELS, VIOLENCE_RISE } from './data/violence.ts';
 import { BASE_WORK, BOIL_FACTOR, COAT_FACTOR, HAUL_BASE, HAUL_DISTANCE, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from './data/work.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { commandedDesign, currentStage, sectionIsSet, setDesign, stageAmount, stageList } from './design.ts';
 import type { SectionValues } from './design.ts';
+import type { DesignOption } from './data/design.ts';
 import { distance, neighbours } from './hex.ts';
 import { MEMBERS } from './ids.ts';
 import type { MemberId, SectionId, SkillId, TaskId } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { checkOrder } from './orders.ts';
-import type { GameState, Order, SeasonPlan } from './types.ts';
-import { comfortPossible, canFocus, normalizePlan, planFactor, practiceMultiplier, skillFactor, teamFactor, travelFactor, unityFactorOf } from './work.ts';
-import { hasSkill, hexStatus, isProtected, seasonOf } from './world.ts';
+import type { DesignValues, GameState, Order, SeasonPlan } from './types.ts';
+import { comfortPossible, canFocus, normalizePlan, planFactor, practiceMultiplier, skillFactor, teamFactor, travelFactor, unityFactorOfWord, unityWordOf } from './work.ts';
+import { deepFreeze, hasSkill, hexStatus, isProtected, owned, seasonOf } from './world.ts';
 
 /** A design change: parameters of one section. */
 export interface DesignChange {
   readonly section: SectionId;
   readonly values: SectionValues;
 }
+
+/**
+ * Options of the reference strategy, so that a harness can play weaker or different players
+ * without changing the state. The defaults (REFERENCE_DEFAULTS) are the careful player.
+ */
+export interface ReferenceOptions {
+  /** Keep a worship evening every season (formats in turn). */
+  readonly worship: boolean;
+  /** Keep rest days every season. */
+  readonly rest: boolean;
+  /** Noah's warning visits: never, about once a year, or whenever a settlement can be reached. */
+  readonly warn: 'never' | 'yearly' | 'every_season';
+  /** Never give an order into a threatened region. */
+  readonly avoidThreatened: boolean;
+  /** Give orders into protected regions only. */
+  readonly protectedOnly: boolean;
+  /** When food is stored for the ark: from the coating on (default), from the start, or only after the last build stage. */
+  readonly storeFood: 'final_phase' | 'from_start' | 'after_build';
+  /** Farmers per field: one fewer, the same (up to 2 while needed), or one more (always the full team of 3). */
+  readonly farmers: -1 | 0 | 1;
+  /** Choose a skill to learn each season. */
+  readonly learnSkills: boolean;
+  /** Set each design section as commanded, or to its cheapest options. */
+  readonly design: 'commanded' | 'cheapest';
+}
+
+/** The careful player. */
+export const REFERENCE_DEFAULTS: ReferenceOptions = Object.freeze({
+  worship: true,
+  rest: true,
+  warn: 'yearly',
+  avoidThreatened: true,
+  protectedOnly: false,
+  storeFood: 'final_phase',
+  farmers: 0,
+  learnSkills: true,
+  design: 'commanded',
+});
 
 /** What the reference strategy does in a season: design changes first, then the plan. */
 export interface ReferenceTurn {
@@ -53,14 +91,36 @@ function commandedValues(section: SectionId): SectionValues {
   return Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, p.commanded]));
 }
 
-/** Design changes the reference strategy makes before planning: the current stage's section, as commanded. */
-function designChanges(state: GameState): DesignChange[] {
+/** The options of a section with the smallest amounts, each parameter judged with the others as commanded. */
+function cheapestValues(section: SectionId): SectionValues {
+  const commanded = commandedDesign();
+  const total = (design: DesignValues) =>
+    stageList(design).reduce((sum, stage) => sum + (stageAmount(design, stage) ?? 0), 0);
+  const values: Record<string, DesignOption> = {};
+  for (const param of DESIGN_PARAMETERS.filter((d) => d.section === section)) {
+    let best = param.options[0] as DesignOption;
+    let bestTotal = Infinity;
+    for (const option of param.options) {
+      const t = total({ ...commanded, [param.id]: option });
+      if (t < bestTotal) {
+        bestTotal = t;
+        best = option;
+      }
+    }
+    values[param.id] = best;
+  }
+  return values;
+}
+
+/** Design changes the reference strategy makes before planning: the current stage's section (and the hull). */
+function designChanges(state: GameState, options: ReferenceOptions): DesignChange[] {
+  const valuesFor = options.design === 'cheapest' ? cheapestValues : commandedValues;
   const changes: DesignChange[] = [];
   const stage = currentStage(state);
   if (!stage) return changes;
   for (const section of ['hull', STAGE_DEFS[stage].section] as const) {
     if (!sectionIsSet(state.design, section) && !changes.some((c) => c.section === section)) {
-      changes.push({ section, values: commandedValues(section) });
+      changes.push({ section, values: valuesFor(section) });
     }
   }
   return changes;
@@ -72,15 +132,20 @@ class Planner {
   free: MemberId[] = [...MEMBERS];
   readonly settings: SeasonPlan;
   readonly state: GameState;
+  readonly options: ReferenceOptions;
 
-  constructor(state: GameState, settings: SeasonPlan) {
+  constructor(state: GameState, settings: SeasonPlan, options: ReferenceOptions) {
     this.state = state;
     this.settings = normalizePlan(state, settings);
+    this.options = options;
   }
 
-  /** Path cost if the order is possible and its target is not in a threatened region, else null. */
+  /** Path cost if the order is possible and allowed by the options (by default: not into a threatened region), else null. */
   cost(member: MemberId, order: Order): number | null {
-    if (order.task !== 'stay' && hexStatus(this.state, order.hex) !== 'safe') return null;
+    if (order.task !== 'stay') {
+      if (this.options.avoidThreatened && hexStatus(this.state, order.hex) !== 'safe') return null;
+      if (this.options.protectedOnly && !isProtected(this.map.hexes[order.hex]?.region ?? 'home_valley')) return null;
+    }
     const check = checkOrder(this.state, member, order);
     return check.ok ? check.cost : null;
   }
@@ -95,7 +160,7 @@ class Planner {
     const group = TASK_GROUP[task];
     const points = group ? (this.state.members.find((m) => m.id === member)?.practice[group] ?? 0) : 0;
     const base =
-      practiceMultiplier(points) * unityFactorOf(this.state.unity) * planFactor(this.state, this.settings, member) * skillFactor(this.state, task);
+      practiceMultiplier(points) * unityFactorOfWord(unityWordOf(this.state.unity)) * planFactor(this.state, this.settings, member) * skillFactor(this.state, task);
     if (task === 'haul') return (HAUL_BASE * base) / (1 + HAUL_DISTANCE * d);
     return BASE_WORK * base * travelFactor(d);
   }
@@ -137,15 +202,14 @@ class Planner {
   }
 }
 
-function settingsFor(state: GameState): SeasonPlan {
-  const worship = REFERENCE_WORSHIP_CYCLE[state.turn % REFERENCE_WORSHIP_CYCLE.length] ?? 'account';
-  const nextLevel = NAMED_EVENT_LEVELS[state.namedEvents];
-  const violenceSoon = nextLevel !== undefined && nextLevel - state.violence <= VIOLENCE_RISE * SEASONS_PER_YEAR;
-  const yearly = Math.floor(state.turn / SEASONS_PER_YEAR) % 2 === 0 ? 'ridicule' : 'violence';
+function settingsFor(state: GameState, options: ReferenceOptions): SeasonPlan {
+  const worship = options.worship ? (REFERENCE_WORSHIP_CYCLE[state.turn % REFERENCE_WORSHIP_CYCLE.length] ?? 'account') : 'none';
+  // What the player sees: prepare for violence while any region is threatened or unsafe, else for ridicule.
+  const danger = state.regions.some((r) => r.status !== 'safe');
   return {
     worship,
-    prepareTopic: worship === 'prepare' ? (violenceSoon ? 'violence' : yearly) : null,
-    rest: true,
+    prepareTopic: worship === 'prepare' ? (danger ? 'violence' : 'ridicule') : null,
+    rest: options.rest,
     talk: state.disagreement !== null,
     comfort: comfortPossible(state),
     focusSkill: null,
@@ -165,6 +229,10 @@ function planFood(p: Planner): void {
   const care = hasSkill(state, 'field_care') ? FIELD_CARE_FACTOR : 1;
   const usable = state.fields.filter((f) => p.cost('shem', { task: 'farm', hex: f.hex }) !== null || season === 'fallow');
   const fertility = (hex: number) => map.hexes[hex]?.fertility ?? 0;
+  const perField = Math.max(1, REFERENCE_FARMERS_PER_FIELD + p.options.farmers);
+  const harvesters = Math.max(1, REFERENCE_MAX_HARVESTERS + p.options.farmers);
+  // With one farmer more, every field gets its full team even when fewer would do.
+  const need = (amount: number) => (p.options.farmers > 0 ? Infinity : amount);
 
   if (season === 'sowing') {
     const target = finalPhase(state)
@@ -176,20 +244,20 @@ function planFood(p: Planner): void {
     let fields = 0;
     for (const f of ranked) {
       if (expected >= target || fields >= REFERENCE_MAX_FIELDS) break;
-      const picked = p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, SOWN_MAX - f.sown, REFERENCE_FARMERS_PER_FIELD);
+      const picked = p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, need(SOWN_MAX - f.sown), perField);
       if (picked.length === 0) continue;
       expected += 2 * SOWN_MAX * fertility(f.hex) * care;
       fields++;
     }
   } else if (season === 'growing') {
     for (const f of usable) {
-      if (f.sown - f.tended > 0.5) p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, f.sown - f.tended, REFERENCE_FARMERS_PER_FIELD);
+      if (f.sown - f.tended > 0.5) p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, need(f.sown - f.tended), perField);
     }
   } else if (season === 'harvest') {
     for (const f of usable) {
       if (f.sown <= 0) continue;
       const crop = f.sown * (1 + f.tended / f.sown) * fertility(f.hex) * care;
-      p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', HARVEST_FACTOR, crop, REFERENCE_MAX_HARVESTERS);
+      p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', HARVEST_FACTOR, need(crop), harvesters);
     }
   }
 }
@@ -204,17 +272,21 @@ function expectedHarvest(p: Planner): number {
 
 function planStore(p: Planner): void {
   if (!hasSkill(p.state, 'food_drying')) return;
-  const storable = p.state.stock.larder + expectedHarvest(p) - (finalPhase(p.state) ? 0 : REFERENCE_LARDER_KEEP);
+  const when = p.options.storeFood;
+  if (when === 'after_build' && currentStage(p.state) !== null) return;
+  const keep = when === 'from_start' || finalPhase(p.state) ? 0 : REFERENCE_LARDER_KEEP;
+  const storable = p.state.stock.larder + expectedHarvest(p) - keep;
   if (storable < REFERENCE_MIN_BATCH) return;
   p.team(p.pool(), { task: 'store', hex: p.map.home }, 'store', STORE_FACTOR, storable, REFERENCE_MAX_STORERS);
 }
 
 function planWarn(p: Planner): void {
   const { state, map } = p;
-  if (!p.free.includes('noah')) return;
+  if (!p.free.includes('noah') || p.options.warn === 'never') return;
   // One visit in each calendar year, as early in the year as a settlement can be reached.
+  // `lastWarnTurn` stands for the player's own memory of the last visit; the view does not show it.
   const yearStart = state.turn - (state.turn % SEASONS_PER_YEAR);
-  if (state.lastWarnTurn >= yearStart) return;
+  if (p.options.warn === 'yearly' && state.lastWarnTurn >= yearStart) return;
   let best: { hex: number; cost: number } | null = null;
   for (const hex of map.settlements) {
     const cost = p.cost('noah', { task: 'warn', hex });
@@ -343,6 +415,7 @@ function planTar(p: Planner, pool: MemberId[]): void {
 }
 
 function chooseFocus(p: Planner): SkillId | null {
+  if (!p.options.learnSkills) return null;
   const tasks = Object.values(p.orders).map((o) => o.task);
   for (const skill of REFERENCE_SKILL_PRIORITY) {
     if (!canFocus(p.state, skill)) continue;
@@ -357,14 +430,16 @@ function chooseFocus(p: Planner): SkillId | null {
  * commanded, keeps the household fed, learns skills in a sensible order, fills the ark stores
  * at the end and sends Noah to warn about once a year. Design changes apply before the plan. Pure.
  */
-export function referenceTurn(state: GameState): ReferenceTurn {
-  const design = designChanges(state);
+export function referenceTurn(input: GameState, options: Partial<ReferenceOptions> = {}): ReferenceTurn {
+  const state = owned(input);
+  const opts: ReferenceOptions = { ...REFERENCE_DEFAULTS, ...options };
+  const design = designChanges(state, opts);
   let s = state;
   for (const change of design) {
     const result = setDesign(s, change.section, change.values);
     if (result.ok) s = result.state;
   }
-  const p = new Planner(s, settingsFor(s));
+  const p = new Planner(s, settingsFor(s, opts), opts);
   planWarn(p);
   planExplore(p);
   planFood(p);
@@ -384,12 +459,12 @@ export function referenceTurn(state: GameState): ReferenceTurn {
     planTimber(p, p.pool());
   }
   const plan: SeasonPlan = { ...p.settings, focusSkill: chooseFocus(p), orders: { ...p.orders } };
-  return { design, plan };
+  return deepFreeze({ design, plan });
 }
 
 /** Plays one season of the reference strategy on a campaign: its design changes, then `endSeason`. */
-export function referenceSeason(campaign: Campaign): EndSeasonResult {
-  const turn = referenceTurn(campaign.current);
+export function referenceSeason(campaign: Campaign, options: Partial<ReferenceOptions> = {}): EndSeasonResult {
+  const turn = referenceTurn(campaign.current, options);
   let c = campaign;
   for (const change of turn.design) {
     const result = changeDesign(c, change.section, change.values);

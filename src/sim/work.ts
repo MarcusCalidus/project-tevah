@@ -39,6 +39,11 @@ export function unityFactorOf(unity: number): number {
   return (UNITY_LEVELS.find((l) => unity >= l.min) ?? UNITY_LEVELS[UNITY_LEVELS.length - 1])?.factor ?? 1;
 }
 
+/** Section 12: the work factor that belongs to a unity word. */
+export function unityFactorOfWord(word: UnityWord): number {
+  return UNITY_LEVELS.find((l) => l.word === word)?.factor ?? 1;
+}
+
 /** Section 5: team factor for n members with the same task on the same hex. */
 export function teamFactor(n: number): number {
   return Math.min(TEAM_MAX, 1 + TEAM_STEP * (n - 1));
@@ -89,7 +94,7 @@ export function planFactor(state: GameState, plan: SeasonPlan, member: MemberId)
   if (plan.rest) cost += REST_COST;
   if (plan.comfort) cost += COMFORT_COST;
   const d = state.disagreement;
-  if (plan.talk && d && (member === d.a || member === d.b)) cost += TALK_COST;
+  if (plan.talk && d && [d.a, d.b, `${d.a}_wife`, `${d.b}_wife`].includes(member)) cost += TALK_COST;
   return 1 - cost;
 }
 

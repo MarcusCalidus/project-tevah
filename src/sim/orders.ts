@@ -47,6 +47,7 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
 
   switch (order.task) {
     case 'farm':
+      if (getMap().settlementFields.includes(hex)) return { ok: false, reason: 'settlement_field' };
       if (seasonOf(state.turn) === 'fallow') return { ok: false, reason: 'wrong_season' };
       break;
     case 'join': {

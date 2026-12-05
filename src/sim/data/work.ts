@@ -39,7 +39,7 @@ export const FARM_FACTOR = 1;
 export const WORSHIP_COST = 0.04;
 /** Section 4: share of work that rest days cost. */
 export const REST_COST = 0.06;
-/** Section 4: share of work that talking a disagreement through costs the two members concerned. */
+/** Section 4: share of work that talking a disagreement through costs each of the four members of the two couples. */
 export const TALK_COST = 0.2;
 /** Section 4: share of work that comfort after a death costs. */
 export const COMFORT_COST = 0.1;

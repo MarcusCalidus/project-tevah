@@ -87,13 +87,13 @@ describe('section 4: the cost of the season plan in work', () => {
     expect(work(state, plan({ shem: order }, { comfort: true }))).toBeCloseTo(9, 9);
   });
 
-  it('costs 20% for talk, for the two members concerned only, and only while a disagreement is open', () => {
+  it('costs 20% for talk, for the four members of the two couples, and only while a disagreement is open', () => {
     const open = patch(state, { disagreement: { a: 'shem', b: 'ham', variant: 0 } });
-    const p = plan({ shem: order, ham: order, japheth: order }, { talk: true });
-    const team = teamFactor(3);
-    expect(work(open, p, 'shem')).toBeCloseTo(10 * team * 0.7, 9);
-    expect(work(open, p, 'ham')).toBeCloseTo(10 * team * 0.7, 9);
+    const p = plan({ shem: order, ham: order, shem_wife: order, ham_wife: order, japheth: order, noah_wife: order }, { talk: true });
+    const team = teamFactor(6);
+    for (const m of ['shem', 'ham', 'shem_wife', 'ham_wife'] as const) expect(work(open, p, m)).toBeCloseTo(10 * team * 0.7, 9);
     expect(work(open, p, 'japheth')).toBeCloseTo(10 * team * 0.9, 9);
+    expect(work(open, p, 'noah_wife')).toBeCloseTo(10 * team * 0.9, 9);
     expect(work(state, p, 'shem')).toBeCloseTo(10 * team * 0.9, 9);
   });
 });

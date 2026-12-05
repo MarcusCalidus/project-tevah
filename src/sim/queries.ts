@@ -9,17 +9,12 @@ import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, Skill
 import { doWork } from './resolve.ts';
 import type { Output } from './resolve.ts';
 import type { GameState, SeasonPlan } from './types.ts';
-import { canFocus, normalizePlan, unityFactorOf, unityWordOf } from './work.ts';
+import { canFocus, normalizePlan, unityWordOf } from './work.ts';
 import { hexStatus } from './world.ts';
 
 /** Section 12: the word for the household's unity (the number is never shown). */
 export function unityWord(state: GameState): UnityWord {
   return unityWordOf(state.unity);
-}
-
-/** Section 12: the work factor that unity gives this season. */
-export function workFactor(state: GameState): number {
-  return unityFactorOf(state.unity);
 }
 
 /** Section 11: whether a hex lies in a `threatened` region (the interface warns before accepting an order there). */

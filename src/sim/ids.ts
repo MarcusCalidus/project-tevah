@@ -173,6 +173,7 @@ export const REFUSAL_REASONS = [
   'noah_only',
   'wrong_stage',
   'design_not_set',
+  'settlement_field',
 ] as const;
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
@@ -183,6 +184,10 @@ export type DesignRefusal = (typeof DESIGN_REFUSALS)[number];
 /** Section 19: why the campaign refuses to end a season (no further season can be played). */
 export const SEASON_REFUSALS = ['campaign_complete'] as const;
 export type SeasonRefusal = (typeof SEASON_REFUSALS)[number];
+
+/** Why a saved campaign cannot be loaded. */
+export const LOAD_REFUSALS = ['invalid', 'unknown_version', 'invalid_state'] as const;
+export type LoadRefusal = (typeof LOAD_REFUSALS)[number];
 
 /** Section 13: the two kinds of response to a warning visit. */
 export const WARN_RESPONSE_KINDS = ['ridicule', 'indifference'] as const;

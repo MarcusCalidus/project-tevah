@@ -138,10 +138,11 @@ describe('saving: versioned JSON with a place for migrations', () => {
   });
 
   it('refuses text that is not a campaign, and formats it does not know', () => {
-    expect(deserializeCampaign('not json')).toEqual({ ok: false, reason: 'invalid' });
-    expect(deserializeCampaign('{"formatVersion":1}')).toEqual({ ok: false, reason: 'invalid' });
+    expect(deserializeCampaign('not json')).toEqual({ ok: false, reason: 'invalid', field: null });
+    expect(deserializeCampaign('[]')).toEqual({ ok: false, reason: 'invalid', field: null });
+    expect(deserializeCampaign('{"formatVersion":1}')).toEqual({ ok: false, reason: 'invalid_state', field: 'restorePoints' });
     const text = serializeCampaign(newCampaign(1));
-    expect(deserializeCampaign(text.replace('"formatVersion":1', '"formatVersion":99'))).toEqual({ ok: false, reason: 'unknown_version' });
-    expect(deserializeCampaign(text.replace('"formatVersion":1', '"formatVersion":0'))).toEqual({ ok: false, reason: 'unknown_version' });
+    expect(deserializeCampaign(text.replace('"formatVersion":1', '"formatVersion":99'))).toEqual({ ok: false, reason: 'unknown_version', field: null });
+    expect(deserializeCampaign(text.replace('"formatVersion":1', '"formatVersion":0'))).toEqual({ ok: false, reason: 'unknown_version', field: null });
   });
 });

@@ -47,24 +47,32 @@ export function hasSkill(state: GameState, skill: SkillId): boolean {
   return state.learned.includes(skill);
 }
 
-const fieldCache = new WeakMap<GameState, CostField>();
+/** Cached cost fields, keyed by the (frozen) explored array and checked against the (frozen) regions. */
+const fieldCache = new WeakMap<readonly number[], { readonly regions: GameState['regions']; readonly field: CostField }>();
+
+function computeSiteCosts(state: GameState): CostField {
+  const map = getMap();
+  const unsafe = new Set(state.regions.filter((r) => r.status === 'unsafe').map((r) => r.id));
+  return costField(map.ark, (i) => {
+    const h = map.hexes[i];
+    if (!h || state.explored[i] !== 1 || unsafe.has(h.region)) return null;
+    return TERRAIN_COST[h.terrain];
+  });
+}
 
 /**
  * Section 2: path costs from the site over explored hexes. Hexes in an `unsafe` region and water
- * are blocked. Cached per state object (states are never changed).
+ * are blocked. Cached only while the explored hexes and the regions are frozen, so the cache can
+ * never go stale: an array that can still change is never used as a key.
  */
 export function siteCosts(state: GameState): CostField {
-  let field = fieldCache.get(state);
-  if (!field) {
-    const map = getMap();
-    const unsafe = new Set(state.regions.filter((r) => r.status === 'unsafe').map((r) => r.id));
-    field = costField(map.ark, (i) => {
-      const h = map.hexes[i];
-      if (!h || state.explored[i] !== 1 || unsafe.has(h.region)) return null;
-      return TERRAIN_COST[h.terrain];
-    });
-    fieldCache.set(state, field);
-  }
+  const cacheable =
+    Object.isFrozen(state.explored) && Object.isFrozen(state.regions) && state.regions.every((r) => Object.isFrozen(r));
+  if (!cacheable) return computeSiteCosts(state);
+  const entry = fieldCache.get(state.explored);
+  if (entry && entry.regions === state.regions) return entry.field;
+  const field = computeSiteCosts(state);
+  fieldCache.set(state.explored, { regions: state.regions, field });
   return field;
 }
 
@@ -96,4 +104,19 @@ export function pathTo(state: GameState, hex: number): { readonly cost: number; 
   if (best === -1 || !Number.isFinite(field.cost[best])) return null;
   const path = pathFrom(field, best);
   return path ? { cost: (field.cost[best] as number) + step, path: [...path, hex] } : null;
+}
+
+/** Freezes plain data and everything in it. Objects that are already frozen are taken as frozen throughout. */
+export function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value as object)) deepFreeze(v);
+  }
+  return value;
+}
+
+/** A frozen version of plain data that a caller handed in: itself if frozen, otherwise a frozen copy. */
+export function owned<T>(value: T): T {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  return deepFreeze(clone(value)) as T;
 }

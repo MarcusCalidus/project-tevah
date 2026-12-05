@@ -48,7 +48,7 @@ export { resolveSeason } from './resolve.ts';
 /** What one member's order produced or is expected to produce. */
 export type { Output } from './resolve.ts';
 /** emptyPlan(): a plan with nothing set (no worship, no rest, everybody stays). */
-export { emptyPlan } from './work.ts';
+export { emptyPlan } from './api.ts';
 
 // The map (section 2).
 /** getMap(): the one fixed map (terrain, regions, fertility, full timber, axial coordinates). Not part of the state. */
@@ -59,31 +59,41 @@ export { hexIndex, neighbours, distance, hexesWithin } from './hex.ts';
 
 // The design (sections 7 and 8).
 /** setDesign(state, section, values): sets parameters of one section; refused once its check has passed. */
-export { setDesign, stageAmount, stageList, currentStage } from './design.ts';
+export { setDesign } from './design.ts';
+/** stageAmount(design, stage), stageList(design), currentStage(source), designNeeded(source): stages and what must be set first. */
+export { stageAmount, stageList, currentStage, designNeeded } from './api.ts';
 export type { DesignResult, SectionValues } from './design.ts';
 /** Every design parameter with its section, options and commanded value. */
 export { DESIGN_PARAMETERS } from './data/design.ts';
 export type { DesignOption, DesignParameterDef } from './data/design.ts';
 
-// Questions the interface asks before the season ends (all pure and cheap).
-/** checkOrder(state, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
-export { checkOrder, ordersAt } from './orders.ts';
-/** isThreatened(state, hex): the hex lies in a threatened region (warn before accepting the order). */
-export { isThreatened } from './queries.ts';
-/** pathTo(state, hex): the cheapest path from the site and its cost d, or null. seasonOf / yearOf: the season and year of a turn. */
-export { pathTo, seasonOf, yearOf } from './world.ts';
-/** forecast(state, plan): expected outputs, refused orders, food seasons, current stage's need, years left. */
-export { forecast } from './queries.ts';
+// Questions the interface asks before the season ends: pure, cheap, from a state or a campaign (Source).
+export type { Source } from './api.ts';
+/** playerView(source): what the player may see (section 21); the interface and the renderer work from it. */
+export { playerView } from './api.ts';
+export type { PlayerView } from './view.ts';
+/** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
+export { checkOrder, ordersAt } from './api.ts';
+/** isThreatened(source, hex): the hex lies in a threatened region (warn before accepting the order). */
+export { isThreatened } from './api.ts';
+/** pathTo(source, hex): the cheapest path from the site and its cost d, or null. */
+export { pathTo } from './api.ts';
+/** seasonOf / yearOf: the season and year of a turn. */
+export { seasonOf, yearOf } from './world.ts';
+/** forecast(source, plan): expected outputs, refused orders, food seasons, current stage's need, years left. */
+export { forecast } from './api.ts';
 export type { Forecast, SkillInfo, StageInfo } from './queries.ts';
-/** unityWord(state) and workFactor(state): the word for unity (never the number) and its work factor. */
-export { unityWord, workFactor } from './queries.ts';
-/** skillStatus(state): each skill's progress and whether it can be the focus. stageStatus(state): each stage's progress. */
-export { skillStatus, stageStatus } from './queries.ts';
+/** unityWord(source): the word for unity (never the number). */
+export { unityWord } from './api.ts';
+/** comfortPossible(source) and talkPossible(source): whether comfort and talk can be chosen this season. */
+export { comfortPossible, talkPossible } from './api.ts';
+/** skillStatus(source): each skill's progress and whether it can be the focus. stageStatus(source): each stage's progress. */
+export { skillStatus, stageStatus } from './api.ts';
 
 // Reference strategy and fixtures.
-/** referenceTurn(state): the design changes and plan of a careful player. referenceSeason(campaign): plays them. */
-export { referenceTurn, referenceSeason } from './strategy.ts';
-export type { ReferenceTurn, DesignChange } from './strategy.ts';
+/** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
+export { referenceTurn, referenceSeason, REFERENCE_DEFAULTS } from './strategy.ts';
+export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.ts';
 /** fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed. */
 export { fixtureCampaign, fixtureState } from './fixtures.ts';
 
@@ -113,6 +123,7 @@ export {
   REFUSAL_REASONS,
   DESIGN_REFUSALS,
   SEASON_REFUSALS,
+  LOAD_REFUSALS,
   WARN_RESPONSE_KINDS,
   VARIANT_COUNT,
   REPORT_IDS,
@@ -144,6 +155,7 @@ export type {
   RefusalReason,
   DesignRefusal,
   SeasonRefusal,
+  LoadRefusal,
   WarnResponseKind,
   ReportId,
   EventId,

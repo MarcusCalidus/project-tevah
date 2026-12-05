@@ -63,7 +63,7 @@ import { checkOrder } from './orders.ts';
 import { draw, drawInt } from './random.ts';
 import type { GameEvent, GameState, Order, Params, Pile, ReportEntry, SeasonPlan, SeasonResult } from './types.ts';
 import { normalizePlan, planFactor, practiceMultiplier, skillFactor, teamFactor, travelFactor, unityFactorOf, unityWordOf } from './work.ts';
-import { clone, hasSkill, seasonOf } from './world.ts';
+import { clone, deepFreeze, hasSkill, owned, seasonOf } from './world.ts';
 import type { Draft } from './world.ts';
 
 /** Rounds a number for a report parameter (one decimal). */
@@ -151,6 +151,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
   };
 
   let builtThisSeason = 0;
+  const seasonStage = currentStage(state);
   const out = (member: MemberId, task: TaskId, unit: Output['unit'], amount: number) => outputs.push({ member, task, unit, amount });
 
   // Step 2, in the order of section 16.
@@ -219,7 +220,8 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
         }
         case 'join':
         case 'coat': {
-          const stage = currentStage(s);
+          // Section 5: only the stage that was current at the season's start is worked on.
+          const stage = seasonStage;
           const amount = stage ? stageAmount(s.design, stage) : null;
           if (!stage || amount === null) break;
           const material = STAGE_DEFS[stage].material;
@@ -309,6 +311,10 @@ const COUPLE_PAIRS: readonly (readonly [HusbandId, HusbandId])[] = HUSBANDS.flat
  */
 export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult {
   if (state.complete) throw new Error('campaign_complete');
+  return deepFreeze(resolve(owned(state), plan));
+}
+
+function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   const map = getMap();
   const seed = state.seed;
   const turn = state.turn;
@@ -357,7 +363,9 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
   }
 
   // Step 5: events. Unity changes are collected and applied in step 6.
-  const prepared = (topic: PrepareTopic): number => (state.preparedUntil[topic] >= turn ? PREPARED_FACTOR : 1);
+  /** Section 12: a drop from a topic the household is prepared for is halved, rounded towards zero. */
+  const drop = (loss: number, topic: PrepareTopic): number =>
+    state.preparedUntil[topic] >= turn ? Math.trunc(loss * PREPARED_FACTOR) : loss;
   let delta = 0;
 
   if (settings.worship !== 'none') {
@@ -376,16 +384,16 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
     const kind = draw(seed, turn, 'warn_kind', 0) < WARN_RIDICULE_CHANCE ? 'ridicule' : 'indifference';
     const variant = drawInt(seed, turn, 'warn_variant', 0, 0, VARIANT_COUNT - 1);
     events.push({ id: 'warn_response', params: { kind, variant, hex: warner.position } });
-    if (kind === 'ridicule') delta -= WARN_RIDICULE_LOSS * prepared('ridicule');
+    if (kind === 'ridicule') delta -= drop(WARN_RIDICULE_LOSS, 'ridicule');
     s.lastWarnTurn = turn;
   }
 
   const nearSettlement = effective.some(
-    (e) => e.order.task !== 'stay' && map.settlements.some((h) => distance(h, e.position) <= SETTLEMENT_RIDICULE_RADIUS),
+    (e) => e.order.task !== 'stay' && e.order.task !== 'warn' && map.settlements.some((h) => distance(h, e.position) <= SETTLEMENT_RIDICULE_RADIUS),
   );
   if (nearSettlement && draw(seed, turn, 'settlement_ridicule', 0) < (state.violence / 100) * SETTLEMENT_RIDICULE_FACTOR) {
     events.push({ id: 'settlement_ridicule', params: { variant: drawInt(seed, turn, 'settlement_ridicule_variant', 0, 0, VARIANT_COUNT - 1) } });
-    delta -= SETTLEMENT_RIDICULE_LOSS * prepared('ridicule');
+    delta -= drop(SETTLEMENT_RIDICULE_LOSS, 'ridicule');
   }
 
   let newDisagreement = false;
@@ -405,7 +413,7 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
     namedRegion = namedEventRegion(state.namedEvents);
     events.push({ id: `nephilim_event_${state.namedEvents + 1}` as EventId, params: { region: namedRegion } });
     s.namedEvents = state.namedEvents + 1;
-    delta -= NAMED_EVENT_LOSS * prepared('violence');
+    delta -= drop(NAMED_EVENT_LOSS, 'violence');
   }
 
   if (state.lamechDeathTurn < 0 && currentStage(s) === 'coating') {
@@ -487,12 +495,12 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
         ? drawInt(seed, turn, 'named_unsafe', k, NAMED_UNSAFE_MIN_SEASONS, NAMED_UNSAFE_MAX_SEASONS)
         : drawInt(seed, turn, 'unsafe_duration', k, UNSAFE_MIN_SEASONS, UNSAFE_MAX_SEASONS);
       report.push({ id: 'region_unsafe', params: { region: r.id } });
-      if (homeNeighbours.includes(r.id)) neighbourLoss += NEIGHBOUR_UNSAFE_LOSS * prepared('violence');
+      if (homeNeighbours.includes(r.id)) neighbourLoss += drop(NEIGHBOUR_UNSAFE_LOSS, 'violence');
       return { id: r.id, status: 'unsafe', safeAfter: turn + seasons, named: false };
     }
     if (named) {
       const seasons = drawInt(seed, turn, 'named_unsafe', k, NAMED_UNSAFE_MIN_SEASONS, NAMED_UNSAFE_MAX_SEASONS);
-      return { ...r, safeAfter: Math.max(r.safeAfter, turn + seasons) };
+      return { ...r, safeAfter: turn + seasons };
     }
     if (turn >= r.safeAfter) {
       report.push({ id: 'region_safe', params: { region: r.id } });
@@ -538,8 +546,8 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
   if (!s.complete && s.turn % SEASONS_PER_YEAR === 0 && s.turn - 1 - s.lastWarnTurn >= WARN_REMINDER_SEASONS) {
     events.push({ id: 'warn_reminder', params: {} });
   }
-  s.lastReport = report;
-  s.lastEvents = events;
+  s.lastReport = clone(report);
+  s.lastEvents = clone(events);
   const next: GameState = s;
   return { ok: true, state: next, report, events };
 }
