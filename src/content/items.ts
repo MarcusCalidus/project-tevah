@@ -496,7 +496,7 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.account.animals',
     kind: 'note',
     textKeys: ['note.account.animals.title', 'instruction.animals.body', 'note.account.animals.body'],
-    references: ['Genesis 6:19, 20', 'Genesis 7:4, 10', 'Genesis 7:2, 3'],
+    references: ['Genesis 6:19, 20', 'Genesis 7:1, 4, 10', 'Genesis 7:2, 3'],
   },
   {
     id: 'note.account.preacher',
