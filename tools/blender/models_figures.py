@@ -309,11 +309,11 @@ VILLAGERS = {
 # armour, helmet, mark, ornament or weapon.
 NEPHILIM = {
     "a": dict(sex="male", height=2.27, wide=1.42, deep=1.32, bulk=0.45, head_scale=0.86, neck_scale=1.35, skin="skin_tan", hair="hair_dark", beard="rough", rough=True,
-              hem="knee", sleeve_s=0.4, garment="cloth_bark", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+              hem="knee", sleeve_s=0.0, garment="cloth_bark", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
     "b": dict(sex="male", height=2.18, wide=1.38, deep=1.3, bulk=0.4, head_scale=0.88, neck_scale=1.3, skin="skin_warm", hair="hair_black", beard="rough", rough=True,
-              hem="knee", sleeve_s=0.4, garment="cloth_ash", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+              hem="knee", sleeve_s=0.0, garment="cloth_ash", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
     "c": dict(sex="male", height=2.23, wide=1.45, deep=1.35, bulk=0.5, head_scale=0.86, neck_scale=1.4, skin="skin_olive", hair="hair_brown", beard="rough", rough=True,
-              hem="knee", sleeve_s=0.4, garment="cloth_rust_dull", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+              hem="knee", sleeve_s=0.0, garment="cloth_rust_dull", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
 }
 for _k, _v in VILLAGERS.items():
     FIGURES["villager_" + _k] = _v
@@ -638,7 +638,8 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
     ex, ey = float(max(rn[0], rn[sides // 2])), float((rn[sides // 4] + rn[3 * sides // 4]) / 2)
     rn = np.array([1.0 / math.sqrt((dirs[k, 0] / ex) ** 2 + (dirs[k, 1] / ey) ** 2) for k in range(sides)])
     short = cfg.get("sleeve_s", 1.15) < 1.0
-    half_w = abs(J["upper_arm_l"].x) + (0.05 * cfg["height"] / 1.72 * (1.0 + 0.6 * cfg.get("bulk", 0.0)) if short else 0.035)
+    sleeveless = cfg.get("sleeve_s", 1.15) <= 0.05
+    half_w = abs(J["upper_arm_l"].x) + (-0.03 if sleeveless else 0.05 * cfg["height"] / 1.72 * (1.0 + 0.6 * cfg.get("bulk", 0.0)) if short else 0.035)
     depth = float((ra[sides // 4] + ra[3 * sides // 4]) / 2) * 0.92
     ell = []
     for k in range(sides):
@@ -1152,6 +1153,173 @@ def build_head(hc, hr, neck):
 _HEADS = {}
 
 
+def tube(p, pts, radii, sides, colour, mat, weights, flat=None, up=None, cap_end=True):
+    """Rings round a path (parallel transport), quads between them, a rounded cap at the end.
+    radii: one per point (a number, or (a, b) for an ellipse in the ring's frame); weights: one row
+    per point; flat: optional per-point offset of the ring's centre along its first axis."""
+    pts = [Vector(q) for q in pts]
+    n = len(pts)
+    tang = []
+    for i in range(n):
+        a, b = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
+        tang.append((b - a).normalized())
+    ref = Vector(up) if up is not None else Vector((0, -1, 0))
+    u = (ref - tang[0] * ref.dot(tang[0])).normalized()
+    start = p.mark()
+    rings, rows = [], []
+    for i in range(n):
+        if i > 0:
+            u = (u - tang[i] * u.dot(tang[i])).normalized()
+        v = tang[i].cross(u)
+        r = radii[i]
+        ra, rb = (r, r) if not isinstance(r, tuple) else r
+        c = pts[i] + (u * flat[i] if flat else Vector())
+        ring = []
+        for k in range(sides):
+            ang = 2 * math.pi * k / sides
+            q = c + u * math.cos(ang) * ra + v * math.sin(ang) * rb
+            ring.append(p.b.v(tuple(q), colour(q)))
+            rows.append(weights[i])
+        rings.append(ring)
+    for i in range(n - 1):
+        for k in range(sides):
+            k1 = (k + 1) % sides
+            p.b.face([rings[i][k], rings[i][k1], rings[i + 1][k1], rings[i + 1][k]], mat)
+    if cap_end:
+        tip = pts[-1] + tang[-1] * min(radii[-1] if not isinstance(radii[-1], tuple) else max(radii[-1]), 0.03) * 0.8
+        tid = p.b.v(tuple(tip), colour(tip))
+        rows.append(weights[-1])
+        for k in range(sides):
+            p.b.face([rings[-1][k], rings[-1][(k + 1) % sides], tid], mat)
+    # the winding: outward from the path
+    fs = len(p.b.faces) - (n - 1) * sides - (sides if cap_end else 0)
+    vote = 0
+    for idx, _m, _u, _s, _c in p.b.faces[fs:fs + sides]:
+        q = [p.b.verts[i] for i in idx]
+        nrm = (q[1] - q[0]).cross(q[2] - q[0])
+        cen = sum(q, Vector()) / len(q)
+        vote += 1 if nrm.dot(cen - pts[0]) > 0 else -1
+    if vote < 0:
+        for m in range(fs, len(p.b.faces)):
+            idx, mat_, uvs, smooth, cols = p.b.faces[m]
+            p.b.faces[m] = (tuple(reversed(idx)), mat_, tuple(reversed(uvs)), smooth, cols)
+    p.set_weights(start, np.array(rows))
+
+
+def wrow(**kw):
+    w = np.zeros(NB)
+    for k, v in kw.items():
+        w[BI[k]] = v
+    return w / w.sum()
+
+
+def limb_radius(P, PW, bones, a, b, t, minimum=0.02, k=1.0):
+    """The limb's own thickness at t between joints a and b, measured on the base body."""
+    a, b = np.array(a), np.array(b)
+    ax = b - a
+    L = float(np.linalg.norm(ax))
+    d = ax / L
+    c = a + ax * t
+    sel = bw(PW, bones) > 0.6
+    Q = P[sel]
+    near = Q[np.abs((Q - c) @ d) < 0.03]
+    if not len(near):
+        return minimum
+    perp = (near - c) - np.outer((near - c) @ d, d)
+    return max(minimum, float(np.median(np.linalg.norm(perp, axis=1))) * k)
+
+
+def limbs(p, body, P, PW, cfg, cut, skin, seed):
+    """Round arms, hands, lower legs and feet, measured on the base body: a forearm of eight sides
+    tapering to the wrist (and the upper arm where a short sleeve leaves it bare), a hand as a mitten
+    with a separate thumb, slightly cupped toward the palm; a round lower leg, ankle and foot."""
+    J = body["joints"]
+
+    def scol(q):
+        t = 0.5 + 0.5 * n3(Vector(q) * 12.0, 1.0, seed)
+        return col_mix(col_scale(skin, 0.9), skin, t)
+
+    s_end = cut["sleeve_s"]
+    for side in ("_l", "_r"):
+        sgn = 1.0 if side == "_l" else -1.0
+        sh, el, wr, gr = (np.array(J[b + side]) for b in ("upper_arm", "forearm", "hand", "grip"))
+        pts, radii, W = [], [], []
+        if s_end < 1.0:
+            # the bare upper arm, from inside the short sleeve (or the shoulder) to the elbow
+            t0 = max(0.0, s_end - 0.25)
+            if s_end <= 0.05:
+                # no sleeve: the shoulder and the upper arm are one mass, rising into the shoulder
+                inner = sh + np.array([-sgn * 0.03, 0.0, -0.005])
+                pts.append(inner)
+                radii.append(0.0)
+                W.append(wrow(**{"shoulder" + side: 0.5, "upper_arm" + side: 0.3, "chest": 0.2}))
+            r_fore = limb_radius(P, PW, ("forearm" + side,), el, wr, 0.15, 0.02, 1.05)
+            for t in np.linspace(t0, 1.0, 4)[:-1]:
+                pts.append(sh + (el - sh) * t)
+                r = limb_radius(P, PW, ("upper_arm" + side,), sh, el, max(0.15, t), 0.03, 1.05)
+                cap = 0.058 * body["k"] * (1.0 + 1.3 * cfg.get("bulk", 0.0)) * (1.0 - 0.12 * t)
+                radii.append(min(max(r, 0.85 * cap), cap))
+                W.append(wrow(**{"upper_arm" + side: 1.0 - 0.3 * max(0.0, t - 0.7) / 0.3, "shoulder" + side: 0.3 * max(0.0, 0.2 - t) / 0.2 + 1e-6}))
+        for t in (0.0, 0.3, 0.6, 0.85, 1.0):
+            pts.append(el + (wr - el) * t)
+            cap = 0.046 * body["k"] * (1.0 + 1.1 * cfg.get("bulk", 0.0))
+            radii.append(min(cap, max(0.85 * cap, limb_radius(P, PW, ("forearm" + side,), el, wr, min(0.9, max(0.1, t)), 0.02, 1.05))) * (1.0 - 0.3 * t))
+            if t == 0.0:
+                W.append(wrow(**{"upper_arm" + side: 0.5, "forearm" + side: 0.5}))
+            elif t == 1.0:
+                W.append(wrow(**{"forearm" + side: 0.6, "hand" + side: 0.4}))
+            else:
+                W.append(wrow(**{"forearm" + side: 1.0}))
+        if s_end >= 1.0:
+            # the forearm starts inside its sleeve
+            pts, radii, W = pts[0:], radii, W
+        if radii and radii[0] == 0.0:
+            radii[0] = radii[1] * 0.85  # the top of the arm, rounded into the shoulder under the garment
+        tube(p, pts, radii, 8, scol, "skin", W, cap_end=False)
+        # the hand: a mitten from the wrist to the finger tips, cupped toward the palm, and a thumb
+        d = Vector(gr - wr).normalized()
+        n_palm = Vector((-sgn, 0.0, 0.0))  # the palm faces the body
+        n_palm = (n_palm - d * n_palm.dot(d)).normalized()
+        L = float(np.linalg.norm(gr - wr)) * 2.35
+        hw = 0.043 * body["k"] * (1.0 + 0.5 * cfg.get("bulk", 0.0))
+        ht = 0.024 * body["k"] * (1.0 + 0.5 * cfg.get("bulk", 0.0))
+        hp, hr_, hW = [], [], []
+        for t, wf, tf in ((0.0, 0.8, 1.15), (0.25, 1.0, 1.0), (0.55, 1.0, 0.95), (0.8, 0.85, 0.85), (1.0, 0.55, 0.7)):
+            q = Vector(wr) + d * (L * t) + n_palm * (0.012 * t * t)
+            hp.append(q)
+            hr_.append((ht * tf, hw * wf))
+            hW.append(wrow(**{"hand" + side: 1.0}))
+        tube(p, hp, hr_, 6, scol, "skin", hW, up=tuple(n_palm))
+        fwd = n_palm.cross(d).normalized()
+        if fwd.y > 0:
+            fwd = -fwd  # the thumb is on the front side
+        tb = Vector(wr) + d * (L * 0.2) + fwd * (hw * 0.7) + n_palm * 0.012
+        td = (d * 0.85 + fwd * 0.18 + n_palm * 0.3).normalized()
+        tl = L * 0.4
+        tube(p, [tb, tb + td * tl * 0.5, tb + td * tl], [0.012 * body["k"], 0.011 * body["k"], 0.009 * body["k"]], 4, scol, "skin",
+             [wrow(**{"hand" + side: 1.0})] * 3)
+    # the lower legs and feet, where the garment leaves them free
+    for side in ("_l", "_r"):
+        kn, an, toe = (np.array(J[b + side]) for b in ("shin", "foot", "toe"))
+        top_t = max(0.0, min(0.9, (kn[2] - (cut["hem_z"] + 0.08)) / max(1e-6, kn[2] - an[2])))
+        pts, radii, W = [], [], []
+        for t in np.linspace(top_t, 1.0, 5):
+            pts.append(kn + (an - kn) * t)
+            cap = 0.062 * body["k"] * (1.0 + 1.0 * cfg.get("bulk", 0.0)) * (1.0 - 0.38 * t)
+            radii.append(min(cap, max(0.85 * cap, limb_radius(P, PW, ("shin" + side,), kn, an, min(0.92, max(0.08, t)), 0.025, 1.04))))
+            W.append(wrow(**{"shin" + side: 1.0 - 0.4 * max(0.0, t - 0.85) / 0.15, "foot" + side: 0.4 * max(0.0, t - 0.85) / 0.15 + 1e-6}))
+        tube(p, pts, radii, 8, scol, "skin", W, cap_end=False)
+        # the foot: from the heel under the ankle to the toes, flat below, rounded above
+        heel = Vector((an[0], an[1] + 0.045 * body["k"], 0.035))
+        ball = Vector((toe[0], toe[1] + 0.02, 0.03))
+        tip = Vector((toe[0] + 0.004 * (1 if side == "_l" else -1), toe[1] - 0.075 * body["k"], 0.022))
+        mid = Vector((an[0], an[1] - 0.01, 0.06))
+        fw = 0.045 * body["k"] * (1.0 + 0.3 * cfg.get("bulk", 0.0))
+        tube(p, [heel, mid, ball, tip], [(0.035, fw * 0.75), (0.045, fw * 0.95), (0.03, fw), (0.016, fw * 0.75)], 6, scol, "skin",
+             [wrow(**{"foot" + side: 1.0}), wrow(**{"foot" + side: 1.0}), wrow(**{"foot" + side: 0.5, "toe" + side: 0.5}), wrow(**{"toe" + side: 1.0})],
+             flat=[0.0, 0.0, 0.0, 0.0], up=(0, 0, 1))
+
+
 def fit_head(cfg, body):
     """The head base mesh fitted to a figure: scaled as the body was, cut below the neck (it goes on
     under the garment's neck opening), weighted to head, neck and chest; a heavier head for the
@@ -1514,7 +1682,9 @@ def build_parts(name):
     hc, hr = head_frame(SV, zone, body)
     # the base head is replaced by our own (a face with brow, nose, cheeks and jaw); its neck stays
     # the base body's head and neck are replaced by ours (one smooth surface); hands and feet stay
-    keep_face = [f for f in SF if not all(zone[i] == "head" for i in f)]
+    # the base body's limbs are angular at this resolution: arms, hands, lower legs and feet are
+    # rebuilt round below, measured on the base body (decision of the third figure pass)
+    keep_face = []
     used = sorted({i for f in keep_face for i in f})
     remap = {o: n for n, o in enumerate(used)}
     skin = linear(cfg["skin"])
@@ -1532,6 +1702,7 @@ def build_parts(name):
     # scaled with the body; one face for all (the male mesh for men, the female mesh for women)
     H = fit_head(cfg, body)
     hc, hr = H["c"], H["r"]
+    limbs(p, body, P, PW, cfg, cut, skin, seed)
     start = p.mark()
     for i, q in enumerate(H["V"]):
         t = 0.5 + 0.5 * n3(Vector(q * 12.0), 1.0, seed)
@@ -1544,8 +1715,9 @@ def build_parts(name):
     sash(p, body, P, PW, cfg, sm, waist, cfg.get("sash_h", 0.11 if male else 0.085))
     if cfg.get("apron"):
         apron(p, body, P, PW, cfg, sm, waist, cut, hip, armpit)
-    for side in ("_l", "_r"):
-        sleeve(p, body, P, PW, cfg, side, cut["sleeve_t"])
+    if cut["sleeve_s"] > 0.05:
+        for side in ("_l", "_r"):
+            sleeve(p, body, P, PW, cfg, side, cut["sleeve_t"])
     hair_and_beard(p, H, body, P, PW, cfg)
     head_cover(p, H, body, P, PW, cfg, sm)
     fs = len(p.b.faces)

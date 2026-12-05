@@ -216,9 +216,11 @@ def paint_garment_atlas(root):
     below = np.clip(1.0 - v / sash, 0.0, 1.0)
     folds = (np.sin(2 * np.pi * (u * 7 + 0.13 * np.sin(2 * np.pi * u * 2))) * 0.5 + np.sin(2 * np.pi * (u * 13 + 0.3)) * 0.3
              + np.sin(2 * np.pi * (u * 19 + 0.7 + 0.2 * v)) * 0.2)
-    h += m * folds * (0.35 + 0.65 * below ** 0.8) * (v < sash + 0.02)
-    gather = line(v, sash + 0.045, 0.02) * (0.6 + 0.4 * np.sin(2 * np.pi * u * 23))
-    h += m * -0.6 * gather
+    h += m * 1.5 * folds * (0.35 + 0.65 * below ** 0.8) * (v < sash + 0.02)
+    gather = line(v, sash + 0.045, 0.025) * (0.6 + 0.4 * np.sin(2 * np.pi * u * 23))
+    h += m * -1.1 * gather
+    # the cloth bunched just above the sash in short upright folds
+    h += m * 0.6 * np.sin(2 * np.pi * u * 29) * line(v, sash + 0.03, 0.03)
     for side in (0.0, 0.5, 1.0):
         du = np.abs(u - side)
         diag = line(v - (arm - 0.02) + 1.2 * du, 0.0, 0.012) * (du < 0.09)
@@ -234,7 +236,7 @@ def paint_garment_atlas(root):
     lum -= m * 0.05 * line(v, 0.972, 0.003) * stitch
     # the sleeves: a few folds at the elbow and a turned edge at the open end
     m, u, v = region("sleeve")
-    h += m * 0.7 * np.sin(2 * np.pi * (u * 5 + v * 1.5)) * line(v, 0.72, 0.12)
+    h += m * 1.3 * np.sin(2 * np.pi * (u * 5 + v * 1.5)) * line(v, 0.72, 0.14)
     lum -= m * 0.05 * (v > 0.93)
     lum -= m * 0.05 * line(v, 0.9, 0.01) * stitch
     # the sash: soft folds along its length, darker at its edges
@@ -249,7 +251,7 @@ def paint_garment_atlas(root):
     m, u, v = region("wrap")
     h += m * 0.8 * np.sin(2 * np.pi * (v * 6 + u * 1.0))
     # shade from the folds' height, and the normal map from its slope
-    lum = lum + 0.06 * h
+    lum = lum + 0.075 * h
     lum = np.clip(lum, 0.0, 1.0)
     gx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * 0.5
     gy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * 0.5
