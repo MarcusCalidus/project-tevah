@@ -68,6 +68,8 @@ export interface Written {
   /** More harp voices: a fill, a run, a rolled chord. */
   readonly more?: readonly string[];
   readonly pipe?: string;
+  readonly strings?: readonly string[];
+  readonly horns?: readonly string[];
   readonly men?: readonly string[];
   readonly women?: readonly string[];
   readonly drum?: string;
@@ -82,6 +84,8 @@ export function bar(section: string, w: Written): Bar {
     level: w.level,
     harp: [w.bass, middle, ...(w.more ?? [])],
     ...(w.pipe === undefined ? {} : { pipe: w.pipe }),
+    ...(w.strings === undefined ? {} : { strings: w.strings }),
+    ...(w.horns === undefined ? {} : { horns: w.horns }),
     ...(w.men === undefined && w.women === undefined ? {} : { voices: { ...(w.men ? { men: w.men } : {}), ...(w.women ? { women: w.women } : {}) } }),
     ...(w.drum === undefined ? {} : { drum: w.drum }),
     ...(w.pace === undefined ? {} : { pace: w.pace }),

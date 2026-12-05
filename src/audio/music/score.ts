@@ -9,9 +9,9 @@ import { midiOf } from '../pitch.ts';
  *   `-:1`         a rest of one beat
  *   `D5:.5~`      a note that is slurred into the next one (the pipe does not tongue the next note)
  *   `G3:.5!`      an accented note
- *   `G3:4<`       a note that swells: it starts at half its loudness and grows to the end (voices)
+ *   `G3:4<`       a note that swells: it starts at half its loudness and grows to the end (voices, strings, horns)
  *   `(A5)G5:1`    a quick grace note A5 before G5; it takes its time from the G5
- *   `[G2+D3+G3]:4`  a chord, rolled upward string by string (harp)
+ *   `[G2+D3+G3]:4`  a chord: rolled upward string by string on the harp, sounded together by voices, strings and horns
  *   `*0.8`        at the start of a line: this voice plays at 0.8 of the bar's level
  *
  * A line for the drum has 8 or 16 signs, one per eighth or sixteenth of the bar:
@@ -24,9 +24,12 @@ import { midiOf } from '../pitch.ts';
  *
  * Every line must fill its bar exactly; `buildTimeline` refuses a piece in which one does not.
  */
-export type PartId = 'harp' | 'pipe' | 'voices' | 'drum';
+export type PartId = 'harp' | 'pipe' | 'strings' | 'horns' | 'voices' | 'drum';
 
-export const PARTS: readonly PartId[] = ['harp', 'pipe', 'voices', 'drum'];
+export const PARTS: readonly PartId[] = ['harp', 'pipe', 'strings', 'horns', 'voices', 'drum'];
+
+/** The parts whose notes are held by a group of players. */
+export type EnsembleId = 'strings' | 'horns';
 
 /** The voices sing without words, in two groups. */
 export type VoiceSection = 'men' | 'women';
@@ -41,6 +44,9 @@ export interface Bar {
   readonly pipe?: string;
   /** The harp's voices. The first is the bass: a new bass note stops the one before. */
   readonly harp?: readonly string[];
+  /** The strings: any number of lines, high and low. An accented note is begun firmly; short notes are driven. */
+  readonly strings?: readonly string[];
+  readonly horns?: readonly string[];
   /** The voices: any number of lines for each group. A line may hold chords; they are sung together, not rolled. */
   readonly voices?: Readonly<Partial<Record<VoiceSection, readonly string[]>>>;
   readonly drum?: string;

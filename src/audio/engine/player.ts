@@ -1,5 +1,6 @@
 import type { PartId } from '../music/score.ts';
 import type { TimedEvent, Timeline } from '../music/timeline.ts';
+import { HORNS, STRINGS, createEnsemble } from './ensemble.ts';
 import { createHandDrum } from './hand-drum.ts';
 import { createHarp } from './harp.ts';
 import type { Mixer } from './mixer.ts';
@@ -33,6 +34,9 @@ export const PART_MIX: Readonly<Record<PartId, { level: number; pan: number; roo
   // The harp's strings are placed one by one inside the instrument.
   harp: { level: 0.56, pan: 0, room: 0.26 },
   pipe: { level: 0.235, pan: 0.1, room: 0.34 },
+  // The strings are seated inside the section, high to the left and low to the right. The horns sit behind them.
+  strings: { level: 0.5, pan: 0, room: 0.42 },
+  horns: { level: 0.5, pan: -0.2, room: 0.5 },
   // The singers are placed one by one inside the group, and stand furthest back in the room.
   voices: { level: 0.2, pan: 0, room: 0.5 },
   drum: { level: 1.25, pan: -0.14, room: 0.16 },
@@ -80,10 +84,14 @@ function createStage(mixer: Mixer, timeline: Timeline): Stage {
   const pipeIn = input('pipe');
   const drumIn = input('drum');
   const voicesIn = input('voices');
+  const stringsIn = input('strings');
+  const hornsIn = input('horns');
   const harp = harpIn ? createHarp(context, harpIn) : undefined;
   const pipe = pipeIn ? createPipe(context, pipeIn, timeline.piece.seed) : undefined;
   const drum = drumIn ? createHandDrum(context, drumIn) : undefined;
   const voices = voicesIn ? createVoices(context, voicesIn, timeline.piece.seed) : undefined;
+  const strings = stringsIn ? createEnsemble(context, stringsIn, STRINGS, timeline.piece.seed + 11) : undefined;
+  const horns = hornsIn ? createEnsemble(context, hornsIn, HORNS, timeline.piece.seed + 12) : undefined;
   harp?.prepare(new Set(timeline.events.flatMap((event) => (event.part === 'harp' ? [event.midi] : []))));
 
   return {
@@ -92,7 +100,9 @@ function createStage(mixer: Mixer, timeline: Timeline): Stage {
       const time = offset + event.time;
       if (event.part === 'harp') harp?.pluck({ midi: event.midi, time, velocity: event.velocity, bass: event.voice === 0 });
       else if (event.part === 'pipe') pipe?.play({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, slurred: event.slurred, release: event.release });
-      else if (event.part === 'voices') voices?.sing({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, section: event.section, swell: event.swell });
+      else if (event.part === 'strings' || event.part === 'horns') {
+        (event.part === 'strings' ? strings : horns)?.play({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, swell: event.swell, accent: event.accent });
+      } else if (event.part === 'voices') voices?.sing({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, section: event.section, swell: event.swell });
       else drum?.hit({ stroke: event.stroke, time, velocity: event.velocity });
     },
     fade(at) {
@@ -104,6 +114,8 @@ function createStage(mixer: Mixer, timeline: Timeline): Stage {
       pipe?.dispose();
       drum?.dispose();
       voices?.dispose();
+      strings?.dispose();
+      horns?.dispose();
       track.disconnect();
       trackRoom.disconnect();
     },

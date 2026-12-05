@@ -2,7 +2,7 @@ import { seededRandom, spread } from '../rng.ts';
 import type { Random } from '../rng.ts';
 import type { Stroke } from '../dsp/drum.ts';
 import { PARTS, beatsOf, parseLine } from './score.ts';
-import type { Bar, PartId, Piece, VoiceSection } from './score.ts';
+import type { Bar, EnsembleId, PartId, Piece, VoiceSection } from './score.ts';
 
 /**
  * A piece turned into a list of single events with their times in seconds. This is plain arithmetic with no
@@ -54,7 +54,20 @@ export interface VoiceEvent {
   readonly bar: number;
 }
 
-export type TimedEvent = PipeEvent | HarpEvent | VoiceEvent | DrumEvent;
+export interface EnsembleEvent {
+  readonly part: EnsembleId;
+  readonly time: number;
+  readonly midi: number;
+  /** Seconds the note is held; the next note of the line begins as this one ends. */
+  readonly duration: number;
+  readonly velocity: number;
+  readonly swell: boolean;
+  /** Begun firmly. */
+  readonly accent: boolean;
+  readonly bar: number;
+}
+
+export type TimedEvent = PipeEvent | HarpEvent | EnsembleEvent | VoiceEvent | DrumEvent;
 
 export interface Timeline {
   readonly piece: Piece;
@@ -157,6 +170,23 @@ function addHarp(build: Build, piece: Piece, bar: Bar, number: number, start: nu
   });
 }
 
+function addEnsemble(build: Build, piece: Piece, bar: Bar, number: number, start: number, beat: number, part: EnsembleId): void {
+  const level = bar.level?.[part] ?? DEFAULT_LEVEL;
+  (bar[part] ?? []).forEach((text, voice) => {
+    const line = parseLine(text);
+    fill(piece, number, `${part}_${voice}`, beatsOf(line));
+    let time = start;
+    for (const token of line.tokens) {
+      // The accent is in how the note is begun, so it adds less loudness here than on a plucked string.
+      const velocity = clamp(level * line.share + (token.accent ? ACCENT / 2 : 0));
+      for (const midi of token.pitches) {
+        build.events.push({ part, time, midi, duration: token.beats * beat, velocity, swell: token.swell, accent: token.accent, bar: number });
+      }
+      time += token.beats * beat;
+    }
+  });
+}
+
 function addVoices(build: Build, piece: Piece, bar: Bar, number: number, start: number, beat: number): void {
   const level = bar.level?.voices ?? DEFAULT_LEVEL;
   for (const section of ['men', 'women'] as const) {
@@ -200,6 +230,8 @@ export function buildTimeline(piece: Piece): Timeline {
     const beat = 60 / piece.tempo / (bar.pace ?? 1);
     addPipe(build, piece, bar, index + 1, start, beat);
     addHarp(build, piece, bar, index + 1, start, beat);
+    addEnsemble(build, piece, bar, index + 1, start, beat, 'strings');
+    addEnsemble(build, piece, bar, index + 1, start, beat, 'horns');
     addVoices(build, piece, bar, index + 1, start, beat);
     addDrum(build, piece, bar, index + 1, start, beat);
     start += piece.meter * beat;
