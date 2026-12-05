@@ -119,6 +119,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
 - [ ] `note.assumption.tools` · note · Genesis 4:22 · en:74eeb910 · de:8eb0924f
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
+- [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:915d0201 · de:9c1d17bb
 - [ ] `note.assumption.building_time` · note · - · en:6ec6df3c · de:fe3ecd21
@@ -311,3 +312,11 @@ Fixes after a review against the rules and the simulation (`src/sim/ids.ts`, `do
 **One wording per verse.** The groups are listed in `src/content/shared.ts`; `tests/unit/shared-wording.test.ts` fails when a sentence of a group differs between its texts, or when a text tells a grouped verse without being listed.
 
 **Not looked up today:** *Insight* (all articles); Genesis 7 and Matthew 24 (lines unchanged). `worship.title` and the German region names were not compared with any publication.
+
+### 2026-12-05: houses, `content` agent
+
+For the 3D dwellings. Same fetch tool, which returns a small model's summary. Asked about the parts of a house only; no text of the pages was asked for or recorded. 7 reads in all, one of them a 404. Details and the facts found are in `docs/history-notes.md`, B6.
+
+- `note.assumption.houses` (new): the Study Edition media page "A First-Century House", English https://wol.jw.org/en/wol/d/r1/lp-e/1001072003 (two reads) and German https://wol.jw.org/de/wol/d/r10/lp-x/1001072003 (one read; the term „Lehmziegel“ comes from it); *Insight* "Everyday Life in Ancient Israel", https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Everyday-Life-in-Ancient-Israel/ (one read; mainly pictures, which were not seen; its text has flat roofs); *Insight* "House", English, https://www.jw.org/en/library/books/Insight-on-the-Scriptures/House/ (two reads); Genesis 4, English (one read, 4:17 and 4:20: a city built by Cain, and tent dwellers; nothing on how either looked). The note says only what the game draws and that the account does not describe houses of Noah's time; it cites no verse.
+- The German *Insight* article „Haus“ was not read: the address tried (https://www.jw.org/de/bibliothek/buecher/einsichten-ueber-die-heilige-schrift/Haus/) does not exist. Genesis 4 was not read in German, because the note does not use it.
+- "A later time than Noah's" / „aus einer späteren Zeit als der Noahs“ is my inference: the pages are about Israel, which came after the Flood. No date was looked up for it.

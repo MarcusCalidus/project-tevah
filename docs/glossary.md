@@ -55,6 +55,28 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | preacher of righteousness | Prediger der Gerechtigkeit | confirmed from the Study Edition | 2 Peter 2:5 / 2. Petrus 2:5 | |
 | Flood | Sintflut | confirmed from the Study Edition | Genesis 7 / 1. Mose 7 | |
 
+## Parts of a house
+
+Read by the `content` agent on 2026-12-05 in the German Study Edition's media page „Haus im 1. Jahrhundert“ (https://wol.jw.org/de/wol/d/r10/lp-x/1001072003), beside its English page "A First-Century House". Single terms only, in base form. They describe houses of Israel in the first century, not of Noah's time (`docs/history-notes.md`, B6). Status: `working`, from a publication page rather than a verse; the maintainer still checks them.
+
+| English | German | Note |
+| --- | --- | --- |
+| mud brick (sun-dried) | Lehmziegel | The page has the plural |
+| rough stone | grob behauener Stein | |
+| plastered (walls) | verputzt | The noun „Putz“ does not occur |
+| roof | Dach | |
+| beam | Balken | |
+| rafter | Sparren | |
+| branch | Zweig | |
+| reed mat | Schilfgeflecht | „Schilf“ is reed |
+| earth layer | Erdschicht | Also „Erde“, „Lehm“ |
+| post | Pfosten | |
+| stairs | Treppe | |
+| outside ladder | Außenleiter | |
+| floor | Boden | Packed earth is „gestampfte Erde“; paved is „gepflastert“ |
+
+Not read in German: courtyard, window, lattice, door, doorpost, threshold, parapet. The German *Insight* article „Haus“ was not found at the address tried. Use „Hof“, „Fenster“, „Tür“ only as plain words of the interface until they are looked up.
+
 ## Book names in references
 
 From the Bible book list of each Study Edition: `https://wol.jw.org/en/wol/binav/r1/lp-e/nwtsty` and `https://wol.jw.org/de/wol/binav/r10/lp-x/nwtsty`, read on 2026-12-05. A reference is written like "(Genesis 6:14)" and "(1. Mose 6:14)". German numbered books have a period and a space after the number; English ones have a space and no period.

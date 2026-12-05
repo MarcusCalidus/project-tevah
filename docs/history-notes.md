@@ -83,6 +83,52 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 
 **Pages read:** Genesis 1, https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/1; Genesis 8, https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/8; *Insight* "Rain", https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Rain/; *Insight* "Deluge", https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Deluge/; *Insight* "Noah" (C1). All English, 2026-12-05. An *Insight* article "Season" was tried at https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Season/ and did not exist (404). Genesis 2 itself was not opened; Genesis 2:5, 6 is known here only through *Insight* "Rain".
 
+### B6. Houses
+
+Asked for by the maintainer after the first 3D dwellings ("too modern"): houses of ancient Israel and the Levant, flat roofs, mud. Read by the `content` agent on 2026-12-05. Short names: **P1** is the Study Edition's media page "A First-Century House" (attached to Matthew 1:20), **P2** is the *Insight* picture section "Everyday Life in Ancient Israel", **P3** is the *Insight* article "House".
+
+**Established**
+
+- **Walls.** Mud brick dried in the sun, or roughly dressed stone, depending on what the builder could afford (P1, P3). Mud brick was the common material in the lowlands; brick was sometimes fired in a kiln; stone was preferred because it lasted longer and kept intruders out better (P3, Isaiah 9:10; Amos 5:11; Job 24:16 for how easily a mud wall was broken through). Mud-brick walls often stood on two or three courses of stone, and a foundation of stone went into the ground or onto rock (P3, Matthew 7:24). Some walls were about 1 m thick (P3, no verse). The mortar was clay mixed with straw, sometimes with lime; the same was spread as plaster on inner walls (P3, Leviticus 14:41, 42; P1 says inner walls were often plastered). Outer walls were often whitewashed, and a mud wall on the street side was sometimes faced with small stones (P3, Ezekiel 13:11, 15).
+- **Roof.** Flat, with a slight fall so that water ran off (P3; P2 says most houses had flat roofs, Luke 17:31). From below: heavy wooden beams from wall to wall, smaller rafters across them, a layer of branches and reeds, and on top earth, or thick clay or clay with lime, pressed down hard so that it kept most water out (P1, P3). Some roofs rested on wooden posts, in P3 on stone bases (P1, P3). Before the rainy season the roof was mended and rolled smooth (P3, no verse; the article does not say with what). Grass could come up on it (P3, Psalm 129:6), and leaks were hard to stop (P3, Proverbs 19:13; 27:15; Ecclesiastes 10:18).
+- **What the roof was used for.** Drying flax, talking with visitors, an evening walk, sleeping (P2, P3; Joshua 2:6; 1 Samuel 9:25, 26; 2 Samuel 11:2); also prayer and false worship, booths at a festival and public announcements (P3), which belong to Israel's later history.
+- **The way up.** Stairs outside, from the courtyard; in poorer or simpler houses a ladder outside instead. Better houses had a staircase inside to an upper storey (P1, P3, no verse).
+- **Parapet.** Described only as a requirement of the Law given to Israel: a roof had to have a parapet round it so that nobody fell (P3, Deuteronomy 22:8). P1 and P2 do not mention one.
+- **Size and layout.** Houses varied a great deal; excavated ones ran from about 5 m square to about 32 × 30 m, with rooms often 3.5 to 4.5 m square (P3, no verse). The rooms opened onto a courtyard, which had a single door to the street (P3). An oven stood in the courtyard, and some courtyards had a well or cistern (P3, 2 Samuel 17:18). A cool room on the roof often served guests; some houses had two storeys (P3, Judges 3:20; 2 Kings 4:10).
+- **Windows.** Rectangular openings in the wall; some were big enough for a man to get through (P3, Joshua 2:15; Acts 20:9). Windows to the street had a lattice (P3, Judges 5:28; Proverbs 7:6). No number, height or shutter is given.
+- **Doors.** Usually wood, turning on pins in sockets in the threshold and in the lintel above, of wood or stone, with two upright wooden doorposts (P3, Proverbs 26:14; Exodus 12:22, 23). No lock or bar is described.
+- **Floors.** Beaten earth, or paved with stone, brick or lime plaster (P1: packed earth usually, sometimes paved; P3). A hollow in the floor often held the fire; smoke went out through a hole in the roof (P3, Hosea 13:3).
+- **Poor and wealthy.** Poor: mud brick, a ladder to the roof, very little furniture (P1, P3). Wealthy: stone, cedar beams, panelled and painted walls, ivory inlay, an inner staircase and an upper storey (P3, Jeremiah 22:14; Amos 3:15). P2 says nothing on this.
+- **Houses together.** Many houses stood so close that one could go from roof to roof (P3, Matthew 24:17). Some were built on top of a wide town wall (P3, Joshua 2:15). Nothing read describes a village as a whole, its streets or its gates.
+- **Period and region.** P1: Israel in the first century C.E. P2: Israel in general, no period. P3: Israel and its land across the Hebrew Scriptures and into the first century, with excavated examples; no single period. All three are about Israel, long after the Flood.
+
+**Not known or not stated**
+
+- **Houses before the Flood.** None of the three pages says anything about houses before the Flood or in Noah's time, and nothing else in this file does. Genesis 4 (read again for this section) has only two mentions: Cain built a city and named it after his son (Genesis 4:17), and Jabal is linked with those who live in tents and keep livestock (Genesis 4:20). The page has no note on either and describes no building, material or shape. Where Noah's household lived, and in what, is not stated anywhere read.
+- Where animals were kept in a house (P3 does not say; P1 and P2 do not either). Store rooms are not described.
+- The number of windows and rooms of an ordinary house; how a roof was rolled; how the parapet looked; how a village looked from outside.
+
+**For the game** (all of it a game assumption, labelled in `note.assumption.houses`)
+
+- **Walls:** mud brick, the colour of dried earth, on a low footing of two or three courses of rough stone; thick, about 1 m on a large house, less on a small one; smooth plastered faces, pale where whitewashed. A few walls of rough stone are fine. No fired-brick patterning, no timber framing, no corner columns.
+- **Roof:** flat, with a barely visible fall to one side; a thick earthen top (a slab of earth colour, a little rounded at the edges), with beam ends showing just under it in a row along one wall. A few tufts of grass on it may be shown. No pitched roof, no tiles, no eaves.
+- **Way up:** an outside stair along a wall, rising from the courtyard, or a plain ladder leaning on the wall for a small house.
+- **Openings:** one door to the outside, plain wood between two posts; a few small rectangular windows, dark, with no glass and no frame bars (the size and height of windows are not stated; small is a choice). Mind CONTRIBUTING section 3: no lattice or bars that read as a cross, no four panes, no round window behind a head, no post centred under a lintel.
+- **Yard:** the rooms on one, two or three sides of a small open courtyard, with a low wall closing the rest and the one door to the outside; an oven in the yard is fine (its shape is not stated).
+- **Together:** in a settlement the houses stand close, wall against wall, at slightly different heights, as one cluster; most are single storey, a few have a small room on the roof. A low earth-coloured wall round the cluster is plausible but not stated for Noah's time; leave out gates and towers.
+- **Leave out:** a parapet as a feature (it rests on Deuteronomy 22:8, the Law given to Israel, much later; a low lip at the roof edge to hold the earth is enough); anything on the roof suggesting worship (no altar, no incense stand, no booth of branches, which is tied to Israel's festival); household idols or figures in niches; writing or marks on doorposts (Deuteronomy 6:9 and the Passover blood, Exodus 12:22, 23, belong to Israel); ivory, cedar panelling and painted walls of rich houses; glass, chimneys, metal fittings, fired roof tiles. Tents (Genesis 4:20) are possible as a second kind of dwelling, but the game has none for now.
+
+**Pages read** (2026-12-05)
+
+- P1, English: https://wol.jw.org/en/wol/d/r1/lp-e/1001072003 (two reads: walls and roof; layout and the rest). It is mainly text with one picture, which was not looked at or described.
+- P1, German, „Haus im 1. Jahrhundert“: https://wol.jw.org/de/wol/d/r10/lp-x/1001072003 (one read, for the German terms). It agrees with the English; it says the ladder belonged to simpler houses („einfacheren Häusern“) and that floors were sometimes paved.
+- P2, English: https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Everyday-Life-in-Ancient-Israel/ (one read). **Mainly pictures with captions**, with one short introduction. The pictures were not seen and nothing of them is described here. The text has one point on houses: flat roofs and their everyday use.
+- P3, *Insight* "House", English: https://www.jw.org/en/library/books/Insight-on-the-Scriptures/House/ (two reads: walls and roof; layout, openings, poor and wealthy, towns).
+- Genesis 4, English: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4 (one read, verses 17 and 20 only).
+- Tried and not found: https://www.jw.org/de/bibliothek/buecher/einsichten-ueber-die-heilige-schrift/Haus/ (404; the address was a guess). The German *Insight* article "Haus" was therefore not read, and its terms are not in the glossary.
+
+**Doubtful points.** The page summaries may have dropped detail. P3's figures (about 1 m walls, 5 m to 32 × 30 m houses, 3.5 to 4.5 m rooms) and the roof's slight fall were reported without a verse and should be read on the page before they go into a text. P1 was first reported as not calling the roof flat; P2 and P3 do. The summary said P3 lists worship among the roof's uses with references both to false worship and to prayer; the game shows neither.
+
 ## C. Facts the events depend on
 
 ### C1. Noah's commission and the building time
@@ -149,6 +195,9 @@ Opened on 2026-12-05 unless noted.
 | *Insight* "Tubal-cain" | https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Tubal-cain/ | open |
 | *Insight* "Dress" | https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Dress/ | open |
 | *Insight* "Rain" | https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Rain/ | open |
+| Study Edition media "A First-Century House" / „Haus im 1. Jahrhundert“ (B6) | https://wol.jw.org/en/wol/d/r1/lp-e/1001072003 | https://wol.jw.org/de/wol/d/r10/lp-x/1001072003 |
+| *Insight* "Everyday Life in Ancient Israel" (B6, mainly pictures) | https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Everyday-Life-in-Ancient-Israel/ | open |
+| *Insight* "House" (B6) | https://www.jw.org/en/library/books/Insight-on-the-Scriptures/House/ | open (a guessed jw.org address returned 404) |
 | Genesis 1, 4, 8 (English only) | https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/1, …/1/4, …/1/8 | not opened |
 
 The wol.jw.org address of an *Insight* article appears to use the same document number in both languages (seen for "Ark" / „Arche“). The English wol.jw.org addresses of the other articles were not looked up.

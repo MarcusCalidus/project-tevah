@@ -647,6 +647,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.clothing.title', 'note.assumption.clothing.body'],
     references: [],
   },
+  // Rests on `docs/history-notes.md`, B6: the sources read describe houses of ancient Israel, not of Noah's time.
+  {
+    id: 'note.assumption.houses',
+    kind: 'note',
+    textKeys: ['note.assumption.houses.title', 'note.assumption.houses.body'],
+    references: [],
+  },
   {
     id: 'note.assumption.tree',
     kind: 'note',
