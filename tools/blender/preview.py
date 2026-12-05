@@ -5,11 +5,21 @@ Run (from the repository root, after the build):
     blender ... --python tools/blender/preview.py -- --only trees,buildings
 
 Writes into tools/out/models/ (git-ignored), per page of models:
-  <page>_tilt.png   the game's tilted view: from the south, about 50 degrees down, perspective;
+  <page>_tilt.png   the game's tilted view at its closest zoom: from the south, 36 degrees above
+                    the ground (orthographic, so that models side by side are seen alike);
   <page>_low.png    a low side view: from south-south-east, 8 degrees above the ground;
   <page>_top.png    straight from above;
-  <page>_phone.png  the tilted view at the size a model has when a hex (20 m) is 44 px wide,
-                    enlarged 4x with hard pixels so that it can be looked at.
+  <page>_phone.png  the game's view where a hex (20 m) is 44 px wide on a phone held sideways:
+                    62 degrees above the ground, at that size, enlarged 4x with hard pixels.
+
+    blender ... --python tools/blender/preview.py -- --stand
+writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
+20 m hex, planted as the game plants a wood (a 2.6 m grid with 0.9 m jitter, a clearing in the
+middle, heights 8.4 to 12 m), seen with the game's perspective camera at three distances side by
+side: close (36 degrees, the hex fills 72 % of the view's height), middle (50 degrees) and phone
+(62 degrees, a hex 44 px wide on an 844 x 390 view, the middle of it enlarged 4x).
+  stand_full.png    the full-detail models;
+  stand_lod.png     the low-detail models (`<name>_lod1`).
 
 The sun comes from the upper left of the tilted view, as in the game. The sky texture lights the
 scene. Materials get the texture set of the same name from assets/textures/ (if there is one),
@@ -19,6 +29,7 @@ how we suggest the game combines them.
 
 import math
 import os
+import random
 import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the repository
@@ -40,6 +51,16 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
 TEX = os.path.join(ROOT, "assets", "textures")
 OUT = os.path.join(ROOT, "tools", "out", "models")
+
+# The game's camera (src/render/camera.ts on the renderer's branch, read 2026-12-05): perspective,
+# 30 degrees vertical field of view, north up, never turning. Its tilt above the ground is 36 degrees
+# at the closest zoom and rises with the distance: about 50 at a middle zoom, 62 where a hex is 44 px
+# wide on a phone held sideways (844 x 390), and 90 in the flat planning view furthest out.
+FOV = 30.0
+PITCH_CLOSE = 36.0
+PITCH_MIDDLE = 50.0
+PITCH_PHONE = 62.0
+HEX = 20.0  # metres across the flat sides
 
 # Real size of one tile of each texture set, in metres (UVs are in metres).
 TILE_METRES = {
@@ -329,8 +350,10 @@ def camera(sc, kind, lo, hi):
         return co
     if kind == "low":
         el, az = math.radians(8), math.radians(20)
+    elif kind == "far":
+        el, az = math.radians(PITCH_PHONE), 0.0
     else:
-        el, az = math.radians(50), 0.0
+        el, az = math.radians(PITCH_CLOSE), 0.0
     d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     target = Vector((centre.x, centre.y, (lo.z + hi.z) * (0.5 if kind == "low" else 0.3)))
     cam.type = "ORTHO"
@@ -378,7 +401,8 @@ def compose(paths, out):
 
 
 def render_each(names):
-    """One picture per model: tilted view, low side view and top view side by side, close up."""
+    """One picture per model: the game's closest and phone tilts, a low side view and the top view
+    side by side, close up."""
     out_dir = os.path.join(OUT, "each")
     os.makedirs(out_dir, exist_ok=True)
     for name in names:
@@ -390,7 +414,7 @@ def render_each(names):
         ground(max(hi.x - lo.x, hi.y - lo.y) * 4 + 30, (lo + hi) / 2)
         size = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
         parts = []
-        for kind in ("tilt", "low", "top"):
+        for kind in ("tilt", "far", "low", "top"):
             co = camera(sc, kind, lo, hi)
             co.data.ortho_scale = size * 1.35 + 0.4
             p = os.path.join(out_dir, f"_{name}_{kind}.png")
@@ -401,8 +425,140 @@ def render_each(names):
         print("each", name)
 
 
+# ----- the stand: forty trees on one hex, seen as the game sees them ---------------------------
+
+
+def stand_spots(seed=7):
+    """Places as the game plants a wood (src/art/placement.ts): a grid of 2.6 m with up to 0.9 m of
+    jitter, nothing within 0.4 m of the hex's edge, a clearing of 2.6 m in the middle. Forty of them."""
+    rng = random.Random(seed)
+    step, jit = 2.6, 0.9
+    out = []
+    gy, row = -9.6, 0
+    while gy <= 9.6:
+        gx = -10.0 + (step / 2 if row % 2 else 0.0)
+        while gx <= 10.0:
+            x, y = gx + rng.uniform(-jit, jit), gy + rng.uniform(-jit, jit)
+            edge = HEX / 2 - max(abs(x), abs(x * 0.5 + y * 0.8660254), abs(-x * 0.5 + y * 0.8660254))
+            if edge >= 0.4 and math.hypot(x, y) >= 2.6:
+                out.append((x, y))
+            gx += step
+        gy += step * 0.87
+        row += 1
+    rng.shuffle(out)
+    return out[:40]
+
+
+def hex_outline():
+    """The hex's border as a thin dark band on the ground, so that its size can be seen."""
+    R = HEX / 2 / math.cos(math.radians(30))
+    verts, faces = [], []
+    for k in range(6):
+        a = math.radians(30 + 60 * k)
+        for rr in (R - 0.12, R + 0.12):
+            verts.append((math.cos(a) * rr, math.sin(a) * rr, 0.02))
+    for k in range(6):
+        i, j = 2 * k, 2 * ((k + 1) % 6)
+        faces.append((i, j, j + 1, i + 1))
+    me = bpy.data.meshes.new("hex")
+    me.from_pydata(verts, [], faces)
+    ob = bpy.data.objects.new("hex", me)
+    bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new("hex_line")
+    mat.use_nodes = True
+    next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.03, 0.025, 0.02, 1)
+    me.materials.append(mat)
+
+
+def stand_camera(sc, pitch_deg, dist):
+    cam = bpy.data.cameras.new("stand")
+    cam.type = "PERSP"
+    cam.sensor_fit = "VERTICAL"
+    cam.angle_y = math.radians(FOV)
+    cam.clip_end = 2000
+    co = bpy.data.objects.new("stand", cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    p = math.radians(pitch_deg)
+    # north is +y in Blender: the camera stands to the south and looks north and down
+    d = Vector((0.0, -math.cos(p), math.sin(p)))
+    co.location = d * dist
+    co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    return co
+
+
+def render_stand(lod):
+    sc = reset()
+    pines = [m[0] for m in models_conifers.MODELS if models_conifers.CATEGORY[m[0]] == "tree" and m[0].startswith("conifer_pine_") and "young" not in m[0]]
+    cypresses = [m[0] for m in models_conifers.MODELS if models_conifers.CATEGORY[m[0]] == "tree" and m[0].startswith("conifer_cypress_") and "young" not in m[0]]
+    young = [m[0] for m in models_conifers.MODELS if models_conifers.CATEGORY[m[0]] == "tree" and "young" in m[0]]
+    suffix = "_lod1" if lod else ""
+    protos = {}
+    for n in pines + cypresses + young:
+        o = import_model(n + suffix)
+        if o is None:
+            continue
+        o.hide_render = True
+        protos[n] = o
+    ground(400, Vector((0, 0, 0)))
+    hex_outline()
+    rng = random.Random(11)
+    for k, (x, y) in enumerate(stand_spots()):
+        pine = rng.random() < 0.5
+        is_young = rng.random() < 0.12
+        pool = [n for n in young if ("pine" in n) == pine] if is_young else (pines if pine else cypresses)
+        name = pool[rng.randrange(len(pool))]
+        proto = protos[name]
+        lo, hi = bounds(proto)
+        h = hi.z - max(lo.z, 0.0)
+        target = rng.uniform(8.4, 12.0)
+        sy = rng.uniform(0.9, 1.15) if is_young else target / h
+        lean = rng.uniform(0, 0.1) + (rng.uniform(0.08, 0.18) if rng.random() < 0.25 else 0.0)
+        toward = rng.uniform(0, 2 * math.pi)
+        o = proto.copy()
+        sc.collection.objects.link(o)
+        o.hide_render = False
+        o.location = (x, y, -0.05)
+        o.scale = (sy, sy, sy)
+        o.rotation_mode = "ZXY"
+        o.rotation_euler = (lean * 0.4 * math.cos(toward), lean * 0.4 * math.sin(toward), rng.uniform(0, 2 * math.pi))
+    out = os.path.join(OUT, f"stand_{'lod' if lod else 'full'}.png")
+    parts = []
+    # close: the hex fills 72 % of a 720 px high view; middle: a middle zoom; phone: 44 px per hex
+    tan = math.tan(math.radians(FOV / 2))
+    views = [("close", PITCH_CLOSE, HEX / (2 * tan * 0.72), (1200, 720), 1, None), ("middle", PITCH_MIDDLE, 127.0, (1200, 720), 1, None), ("phone", PITCH_PHONE, HEX * 390 / (2 * tan * 44), (844, 390), 4, (240, 150))]
+    for kind, pitch, dist, res, factor, crop in views:
+        co = stand_camera(sc, pitch, dist)
+        sc.eevee.taa_render_samples = 32
+        p = os.path.join(OUT, f"_stand_{kind}.png")
+        render(sc, p, res)
+        if crop:
+            img = bpy.data.images.load(p)
+            w, hgt = img.size
+            px = np.array(img.pixels[:], dtype=np.float32).reshape(hgt, w, 4)
+            cy, cx = hgt // 2, w // 2
+            # the hex centre is the middle of the view; keep the trees standing above it
+            px = px[cy - crop[1] // 2 + 12 : cy + crop[1] // 2 + 12, cx - crop[0] // 2 : cx + crop[0] // 2]
+            bpy.data.images.remove(img)
+            px = px.repeat(factor, axis=0).repeat(factor, axis=1)
+            im = bpy.data.images.new("crop", px.shape[1], px.shape[0], alpha=True)
+            im.pixels = px.ravel()
+            im.filepath_raw = p
+            im.file_format = "PNG"
+            im.save()
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    compose(parts, out)
+    print("stand", out)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    if "--stand" in argv:
+        os.makedirs(OUT, exist_ok=True)
+        render_stand(False)
+        render_stand(True)
+        return
     if "--each" in argv:
         render_each(argv[argv.index("--each") + 1].split(","))
         return
@@ -432,13 +588,14 @@ def main():
             else:
                 for t in labels:
                     t.hide_render = False
-                aspect = (span_y * (0.77 if kind == "tilt" else 1.0) + (hi.z - lo.z) * (0.64 if kind == "tilt" else 0)) / max(span_x, span_y)
+                el = math.radians(PITCH_CLOSE)
+                aspect = (span_y * (math.sin(el) if kind == "tilt" else 1.0) + (hi.z - lo.z) * (math.cos(el) if kind == "tilt" else 0)) / max(span_x, span_y)
                 render(sc, os.path.join(OUT, f"{page}_{kind}.png"), (1800, max(int(1800 * aspect), 600)))
             bpy.data.objects.remove(co)
         # phone scale: 44 px per 20 m hex, i.e. 2.2 px per metre, tilted view, enlarged 4x
         for t in labels:
             t.hide_render = True
-        co = camera(sc, "tilt", lo, hi)
+        co = camera(sc, "far", lo, hi)
         span = co.data.ortho_scale
         w = max(int(span * 2.2), 16)
         h = max(int(w * 0.6), 16)

@@ -10,8 +10,9 @@ without its window. Nothing is modelled by hand, and nothing in `assets/models/`
 | `npm run assets:build` | Paints the needle cards, builds every model into `assets/models/*.glb`, checks the budget, writes the models' entries into `assets/manifest.json`, then runs `npm run assets:manifest` to write the checksums. Uses `blender` from the `PATH`, or the program named in `BLENDER`. |
 | `npm run assets:manifest` | Adds or updates the checksum of every file under `assets/` and fails on a file without an entry (`-- --check` changes nothing and fails on an out-of-date checksum). The format is described at the top of `tools/assets/manifest.ts`. |
 | `blender --background --factory-startup --python tools/blender/build.py -- --only a,b` | Builds only the named models. |
-| `blender --background --factory-startup --python tools/blender/preview.py` | Renders contact sheets into `tools/out/models/` (git-ignored): per page `<page>_tilt.png` (the game's tilted view), `<page>_low.png` (a low side view), `<page>_top.png` (from above) and `<page>_phone.png` (the tilted view at the size a model has when a hex is 44 px wide, enlarged 4x). |
-| `blender ... --python tools/blender/preview.py -- --each a,b` | One close-up per model in `tools/out/models/each/`: tilted, low and top view side by side. Use this to check shapes. |
+| `blender --background --factory-startup --python tools/blender/preview.py` | Renders contact sheets into `tools/out/models/` (git-ignored): per page `<page>_tilt.png` (the game's view at its closest zoom, 36 degrees above the ground), `<page>_low.png` (a low side view), `<page>_top.png` (from above) and `<page>_phone.png` (the game's view where a hex is 44 px wide on a phone, 62 degrees, at that size, enlarged 4x). |
+| `blender ... --python tools/blender/preview.py -- --each a,b` | One close-up per model in `tools/out/models/each/`: the 36 and 62 degree views, a low and a top view side by side. Use this to check shapes. |
+| `blender ... --python tools/blender/preview.py -- --stand` | **The picture that matters for the trees.** Forty trees of mixed habits on one 20 m hex, planted as the game plants a wood, seen with the game's perspective camera at three distances side by side (close at 36 degrees, middle at 50, phone at 62 with the hex 44 px wide, enlarged 4x): `stand_full.png` with the full models, `stand_lod.png` with the low-detail ones. |
 | `blender ... --python tools/blender/preview.py -- --only trees,houses` | Only the named pages (`trees`, `wood`, `houses`, `settlement`, `camp`, `animals`, `walls`, `ground`, `props`, `nature`). |
 
 Run them from the repository root.
@@ -22,7 +23,7 @@ Run them from the repository root.
 | --- | --- |
 | `palette.py` | The temporary palette: every colour a model uses, as sRGB hex. To be replaced by values from `src/art/palette.ts` once that lands. |
 | `tevah_lib.py` | The `Builder` (sweeps along paths, lathes, noise-shaped blobs, rounded and displaced boxes, ground patches), the material list, ambient occlusion and the export. |
-| `models_conifers.py` | Conifers in two habits, pine-like and cypress-like, six individuals each, and two young trees of each habit. |
+| `models_conifers.py` | Conifers in two habits, pine-like and cypress-like, six individuals each, two young trees of each habit, and a low-detail version of every one (`<name>_lod1.glb`) built from the same plan. |
 | `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
 | `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
 | `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
@@ -35,8 +36,9 @@ Run them from the repository root.
 
 - **One Blender unit is one metre.** Models have their real size: a house is about 5 m long, a pine 9 to 13 m tall.
 - **A hex of the map is 20 m across its flat sides.** At 44 px per hex that is 2.2 px per metre, so a house is about 11 px and a sheep 3 px wide. This size was kept: it lets houses, trees and the ark (133.5 m long, about 6.7 hexes) share one scale. The renderer may scale props up for reading.
+- **The game's camera** (the renderer's `src/render/camera.ts`): perspective, 30 degrees vertical field of view, north up, never turning; tilted 36 degrees above the ground at the closest zoom, about 62 where a hex is 44 px wide on a phone, 90 in the flat planning view. `preview.py` uses these angles (`PITCH_CLOSE`, `PITCH_MIDDLE`, `PITCH_PHONE`).
 - **Axes as exported (glTF, as three.js reads it): +Y is up, the model's front faces +Z.** In Blender the scripts build with +Z up and the front facing -Y; the exporter converts (`export_yup`). The game's camera is meant to look at the front: doorways, the open side of the smithy and the opening of the hearth stones face it. Animals face +X (the camera sees their side).
-- **The origin is at ground level in the centre of the model.** Exceptions: the trees' origin is the foot of the trunk. Parts that go into the ground (tree bases, stakes, foot courses) reach a little below 0.
+- **The origin is at ground level in the centre of the model.** Exceptions: the trees' origin is the foot of the trunk. Parts that go into the ground (tree bases, stakes, foot courses) reach a little below 0, and rocks are bedded: each stone's lowest point lies 0.05 to 0.3 m below 0. `build.py` sets down any model whose lowest point is above 0, so nothing floats.
 
 ## What a model file holds
 
@@ -50,7 +52,7 @@ Run them from the repository root.
 ## Budget (enforced by `build.py`)
 
 - No model above 20,000 triangles.
-- A tree has 300 to 1,500 triangles.
+- A tree has 300 to 1,500 triangles; its low-detail version (`<name>_lod1`, for distance) at most 150, with the same outline and tones.
 - All of `assets/` stays under 25 MB.
 
 The build fails when one of these is broken. `tools/out/models/build-report.json` lists every model's triangles, bytes and size.
@@ -61,7 +63,7 @@ Every random choice comes from `random.Random` seeded by the model's name (`rng_
 
 ## Rules the scripts keep (CONTRIBUTING section 3)
 
-- A conifer is never a stack of cones or discs, and never a symmetric tiered cone: crowns are scattered tufts round crooked, leaning or forked stems, with gaps.
+- A conifer is never a stack of cones or discs, and never a symmetric tiered cone. The pine-like crown is one dense, irregular dome of overlapping needle clumps scattered over its envelope (no rings, no tiers, no hole in the middle, no long single frond), with a lower bough on one side. The cypress-like column leans, has a shoulder and a gap, and a blunt top: rounded, bent over or broken into two lobes. The low-detail trees keep this: a dark broken mass with a hint of trunk, never a cone.
 - Posts stand at the ends of beams only. The wattle fence's stakes stop level with the top rod inside a closed weave. The trestle's legs splay along the beam as well as across it.
 - Tools lean or are stuck at a slant with head and handle in the plane of the camera's view (the y-z plane), so from the game's view the head lies along the handle. From directly side-on (along x) they would show a T. That is accepted because the game's camera is a fixed tilted view with north up and can never look from there; if the camera ever turns, these props must be revisited.
 - Foliage cards are never set as pairs crossing at right angles (plus signs from above): they fan along each bough or hug the cypress column at uneven angles.

@@ -40,9 +40,9 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
     nx, ny = max(6, int(W / cell)), max(6, int(D / cell))
 
     def height(x, y):
-        hr = peaks(x, ridge, 0.42)
-        hf = peaks(x, front, 0.32) if front else 0.25
-        hb = peaks(x, back, 0.32) if back else 0.25
+        hr = peaks(x, ridge, 0.55)
+        hf = peaks(x, front, 0.4) if front else 0.25
+        hb = peaks(x, back, 0.4) if back else 0.25
         if y < 0:
             t = (y + D / 2) / (D / 2)
             z = hf + (hr - hf) * t - 0.12 * math.sin(math.pi * t)
@@ -122,17 +122,17 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
 
 def tent_family():
     """The family tent: long and low, its front long side open."""
-    return tent("tent_family", 8.0, 4.4, ridge=[(-3.0, 2.05), (-1.0, 2.2), (1.0, 2.15), (3.0, 2.0)], front=[(-3.8, 1.35), (-1.3, 1.5), (1.3, 1.45), (3.8, 1.3)], back=[])
+    return tent("tent_family", 8.0, 4.4, ridge=[(-3.0, 2.85), (-1.0, 3.05), (1.0, 3.0), (3.0, 2.8)], front=[(-3.8, 1.6), (-1.3, 1.78), (1.3, 1.72), (3.8, 1.55)], back=[])
 
 
 def tent_small():
     """A smaller tent, its front half closed."""
-    return tent("tent_small", 5.0, 3.4, ridge=[(-1.4, 1.75), (1.2, 1.85)], front=[(-2.3, 1.2), (0.0, 1.3), (2.3, 1.15)], back=[], closed=("back", "left", "right", "front_part"), open_front=0.5)
+    return tent("tent_small", 5.0, 3.4, ridge=[(-1.4, 2.5), (1.2, 2.6)], front=[(-2.3, 1.45), (0.0, 1.55), (2.3, 1.4)], back=[], closed=("back", "left", "right", "front_part"), open_front=0.5)
 
 
 def tent_shelter():
     """An open-sided shelter: the cloth on a ridge row and on short poles along both long edges."""
-    return tent("tent_shelter", 5.2, 3.6, ridge=[(-1.6, 2.15), (1.6, 2.15)], front=[(-2.5, 1.55), (0.0, 1.65), (2.5, 1.55)], back=[(-2.5, 1.45), (0.0, 1.5), (2.5, 1.45)], closed=())
+    return tent("tent_shelter", 5.2, 3.6, ridge=[(-1.6, 2.8), (1.6, 2.75)], front=[(-2.5, 1.7), (0.0, 1.8), (2.5, 1.7)], back=[(-2.5, 1.55), (0.0, 1.62), (2.5, 1.55)], closed=())
 
 
 # ----- animals ----------------------------------------------------------------------------------------
@@ -271,16 +271,21 @@ def animal(kind, grazing):
     else:  # cattle
         hide, dark = linear("hide_brown"), linear("hide_dark")
         hoof = linear("muzzle_dark")
-        # level back; short neck; head low and forward
+        # the back rises a little at the hips and at the withers; the chest is deep, the barrel
+        # wide, the flank narrows in front of the hips; short neck; head low and forward
         if grazing:
-            spine = [(-0.95, 0, 1.02), (-0.8, 0, 1.06), (0.0, 0, 1.04), (0.55, 0, 1.06), (0.82, 0, 0.92), (1.0, 0, 0.6), (1.1, 0, 0.32), (1.15, 0, 0.12)]
+            spine = [(-0.95, 0, 1.02), (-0.74, 0, 1.06), (-0.1, 0, 0.98), (0.5, 0, 0.98), (0.82, 0, 0.9), (1.0, 0, 0.6), (1.1, 0, 0.32), (1.15, 0, 0.12)]
         else:
-            spine = [(-0.95, 0, 1.02), (-0.8, 0, 1.06), (0.0, 0, 1.04), (0.55, 0, 1.08), (0.85, 0, 1.0), (1.02, 0, 0.92), (1.18, 0, 0.8), (1.3, 0, 0.66)]
-        sections = [(0.14, 0.11, 0.0), (0.34, 0.3, 0.1), (0.38, 0.33, 0.18), (0.38, 0.31, 0.2), (0.26, 0.17, 0.35), (0.17, 0.13, 0.05), (0.15, 0.12, 0.0), (0.11, 0.1, 0.0)]
+            spine = [(-0.95, 0, 1.02), (-0.74, 0, 1.06), (-0.1, 0, 0.98), (0.5, 0, 0.98), (0.85, 0, 1.03), (1.02, 0, 0.94), (1.18, 0, 0.8), (1.3, 0, 0.66)]
+        sections = [(0.16, 0.12, 0.0), (0.36, 0.33, 0.05), (0.4, 0.36, 0.15), (0.44, 0.28, 0.12), (0.27, 0.17, 0.4), (0.17, 0.13, 0.05), (0.15, 0.12, 0.0), (0.11, 0.1, 0.0)]
         colour = lambda u, p: col_mix(hide, dark, (0.55 if u > 0.8 else 0.12) + 0.18 * (0.5 + 0.5 * n3(p, 1.5, 3.0)))
         body(b, spine, sections, colour, "hide", rough=0.025, seed=3.0)
         for k, (x, y) in enumerate([(0.5, 0.17), (0.5, -0.17), (-0.7, 0.17), (-0.7, -0.17)]):
             leg(b, (x, y, 0.66), 0.66, 0.075, 0.05, hide, hoof, "hide", k, bend=0.02, forward=1 if x > 0 else -1)
+        # hip bones and shoulder blades under the hide
+        for s in (1, -1):
+            b.blob((-0.74, 0.18 * s, 1.29), (0.16, 0.11, 0.09), "hide", hide, subdiv=2, amp=0.04, seed=12 + s, smooth=True)
+            b.blob((0.46, 0.17 * s, 1.08), (0.16, 0.12, 0.24), "hide", hide, subdiv=2, amp=0.04, seed=14 + s, rot=Matrix.Rotation(0.3, 3, "Y"), smooth=True)
         tail = [Vector((-0.95, 0, 1.02)), Vector((-1.04, 0, 0.84)), Vector((-1.05, 0, 0.58)), Vector((-1.03, 0, 0.4))]
         appendage(b, tail, 0.03, 0.02, dark, "hide", 4)
         b.blob(tail[-1] + Vector((0, 0, -0.05)), (0.04, 0.04, 0.08), "hide", dark, subdiv=1, amp=0.15, seed=5, smooth=False)

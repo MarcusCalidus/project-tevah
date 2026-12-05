@@ -33,12 +33,21 @@ def cuts_for(rng, n):
     return out
 
 
+def bed(b, depth):
+    """Sets a stone down so that its lowest point is `depth` below the ground: it beds in, it does
+    not float."""
+    low = min(v.z for v in b.verts)
+    for v in b.verts:
+        v.z -= low + depth
+    return b
+
+
 def rock(name, radii, cuts=5, amp=0.18, sink=0.25):
     rng = rng_for(name)
     b = Builder()
     sd = rng.random() * 40
     b.blob((0, 0, radii[2] * (1 - sink)), radii, "rock", rock_col(sd, 0.4), subdiv=4, amp=amp, freq=1.3, seed=sd, rot=rot_xyz(0, 0, rng.uniform(0, math.pi)), cuts=cuts_for(rng, cuts), smooth=True)
-    return b
+    return bed(b, 0.12 * radii[2] + 0.04)
 
 
 def rock_split():
@@ -47,7 +56,9 @@ def rock_split():
     b = Builder()
     for k, s in enumerate((-1, 1)):
         sd = 10 + k * 3
-        b.blob((0.18 * s, 0, 0.5), (0.75, 0.8, 0.65), "rock", rock_col(sd, 0.3), subdiv=4, amp=0.12, seed=sd, rot=rot_xyz(0, 0.08 * s, 0.1 * s), cuts=[((-s, 0, 0), 0.05)] + cuts_for(rng, 3), smooth=True)
+        half = Builder()
+        half.blob((0.18 * s, 0, 0.5), (0.75, 0.8, 0.65), "rock", rock_col(sd, 0.3), subdiv=4, amp=0.12, seed=sd, rot=rot_xyz(0, 0.08 * s, 0.1 * s), cuts=[((-s, 0, 0), 0.05)] + cuts_for(rng, 3), smooth=True)
+        b.merge(bed(half, 0.1))
     return b
 
 
@@ -56,7 +67,9 @@ def rock_cluster():
     rng = rng_for("rock_cluster")
     b = Builder()
     for k, (x, y, r) in enumerate(((0, 0, 0.45), (0.65, 0.25, 0.3), (-0.4, 0.45, 0.25))):
-        b.blob((x, y, r * 0.6), (r * 1.2, r, r * 0.8), "rock", rock_col(20 + k, 0.3), subdiv=3, amp=0.15, seed=20 + k, rot=rot_xyz(0, 0, rng.uniform(0, 3)), cuts=cuts_for(rng, 3), smooth=True)
+        stone = Builder()
+        stone.blob((x, y, r * 0.6), (r * 1.2, r, r * 0.8), "rock", rock_col(20 + k, 0.3), subdiv=3, amp=0.15, seed=20 + k, rot=rot_xyz(0, 0, rng.uniform(0, 3)), cuts=cuts_for(rng, 3), smooth=True)
+        b.merge(bed(stone, 0.05 + 0.1 * r))
     return b
 
 
@@ -72,8 +85,10 @@ def outcrop():
         W = rng.uniform(0.9, 1.5)
         H = rng.uniform(0.5, 0.9)
         z = H * 0.35 + 0.15 * (k % 3)
-        b.blob((x, y, z), (L, W, H), "rock", rock_col(30 + k, 0.6), subdiv=4, amp=0.1, freq=1.6, seed=30 + k,
+        slab = Builder()
+        slab.blob((x, y, z), (L, W, H), "rock", rock_col(30 + k, 0.6), subdiv=4, amp=0.1, freq=1.6, seed=30 + k,
                rot=rot_xyz(tilt + rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), rng.uniform(-0.3, 0.3)), cuts=[((0, 0, 1), 0.55), ((0, -1, 0.3), 0.7), ((0, 0, -1), 0.3)] + cuts_for(rng, 2), smooth=True)
+        b.merge(bed(slab, 0.18 + 0.1 * (k % 3)))  # each slab steps out of the ground, none floats
     return b
 
 
