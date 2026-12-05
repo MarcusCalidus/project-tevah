@@ -1,5 +1,5 @@
 /** From the controller's ids to translation keys, in the same typed-table pattern as `src/i18n/keys.ts`. */
-import type { ControllerRefusal, LoadNotice, SavingStatus, StatusKind } from '../app/controller-interface.ts';
+import type { ControllerRefusal, LoadNotice, RaisedNoticeId, SavingStatus, StatusKind } from '../app/controller-interface.ts';
 import type { TextKey } from '../i18n/index.ts';
 
 /** Ids that only a programming error can cause share one plain line. */
@@ -20,6 +20,9 @@ const REFUSAL_KEYS: Readonly<Record<ControllerRefusal, TextKey>> = {
   no_save: 'ui.controller_refusal.no_save',
   save_unreadable: 'ui.controller_refusal.save_unreadable',
   save_unreachable: 'ui.controller_refusal.save_unreachable',
+  save_conflict: 'ui.controller_refusal.save_conflict',
+  // Only a programming error asks to keep a game when there is no conflict.
+  no_conflict: INTERNAL,
   save_newer: 'ui.controller_refusal.save_newer',
 };
 export const controllerRefusalKey = (id: ControllerRefusal): TextKey => REFUSAL_KEYS[id];
@@ -30,6 +33,15 @@ const NOTICE_KEYS: Readonly<Record<LoadNotice, TextKey>> = {
 };
 /** The notice on the start screen when a stored game was not loaded. */
 export const loadNoticeKey = (id: LoadNotice): TextKey => NOTICE_KEYS[id];
+
+const RAISED_NOTICE_KEYS: Readonly<Record<RaisedNoticeId, TextKey>> = {
+  save_conflict: 'ui.notice.save_conflict',
+  // An unreadable or newer stored text is told with the same line as on the start screen.
+  save_unreadable: 'ui.notice.save_unreadable',
+  save_newer: 'ui.notice.save_newer',
+};
+/** A notice the controller raises while a game is played. */
+export const raisedNoticeKey = (id: RaisedNoticeId): TextKey => RAISED_NOTICE_KEYS[id];
 
 export type { StatusKind };
 const STATUS_KEYS: Readonly<Record<StatusKind, TextKey>> = {
@@ -44,5 +56,6 @@ export const statusKey = (kind: StatusKind): TextKey => STATUS_KEYS[kind];
 const SAVING_KEYS: Readonly<Record<SavingStatus, TextKey>> = {
   ok: 'ui.saving.ok',
   unavailable: 'ui.saving.unavailable',
+  conflict: 'ui.saving.conflict',
 };
 export const savingKey = (status: SavingStatus): TextKey => SAVING_KEYS[status];

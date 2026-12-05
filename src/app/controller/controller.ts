@@ -26,15 +26,15 @@ import {
   stageStatus,
   talkPossible,
   unityWord,
+  yearOf,
 } from '../../sim/index.ts';
 import type { Campaign, Failure, FixtureName, PlayerView, SeasonPlan } from '../../sim/index.ts';
 import { canFocus, fitPlan, normalizeOrder, readPlan, serializePlan, withOrders } from './plan.ts';
-import { createSlot } from './slot.ts';
-import type { SlotRead } from './slot.ts';
+import { createSlot, tokenOf } from './slot.ts';
 import { memorySaveStores } from './store.ts';
 import type { SaveStores } from './store.ts';
 import { ACTION_TYPES } from './types.ts';
-import type { Action, ActionResult, ActionType, Controller, ControllerStatus, LoadNotice, Refusal, SeasonReport } from './types.ts';
+import type { Action, ActionResult, ActionType, Controller, ControllerStatus, LoadNotice, RaisedNotice, Refusal, SavingStatus, SeasonReport, Stored, StoredKind } from './types.ts';
 
 export interface ControllerOptions {
   /** Where the save slot lives: IndexedDB in the game, memory in the tests and with `?nosave=1`. */
@@ -68,11 +68,9 @@ interface Model {
   readonly lastPlan: SeasonPlan | null;
   /** The failure of the last season ended, until the player restarts or returns. */
   readonly failure: Failure | null;
-  /** Why a stored save was not loaded. */
-  readonly notice: LoadNotice | null;
 }
 
-const EMPTY_MODEL: Model = { campaign: null, plan: emptyPlan(), lastPlan: null, failure: null, notice: null };
+const EMPTY_MODEL: Model = { campaign: null, plan: emptyPlan(), lastPlan: null, failure: null };
 
 const EMPTY_REPORT: SeasonReport = Object.freeze({ entries: Object.freeze([]), events: Object.freeze([]), failure: null });
 
@@ -96,19 +94,11 @@ const FAILED_ACTIONS: readonly ActionType[] = Object.freeze(['restart_season', '
 /** Once the campaign is complete (section 19). */
 const COMPLETE_ACTIONS: readonly ActionType[] = Object.freeze(['return_to_year', ...SLOT_ACTIONS]);
 
-function statusOf(model: Model): ControllerStatus {
-  if (!model.campaign) return { kind: 'no_campaign', notice: model.notice };
-  if (model.failure) return { kind: 'failed', failure: model.failure.id };
-  if (model.campaign.current.complete) return { kind: 'complete' };
-  return { kind: 'playing' };
-}
-
 /** Whether two models differ in anything a caller can see. */
 function differs(a: Model, b: Model): boolean {
   return (
     a.campaign !== b.campaign ||
     a.failure !== b.failure ||
-    a.notice !== b.notice ||
     a.lastPlan !== b.lastPlan ||
     JSON.stringify(a.plan) !== JSON.stringify(b.plan)
   );
@@ -154,16 +144,75 @@ export async function createController(options: ControllerOptions): Promise<Cont
   };
 
   let inAction = false;
-  let savingChanged = false;
+  let model: Model = EMPTY_MODEL;
   // `?fixture=` never touches the player's save.
   const stores = options.fixture !== undefined ? memorySaveStores() : options.stores;
   const slot = createSlot(stores, () => {
-    // A change of the saving status during an action is told with the action's notice.
-    if (inAction) savingChanged = true;
-    else notify();
+    // A change during an action is told once the action is done.
+    if (inAction) return;
+    if (observe().changed) notify();
   });
 
-  let model: Model = EMPTY_MODEL;
+  /** What a stored text is: read once per text. */
+  let described: { readonly text: string; readonly kind: Exclude<StoredKind, 'ours'>; readonly turn?: number } | null = null;
+  const describe = (text: string): { readonly kind: Exclude<StoredKind, 'ours'>; readonly turn?: number } => {
+    if (described?.text !== text) {
+      const loaded = deserializeCampaign(text);
+      described = loaded.ok
+        ? { text, kind: 'readable', turn: loaded.campaign.current.turn }
+        : { text, kind: noticeOf(text, loaded.reason) === 'save_newer' ? 'newer' : 'unreadable' };
+    }
+    return described;
+  };
+
+  const storedNow = (): Stored => {
+    if (!slot.known()) return { state: 'unknown' };
+    const text = slot.text();
+    if (text === null) return { state: 'empty' };
+    const token = tokenOf(text);
+    const { kind, turn } = describe(text);
+    const shown: StoredKind = slot.own() ? 'ours' : kind;
+    return turn === undefined ? { state: 'present', token, kind: shown } : { state: 'present', token, kind: shown, turn, year: yearOf(turn) };
+  };
+
+  /** The notice that holds now: about a stored text that is not the game being played and not yet consented to. */
+  const noticeNow = (): { readonly id: RaisedNotice['id']; readonly token: string } | null => {
+    const text = slot.known() ? slot.text() : null;
+    if (text === null || slot.own() || slot.licensed()) return null;
+    const { kind } = describe(text);
+    const token = tokenOf(text);
+    if (kind === 'readable') return model.campaign ? { id: 'save_conflict', token } : null;
+    return { id: kind === 'newer' ? 'save_newer' : 'save_unreadable', token };
+  };
+
+  const savingNow = (): SavingStatus => {
+    if (!slot.known() || slot.failed()) return 'unavailable';
+    if (model.campaign && !slot.writable()) return 'conflict';
+    return 'ok';
+  };
+
+  let notice: RaisedNotice | null = null;
+  let serial = 0;
+  let lastSaving: SavingStatus = 'unavailable';
+  /** Brings the saving status and the notice up to date. Returns whether either changed, and whether a new notice began. */
+  function observe(): { changed: boolean; raised: boolean } {
+    const saving = savingNow();
+    const next = noticeNow();
+    let changed = saving !== lastSaving;
+    let raised = false;
+    if (next === null) {
+      if (notice !== null) changed = true;
+      notice = null;
+    } else if (notice === null || notice.id !== next.id || notice.token !== next.token) {
+      serial += 1;
+      notice = { ...next, serial };
+      changed = true;
+      raised = true;
+    }
+    lastSaving = saving;
+    return { changed, raised };
+  }
+
   let hookSeed: number | undefined = options.seed;
   let viewCache: { campaign: Campaign; view: PlayerView } | null = null;
 
@@ -175,11 +224,11 @@ export async function createController(options: ControllerOptions): Promise<Cont
     return changed;
   };
 
-  /** A campaign to play from now on, with a plan that fits it; both are written. */
+  /** A campaign to play from now on, with a plan that fits it; both are written (if the slot allows). */
   const play = (campaign: Campaign, plan: SeasonPlan = emptyPlan(), lastPlan: SeasonPlan | null = model.lastPlan): boolean => {
     const fitted = fitPlan(campaign, plan);
     return commit(
-      { campaign, plan: fitted, lastPlan, failure: null, notice: null },
+      { campaign, plan: fitted, lastPlan, failure: null },
       { campaign: serializeCampaign(campaign), plan: serializePlan(campaign, fitted) },
     );
   };
@@ -187,60 +236,62 @@ export async function createController(options: ControllerOptions): Promise<Cont
   /** A new plan for the held campaign; only the plan record is written. */
   const setPlan = (campaign: Campaign, plan: SeasonPlan): boolean => commit({ ...model, plan }, { plan: serializePlan(campaign, plan) });
 
-  /**
-   * Takes in what a successful read found. A readable campaign is loaded when `load` is true;
-   * otherwise, and for a text that cannot be read, the slot holds a save that is not written over.
-   * Returns the refusal, if any, and whether the model changed.
-   */
-  const takeIn = (read: Exclude<SlotRead, { kind: 'failed' }>, load: boolean): Outcome => {
-    if (read.kind === 'empty') {
-      slot.setState('ours');
-      if (model.campaign) return no('no_save');
-      return no('no_save', commit({ ...EMPTY_MODEL }));
-    }
-    const loaded = deserializeCampaign(read.text);
-    if (!loaded.ok) {
-      const notice = noticeOf(read.text, loaded.reason);
-      slot.setState('foreign');
-      // An unreadable or newer save never replaces a campaign that is held.
-      if (model.campaign) return no(notice);
-      return no(notice, commit({ ...EMPTY_MODEL, notice }));
-    }
-    if (!load) {
-      slot.setState('foreign');
-      return no('replace_needed');
-    }
-    // The slot already holds this campaign: nothing is written until it changes.
+  /** Plays the game stored in the slot (it becomes the controller's own). A refusal if it cannot be read. */
+  const loadStored = (planText: string | null): Outcome => {
+    const text = slot.text();
+    if (text === null) return no('no_save');
+    const loaded = deserializeCampaign(text);
+    if (!loaded.ok) return no(noticeOf(text, loaded.reason));
     slot.discard();
-    const changed = commit({ ...EMPTY_MODEL, campaign: loaded.campaign, plan: readPlan(read.plan, loaded.campaign) });
-    slot.setState('ours');
+    const changed = commit({ ...EMPTY_MODEL, campaign: loaded.campaign, plan: readPlan(planText, loaded.campaign) });
+    slot.adopt();
     return done(changed);
   };
 
-  /** While the campaign record's state is unknown, tries to read it; with no campaign held, a save found is loaded. */
-  const learnSlot = async (): Promise<Outcome | null> => {
-    if (slot.state() !== 'unknown') return null;
-    const read = await slot.read();
-    if (read.kind === 'failed') return null;
-    return takeIn(read, !model.campaign);
+  /** Waits for the writes of an action and says how they ended: the stored text is `expected`, another one, or storage did not answer. */
+  const outcomeOfWrites = async (expected: string | null, changed: boolean): Promise<Outcome> => {
+    await slot.flush();
+    if (slot.failed() || !slot.known()) return no('save_unreachable', changed);
+    if (slot.text() !== expected) return no('save_conflict', changed);
+    return done(changed);
   };
+
+  /** While a game is played, the slot holds another text that the player has not consented to replace. */
+  const inConflict = (): boolean => model.campaign !== null && slot.known() && !slot.writable();
 
   const available = (): readonly ActionType[] => {
     const status = statusOf(model);
+    let list: readonly ActionType[];
     switch (status.kind) {
       case 'no_campaign':
         return SLOT_ACTIONS;
       case 'failed':
-        return FAILED_ACTIONS;
+        list = FAILED_ACTIONS;
+        break;
       case 'complete':
-        return COMPLETE_ACTIONS;
+        list = COMPLETE_ACTIONS;
+        break;
       case 'playing':
-        return ACTION_TYPES;
+        list = ACTION_TYPES.filter((type) => type !== 'keep_this_game');
+        break;
     }
+    // Keeping this game is offered only while the slot holds another text.
+    return inConflict() ? [...list, 'keep_this_game'] : list;
+  };
+
+  const statusOf = (m: Model): ControllerStatus => {
+    if (!m.campaign) {
+      const n = noticeNow();
+      return { kind: 'no_campaign', notice: n && n.id !== 'save_conflict' ? n.id : null };
+    }
+    if (m.failure) return { kind: 'failed', failure: m.failure.id };
+    if (m.campaign.current.complete) return { kind: 'complete' };
+    return { kind: 'playing' };
   };
 
   const apply = async (action: Action): Promise<Outcome> => {
     if (!ACTION_TYPES.includes(action.type)) return no('invalid_setting');
+    if (action.type === 'keep_this_game' && model.campaign && !inConflict()) return no('no_conflict');
     if (!available().includes(action.type)) {
       const status = statusOf(model);
       if (status.kind === 'no_campaign') return no('no_campaign');
@@ -252,31 +303,60 @@ export async function createController(options: ControllerOptions): Promise<Cont
       case 'new_campaign': {
         const seed = action.seed ?? hookSeed;
         if (typeof seed !== 'number' || !Number.isFinite(seed)) return no('invalid_seed');
-        const learned = await learnSlot();
-        const changed = learned?.changed ?? false;
-        // Nothing needs replacing while the slot is unknown: nothing is written to it then.
-        const occupied = model.campaign !== null || slot.state() === 'foreign';
-        if (occupied && action.replace !== true) return no('replace_needed', changed);
-        if (slot.state() === 'foreign') slot.setState('ours');
+        // The game being played is dropped only on the player's word.
+        if (model.campaign && action.replace !== true) return no('replace_needed');
+        if (!slot.known()) await slot.read();
+        // The stored text is written over only if the token names it; otherwise the new game is played
+        // in memory, the stored text stays, and the notice tells of it.
+        slot.disown();
+        slot.license(action.token);
         slot.discard();
         if (action.seed === undefined) hookSeed = undefined;
-        return done(play(newCampaign(seed), emptyPlan(), null) || changed);
+        play(newCampaign(seed), emptyPlan(), null);
+        slot.settle();
+        return done(true);
       }
       case 'load_save': {
         if (model.campaign && action.replace !== true) return no('replace_needed');
         const read = await slot.read();
-        if (read.kind === 'failed') return no('save_unreachable');
-        return takeIn(read, true);
+        slot.settle();
+        if (!read.ok) return no('save_unreachable');
+        const outcome = loadStored(read.plan);
+        slot.settle();
+        return outcome;
       }
       case 'delete_save': {
-        if (slot.state() === 'unknown') {
+        if (!slot.known()) {
           const read = await slot.read();
-          if (read.kind === 'failed') return no('save_unreachable');
+          slot.settle();
+          if (!read.ok) return no('save_unreachable');
         }
+        if (slot.text() === null) return no('no_save');
+        const wasOwn = slot.own();
+        // Only the stored text that the token names is deleted.
+        if (!slot.license(action.token)) return no('save_conflict');
         slot.discard();
-        slot.allowPlan();
-        slot.setState('ours');
-        return done(commit({ ...EMPTY_MODEL }, { campaign: null, plan: null }));
+        slot.schedule({ campaign: null, plan: null });
+        const outcome = await outcomeOfWrites(null, false);
+        const held = model.campaign;
+        if (!outcome.result.ok) {
+          // Not deleted: the game being played waits to be saved again.
+          if (held) slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
+          return outcome;
+        }
+        // The game being played was the stored one: it ends. Another game was stored: the one being played is saved in its place.
+        if (wasOwn || !held) return done(commit({ ...EMPTY_MODEL }));
+        slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
+        return outcomeOfWrites(serializeCampaign(held), false);
+      }
+      case 'keep_this_game': {
+        const held = model.campaign;
+        if (!held) return no('no_campaign');
+        if (!slot.license(action.token)) return no('save_conflict');
+        const text = serializeCampaign(held);
+        slot.discard();
+        slot.schedule({ campaign: text, plan: serializePlan(held, model.plan) });
+        return outcomeOfWrites(text, false);
       }
     }
 
@@ -341,10 +421,10 @@ export async function createController(options: ControllerOptions): Promise<Cont
         return done(play(restartSeason(campaign), plan));
       }
       case 'return_to_year': {
-        // Returning from the completed campaign discards it: the player says so.
-        if (campaign.current.complete && action.replace !== true) return no('replace_needed');
         const back = typeof action.year === 'number' ? returnToYear(campaign, action.year) : null;
         if (!back) return no('no_restore_point');
+        // Returning from the completed campaign writes over the completed game: the token says so.
+        if (campaign.current.complete && slot.known() && slot.text() !== null && !slot.license(action.token)) return no('save_conflict');
         return done(play(back));
       }
     }
@@ -356,35 +436,42 @@ export async function createController(options: ControllerOptions): Promise<Cont
   const dispatch = (action: Action): Promise<ActionResult> => {
     const run = queue.then(async () => {
       inAction = true;
-      savingChanged = false;
       let outcome: Outcome;
       try {
         outcome = await apply(action);
       } finally {
         inAction = false;
       }
-      if (outcome.changed || savingChanged) notify();
+      const seen = observe();
+      if (outcome.changed || seen.changed) notify();
+      // A new game that started in memory because the stored text was not named by its token: ok, with the notice.
+      if (outcome.result.ok && (seen.raised || action.type === 'new_campaign') && notice) return { ok: true, notice: notice.id } as const;
       return outcome.result;
     });
     queue = run.catch(() => undefined);
     return run;
   };
 
-  // Start: read the slot. A campaign of `fixture` (on its own slot in memory) or `campaign`
-  // (tests) is then played; `seed` waits for the next new campaign.
+  // Start: read the slot and play a readable game stored there. A campaign of `fixture` (on its own
+  // slot in memory) or `campaign` (tests) is then played; `seed` waits for the next new campaign.
   inAction = true;
   try {
     const read = await slot.read();
-    if (read.kind !== 'failed') takeIn(read, true);
+    if (read.ok) loadStored(read.plan);
     const start = options.fixture !== undefined ? fixtureCampaign(options.fixture) : options.campaign;
     if (start) {
-      if (slot.state() === 'foreign') slot.setState('ours');
+      slot.disown();
+      // Tests only: `campaign` starts as if the player had consented to replace what is stored.
+      const text = slot.known() ? slot.text() : null;
+      if (options.campaign && text !== null) slot.license(tokenOf(text));
       slot.discard();
       play(start, emptyPlan(), null);
     }
+    slot.settle();
   } finally {
     inAction = false;
   }
+  observe();
 
   const held = (): Campaign | null => model.campaign;
 
@@ -404,7 +491,9 @@ export async function createController(options: ControllerOptions): Promise<Cont
       return deepFreeze({ entries: campaign.current.lastReport, events: campaign.current.lastEvents, failure: null });
     },
     status: () => deepFreeze(statusOf(model)),
-    saving: () => slot.saving(),
+    saving: () => savingNow(),
+    stored: () => deepFreeze(storedNow()),
+    notice: () => notice,
     available,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);

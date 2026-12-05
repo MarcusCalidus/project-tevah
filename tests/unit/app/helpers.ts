@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { MEMBERS, deserializeCampaign, referenceTurn } from '../../../src/sim/index.ts';
 import type { Campaign, SeasonPlan } from '../../../src/sim/index.ts';
 import { createController } from '../../../src/app/controller/index.ts';
-import type { Controller, SaveStore, SaveStores } from '../../../src/app/controller/index.ts';
+import type { Controller, ReplaceResult, SaveStore, SaveStores } from '../../../src/app/controller/index.ts';
 
 /** The campaign held in a save slot (the controller itself never hands it out). */
 export async function storedCampaign(stores: SaveStores): Promise<Campaign> {
@@ -62,6 +62,20 @@ export function slowStore(log: string[], name: string): SaveStore & { text: stri
           resolve();
         });
       }),
+    // The comparison is made when the write ends, together with the change: one step, as in a transaction.
+    replace: (expected: string | null, next: string | null) =>
+      new Promise<ReplaceResult>((resolve) => {
+        log.push(`start ${name} ${next === null ? 'clear' : next.length}`);
+        waiting.push(() => {
+          log.push(`end ${name} ${next === null ? 'clear' : next.length}`);
+          if (store.text !== expected) {
+            resolve({ outcome: 'changed', current: store.text });
+            return;
+          }
+          store.text = next;
+          resolve({ outcome: 'written' });
+        });
+      }),
     release() {
       for (const next of waiting.splice(0)) next();
     },
@@ -72,7 +86,7 @@ export function slowStore(log: string[], name: string): SaveStore & { text: stri
 /** A store on which every call fails, as in private mode or with a full quota. */
 export function brokenStore(): SaveStore {
   const fail = () => Promise.reject(new Error('quota'));
-  return { load: fail, save: fail, clear: fail };
+  return { load: fail, save: fail, clear: fail, replace: fail };
 }
 
 /** Every key anywhere in a value, with the value under it. */
@@ -115,6 +129,37 @@ export function switchableStore(failing: () => boolean, initial: string | null =
       store.text = null;
       return Promise.resolve();
     },
+    replace: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+      store.calls += 1;
+      if (failing()) return Promise.reject(new Error('unavailable'));
+      if (store.text !== expected) return Promise.resolve({ outcome: 'changed', current: store.text });
+      store.text = next;
+      return Promise.resolve({ outcome: 'written' });
+    },
   };
   return store;
+}
+
+/**
+ * Two test stores as one slot. The plan write reads the campaign record and then writes the plan:
+ * not one atomic step, which these single-writer tests do not need (`memorySaveStores` and the
+ * IndexedDB store are atomic, and the tests with two writers use them).
+ */
+export function pair(campaign: SaveStore, plan: SaveStore): SaveStores {
+  return {
+    campaign,
+    plan,
+    replacePlan: async (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+      const current = await campaign.load();
+      if (current !== expected) return { outcome: 'changed', current };
+      await (next === null ? plan.clear() : plan.save(next));
+      return { outcome: 'written' };
+    },
+  };
+}
+
+/** The token of what a controller says is stored, as a screen would take it from `stored()`. */
+export function storedToken(controller: Controller): string | undefined {
+  const stored = controller.stored();
+  return stored.state === 'present' ? stored.token : undefined;
 }

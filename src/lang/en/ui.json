@@ -155,7 +155,7 @@
 
   "ui.controller_refusal.no_campaign": "There's no game running. Start a new game or open a saved one.",
   "ui.controller_refusal.season_failed": "This season didn't work out as commanded. Start it again, or go back to an earlier year.",
-  "ui.controller_refusal.replace_needed": "There's already a saved game. Starting a new one would replace it, so confirm that first.",
+  "ui.controller_refusal.replace_needed": "A game is already running. This would end it, so confirm that first.",
   "ui.controller_refusal.internal": "Something went wrong, and nothing was changed.",
   "ui.controller_refusal.talk_not_possible": "Nobody has a disagreement to talk through right now.",
   "ui.controller_refusal.comfort_not_possible": "There's nobody to comfort right now. That's only possible in the two seasons after a death.",
@@ -171,5 +171,8 @@
   "ui.status.playing": "Playing",
   "ui.status.complete": "The ark stands",
   "ui.saving.ok": "Your game is saved on this device.",
-  "ui.saving.unavailable": "The game goes on, but it isn't being saved on this device."
+  "ui.saving.unavailable": "The game goes on, but it isn't being saved on this device.",
+  "ui.saving.conflict": "This device holds another saved game than the one you're playing. Choose which one to keep.",
+  "ui.notice.save_conflict": "Another saved game was found on this device, perhaps from a second tab. Your current game isn't being saved until you choose which one to keep.",
+  "ui.controller_refusal.save_conflict": "Another saved game is stored on this device. Choose which one to keep first."
 }
