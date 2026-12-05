@@ -1,5 +1,5 @@
 /** From the controller's ids to translation keys, in the same typed-table pattern as `src/i18n/keys.ts`. */
-import type { ControllerRefusal, LoadNotice, SavingStatus } from '../app/controller-interface.ts';
+import type { ControllerRefusal, LoadNotice, SavingStatus, StatusKind } from '../app/controller-interface.ts';
 import type { TextKey } from '../i18n/index.ts';
 
 /** Ids that only a programming error can cause share one plain line. */
@@ -31,8 +31,7 @@ const NOTICE_KEYS: Readonly<Record<LoadNotice, TextKey>> = {
 /** The notice on the start screen when a stored game was not loaded. */
 export const loadNoticeKey = (id: LoadNotice): TextKey => NOTICE_KEYS[id];
 
-/** The kinds of status the controller reports. */
-export type StatusKind = 'no_campaign' | 'playing' | 'failed' | 'complete';
+export type { StatusKind };
 const STATUS_KEYS: Readonly<Record<StatusKind, TextKey>> = {
   no_campaign: 'ui.status.no_campaign',
   playing: 'ui.status.playing',
