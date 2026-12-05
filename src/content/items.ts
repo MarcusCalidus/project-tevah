@@ -385,34 +385,45 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.account.commission.title', 'note.account.commission.body'],
     references: ['Genesis 6:18'],
   },
-  {
-    id: 'note.account.materials',
-    kind: 'note',
-    textKeys: ['note.account.materials.title', 'note.account.materials.body'],
-    references: ['Genesis 6:14'],
-  },
+  // One wording per verse (CONTRIBUTING section 1; decision 26): for Genesis 6:14-21 these entries
+  // show the instruction panels' own texts. The notes view shows the first key as the entry's title
+  // and every further key as a paragraph, in the order listed. An entry's own body key comes last
+  // and holds only what the entry adds (the size in metres, the second reading of the window,
+  // Genesis 7:2, 3).
   {
     id: 'note.account.size',
     kind: 'note',
-    textKeys: ['note.account.size.title', 'note.account.size.body'],
-    references: ['Genesis 6:15'],
+    textKeys: ['note.account.size.title', 'instruction.hull.body', 'note.account.size.body'],
+    references: ['Genesis 6:14, 15'],
+  },
+  {
+    id: 'note.account.materials',
+    kind: 'note',
+    textKeys: ['note.account.materials.title', 'instruction.compartments.body', 'instruction.coating.body'],
+    references: ['Genesis 6:14'],
   },
   {
     id: 'note.account.decks_window_door',
     kind: 'note',
-    textKeys: ['note.account.decks_window_door.title', 'note.account.decks_window_door.body'],
+    textKeys: [
+      'note.account.decks_window_door.title',
+      'instruction.decks.body',
+      'instruction.window.body',
+      'instruction.door.body',
+      'note.account.decks_window_door.body',
+    ],
     references: ['Genesis 6:16'],
   },
   {
     id: 'note.account.food',
     kind: 'note',
-    textKeys: ['note.account.food.title', 'note.account.food.body'],
+    textKeys: ['note.account.food.title', 'instruction.food.body'],
     references: ['Genesis 6:21'],
   },
   {
     id: 'note.account.animals',
     kind: 'note',
-    textKeys: ['note.account.animals.title', 'note.account.animals.body'],
+    textKeys: ['note.account.animals.title', 'instruction.animals.body', 'note.account.animals.body'],
     references: ['Genesis 6:19, 20', 'Genesis 7:2, 3'],
   },
   {
