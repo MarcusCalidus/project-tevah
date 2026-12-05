@@ -37,6 +37,8 @@ import models_nature  # noqa: E402
 import models_camp  # noqa: E402
 import textures  # noqa: E402
 import figures_build  # noqa: E402
+import ark_build  # noqa: E402
+import models_ark_gear  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "models")
@@ -58,6 +60,7 @@ SOURCES = [
     (models_props, 0.8),
     (models_nature, 1.5),
     (models_camp, 1.0),
+    (models_ark_gear, 1.0),
 ]
 
 
@@ -178,6 +181,12 @@ def main():
         entries.extend(f_entries)
         report.extend(f_report)
         problems.extend(f_problems)
+    # the ark: a kit of bays with a node per build step, its low detail and far stand-ins, and the
+    # timber texture (tools/blender/ark_build.py)
+    a_entries, a_report, a_problems = ark_build.build(ROOT, OUT, only)
+    entries.extend(a_entries)
+    report.extend(a_report)
+    problems.extend(a_problems)
     total = assets_size()
     print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
     if total > MAX_ASSETS_BYTES:

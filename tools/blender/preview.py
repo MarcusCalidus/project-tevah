@@ -20,6 +20,9 @@ from the side) and d_rest_files.png (every figure file and its low-detail file a
 importer reads them, with no animation: the rest pose). The figures are skinned on the CPU from the
 files' own joints and inverse bind matrices, as the game will do it.
 
+    blender ... --python tools/blender/preview.py -- --ark [a,b,c,d,e,f]
+writes the ark's sheets into tools/out/models/ark/ (tools/blender/preview_ark.py says which).
+
     blender ... --python tools/blender/preview.py -- --stand
 writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
 20 m hex, planted as the game plants a wood (a 2.6 m grid with 0.9 m jitter, a clearing in the
@@ -84,6 +87,7 @@ TILE_METRES = {
     "earth_trodden": 2.0,
     "thatch": 1.5,
     "garment": 0.1,
+    "wood_adzed": 25 * 0.445 / 11,  # the ark's timber (ark_textures.py): eleven tiles to a bay
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
 CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
@@ -1012,6 +1016,15 @@ def render_figures():
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    if "--ark" in argv:
+        import types
+
+        import preview_ark
+
+        i = argv.index("--ark")
+        which = argv[i + 1].split(",") if i + 1 < len(argv) and not argv[i + 1].startswith("--") else None
+        preview_ark.run(types.SimpleNamespace(**globals()), which)
+        return
     if "--stand" in argv:
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)

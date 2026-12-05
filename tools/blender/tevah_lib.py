@@ -52,6 +52,11 @@ MATERIALS = {
     "hide": {"roughness": 0.8, "metallic": 0.0},
     "horn": {"roughness": 0.6, "metallic": 0.0},
     "coals": {"roughness": 1.0, "metallic": 0.0, "emission": 1.5},
+    # the ark (models_ark.py): fresh timber worked with an adze (texture set painted by
+    # ark_textures.py), the coat of tar on its planks (a dull sheen), and the dark of an opening
+    "wood_adzed": {"roughness": 0.75, "metallic": 0.0},
+    "tar_coat": {"roughness": 0.38, "metallic": 0.0},
+    "void": {"roughness": 1.0, "metallic": 0.0},
 }
 
 

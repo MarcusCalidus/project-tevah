@@ -1,0 +1,256 @@
+"""Writes the ark kit into assets/models/ (called by build.py) and paints its timber texture.
+
+Files
+  ark_bay_mid.glb        a middle bay (25 cubits of the length), every build step as its own node
+  ark_bay_end.glb        an end bay: the same nodes, closed by the end wall at -X
+  ark_bay_mid_lod1.glb   the same nodes in low detail (middle zoom and beyond), same names and origins
+  ark_bay_end_lod1.glb
+  ark_far.glb            far stand-ins for the whole commanded ark, one node per state
+  assets/textures/wood_adzed/*   the timber texture (ark_textures.py)
+The gear of the building ground (scaffolding, stacks, tar pots, chips, hewing trestles) is in
+models_ark_gear.py and goes through build.py like every other single model.
+
+How the renderer puts a design together (Blender's +Z is three.js's +Y; Blender's -Y, the side the
+camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
+
+  N  = hull_length / 25 bays (8, 10, 12 or 14). Bay b (0 = west) is centred at x = (b - (N-1)/2) * 11.125.
+       Bay 0 is ark_bay_end as it is; bay N-1 is ark_bay_end mirrored (scale x = -1); the rest are
+       ark_bay_mid. (Mirroring every other middle bay is allowed and breaks the repeat of the joints.)
+  W' = hull_width * C, H' = hull_height * C, g' = window_gap * C, n = deck_count.
+  HW = 12.905 (top of the walls as built), Z1 = 0.88 (top of the lowest deck), STOREY = 4.0083.
+  s  = (H' - g') / HW  (the walls' height scale), r = s * (HW - Z1) / (n * STOREY).
+
+  node                          shown when                           transform (within its bay)
+  frame_1 .. frame_4            stage frame, step by step             scale (1, W'/W, s)
+  deck1_1, deck1_2              stage deck_1, west half then east     scale (1, W'/W, s)
+  deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n)            position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
+                                                                      scale (1, W'/W, r)
+  rooms_a_1 .. rooms_a_3        stage compartments, layout            one storey: a copy per deck j = 1..n at
+                                `compartments`                        z = s*Z1 + (j-1)*s*(HW-Z1)/n, scale (1, W'/W, r)
+  rooms_b_1                     the same, layout `open_holds`         as rooms_a
+  tar_out_1 .. tar_out_3        stage coating, if outside is coated   scale (1, W'/W, s)
+  tar_in_1, tar_in_2            stage coating, if inside is coated    scale (1, W'/W, s)
+                                (both coated: out_1, out_2, out_3, in_1, in_2 in this order)
+  roof_1                        stage window, first step              position z = H' - g', scale (1, W'/W, g'/C)
+  roof_2, roof_3                stage window, west half then east     position z = H', scale (1, W'/W, 1)
+  roof_tar                      with roof_3 done, if outside coated   position z = H', scale (1, W'/W, 1)
+  door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in one middle bay
+  door_end (ark_bay_end)        stage door, door_position = end       scale (1, W'/W, s), in the west end bay
+  door_top (ark_bay_mid)        stage door, door_position = top       position z = H', scale (1, W'/W, 1)
+
+  Width is the only stretch across a bay; nothing in a bay is round, so W'/W (0.8 or 1.2) does not show.
+  The positions in the files are the commanded design's (decks for n = 3, deck 4 for n = 4).
+  Progress within a stage: a stage of S steps over N bays has S * N units. The frame, decks, rooms
+  and coating go step by step (every bay gets step 1, then every bay step 2, ...); the window stage
+  shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the roof grows
+  from one end. A stage's last step shows everything of that stage.
+
+  ark_far.glb: nodes far_shell (open box of fresh planking with its bottom), far_floor (the top deck
+  seen from above), far_coat (the tarred outside), far_roof (the roof, wood, over a dark band of the
+  light gap), far_roof_tar; the whole commanded ark (133.5 m), origin at its centre on the ground.
+  Scale x by N/12, y by W'/W, z by s for the walls (the roof nodes: position z = H' - 13.35).
+
+Budgets (checked here; the run fails when one is broken): the commanded ark complete at full detail,
+without gear, at most 70,000 triangles; in low detail at most 7,000; every ark file together under
+4 MB. tools/out/models/ark-report.json has the counts per node.
+"""
+
+import json
+import os
+
+import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+import ark_textures
+import models_ark as A
+import models_ark_lod as L
+import tevah_lib as T
+
+MAX_ARK_TRIS = 70000
+MAX_ARK_LOD_TRIS = 7000
+MAX_ARK_BYTES = 4 * 1024 * 1024
+
+SOURCE = "tools/blender/models_ark.py"
+
+
+def compatible(n, name):
+    """Whether node n is in place when node `name` is built (for the shade baked into `name`)."""
+    if n.startswith("deck4") and not name.startswith("deck4"):
+        return False
+    if name.startswith("deck4") and (n.startswith("deck2") or n.startswith("deck3")):
+        return False
+    if n == "rooms_b_1" and name != "rooms_b_1":
+        return False
+    if name == "rooms_b_1" and n.startswith("rooms_a"):
+        return False
+    if n.startswith("door") and n != name:
+        return False
+    return True
+
+
+def world_faces(kit, name):
+    """The node's faces as lists of world (bay) points."""
+    b = kit.nodes[name]
+    off = kit.origins[name] if name in A.LOCAL_FRAME else Vector((0, 0, 0))
+    return [[b.verts[i] + off for i in f[0]] for f in b.faces]
+
+
+def bake(kit, max_dist=1.2, strength=0.6, rays=20):
+    """Ambient occlusion per face corner for every node, against the nodes in place when it is built
+    and the ground. Written into the faces' corner colours."""
+    dirs = T._hemisphere(rays)
+    order = node_order(kit)
+    cache = {}
+    for name in order:
+        ctx = tuple(n for n in order[: order.index(name) + 1] if compatible(n, name))
+        verts, polys = [], []
+        for n in ctx:
+            if n not in cache:
+                cache[n] = world_faces(kit, n)
+            for f in cache[n]:
+                base = len(verts)
+                verts.extend(f)
+                polys.append(list(range(base, base + len(f))))
+        tree = BVHTree.FromPolygons(verts, polys, all_triangles=False, epsilon=0.0)
+        b = kit.nodes[name]
+        wf = cache[name]
+        new_faces = []
+        for (idx, mat, uvs, smooth, cols), pts in zip(b.faces, wf):
+            nrm = T._newell(pts)
+            basis = nrm.to_track_quat("Z", "Y").to_matrix()
+            out_cols = []
+            for k, p in enumerate(pts):
+                # pull the sample point a little into the face, off its edges
+                centre = sum(pts, Vector()) / len(pts)
+                origin = p + (centre - p) * 0.04 + nrm * 0.01
+                hit = 0.0
+                for d in dirs:
+                    w = basis @ d
+                    loc, _n, _i, dist = tree.ray_cast(origin, w, max_dist)
+                    if loc is not None:
+                        hit += 1 - 0.5 * (dist / max_dist)
+                    elif w.z < -1e-4 and origin.z > -0.01:
+                        t = -origin.z / w.z
+                        if t < max_dist:
+                            hit += 1 - 0.5 * (t / max_dist)
+                f = 1.0 - strength * hit / len(dirs)
+                c = cols[k] if cols is not None else b.cols[idx[k]]
+                out_cols.append((c[0] * f, c[1] * f, c[2] * f))
+            new_faces.append((idx, mat, uvs, smooth, out_cols))
+        b.faces = new_faces
+
+
+def node_order(kit):
+    return [n for n in A.ORDER if n in kit.nodes] + [n for n in kit.nodes if n not in A.ORDER]
+
+
+def to_objects(kit, suffix=""):
+    objs = []
+    for name in node_order(kit):
+        b = kit.nodes[name]
+        origin = kit.origins[name]
+        if name not in A.LOCAL_FRAME:
+            for v in b.verts:
+                v -= origin
+        obj = b.to_object(name + suffix, 30.0)
+        obj.name = name
+        obj.data.name = name
+        obj.location = origin
+        objs.append(obj)
+    return objs
+
+
+def export(objs, path):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.export_scene.gltf(
+        filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+        export_texcoords=True, export_normals=True, export_tangents=False, export_materials="EXPORT",
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_image_format="NONE",
+        export_cameras=False, export_lights=False, export_extras=False, export_animations=False,
+        export_morph=False, export_skins=False, export_copyright="Project Tevah", export_loglevel=-1,
+    )
+
+
+def tris_of(kit):
+    return {n: kit.nodes[n].triangles() for n in kit.nodes}
+
+
+COMPLETE = ["frame_1", "frame_2", "frame_3", "frame_4", "deck1_1", "deck1_2", "deck2_1", "deck2_2", "deck3_1", "deck3_2",
+            "tar_out_1", "tar_out_2", "tar_out_3", "tar_in_1", "tar_in_2", "roof_1", "roof_2", "roof_3", "roof_tar"]
+ROOMS = ["rooms_a_1", "rooms_a_2", "rooms_a_3"]
+
+
+def complete_tris(t_mid, t_end, bays=12, decks=3):
+    per_mid = sum(t_mid[n] for n in COMPLETE) + decks * sum(t_mid[n] for n in ROOMS)
+    per_end = sum(t_end[n] for n in COMPLETE) + decks * sum(t_end[n] for n in ROOMS)
+    return 2 * per_end + (bays - 2) * per_mid + t_mid["door_side"]
+
+
+ENTRIES = {
+    "ark_bay_mid": "The ark: a middle bay (25 cubits of its length), every build step a node (frame, decks, compartments, coat of tar, light gap and roof, entrances)",
+    "ark_bay_end": "The ark: an end bay closing the box with its end wall, every build step a node",
+    "ark_bay_mid_lod1": "The ark: a middle bay in low detail, the same nodes",
+    "ark_bay_end_lod1": "The ark: an end bay in low detail, the same nodes",
+    "ark_far": "The ark: far stand-ins for the whole box, one node per state (shell, floor, coat, roof)",
+}
+
+
+def wanted(only):
+    names = set(ENTRIES) | {"wood_adzed", "ark"}
+    return not only or bool(names & set(only))
+
+
+def build(root, out_dir, only):
+    """Build the kit. Returns (manifest entries, report rows, problems)."""
+    entries, report, problems = [], [], []
+    if not wanted(only):
+        return entries, report, problems
+    entries.extend(ark_textures.build(root))
+    counts = {}
+    for kind in ("mid", "end"):
+        for lod in (False, True):
+            T.reset_scene()
+            kit = L.bay(kind) if lod else A.bay(kind)
+            name = f"ark_bay_{kind}" + ("_lod1" if lod else "")
+            bake(kit, max_dist=1.2 if not lod else 1.5, rays=20 if not lod else 12)
+            counts[name] = tris_of(kit)
+            objs = to_objects(kit)
+            path = os.path.join(out_dir, name + ".glb")
+            export(objs, path)
+            report.append({"name": name, "category": "ark", "triangles": sum(counts[name].values()), "bytes": os.path.getsize(path), "nodes": counts[name]})
+            print(f"built {name:24s} ark       {sum(counts[name].values()):6d} tris {os.path.getsize(path) / 1024:7.1f} KiB  {len(objs)} nodes")
+            entries.append({"path": f"assets/models/{name}.glb", "kind": "model", "title": ENTRIES[name], "source": SOURCE if not lod else "tools/blender/models_ark_lod.py",
+                            "author": "Project Tevah (own Blender script)", "licence": "own"})
+    T.reset_scene()
+    far = L.far()
+    bake(far, max_dist=2.0, rays=12)
+    objs = to_objects(far)
+    path = os.path.join(out_dir, "ark_far.glb")
+    export(objs, path)
+    counts["ark_far"] = tris_of(far)
+    report.append({"name": "ark_far", "category": "ark", "triangles": sum(counts["ark_far"].values()), "bytes": os.path.getsize(path), "nodes": counts["ark_far"]})
+    entries.append({"path": "assets/models/ark_far.glb", "kind": "model", "title": ENTRIES["ark_far"], "source": "tools/blender/models_ark_lod.py",
+                    "author": "Project Tevah (own Blender script)", "licence": "own"})
+    full = complete_tris(counts["ark_bay_mid"], counts["ark_bay_end"])
+    low = complete_tris(counts["ark_bay_mid_lod1"], counts["ark_bay_end_lod1"])
+    size = sum(os.path.getsize(os.path.join(out_dir, n + ".glb")) for n in ENTRIES)
+    size += sum(os.path.getsize(os.path.join(root, e["path"])) for e in entries if e["kind"] == "texture")
+    print(f"the commanded ark complete: {full} triangles in full detail, {low} in low detail; ark files {size / 1024 / 1024:.2f} MB")
+    if full > MAX_ARK_TRIS:
+        problems.append(f"ark complete: {full} triangles, above {MAX_ARK_TRIS}")
+    if low > MAX_ARK_LOD_TRIS:
+        problems.append(f"ark complete, low detail: {low} triangles, above {MAX_ARK_LOD_TRIS}")
+    if size > MAX_ARK_BYTES:
+        problems.append(f"ark files: {size} bytes, above {MAX_ARK_BYTES}")
+    rep = os.path.join(root, "tools", "out", "models", "ark-report.json")
+    os.makedirs(os.path.dirname(rep), exist_ok=True)
+    with open(rep, "w", encoding="utf-8") as fh:
+        json.dump({"complete_triangles": full, "complete_triangles_lod": low, "bytes": size, "files": report}, fh, indent=2)
+    return entries, report, problems
+
+
+__all__ = ["build", "bake", "to_objects", "export", "complete_tris"]
