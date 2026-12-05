@@ -2,6 +2,51 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 1: repository skeleton
+
+**What changed**
+
+- Build, lint, type check and test setup: TypeScript, Vite 7, ESLint, Vitest, Playwright. `npm run gate` runs all checks in one command, and CI runs the same command on every pull request and on `main`.
+- A push to `main` deploys to GitHub Pages after the gate has passed in CI. Address: https://marcuscalidus.github.io/project-tevah/
+- A minimal page: title, prototype notice, language switch (English and German), and the rotate screen on a phone held upright.
+- Tools: string check with fingerprints, content status sync for `docs/content-check.md`, asset check, checkpoint script.
+- Looked up terms and historical facts on wol.jw.org and jw.org (29 single pages): `docs/glossary.md` and `docs/history-notes.md`.
+- `docs/tier1-rules.md` updated with what the lookup found (working name "hull frame", new entries for the notes view).
+
+**Decisions and findings**
+
+- Marco: make the repository public and enable Pages (done; `docs/decisions.md`).
+- Vite pinned to version 7, because Vite 8 brings in a package under MPL-2.0.
+- The fetch tool returns a small model's summary of a page, not the page itself. An agent's lookup is therefore weaker than reading the page. Marco's check by hand stays the real one.
+
+**Review** (`reviewer` agent, pull request #1)
+
+No blockers; verdict: merge. It tried to break each check and found gaps that are fixed in the next step before the interface and the renderer rely on them:
+
+1. The pseudo-language browser test misses text mixed into a translated line, text in some attributes and in CSS, and text that appears after the first render. Text drawn on the map canvas cannot be seen by any browser test, so the renderer needs its own guard.
+2. The import-layer lint rule crashes on a forbidden dynamic import and can be passed in three ways.
+3. The string check accepts an empty text.
+4. The rotate screen also appears in a narrow desktop window and in iPad Split View.
+5. The local gate reuses a preview server that is already running, and allows `test.only`.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 53 unit tests, 50 browser tests in five viewport projects. `npm run campaign` is still a labelled placeholder; the real harness comes with step 2.
+
+**Checkpoint** (not blocking): `docs/checkpoints/2026-12-05-skeleton/`
+
+- `desktop-en.png`, `desktop-de.png`
+- `tablet-en.png`, `tablet-de.png`
+- `phone-landscape-en.png`, `phone-landscape-de.png`
+
+**Open questions for Marco** (none blocks the next steps)
+
+The eight questions from the lookup are listed in `docs/content-check.md` and explained in `docs/history-notes.md`: the first stage's name (no keel), the season names, the German failure message, the window on the design screen, the wording about the building time, tools, boiling tar, and "entrance" or "door". Also: the German working title „Noahs Arche: Elle um Elle“.
+
+**Next**
+
+Step 1b: close the gaps the review found in the checks. Step 2: simulation core (in progress) and campaign harness. Content writing starts in parallel.
+
 ## 2026-12-05 · Step 0: kickoff
 
 **What changed**

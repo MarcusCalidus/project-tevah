@@ -10,10 +10,16 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 ## Open questions for Marco
 
-These are points an agent could not settle. They are not content items.
+These are points an agent could not settle. They are not content items. Each is explained, with the pages that were read, in `docs/history-notes.md` under "Questions for the maintainer".
 
-- **The names of the four season turns.** Internally they are `sowing`, `growing`, `harvest`, `fallow`. Should the game show farming names like these, or spring, summer, autumn and winter? What the account says about the seasons before the Flood has not been checked. Until this is answered the art shows no snow or frost.
-- **The ark's shape and the first stage's name.** The concept calls the first build stage "keel and frame". The shape of the ark and its parts must be checked in *Insight on the Scriptures* before the stage is named and drawn.
+1. **Name of the first build stage.** The sources describe a chest-like vessel with a flat bottom and no keel. Working name: "hull frame" / „Rumpfrahmen“.
+2. **Names of the four season turns.** Working names are farming names (sowing, growing, harvest, and a fourth). No cold, snow or falling rain is shown.
+3. **German failure message.** The German Genesis 6:22 has no form of „gebieten“. Proposal: „Noch nicht genau so, wie Gott es gesagt hat“.
+4. **The window on the design screen.** Genesis 6:16 has two readings; the option "cubits below the top" follows one of them.
+5. **Building time.** "Likely 40 to 50 years remained" rather than "the building took 40 to 50 years"?
+6. **Tools.** Metal-headed axes and adzes, plainly drawn, labelled as an assumption? Saws are not mentioned in anything read.
+7. **Boiling tar.** Keep it as a labelled game assumption?
+8. **"Entrance" and "door".** Use "entrance" / „Eingang“ where the game refers to the commission?
 
 ## Items
 
