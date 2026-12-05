@@ -134,6 +134,8 @@ What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; M
 - Trees and dwellings stand up, with a lit side, a shadow side and a cast shadow.
 - The flat planning view at the farthest zoom stays flat, as the concept asks.
 - The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
+- Colours stay on the one palette: lighting moves a colour along the palette's own ramps and adds no new hue.
+- **A reading of a hard rule that Marco should confirm:** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The lead reads the second as excluding image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed. The `art-audio` agent's definition was reworded from "no bitmap art of any origin" to say this.
 
 For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
 
