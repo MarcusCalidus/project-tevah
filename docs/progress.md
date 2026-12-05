@@ -13,7 +13,52 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U3 | The gate failed three times on the map branch with the family's figures on the same problem: browser tests time out. Two causes: the machine (10 cores) is shared by up to seven agents and its load average is above 50; and on CI one map test needs more than its 30 seconds with software rendering (pull request 18 fails CI on it) | That line of work stopped, as CLAUDE.md asks. The agents were told to run only their own browser tests; the lead runs the full gate once per branch when the machine is quiet. The test set-up is being changed: longer time limits for the map's tests, fewer workers, the map's tests at the three gate sizes. No assertion is removed | `playwright.config.ts`, `tests/e2e/map.spec.ts` on `step/03b-figures-on-map` |
 | U4 | Working men of the settlements and the Nephilim wear knee-length tunics, while decision 22 says people wear plain long garments. They were on the page Marco approved with "figures approved with dress and faces", but the question was never put to him | Kept as built: the family wears long garments, working men of the settlements and the Nephilim short ones. Needs Marco's word | `tools/blender/models_figures.py` on `step/03-figures`; the figures page |
 | U5 | At the closest zoom a person is about 20 pixels tall, too small for the scene with the family home that Marco asked for | The camera may come about three times closer, so that a person is about 60 to 80 pixels tall on a desktop screen. The concept asks that the closest zoom shows single build steps | `src/render/camera.ts` on `step/03b-figures-on-map` |
-| U6 | One Nephilim figure is 2.27 m tall; decision 76 says 2.1 to 2.2 m | Being corrected to at most 2.2 m | `tools/blender/models_figures.py` |
+| U6 | One Nephilim figure is 2.27 m tall; decision 76 says 2.1 to 2.2 m | Corrected: the three figures are 2.11, 2.14 and 2.18 m | `tools/blender/models_figures.py` |
+| U7 | Blocking checkpoint 4, the build-design screen, was due while Marco was away | Passed on the lead's own verdict (decision 84) and built upon. Not approved. Page: https://claude.ai/artifact/QBqqE2senoDNBj8vyKAv7s | `docs/checkpoints/2026-12-05-design/` |
+| U8 | Blocking checkpoint 3, the first full interface layout on three sizes, was due while Marco was away | Passed on the lead's own verdict and built upon. Not approved. Page: https://claude.ai/artifact/AcJzCkBdoRkdrA2CZVxso7 | `docs/checkpoints/2026-12-05-play/`, `docs/checkpoints/2026-12-05-screens/` |
+| U9 | The ark's footprint is 24 hexes. Should each be a place for orders of its own? | The whole footprint is one place: an order to hew, join or coat goes to the building ground, whichever of its hexes is tapped. `explore` is refused there | `src/sim` (step 2f), `src/ui/play/` |
+| U10 | A translator agent left a static server running on port 47311 and asked the lead to stop it, because its own sandbox refused | Not stopped: the lead does not do for an agent what the agent was refused. It is harmless and serves a built copy on this machine only. To stop it: `lsof -ti:47311 \| xargs kill` | none |
+| U11 | The lead asked for a parapet round the home's roof; history notes B6 do not support one for this time | The art agent built a low lip of earth instead, and the lead kept it | `tools/blender/` (the dwellings) |
+| U12 | A stored game resumed straight into the map on a reload, so a returning player never saw the title screen's notice that this is an unfinished prototype (CONTRIBUTING section 1) | The game always opens on the title screen, with "Continue" first when a readable game is stored | `src/ui/title/`, `src/ui/shell.ts` |
+| U13 | The scene with the family home that Marco asked for | Put on a page with the market and the Nephilim scenes, on the lead's verdict. Not approved. Page: https://claude.ai/artifact/JTY7sq4VyAAHSdyAzVTuMv. In it two worn paths cross as an X; that is being corrected (paths join and part as forks) | `docs/checkpoints/2026-12-05-home/` |
+| U14 | The review of the interface found that the warning for a threatened region said it "may become unsafe", while rules section 11 says it always does at the season's end | Both lines now say so in both languages, and ending a season asks first when a member's order ends in such a region. No rule changed | `ui.region_state_hint.threatened`, `ui.hex.threatened_note`, `ui.plan.confirm_danger` |
+| U15 | The four instruction panels beside the commission (the reason, the household, the animals, the food) were shown nowhere | They follow the commission at the start as text panels, each with its mark, reference and link, and stand in the notes under "The instructions". The panel for Genesis 6:22 stays in the closing only (decision 68) | `src/ui/play/`, `src/ui/notes/` |
+| U16 | On the design screen the order of the word options put the commanded one first for three of four parameters | Word options are sorted by their id, numbers ascend. Two tells remain for Marco to judge. By position: the alphabet still puts the commanded option first for compartments and coating, and the commanded window gap is the smallest number on offer (an order drawn from the campaign's seed would remove this). By cost: the hull costs a round 600 beams only for the commanded size, which is a rule value and was not touched | `src/ui/design/`, `src/sim/data/` |
+| U17 | A keyboard player could reach only the suggested places | Arrow keys move the selection on the map hex by hex, Enter or Space opens the place, and a live region names it | `src/ui/play/` |
+| U18 | For tests and pictures of a failed design check, which takes many seasons to reach by playing | A hook `?fixture=design&failure=design_mismatch` shows that failure screen. It needs `?fixture=`, lives in memory, passes no action on and touches no stored game | `src/app/forced-failure.ts`, `docs/development.md` |
+
+## 2026-12-06 · Night: step 7, a campaign playable in the browser
+
+Marco's priority for the night (decision 85): a campaign that can be played in the browser, in English and German. This step joins the work of several branches into one, `step/07-playable`.
+
+**In this step**
+
+- The map in 3D with the family's figures (`step/03b-figures-on-map`, which replaces pull request 18): the ground and relief Marco approved, the home after its detail pass, the family at work and sitting together, the 24 hexes of the ark's footprint as one building ground, a camera that comes about three times closer, people of the settlements busy with daily life, a small market, a few Nephilim figures in threatened and unsafe regions.
+- The ark as a kit of build stages at the people's scale (`step/03c-ark-kit`), assembled on the building ground from the design the player has set and from each stage's progress.
+- The interface (`step/04g-play-screen`): the title screen and menu with saving and loading, the play screen (top bar, orders by hex or by member, the season plan, the forecast, the report with event texts), the build-design screen, the notes view with the instructions, the skill view, the screens for a failed season, for returning to a year and for the finished ark. German throughout.
+- The browser tests' set-up reworked: workers from `TEVAH_E2E_WORKERS`, the heavy map specs in a project of their own, a smoke test for the throttled phone.
+
+**Reviews**
+
+- The interface was reviewed twice by the `reviewer` agent. The first review found one blocker (an untrue warning for threatened regions, U14) and eleven further points; the second found no blocker and five small points. All are fixed.
+- The map branch's earlier blocker (a path crossing a region's rim at a right angle) is fixed: the rim leaves a gap where a path crosses.
+
+**Checkpoints**
+
+| Checkpoint | State |
+| --- | --- |
+| 1 The 3D map | Ground and overall look approved (decision 78) |
+| 2 Family and ark stages | Figures approved (decision 83). The home scene is on a page (U13). The ark's build stages on the map: page to follow |
+| 3 First full interface layout | Passed on the lead's verdict (U8). Not approved |
+| 4 The build-design screen | Passed on the lead's verdict (U7). Not approved |
+
+**Open after this step**
+
+- Sound is not wired in: pull request 22 waits for the music session's commit (U1).
+- No browser test walks into a threatened region or through a real design failure; the logic of both has unit tests (U14, U18).
+- The interface uses the system's font and plain panels. A look of its own, with bundled fonts, is still to come.
+- Narration clips (decision 72) wait for cleared texts.
+- Balance after real play; speed and touch on Marco's iPad, Android tablet and iPhone.
 
 ## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
 
