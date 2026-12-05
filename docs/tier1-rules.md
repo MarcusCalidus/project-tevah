@@ -44,7 +44,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 Eight members, all adults from the start, with these ids: `noah`, `noah_wife`, `shem`, `shem_wife`, `ham`, `ham_wife`, `japheth`, `japheth_wife`. The game shows role names only (decision 11).
 
 - Every member can do every task except `warn`, which only Noah does.
-- **Practice.** A member gains one practice point in a task group for each season worked in it. The groups are `fell`, `haul`, `hew`, `join`, `tar` (gathering, boiling, coating), `farm`, `store`. Practice gives a level, shown in words:
+- **Practice.** A member gains one practice point in a task group for each season worked in it, if the work produced something. A season of hewing with no logs at the site teaches nothing. The groups are `fell`, `haul`, `hew`, `join`, `tar` (gathering, boiling, coating), `farm`, `store`. Practice gives a level, shown in words:
 
 | Level | Practice points | Work multiplier |
 | --- | --- | --- |
@@ -102,13 +102,13 @@ A member's **work** in a season is
 
 ## 6. Know-how: ten skills
 
-The household learns one skill at a time, the `focusSkill`. In each season it gains one learning point for every member whose task is one of the skill's practice tasks. A skill is learned when its points reach its cost, and its earlier skill must be learned first.
+The household learns one skill at a time, the `focusSkill`. In each season it gains one learning point for every member whose task is one of the skill's practice tasks and whose work produced something. A skill is learned when its points reach its cost, and its earlier skill must be learned first.
 
 | Skill | Earlier skill | Practice tasks | Cost | Effect |
 | --- | --- | --- | --- | --- |
 | `carpentry` | | `hew` | 6 | Allows the frame stage and the `join` task |
 | `joinery` | `carpentry` | `hew`, `join` | 14 | Allows the deck stages, the compartments and the door. `join` × 1.2 |
-| `scaffolding` | `joinery` | `join` | 18 | Allows the third deck and the window. `join` × 1.15 on top |
+| `scaffolding` | `joinery` | `join`, `hew` | 18 | Allows the third deck and the window. `join` × 1.15 on top |
 | `felling_craft` | | `fell` | 8 | `fell` × 1.25 |
 | `log_sledges` | `felling_craft` | `haul` | 12 | `haul` × 1.4 |
 | `tar_boiling` | | `gather_tar` | 8 | Allows `boil_tar` |
@@ -118,6 +118,8 @@ The household learns one skill at a time, the `focusSkill`. In each season it ga
 | `store_keeping` | `food_drying` | `store` | 12 | Less spoilage (section 9) |
 
 The tree has four branches (building, timber, tar, food) and is drawn left to right. There are no eras.
+
+`scaffolding` can also be practised by hewing, so that a household that reaches the third deck without it can still learn it. With `join` alone it could not: joining the third deck needs the skill itself.
 
 ## 7. Build stages
 
@@ -188,7 +190,7 @@ Before a stage can be worked on, the player sets the parameters of its design se
 - A `threatened` region is shown to the player for one whole season. It can still be entered and crossed during that season. **At that season's end it always becomes `unsafe`.**
 - An `unsafe` region stays so for 2 to 5 seasons (drawn from the seed and not shown), then is `safe` again.
 - **The safety check.** After the changes above, if any member's position lies in an `unsafe` region, the season fails with `member_in_danger`. The player can always avoid this, because `threatened` is announced a season ahead; the interface warns before it accepts an order into a `threatened` region.
-- **Named events.** When the level first reaches 20, 35, 50 and 65, a named event is told in a text panel with its reference (Genesis 6:4, 11-13). Each one makes one region, chosen in the map data, `unsafe` for 8 to 12 seasons, after one season as `threatened` like any other. Family unity drops by 5.
+- **Named events.** When the level first reaches 18, 30, 42 and 54, a named event is told in a text panel with its reference (Genesis 6:4, 11-13). Each one makes one region, chosen in the map data, `unsafe` for 8 to 12 seasons, after one season as `threatened` like any other. Family unity drops by 5.
 - When a region next to the home region becomes `unsafe`, unity drops by 2.
 - Nobody in the household fights, and no order exists that does. The only answer to danger is to stay away.
 
@@ -311,4 +313,4 @@ When, at a season's end, every design section has passed its check and the ark s
 
 ## 20. What the simulation tells the interface
 
-The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "report.felled", params: { member: "shem", logs: 12 } }`. The interface looks the id up in the translation files. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
+The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
