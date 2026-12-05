@@ -1,15 +1,18 @@
 /**
- * Hex metrics of the map view. Pointy-top hexes in the simulation's layout ("odd-r": odd rows are
- * shifted half a hex to the right, see src/sim/hex.ts), seen from above and tilted: every ground
- * position is squashed vertically by `TILT`. Things that stand up (trees, walls, houses) are drawn
- * upright on their tilted ground position.
+ * Hex metrics of the map. Pointy-top hexes in the simulation's layout ("odd-r": odd rows are
+ * shifted half a hex to the right, see src/sim/hex.ts). World units: one unit is one hex width; x runs
+ * east, y runs south on the ground. Textures map world to pixels with one scale on both axes.
  *
  * Sizes are given by the hex's width in pixels (flat side to flat side). Drawing functions work in
- * "units" of one hex width, with the hex centre at (0, 0); `HexPen` in paper.ts scales them.
+ * "units" of one hex width, with the hex centre at (0, 0); `Pen` in pen.ts scales them.
  */
 
-/** Vertical squash of the ground: 1 is straight down, smaller is a lower viewing angle. */
-export const TILT = 0.8;
+/**
+ * Vertical squash of the 2D pictures. The map is shown in 3D (the scene's camera gives the tilt), so
+ * every picture painted here (ground colour, roughness, planning view, overlays) is a flat texture
+ * seen straight from above: 1.
+ */
+export const TILT = 1;
 
 const SQRT3 = Math.sqrt(3);
 
@@ -77,7 +80,7 @@ export function insideHex(p: Point, margin = 0): boolean {
 // The terrain painter works in world units: one unit is one hex width, on the ground, untilted.
 // The centre of hex (col, row) lies at x = col + (row odd ? ½ : 0), y = row × 1.5 × HEX_RADIUS.
 // Map pixels at a scale of `scale` pixels per hex width put the left edge of column 0 and the top
-// corner of row 0 at pixel 0, and squash y by TILT.
+// corner of row 0 at pixel 0.
 
 /** World offset of the map's pixel origin from the centre of hex (0, 0). */
 export const MAP_PAD: Point = { x: 0.5, y: HEX_RADIUS };
@@ -105,6 +108,12 @@ export function hexPixelCentre(col: number, row: number, scale: number): Point {
 /** Size in pixels of the whole map's bounding rectangle. */
 export function mapPixelSize(cols: number, rows: number, scale: number): { readonly width: number; readonly height: number } {
   return { width: Math.ceil((cols + 0.5) * scale), height: Math.ceil(((rows - 1) * 1.5 * HEX_RADIUS + 2 * HEX_RADIUS) * scale * TILT) };
+}
+
+/** The hex (col, row) under a map pixel at a scale: the picking of a hex. May lie outside the map. */
+export function pixelToHex(px: number, py: number, scale: number): { col: number; row: number } {
+  const w = pixelToWorld(px, py, scale);
+  return hexAtWorld(w.x, w.y);
 }
 
 /** The hex (col, row) under a world point; may lie outside the map. */

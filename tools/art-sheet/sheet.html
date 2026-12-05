@@ -6,11 +6,10 @@
   </head>
   <body>
     <script type="module">
-      // Driven by tools/art-sheet/index.ts. Paints the requested view into offscreen canvases and
+      // Driven by tools/art-sheet/index.ts. Paints the requested pictures into offscreen canvases and
       // hands them back as PNG data, together with timings. Nothing here is part of the game.
-      import { buildSheet, mapSample } from '/src/art/sheet.ts';
-      import { paintTerrain, terrainSize, MAX_CHUNK } from '/src/art/painter.ts';
-      import { hexLayerBox } from '/src/art/layers.ts';
+      import { mapPictures, sheetPictures, paintRect } from '/src/art/sheet.ts';
+      import { paintGroundColour, paintRoughness, terrainSize } from '/src/art/painter.ts';
       import { getMap } from '/src/sim/index.ts';
 
       const MAX_SIDE = 4000;
@@ -33,50 +32,29 @@
         return out;
       }
 
-      const ENLARGE = { 'terrain-24': 6, 'terrain-44': 4, 'terrain-88': 2, 'terrain-176': 1, states: 2, 'overlays-44': 3, 'overlays-88': 2, marks: 3 };
-
-      window.__run = async (view, opts) => {
+      window.__run = async (view) => {
         const out = [];
-        if (view === 'sheet') {
-          for (const s of buildSheet()) {
-            out.push({ name: `sheet-${s.name}`, data: await png(s.canvas) });
-            const k = ENLARGE[s.name] ?? 2;
-            if (k > 1) out.push({ name: `sheet-${s.name}-x${k}`, data: await png(enlarge(s.canvas, k)) });
+        if (view === 'pictures') {
+          for (const p of [...mapPictures(), ...sheetPictures()]) {
+            out.push({ name: p.name, data: await png(p.canvas) });
+            const k = p.name.startsWith('sheet-planning') || p.name.startsWith('sheet-marks') ? 3 : p.name.endsWith('-home') && !p.name.includes('close') ? 2 : 1;
+            if (k > 1) out.push({ name: `${p.name}-x${k}`, data: await png(enlarge(p.canvas, k)) });
           }
-          return { files: out };
-        }
-        if (view === 'map') {
-          const c = mapSample(opts);
-          out.push({ name: opts.name, data: await png(c) });
-          if (opts.enlarge > 1) out.push({ name: `${opts.name}-x${opts.enlarge}`, data: await png(enlarge(c, opts.enlarge)) });
           return { files: out };
         }
         if (view === 'seam') {
-          // The same part of the map painted in one piece and in chunks of an odd size; then compared pixel by pixel.
-          const whole = mapSample({ ...opts, chunk: 4096 });
-          const chunked = mapSample({ ...opts, chunk: opts.seamChunk });
-          const a = whole.getContext('2d').getImageData(0, 0, whole.width, whole.height).data;
-          const b = chunked.getContext('2d').getImageData(0, 0, chunked.width, chunked.height).data;
+          // The same rectangle painted in one piece and in chunks of an odd size, compared pixel by pixel.
+          const map = getMap();
+          const base = { map, scale: 88, grid: true };
+          const rect = { x: 400, y: 300, width: 700, height: 500 };
+          const whole = paintRect(paintGroundColour, base, rect, 4096);
+          const chunked = paintRect(paintGroundColour, base, rect, 211);
+          const a = whole.getContext('2d').getImageData(0, 0, rect.width, rect.height).data;
+          const b = chunked.getContext('2d').getImageData(0, 0, rect.width, rect.height).data;
           let differing = 0;
-          let maxDiff = 0;
-          const diff = new OffscreenCanvas(whole.width, whole.height);
-          const dctx = diff.getContext('2d');
-          const dimg = dctx.createImageData(whole.width, whole.height);
-          for (let i = 0; i < a.length; i += 4) {
-            const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
-            if (d > 0) differing++;
-            maxDiff = Math.max(maxDiff, d);
-            const g = d > 0 ? 0 : 255;
-            dimg.data[i] = 255;
-            dimg.data[i + 1] = g;
-            dimg.data[i + 2] = g;
-            dimg.data[i + 3] = 255;
-          }
-          dctx.putImageData(dimg, 0, 0);
-          out.push({ name: `${opts.name}-diff`, data: await png(diff) });
-          out.push({ name: opts.name, data: await png(chunked) });
-          out.push({ name: `${opts.name}-x4`, data: await png(enlarge(chunked, 4, opts.crop)) });
-          return { files: out, differing, maxDiff, pixels: a.length / 4 };
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differing++;
+          out.push({ name: 'seam-88', data: await png(chunked) });
+          return { files: out, differing };
         }
         if (view === 'timing') {
           const map = getMap();
@@ -86,36 +64,13 @@
             f();
             t[name] = Math.round(performance.now() - t0);
           };
-          const paint = (scale, detail, x, y, width, height) => {
-            const c = new OffscreenCanvas(width, height);
-            paintTerrain(c.getContext('2d'), { map, scale, detail, x, y, width, height });
-          };
-          const fullAt = (scale, detail) => () => {
-            const size = terrainSize(map, scale);
-            for (let y = 0; y < size.height; y += MAX_CHUNK) for (let x = 0; x < size.width; x += MAX_CHUNK) paint(scale, detail, x, y, Math.min(MAX_CHUNK, size.width - x), Math.min(MAX_CHUNK, size.height - y));
-          };
-          // A first view: a phone held sideways (844 x 390) at 44 px per hex.
-          time('view844x390_scale44_normal', () => paint(44, 'normal', 200, 150, 844, 390));
-          time('view844x390_scale22_coarse', () => paint(22, 'normal', 100, 75, 422, 195));
-          time('view844x390_scale176_close', () => paint(176, 'close', 1400, 700, 844, 390));
-          time('fullmap_scale44_normal', fullAt(44, 'normal'));
-          time('fullmap_scale22_coarse', fullAt(22, 'normal'));
-          time('fullmap_scale24_planning', fullAt(24, 'planning'));
-          time('sample_mapSample_44', () => mapSample({ width: 44, detail: 'normal', cols: [4, 17], rows: [4, 12], fog: false }));
-          const memory = {};
-          for (const scale of [88, 176]) {
-            const size = terrainSize(map, scale);
-            const chunks = Math.ceil(size.width / MAX_CHUNK) * Math.ceil(size.height / MAX_CHUNK);
-            const box = hexLayerBox(scale);
-            memory[`scale${scale}`] = {
-              mapPixels: `${size.width}x${size.height}`,
-              chunks,
-              baseMB: +((size.width * size.height * 4) / 1048576).toFixed(1),
-              layerBox: `${box.width}x${box.height}`,
-              layerKB: +((box.width * box.height * 4) / 1024).toFixed(0),
-            };
-          }
-          return { files: [], timing: t, memory };
+          const far = 2048 / (map.cols + 0.5);
+          const farSize = terrainSize(map, far);
+          time(`ground_far_${farSize.width}x${farSize.height}`, () => paintRect(paintGroundColour, { map, scale: far }, { x: 0, y: 0, ...farSize }));
+          time(`ground_coarse_${Math.ceil(farSize.width / 2)}x${Math.ceil(farSize.height / 2)}`, () => paintRect(paintGroundColour, { map, scale: far / 2 }, { x: 0, y: 0, ...terrainSize(map, far / 2) }));
+          time(`roughness_far`, () => paintRect(paintRoughness, { map, scale: far }, { x: 0, y: 0, ...farSize }));
+          time('ground_close_tile_2048x2048_at_256', () => paintRect(paintGroundColour, { map, scale: 256 }, { x: 1800, y: 1500, width: 2048, height: 2048 }));
+          return { files: [], timing: t };
         }
         throw new Error(`unknown view ${view}`);
       };

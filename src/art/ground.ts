@@ -1,31 +1,37 @@
 /**
- * The ground model: what lies at any point of the map, how high it is, and what colour it has
- * before and after lighting. Pure functions of world coordinates (see hex.ts), with no canvas and no
- * DOM, so that the same point always gives the same answer, in every chunk and in tests.
+ * The ground model: what lies at any point of the map, its unlit surface colour, its roughness, and
+ * the height of the land. Pure functions of world coordinates (see hex.ts: one unit is one hex width,
+ * x east, y south), with no canvas and no DOM: the same point always gives the same answer, in every
+ * chunk, in the 3D mesh and in tests.
  *
- * How the land is put together, for a world point p:
- * 1. Land cover (meadow, forest floor, hill) is read from the hex under p moved by a smooth noise
- *    offset, so that stretches of one cover flow across hex borders and different covers meet along
- *    a soft, irregular line instead of a straight hex side.
- * 2. Features that belong to one hex are read from the hex under p itself, kept inside its edges:
- *    a field's soil and furrows, the clay of a yard, the levelled building ground, a tar seep.
- *    Furrows end before the hex edge, so they never meet a border line.
- * 3. The river is a band round centre lines that run from each river hex's middle to the edges it
- *    shares with other river hexes; a ford widens it into shallows with sand bars.
- * 4. Height: soft multi-octave relief, rises on hills (set off the hex centre), the river low in
- *    its bed, the tar seep in a hollow, yards and the building ground levelled.
+ * No light is baked in: no relief shading, no cast shadows, no highlights, no haze. The 3D scene
+ * lights the ground and multiplies these colours.
  *
- * Lighting (one light, from the upper left) and texture only move a colour along its palette ramp
- * (towards `paper` or `dusk`) or mix two palette colours; no other hue appears.
+ * What lies where (the large shapes come from features.ts):
+ * 1. Open meadow, with broad drifts of lighter and darker grass, dry and damp patches, bare earth and
+ *    stones as flecks.
+ * 2. Masses: hill hexes raise one smooth mass each, set off their middle; neighbouring masses join
+ *    into ridges and massifs, with rock on the steep sides and scree at the foot. Forest hexes lay a
+ *    floor of needles that follows the wood's mass, not the hex outline.
+ * 3. Features of one hex, kept inside its edges: a field's plot (soil with furrows at the plot's own
+ *    angle and its crop, a bank of rough grass round it), the trodden yard of home and of a
+ *    settlement, the levelled building ground with cut earth at its uphill (north) edge, a tar seep
+ *    with stained ground round it. Furrows fade out before the plot's edge, so they never meet its
+ *    bank, a path or a border.
+ * 4. Worn paths from home: trodden earth.
+ * 5. The river: a winding bed between banks, a darker channel swinging to the outside of bends, sand
+ *    on the inside, wet edges; a ford spreads it wide and shallow over sand.
+ *
+ * Colours only mix palette colours or move along a palette ramp; no other hue appears.
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { DIRECTION_ANGLES, hexAtWorld, worldCentre } from './hex.ts';
-import { hashInts, Variation, SALT } from './hash.ts';
-import { fbm, NOISE } from './noise.ts';
+import { features, nearest, newNear } from './features.ts';
+import type { Features, Near } from './features.ts';
+import { hexAtWorld, worldCentre } from './hex.ts';
+import { fbm, hash2, NOISE } from './noise.ts';
 import { PALETTE } from './palette.ts';
 import type { ColourName, Rgb } from './palette.ts';
-import { riverLinks } from './water.ts';
 
 // ----- Materials -----
 
@@ -34,76 +40,88 @@ export const MAT = {
   forest: 1,
   hill: 2,
   soil: 3,
-  clay: 4,
-  site: 5,
-  water: 6,
-  shallows: 7,
-  wet: 8,
-  sand: 9,
-  tar: 10,
-  stain: 11,
+  bank: 4,
+  clay: 5,
+  site: 6,
+  cut: 7,
+  bed: 8,
+  wet: 9,
+  sand: 10,
+  tar: 11,
+  stain: 12,
 } as const;
 export type Material = (typeof MAT)[keyof typeof MAT];
 
-/** Land cover of each terrain: the ground that flows across hex borders. */
-const COVER: Readonly<Record<TerrainId, Material>> = {
-  plain: MAT.meadow,
-  field: MAT.meadow,
-  forest: MAT.forest,
-  hill: MAT.hill,
-  water: MAT.meadow,
-  ford: MAT.meadow,
-  tarpit: MAT.meadow,
-  settlement: MAT.meadow,
-  home: MAT.meadow,
-  ark: MAT.meadow,
-};
+/** The state of a field's crop as it is shown. */
+export type FieldLook = 'bare' | 'sown' | 'growing' | 'ripe';
+export const FIELD_LOOKS: readonly FieldLook[] = ['bare', 'sown', 'growing', 'ripe'];
 
 // ----- Shapes, in world units (one hex width) -----
 
-/** How far, at most, land cover is pushed across a hex border. */
-const WARP_REACH = 0.17;
-/** Fine raggedness of cover edges. */
-const WARP_FINE = 0.04;
-/** Relief everywhere, and extra relief under hills. */
-const RELIEF = 0.035;
-const HILL_RELIEF = 0.06;
-/** River: half width of the water, of the wet edge outside it, and of the sand beyond. */
-const WATER_HALF = 0.14;
-const WET_EDGE = 0.03;
-const BANK = 0.07;
-/** How much wider the water gets at a ford, and how far the widening reaches from the ford's middle. */
-const FORD_WIDEN = 0.07;
-const FORD_REACH = 0.55;
-/** Smallest scale (pixels per hex) at which water shows ripples. */
-const RIPPLE_MIN_SCALE = 40;
-/** Depth of the river bed below the land. */
+/** Gentle relief everywhere: broad, then finer. */
+const RELIEF_BROAD = 0.09;
+const RELIEF_FINE = 0.02;
+/** Rocky relief on hills, as a share of the hill mass there. */
+const HILL_ROCK = 0.09;
+/** How high a hill's masses stand, as a share of their summed bumps. */
+const HILL_LIFT = 0.6;
+/** Where a hill's mass counts as hill ground, and how soft its foot is. */
+const HILL_FOOT = 0.38;
+const HILL_FOOT_SOFT = 0.14;
+/** Where a wood's mass lays a forest floor. */
+const WOOD_FLOOR = 0.34;
+/** River: half width, its variation along the river, the wet edge, the sandy bank, the bed's depth, the channel's extra depth. */
+export const WATER_HALF = 0.12;
+const WATER_HALF_VARY = 0.3;
+const WET_EDGE = 0.025;
+const BANK = 0.06;
 const RIVER_DEPTH = 0.07;
-/** A field's soil keeps this far inside its hex edges. */
-const FIELD_INSET = 0.09;
-/** How much a field's outline is rounded towards a circle (0 a hex, 1 a circle). */
+const CHANNEL_DEPTH = 0.04;
+/** A ford: how much wider, and how far along the river the widening reaches. */
+const FORD_WIDEN = 0.09;
+const FORD_REACH = 0.5;
+/** A field's plot keeps this far inside its hex edges; its outline is rounded and ragged. */
+const FIELD_INSET = 0.1;
 export const FIELD_ROUND = 0.45;
-/** Rise of a furrow's ridge. */
-const FURROW_RIDGE = 0.006;
-/** Yard of a settlement or home: radius of its clay patch. */
-const YARD_RADIUS = 0.36;
-/** Building ground: half its length and half its depth. */
-export const SITE_HALF_LENGTH = 0.4;
-export const SITE_HALF_DEPTH = 0.13;
-/** The building ground is levelled a little above the land round it, so its edge catches the light. */
-const SITE_RAISE = 0.02;
-/** Tar seep: centre offset from the hex centre (below and right of it, away from a figure's head), radii, hollow. */
-const SEEP = { x: 0.07, y: 0.16, rx: 0.25, ry: 0.13, depth: 0.05 } as const;
-const SEEP_SMALL = { x: 0.25, y: -0.13, rx: 0.08, ry: 0.045 } as const;
-/** Stain of tar in the soil round a seep, as a share of the seep's radii beyond it. */
-const STAIN = 0.45;
+const FIELD_RAGGED = 0.03;
+/** Width and rise of the low bank of rough grass round a plot; how flat a plot is levelled. */
+const FIELD_BANK = 0.045;
+const FIELD_BANK_RISE = 0.012;
+const FIELD_LEVEL = 0.45;
+/** Furrows: spacing in world units, never closer than this many texture pixels. */
+const FURROW_SPACING = 0.055;
+const FURROW_MIN_PX = 5;
+/** Yard of a settlement or home: radius of its trodden patch. */
+export const YARD_RADIUS = { settlement: 0.36, home: 0.43 } as const;
+/** Building ground: half its length and half its depth, the offset of its middle, its height, the cut at its uphill (north) edge. */
+export const SITE_HALF_LENGTH = 0.44;
+export const SITE_HALF_DEPTH = 0.19;
+export const SITE_CENTRE_Y = 0.03;
+const SITE_RAISE = 0.01;
+const CUT_WIDTH = 0.05;
+const CUT_RISE = 0.05;
+/** Worn paths: half width of the trodden middle and of the worn edge; how much they sink. */
+const PATH_HALF = 0.03;
+const PATH_EDGE = 0.035;
+const PATH_SINK = 0.004;
+/** Tar seep: centre offset from the hex centre (below and right, away from a figure's head), radii, hollow. */
+export const SEEP = { x: 0.06, y: 0.15, rx: 0.27, ry: 0.15, depth: 0.035 } as const;
+export const SEEP_SMALL = { x: 0.26, y: -0.14, rx: 0.08, ry: 0.05 } as const;
+/** The stain round a seep, as a share of the seep's radii beyond it. */
+const STAIN = 0.55;
+/** Stones as flecks: cell size of their grid, the share of cells that hold one, their radius. */
+const STONE_CELL = 0.045;
+const STONE_SHARE = 0.1;
+const STONE_RADIUS = 0.011;
+/** Flecks and fine texture are left out below this many pixels (a speck of a pixel reads as a plus sign). */
+const MIN_FLECK_PX = 2.5;
 
-/** Furrow spacing in world units at a scale: never closer than five screen pixels. */
+/** Furrow spacing in world units at a scale (pixels per hex width). */
 export function furrowSpacing(scale: number): number {
-  return Math.max(0.065, 5 / scale);
+  return Math.max(FURROW_SPACING, FURROW_MIN_PX / scale);
 }
 
-/** Distance from a hex's middle in hex terms (0.5 on its edges), untilted local coordinates. */
+/** Distance from a hex's middle in hex terms (0.5 on its edges), local world coordinates. */
 export function hexDistance(lx: number, ly: number): number {
   const a = Math.abs(lx);
   const b = Math.abs(lx * 0.5 + ly * 0.8660254);
@@ -111,36 +129,20 @@ export function hexDistance(lx: number, ly: number): number {
   return Math.max(a, b, c);
 }
 
-/** The edge a field's soil keeps to, at a scale. */
-export function fieldEdge(scale: number): number {
-  return 0.5 - Math.max(FIELD_INSET, 4 / scale);
+/** A plot's distance measure: a hex with rounded corners (never a copy of the hex outline). */
+export function plotDistance(lx: number, ly: number): number {
+  return hexDistance(lx, ly) * (1 - FIELD_ROUND) + Math.hypot(lx, ly) * FIELD_ROUND * 0.93;
 }
+
+/** The plot's edge, without its raggedness. */
+export const FIELD_EDGE = 0.5 - FIELD_INSET - FIELD_BANK;
 
 // ----- The model of one map -----
 
-interface Mound {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-  readonly h: number;
-}
-
-interface Arm {
-  /** Centre line points, x and y pairs, world units. */
-  readonly pts: readonly number[];
-  readonly ford: boolean;
-}
-
 export interface GroundModel {
   readonly map: GameMap;
-  /** Terrain of each hex. */
   readonly terrain: readonly TerrainId[];
-  /** River arms near each hex (its own and its neighbours'). */
-  readonly armsNear: readonly (readonly Arm[])[];
-  /** Middles of fords near each hex. */
-  readonly fordsNear: readonly (readonly { x: number; y: number }[])[];
-  /** Hill rises near each hex. */
-  readonly moundsNear: readonly (readonly Mound[])[];
+  readonly f: Features;
 }
 
 const models = new WeakMap<GameMap, GroundModel>();
@@ -148,106 +150,9 @@ const models = new WeakMap<GameMap, GroundModel>();
 export function groundModel(map: GameMap): GroundModel {
   const cached = models.get(map);
   if (cached) return cached;
-  const n = map.hexes.length;
-  const terrain = map.hexes.map((h) => h.terrain);
-  const ownArms: Arm[][] = Array.from({ length: n }, () => []);
-  const ownMounds: Mound[][] = Array.from({ length: n }, () => []);
-  for (const hex of map.hexes) {
-    const c = worldCentre(hex.col, hex.row);
-    if (hex.terrain === 'water' || hex.terrain === 'ford') ownArms[hex.index] = riverArms(hex.col, hex.row, c, riverLinks(map, hex.index), hex.terrain === 'ford');
-    if (hex.terrain === 'hill') ownMounds[hex.index] = hillMounds(hex.col, hex.row, c);
-  }
-  const near = <T>(own: readonly (readonly T[])[], i: number): T[] => [...(own[i] ?? []), ...neighbourList(map, i).flatMap((j) => own[j] ?? [])];
-  const model: GroundModel = {
-    map,
-    terrain,
-    armsNear: map.hexes.map((h) => near(ownArms, h.index)),
-    fordsNear: map.hexes.map((h) =>
-      [h.index, ...neighbourList(map, h.index)].filter((j) => terrain[j] === 'ford').map((j) => {
-        const x = map.hexes[j] as { col: number; row: number };
-        return worldCentre(x.col, x.row);
-      }),
-    ),
-    moundsNear: map.hexes.map((h) => near(ownMounds, h.index)),
-  };
+  const model: GroundModel = { map, terrain: map.hexes.map((h) => h.terrain), f: features(map) };
   models.set(map, model);
   return model;
-}
-
-function neighbourList(map: GameMap, index: number): number[] {
-  const hex = map.hexes[index];
-  if (!hex) return [];
-  const out: number[] = [];
-  for (const [dq, dr] of [
-    [1, 0],
-    [1, -1],
-    [0, -1],
-    [-1, 0],
-    [-1, 1],
-    [0, 1],
-  ] as const) {
-    const r = hex.r + dr;
-    const col = hex.q + dq + (r - (r & 1)) / 2;
-    if (r >= 0 && r < map.rows && col >= 0 && col < map.cols) out.push(r * map.cols + col);
-  }
-  return out;
-}
-
-/** Arms of the river on one hex: gentle curves from near its middle to the shared edges' midpoints. */
-function riverArms(col: number, row: number, c: { x: number; y: number }, links: readonly boolean[], ford: boolean): Arm[] {
-  const v = new Variation(hashInts(col, row, SALT.water));
-  const mid = { x: c.x + v.range(-0.04, 0.04), y: c.y + v.range(-0.04, 0.04) };
-  const arms: Arm[] = [];
-  links.forEach((on, d) => {
-    if (!on) return;
-    const a = DIRECTION_ANGLES[d] as number;
-    const wobble = v.range(-0.05, 0.05);
-    const p3 = { x: c.x + Math.cos(a) * 0.5, y: c.y + Math.sin(a) * 0.5 };
-    // The last control point lies on the arm's own line, so the arm meets the edge square and its neighbour's arm exactly.
-    const p2 = { x: c.x + Math.cos(a) * 0.3, y: c.y + Math.sin(a) * 0.3 };
-    const p1 = { x: (mid.x + p2.x) / 2 - Math.sin(a) * wobble, y: (mid.y + p2.y) / 2 + Math.cos(a) * wobble };
-    const pts: number[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const s = 1 - t;
-      pts.push(s * s * s * mid.x + 3 * s * s * t * p1.x + 3 * s * t * t * p2.x + t * t * t * p3.x, s * s * s * mid.y + 3 * s * s * t * p1.y + 3 * s * t * t * p2.y + t * t * t * p3.y);
-    }
-    arms.push({ pts, ford });
-  });
-  // A river hex with no river neighbour is a small lake: one arm of no length.
-  if (arms.length === 0) arms.push({ pts: [mid.x, mid.y, mid.x + 0.001, mid.y], ford });
-  return arms;
-}
-
-/** Rises of a hill hex: two or three, never centred on the hex's middle (a round rise behind a head reads as a halo). */
-function hillMounds(col: number, row: number, c: { x: number; y: number }): Mound[] {
-  const v = new Variation(hashInts(col, row, SALT.hill));
-  const side = v.sign();
-  const out: Mound[] = [
-    { x: c.x + side * v.range(0.16, 0.24), y: c.y - v.range(0.02, 0.1), r: v.range(0.3, 0.38), h: v.range(0.24, 0.3) },
-    { x: c.x - side * v.range(0.14, 0.22), y: c.y + v.range(0.12, 0.2), r: v.range(0.26, 0.32), h: v.range(0.15, 0.2) },
-  ];
-  if (v.next() < 0.5) out.push({ x: c.x + side * v.range(0.0, 0.1), y: c.y + v.range(0.3, 0.36), r: 0.18, h: 0.06 });
-  return out;
-}
-
-// ----- Sampling -----
-
-/** What lies at one point. Reused between calls, to keep the painter's inner loop free of garbage. */
-export interface Sample {
-  mat: Material;
-  height: number;
-  /** Material-specific: water depth 0–1; furrow −1–1; tar closeness 0–1. */
-  aux: number;
-  /** Material-specific: ripple strength 0–1. */
-  aux2: number;
-  /** Water only: how shallow it is at a ford (0 river, 1 ford shallows), and how much of a sand bar shows (0–1). */
-  shoal: number;
-  bar: number;
-}
-
-export function newSample(): Sample {
-  return { mat: MAT.meadow, height: 0, aux: 0, aux2: 0, shoal: 0, bar: 0 };
 }
 
 function clampIndex(model: GroundModel, wx: number, wy: number): number {
@@ -262,100 +167,249 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** Sum of smooth bumps (each 1 at its middle, 0 at its rim), optionally weighted by their heights. */
+function massAt(bumps: readonly { x: number; y: number; r: number; h: number }[], wx: number, wy: number, weighted: boolean): number {
+  let sum = 0;
+  for (const b of bumps) {
+    const dx = (wx - b.x) / b.r;
+    const dy = (wy - b.y) / b.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < 1) {
+      const k = 1 - d2;
+      sum += k * k * (weighted ? b.h : 1);
+    }
+  }
+  return sum;
+}
+
+/** Normalised distance from a seep's middle (1 on its rim), with a ragged, lopsided outline. */
+function seepValue(dx: number, dy: number, rx: number, ry: number, wx: number, wy: number): number {
+  // A second lobe to the left makes it lopsided: never a round pool.
+  const lobe = Math.hypot((dx + rx * 0.6) / (rx * 0.5), (dy - ry * 0.2) / (ry * 0.7));
+  const main = Math.hypot(dx / rx, dy / ry);
+  return Math.min(main, lobe) + fbm(wx * 6, wy * 6, NOISE.tar, 3) * 0.3;
+}
+
+function seepAt(lx: number, ly: number, wx: number, wy: number): { d: number; big: boolean } {
+  const big = seepValue(lx - SEEP.x, ly - SEEP.y, SEEP.rx, SEEP.ry, wx, wy);
+  const small = seepValue(lx - SEEP_SMALL.x, ly - SEEP_SMALL.y, SEEP_SMALL.rx, SEEP_SMALL.ry, wx, wy);
+  return big <= small ? { d: big, big: true } : { d: small, big: false };
+}
+
+/** How much of a ford there is at the nearest river point (0–1), measured along the river. */
+function fordAt(f: Features, n: Near): number {
+  let ford = 0;
+  for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.abs(n.s - fd.s) / FORD_REACH);
+  return smoothstep(0, 0.6, ford);
+}
+
+/** Half the river's width at arc length `s` of river `curve`, with a ford's widening. */
+export function riverHalfWidth(f: Features, curve: number, s: number): number {
+  const n: Near = { d: 0, side: 1, s, k: 0, curve };
+  return WATER_HALF * (1 + fbm(s * 1.3, curve * 7.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n);
+}
+
+const near: Near = newNear();
+
+// ----- Height -----
+
 /**
- * Fills `s` with what lies at world point (wx, wy). `scale` is pixels per hex width; texture finer
- * than a few pixels at that scale is left out. `flat` (the planning view) skips relief and the
- * cover's flow across borders.
+ * The height of the land at world point (wx, wy), in world units (one hex width): continuous across
+ * hex borders, for the 3D mesh. Hills rise as joined masses, the river lies in a bed between banks,
+ * the tar seeps sit in hollows, the building ground, the yards and the plots are levelled.
  */
-export function sampleGround(model: GroundModel, wx: number, wy: number, scale: number, flat: boolean, s: Sample): void {
-  const minWave = 4 / scale;
+export function heightAt(map: GameMap, wx: number, wy: number): number {
+  const model = groundModel(map);
+  const f = model.f;
   const own = clampIndex(model, wx, wy);
-  const ownTerrain = model.terrain[own] as TerrainId;
-  const ownHex = model.map.hexes[own] as { col: number; row: number };
-  const c = worldCentre(ownHex.col, ownHex.row);
+  const terrain = model.terrain[own] as TerrainId;
+  const hex = model.map.hexes[own] as { col: number; row: number };
+  const c = worldCentre(hex.col, hex.row);
   const lx = wx - c.x;
   const ly = wy - c.y;
 
-  // 1. Land cover, flowing across borders.
-  let coverIndex = own;
-  if (!flat) {
-    const dx = fbm(wx * 2.2, wy * 2.2, NOISE.warp, 3) * WARP_REACH + fbm(wx * 9, wy * 9, NOISE.edge, 2, minWave) * WARP_FINE;
-    const dy = fbm(wx * 2.2 + 7.1, wy * 2.2 - 3.3, NOISE.warp2, 3) * WARP_REACH + fbm(wx * 9 + 2.5, wy * 9 + 5.1, NOISE.edge, 2, minWave) * WARP_FINE;
-    coverIndex = clampIndex(model, wx + dx, wy + dy);
+  let h = fbm(wx * 1.1, wy * 1.1, NOISE.relief, 3) * RELIEF_BROAD + fbm(wx * 4, wy * 4, NOISE.relief + 3, 2) * RELIEF_FINE;
+  const hills = f.hills[own] ?? [];
+  if (hills.length > 0) {
+    const mass = 1 - Math.exp(-massAt(hills, wx, wy, false) * 1.6);
+    const rock = Math.abs(fbm(wx * 3.5, wy * 3.5, NOISE.relief + 5, 4));
+    h += massAt(hills, wx, wy, true) * HILL_LIFT + mass * (1 - rock) * HILL_ROCK;
   }
-  s.mat = COVER[model.terrain[coverIndex] as TerrainId];
+
+  switch (terrain) {
+    case 'field': {
+      const pd = plotDistance(lx, ly);
+      const inside = smoothstep(FIELD_EDGE + FIELD_BANK, FIELD_EDGE, pd);
+      const bank = Math.max(0, 1 - Math.abs((pd - FIELD_EDGE) / FIELD_BANK - 0.5) * 2);
+      h = h * (1 - inside * FIELD_LEVEL) + FIELD_BANK_RISE * bank * bank * (3 - 2 * bank);
+      break;
+    }
+    case 'settlement':
+    case 'home': {
+      const d = Math.min(1, Math.hypot(lx, ly * 1.1) / YARD_RADIUS[terrain]);
+      h *= 0.2 + 0.8 * d * d;
+      break;
+    }
+    case 'ark':
+      h = siteHeight(lx, ly, h);
+      break;
+    case 'tarpit': {
+      const seep = seepAt(lx, ly, wx, wy);
+      h -= SEEP.depth * smoothstep(1.35, 0.55, seep.d) * (seep.big ? 1 : 0.5);
+      break;
+    }
+    default:
+      break;
+  }
+
+  const paths = f.pathNear[own] ?? [];
+  if (paths.length > 0) {
+    nearest(f.paths, paths, wx, wy, near);
+    h -= PATH_SINK * smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d);
+  }
+
+  const river = f.riverNear[own] ?? [];
+  if (river.length > 0) {
+    nearest(f.river, river, wx, wy, near);
+    const half = riverHalfWidth(f, near.curve, near.s);
+    // The land falls over the bank into the bed; the channel is deepest towards the outside of a bend.
+    const low = smoothstep(half + BANK + 0.1, half * 0.7, near.d);
+    const x = (near.side * near.d) / half;
+    const centre = -Math.max(-1, Math.min(1, near.k * 0.35)) * 0.4;
+    const channel = Math.max(0, 1 - Math.abs(x - centre) / (1 + Math.abs(centre)));
+    h = h * (1 - low) - RIVER_DEPTH * low - CHANNEL_DEPTH * channel * (1 - fordAt(f, near) * 0.7);
+  }
+  return h;
+}
+
+/**
+ * The building ground: level, the land rising behind it to the north, cut back square along its
+ * back edge. Everything it adds fades out before the hex's edges, so the land joins its neighbours.
+ */
+function siteHeight(lx: number, ly: number, h: number): number {
+  const sy = ly - SITE_CENTRE_Y;
+  const ex = Math.abs(lx) - SITE_HALF_LENGTH;
+  const ey = Math.abs(sy) - SITE_HALF_DEPTH;
+  const fade = smoothstep(0.5, 0.42, hexDistance(lx, ly));
+  if (ex < 0 && ey < 0) return SITE_RAISE * fade + h * (1 - fade);
+  const out = Math.hypot(Math.max(0, ex), Math.max(0, ey));
+  const blend = smoothstep(0, 0.14, out);
+  // North of the ground the cut rises over CUT_WIDTH; elsewhere the land runs down to the ground.
+  const rise = sy < 0 ? CUT_RISE * smoothstep(0, CUT_WIDTH, -sy - SITE_HALF_DEPTH) * smoothstep(0.12, 0, Math.max(0, ex)) : 0;
+  const level = SITE_RAISE + rise;
+  return h * Math.max(blend, 1 - fade) + level * fade * (1 - blend * 0.5);
+}
+
+// ----- What lies at a point -----
+
+/** What lies at one point. Reused between calls, to keep the painter's inner loop free of garbage. */
+export interface Sample {
+  mat: Material;
+  /** Material-specific: bed depth 0–1; furrow −1–1; tar or stain closeness 0–1; bank closeness 0–1. */
+  aux: number;
+  /** Bed: how much of a ford (0–1) and how much sand shows (0–1). */
+  shoal: number;
+  bar: number;
+  /** How worn the ground is by a path (0–1). */
+  wear: number;
+  /** Hill mass (0–1), for rock and scree; steepness of the hill there (0 flat). */
+  mass: number;
+  slope: number;
+  /** Field only: index of the hex, for its crop. */
+  field: number;
+}
+
+export function newSample(): Sample {
+  return { mat: MAT.meadow, aux: 0, shoal: 0, bar: 0, wear: 0, mass: 0, slope: 0, field: -1 };
+}
+
+/**
+ * Fills `s` with what lies at world point (wx, wy). `scale` is pixels per hex width of the texture
+ * being painted; texture finer than a few pixels at that scale is left out.
+ */
+export function sampleGround(model: GroundModel, wx: number, wy: number, scale: number, s: Sample): void {
+  const minWave = 4 / scale;
+  const f = model.f;
+  const own = clampIndex(model, wx, wy);
+  const terrain = model.terrain[own] as TerrainId;
+  const hex = model.map.hexes[own] as { col: number; row: number };
+  const c = worldCentre(hex.col, hex.row);
+  const lx = wx - c.x;
+  const ly = wy - c.y;
+  s.mat = MAT.meadow;
   s.aux = 0;
-  s.aux2 = 0;
   s.shoal = 0;
   s.bar = 0;
-  let h = flat ? 0 : fbm(wx * 1.6, wy * 1.6, NOISE.relief, 4, minWave) * RELIEF;
+  s.wear = 0;
+  s.mass = 0;
+  s.slope = 0;
+  s.field = -1;
 
-  if (!flat) {
-    // Rises of nearby hills.
-    for (const m of model.moundsNear[own] ?? []) {
-      const ddx = (wx - m.x) / m.r;
-      const ddy = (wy - m.y) / m.r;
-      const d2 = ddx * ddx + ddy * ddy;
-      if (d2 < 1) {
-        const k = 1 - d2;
-        h += m.h * Math.pow(k, 1.6) * (1 + fbm(wx * 5, wy * 5, NOISE.relief + 1, 3, minWave) * 0.45);
-      }
-    }
-    if (s.mat === MAT.hill) h += fbm(wx * 3, wy * 3, NOISE.relief + 2, 3, minWave) * HILL_RELIEF;
+  const hills = f.hills[own] ?? [];
+  if (hills.length > 0) {
+    const raw = massAt(hills, wx, wy, false);
+    const edge = raw + fbm(wx * 3, wy * 3, NOISE.edge, 3, minWave) * 0.18;
+    s.mass = smoothstep(HILL_FOOT - HILL_FOOT_SOFT, HILL_FOOT + HILL_FOOT_SOFT, edge);
+    // Steepness of the masses, measured a little way either side (the masses alone: cheap and smooth).
+    const e = 0.02;
+    const gx = massAt(hills, wx + e, wy, true) - massAt(hills, wx - e, wy, true);
+    const gy = massAt(hills, wx, wy + e, true) - massAt(hills, wx, wy - e, true);
+    s.slope = (Math.hypot(gx, gy) / (2 * e)) * HILL_LIFT;
+    if (s.mass > 0.5) s.mat = MAT.hill;
+  }
+  const woods = f.woods[own] ?? [];
+  if (s.mat === MAT.meadow && woods.length > 0) {
+    const wood = massAt(woods, wx, wy, false) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 3, minWave) * 0.2;
+    if (wood > WOOD_FLOOR) s.mat = MAT.forest;
   }
 
-  // 2. Features of the hex itself, kept inside its edges.
-  const hd = hexDistance(lx, ly);
-  switch (ownTerrain) {
+  switch (terrain) {
     case 'field': {
-      const edge = fieldEdge(scale) + (flat ? 0 : fbm(wx * 8, wy * 8, NOISE.soil, 2, minWave) * 0.015);
-      // A hex with rounded corners: never a copy of the hex outline.
-      const fd = hd * (1 - FIELD_ROUND) + Math.hypot(lx, ly) * FIELD_ROUND * 0.93;
-      if (fd < edge) {
+      const plot = f.plots[own];
+      const edge = FIELD_EDGE + fbm(wx * 6, wy * 6, NOISE.soil, 2, minWave) * FIELD_RAGGED;
+      const pd = plotDistance(lx, ly);
+      if (pd < edge && plot) {
         s.mat = MAT.soil;
-        const spacing = furrowSpacing(scale);
-        // Furrows fade out before the soil's edge, so each one ends inside it.
-        const fade = smoothstep(edge, edge - 0.08, fd);
-        s.aux = flat ? 0 : Math.sin((wy / spacing) * Math.PI * 2) * fade;
-        h = h * 0.4 + s.aux * FURROW_RIDGE;
+        s.field = own;
+        const across = -Math.sin(plot.angle) * lx + Math.cos(plot.angle) * ly;
+        // Furrows fade out before the plot's edge, so each ends inside it.
+        const fade = smoothstep(edge, edge - 0.07, pd);
+        s.aux = Math.sin((across / furrowSpacing(scale) + plot.phase) * Math.PI * 2) * fade;
+      } else if (pd < edge + FIELD_BANK) {
+        s.mat = MAT.bank;
+        s.aux = 1 - Math.abs((pd - edge) / FIELD_BANK - 0.5) * 2;
       }
       break;
     }
     case 'settlement':
     case 'home': {
-      const r = YARD_RADIUS * (1 + (flat ? 0 : fbm(wx * 4, wy * 4, NOISE.soil + 1, 2, minWave) * 0.15));
-      const d = Math.hypot(lx, ly * 1.15) / r;
+      const r = YARD_RADIUS[terrain] * (1 + fbm(wx * 4, wy * 4, NOISE.soil + 1, 2, minWave) * 0.18);
+      const d = Math.hypot(lx, ly * 1.1) / r;
       if (d < 1) {
         s.mat = MAT.clay;
-        h *= 0.3 + 0.7 * d * d;
+        s.aux = 1 - d;
       }
       break;
     }
     case 'ark': {
-      const inSite = Math.abs(lx) < SITE_HALF_LENGTH && Math.abs(ly) < SITE_HALF_DEPTH;
-      if (inSite) {
-        s.mat = MAT.site;
-        h = SITE_RAISE;
-      } else {
-        // The land round the levelled ground runs down to it.
-        const ex = Math.max(0, Math.abs(lx) - SITE_HALF_LENGTH);
-        const ey = Math.max(0, Math.abs(ly) - SITE_HALF_DEPTH);
-        h *= smoothstep(0, 0.12, Math.hypot(ex, ey));
+      const sy = ly - SITE_CENTRE_Y;
+      const ex = Math.abs(lx) - SITE_HALF_LENGTH;
+      const ey = Math.abs(sy) - SITE_HALF_DEPTH;
+      if (ex < 0 && ey < 0) s.mat = MAT.site;
+      else if (sy < 0 && ex < 0 && -sy - SITE_HALF_DEPTH < CUT_WIDTH) {
+        s.mat = MAT.cut;
+        s.aux = (-sy - SITE_HALF_DEPTH) / CUT_WIDTH;
       }
       break;
     }
     case 'tarpit': {
-      const big = seepValue(lx - SEEP.x, ly - SEEP.y, SEEP.rx, SEEP.ry, wx, wy, minWave, flat);
-      const small = seepValue(lx - SEEP_SMALL.x, ly - SEEP_SMALL.y, SEEP_SMALL.rx, SEEP_SMALL.ry, wx, wy, minWave, flat);
-      const d = Math.min(big, small);
-      if (d < 1) {
+      const seep = seepAt(lx, ly, wx, wy);
+      if (seep.d < 1) {
         s.mat = MAT.tar;
-        s.aux = 1 - d;
-        h -= SEEP.depth * (1 - d * d) * (big < small ? 1 : 0.5);
-      } else if (!flat && d < 1 + STAIN) {
+        s.aux = 1 - seep.d;
+      } else if (seep.d < 1 + STAIN) {
         s.mat = MAT.stain;
-        s.aux = 1 - (d - 1) / STAIN;
-        h -= SEEP.depth * 0.1 * s.aux;
+        s.aux = 1 - (seep.d - 1) / STAIN;
       }
       break;
     }
@@ -363,85 +417,41 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       break;
   }
 
-  // 3. The river.
-  const low = (model.armsNear[own] ?? []).length > 0 ? river(model, own, wx, wy, minWave, flat, s) : 0;
-  if (s.mat === MAT.water || s.mat === MAT.shallows) h = -RIVER_DEPTH * (0.4 + 0.6 * s.aux);
-  else if (low > 0) h -= RIVER_DEPTH * low;
-  s.height = flat ? 0 : h;
-}
-
-/** Normalised distance from a seep's middle (1 on its rim), with a ragged, lopsided outline. */
-function seepValue(dx: number, dy: number, rx: number, ry: number, wx: number, wy: number, minWave: number, flat: boolean): number {
-  // A second lobe to the left makes it lopsided: never a round pool.
-  const lobe = Math.hypot((dx + rx * 0.55) / (rx * 0.5), (dy - ry * 0.15) / (ry * 0.75));
-  const main = Math.hypot(dx / rx, dy / ry);
-  const d = Math.min(main, lobe);
-  return flat ? d : d + fbm(wx * 7, wy * 7, NOISE.tar, 3, minWave) * 0.22;
-}
-
-/** Sets the river's material at a point, if any; returns how low the land lies there (0 far away, 1 at the water). */
-function river(model: GroundModel, own: number, wx: number, wy: number, minWave: number, flat: boolean, s: Sample): number {
-  let best = Infinity;
-  let tx = 1;
-  let ty = 0;
-  for (const arm of model.armsNear[own] ?? []) {
-    const p = arm.pts;
-    for (let i = 0; i + 3 < p.length; i += 2) {
-      const ax = p[i] as number;
-      const ay = p[i + 1] as number;
-      const bx = p[i + 2] as number;
-      const by = p[i + 3] as number;
-      const ex = bx - ax;
-      const ey = by - ay;
-      const len2 = ex * ex + ey * ey || 1e-9;
-      const t = Math.min(1, Math.max(0, ((wx - ax) * ex + (wy - ay) * ey) / len2));
-      const qx = ax + ex * t - wx;
-      const qy = ay + ey * t - wy;
-      const d = qx * qx + qy * qy;
-      if (d < best) {
-        best = d;
-        const len = Math.sqrt(len2);
-        tx = ex / len;
-        ty = ey / len;
-      }
+  if (s.mat !== MAT.soil && s.mat !== MAT.site && s.mat !== MAT.tar) {
+    const paths = f.pathNear[own] ?? [];
+    if (paths.length > 0) {
+      nearest(f.paths, paths, wx, wy, near);
+      const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * 0.012;
+      s.wear = smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d + wobble);
     }
   }
-  const d = Math.sqrt(best);
-  // Arms run outwards from each hex's middle; give the flow one sense everywhere (towards +x, or +y
-  // where it runs straight down), so that textures along it do not flip where two arms meet.
-  if (tx < -1e-6 || (Math.abs(tx) <= 1e-6 && ty < 0)) {
-    tx = -tx;
-    ty = -ty;
+
+  const river = f.riverNear[own] ?? [];
+  if (river.length > 0) {
+    nearest(f.river, river, wx, wy, near);
+    const ford = fordAt(f, near);
+    const half = riverHalfWidth(f, near.curve, near.s);
+    const d = near.d + fbm(wx * 7, wy * 7, NOISE.water + 1, 2, minWave) * 0.012;
+    if (d < half) {
+      // Across the river (−1 to 1): the channel swings to the outside of a bend, sand lies on the inside.
+      const x = (near.side * d) / half;
+      const bend = Math.max(-1, Math.min(1, near.k * 0.35));
+      const inner = x * Math.sign(bend) > 0 ? Math.abs(bend) * Math.abs(x) : 0;
+      const centre = -bend * 0.4;
+      s.mat = MAT.bed;
+      s.aux = Math.max(0, 1 - Math.abs(x - centre) / (1 + Math.abs(centre))) * (1 - ford * 0.6);
+      s.shoal = ford;
+      const sand = fbm(near.s * 2.5, x * 2, NOISE.ripple + 5, 3);
+      s.bar = Math.max(smoothstep(0.35, 0.75, inner + sand * 0.2) * 0.9, ford * smoothstep(0.55, 0.15, s.aux) * smoothstep(0.0, 0.3, sand));
+      s.wear = 0;
+    } else if (d < half + WET_EDGE) {
+      s.mat = MAT.wet;
+      s.aux = 1 - (d - half) / WET_EDGE;
+      s.wear = 0;
+    } else if (d < half + BANK * (0.6 + 0.7 * fbm(wx * 5, wy * 5, NOISE.water + 3, 2, minWave)) && s.mat !== MAT.forest && s.mat !== MAT.soil) {
+      s.mat = MAT.sand;
+    }
   }
-  // A ford widens the river over a stretch along the flow, not in a round pool.
-  let ford = 0;
-  for (const f of model.fordsNear[own] ?? []) {
-    const along = Math.abs((wx - f.x) * tx + (wy - f.y) * ty);
-    const across = Math.abs(-(wx - f.x) * ty + (wy - f.y) * tx);
-    if (across < 0.5) ford = Math.max(ford, 1 - along / FORD_REACH);
-  }
-  ford = smoothstep(0, 0.5, ford);
-  const half = WATER_HALF + FORD_WIDEN * ford + (flat ? 0 : fbm(wx * 5, wy * 5, NOISE.water, 2, minWave) * 0.02);
-  const low = flat ? 0 : smoothstep(half + BANK + 0.12, half, d);
-  if (d < half) {
-    s.aux = 1 - d / half;
-    // Ripples only where they are several pixels long and wide; at small sizes they would read as specks.
-    // Textures in the water come from plain world-space noise: coordinates along the flow would jump
-    // where two arms meet. Gating by the distance to the bank stretches them along the river anyway.
-    const fine = Math.min(9, 1 / (minWave * 2));
-    s.aux2 = flat || minWave > 4 / RIPPLE_MIN_SCALE ? 0 : smoothstep(0.35, 0.7, fbm(wx * fine, wy * fine, NOISE.ripple, 2)) * smoothstep(0.1, 0.4, s.aux);
-    // A ford fades in and out along the river: no edge is drawn across the water.
-    s.mat = MAT.water;
-    s.shoal = ford;
-    // Sand bars lie along the banks and the flow, never across the water, with soft edges.
-    s.bar = flat ? 0 : ford * smoothstep(0.55, 0.15, s.aux) * smoothstep(0.05, 0.35, fbm(wx * 3, wy * 3, NOISE.ripple + 5, 3));
-  } else if (!flat && d < half + WET_EDGE) {
-    s.mat = MAT.wet;
-    s.aux = 1 - (d - half) / WET_EDGE;
-  } else if (!flat && d < half + BANK * (0.6 + 0.6 * fbm(wx * 6, wy * 6, NOISE.water + 3, 2, minWave))) {
-    s.mat = MAT.sand;
-  }
-  return low;
 }
 
 // ----- Colour -----
@@ -454,27 +464,44 @@ const tone = (name: ColourName, t: 'deep' | 'shade' | 'base' | 'light' | 'pale' 
 
 const PAPER = unpack(PALETTE.paper.base);
 const DUSK = unpack(PALETTE.dusk.base);
-const HAZE = tone('sky', 'light');
 
 const C = {
   meadow: tone('meadow'),
-  meadowWarm: tone('crop', 'light'),
-  forest: tone('forestFloor'),
+  meadowLight: tone('meadow', 'light'),
+  meadowDeep: tone('meadow', 'shade'),
+  dry: tone('hill', 'light'),
+  damp: tone('forestFloor'),
+  bare: tone('earth', 'light'),
+  forest: tone('forestFloor', 'shade'),
   litter: tone('earth', 'shade'),
+  needles: tone('bark', 'light'),
   hill: tone('hill'),
-  earth: tone('earth', 'light'),
+  rock: tone('stone'),
+  rockLight: tone('stone', 'light'),
+  stone: tone('stone', 'light'),
   soil: tone('soil'),
+  soilDark: tone('soil', 'shade'),
+  soilLight: tone('soil', 'light'),
+  shoot: tone('crop', 'light'),
+  crop: tone('crop'),
+  cropDark: tone('crop', 'shade'),
+  grain: tone('grain'),
+  grainLight: tone('grain', 'pale'),
+  grainDark: tone('grain', 'shade'),
+  bank: tone('forestFloor'),
   clay: tone('clay'),
+  claySun: tone('clay', 'light'),
   site: tone('clay', 'light'),
-  waterShallow: tone('water', 'light'),
-  water: tone('water'),
-  waterDeep: tone('water', 'shade'),
-  ripple: tone('water', 'pale'),
-  shallows: tone('shallows'),
+  cut: tone('earth'),
+  path: tone('clay', 'light'),
+  bedShallow: tone('sand', 'shade'),
+  bed: tone('earth', 'shade'),
+  bedDeep: tone('soil', 'deep'),
   sand: tone('sand'),
+  sandLight: tone('sand', 'light'),
   wet: tone('sand', 'deep'),
   tar: tone('tar'),
-  gloss: tone('tar', 'pale'),
+  tarSkin: tone('tar', 'light'),
   stain: tone('earth', 'shade'),
 } as const;
 
@@ -493,76 +520,244 @@ function rampInto(out: Triple, step: number): void {
 
 const scratch: Triple = [0, 0, 0];
 
+/** Stones as flecks: 0 outside a stone, up to 1 at its middle; only where a stone is a few pixels wide. */
+function stoneAt(wx: number, wy: number, scale: number, share: number): number {
+  if (STONE_RADIUS * scale < MIN_FLECK_PX) return 0;
+  const ix = Math.floor(wx / STONE_CELL);
+  const iy = Math.floor(wy / STONE_CELL);
+  let best = 0;
+  for (let j = iy - 1; j <= iy + 1; j++) {
+    for (let i = ix - 1; i <= ix + 1; i++) {
+      if (hash2(i, j, NOISE.stones) > share) continue;
+      const cx = (i + 0.2 + hash2(i, j, NOISE.stones + 1) * 0.6) * STONE_CELL;
+      const cy = (j + 0.2 + hash2(i, j, NOISE.stones + 2) * 0.6) * STONE_CELL;
+      const r = STONE_RADIUS * (0.6 + hash2(i, j, NOISE.stones + 3) * 0.9);
+      // A lopsided stone, wider than deep.
+      const d = Math.hypot((wx - cx) / (r * 1.3), (wy - cy) / r);
+      if (d < 1) best = Math.max(best, 1 - d);
+    }
+  }
+  return best;
+}
+
+/** Open grass: drifts, dry and damp patches, bare earth, stones. Returns a ramp step for fine texture. */
+function meadowInto(col: Triple, wx: number, wy: number, scale: number, minWave: number): number {
+  const drift = fbm(wx * 0.8, wy * 0.8, NOISE.grass, 3);
+  mixInto(col, C.meadow, drift > 0 ? C.meadowLight : C.meadowDeep, Math.abs(drift) * 1.2);
+  const wet = fbm(wx * 0.55 + 31, wy * 0.55, NOISE.grass + 4, 3);
+  if (wet > 0.12) mixInto(col, col, C.damp, smoothstep(0.12, 0.45, wet) * 0.55);
+  else if (wet < -0.15) mixInto(col, col, C.dry, smoothstep(-0.15, -0.5, wet) * 0.6);
+  const bare = fbm(wx * 2.6, wy * 2.6, NOISE.stones, 3, minWave);
+  if (bare > 0.42) mixInto(col, col, C.bare, smoothstep(0.42, 0.6, bare) * 0.7);
+  // Stones lie where the ground is thin: near bare earth.
+  const stone = stoneAt(wx, wy, scale, STONE_SHARE * smoothstep(0.15, 0.45, bare));
+  if (stone > 0) mixInto(col, col, C.stone, smoothstep(0, 0.3, stone));
+  return fbm(wx * 5, wy * 5, NOISE.grass + 1, 3, minWave) * 0.1 + fbm(wx * 16, wy * 16, NOISE.grassFine, 2, minWave) * 0.08 + fbm(wx * 48, wy * 48, NOISE.grassFine + 2, 2, minWave) * 0.07;
+}
+
+/** The crop on a plot's soil at furrow value `furrow` (−1 trough to 1 ridge). Returns a ramp step. */
+function cropInto(col: Triple, look: FieldLook, furrow: number, wx: number, wy: number, minWave: number): number {
+  // Soil first: darker in the troughs, lighter on the ridges.
+  mixInto(col, C.soil, furrow > 0 ? C.soilLight : C.soilDark, Math.abs(furrow) * 0.6);
+  const ridge = smoothstep(0.2, 0.8, furrow);
+  const speck = fbm(wx * 30, wy * 30, NOISE.soil + 5, 2, minWave);
+  switch (look) {
+    case 'bare':
+      return speck * 0.05;
+    case 'sown':
+      // Shoots just up along the ridges, broken.
+      mixInto(col, col, C.shoot, ridge * smoothstep(0.0, 0.4, speck + 0.2) * 0.8);
+      return 0;
+    case 'growing':
+      mixInto(col, col, furrow > 0.6 ? C.crop : C.cropDark, smoothstep(-0.2, 0.5, furrow) * 0.95);
+      return speck * 0.08;
+    case 'ripe':
+      // Ripe grain: the upper side of each row lighter, the lower side darker, as stalks stand.
+      mixInto(col, col, C.grain, smoothstep(-0.5, 0.2, furrow));
+      mixInto(col, col, furrow > 0.5 ? C.grainLight : C.grainDark, Math.abs(furrow - 0.5) * 0.5 + speck * 0.2);
+      return speck * 0.06;
+  }
+}
+
 /**
- * The colour of a sample: its material's texture, then the light (`light`, a ramp step, negative in
- * shade), then the haze of distance (`haze`, 0 near to about 0.1 far). Writes r, g, b into `out` at `o`.
- * `slope` is the steepness of the ground there (0 flat).
+ * The unlit colour of a sample at world point (wx, wy), written as r, g, b, 255 into `out` at `o`.
+ * `field(index)` gives the crop state of a field hex.
  */
-export function shadeSample(s: Sample, wx: number, wy: number, scale: number, flat: boolean, light: number, slope: number, haze: number, out: Uint8ClampedArray, o: number): void {
+export function colourOf(s: Sample, wx: number, wy: number, scale: number, field: (index: number) => FieldLook, out: Uint8ClampedArray, o: number): void {
   const minWave = 4 / scale;
   const col = scratch;
   let step = 0;
-  const grain = flat ? 0 : fbm(wx * 14, wy * 14, NOISE.grassFine, 2, minWave);
+  const grain = fbm(wx * 14, wy * 14, NOISE.grassFine + 1, 2, minWave);
   switch (s.mat) {
-    case MAT.meadow: {
-      mixInto(col, C.meadow, C.meadowWarm, flat ? 0 : smoothstep(0.15, 0.6, fbm(wx * 1.3, wy * 1.3, NOISE.grass, 3)) * 0.35);
-      if (!flat) step = fbm(wx * 5, wy * 5, NOISE.grass + 1, 3, minWave) * 0.16 + grain * 0.08;
+    case MAT.meadow:
+      step = meadowInto(col, wx, wy, scale, minWave);
+      break;
+    case MAT.forest: {
+      mixInto(col, C.forest, C.litter, smoothstep(0.0, 0.5, fbm(wx * 4, wy * 4, NOISE.grass + 2, 3, minWave)) * 0.5);
+      mixInto(col, col, C.needles, smoothstep(0.3, 0.7, fbm(wx * 11, wy * 11, NOISE.grass + 7, 2, minWave)) * 0.3);
+      step = grain * 0.1;
       break;
     }
-    case MAT.forest:
-      mixInto(col, C.forest, C.litter, flat ? 0 : smoothstep(0.1, 0.6, fbm(wx * 4, wy * 4, NOISE.grass + 2, 3, minWave)) * 0.45);
-      step = grain * 0.12 - 0.04;
+    case MAT.hill: {
+      mixInto(col, C.hill, C.dry, smoothstep(-0.2, 0.3, fbm(wx * 1.5, wy * 1.5, NOISE.grass + 6, 2)) * 0.4);
+      // Rock on the steep sides, scree at the foot.
+      mixInto(col, col, C.rock, smoothstep(0.45, 1.0, s.slope) * 0.85);
+      const scree = (1 - s.mass) * 2 * smoothstep(0.25, 0.55, fbm(wx * 9, wy * 9, NOISE.stones + 1, 2, minWave));
+      mixInto(col, col, C.rockLight, Math.min(0.7, scree));
+      const stone = stoneAt(wx, wy, scale, STONE_SHARE * 3);
+      if (stone > 0) mixInto(col, col, C.stone, smoothstep(0, 0.3, stone));
+      step = grain * 0.1;
       break;
-    case MAT.hill:
-      mixInto(col, C.hill, C.earth, flat ? 0 : smoothstep(0.5, 1.2, slope) * 0.6);
-      step = grain * 0.1 + Math.min(0.15, s.height * 0.5);
-      break;
+    }
     case MAT.soil:
-      mixInto(col, C.soil, C.soil, 0);
-      step = s.aux * 0.14 + grain * 0.08;
+      step = cropInto(col, field(s.field), s.aux, wx, wy, minWave) + grain * 0.05;
+      break;
+    case MAT.bank:
+      mixInto(col, C.bank, C.meadowDeep, 0.4 + grain * 0.4);
+      step = grain * 0.1;
       break;
     case MAT.clay:
-      mixInto(col, C.clay, C.clay, 0);
+      mixInto(col, C.clay, C.claySun, smoothstep(0.2, 0.8, s.aux) * 0.6);
       step = grain * 0.1;
       break;
     case MAT.site:
       mixInto(col, C.site, C.site, 0);
-      step = (flat ? 0 : fbm(wx * 1.5, wy * 30, NOISE.soil + 3, 1)) * 0.05;
+      step = fbm(wx * 1.5, wy * 22, NOISE.soil + 3, 1) * 0.05 + grain * 0.04;
       break;
-    case MAT.water:
-      if (flat) mixInto(col, C.water, C.water, 0);
-      else if (s.aux < 0.5) mixInto(col, C.waterShallow, C.water, s.aux * 2);
-      else mixInto(col, C.water, C.waterDeep, (s.aux - 0.5) * 2);
-      mixInto(col, col, C.shallows, s.shoal * 0.85);
-      mixInto(col, col, C.ripple, s.aux2 * 0.4 * (1 - s.bar));
-      mixInto(col, col, C.sand, s.bar);
+    case MAT.cut:
+      mixInto(col, C.cut, C.soil, 0.3 + s.aux * 0.4 + grain * 0.2);
       break;
-    case MAT.shallows:
-      mixInto(col, C.shallows, C.sand, (1 - s.aux) * 0.35);
-      mixInto(col, col, C.ripple, s.aux2 * 0.35);
+    case MAT.bed:
+      if (s.aux < 0.4) mixInto(col, C.bedShallow, C.bed, s.aux / 0.4);
+      else mixInto(col, C.bed, C.bedDeep, (s.aux - 0.4) / 0.6);
+      mixInto(col, col, C.sand, s.shoal * 0.6);
+      mixInto(col, col, C.sandLight, s.bar);
+      step = grain * 0.06;
       break;
     case MAT.wet:
-      mixInto(col, C.sand, C.wet, 0.4 + s.aux * 0.5);
+      mixInto(col, C.sand, C.wet, 0.45 + s.aux * 0.5);
       break;
     case MAT.sand:
-      mixInto(col, C.sand, C.sand, 0);
-      step = grain * 0.1;
+      mixInto(col, C.sand, C.sandLight, smoothstep(-0.2, 0.4, grain) * 0.5);
       break;
-    case MAT.tar: {
-      // A dull gloss: broken streaks, strongest on the side that faces the light.
-      const gloss = flat ? 0 : smoothstep(0.25, 0.65, fbm(wx * 5, wy * 12, NOISE.tar + 1, 2, minWave)) * smoothstep(0.1, 0.6, s.aux);
-      mixInto(col, C.tar, C.gloss, gloss * 0.45);
+    case MAT.tar:
+      // A skin with wrinkles at close detail; the dull gloss comes from the roughness map and the light.
+      mixInto(col, C.tar, C.tarSkin, smoothstep(0.4, 0.9, Math.abs(fbm(wx * 22, wy * 9, NOISE.tar + 2, 2, minWave))) * 0.6 * s.aux);
+      break;
+    case MAT.stain: {
+      const blot = smoothstep(-0.1, 0.4, fbm(wx * 6, wy * 6, NOISE.tar + 3, 3, minWave));
+      step = meadowInto(col, wx, wy, scale, minWave);
+      mixInto(col, col, C.stain, s.aux * (0.4 + blot * 0.6));
+      mixInto(col, col, C.tar, s.aux * s.aux * blot * 0.5);
       break;
     }
-    case MAT.stain:
-      mixInto(col, C.stain, C.tar, s.aux * 0.5);
-      step = grain * 0.08;
-      break;
   }
-  rampInto(col, step + light);
-  mixInto(col, col, HAZE, haze);
+  if (s.wear > 0) mixInto(col, col, C.path, s.wear * (0.75 + grain * 0.25));
+  rampInto(col, step);
   out[o] = col[0];
   out[o + 1] = col[1];
   out[o + 2] = col[2];
   out[o + 3] = 255;
+}
+
+/** Roughness for the 3D material, 0 (shiny) to 1 (matt): water-bed and tar shiny, wet edges a little, the rest matt. */
+export function roughnessOf(s: Sample, wx: number, wy: number): number {
+  switch (s.mat) {
+    case MAT.bed:
+      return 0.08 + s.bar * 0.5;
+    case MAT.tar:
+      return 0.18 + smoothstep(0.3, 0.8, fbm(wx * 4, wy * 10, NOISE.tar + 1, 2)) * 0.15;
+    case MAT.wet:
+      return 0.45;
+    case MAT.sand:
+      return 0.75;
+    case MAT.stain:
+      return 0.8 - s.aux * 0.3;
+    default:
+      return 0.95;
+  }
+}
+
+/** The flat colour of a sample in the planning view. */
+export function planningColourOf(s: Sample, field: (index: number) => FieldLook, out: Uint8ClampedArray, o: number): void {
+  const col = scratch;
+  switch (s.mat) {
+    case MAT.forest:
+      mixInto(col, C.damp, C.damp, 0);
+      break;
+    case MAT.hill:
+      mixInto(col, C.hill, C.hill, 0);
+      break;
+    case MAT.soil: {
+      const look = field(s.field);
+      mixInto(col, look === 'ripe' ? C.grain : look === 'growing' ? C.crop : look === 'sown' ? C.soilLight : C.soil, C.soil, 0);
+      break;
+    }
+    case MAT.clay:
+      mixInto(col, C.clay, C.clay, 0);
+      break;
+    case MAT.site:
+      mixInto(col, C.site, C.site, 0);
+      break;
+    case MAT.bed:
+      mixInto(col, tone('water'), tone('shallows'), s.shoal * 0.8);
+      break;
+    case MAT.tar:
+      mixInto(col, C.tar, C.tar, 0);
+      break;
+    default:
+      mixInto(col, C.meadow, C.meadow, 0);
+  }
+  out[o] = col[0];
+  out[o + 1] = col[1];
+  out[o + 2] = col[2];
+  out[o + 3] = 255;
+}
+
+/** The planning view's own sampling: flat fills by hex, the river as a flat band. */
+export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample): void {
+  const f = model.f;
+  const own = clampIndex(model, wx, wy);
+  const terrain = model.terrain[own] as TerrainId;
+  const hex = model.map.hexes[own] as { col: number; row: number };
+  const c = worldCentre(hex.col, hex.row);
+  const lx = wx - c.x;
+  const ly = wy - c.y;
+  s.mat = MAT.meadow;
+  s.shoal = 0;
+  s.field = -1;
+  switch (terrain) {
+    case 'forest':
+      s.mat = MAT.forest;
+      break;
+    case 'hill':
+      s.mat = MAT.hill;
+      break;
+    case 'field':
+      if (plotDistance(lx, ly) < FIELD_EDGE) {
+        s.mat = MAT.soil;
+        s.field = own;
+      }
+      break;
+    case 'settlement':
+    case 'home':
+      if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
+      break;
+    case 'ark':
+      if (Math.abs(lx) < SITE_HALF_LENGTH && Math.abs(ly - SITE_CENTRE_Y) < SITE_HALF_DEPTH) s.mat = MAT.site;
+      break;
+    case 'tarpit':
+      if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
+      break;
+    default:
+      break;
+  }
+  const river = f.riverNear[own] ?? [];
+  if (river.length > 0) {
+    nearest(f.river, river, wx, wy, near);
+    if (near.d < riverHalfWidth(f, near.curve, near.s)) {
+      s.mat = MAT.bed;
+      s.shoal = fordAt(f, near);
+    }
+  }
 }

@@ -6,10 +6,11 @@ import { createServer } from 'vite';
 
 /**
  * npm run art:sheet [-- --timing [--rate <cpu slowdown, default 4>]]
- * Serves tools/art-sheet/sheet.html with Vite and, in headless Chromium, paints the art sheet
- * (src/art/sheet.ts), samples of the real map, and a chunk-seam check; saves PNG files to
- * tools/out/ (git-ignored), each also enlarged with hard pixel edges for looking at single pixels.
- * With --timing it also measures the terrain painter with the CPU slowed down four times.
+ * Serves tools/art-sheet/sheet.html with Vite and, in headless Chromium, paints the pictures of
+ * src/art/sheet.ts (ground colour, height, roughness, planning view and tree places of the real map;
+ * the sheet of fields, overlays and marks) and a chunk-seam check; saves PNG files to tools/out/
+ * (git-ignored), some also enlarged with hard pixel edges. With --timing it also measures the
+ * painters with the CPU slowed down four times.
  * These PNG files are never part of the game.
  */
 
@@ -56,21 +57,12 @@ try {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate });
     const t = await run(page, 'timing');
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    console.log(JSON.stringify({ cpuSlowdown: rate, timing: t['timing'], memory: t['memory'] }, null, 2));
+    console.log(JSON.stringify({ cpuSlowdown: rate, timing: t['timing'] }, null, 2));
   }
 
-  await run(page, 'sheet');
-  // About 12 by 8 hexes round home (col 9, row 8), reaching east to the river.
-  const sample = { width: 44, detail: 'normal', cols: [4, 17], rows: [4, 12], fog: false, regionStates: Object.fromEntries(['home_valley', 'western_woods', 'northern_hills', 'southern_hills', 'upper_river', 'lower_river', 'river_bend', 'eastern_plain', 'far_uplands'].map((r) => [r, 'safe'])) };
-  await run(page, 'map', { ...sample, name: 'map-44', enlarge: 3 });
-  await run(page, 'map', { ...sample, name: 'map-44-fog-regions', fog: true, regionStates: { ...sample.regionStates, upper_river: 'threatened', western_woods: 'unsafe' }, enlarge: 3 });
-  await run(page, 'map', { width: 24, detail: 'planning', cols: [0, 23], rows: [0, 15], fog: false, name: 'map-full-24-planning', enlarge: 3 });
-  await run(page, 'map', { width: 44, detail: 'normal', cols: [0, 23], rows: [0, 15], fog: false, name: 'map-full-44', enlarge: 1 });
-  await run(page, 'map', { width: 88, detail: 'close', cols: [6, 12], rows: [5, 10], fog: false, name: 'map-88-close', enlarge: 1 });
-  await run(page, 'map', { width: 176, detail: 'close', cols: [8, 11], rows: [7, 9], fog: false, name: 'map-176-close', enlarge: 1 });
-  // Chunks of 211 px: boundaries fall at odd places through hexes, rivers and houses.
-  const seam = await run(page, 'seam', { ...sample, name: 'seam-44', seamChunk: 211, crop: { x: 150, y: 150, w: 130, h: 130 } });
-  console.log(JSON.stringify({ seam: { differingPixels: seam['differing'], maxChannelDifference: seam['maxDiff'], pixels: seam['pixels'] } }));
+  await run(page, 'pictures');
+  const seam = await run(page, 'seam');
+  console.log(JSON.stringify({ seam: { differingBytes: seam['differing'] } }));
   if (errors.length > 0) throw new Error(`art-sheet: page errors: ${errors.join(' | ')}`);
 } finally {
   await browser.close();

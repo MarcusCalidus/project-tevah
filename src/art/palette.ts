@@ -27,6 +27,8 @@ const BASE = {
   hill: 0xb7b35a,
   /** Bare earth: hill flanks, stumps' ground, the stain round a tar seep. */
   earth: 0xa8743f,
+  /** Rock showing through on steep hillsides, scree, stones. */
+  stone: 0xa39886,
   /** Packed earth of yards and of the levelled building ground. */
   clay: 0xd2ae74,
   /** The river's banks and sand bars. */
@@ -170,4 +172,33 @@ export function paletteCssProperties(): Readonly<Record<string, string>> {
 export function paletteCssText(selector = ':root'): string {
   const lines = Object.entries(paletteCssProperties()).map(([k, v]) => `  ${k}: ${v};`);
   return `${selector} {\n${lines.join('\n')}\n}\n`;
+}
+
+// ----- For the 3D materials -----
+
+/** One sRGB channel (0–1) to linear light (0–1), by the sRGB transfer curve. */
+export function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/** A palette colour for three.js. */
+export interface SceneColour {
+  /** sRGB as 0xRRGGBB: give it to `new Color(hex)` (three.js treats a hex number as sRGB and converts it). */
+  readonly srgb: Rgb;
+  /** Linear-light r, g, b, 0–1: for `color.setRGB(r, g, b, LinearSRGBColorSpace)` or a shader uniform. */
+  readonly linear: readonly [number, number, number];
+}
+
+/** Every tone of every palette colour, in both forms, for the 3D scene. */
+export function sceneColours(): Readonly<Record<ColourName, Readonly<Record<ToneName, SceneColour>>>> {
+  const out = {} as Record<ColourName, Record<ToneName, SceneColour>>;
+  for (const name of COLOUR_NAMES) {
+    const tones = {} as Record<ToneName, SceneColour>;
+    for (const tone of TONE_NAMES) {
+      const c = PALETTE[name][tone];
+      tones[tone] = { srgb: c, linear: [srgbToLinear(channel(c, 16) / 255), srgbToLinear(channel(c, 8) / 255), srgbToLinear(channel(c, 0) / 255)] };
+    }
+    out[name] = tones;
+  }
+  return out;
 }

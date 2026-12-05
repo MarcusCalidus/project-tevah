@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COLOUR_NAMES, cssVarName, mix, PALETTE, paletteCssProperties, paletteCssText, TONE_NAMES, toneOf } from '../../../src/art/palette.ts';
+import { COLOUR_NAMES, cssVarName, mix, PALETTE, paletteCssProperties, paletteCssText, sceneColours, srgbToLinear, TONE_NAMES, toneOf } from '../../../src/art/palette.ts';
 
 /** The roles the brief asks for, by the palette's own names. */
 const REQUIRED = [
@@ -10,6 +10,7 @@ const REQUIRED = [
   'earth',
   'clay',
   'sand',
+  'stone',
   'forestFloor',
   'needle',
   'bark',
@@ -75,6 +76,20 @@ describe('palette', () => {
     }
     expect(cssVarName('forestFloor')).toBe('--tevah-forest-floor');
     expect(paletteCssText()).toContain('--tevah-tar-deep:');
+  });
+
+  it('gives every colour to the 3D scene as sRGB and as linear light', () => {
+    const scene = sceneColours();
+    for (const name of COLOUR_NAMES) {
+      for (const tone of TONE_NAMES) {
+        const c = scene[name][tone];
+        expect(c.srgb).toBe(PALETTE[name][tone]);
+        expect(c.linear[0]).toBeCloseTo(srgbToLinear(((c.srgb >> 16) & 255) / 255), 10);
+        for (const v of c.linear) expect(v >= 0 && v <= 1).toBe(true);
+      }
+    }
+    expect(srgbToLinear(1)).toBeCloseTo(1, 10);
+    expect(srgbToLinear(0.5)).toBeCloseTo(0.214, 3);
   });
 
   it('is the only place in src/art with a colour literal', () => {
