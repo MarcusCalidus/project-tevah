@@ -28,6 +28,7 @@ import {
   REFERENCE_TAR_WORKERS,
   REFERENCE_TIMBER_KNOWN_MIN,
   REFERENCE_TIMBER_WORKERS_LATE,
+  REFERENCE_WARN_TAKE_FROM,
   REFERENCE_WORSHIP_CYCLE,
 } from './data/strategy.ts';
 import { BASE_WORK, BOIL_FACTOR, COAT_FACTOR, HAUL_BASE, HAUL_DISTANCE, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from './data/work.ts';
@@ -37,10 +38,10 @@ import { commandedDesign, currentStage, sectionIsSet, setDesign, stageAmount, st
 import type { SectionValues } from './design.ts';
 import type { DesignOption } from './data/design.ts';
 import { distance, neighbours } from './hex.ts';
-import { MEMBERS, SEASONS, TOOL_SETS } from './ids.ts';
+import { MEMBERS, SEASONS, TOOL_CONDITIONS, TOOL_SETS } from './ids.ts';
 import type { MemberId, SectionId, SkillId, TaskId, ToolSet } from './ids.ts';
 import { getMap } from './mapgen.ts';
-import { checkOrder } from './orders.ts';
+import { checkOrder, storeAllowed } from './orders.ts';
 import type { DesignValues, GameState, Order, SeasonPlan } from './types.ts';
 import {
   comfortPossible,
@@ -73,15 +74,23 @@ export interface ReferenceOptions {
   readonly worship: boolean;
   /** Keep rest days every season. */
   readonly rest: boolean;
-  /** Noah's warning visits: never, about once a year, or whenever a settlement can be reached. */
+  /** Warning visits: never, about once a year, or whenever a settlement can be reached. */
   readonly warn: 'never' | 'yearly' | 'every_season';
+  /**
+   * Section 13 (decision 48): who warns. Noah (default), or the member with the least useful work
+   * that season: one who would otherwise stay, else one taken from the largest team on timber or
+   * tar work (REFERENCE_WARN_TAKE_FROM), the one with the least practice in it.
+   */
+  readonly warner: 'noah' | 'least_useful';
   /** Never give an order into a threatened region. */
   readonly avoidThreatened: boolean;
   /** Give orders into protected regions only. */
   readonly protectedOnly: boolean;
   /**
-   * When food is stored for the ark: from the coating on (default), from the start (once
-   * `food_drying` is learned), or only after the last build stage. Nothing is stored before.
+   * When food is stored for the ark: from the coating on (default), as soon as it is allowed
+   * (`from_start`: once `food_drying` is learned and the compartments are built, section 9 and
+   * decision 51), or only after the last build stage. Nothing is stored before. The coating follows
+   * the compartments directly, so `from_start` and the default store from the same season on.
    */
   readonly storeFood: 'final_phase' | 'from_start' | 'after_build';
   /**
@@ -106,6 +115,7 @@ export const REFERENCE_DEFAULTS: ReferenceOptions = deepFreeze({
   worship: true,
   rest: true,
   warn: 'yearly',
+  warner: 'noah',
   avoidThreatened: true,
   protectedOnly: false,
   storeFood: 'final_phase',
@@ -220,20 +230,27 @@ class Planner {
           this.practice(b, task) - this.practice(a, task) ||
           MEMBERS.indexOf(a) - MEMBERS.indexOf(b),
       );
+    // Members already given this very order (by an earlier call this season) count towards the target.
+    const key = JSON.stringify(order);
+    const already = MEMBERS.filter((m) => !this.free.includes(m) && JSON.stringify(this.orders[m]) === key);
     const picked: MemberId[] = [];
     const output = (m: MemberId) => factor * this.work(m, task, this.cost(m, order) ?? 0);
-    let total = 0;
+    const totalOf = (members: readonly MemberId[]) => members.reduce((sum, p) => sum + output(p), 0) * teamFactor(members.length);
+    let total = already.length > 0 ? totalOf(already) : 0;
     for (const m of candidates) {
       if (picked.length >= max || total >= target) break;
+      // Nobody is added for a remainder smaller than a batch worth a member's season.
+      if (picked.length + already.length > 0 && target - total < REFERENCE_MIN_BATCH) break;
       picked.push(m);
-      total = picked.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length);
+      total = totalOf([...already, ...picked]);
     }
-    // Nobody is sent whose work the target could not take: if the others (with the team factor)
-    // already cover the target, the weakest member would produce nothing and stays free.
-    while (picked.length > 1) {
+    // Nobody is sent whose work the target could not take: work is done in member order, so if the
+    // others (with the team factor of the whole team) leave less than a batch of the target, the
+    // weakest would produce little or nothing and stays free.
+    while (picked.length > 0 && picked.length + already.length > 1) {
       const weakest = picked.reduce((a, b) => (output(b) < output(a) ? b : a));
-      const others = picked.filter((m) => m !== weakest);
-      if (others.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length) < target) break;
+      const others = [...already, ...picked.filter((m) => m !== weakest)];
+      if (others.reduce((sum, p) => sum + output(p), 0) * teamFactor(others.length + 1) < target - REFERENCE_MIN_BATCH) break;
       picked.splice(picked.indexOf(weakest), 1);
     }
     for (const m of picked) this.assign(m, order);
@@ -267,8 +284,12 @@ function finalPhase(state: GameState): boolean {
   return stage === null || stageList(state.design).indexOf(stage) >= stageList(state.design).indexOf('coating');
 }
 
-/** Whether the reference strategy stores food for the ark now (the option `storeFood`). */
+/**
+ * Whether the reference strategy stores food for the ark now (the option `storeFood`). Never before
+ * it is allowed: section 9 (decision 51) lets food into the ark once the compartments are built.
+ */
 function storingPhase(state: GameState, options: ReferenceOptions): boolean {
+  if (!storeAllowed(state)) return false;
   if (options.storeFood === 'from_start') return true;
   if (options.storeFood === 'after_build') return currentStage(state) === null;
   return finalPhase(state);
@@ -363,8 +384,9 @@ function expectedHarvest(p: Planner): number {
 }
 
 /**
- * Storing food for the ark: only in the phase the option `storeFood` names (by default from the
- * coating on), and only up to the ark stores it aims for. The household eats from the ark stores
+ * Storing food for the ark: only when it is allowed (the compartments are built) and in the phase
+ * the option `storeFood` names (by default from the coating on), and only up to the ark stores it
+ * aims for. The household eats from the ark stores
  * when the larder is empty, so the whole larder may go in.
  */
 function planStore(p: Planner): void {
@@ -389,22 +411,28 @@ function lastsToHarvest(state: GameState, larder: number): boolean {
 /**
  * Section 22: a member goes to the nearest smith when a set is `worn` or `blunt`, the smith's
  * region is `safe` (neither `unsafe` nor `threatened`), and the larder can spare the price: after
- * paying, the household still eats until the next harvest. Only the sets that are worn or blunt
- * are named; if the larder can spare one price only, the worse set. The member sent is the one
+ * paying, it still holds this season's meal and the household eats until the next harvest. Only
+ * the sets that are worn or blunt are named; if the larder can spare one price only, the worse set
+ * by its word (blunt before worn; on the same word, the felling tools). The member sent is the one
  * with the least practice in the timber work the tools serve.
  */
 function planSmith(p: Planner): void {
   const { state, map } = p;
   if (p.options.smith === 'never') return;
+  // Section 22: only the words the player sees, never the number behind them. Blunt before worn;
+  // between two sets with the same word, the felling tools (the order of TOOL_SETS).
+  const word = (set: ToolSet) => TOOL_CONDITIONS.indexOf(toolWordOf(state.tools[set]));
   const due = TOOL_SETS.filter((set) => toolWordOf(state.tools[set]) !== 'sharp').sort(
-    (a, b) => state.tools[a] - state.tools[b] || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b),
+    (a, b) => word(b) - word(a) || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b),
   );
   if (due.length === 0) return;
-  // Food in the larder when the smith is paid: after this season's harvest (the visit is resolved last).
+  // Food in the larder when the smith is paid: after this season's harvest (the visit is resolved
+  // last). The meal comes first, so the price must be left over after it.
   const larder = state.stock.larder + expectedHarvest(p);
   let sets: ToolSet[] = [];
   for (let n = due.length; n > 0; n--) {
-    if (larder >= n * SMITH_PRICE && lastsToHarvest(state, larder - n * SMITH_PRICE)) {
+    const after = larder - n * SMITH_PRICE;
+    if (after >= FOOD_PER_SEASON && lastsToHarvest(state, after)) {
       sets = due.slice(0, n);
       break;
     }
@@ -424,22 +452,60 @@ function planSmith(p: Planner): void {
   }
   if (!best) return;
   p.assign(best.member, { task: 'visit_smith', hex: best.hex, sets });
-  p.reserved = sets.length * SMITH_PRICE;
+  // Storing leaves the price and this season's meal in the larder, so that the smith can be paid.
+  p.reserved = sets.length * SMITH_PRICE + FOOD_PER_SEASON;
 }
 
-function planWarn(p: Planner): void {
-  const { state, map } = p;
-  if (!p.free.includes('noah') || p.options.warn === 'never') return;
-  // One visit in each calendar year, as early in the year as a settlement can be reached.
-  // `lastWarnTurn` stands for the player's own memory of the last visit; the view does not show it.
-  const yearStart = state.turn - (state.turn % SEASONS_PER_YEAR);
-  if (p.options.warn === 'yearly' && state.lastWarnTurn >= yearStart) return;
+/**
+ * Whether the reference strategy warns this season (the option `warn`): one visit in each calendar
+ * year, as early in the year as a settlement can be reached, or every season. `lastWarnTurn`
+ * stands for the player's own memory of the last visit; the view does not show it.
+ */
+function warnDue(p: Planner): boolean {
+  if (p.options.warn === 'never') return false;
+  const yearStart = p.state.turn - (p.state.turn % SEASONS_PER_YEAR);
+  return p.options.warn !== 'yearly' || p.state.lastWarnTurn < yearStart;
+}
+
+/** The nearest settlement a member can be sent to warn, or null. */
+function warnTarget(p: Planner, member: MemberId): number | null {
   let best: { hex: number; cost: number } | null = null;
-  for (const hex of map.settlements) {
-    const cost = p.cost('noah', { task: 'warn', hex });
+  for (const hex of p.map.settlements) {
+    const cost = p.cost(member, { task: 'warn', hex });
     if (cost !== null && (!best || cost < best.cost)) best = { hex, cost };
   }
-  if (best) p.assign('noah', { task: 'warn', hex: best.hex });
+  return best ? best.hex : null;
+}
+
+/** Section 13: Noah warns (the option `warner: 'noah'`). Planned first, so that he is kept for it. */
+function planWarn(p: Planner): void {
+  if (p.options.warner !== 'noah' || !p.free.includes('noah') || !warnDue(p)) return;
+  const hex = warnTarget(p, 'noah');
+  if (hex !== null) p.assign('noah', { task: 'warn', hex });
+}
+
+/**
+ * Section 13 (decision 48), the option `warner: 'least_useful'`: planned last. A member who would
+ * otherwise stay warns; if nobody is free, a member is taken from the largest team on timber or tar
+ * work (REFERENCE_WARN_TAKE_FROM), the one with the least practice in that task. Farming, storing,
+ * exploring and the smith are never given up for it.
+ */
+function planWarnLeastUseful(p: Planner): void {
+  if (p.options.warner !== 'least_useful' || !warnDue(p)) return;
+  const key = (m: MemberId) => JSON.stringify(p.orders[m] ?? null);
+  const teamSize = (m: MemberId) => MEMBERS.filter((o) => key(o) === key(m)).length;
+  const taskOf = (m: MemberId): TaskId => p.orders[m]?.task ?? 'stay';
+  const free = MEMBERS.filter((m) => p.free.includes(m));
+  const taken = MEMBERS.filter((m) => !p.free.includes(m) && REFERENCE_WARN_TAKE_FROM.includes(taskOf(m))).sort(
+    (a, b) =>
+      teamSize(b) - teamSize(a) || p.practice(a, taskOf(a)) - p.practice(b, taskOf(b)) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b),
+  );
+  for (const member of [...free, ...taken]) {
+    const hex = warnTarget(p, member);
+    if (hex === null) continue;
+    p.assign(member, { task: 'warn', hex });
+    return;
+  }
 }
 
 /** Known timber that can be felled now (explored, reachable, safe). */
@@ -524,11 +590,24 @@ function planTimber(p: Planner, pool: MemberId[]): void {
   for (const pile of piles) {
     p.team(pool, { task: 'haul', hex: pile.hex, cargo: 'logs' }, 'haul', 1, pile.logs, pool.length);
   }
-  if (short <= 0) return;
-  let toFell = short;
+  // Felling already planned this season (by an earlier call) counts towards what is short.
+  const planned = (Object.entries(p.orders) as [MemberId, Order][]).reduce(
+    (sum, [m, o]) => (o.task === 'fell' ? sum + Math.min(p.work(m, 'fell', p.cost(m, o) ?? 0), state.timber[o.hex] ?? 0) : sum),
+    0,
+  );
+  let toFell = short - planned;
+  if (toFell <= 0) return;
+  // Section 10 (decision 54): a felled hex grows back slowly and only to half, so the near forest
+  // is soon spent. A hex is worth a trip only while it holds at least one member's season of
+  // felling there (or all that is still short); otherwise the felling moves outward, nearest first.
+  const worker = pool.find((m) => p.free.includes(m));
+  if (!worker) return;
   const forests = map.forests
-    .map((hex) => ({ hex, cost: p.cost('shem', { task: 'fell', hex }), logs: state.timber[hex] ?? 0 }))
-    .filter((f): f is { hex: number; cost: number; logs: number } => f.cost !== null && f.logs >= REFERENCE_MIN_BATCH * 2)
+    .map((hex) => ({ hex, cost: p.cost(worker, { task: 'fell', hex }), logs: state.timber[hex] ?? 0 }))
+    .filter((f): f is { hex: number; cost: number; logs: number } => {
+      if (f.cost === null || f.logs < REFERENCE_MIN_BATCH * 2) return false;
+      return f.logs >= Math.min(p.work(worker, 'fell', f.cost), toFell);
+    })
     .sort((a, b) => a.cost - b.cost || b.logs - a.logs || a.hex - b.hex);
   for (const f of forests) {
     if (toFell <= 0 || !pool.some((m) => p.free.includes(m))) break;
@@ -575,8 +654,8 @@ function chooseFocus(p: Planner): SkillId | null {
  * The reference strategy: the season of a careful player for a state. Keeps worship with varied
  * formats and rest, never sends anyone into a threatened region, sets every design section as
  * commanded, keeps the household fed, learns skills in a sensible order, fills the ark stores
- * from the coating on, has worn tools repaired at a smith's and sends Noah to warn about once a
- * year. Design changes apply before the plan. Pure.
+ * from the coating on, has worn tools repaired at a smith's and sends Noah (or, with the option
+ * `warner`, the member with the least useful work) to warn about once a year. Design changes apply before the plan. Pure.
  */
 export function referenceTurn(input: GameState, options: Partial<ReferenceOptions> = {}): ReferenceTurn {
   const state = owned(input);
@@ -607,6 +686,7 @@ export function referenceTurn(input: GameState, options: Partial<ReferenceOption
     planTar(p, p.pool());
     planTimber(p, p.pool());
   }
+  planWarnLeastUseful(p);
   const plan: SeasonPlan = { ...p.settings, focusSkill: chooseFocus(p), orders: { ...p.orders } };
   return deepFreeze({ design, plan });
 }

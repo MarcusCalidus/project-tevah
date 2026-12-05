@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FOREST_REGROWTH_CAP } from '../../../src/sim/data/forest.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { forecast } from '../../../src/sim/queries.ts';
 import { resolveSeason } from '../../../src/sim/resolve.ts';
@@ -150,12 +151,45 @@ describe('section 10: timber and tar', () => {
   const forest = map.forests[0]!;
   const full = map.hexes[forest]!.fullTimber;
 
-  it('a forest grows back by 1.5% of its full amount per season, up to the full amount', () => {
-    const state = patch(quietGame(), { timber: quietGame().timber.map((t, i) => (i === forest ? 10 : t)) });
-    const result = resolveOk(state, plan());
-    expect(result.state.timber[forest]).toBeCloseTo(10 + 0.015 * full, 9);
-    const fullState = resolveOk(quietGame(), plan());
-    expect(fullState.state.timber[forest]).toBe(full);
+  /** The timber on `forest` after `seasons` seasons of nobody felling, from `start`. */
+  const after = (start: number, seasons: number): number[] => {
+    let state = patch(quietGame(), { timber: quietGame().timber.map((t, i) => (i === forest ? start : t)) });
+    const out: number[] = [];
+    for (let k = 0; k < seasons; k++) {
+      state = resolveOk(patch(state, { turn: 0, disagreement: null, unity: 95, stock: { ...state.stock, larder: 100 } }), plan()).state;
+      out.push(state.timber[forest]!);
+    }
+    return out;
+  };
+
+  it('a forest grows back by 1.5% of its full amount per season', () => {
+    expect(after(10, 1)[0]).toBeCloseTo(10 + 0.015 * full, 9);
+  });
+
+  it('decision 54: a hex felled to zero grows to half of its full amount and stops there', () => {
+    const grown = after(0, 40);
+    expect(grown[0]).toBeCloseTo(0.015 * full, 9);
+    // 0.5 ÷ 0.015 = 33.3: half is reached in the 34th season and kept.
+    expect(grown[32]).toBeLessThan(full / 2);
+    expect(grown[33]).toBe(full / 2);
+    for (const t of grown.slice(33)) expect(t).toBe(full / 2);
+    for (let k = 1; k < grown.length; k++) expect(grown[k]).toBeGreaterThanOrEqual(grown[k - 1]!);
+  });
+
+  it('decision 54: a hex at 60% stays where it is; a hex at 40% grows to 50% and stops', () => {
+    for (const t of after(0.6 * full, 10)) expect(t).toBe(0.6 * full);
+    const from40 = after(0.4 * full, 10);
+    expect(from40[0]).toBeCloseTo(0.415 * full, 9);
+    expect(from40[6]).toBe(0.5 * full);
+    expect(from40[9]).toBe(0.5 * full);
+    expect(Math.max(...from40)).toBe(0.5 * full);
+  });
+
+  it('decision 54: an untouched hex does not change', () => {
+    for (const t of after(full, 6)) expect(t).toBe(full);
+    const r = resolveOk(quietGame(), plan());
+    expect(r.state.timber).toEqual(quietGame().timber);
+    expect(FOREST_REGROWTH_CAP).toBe(0.5);
   });
 
   it('logs, raw tar, beams and pitch do not spoil', () => {

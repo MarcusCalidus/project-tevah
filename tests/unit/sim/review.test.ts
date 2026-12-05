@@ -438,7 +438,7 @@ describe('the reference strategy’s options', () => {
     };
   };
 
-  it('defaults give the 40 recorded campaigns (baseline regenerated for section 22, the balance values of pass 1 and the food planning)', () => {
+  it('defaults give the 40 recorded campaigns (baseline regenerated for decision 54: partial regrowth and the reference’s felling)', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }
@@ -484,10 +484,16 @@ describe('the reference strategy’s options', () => {
     expect(fell({ avoidThreatened: false })).toBeGreaterThan(0);
   });
 
-  it('food can be stored from the start or only after the last stage; farmers per field can change', () => {
-    const store = patch(learn(state, 'food_drying'), { stock: { ...state.stock, larder: 40 } });
-    const storers = (o: Partial<sim.ReferenceOptions>) => orders(sim.referenceTurn(store, o)).filter((x) => x.task === 'store').length;
-    expect(storers({})).toBe(0);
+  it('food can be stored as soon as it is allowed or only after the last stage; farmers per field can change', () => {
+    const storersIn = (s: GameState, o: Partial<sim.ReferenceOptions>) => orders(sim.referenceTurn(s, o)).filter((x) => x.task === 'store').length;
+    // Section 9 (decision 51): before the compartments are built nobody stores, whatever the option.
+    const early = patch(learn(state, 'food_drying'), { stock: { ...state.stock, larder: 40 } });
+    for (const storeFood of ['final_phase', 'from_start', 'after_build'] as const) expect(storersIn(early, { storeFood }), storeFood).toBe(0);
+    const late = sim.fixtureState('late');
+    // A fallow season, so that nobody is needed on the fields.
+    const store = patch(learn(late, 'food_drying'), { turn: late.turn - (late.turn % 4) + 3, stock: { ...late.stock, larder: 40, stores: 0 } });
+    const storers = (o: Partial<sim.ReferenceOptions>) => storersIn(store, o);
+    expect(storers({})).toBeGreaterThan(0);
     expect(storers({ storeFood: 'from_start' })).toBeGreaterThan(0);
     expect(storers({ storeFood: 'after_build' })).toBe(0);
     // A sowing season with little food left: the household needs more than one field.
@@ -549,7 +555,7 @@ describe('tests that must fail when a rule is broken', () => {
     const coated = resolveOk(coating, plan({ japheth: { task: 'boil_tar', hex: map.ark }, shem: coat }));
     expect(coated.state.built.coating).toBeGreaterThan(0);
     const field = map.householdFields[0]!;
-    const harvest = patch(learn(game(), 'field_care', 'food_drying'), {
+    const harvest = patch(learn(atStage(game(), 'coating'), 'field_care', 'food_drying'), {
       turn: 2,
       stock: { ...game().stock, larder: 0, stores: 100 },
       fields: game().fields.map((f) => (f.hex === field ? { ...f, sown: 20, tended: 20 } : f)),

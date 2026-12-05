@@ -235,7 +235,7 @@ describe('section 13: the warning', () => {
       if (!result.ok) continue;
       const event = result.events.find((e) => e.id === 'warn_response')!;
       const kind = draw(seed, 1, 'warn_kind', 0) < 0.5 ? 'ridicule' : 'indifference';
-      expect(event.params).toEqual({ kind, variant: drawInt(seed, 1, 'warn_variant', 0, 0, 2), hex: settlement });
+      expect(event.params).toEqual({ kind, variant: drawInt(seed, 1, 'warn_variant', 0, 0, 2), hex: settlement, member: 'noah' });
       kinds.add(kind);
       variants.add(event.params.variant as number);
       const without = resolveOk(state, plan());
