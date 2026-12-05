@@ -19,6 +19,7 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | not yet as commanded | noch nicht genau so, wie Gott es gesagt hat | fixed | The failure message (decision 18, 2026-12-05). The German follows the German Genesis 6:22, which has no form of "gebieten": see "Failure message" below |
 | hull frame | Rumpfrahmen | fixed | The first build stage (decision 17, 2026-12-05). The sources describe no keel |
 | Sowing, Growing, Harvest, Fallow (the four seasons) | Aussaat, Wachstum, Ernte, Brache | working | Farming names (decision 21), as the texts have them (`season.*`). The wording is content and `needs-check` |
+| Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
 
@@ -33,7 +34,7 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | compartments | Räume | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | |
 | tar | Teer | confirmed from the Study Edition | Genesis 6:14 / 1. Mose 6:14 | Both footnotes give "pitch" / "Pech" as another rendering |
 | cubit | Elle (plural Ellen) | confirmed from the Study Edition | Genesis 6:15 / 1. Mose 6:15 | Both footnotes give about 44.5 cm. The game explains the word once, in a few words |
-| window for light | Lichtöffnung | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | Hebrew *tsohar* (German footnote: *zóhar*). Both footnotes name a second view: a roof sloping about one cubit. See `docs/history-notes.md`, B1 |
+| window for light | Lichtöffnung | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | Hebrew *tsohar* (German footnote: *zóhar*). Both footnotes name a second view: a roof with a slope of one cubit (read again on 2026-12-05: no "about"; German „möglicherweise auch“). See `docs/history-notes.md`, B1 |
 | entrance (in the side) | Eingang | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | The word in the commission. Genesis 7:16 / 1. Mose 7:16 has "door" / "Tür" for what Jehovah shut |
 | door | Tür | confirmed from the Study Edition | Genesis 7:16 / 1. Mose 7:16 | |
 | lower deck, second deck, third deck | unteres Deck, mittleres Deck, oberes Deck | confirmed from the Study Edition | Genesis 6:16 / 1. Mose 6:16 | English numbers the decks; German names the three by position |
@@ -48,6 +49,7 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | Lamech | Lamech | confirmed from the Study Edition | Genesis 5:25-31 / 1. Mose 5:25-31 | Noah's father. Not the Lamech of Genesis 4 |
 | Methuselah | Methusalah | confirmed from the Study Edition | Genesis 5:21-27 / 1. Mose 5:21-27 | German is not "Methusalem" |
 | Enoch | Henoch | confirmed from the Study Edition | Genesis 5:21-24 / 1. Mose 5:21-24 | |
+| holy myriads (footnote: tens of thousands) | heilige Myriaden (Fußnote: Zehntausende) | confirmed from the Study Edition | Jude 14 / Judas 14 | Both footnotes give the other rendering with "Or" / „Oder“; no note says who they are. The verse has the dative „seinen heiligen Myriaden“ (decision 70) |
 | Nephilim | Nephilim | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | Never given to a single person by name (decision 11) |
 | Tubal-cain | Tubal-Kain | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | |
 | Cain, Abel | Kain, Abel | confirmed from the Study Edition | Genesis 4 / 1. Mose 4 | |

@@ -331,10 +331,11 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 ## 19. The end of tier 1
 
 When, at a season's end, every design section has passed its check and the ark stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
+- **The closing texts** (decision 68): first the event "The ark stands" (`event.complete`), then, as the last panel of tier 1, the panel on Genesis 6:22 (`instruction.did_so`, marked `placement: 'complete'` in the content index). That panel is not shown among the instructions at the start. The order of the two was proposed by the `content` agent; the lead took it over, and it stands until the maintainer says otherwise.
 
 ## 20. What the simulation tells the interface
 
-The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
+The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. The forecast for a plan says, as yes or no, whether two or more of its `warn` orders are possible while the household is not prepared for ridicule in that season (decision 64); a `prepare` evening in the same plan does not change it, because it prepares for the seasons after it. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
 
 ## 21. What the player may see
 

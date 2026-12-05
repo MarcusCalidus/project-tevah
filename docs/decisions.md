@@ -359,6 +359,17 @@ Marco asked again whether there were open questions. The lead put eight to him w
 
 Not yet asked, because they need the page beside them and not a choice: the points under "Still open" and "To compare with the source" in `docs/content-check.md`. Also open and the lead's reading until Marco says otherwise: when both tool sets are in the same condition and only one can be paid, the smith repairs the felling tools (rules section 22).
 
+## 2026-12-05: narration
+
+Marco asked whether spoken narration would suit the game, "only for the cut scenes and intro", and proposed a synthetic voice made with Qwen3 TTS. The lead answered that it fits the genre, named the rules it touches (decision 30, the rule against a voice that stands for Jehovah, the check of every text by hand), and put two questions to him with the question tool. He chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 72 | Whether the intro and the cut scenes get spoken narration | **Yes, a synthetic voice, made late.** Pre-made clips for the intro and the scene texts, in English and German, from a text-to-speech model such as Qwen3 TTS with a stock voice. A clip is made only once the maintainer has cleared its text. The lead reads the model's licence first and lists it in `docs/assets.md`. Marco checks every clip by ear. Narration has its own off switch. This is the one exception to decision 30: music and effects stay synthesized. | A real person reads; decide after the first playable build; no narration |
+| 73 | Whether the narrator also reads the instruction panels | **No. The panels stay silent text.** The narrator tells the story round them; the instructions are read, never heard, so that nothing can be taken for the voice of God. | Read them in reported speech |
+
+The lead's reading, not Marco's words: the clips ship with the game under `assets/` with an entry in the manifest (the model, its licence, the key of the text and the fingerprint of the text the clip was made from), and the gate fails on a clip whose text has changed or is not cleared; the clips play through the Web Audio API, never through an audio element, so that Silent Mode is respected; the text stays on screen while a clip plays; no voice is cloned from a real person; a changed text gets a new clip. Nothing is built until the first texts are cleared.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

@@ -83,7 +83,8 @@ export { seasonOf, yearOf } from './world.ts';
 /**
  * forecast(source, plan): expected outputs (with the tools as they are), refused orders, the food
  * (seasons it lasts, the expected crop, whether it lasts to the next harvest), worn or blunt tools,
- * the current stage's need, years left.
+ * the current stage's need, years left, and whether several members warn while the household is not
+ * prepared for ridicule (decision 64).
  */
 export { forecast } from './api.ts';
 export type { Forecast, SkillInfo, StageInfo } from './queries.ts';
