@@ -12,29 +12,29 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 These are points an agent could not settle. They are not content items. The pages that were read are named in `docs/history-notes.md` and under "Looked up" below.
 
-**Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, the building time (decision 20, since replaced by decision 49: "perhaps 40 to 50 years"), farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“), and decisions 48 to 59 with the findings recorded beside them. These settle the old questions 1 ("entrance" / „Eingang“, decision 57), 2 (no saw, decision 56), 3 (the German working title, decision 59), 7 (ridicule cites no verse) and 8 („Familie“, and „Hausgemeinschaft“ only for Hebräer 11:7, decision 58).
+**Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, the building time (decision 20, since replaced by decision 49: "perhaps 40 to 50 years"), farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“), and decisions 48 to 59 with the findings recorded beside them. These settle the old questions 1 ("entrance" / „Eingang“, decision 57), 2 (no saw, decision 56), 3 (the German working title, decision 59), 7 (ridicule cites no verse) and 8 („Familie“, and „Hausgemeinschaft“ only for Hebräer 11:7, decision 58). Decisions 64 to 71 settle the old questions 9 ("holy myriads" keeps the term with a few words on it, decision 70), 13 (Enoch lived 365 years, decision 69), 15 („Familienstudierabend“, decision 71), 16 ("Just so" only when the ark is complete, decision 68) and 23 (the responses name the member, decision 67).
 
 **Still open** (each question keeps the number it was first given, so that the notes under "Looked up" still point to it)
 
 - 4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
 - 5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
 - 6. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
-- 9. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering. Keep, or add a few words?
 - 10. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
 - 11. **Region names.** The nine regions are named by the land only: Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands; German Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland. Is „Oberlauf“ / „Unterlauf“ clear enough on a map without „des Flusses“?
 - 12. **The violence events and Genesis 6:4.** The four events now cite Genesis 6:11 only and say nothing about the Nephilim, although their ids say `nephilim_event`. Each begins with the same sentence on 6:11, so the verse has one wording. Is the repetition acceptable, or should the verse stand once beside the panel instead?
-- 13. **Enoch's age when God took him.** `worship.topic.enoch` says that God took Enoch when he was 365. The verses give 365 as his whole lifespan and then say that God took him; the age at that moment is an inference. Keep, or say only that he lived 365 years?
 - 14. **German covenant verb.** 1. Mose 6:18 has the present tense. `instruction.household` says „dass er mit ihm einen Bund schließt“ (indicative in reported speech). The Konjunktiv I „schließe“ is more formal. Which?
-- 15. **The worship evening's title.** "Family worship" / „Gemeinsame Anbetung“ (`worship.title`). Is there a German term families know better? It was not looked up.
-- 16. **The title "Just so" of `instruction.did_so`** reads like an outcome before any work is done (`docs/history-notes.md`, A, "What the game should change", item 5). Retitle the panel, or show it only at the end? Not changed.
 - 17. **The order in `instruction.household`** (wife before sons, while Genesis 6:18 names the sons first; item 4 of the same list) was not changed: the meaning is the same, and the verse's order would bring the line back towards the verse's clause order, which the second pass moved it away from. Change it anyway?
 - 18. **The building time.** `note.assumption.building_time` now names only the book Imitate Their Faith, whose chapter on Noah speaks of perhaps 40 to 50 years. *Insight* "Noah", cited there before, speaks of the years that were left when the instructions came, which is another statement, so it is no longer cited. The 40 to 50 years were noted from the English chapter; please check that the German chapter (*Ahmt ihren Glauben nach*, Kapitel 2) says the same.
 - 19. **What the video says.** `note.assumption.trade`, `note.assumption.warning_shown` and `note.assumption.settlement_people` name the video "Noah – He Walked With God" / „Noah – er wandelte mit Gott“ for buying and selling, for the family warning with Noah, and for mockery. They rest on the lead's notes of an automatic transcript (`docs/history-notes.md`, D) and, since the review, on the video's German on-screen captions, which the lead read on stills for all three points (buying and selling at the market scene, Noah and his family having to warn all people, and the laughing and mocking; D2). It stays the video's portrayal, not a verse. Your own look at those passages is still wanted.
 - 20. **The smith's offer** (`event.smith_offer`). The smith says that many people fear the Nephilim and that a weapon would help against the dangers out there. Since the review, everything he says stands inside his reported speech ("He said that …", „Er sagte, dass …“, with the everyday Konjunktiv II „hätten“ and „helfen würde“, no Konjunktiv I), so the narrator does not agree with him. It names no deed, size or name, and the household says no in one sentence. Is that the tone you want?
 - 21. **„Zimmermannswerkzeug“** is now the German name of the shaping tools (adzes and mallets), as the review proposed, instead of „Zimmerwerkzeug“. It is one word that reads in every case and in both composed lines („Zimmermannswerkzeug reparieren“). Alternatives: „Formwerkzeug“, or „Dechsel und Hämmer“, which changes in the dative.
 - 22. **`resource.stores.note`** was added although the name "Ark stores" / „Archenvorrat“ does not mention food, because decision 50 asks the description to say that the stores stand for food and water. Nothing in the interface uses it yet.
-- 23. **The responses name the member who warned.** Each of the six `response.*` lines has `{member}` as the subject of its clause, so that the German name stays in the nominative. The interface has to fill `{member}` with the `member.*` text. Is a name in every response what you want, or should they name nobody?
 - 24. **„Lukas“** was confirmed today on the German book list (one read), and so was „Hesekiel“; `docs/glossary.md` now says so. Nothing is open here.
+- 25. **How "holy myriads" is explained** (`worship.topic.enoch`, decision 70). Both footnotes on Jude 14 give "tens of thousands" / „Zehntausenden“ as another rendering, introduced with "Or" / „Oder“; neither says who the myriads are. The lines follow that: "his holy myriads, or tens of thousands," and „seinen heiligen Myriaden oder Zehntausenden“. The page tool judged „also Zehntausenden“ (that is) to say more than the footnote, so it was not used. Is "or" / „oder“ clear enough, or would you rather have "that is" / „also“?
+- 26. **Where the "Just so" panel stands** (decision 68). The content index now gives `instruction.did_so` a field `placement: 'complete'`: it is shown only when the ark is complete, after `event.complete`, as the last panel of tier 1. `event.complete.body` no longer tells Genesis 6:22, so the verse has one wording under one key. The order (first "The ark stands", then "Just so") is the `content` agent's proposal; the panel's own text is unchanged.
+- 27. **The market** (decision 66) was added to `note.assumption.trade` as one sentence instead of a new entry, because that entry already says that buying and selling in Noah's time is a game assumption and already tells Matthew 24:38, 39 and Luke 17:27, 28. Is one entry for trade and market what you want?
+- 28. **The second reading of Genesis 6:16.** Read again today, the footnote in both languages gives the window for light as the reading of the main text and the sloping roof as another view („möglicherweise auch“), with a one-cubit slope and no "about". `note.account.decks_window_door` no longer says that the verse "can be read in two ways", which made the two equal, and the German no longer shares a run of nine words with the German footnote. `docs/history-notes.md`, B1, still says "about one cubit" for the roof; only the glossary row was corrected.
+- 29. **`note.assumption.prepared`** (decisions 60 and 64) also says that preparing for danger helps in the same way, because the rule halves drops from violence too (`docs/tier1-rules.md`, section 12). It gives no number. Keep that sentence, or name ridicule only?
 
 **To compare with the source** (wordings the review asked you to hold against the page; not reworded, because no run of six words was seen without the page)
 
@@ -80,16 +80,16 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
 - [ ] `event.disagreement` · event · - · en:aeb1fb59 · de:37757527
 - [ ] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
-- [ ] `event.complete` · event · Genesis 6:22 · en:8b339a9c · de:8c5ced42
+- [ ] `event.complete` · event · - · en:f12d6a22 · de:f62f5642
 - [ ] `event.smith_offer` · event · - · en:bcc065af · de:87e9d2bb
 - [ ] `response.ridicule` · response · - · en:0680b7e3 · de:660670d8
 - [ ] `response.indifference` · response · Matthew 24:38, 39 · en:0cfb4a0a · de:1d7e73a2
-- [ ] `worship.formats` · worship · - · en:80725ff5 · de:69fde632
+- [ ] `worship.formats` · worship · - · en:80725ff5 · de:42263522
 - [ ] `worship.topic.creation` · worship · Genesis 1 · en:39858a38 · de:b6aa7a19
 - [ ] `worship.topic.garden` · worship · Genesis 2 · en:6065614c · de:17adae4d
 - [ ] `worship.topic.promise` · worship · Genesis 3:14, 15 · en:899027cf · de:68f3e6c4
 - [ ] `worship.topic.abel` · worship · Genesis 4:2-10 · en:eb45d1d7 · de:05806f17
-- [ ] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:c6c19b9c · de:55d7ce01
+- [ ] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:eb52adc5 · de:3f3106ef
 - [ ] `worship.topic.ark_instructions` · worship · Genesis 6:14-22 · en:5773e5e7 · de:37da406a
 - [ ] `worship.prayer` · worship · - · en:f633ea86 · de:8c42551c
 - [ ] `worship.prepare.ridicule` · worship · - · en:c1b4e348 · de:bbe9f25d
@@ -100,7 +100,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.account.commission` · note · Genesis 6:18 · en:6df44a86 · de:7bc02bec
 - [ ] `note.account.size` · note · Genesis 6:14, 15 · en:c1e307a6 · de:9dc3b376
 - [ ] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
-- [ ] `note.account.decks_window_door` · note · Genesis 6:16 · en:a9c741d7 · de:95c84770
+- [ ] `note.account.decks_window_door` · note · Genesis 6:16 · en:1af498fb · de:d27676a7
 - [ ] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
 - [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:6c7bb1f4
 - [ ] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
@@ -125,7 +125,8 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
 - [ ] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
-- [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:f150893f
+- [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
+- [ ] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
 - [ ] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
 - [ ] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
 - [ ] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
@@ -135,9 +136,9 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:915d0201 · de:9c1d17bb
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
-- [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:a23070d5 · de:fb174942
+- [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
 - [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:308755f0
 - [ ] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
@@ -391,3 +392,25 @@ No page was opened. Each change follows the reviewer's notes and `docs/history-n
 - `term.tools`, `term.smith`: German „Zimmermannswerkzeug“ (open question 21).
 - `note.account.animals`: cites Genesis 7:1 as well, where the account names Jehovah as the one who speaks (`docs/history-notes.md`, A6).
 - Decision 60 (ridicule after warning weighs once in a season): no note or term says or implies that each visit costs unity, so nothing was reworded for it.
+
+### 2026-12-05: decisions 64 to 71, `content` agent (sixth pass)
+
+Same fetch tool, which returns a small model's summary of the page. Each read asked about a few verses and their footnotes, and whether the candidate sentences share a run of five or more words with them, keep their clauses in order, or say more or less. No verse text is recorded here. 6 reads in all.
+
+**Pages**
+
+| Code | Page | Language | What was asked |
+| --- | --- | --- | --- |
+| E5e / E5d | Genesis 5: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/5, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/5 | en / de | 5:21-24: lifespan, age when taken, the true God, the verb for taking; footnotes |
+| EJude-e / EJude-d | Jude: …/nwtsty/65/1 | en / de | 14, 15: Jehovah, tense, the term for those who come with him and its footnote, whether any note says who they are |
+| E6e / E6d | Genesis 6: …/nwtsty/1/6 | en / de | 6:16: the window, where the cubit is measured from, the footnote's readings |
+
+**Per item**
+
+- `worship.topic.enoch` (decisions 69, 70): E5e, E5d, EJude-e, EJude-d. Both languages give 365 years as Enoch's whole lifespan and no age for the moment God took him; the one he walked with is the true God / „dem wahren Gott“; the verb is took / „nahm ihn weg“. The line now says only that his life lasted 365 years. The first German draft („Henoch lebte insgesamt 365 Jahre“) matched verse 23 word for word and was replaced. Jude 14 has Jehovah in both languages; the footnote on "holy myriads" / „heiligen Myriaden“ gives "tens of thousands" / „Zehntausenden“ as another rendering, and no note says who they are (open question 25). The tense question of open question 6 stands.
+- `instruction.did_so`, `event.complete` (decision 68): no page; the text of `instruction.did_so` is unchanged. `event.complete.body` drops its Genesis 6:22 sentence and its reference; the group for Genesis 6:22 is gone from `src/content/shared.ts`, because one key tells the verse now (open question 26).
+- `note.account.decks_window_door`, `note.assumption.roof_window` (decision 65): E6e, E6d. English main text: a window for light, one cubit from the top; German: „Lichtöffnung“, one Elle below the roof. The footnote gives the window as the main reading and the sloping roof as another view, one cubit, no "about"; nothing says the form is known (open question 28). `instruction.window` was read against the verse again and left as it is: no run of five words in either language. `note.assumption.roof_window` now says what the game draws, that the picture fits both readings (pointing to "Decks, window and entrance" instead of telling the footnote again) and that the form is not known.
+- `note.assumption.trade` (decision 66): no page; one sentence on the market, which is a game assumption that follows decision 47. The verse sentences are unchanged (open question 27).
+- `note.assumption.prepared` (new; decisions 60, 64): no page; `docs/tier1-rules.md`, sections 12 and 13. `note.assumption.unity` says only in general that whatever raises or lowers unity is assumed, so the rule got its own entry (open question 29).
+- `worship.formats`, `note.assumption.family_worship` (decision 71): no page. German „Familienstudierabend“ in `worship.title`, in the title of the note and in its first sentence; no other German line named the evening. The English is unchanged.
+- Decision 67 (the responses name the member): nothing to change.
