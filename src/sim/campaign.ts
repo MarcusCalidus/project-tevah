@@ -12,7 +12,7 @@ import type { Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './t
 import { yearOf } from './world.ts';
 
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /**
  * A campaign: plain data. `current` is the state the player works on (design changes go here),
@@ -126,21 +126,46 @@ function addTools(state: unknown): unknown {
  * that was ever published must keep loading (CONTRIBUTING section 5). A migration never changes
  * the data it is given.
  * - 1 to 2: every state gets the tools of section 22 in full condition and `smithOfferTold`
- *   false. `lastWorship` now holds
- *   the last evening that was held; a format-1 value is kept as it is (at worst one evening counts
- *   as not different).
+ *   false. `lastWorship` now holds the last evening that was held; in format 1 it held last
+ *   season's setting, so it is `none` after a season without worship. That value is kept as it is:
+ *   the next evening then counts as a different format (section 12) and gains one point too many,
+ *   once, if the last evening held had the same format. The migration does not guess a format
+ *   instead: which format the last evening had cannot be read from a format-1 state, and a wrong
+ *   guess would withhold a point that is due.
+ * - 2 to 3: decision 48 lets any member warn, so the event `warn_response` names the member who
+ *   warned. In format 2 only Noah could warn: each `warn_response` in `lastEvents` gets
+ *   `member: 'noah'`. `lastWarnTurn` (now the last visit by anyone) keeps its value: in format 2
+ *   every visit was Noah's.
  */
 export const MIGRATIONS: Readonly<Record<number, (data: Record<string, unknown>) => Record<string, unknown>>> = deepFreeze({
-  1: (data: Record<string, unknown>) => {
-    const copy = clone(data);
-    return {
-      ...copy,
-      current: addTools(copy.current),
-      seasonStart: addTools(copy.seasonStart),
-      restorePoints: Array.isArray(copy.restorePoints) ? copy.restorePoints.map(addTools) : copy.restorePoints,
-    };
-  },
+  1: (data: Record<string, unknown>) => eachState(clone(data), addTools),
+  2: (data: Record<string, unknown>) => eachState(clone(data), nameWarner),
 });
+
+/** A campaign record with `change` applied to each of its states (anything that is not a list of states is left for the checks). */
+function eachState(copy: Record<string, unknown>, change: (state: unknown) => unknown): Record<string, unknown> {
+  return {
+    ...copy,
+    current: change(copy.current),
+    seasonStart: change(copy.seasonStart),
+    restorePoints: Array.isArray(copy.restorePoints) ? copy.restorePoints.map(change) : copy.restorePoints,
+  };
+}
+
+/** Format 2 to 3 for one state: every `warn_response` event in `lastEvents` names Noah, who alone could warn in format 2. */
+function nameWarner(state: unknown): unknown {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  const record = state as Record<string, unknown>;
+  if (!Array.isArray(record.lastEvents)) return state;
+  const lastEvents = record.lastEvents.map((e: unknown) => {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return e;
+    const event = e as Record<string, unknown>;
+    if (event.id !== 'warn_response' || !event.params || typeof event.params !== 'object' || Array.isArray(event.params)) return e;
+    const params = event.params as Record<string, unknown>;
+    return 'member' in params ? e : { ...event, params: { ...params, member: 'noah' } };
+  });
+  return { ...record, lastEvents };
+}
 
 /** A campaign as versioned JSON text. */
 export function serializeCampaign(campaign: Campaign): string {
@@ -151,10 +176,16 @@ export type LoadResult =
   | { readonly ok: true; readonly campaign: Campaign }
   | { readonly ok: false; readonly reason: LoadRefusal; readonly field: string | null };
 
+/** The fields of a saved campaign. */
+const CAMPAIGN_KEYS: readonly string[] = ['formatVersion', 'current', 'seasonStart', 'restorePoints'];
+
 /**
  * Reads a campaign written by `serializeCampaign`, migrating older formats. Refuses text that is
- * not JSON or not a campaign (`invalid`), formats it does not know (`unknown_version`), and states
- * of the wrong shape (`invalid_state`, with the path of the first wrong field). The result is frozen.
+ * not JSON or not a campaign (`invalid`; with the name of a field a campaign does not have),
+ * formats it does not know (`unknown_version`), and states of the wrong shape (`invalid_state`,
+ * with the path of the first wrong field, a field a state does not have included). Unknown fields
+ * are checked after the migrations, so a migration may drop a field that an older format had.
+ * The result is frozen.
  */
 export function deserializeCampaign(text: string): LoadResult {
   const refuse = (reason: LoadRefusal, field: string | null = null): LoadResult => ({ ok: false, reason, field });
@@ -176,6 +207,8 @@ export function deserializeCampaign(text: string): LoadResult {
     version += 1;
     record = { ...record, formatVersion: version };
   }
+  const extra = Object.keys(record).find((k) => !CAMPAIGN_KEYS.includes(k));
+  if (extra !== undefined) return refuse('invalid', extra);
   if (!Array.isArray(record.restorePoints) || record.restorePoints.length === 0) return refuse('invalid_state', 'restorePoints');
   const bad =
     invalidStateField(record.current, 'current') ??

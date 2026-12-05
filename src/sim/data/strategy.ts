@@ -1,4 +1,4 @@
-import type { SkillId, WorshipFormat } from '../ids.ts';
+import type { SkillId, TaskId, WorshipFormat } from '../ids.ts';
 
 /*
  * Tuning of the reference strategy (a careful player used by tests, fixtures and the campaign
@@ -50,3 +50,8 @@ export const REFERENCE_EXPLORE_WEIGHTS = { settlement: 6, tarpit: 4, forest: 1 }
 export const REFERENCE_EXPLORE_REACH = 10;
 /** Known reachable timber below which the reference strategy explores for more forest. */
 export const REFERENCE_TIMBER_KNOWN_MIN = 600;
+/**
+ * Section 13 (decision 48), the option `warner: 'least_useful'`: the tasks a member may be taken
+ * from to warn when nobody is free. Farming, storing, exploring and the smith are not among them.
+ */
+export const REFERENCE_WARN_TAKE_FROM: readonly TaskId[] = ['fell', 'haul', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat'];

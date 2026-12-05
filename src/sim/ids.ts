@@ -173,7 +173,10 @@ export type FailureId = (typeof FAILURES)[number];
 
 /**
  * Section 5: why an order is not possible. `no_smith`: a `visit_smith` order to a settlement
- * without a smith; `nothing_to_repair`: it names no set, or only sets in full condition (section 22).
+ * without a smith; `nothing_to_repair`: it names no set, or only sets in full condition;
+ * `price_not_spare`: the larder does not hold one set's price beyond this season's meal (section
+ * 22). `compartments_not_built`: `store` before the compartments stage is finished and its design
+ * check has passed (section 9, decision 51).
  */
 export const REFUSAL_REASONS = Object.freeze([
   'unexplored',
@@ -182,12 +185,13 @@ export const REFUSAL_REASONS = Object.freeze([
   'wrong_place',
   'skill_missing',
   'wrong_season',
-  'noah_only',
   'wrong_stage',
   'design_not_set',
   'settlement_field',
   'no_smith',
   'nothing_to_repair',
+  'price_not_spare',
+  'compartments_not_built',
 ] as const);
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
@@ -264,13 +268,15 @@ export type ReportId = (typeof REPORT_IDS)[number];
  * - commission {}: shown once at turn 0 (in `lastEvents` of a new game).
  * - worship {format, topic?}: the season's worship evening; `topic` is a worship topic for
  *   `account` and `retell`, the prepare topic for `prepare`, and absent for `prayer`.
- * - warn_response {kind, variant, hex}: the response to Noah's visit; kind `ridicule` or `indifference`.
+ * - warn_response {kind, variant, hex, member}: the response to one warning visit (section 13; any
+ *   member may warn, decision 48); kind `ridicule` or `indifference`. One event per member who
+ *   warned, in the order of MEMBERS. `member` since save format 3.
  * - settlement_ridicule {variant}; disagreement {variant, couple_a, couple_b}; disagreement_resolved {couple_a, couple_b}.
  * - nephilim_event_1 .. nephilim_event_4 {region}: the named violence events.
  * - lamech_death {}; complete {}.
  * - smith_offer {}: section 22 (decision 46): told once, in the season of the household's first
  *   visit to a smith that is carried out; the smith offers weapons and the household declines. No effect.
- * - warn_reminder {ever_warned}: `ever_warned` is true if Noah has made a warning visit before
+ * - warn_reminder {ever_warned}: `ever_warned` is true if anyone of the household has made a warning visit before
  *   (the season of the last visit stays hidden, section 21).
  */
 export const EVENT_IDS = Object.freeze([
