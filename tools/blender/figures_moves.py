@@ -423,12 +423,254 @@ def sit_b(u):
     return L, root
 
 
+
+
+# ----- daily life in the settlements (decision 77), and the Nephilim (decisions 75, 76) -------------
+# Nobody here turns to anyone, points, waves or raises both arms; every movement is about the work in
+# hand. They are written into `villager_moves.glb` with the same skeleton.
+
+VILLAGE_MOVES = [("smith", 1.0), ("talk_a", 4.0), ("talk_b", 5.0), ("eat", 4.0), ("sell", 4.0), ("browse", 5.0), ("carry_jar", 1.25), ("herd", 1.5),
+                 ("stand_heavy", 5.0), ("walk_heavy", 1.5)]
+VILLAGE_PROPS = {"smith": {"grip_r": "prop_hammer", "grip_l": "prop_tongs"}, "eat": {"grip_l": "prop_bowl"}, "sell": {"grip_r": "prop_pot"},
+                 "carry_jar": {"load": "prop_jar"}, "herd": {"grip_r": "prop_staff"}}
+BOWL_HAND = E(-70.0, 0.0, 0.0)  # the left hand's turn while it holds the bowl (the prop is made for it)
+
+
+def arms_down(L, a=4.0):
+    for side in ("_l", "_r"):
+        L["upper_arm" + side] = E(-a, 0, 0)
+        L["forearm" + side] = E(-10, 0, 0)
+
+
+def smith(u):
+    """At the anvil (its top 0.75 m high, 0.55 m in front): the left hand holds the piece with tongs at
+    a slant; the right hand strikes with the hammer, brought up beside the shoulder at a slant (never
+    straight up) and down onto the piece."""
+    L = {}
+    stance_apart(L, 14.0, 6.0, 7.0)
+    lift = keyed([(0.0, 0.0), (0.12, 0.0), (0.55, 1.0), (0.78, 0.0)], u)
+    L["spine"] = E(16.0 - 4 * lift, 0, -6.0)
+    L["chest"] = E(6.0, 0, -4.0 + 6 * lift)
+    L["neck"] = E(-12.0, 0, 6.0)
+    L["head"] = E(-8.0, 0, 0)
+    root = plant(L)
+    work = Vector((0.06, -0.52, 0.8)) - Vector(root)
+    # tongs: held by the left hand, reaching down to the piece at a slant
+    Gl = Vector((0.26, -0.26, 0.9)) - Vector(root)
+    Rl_ = tool_frame(work - Gl, Vector((0, 0, 1)))
+    Rf = arm_ik(L, "_l", wrist_for("_l", Gl, Rl_), (0.7, 0.3, -0.6))
+    hand_to(L, "_l", Rf, Rl_)
+    # hammer: from the strike on the piece to beside the right shoulder
+    D_hit = Vector((0.25, -0.55, -0.8)).normalized()
+    G_hit = work + Vector((0.0, 0.0, 0.04)) - D_hit * 0.3
+    D_top = Vector((0.2, -0.55, 0.55)).normalized()
+    G_top = Vector((-0.24, -0.22, 1.24)) - Vector(root)
+    D = D_hit.lerp(D_top, lift).normalized()
+    G = G_hit.lerp(G_top, lift)
+    R = tool_frame(D, Vector((0, 0, -1)) if lift < 0.5 else Vector((0, -1, 0)))
+    Rf = arm_ik(L, "_r", wrist_for("_r", G, R), (-0.7, 0.2, -0.6))
+    hand_to(L, "_r", Rf, R)
+    return L, root
+
+
+def talk_a(u):
+    """Standing and talking: a small turn of the head, the right hand moving a little at waist height."""
+    w = 2 * math.pi * u
+    L, root = stand(u)
+    L["upper_arm_r"] = E(-16.0 - 4 * math.sin(2 * w), 4.0, 0)
+    L["forearm_r"] = E(-40.0 - 8 * math.sin(3 * w + 0.5), 0, -8.0)
+    L["hand_r"] = E(0, 0, 12.0 * math.sin(2 * w))
+    L["neck"] = E(-2.0, 0, 6.0 * math.sin(w))
+    L["head"] = E(2.0 + 3.0 * math.sin(2 * w + 1.0), 0, 4.0 * math.sin(w))
+    return L, root
+
+
+def talk_b(u):
+    """Standing and talking, the weight on one leg, the left hand resting at the sash, a slow nod."""
+    w = 2 * math.pi * u
+    L = {}
+    leg(L, "_l", 2.0, 10.0, 3.0)
+    leg(L, "_r", -2.0, 2.0, 1.0)
+    L["hips"] = E(0, 4.0, -3.0)
+    L["spine"] = E(2.0, -4.0, 2.0)
+    L["chest"] = E(0.5 * math.sin(w), 0, 2.0)
+    L["neck"] = E(-2.0 + 3.0 * max(0.0, math.sin(2 * w)), 0, -5.0 + 4.0 * math.sin(w))
+    L["head"] = E(2.0, 0, -3.0)
+    L["upper_arm_r"] = E(-4.0, 0, 0)
+    L["forearm_r"] = E(-12.0 - 6 * math.sin(w), 0, 0)
+    root = plant(L)
+    S, Rw = fk(L)
+    J = skeleton()
+    sash = S["spine"] @ (Vector(J["spine"]) + Vector((0.1, -0.15, -0.02)))
+    Rf = arm_ik(L, "_l", sash + Vector((0.0, 0.0, 0.06)), (0.8, 0.4, -0.3))
+    hand_to(L, "_l", Rf, Rf @ E(-20, 0, 25))
+    return L, root
+
+
+def eat(u):
+    """Sitting on the ground with a bowl in the left hand, the right hand from the bowl to the mouth."""
+    w = 2 * math.pi * u
+    root = seat_root()
+    L = {}
+    leg(L, "_l", 72.0, 118.0, 8.0)
+    leg(L, "_r", 80.0, 28.0, 0.0)
+    L["thigh_r"] = E(0, 0, -16.0) @ L["thigh_r"]
+    L["foot_r"] = E(-20.0, 0, 0)
+    L["spine"] = E(10.0 + 0.6 * math.sin(2 * w), 0, 0)
+    L["chest"] = E(4.0, 0, 0)
+    L["neck"] = E(-4.0, 0, 0)
+    L["head"] = E(4.0 * keyed([(0.0, 0.0), (0.3, 1.0), (0.45, 1.0), (0.6, 0.0)], u), 0, 0)
+    S, Rw = fk(L, root)
+    J = skeleton()
+    bowl = S["spine"] @ (Vector(J["spine"]) + Vector((0.13, -0.3, 0.02))) - Vector(root)
+    Rf = arm_ik(L, "_l", bowl + BOWL_HAND @ (Vector(J["hand_l"]) - Vector(J["grip_l"])), (0.8, 0.2, -0.5))
+    hand_to(L, "_l", Rf, BOWL_HAND)
+    S, Rw = fk(L, root)
+    mouth = S["head"] @ (Vector(J["head"]) + Vector((0.0, -0.1, 0.0))) - Vector(root)
+    # the right hand rests on the right knee, dips into the bowl from its near side, goes to the mouth
+    rest = S["shin_r"] @ (Vector(J["shin_r"])) - Vector(root) + Vector((0.0, -0.02, 0.08))
+    dip = bowl + Vector((-0.07, 0.0, 0.1))
+    to_bowl = keyed([(0.0, 0.0), (0.1, 0.0), (0.22, 1.0), (0.7, 1.0), (0.85, 0.0)], u)
+    reach = keyed([(0.0, 0.0), (0.24, 0.0), (0.38, 1.0), (0.46, 1.0), (0.62, 0.0)], u)
+    target = rest.lerp(dip, to_bowl).lerp(mouth + Vector((-0.02, -0.04, -0.05)), reach)
+    Rf = arm_ik(L, "_r", target, (-0.8, 0.2, -0.5))
+    hand_to(L, "_r", Rf, Rf @ E(-40.0 * reach, 0, 0))
+    return L, root
+
+
+def sell(u):
+    """Behind a stall: the right hand sets a pot down on the board and lifts it again; the left hand
+    weighs something in the palm at waist height."""
+    L = {}
+    leg(L, "_l", 4.0, 8.0, 4.0)
+    leg(L, "_r", -2.0, 6.0, 4.0)
+    down = keyed([(0.0, 0.0), (0.25, 1.0), (0.45, 1.0), (0.7, 0.0)], u)
+    L["spine"] = E(8.0 + 18.0 * down, 0, -3.0)
+    L["chest"] = E(3.0, 0, 0)
+    L["neck"] = E(-6.0 - 6 * down, 0, 0)
+    L["head"] = E(-4.0, 0, 0)
+    root = plant(L)
+    G = Vector((-0.16, -0.38, 1.0)).lerp(Vector((-0.12, -0.5, 0.52)), down) - Vector(root)
+    R = Matrix.Identity(3)
+    Rf = arm_ik(L, "_r", wrist_for("_r", G, R), (-0.7, 0.4, -0.4))
+    hand_to(L, "_r", Rf, R)
+    S, Rw = fk(L)
+    J = skeleton()
+    bob = 0.03 * math.sin(2 * math.pi * u * 3)
+    palm = S["spine"] @ (Vector(J["spine"]) + Vector((0.2, -0.28, 0.05 + bob)))
+    Rf = arm_ik(L, "_l", palm, (0.8, 0.3, -0.4))
+    hand_to(L, "_l", Rf, Rf @ E(-60, 0, 0))
+    return L, root
+
+
+def browse(u):
+    """Bent a little over goods on the ground or a low board; the right hand turns something over."""
+    w = 2 * math.pi * u
+    L = {}
+    leg(L, "_l", 10.0, 16.0, 5.0)
+    leg(L, "_r", 2.0, 8.0, 5.0)
+    L["spine"] = E(28.0 + 2 * math.sin(w), 0, 4.0 * math.sin(w))
+    L["chest"] = E(8.0, 0, 0)
+    L["neck"] = E(-16.0, 0, 6.0 * math.sin(w))
+    L["head"] = E(-6.0, 0, 0)
+    root = plant(L)
+    target = Vector((-0.12 + 0.04 * math.sin(w), -0.55, 0.5 + 0.03 * math.sin(2 * w))) - Vector(root)
+    Rf = arm_ik(L, "_r", target, (-0.7, 0.4, -0.3))
+    hand_to(L, "_r", Rf, Rf @ E(-20, 0, 15 * math.sin(2 * w)))
+    S, Rw = fk(L)
+    J = skeleton()
+    knee = S["shin_l"] @ Vector(J["shin_l"])
+    hip = S["thigh_l"] @ Vector(J["thigh_l"])
+    Rl = arm_ik(L, "_l", hip.lerp(knee, 0.6) + Vector((0.03, -0.08, 0.05)), (0.7, 0.3, -0.3))
+    hand_to(L, "_l", Rl, Rw["thigh_l"] @ E(-70, 0, 0))
+    return L, root
+
+
+def carry_jar(u):
+    """Walking with a water jar upright on the right shoulder, the right hand steadying it in front."""
+    L = {}
+    walk_legs(L, u, 13.0, 0.9)
+    L["spine"] = L["spine"] @ E(1.0, 4.0, 0)
+    L["neck"] = E(0, -6.0, 0)
+    a = 0.6 * 13.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
+    L["upper_arm_l"] = E(-a, -3.0, 0)
+    L["forearm_l"] = E(-12, 0, 0)
+    S, _ = fk(L)
+    J = skeleton()
+    load = S["load"] @ Vector(J["load"])
+    # the hand at the front of the jar's belly, the elbow down in front of the shoulder (no arm out)
+    Rf = arm_ik(L, "_r", load + Vector((0.01, -0.12, 0.1)), (-0.3, -0.6, -0.75))
+    S, Rw = fk(L)
+    hand_to(L, "_r", Rf, Rw["chest"] @ E(-160, 0, -15))
+    return L, plant(L)
+
+
+def herd(u):
+    """A slow walk behind the animals, the staff in the right hand held low at a slant, its tip
+    toward the ground ahead (never upright before the body, never across it)."""
+    L = {}
+    walk_legs(L, u, 12.0, 0.8)
+    a = 0.5 * 12.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
+    L["upper_arm_l"] = E(-a, -2.0, 0)
+    L["forearm_l"] = E(-12, 0, 0)
+    swing = math.cos(2 * math.pi * u)
+    G = Vector((-0.26, -0.2 - 0.04 * swing, 0.86))
+    D = Vector((-0.12, -0.72, -0.68 - 0.06 * swing)).normalized()
+    R = tool_frame(D, Vector((0, 0, -1)))
+    Rf = arm_ik(L, "_r", wrist_for("_r", G, R), (-0.6, 0.4, -0.5))
+    hand_to(L, "_r", Rf, R)
+    return L, plant(L)
+
+
+def stand_heavy(u):
+    """One of the Nephilim standing: the weight on the right leg, the right hand resting on the belt,
+    the left arm hanging, breathing; the head turns slowly. No crossed arms, never both hands on the hips."""
+    w = 2 * math.pi * u
+    L = {}
+    leg(L, "_r", 0.0, 2.0, 3.0)
+    leg(L, "_l", 6.0, 14.0, 6.0)
+    L["hips"] = E(0, -4.0, 4.0)
+    L["spine"] = E(1.0 + 0.8 * math.sin(w), 3.0, -2.0)
+    L["chest"] = E(-1.0 * math.sin(w), 0, -2.0)
+    L["neck"] = E(-1.0, 0, 5.0 * math.sin(w))
+    L["head"] = E(1.0, 0, 3.0 * math.sin(w))
+    L["upper_arm_l"] = E(-3.0, -3.0, 0)
+    L["forearm_l"] = E(-8.0, 0, 0)
+    root = plant(L)
+    S, Rw = fk(L)
+    J = skeleton()
+    belt = S["hips"] @ (Vector(J["hips"]) + Vector((-0.17, -0.16, 0.12)))
+    Rf = arm_ik(L, "_r", belt + Vector((0.0, 0.0, 0.07)), (-0.6, 0.6, -0.4))
+    hand_to(L, "_r", Rf, Rw["hips"] @ E(-20, 0, -10))
+    return L, root
+
+
+def walk_heavy(u):
+    """One of the Nephilim walking: a slow, heavy stride, the body swaying from side to side."""
+    L = {}
+    w = walk_legs(L, u, 19.0, 0.9)
+    L["hips"] = E(0, 3.0 * math.sin(w), -7.0 * math.cos(w))
+    L["spine"] = E(5.0, -3.0 * math.sin(w), 4.0 * math.cos(w))
+    L["chest"] = E(0, 0, 3.0 * math.cos(w))
+    for side, ph in (("_l", 0.5), ("_r", 0.0)):
+        a = 0.45 * 19.0 * math.cos(2 * math.pi * ((u + ph) % 1.0))
+        L["upper_arm" + side] = E(-a, (4.0 if side == "_r" else -4.0), 0)
+        L["forearm" + side] = E(-14, 0, 0)
+    return L, plant(L)
+
+
+VILLAGE_FUNCS = {"smith": smith, "talk_a": talk_a, "talk_b": talk_b, "eat": eat, "sell": sell, "browse": browse, "carry_jar": carry_jar, "herd": herd,
+                 "stand_heavy": stand_heavy, "walk_heavy": walk_heavy}
+
 FUNCS = {"stand": stand, "walk": walk, "carry": carry, "fell": fell, "hew": hew, "stoop": stoop, "sit_a": sit_a, "sit_b": sit_b}
+FUNCS.update(VILLAGE_FUNCS)
+DURATION = dict(MOVES)
+DURATION.update(dict(VILLAGE_MOVES))
 
 
 def sample(move):
     """Frames of a move: list of ({bone: Matrix3}, root offset)."""
-    dur = dict(MOVES)[move]
+    dur = DURATION[move]
     n = round(dur * FPS)
     out = []
     for i in range(n + 1):
@@ -438,18 +680,18 @@ def sample(move):
     return out, n
 
 
-def walk_speed():
+def walk_speed(moves=("walk", "carry")):
     """Metres per second at which the renderer should move a walking figure (the stance foot's speed
     backwards under the body, averaged over the stance)."""
     res = {}
     J = skeleton()
-    for move in ("walk", "carry"):
+    for move in moves:
         frames, n = sample(move)
         xs = []
         for L, root in frames[: n // 2]:
             S, _ = fk(L, root)
             xs.append((S["foot_r"] @ Vector(J["foot_r"])).y)
-        dur = dict(MOVES)[move]
+        dur = DURATION[move]
         # the right foot is planted during the first half of the loop
         res[move] = round(abs(max(xs) - min(xs)) / (dur / 2) * 0.8, 2)
     return res
@@ -467,7 +709,7 @@ def to_gltf_quat(m):
     return (q.x, q.z, -q.y, q.w)
 
 
-def write_moves(path):
+def write_moves(path, moves=None, props=None, speeds=("walk", "carry")):
     """A glTF file with the skeleton's nodes (no mesh) and one animation per move."""
     J = skeleton()
     nodes = [{"name": "figure_rig", "children": [1]}]
@@ -499,7 +741,7 @@ def write_moves(path):
         accessors.append(acc)
         return len(accessors) - 1
 
-    for move, dur in MOVES:
+    for move, dur in (moves or MOVES):
         frames, n = sample(move)
         times = add([[i / FPS] for i in range(n + 1)], "SCALAR", True)
         channels, samplers = [], []
@@ -530,7 +772,7 @@ def write_moves(path):
         "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
-        "extras": {"fps": FPS, "props": MOVE_PROPS, "walkSpeed": walk_speed()},
+        "extras": {"fps": FPS, "props": props if props is not None else MOVE_PROPS, "walkSpeed": walk_speed(speeds)},
     }
     js = json.dumps(doc, separators=(",", ":"), sort_keys=True).encode("utf-8")
     while len(js) % 4:

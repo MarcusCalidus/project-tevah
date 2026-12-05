@@ -83,7 +83,7 @@ TILE_METRES = {
     "grass": 2.0,
     "earth_trodden": 2.0,
     "thatch": 1.5,
-    "garment": 0.1,
+    "garment": 1.0,
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
 CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
@@ -578,13 +578,16 @@ def glb(name):
     return _GLB[name]
 
 
-def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=True):
+def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=True, moves_file=None):
     """Blender objects of a figure file, skinned on the CPU from its own joints and inverse bind
     matrices, posed by a clip of figure_moves.glb (or in the file's rest pose), plus the clip's props."""
     doc, blob = glb(name)
     pose = None
+    if move and moves_file is None:
+        names_ = [a["name"] for a in glb("figure_moves")[0]["animations"]]
+        moves_file = "figure_moves" if move in names_ else "villager_moves"
     if move:
-        mdoc, mblob = glb("figure_moves")
+        mdoc, mblob = glb(moves_file)
         pose = glb_io.sample_animation(mdoc, mblob, move, t)
     world = glb_io.world_matrices(doc, pose)
     skin = doc["skins"][0]
@@ -627,7 +630,7 @@ def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=T
         bpy.context.scene.collection.objects.link(ob)
         objs.append(ob)
     if move and with_props:
-        mdoc, _mb = glb("figure_moves")
+        mdoc, _mb = glb(moves_file)
         props = mdoc.get("extras", {}).get("props", {}).get(move, {})
         jindex = {doc["nodes"][j]["name"]: j for j in skin["joints"]}
         for joint, prop in props.items():
@@ -736,6 +739,180 @@ def render_portraits(out_dir, names):
     stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
 
 
+def render_home():
+    """The home from four sides at the game's closest tilt (36 degrees) and from the far tilt (62),
+    on the grass beside a pine, with two of the family standing in the yard for scale; then the
+    settlement houses and the smithy, each from the front and the back at 36 degrees."""
+    out_dir = os.path.join(OUT, "home")
+    os.makedirs(out_dir, exist_ok=True)
+    sc = reset()
+    ground(200, Vector((0, 0, 0)))
+    import_model("home_courtyard")
+    tree = import_model("conifer_pine_c")
+    if tree:
+        tree.location = (7.0, 5.0, 0.0)
+    figure_objects("figure_shem", "stand", 0.0, at=(-0.8, -2.2), turn=0.3)
+    figure_objects("figure_shem_wife", "stand", 1.0, at=(1.4, -1.5), turn=-0.4)
+    parts = []
+    for az in (0, 90, 180, 270):
+        co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_CLOSE, az, 15.0)
+        p = os.path.join(out_dir, f"_home_{az}.png")
+        render(sc, p, (1100, 900))
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    compose(parts[:2], os.path.join(out_dir, "_r0.png"))
+    compose(parts[2:], os.path.join(out_dir, "_r1.png"))
+    stack([os.path.join(out_dir, "_r0.png"), os.path.join(out_dir, "_r1.png")], os.path.join(out_dir, "home_four_sides.png"))
+    co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_PHONE, 0, 24.0)
+    p = os.path.join(out_dir, "home_far.png")
+    render(sc, p, (120, 120))
+    enlarge(p, 6)
+    bpy.data.objects.remove(co)
+    co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_CLOSE, 20, 15.0)
+    render(sc, os.path.join(out_dir, "home_close.png"), (1800, 1400))
+    bpy.data.objects.remove(co)
+    # the settlement set
+    names = ["dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "store_home", "smithy"]
+    for az, tag in ((0, "front"), (180, "back")):
+        sc = reset()
+        ground(300, Vector((0, 0, 0)))
+        for k, n in enumerate(names):
+            o = import_model(n)
+            o.location = (-25 + k * 10.0, 0.0, 0.0)
+        co = ortho_view(sc, (0.0, 0.0, 1.2), PITCH_CLOSE, az, 62.0)
+        render(sc, os.path.join(out_dir, f"settlement_{tag}.png"), (2600, 700))
+        bpy.data.objects.remove(co)
+    print("home done", out_dir)
+
+
+def move_sheets(out_dir, moves_file, cast):
+    """Six frames across each loop of a moves file: front, 36 degrees and from the side, for the
+    figures named per move in `cast` (move -> list of figure names)."""
+    mdoc, mblob = glb(moves_file)
+    for anim in mdoc["animations"]:
+        move = anim["name"]
+        dur = glb_io.duration(mdoc, mblob, move)
+        who = cast.get(move, cast.get("*"))
+        rows = []
+        for turn, views in ((0.0, ((8, "front"), (PITCH_CLOSE, "36"))), (math.pi / 2, ((PITCH_CLOSE, "side"),))):
+            sc = reset()
+            ground(80, Vector((0, 0, 0)))
+            for row, n in enumerate(who):
+                for k in range(6):
+                    figure_objects(n, move, dur * k / 6, at=(-5.0 + k * 2.0, row * 30.0), turn=turn, moves_file=moves_file)
+            for row in range(len(who)):
+                for el, tag in views:
+                    co = ortho_view(sc, (0, row * 30.0, 0.95), el, 0, 13.5)
+                    p = os.path.join(out_dir, f"_{move}_{row}_{tag}.png")
+                    render(sc, p, (2000, 440))
+                    rows.append(p)
+                    bpy.data.objects.remove(co)
+        stack(rows, os.path.join(out_dir, f"move_{move}.png"))
+        print("move sheet", move)
+
+
+def render_village():
+    out_dir = os.path.join(OUT, "village")
+    os.makedirs(out_dir, exist_ok=True)
+    cast = models_figures.VILLAGE_ORDER
+    # (a) the cast standing in a row, beside two of the family for comparison
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    row_names = cast + ["figure_shem", "figure_shem_wife"]
+    for k, n in enumerate(row_names):
+        figure_objects(n, "stand", 0.3 * k, at=(-7.7 + k * 1.4, 0.0))
+    co = ortho_view(sc, (0, 0, 0.85), PITCH_CLOSE, 0, 17.5)
+    render(sc, os.path.join(out_dir, "a_cast_36.png"), (2600, 900))
+    bpy.data.objects.remove(co)
+    # (b) the smith at his anvil in the smithy
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    import_model("smithy")
+    figure_objects("villager_smith", "smith", 0.55, at=(0.2, -1.66), turn=0.0)
+    for az, tag in ((0, "36"), (90, "side"), (270, "side_other")):
+        co = ortho_view(sc, (0.2, -2.0, 1.0), PITCH_CLOSE, az, 4.5)
+        render(sc, os.path.join(out_dir, f"b_smith_{tag}.png"), (1400, 1100))
+        bpy.data.objects.remove(co)
+    # (c) a market: two stalls, a seller, two browsing, two talking, one eating, one passing with a jar
+    sc = reset()
+    ground(120, Vector((0, 0, 0)))
+    for n, x in (("market_stall_a", 0.0), ("market_stall_b", 4.2)):
+        o = import_model(n)
+        o.location = (x, 0.0, 0.0)
+    figure_objects("villager_man_d", "sell", 0.4, at=(-0.2, 0.55), turn=0.0)
+    figure_objects("villager_woman_a", "browse", 1.0, at=(-0.4, -1.15), turn=math.pi)
+    figure_objects("villager_man_b", "browse", 2.5, at=(4.4, -1.1), turn=math.pi + 0.3)
+    figure_objects("villager_man_a", "talk_a", 0.5, at=(1.7, -2.7), turn=-math.pi / 2 - 0.5)
+    figure_objects("villager_woman_d", "talk_b", 1.5, at=(2.6, -2.4), turn=math.pi / 2 + 0.4)
+    figure_objects("villager_man_c", "eat", 1.2, at=(-2.4, -1.6), turn=0.6)
+    figure_objects("villager_woman_b", "carry_jar", 0.3, at=(5.8, -3.2), turn=-math.pi / 2)
+    for az, tag in ((0, "36"), (180, "back")):
+        co = ortho_view(sc, (1.8, -1.2, 1.0), PITCH_CLOSE, az, 12.0)
+        render(sc, os.path.join(out_dir, f"c_market_{tag}.png"), (2000, 1400))
+        bpy.data.objects.remove(co)
+    # (d) a herder with the animals at the tents
+    sc = reset()
+    ground(160, Vector((0, 0, 0)))
+    o = import_model("tent_family")
+    o.location = (0.0, 5.0, 0.0)
+    for k, (n, x, y, r) in enumerate((("sheep_grazing", -2.0, 0.5, 0.3), ("sheep_standing", -0.6, 1.0, 2.8), ("goat_grazing", 0.8, 0.2, 0.1), ("sheep_grazing", 1.9, 1.2, 3.4), ("goat_standing", -1.4, -0.6, 0.5))):
+        a = import_model(n)
+        a.location = (x, y, 0.0)
+        a.rotation_euler = (0, 0, r)
+    figure_objects("villager_herder", "herd", 0.4, at=(0.5, -2.2), turn=math.pi / 2 + 0.3)
+    co = ortho_view(sc, (0.0, 1.0, 1.0), PITCH_CLOSE, 0, 14.0)
+    render(sc, os.path.join(out_dir, "d_herder.png"), (1800, 1400))
+    bpy.data.objects.remove(co)
+    # (e) the Nephilim beside a village man and a house, at the three sizes
+    sc = reset()
+    ground(400, Vector((0, 0, 0)))
+    hex_outline()
+    h = import_model("dwelling_a")
+    h.location = (-3.0, 4.0, 0.0)
+    figure_objects("villager_man_a", "stand", 0.0, at=(-2.0, -1.0), turn=0.2)
+    figure_objects("nephilim_a", "stand_heavy", 0.0, at=(3.0, -1.0), turn=-0.2, moves_file="villager_moves")
+    figure_objects("nephilim_b", "walk_heavy", 0.3, at=(4.6, 0.6), turn=-math.pi / 2, moves_file="villager_moves")
+    figure_objects("nephilim_c", "stand_heavy", 2.0, at=(6.0, -1.6), turn=0.4, moves_file="villager_moves")
+    tan = math.tan(math.radians(FOV / 2))
+    parts = []
+    for kind, pitch, dist, res, crop, factor in (("close", PITCH_CLOSE, HEX / (2 * tan * 0.72), (1200, 720), None, 1), ("middle", PITCH_MIDDLE, 127.0, (1200, 720), (440, 270, 800, 450), 3), ("phone", PITCH_PHONE, HEX * 390 / (2 * tan * 44), (844, 390), (390, 165, 470, 215), 8)):
+        co = stand_camera(sc, pitch, dist)
+        co.location.x += 1.5
+        p = os.path.join(out_dir, f"_e_{kind}.png")
+        render(sc, p, res)
+        if crop:
+            crop_enlarge(p, crop, factor)
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    compose(parts, os.path.join(out_dir, "e_nephilim_scale.png"))
+    # (f) six frames of each new move
+    move_sheets(out_dir, "villager_moves", {"smith": ["villager_smith"], "eat": ["villager_man_c", "villager_woman_a"], "stand_heavy": ["nephilim_a", "villager_man_a"],
+                                            "walk_heavy": ["nephilim_b"], "*": ["villager_man_a", "villager_woman_b"]})
+    print("village done", out_dir)
+
+
+def render_garments():
+    """Four garments close, front and back, about 900 px a figure."""
+    out_dir = os.path.join(OUT, "figures")
+    os.makedirs(out_dir, exist_ok=True)
+    names = ["figure_noah", "figure_shem_wife", "villager_smith", "villager_man_b"]
+    parts = []
+    for turn, tag in ((0.0, "front"), (math.pi, "back")):
+        sc = reset()
+        ground(40, Vector((0, 0, 0)))
+        for k, n in enumerate(names):
+            figure_objects(n, "stand", 0.0, at=(k * 3.0, 0.0), turn=turn)
+        for k in range(len(names)):
+            co = ortho_view(sc, (k * 3.0, 0.0, 0.95), 10, 0, 2.1)
+            p = os.path.join(out_dir, f"_g_{tag}_{k}.png")
+            render(sc, p, (700, 900))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    compose(parts[:4], os.path.join(out_dir, "_g0.png"))
+    compose(parts[4:], os.path.join(out_dir, "_g1.png"))
+    stack([os.path.join(out_dir, "_g0.png"), os.path.join(out_dir, "_g1.png")], os.path.join(out_dir, "g_garments_close.png"))
+
+
 def render_figures():
     _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
@@ -816,6 +993,7 @@ def render_figures():
         stack(rows, os.path.join(out_dir, f"c_move_{move}.png"))
         print("move sheet", move)
     render_portraits(out_dir, names)
+    render_garments()
     # (f) the eight sitting together in a loose group beside a house, at the game's closest tilt
     sc = reset()
     ground(200, Vector((0, 0, 0)))
@@ -861,6 +1039,15 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
         render_stand(True)
+        return
+    if "--village" in argv:
+        render_village()
+        return
+    if "--home" in argv:
+        render_home()
+        return
+    if "--garments" in argv:
+        render_garments()
         return
     if "--portraits" in argv:
         out_dir = os.path.join(OUT, "figures")
