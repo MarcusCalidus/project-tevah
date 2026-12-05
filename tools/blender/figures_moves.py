@@ -1,0 +1,517 @@
+"""The family's moves: one set of looping animations for the shared skeleton of `models_figures.py`.
+
+Every joint of that skeleton rests with the identity rotation, so a move is a list of local rotations
+in the rest's own axes, the same for every body. Only `root` is also moved (its rest is the origin):
+it lowers the body when the knees bend or the figure sits, so no body size is carried in the file.
+The renderer plays a clip from `figure_moves.glb` on any of the eight figures with a three.js
+AnimationMixer on the figure's scene; the tracks bind to the joints by name.
+
+Axes while authoring (Blender): +X is the figure's left, -Y its front, +Z up. A rotation about X tips
+whatever points up forward (and swings a hanging limb back); about Y it leans to the figure's left;
+about Z it turns to the figure's left.
+
+Moves (frames at 24 per second; each loops: its last frame equals its first):
+  stand  4.0 s   a relaxed stance, breathing, a small shift of weight
+  walk   1.1 s   a modest stride, arms swinging a little; legs never cross
+  carry  1.25 s  walking with a sack on the right shoulder, the right hand on it
+  fell   1.6 s   an axe swung at a slant from the right shoulder into a trunk in front, at waist height
+  hew    1.3 s   an adze worked in the right hand down onto a beam at knee height in front, the left hand
+                 on the left thigh
+  stoop  2.6 s   bent over field work: the right hand reaches to the ground, gathers and comes up
+  sit    6.0 s   sitting on the ground with the knees up, hands on the knees, breathing, the head turning
+                 a little as in talk
+
+Props for the moves (`figure_props.glb`, built here too): `prop_axe` and `prop_adze` hang on `grip_r`
+(and the left hand closes on the axe's handle), `prop_sack` on `load`. Each prop is modelled in the
+joint's rest frame with its origin at the joint, so the renderer adds it as a child of that joint.
+Which move uses which prop is in `MOVE_PROPS`.
+
+Rules kept in every frame (CONTRIBUTING section 3): no arm out to the side and never both arms
+raised (the hands stay below the chin, the backswing ends beside the right shoulder); the legs of
+a walk never cross (the thighs are held a little apart); a tool is only ever in a hand, at a slant,
+its head off-centre on the handle, never upright before the body. No saw, no mallet swung alone, no
+kneeling, no raised hands.
+"""
+
+import json
+import math
+import struct
+
+import numpy as np
+from mathutils import Euler, Matrix, Vector
+
+import models_figures as F
+
+FPS = 24
+MOVES = [("stand", 4.0), ("walk", 1.1), ("carry", 1.25), ("fell", 1.6), ("hew", 1.3), ("stoop", 2.6), ("sit", 6.0)]
+MOVE_PROPS = {"fell": {"grip_r": "prop_axe"}, "hew": {"grip_r": "prop_adze"}, "carry": {"load": "prop_sack"}}
+
+_SKEL = {}
+
+
+def skeleton():
+    """The canonical joints the moves are solved on: a man of the family's middle size."""
+    if "j" not in _SKEL:
+        body = F.fit_body("male", 1.72)
+        _SKEL["j"] = body["joints"]
+    return _SKEL["j"]
+
+
+def E(x=0.0, y=0.0, z=0.0):
+    return Euler((math.radians(x), math.radians(y), math.radians(z)), "XYZ").to_matrix()
+
+
+def smooth(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def keyed(keys, u):
+    """Cyclic interpolation of keys [(u, value)], value a float or a tuple; smooth between keys."""
+    keys = sorted(keys, key=lambda k: k[0])
+    ext = keys + [(keys[0][0] + 1.0, keys[0][1])]
+    u = u % 1.0
+    if u < keys[0][0]:
+        u += 1.0
+    for (u0, v0), (u1, v1) in zip(ext, ext[1:]):
+        if u0 <= u <= u1:
+            t = smooth((u - u0) / max(1e-9, u1 - u0))
+            if isinstance(v0, tuple):
+                return tuple(a + (b - a) * t for a, b in zip(v0, v1))
+            return v0 + (v1 - v0) * t
+    return keys[0][1]
+
+
+def fk(local, root=(0.0, 0.0, 0.0)):
+    return F.skin_matrices(skeleton(), local, root)
+
+
+def pos(S, bone, offset=(0.0, 0.0, 0.0)):
+    J = skeleton()
+    return S[bone] @ (Vector(J[bone]) + Vector(offset))
+
+
+# ----- legs and the ground -------------------------------------------------------------------------
+
+
+def leg(local, side, fwd, flex, out=0.0, toe=0.0):
+    """Thigh swung forward by `fwd` degrees and out by `out`, knee bent by `flex`, the foot kept level
+    with the ground plus `toe` (toes down)."""
+    s = 1.0 if side == "_l" else -1.0
+    local["thigh" + side] = E(-fwd, -out * s, 0)
+    local["shin" + side] = E(flex, 0, 0)
+    local["foot" + side] = E(fwd - flex + toe, 0, 0)
+
+
+def contact_points():
+    J = skeleton()
+    pts = []
+    for side in ("_l", "_r"):
+        pts.append(("foot" + side, Vector((0.0, 0.05, -J["foot" + side].z + 0.0))))  # heel under the ankle
+        pts.append(("toe" + side, Vector((0.0, -0.05, 0.0))))
+    return pts
+
+
+def plant(local, extra=0.0):
+    """Root height that sets the lowest point of the feet on the ground (as at rest)."""
+    J = skeleton()
+    S, _ = fk(local)
+    low = 1e9
+    for bone, off in contact_points():
+        rest = (Vector(J[bone]) + off).z
+        low = min(low, (S[bone] @ (Vector(J[bone]) + off)).z - rest)
+    return (0.0, 0.0, -low + extra)
+
+
+# ----- arms ----------------------------------------------------------------------------------------
+
+
+def arm_ik(local, side, target, pole):
+    """Two-bone IK: aims upper arm and forearm so the wrist reaches `target` (world), the elbow toward
+    `pole` (a world direction)."""
+    J = skeleton()
+    S, Rw = fk(local)
+    sh = S["upper_arm" + side] @ Vector(J["upper_arm" + side])
+    L1 = (Vector(J["forearm" + side]) - Vector(J["upper_arm" + side])).length
+    L2 = (Vector(J["hand" + side]) - Vector(J["forearm" + side])).length
+    t = Vector(target)
+    d = t - sh
+    dist = min(d.length, (L1 + L2) * 0.999)
+    dn = d.normalized()
+    a = (L1 * L1 + dist * dist - L2 * L2) / (2 * dist)
+    h = math.sqrt(max(0.0, L1 * L1 - a * a))
+    pv = Vector(pole)
+    pv = (pv - dn * pv.dot(dn)).normalized()
+    elbow = sh + dn * a + pv * h
+    wrist = sh + dn * dist
+    d1 = (Vector(J["forearm" + side]) - Vector(J["upper_arm" + side])).normalized()
+    d2 = (Vector(J["hand" + side]) - Vector(J["forearm" + side])).normalized()
+    parent = Rw["shoulder" + side]
+    Rw_up = F.rot_between(parent @ d1, elbow - sh) @ parent
+    local["upper_arm" + side] = parent.inverted() @ Rw_up
+    Rw_fo = F.rot_between(Rw_up @ d2, wrist - elbow) @ Rw_up
+    local["forearm" + side] = Rw_up.inverted() @ Rw_fo
+    return Rw_fo
+
+
+def hand_to(local, side, Rw_fore, R_hand):
+    local["hand" + side] = Rw_fore.inverted() @ R_hand
+
+
+def tool_frame(D, B):
+    """World rotation of a hand holding a tool whose handle points along D (grip to head) and whose
+    blade points along B: in the rest frame the handle points forward (-Y) and the blade down (-Z)."""
+    d = Vector(D).normalized()
+    b = Vector(B)
+    b = (b - d * b.dot(d)).normalized()
+    a1, a2 = Vector((0, -1, 0)), Vector((0, 0, -1))
+    Am = Matrix((a1, a2, a1.cross(a2))).transposed()
+    Bm = Matrix((d, b, d.cross(b))).transposed()
+    return Bm @ Am.transposed()
+
+
+def wrist_for(side, G, R):
+    """Where the wrist must be so that the palm's grip lands on G with the hand turned by R."""
+    J = skeleton()
+    return Vector(G) + R @ (Vector(J["hand" + side]) - Vector(J["grip" + side]))
+
+
+def relaxed_hand(local, side, fwd=6.0):
+    local["forearm" + side] = local.get("forearm" + side, E()) @ E(-fwd, 0, 0)
+
+
+# ----- the moves -----------------------------------------------------------------------------------
+
+
+def stand(u):
+    w = 2 * math.pi * u
+    L = {}
+    L["hips"] = E(0, 1.2 * math.sin(w), 0)
+    L["spine"] = E(1.0 + 0.6 * math.sin(w), -0.8 * math.sin(w), 0)
+    L["chest"] = E(-0.6 * math.sin(2 * w), 0, 0)
+    L["neck"] = E(1.5, 0, 0.8 * math.sin(w + 1.0))
+    L["head"] = E(1.0 + 1.0 * math.sin(w + 0.5), 0, 0)
+    for side, s in (("_l", 1), ("_r", -1)):
+        L["upper_arm" + side] = E(-2 - 1.0 * math.sin(2 * w + s), 0, 0)
+        L["forearm" + side] = E(-8, 0, 0)
+    leg(L, "_l", 0.0, 2.0 + 2.0 * max(0.0, -math.sin(w)), 1.0)
+    leg(L, "_r", 0.0, 2.0 + 2.0 * max(0.0, math.sin(w)), 1.0)
+    return L, plant(L)
+
+
+def walk_legs(L, u, A, lift=1.0):
+    w = 2 * math.pi * u
+    for side, ph in (("_l", 0.0), ("_r", 0.5)):
+        v = (u + ph) % 1.0
+        a = A * math.cos(2 * math.pi * v)
+        swing = max(0.0, -math.sin(2 * math.pi * (v - 0.04)))
+        stance = max(0.0, math.sin(2 * math.pi * v))
+        flex = 5.0 + 48.0 * lift * swing ** 1.4 + 9.0 * stance ** 2
+        toe = 14.0 * math.exp(-(((v - 0.52) / 0.07) ** 2)) - 6.0 * swing
+        leg(L, side, a, flex, 2.5, toe)
+    L["hips"] = E(0, 0, -4.0 * math.cos(w))
+    L["spine"] = E(3.0, 0, 2.0 * math.cos(w))
+    L["chest"] = E(0, 0, 2.5 * math.cos(w))
+    L["neck"] = E(-2, 0, 0)
+    return w
+
+
+def walk(u, A=17.0):
+    L = {}
+    w = walk_legs(L, u, A)
+    for side, ph in (("_l", 0.5), ("_r", 0.0)):
+        a = 0.75 * A * math.cos(2 * math.pi * ((u + ph) % 1.0))
+        L["upper_arm" + side] = E(-a, (2.0 if side == "_r" else -2.0), 0)
+        L["forearm" + side] = E(-10 - 8 * max(0.0, a) / A, 0, 0)
+    bob = 0.012 * (1 - math.cos(2 * w)) / 2
+    root = plant(L)
+    return L, (root[0], root[1], root[2] + bob * 0.0)
+
+
+def carry(u):
+    L = {}
+    walk_legs(L, u, 13.0, 0.85)
+    L["spine"] = L["spine"] @ E(2.0, 3.0, 0)
+    L["neck"] = E(0, -3.0, 0)
+    a = 0.6 * 13.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
+    L["upper_arm_l"] = E(-a, -2.0, 0)
+    L["forearm_l"] = E(-12, 0, 0)
+    S, _ = fk(L)
+    J = skeleton()
+    load = S["load"] @ Vector(J["load"])
+    # the right hand holds the front of the sack on the shoulder, the elbow down and forward
+    target = load + Vector((0.02, -0.13, 0.02))
+    Rf = arm_ik(L, "_r", target, (-0.35, -0.7, -0.6))
+    S, Rw = fk(L)
+    hand_to(L, "_r", Rf, Rw["chest"] @ E(-150, 0, -10))
+    return L, plant(L)
+
+
+def stance_apart(L, flex=10.0, lead=8.0, out=7.0):
+    leg(L, "_l", lead, flex, out)
+    leg(L, "_r", -lead * 0.6, flex + 4.0, out)
+
+
+def two_hand(L, G, D, B, left_back=0.2):
+    """Both hands on one handle: the right at G, the left nearer the handle's end."""
+    R = tool_frame(D, B)
+    Rf = arm_ik(L, "_r", wrist_for("_r", G, R), (-0.6, 0.1, -0.8))
+    hand_to(L, "_r", Rf, R)
+    S, Rw = fk(L)
+    gl = Vector(G) - Vector(D).normalized() * left_back
+    Rl = arm_ik(L, "_l", wrist_for("_l", gl, R), (0.6, 0.1, -0.8))
+    hand_to(L, "_l", Rl, R)
+
+
+def fell(u):
+    # keys: (u, hands (grip of the right hand), handle direction, blade direction, chest turn, bend, knees)
+    strike = ((-0.02, -0.42, 0.9), (0.42, -0.8, -0.42), (0.55, -0.15, -0.8), 14.0, 16.0, 16.0)
+    after = ((-0.05, -0.36, 0.92), (0.38, -0.8, -0.36), (0.5, -0.2, -0.8), 12.0, 14.0, 15.0)
+    # the handle never stands upright: at the top of the backswing it lies at a slant behind the
+    # right shoulder, the head below the top of the head
+    mid = ((-0.22, -0.25, 1.02), (-0.55, -0.45, 0.62), (0.3, -0.75, -0.4), -12.0, 7.0, 11.0)
+    top = ((-0.28, -0.1, 1.14), (-0.75, 0.45, 0.45), (0.45, -0.75, 0.3), -32.0, 2.0, 9.0)
+    keys = [(0.0, after), (0.22, mid), (0.5, top), (0.62, strike), (0.74, strike)]
+
+    def field(i):
+        return keyed([(k, v[i]) for k, v in keys], u)
+
+    G, D, B = field(0), field(1), field(2)
+    turn, bend, knees = field(3), field(4), field(5)
+    L = {}
+    stance_apart(L, knees, 9.0, 8.0)
+    L["spine"] = E(bend * 0.6, 0, turn * 0.5)
+    L["chest"] = E(bend * 0.4, 0, turn * 0.5)
+    L["neck"] = E(-bend * 0.5, 0, -turn * 0.6)
+    L["head"] = E(-bend * 0.3, 0, -turn * 0.3)
+    root = plant(L)
+    # the hands are placed in the body's frame before the root drops
+    two_hand(L, G, D, B, 0.22)
+    return L, root
+
+
+def hew(u):
+    # the adze's edge meets the beam's top at knee height in front of the feet
+    def frame(angle):
+        # handle direction in the side plane: 0 = straight forward, positive = up
+        a = math.radians(angle)
+        D = Vector((0.08, -math.cos(a), math.sin(a)))
+        B = Vector((0.0, -math.sin(a) * 0.3 + 0.0, -1.0))
+        return D, B
+
+    impact = Vector((-0.08, -0.62, 0.46))
+    keys = [(0.0, (-28.0, 0.0)), (0.2, (-20.0, 0.25)), (0.55, (40.0, 1.0)), (0.72, (-28.0, 0.0))]
+    ang, lift = keyed(keys, u)
+    D, B = frame(ang)
+    B = (B - D * B.dot(D)).normalized()
+    L = {}
+    stance_apart(L, 28.0, 14.0, 9.0)
+    L["spine"] = E(30.0 + 4 * lift, 0, -4.0)
+    L["chest"] = E(8.0 - 6 * lift, 0, -3.0)
+    L["neck"] = E(-22.0, 0, 3.0)
+    L["head"] = E(-8.0, 0, 0)
+    root = plant(L)
+    head_at = impact - B * 0.11
+    G = head_at - D * 0.36 + Vector((0, 0.04, 0.12)) * lift
+    R = tool_frame(D, B)
+    Rf = arm_ik(L, "_r", wrist_for("_r", G - Vector(root), R), (-0.7, 0.3, -0.6))
+    hand_to(L, "_r", Rf, R)
+    # the left hand rests on the left thigh above the knee
+    S, Rw = fk(L)
+    J = skeleton()
+    knee = S["shin_l"] @ Vector(J["shin_l"])
+    hip = S["thigh_l"] @ Vector(J["thigh_l"])
+    t = hip.lerp(knee, 0.72) + Vector((0.02, -0.07, 0.05))
+    Rl = arm_ik(L, "_l", t, (0.7, 0.3, -0.4))
+    hand_to(L, "_l", Rl, Rw["thigh_l"] @ E(-70, 0, 0))
+    return L, root
+
+
+def stoop(u):
+    L = {}
+    leg(L, "_l", 34.0, 58.0, 8.0)
+    leg(L, "_r", 22.0, 46.0, 8.0)
+    L["spine"] = E(66.0, 0, -5.0)
+    L["chest"] = E(18.0, 0, -4.0)
+    L["neck"] = E(-34.0, 0, 4.0)
+    L["head"] = E(-16.0, 0, 0)
+    root = plant(L)
+    keys = [(0.0, (-0.16, -0.52, 0.14)), (0.25, (-0.08, -0.58, 0.1)), (0.45, (-0.2, -0.55, 0.12)), (0.7, (-0.2, -0.32, 0.45)), (0.85, (-0.18, -0.4, 0.32))]
+    tx, ty, tz = keyed(keys, u)
+    target = Vector((tx, ty, tz)) - Vector(root)
+    Rf = arm_ik(L, "_r", target, (-0.6, 0.4, 0.3))
+    S, Rw = fk(L)
+    hand_to(L, "_r", Rf, Rf @ E(-20, 0, 0))
+    J = skeleton()
+    knee = S["shin_l"] @ Vector(J["shin_l"])
+    hip = S["thigh_l"] @ Vector(J["thigh_l"])
+    Rl = arm_ik(L, "_l", hip.lerp(knee, 0.8) + Vector((0.02, -0.08, 0.06)), (0.7, 0.3, 0.0))
+    hand_to(L, "_l", Rl, Rw["thigh_l"] @ E(-70, 0, 0))
+    return L, root
+
+
+_SIT = {}
+
+
+def sit_legs():
+    """Thigh and knee angles for sitting on the ground with the feet flat."""
+    if "legs" in _SIT:
+        return _SIT["legs"]
+    J = skeleton()
+    seat = J["hips"].z - 0.13
+    best = None
+    for fwd in range(60, 96):
+        for flex in range(90, 141, 2):
+            L = {}
+            leg(L, "_l", fwd, flex, 9.0)
+            S, _ = fk(L, (0, 0, -seat))
+            heel = (S["foot_l"] @ Vector((J["foot_l"].x, J["foot_l"].y + 0.05, 0.0))).z
+            err = abs(heel) + 0.002 * abs(flex - 115)
+            if best is None or err < best[0]:
+                best = (err, fwd, flex)
+    _SIT["legs"] = (best[1], best[2], seat)
+    return _SIT["legs"]
+
+
+def sit(u):
+    w = 2 * math.pi * u
+    fwd, flex, seat = sit_legs()
+    L = {}
+    leg(L, "_l", fwd, flex, 9.0)
+    leg(L, "_r", fwd - 2.0, flex - 4.0, 10.0)
+    L["spine"] = E(10.0 + 0.8 * math.sin(2 * w), 0, 0)
+    L["chest"] = E(4.0 - 0.6 * math.sin(2 * w), 0, 0)
+    L["neck"] = E(-6.0, 0, 0)
+    turn = keyed([(0.0, 0.0), (0.2, 0.0), (0.35, 9.0), (0.55, 9.0), (0.7, -6.0), (0.85, -6.0)], u)
+    L["head"] = E(-2.0 + 1.0 * math.sin(w), 0, turn)
+    root = (0.0, 0.0, -seat)
+    S, Rw = fk(L, root)
+    J = skeleton()
+    for side, pole in (("_l", (0.6, 0.2, -0.5)), ("_r", (-0.6, 0.2, -0.5))):
+        knee = S["shin" + side] @ Vector(J["shin" + side])
+        target = knee + Vector((0.0, -0.03, 0.06)) - Vector(root)
+        Rf = arm_ik(L, side, target, pole)
+        hand_to(L, side, Rf, Rf @ E(-25, 0, 0))
+    return L, root
+
+
+FUNCS = {"stand": stand, "walk": walk, "carry": carry, "fell": fell, "hew": hew, "stoop": stoop, "sit": sit}
+
+
+def sample(move):
+    """Frames of a move: list of ({bone: Matrix3}, root offset)."""
+    dur = dict(MOVES)[move]
+    n = round(dur * FPS)
+    out = []
+    for i in range(n + 1):
+        u = (i % n) / n
+        L, root = FUNCS[move](u)
+        out.append((L, root))
+    return out, n
+
+
+def walk_speed():
+    """Metres per second at which the renderer should move a walking figure (the stance foot's speed
+    backwards under the body, averaged over the stance)."""
+    res = {}
+    J = skeleton()
+    for move in ("walk", "carry"):
+        frames, n = sample(move)
+        xs = []
+        for L, root in frames[: n // 2]:
+            S, _ = fk(L, root)
+            xs.append((S["foot_r"] @ Vector(J["foot_r"])).y)
+        dur = dict(MOVES)[move]
+        # the right foot is planted during the first half of the loop
+        res[move] = round(abs(max(xs) - min(xs)) / (dur / 2) * 0.8, 2)
+    return res
+
+
+# ----- writing figure_moves.glb ----------------------------------------------------------------------
+
+
+def to_gltf_vec(v):
+    return (v[0], v[2], -v[1])
+
+
+def to_gltf_quat(m):
+    q = m.to_quaternion()
+    return (q.x, q.z, -q.y, q.w)
+
+
+def write_moves(path):
+    """A glTF file with the skeleton's nodes (no mesh) and one animation per move."""
+    J = skeleton()
+    nodes = [{"name": "figure_rig", "children": [1]}]
+    index = {}
+    for b, _p in F.BONES:
+        index[b] = len(nodes)
+        nodes.append({"name": b})
+    for b, p in F.BONES:
+        node = nodes[index[b]]
+        h = Vector(J[b]) - (Vector(J[p]) if p else Vector())
+        node["translation"] = [round(c, 6) for c in to_gltf_vec(h)]
+        kids = [index[c] for c, pp in F.BONES if pp == b]
+        if kids:
+            node["children"] = kids
+    blob = bytearray()
+    accessors, views, anims = [], [], []
+
+    def add(arr, typ, minmax=False):
+        a = np.asarray(arr, dtype="<f4")
+        off = len(blob)
+        blob.extend(a.tobytes())
+        while len(blob) % 4:
+            blob.append(0)
+        views.append({"buffer": 0, "byteOffset": off, "byteLength": a.nbytes})
+        acc = {"bufferView": len(views) - 1, "componentType": 5126, "count": int(a.shape[0]), "type": typ}
+        if minmax:
+            acc["min"] = [float(a.min())]
+            acc["max"] = [float(a.max())]
+        accessors.append(acc)
+        return len(accessors) - 1
+
+    for move, dur in MOVES:
+        frames, n = sample(move)
+        times = add([[i / FPS] for i in range(n + 1)], "SCALAR", True)
+        channels, samplers = [], []
+        for b, _p in F.BONES:
+            qs = []
+            prev = None
+            for L, _root in frames:
+                q = list(to_gltf_quat(L.get(b, Matrix.Identity(3))))
+                if prev is not None and sum(x * y for x, y in zip(q, prev)) < 0:
+                    q = [-x for x in q]
+                qs.append(q)
+                prev = q
+            if all(abs(q[3]) > 0.999999 for q in qs):
+                continue
+            samplers.append({"input": times, "output": add(qs, "VEC4"), "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": index[b], "path": "rotation"}})
+        tr = [to_gltf_vec(root) for _L, root in frames]
+        if any(abs(c) > 1e-6 for t in tr for c in t):
+            samplers.append({"input": times, "output": add(tr, "VEC3"), "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": index["root"], "path": "translation"}})
+        anims.append({"name": move, "channels": channels, "samplers": samplers})
+    doc = {
+        "asset": {"version": "2.0", "generator": "Project Tevah tools/blender/figures_moves.py", "copyright": "Project Tevah"},
+        "scene": 0,
+        "scenes": [{"name": "figure_moves", "nodes": [0]}],
+        "nodes": nodes,
+        "animations": anims,
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"byteLength": len(blob)}],
+        "extras": {"fps": FPS, "props": MOVE_PROPS, "walkSpeed": walk_speed()},
+    }
+    js = json.dumps(doc, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    while len(js) % 4:
+        js += b" "
+    total = 12 + 8 + len(js) + 8 + len(blob)
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<III", 0x46546C67, 2, total))
+        fh.write(struct.pack("<II", len(js), 0x4E4F534A))
+        fh.write(js)
+        fh.write(struct.pack("<II", len(blob), 0x004E4942))
+        fh.write(bytes(blob))
+    return doc["extras"]

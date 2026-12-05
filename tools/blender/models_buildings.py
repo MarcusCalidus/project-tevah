@@ -145,7 +145,7 @@ def window(b, centre, w, h, facing):
     b.face(ids, "mud_wall", None, smooth=False)
 
 
-def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=None, door_w=0.9, door_h=1.55, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back"):
+def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=None, door_w=0.9, door_h=1.8, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back"):
     """One flat-roofed room: walls (front split for the doorway), roof slab, beam ends, a door ajar.
 
     (x0, y0) is the front-left corner on the ground; the front faces -y. Returns the roof height.
@@ -288,7 +288,7 @@ def dwelling_b():
     b = Builder()
     w, d, h = 5.4, 4.6, 2.8
     house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1)
-    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, white=True, stone_foot=True, door_x=-w / 2 - 0.4, door_h=1.4, windows=0, beam_side="back", grass=True)
+    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, white=True, stone_foot=True, door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True)
     return b
 
 
@@ -300,7 +300,7 @@ def dwelling_c():
     top = house(b, rng, -w / 2, -d / 2, w, d, h, 9.0, stone_foot=True, door_x=0.8, windows=2)
     # the upper room stands on the roof, its door opening onto the roof
     up = Builder()
-    house(up, rng, 0.3, -d / 2 + 1.6, 2.6, 3.0, 2.2, 10.0, door_x=1.2, door_h=1.45, windows=0, lean=0.02, beam_side="back")
+    house(up, rng, 0.3, -d / 2 + 1.6, 2.6, 3.0, 2.2, 10.0, door_x=1.2, door_h=1.75, windows=0, lean=0.02, beam_side="back")
     b.merge(up, Matrix.Translation(Vector((0, 0, top - 0.08))))
     steps(b, rng, -w / 2, -d / 2 + 0.3, d - 0.4, top - 0.05, seed=11.0, side=-1)
     return b
@@ -310,7 +310,7 @@ def dwelling_d():
     """A small poor house: plain mud, low, grass on the roof, no steps."""
     rng = rng_for("dwelling_d")
     b = Builder()
-    house(b, rng, -2.0, -1.7, 4.0, 3.4, 2.3, 13.0, door_x=0.5, door_h=1.4, windows=0, grass=True, lean=0.035)
+    house(b, rng, -2.0, -1.7, 4.0, 3.4, 2.3, 13.0, door_x=0.5, door_h=1.75, windows=0, grass=True, lean=0.035)
     return b
 
 
@@ -320,7 +320,7 @@ def home_courtyard():
     rng = rng_for("home_courtyard")
     b = Builder()
     top = house(b, rng, -4.2, 0.6, 5.0, 4.2, 2.6, 21.0, door_x=-1.4, windows=1)
-    house(b, rng, 0.8, 0.9, 3.4, 3.9, 2.2, 22.0, door_x=2.4, door_h=1.4, windows=0, beam_side="back", grass=True)
+    house(b, rng, 0.8, 0.9, 3.4, 3.9, 2.2, 22.0, door_x=2.4, door_h=1.75, windows=0, beam_side="back", grass=True)
     steps(b, rng, 0.75, -2.6, 3.2, top - 0.05, seed=23.0, side=-1, width=0.7)
     yard = [(-4.2, 0.7), (-4.2, -4.6), (4.2, -4.6), (4.2, 0.95)]
     yard_wall(b, rng, yard, 1.5, 24.0, gap=(1, 0.55, 0.72))
@@ -334,7 +334,7 @@ def store_home():
     """The store at home: a low, thick-walled room with a flat roof and storage jars by the wall."""
     rng = rng_for("store_home")
     b = Builder()
-    house(b, rng, -2.0, -1.5, 4.0, 3.0, 2.1, 31.0, door_x=-0.6, door_w=0.8, door_h=1.35, windows=0, grass=False, lean=0.03)
+    house(b, rng, -2.0, -1.5, 4.0, 3.0, 2.1, 31.0, door_x=-0.6, door_w=0.8, door_h=1.75, windows=0, grass=False, lean=0.03)
     for k, x in enumerate((0.55, 1.05, 1.5)):
         h = rng.uniform(0.75, 0.95)
         prof = [(0.0, 0.0), (0.14, 0.0), (0.27, h * 0.25), (0.3, h * 0.55), (0.2, h * 0.88), (0.12, h * 0.95), (0.14, h), (0.1, h), (0.08, h * 0.94)]

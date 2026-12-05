@@ -72,6 +72,32 @@ PALETTE = {
     # metal tool heads (plain iron)
     "iron": "#4d4b48",
     "iron_edge": "#6f6c67",
+    # people: skin in natural tones, varied within one family (a game assumption)
+    "skin_a": "#a87650",
+    "skin_b": "#97653f",
+    "skin_c": "#8c5b3b",
+    "skin_d": "#7a4c30",
+    "lip": "#7a4436",
+    # hair and beards
+    "hair_black": "#1f1915",
+    "hair_dark": "#2f241c",
+    "hair_brown": "#4a3424",
+    "hair_grey": "#a39d93",
+    "hair_grey_dark": "#6d665d",
+    # garments: plain woven cloth in earth, plant and unbleached tones (no bright dye, no pattern)
+    "cloth_undyed": "#c9bb9b",
+    "cloth_flax": "#b5a684",
+    "cloth_ochre": "#ad8a4c",
+    "cloth_olive": "#76744a",
+    "cloth_sage": "#8e8f6c",
+    "cloth_brown": "#6f5239",
+    "cloth_brown_light": "#8f7254",
+    "cloth_earth": "#8a6646",
+    "cloth_madder": "#8e5139",
+    "cloth_madder_light": "#a26a50",
+    "cloth_dark": "#4a3a2e",
+    "cloth_inner": "#3a3029",
+    "sandal": "#4d3724",
     # sky (not used on models; the sky texture lights the scene)
     "sky": "#8ec3e6",
 }

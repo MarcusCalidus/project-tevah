@@ -1,7 +1,10 @@
 # Blender model scripts
 
 Every model in `assets/models/` is built by the Python scripts in this folder, run by Blender 5.3
-without its window. Nothing is modelled by hand, and nothing in `assets/models/` comes from a pack.
+without its window. Nothing is modelled by hand. The one third-party source is the CC0 base body
+under the family figures (decision 61): "Human Basemeshes" by pistachio,
+https://opengameart.org/content/human-basemeshes, kept as data in `base/human_basemeshes.json`
+(written from the downloaded .blend by `figures_base.py -- --extract`).
 
 ## Commands
 
@@ -30,7 +33,12 @@ Run them from the repository root.
 | `models_camp.py` | Tents, sheep, goats, cattle, a stone pen. |
 | `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
-| `build.py`, `preview.py` | The two entry points. |
+| `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
+| `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
+| `figures_moves.py` | The seven looping moves (stand, walk, carry, fell, hew, stoop, sit), solved with forward and two-bone IK, written as `figure_moves.glb`. |
+| `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
+| `glb_io.py` | A small glTF reader: the preview skins the figures from the files as the game will. |
+| `build.py`, `preview.py` | The two entry points. `preview.py -- --figures` renders the family's sheets into `tools/out/models/figures/`. |
 
 ## Scale, axes, origin
 
