@@ -9,7 +9,9 @@ Run (from the repository root):
 Budget (enforced here, the run fails when it is broken):
   - no model above 20,000 triangles;
   - a tree between 300 and 1,500 triangles; its low-detail version (`<name>_lod1`) at most 150;
-  - all of assets/ under 25 MB.
+  - all of assets/ under 25 MB;
+  - a family figure at most 2,200 triangles, its low-detail version at most 300, all figure files
+    together under 2.5 MB (tools/blender/figures_build.py).
 
 The run also writes each model's entry into assets/manifest.json (path, kind, description, source,
 author, licence, date); the checksum is left to the manifest script.
@@ -34,6 +36,7 @@ import models_props  # noqa: E402
 import models_nature  # noqa: E402
 import models_camp  # noqa: E402
 import textures  # noqa: E402
+import figures_build  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "models")
@@ -155,6 +158,12 @@ def main():
             "author": "Project Tevah (own Blender script)",
             "licence": "own",
         })
+    # the family: skinned figures, their moves and props (tools/blender/figures_build.py)
+    if not only or any(n.startswith("figure") for n in only):
+        f_entries, f_report, f_problems = figures_build.build(OUT, only)
+        entries.extend(f_entries)
+        report.extend(f_report)
+        problems.extend(f_problems)
     total = assets_size()
     print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
     if total > MAX_ASSETS_BYTES:

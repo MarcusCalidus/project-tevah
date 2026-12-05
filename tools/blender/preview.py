@@ -12,6 +12,14 @@ Writes into tools/out/models/ (git-ignored), per page of models:
   <page>_phone.png  the game's view where a hex (20 m) is 44 px wide on a phone held sideways:
                     62 degrees above the ground, at that size, enlarged 4x with hard pixels.
 
+    blender ... --python tools/blender/preview.py -- --figures
+writes the family's sheets into tools/out/models/figures/: a_row_36.png and a_row_front.png (the eight
+in a row, standing), b_scale.png (by a house and a tree: close, middle zoom enlarged 3x, phone enlarged
+8x), c_move_<move>.png (six frames across each loop for Shem and Shem's wife: front, 36 degrees and
+from the side) and d_rest_files.png (every figure file and its low-detail file as Blender's glTF
+importer reads them, with no animation: the rest pose). The figures are skinned on the CPU from the
+files' own joints and inverse bind matrices, as the game will do it.
+
     blender ... --python tools/blender/preview.py -- --stand
 writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
 20 m hex, planted as the game plants a wood (a 2.6 m grid with 0.9 m jitter, a clearing in the
@@ -38,7 +46,7 @@ sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 import models_buildings  # noqa: E402
 import models_camp  # noqa: E402
@@ -46,6 +54,8 @@ import models_nature  # noqa: E402
 import models_props  # noqa: E402
 import models_trees  # noqa: E402
 import models_conifers  # noqa: E402
+import glb_io  # noqa: E402
+import models_figures  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
@@ -73,6 +83,7 @@ TILE_METRES = {
     "grass": 2.0,
     "earth_trodden": 2.0,
     "thatch": 1.5,
+    "garment": 0.1,
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
 CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
@@ -86,6 +97,7 @@ PAGES = [
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
     ("animals", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "animal"]),
+    ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
     ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
     ("props", [m[0] for m in models_props.MODELS]),
@@ -102,6 +114,7 @@ def page_filter():
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _FIG_MATS.clear()
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
     sc.eevee.taa_render_samples = 48
@@ -552,12 +565,310 @@ def render_stand(lod):
     print("stand", out)
 
 
+# ----- the family: figures posed from the files, as the game will pose them ---------------------------
+
+C_YUP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], dtype=np.float64)  # glTF -> Blender
+_GLB = {}
+_FIG_MATS = {}
+
+
+def glb(name):
+    if name not in _GLB:
+        _GLB[name] = glb_io.read(os.path.join(MODELS, name + ".glb"))
+    return _GLB[name]
+
+
+def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=True):
+    """Blender objects of a figure file, skinned on the CPU from its own joints and inverse bind
+    matrices, posed by a clip of figure_moves.glb (or in the file's rest pose), plus the clip's props."""
+    doc, blob = glb(name)
+    pose = None
+    if move:
+        mdoc, mblob = glb("figure_moves")
+        pose = glb_io.sample_animation(mdoc, mblob, move, t)
+    world = glb_io.world_matrices(doc, pose)
+    skin = doc["skins"][0]
+    ibm = glb_io.accessor(doc, blob, skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    jm = np.array([world[j] @ ibm[k] for k, j in enumerate(skin["joints"])])
+    place = np.array(Matrix.Translation((at[0], at[1], 0.0)) @ Matrix.Rotation(turn, 4, "Z")) @ C_YUP
+    objs = []
+    mesh_node = next(i for i, n in enumerate(doc["nodes"]) if "mesh" in n)
+    for pi, prim in enumerate(doc["meshes"][doc["nodes"][mesh_node]["mesh"]]["primitives"]):
+        a = prim["attributes"]
+        P = glb_io.accessor(doc, blob, a["POSITION"])
+        Jn = glb_io.accessor(doc, blob, a["JOINTS_0"]).astype(int)
+        Wt = glb_io.accessor(doc, blob, a["WEIGHTS_0"])
+        col = glb_io.accessor(doc, blob, a["COLOR_0"]) if "COLOR_0" in a else np.ones((len(P), 4))
+        uv = glb_io.accessor(doc, blob, a["TEXCOORD_0"]) if "TEXCOORD_0" in a else np.zeros((len(P), 2))
+        idx = glb_io.accessor(doc, blob, prim["indices"]).astype(int).reshape(-1, 3)
+        Ph = np.concatenate([P, np.ones((len(P), 1))], axis=1)
+        M = np.einsum("nk,nkij->nij", Wt, jm[Jn])
+        Q = np.einsum("nij,nj->ni", M, Ph)
+        Q = (place @ Q.T).T[:, :3]
+        mat_name = doc["materials"][prim["material"]]["name"]
+        me = bpy.data.meshes.new(f"{name}_{pi}")
+        me.from_pydata([tuple(q) for q in Q], [], [tuple(f) for f in idx])
+        for poly in me.polygons:
+            poly.use_smooth = True
+        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        uvl = me.uv_layers.new(name="UVMap")
+        for loop in me.loops:
+            c = col[loop.vertex_index]
+            ca.data[loop.index].color = (c[0], c[1], c[2], 1.0)
+            uvl.data[loop.index].uv = (uv[loop.vertex_index][0], 1.0 - uv[loop.vertex_index][1])
+        mat = _FIG_MATS.get(mat_name)
+        if mat is None:
+            mat = bpy.data.materials.new(mat_name)
+            preview_material(mat, "Color")
+            mat.use_backface_culling = mat_name != "garment"
+            _FIG_MATS[mat_name] = mat
+        me.materials.append(mat)
+        ob = bpy.data.objects.new(f"{name}_{pi}", me)
+        bpy.context.scene.collection.objects.link(ob)
+        objs.append(ob)
+    if move and with_props:
+        mdoc, _mb = glb("figure_moves")
+        props = mdoc.get("extras", {}).get("props", {}).get(move, {})
+        jindex = {doc["nodes"][j]["name"]: j for j in skin["joints"]}
+        for joint, prop in props.items():
+            objs.extend(prop_objects(prop, place @ world[jindex[joint]]))
+    return objs
+
+
+def prop_objects(prop, matrix):
+    doc, blob = glb("figure_props")
+    out = []
+    node = next(n for n in doc["nodes"] if n.get("name") == prop)
+    local = glb_io.local_matrix(node)
+    for pi, prim in enumerate(doc["meshes"][node["mesh"]]["primitives"]):
+        a = prim["attributes"]
+        P = glb_io.accessor(doc, blob, a["POSITION"])
+        col = glb_io.accessor(doc, blob, a["COLOR_0"])
+        idx = glb_io.accessor(doc, blob, prim["indices"]).astype(int).reshape(-1, 3)
+        Ph = np.concatenate([P, np.ones((len(P), 1))], axis=1)
+        Q = ((matrix @ local) @ Ph.T).T[:, :3]
+        me = bpy.data.meshes.new(f"{prop}_{pi}")
+        me.from_pydata([tuple(q) for q in Q], [], [tuple(f) for f in idx])
+        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        for loop in me.loops:
+            c = col[loop.vertex_index]
+            ca.data[loop.index].color = (c[0], c[1], c[2], 1.0)
+        mname = doc["materials"][prim["material"]]["name"]
+        mat = bpy.data.materials.get("prop_" + mname)
+        if mat is None:
+            mat = bpy.data.materials.new("prop_" + mname)
+            preview_material(mat, "Color")
+        me.materials.append(mat)
+        ob = bpy.data.objects.new(f"{prop}_{pi}", me)
+        bpy.context.scene.collection.objects.link(ob)
+        out.append(ob)
+    return out
+
+
+def ortho_view(sc, centre, el_deg, az_deg, scale):
+    cam = bpy.data.cameras.new("fig")
+    cam.type = "ORTHO"
+    cam.ortho_scale = scale
+    co = bpy.data.objects.new("fig", cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    el, az = math.radians(el_deg), math.radians(az_deg)
+    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+    co.location = Vector(centre) + d * 60
+    co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    return co
+
+
+def stack(paths, out):
+    """Stack pictures vertically (each row a picture), removing the parts."""
+    imgs = []
+    for p in paths:
+        im = bpy.data.images.load(p)
+        w, h = im.size
+        imgs.append(np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4))
+        bpy.data.images.remove(im)
+        os.remove(p)
+    w = max(i.shape[1] for i in imgs)
+    col = np.concatenate([np.pad(i, ((4, 0), (0, w - i.shape[1]), (0, 0)), constant_values=1.0) for i in reversed(imgs)], axis=0)
+    img = bpy.data.images.new("stack", col.shape[1], col.shape[0], alpha=True)
+    img.pixels = col.ravel()
+    img.filepath_raw = out
+    img.file_format = "PNG"
+    img.save()
+
+
+def crop_enlarge(path, box, factor):
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    x0, y0, x1, y1 = box  # in pixels from the top-left
+    px = px[h - y1 : h - y0, x0:x1]
+    bpy.data.images.remove(img)
+    px = px.repeat(factor, axis=0).repeat(factor, axis=1)
+    im = bpy.data.images.new("crop", px.shape[1], px.shape[0], alpha=True)
+    im.pixels = px.ravel()
+    im.filepath_raw = path
+    im.file_format = "PNG"
+    im.save()
+
+
+def render_portraits(out_dir, names):
+    """(e) The eight heads close: from the front, three-quarter, and from the game's tilt (36 degrees)."""
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    for k, n in enumerate(names):
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 0.0))
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 20.0), turn=math.radians(35))
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 40.0), turn=math.radians(15))
+    parts = []
+    for row, (y, el) in enumerate(((0.0, 8), (20.0, 8), (40.0, PITCH_CLOSE))):
+        for k in range(8):
+            co = ortho_view(sc, (-7.0 + k * 2.0, y, 1.55 if k % 2 == 0 else 1.45), el, 0, 0.6)
+            p = os.path.join(out_dir, f"_e_{row}_{k}.png")
+            render(sc, p, (300, 300))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    row_paths = []
+    for row in range(3):
+        rp = os.path.join(out_dir, f"_e_row{row}.png")
+        compose(parts[row * 8 : row * 8 + 8], rp)
+        row_paths.append(rp)
+    stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
+
+
+def render_figures():
+    _FIG_MATS.clear()
+    out_dir = os.path.join(OUT, "figures")
+    os.makedirs(out_dir, exist_ok=True)
+    order = models_figures.ORDER
+    names = ["figure_" + n for n in order]
+    # (a) the eight in a row at the game's closest tilt, enlarged
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    for k, n in enumerate(names):
+        figure_objects(n, "stand", 0.0, at=(-4.9 + k * 1.4, 0.0))
+    co = ortho_view(sc, (0, 0, 0.85), PITCH_CLOSE, 0, 12.0)
+    render(sc, os.path.join(out_dir, "a_row_36.png"), (2400, 1000))
+    bpy.data.objects.remove(co)
+    co = ortho_view(sc, (0, 0, 0.85), 8, 0, 12.0)
+    render(sc, os.path.join(out_dir, "a_row_front.png"), (2400, 700))
+    # (b) scale: by a house and a tree, with the game's perspective camera, middle zoom and phone
+    sc = reset()
+    ground(400, Vector((0, 0, 0)))
+    hex_outline()
+    house = import_model("dwelling_a")
+    house.location = (-2.0, 3.0, 0.0)
+    tree = import_model("conifer_pine_b")
+    if tree:
+        tree.location = (5.5, 4.5, 0.0)
+    spots = [(-3.2, -0.6), (-2.4, -0.9), (-1.2, -0.2), (-0.5, -1.0), (0.6, -0.4), (1.4, -1.1), (2.4, -0.5), (3.2, -1.3)]
+    moves = ["stand", "stand", "walk", "carry", "stoop", "stand", "fell", "sit_a"]
+    for k, n in enumerate(names):
+        figure_objects(n, moves[k], 0.3 * k, at=spots[k], turn=[0, 0.5, -0.9, 1.6, 0.3, 3.1, -0.4, 2.2][k])
+    tan = math.tan(math.radians(FOV / 2))
+    co = stand_camera(sc, PITCH_MIDDLE, 127.0)
+    p = os.path.join(out_dir, "_b_middle.png")
+    render(sc, p, (1200, 720))
+    crop_enlarge(p, (450, 250, 750, 430), 3)
+    bpy.data.objects.remove(co)
+    co = stand_camera(sc, PITCH_PHONE, HEX * 390 / (2 * tan * 44))
+    q = os.path.join(out_dir, "_b_phone.png")
+    sc.eevee.taa_render_samples = 16
+    render(sc, q, (844, 390))
+    crop_enlarge(q, (382, 165, 462, 215), 8)
+    bpy.data.objects.remove(co)
+    co = stand_camera(sc, PITCH_CLOSE, HEX / (2 * tan * 0.72))
+    r = os.path.join(out_dir, "_b_close.png")
+    sc.eevee.taa_render_samples = 48
+    render(sc, r, (1200, 720))
+    compose([r, p, q], os.path.join(out_dir, "b_scale.png"))
+    # (c) each move: six frames across the loop, one man and one woman, front, 36 degrees and side
+    mdoc, mblob = glb("figure_moves")
+    for anim in mdoc["animations"]:
+        move = anim["name"]
+        dur = glb_io.duration(mdoc, mblob, move)
+        sc = reset()
+        ground(80, Vector((0, 0, 0)))
+        for row, n in enumerate(("figure_shem", "figure_shem_wife")):
+            for k in range(6):
+                figure_objects(n, move, dur * k / 6, at=(-5.0 + k * 2.0, row * 30.0))
+        rows = []
+        for row in range(2):
+            for el, tag in ((8, "front"), (PITCH_CLOSE, "36")):
+                co = ortho_view(sc, (0, row * 30.0, 0.8), el, 0, 13.0)
+                p = os.path.join(out_dir, f"_{move}_{row}_{tag}.png")
+                render(sc, p, (2000, 420))
+                rows.append(p)
+                bpy.data.objects.remove(co)
+        # the side view: the same figures turned a quarter round
+        for ob in list(sc.objects):
+            if ob.type == "MESH" and not ob.name.startswith("Plane"):
+                bpy.data.objects.remove(ob)
+        for row, n in enumerate(("figure_shem", "figure_shem_wife")):
+            for k in range(6):
+                figure_objects(n, move, dur * k / 6, at=(-5.0 + k * 2.0, row * 30.0), turn=math.pi / 2)
+        for row in range(2):
+            co = ortho_view(sc, (0, row * 30.0, 0.8), PITCH_CLOSE, 0, 13.0)
+            p = os.path.join(out_dir, f"_{move}_{row}_side.png")
+            render(sc, p, (2000, 420))
+            rows.append(p)
+            bpy.data.objects.remove(co)
+        stack(rows, os.path.join(out_dir, f"c_move_{move}.png"))
+        print("move sheet", move)
+    render_portraits(out_dir, names)
+    # (f) the eight sitting together in a loose group beside a house, at the game's closest tilt
+    sc = reset()
+    ground(200, Vector((0, 0, 0)))
+    house = import_model("home_courtyard")
+    if house:
+        house.location = (0.0, 6.5, 0.0)
+    seats = [(-1.6, 0.6, -0.4), (-0.6, 1.3, 0.3), (0.7, 1.2, -2.6), (1.7, 0.3, -1.9), (1.3, -0.8, -1.2), (0.1, -1.2, 0.2), (-1.1, -0.9, 0.9), (-2.0, -0.1, 1.6)]
+    for k, n in enumerate(names):
+        x, y, turn = seats[k]
+        # facing the middle of the group, more or less
+        face = math.atan2(-x, y) + math.pi + 0.25 * ((k * 37) % 5 - 2)
+        figure_objects(n, "sit_a" if k % 2 == 0 else "sit_b", 0.7 * k, at=(x, y), turn=face)
+    co = ortho_view(sc, (0.0, 1.5, 0.6), PITCH_CLOSE, 0, 11.0)
+    render(sc, os.path.join(out_dir, "f_sitting_group.png"), (2000, 1300))
+    bpy.data.objects.remove(co)
+    # (d) the files' rest pose with no animation, read by Blender's own glTF importer
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    x = -11.0
+    for n in names:
+        for suffix in ("", "_lod1"):
+            before = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, n + suffix + ".glb"))
+            new = [o for o in bpy.data.objects if o not in before]
+            for o in new:
+                if o.parent is None:
+                    o.location.x += x
+            for o in new:
+                if o.type == "MESH":
+                    for slot in o.material_slots:
+                        if slot.material and not slot.material.get("_previewed"):
+                            preview_material(slot.material, o.data.color_attributes[0].name)
+                            slot.material["_previewed"] = True
+            x += 1.35
+    co = ortho_view(sc, (0, 0, 0.85), 8, 0, 23.0)
+    render(sc, os.path.join(out_dir, "d_rest_files.png"), (2600, 520))
+    print("figures done", out_dir)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     if "--stand" in argv:
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
         render_stand(True)
+        return
+    if "--portraits" in argv:
+        out_dir = os.path.join(OUT, "figures")
+        os.makedirs(out_dir, exist_ok=True)
+        render_portraits(out_dir, ["figure_" + n for n in models_figures.ORDER])
+        return
+    if "--figures" in argv:
+        render_figures()
         return
     if "--each" in argv:
         render_each(argv[argv.index("--each") + 1].split(","))

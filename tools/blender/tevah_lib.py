@@ -44,6 +44,10 @@ MATERIALS = {
     "cord": {"roughness": 0.9, "metallic": 0.0},
     "ash": {"roughness": 1.0, "metallic": 0.0},
     "cloth": {"roughness": 0.95, "metallic": 0.0},
+    # the family's clothing: woven cloth seen from both sides (inside a sleeve, a neck opening, a veil)
+    "garment": {"roughness": 0.95, "metallic": 0.0, "double": True},
+    "skin": {"roughness": 0.7, "metallic": 0.0},
+    "hair": {"roughness": 0.85, "metallic": 0.0},
     "wool": {"roughness": 1.0, "metallic": 0.0},
     "hide": {"roughness": 0.8, "metallic": 0.0},
     "horn": {"roughness": 0.6, "metallic": 0.0},
@@ -504,7 +508,7 @@ def material(name):
     bsdf.inputs["Roughness"].default_value = spec["roughness"]
     bsdf.inputs["Metallic"].default_value = spec["metallic"]
     # glTF doubleSided follows back-face culling: only the foliage cards are seen from both sides
-    m.use_backface_culling = not spec.get("card", False)
+    m.use_backface_culling = not (spec.get("card", False) or spec.get("double", False))
     if spec.get("emission"):
         # a steady glow (glTF emissive), never animated here
         nt.links.new(vc.outputs["Color"], bsdf.inputs["Emission Color"])

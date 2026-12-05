@@ -1,7 +1,10 @@
 # Blender model scripts
 
 Every model in `assets/models/` is built by the Python scripts in this folder, run by Blender 5.3
-without its window. Nothing is modelled by hand, and nothing in `assets/models/` comes from a pack.
+without its window. Nothing is modelled by hand. The one third-party source is the CC0 base body
+under the family figures (decision 61): "Human Basemeshes" by pistachio,
+https://opengameart.org/content/human-basemeshes, kept as data in `base/human_basemeshes.json`
+(written from the downloaded .blend by `figures_base.py -- --extract`).
 
 ## Commands
 
@@ -27,10 +30,15 @@ Run them from the repository root.
 | `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
 | `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
 | `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
-| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen. |
+| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
 | `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
-| `build.py`, `preview.py` | The two entry points. |
+| `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
+| `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
+| `figures_moves.py` | The eight looping moves (stand, walk, carry, fell, hew, stoop, sit_a, sit_b), solved with forward and two-bone IK, written as `figure_moves.glb`. |
+| `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
+| `glb_io.py` | A small glTF reader: the preview skins the figures from the files as the game will. |
+| `build.py`, `preview.py` | The two entry points. `preview.py -- --figures` renders the family's sheets into `tools/out/models/figures/`. |
 
 ## Scale, axes, origin
 
@@ -45,7 +53,7 @@ Run them from the repository root.
 - One mesh per file, one glTF primitive per material.
 - **COLOR_0** (vertex colour, linear): the palette colour of the part, with **ambient occlusion baked in** (creases, contact with the ground, interiors). No sun is baked: the light comes from the game. The AO is computed by ray casting in `tevah_lib.bake_ao` with a fixed ray set, so it is deterministic.
 - **TEXCOORD_0** in metres: one UV unit is one metre of surface. Exception: foliage cards (`needle_card`, `cypress_card`) map the whole card picture, 0 to 1.
-- **Materials by name** (`MATERIALS` in `tevah_lib.py`), with roughness and metalness factors; no images are embedded. A material whose name has a folder under `assets/textures/` uses that texture set: `bark_conifer`, `wood_hewn` (also for `wood_end`), `mud_wall`, `rock`, `soil`, `grass`, `earth_trodden`, `thatch`. The others are plain: `needles`, `shrub`, `tar`, `tar_raw`, `pottery`, `iron`, `cord`, `ash`, `cloth`, `wool`, `hide`, `horn`, and `coals` (a steady emissive glow, never animated here).
+- **Materials by name** (`MATERIALS` in `tevah_lib.py`), with roughness and metalness factors; no images are embedded. A material whose name has a folder under `assets/textures/` uses that texture set: `bark_conifer`, `wood_hewn` (also for `wood_end`), `mud_wall`, `rock`, `soil`, `grass`, `earth_trodden`, `thatch`, `garment` (a woven-cloth set painted by `figures_build.py`, tile 0.1 m; the family's clothing, drawn double-sided). The others are plain: `needles`, `shrub`, `tar`, `tar_raw`, `pottery`, `iron`, `cord`, `ash`, `cloth`, `wool`, `hide`, `horn`, and `coals` (a steady emissive glow, never animated here).
 - **Foliage cards** (`needle_card` uses `needle_cards/needle_twig.png`, `cypress_card` uses `needle_cards/cypress_sprig.png`): the picture is grey-scale detail with an alpha mask. The renderer draws these two materials double-sided (the files say so: `doubleSided`) with an alpha test at 0.5; every other material is single-sided. Cards sit on a dark core mass, so a tree never shows through.
 - **How we suggest the game combines them** (and how `preview.py` does it): base colour = COLOR_0 x (texture luminance / mean luminance of the texture), so that the photo gives detail and the palette keeps the hue; plus the set's normal map (OpenGL convention) and roughness map; texture tile sizes in metres are in `TILE_METRES` in `preview.py`.
 

@@ -358,7 +358,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "ca782a0b5b238a097eeb3c414db911abc1c3958772e5d083b42715d218adf629"
+      "sha256": "0a343e2e14580da833f0925c435f0e37a683d85f3efc9269e93169b7a46d3dce"
     },
     {
       "path": "assets/models/dwelling_b.glb",
@@ -368,7 +368,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "321f9dd2b5934b145e93da3f85fd5b006e55ea7d6b270ea26391bf915f82cf35"
+      "sha256": "b8c965ec1ca218a04d31dcc5a93a5ecd702d6ac6f782184df3720f44640cbc30"
     },
     {
       "path": "assets/models/dwelling_c.glb",
@@ -378,7 +378,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "744cc649253f8f9a25d441c0c24ce51e3088720a991c0e408c5295b17cd9571f"
+      "sha256": "978d066a3ae598e2c3b3ef2beee34921668cb0421deb268d51d1c9568f218490"
     },
     {
       "path": "assets/models/dwelling_d.glb",
@@ -388,7 +388,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "90ebae51f411c3d326f42b2b36fabc68aa2218ae11662c126cb3dfbff8a2cc5f"
+      "sha256": "11ee32cccffa4b2a635faea87c979d8f60636530546e09f578224c017efef954"
     },
     {
       "path": "assets/models/fence_end.glb",
@@ -451,6 +451,234 @@
       "sha256": "630ce62c57760412419eac90fe170b02c665747067ed54113e3643be085ad65f"
     },
     {
+      "path": "assets/models/figure_ham.glb",
+      "kind": "model",
+      "title": "Ham: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "db70c28e95ead17c177cb10d18f39441cf0a1d49bc5ef5db0fede80ec957615b"
+    },
+    {
+      "path": "assets/models/figure_ham_lod1.glb",
+      "kind": "model",
+      "title": "Ham: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "7072ca3f255dd5c94dbb25100b47caff375cb60e705d5e6af81c3b81fc564ed3"
+    },
+    {
+      "path": "assets/models/figure_ham_wife.glb",
+      "kind": "model",
+      "title": "Ham's wife: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "e019e91937c0ef4aaea6c56ac7fc1556be4854dd8df7db930582cfb93c62ffa9"
+    },
+    {
+      "path": "assets/models/figure_ham_wife_lod1.glb",
+      "kind": "model",
+      "title": "Ham's wife: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "48e1776156cd81213f81bd7d9b0115439dff451ae543e61f0b086b4920aaa55e"
+    },
+    {
+      "path": "assets/models/figure_japheth.glb",
+      "kind": "model",
+      "title": "Japheth: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "121cb587eb4b98ec0d33fe74df316134c8cadee724b07536459d83b62605c03f"
+    },
+    {
+      "path": "assets/models/figure_japheth_lod1.glb",
+      "kind": "model",
+      "title": "Japheth: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "6c0b3d72af6a7196eff239ce73e81453e7b9da101e5183c0d85bc248d32f26f2"
+    },
+    {
+      "path": "assets/models/figure_japheth_wife.glb",
+      "kind": "model",
+      "title": "Japheth's wife: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "474b654797e09f9e004651b2f265c4d3cc07a4bbb329e67631a4e060b4a12cb7"
+    },
+    {
+      "path": "assets/models/figure_japheth_wife_lod1.glb",
+      "kind": "model",
+      "title": "Japheth's wife: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "d6d281835d0a1c64395bc7cbb070dae4d086acdc1745540d731d938131f00e06"
+    },
+    {
+      "path": "assets/models/figure_moves.glb",
+      "kind": "model",
+      "title": "The family's moves: the shared skeleton (joint positions from the base body of the figures) with seven looping animations: stand, walk, carry, fell, hew, stoop, sit",
+      "source": "tools/blender/figures_moves.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "7176a912bbda05bacd4af1e27ca7f4232b3ce5fedca64f9dce9ebfded6fcf359"
+    },
+    {
+      "path": "assets/models/figure_noah.glb",
+      "kind": "model",
+      "title": "Noah: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "adb3f02feeef4e9f99382b5d711746e0cf27af4deb0257fb7cdb7ad2567419b2"
+    },
+    {
+      "path": "assets/models/figure_noah_lod1.glb",
+      "kind": "model",
+      "title": "Noah: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "a379336c0c3b6bf43667173b03d3e7bd429f9b00b25d487a15c0a8ef10b9df45"
+    },
+    {
+      "path": "assets/models/figure_noah_wife.glb",
+      "kind": "model",
+      "title": "Noah's wife: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "04f9c67fbbde38bf5a44d0b65235b76a9060ad7326e871bde7912a4b55c29d72"
+    },
+    {
+      "path": "assets/models/figure_noah_wife_lod1.glb",
+      "kind": "model",
+      "title": "Noah's wife: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "b702a6d0cca1ba4f80c23b44dcec612aafde64b16775816162b450963ae4ba13"
+    },
+    {
+      "path": "assets/models/figure_props.glb",
+      "kind": "model",
+      "title": "Props the family's moves hold: an axe and an adze (metal heads on wooden handles) for the right hand, a sack for the right shoulder",
+      "source": "tools/blender/figures_build.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "2c30870a84f4044809b7f30cd405f6122fde295156ea44e28869816d12d4290e"
+    },
+    {
+      "path": "assets/models/figure_shem.glb",
+      "kind": "model",
+      "title": "Shem: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "4ab9c558a83d2ed917986f90bf5e1a786a64c3247be3352a99739f514ae2d56f"
+    },
+    {
+      "path": "assets/models/figure_shem_lod1.glb",
+      "kind": "model",
+      "title": "Shem: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "6bcaa4cf7f4978967a030e813ac865b4158c01fa18d9e3801a43291b90ae9108"
+    },
+    {
+      "path": "assets/models/figure_shem_wife.glb",
+      "kind": "model",
+      "title": "Shem's wife: a member of Noah's household, skinned, in the relaxed stance",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "date": "2026-12-05",
+      "sha256": "ccca8c1755c1a6e2c8624ce57ed0e339842e402d2a3198ea2a7313f7e49d94f2"
+    },
+    {
+      "path": "assets/models/figure_shem_wife_lod1.glb",
+      "kind": "model",
+      "title": "Shem's wife: a member of Noah's household, skinned, in the relaxed stance (low detail for distance)",
+      "source": "https://opengameart.org/content/human-basemeshes",
+      "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://opengameart.org/content/human-basemeshes",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "date": "2026-12-05",
+      "sha256": "b7a143f81450f20f0b5b42272775aae45bbf07ba3c22019fc55d81d1eeef3853"
+    },
+    {
       "path": "assets/models/goat_grazing.glb",
       "kind": "model",
       "title": "Goat, grazing",
@@ -478,7 +706,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "734fc4d6e33a8601b39e375d78a5d30f2d50b02399d5a542c05a5adbb421f044"
+      "sha256": "050f51d42e3824257cc9be8986855626311e65ff039c9f8e64531c5828772644"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -489,6 +717,36 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "2aa9bc0110e37079aa5cfe252437de26b8d9d1694c5c8d90a180937d13697449"
+    },
+    {
+      "path": "assets/models/market_stall_a.glb",
+      "kind": "model",
+      "title": "Market stall: an undyed cloth awning sagging between four corner poles, pots, bowls and a basket on a low board and on the ground",
+      "source": "tools/blender/models_camp.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "054c61275e113ea1618b897f35e532aa268f7d3abd3211b90b939cf8f21caac7"
+    },
+    {
+      "path": "assets/models/market_stall_b.glb",
+      "kind": "model",
+      "title": "Market stall: an ochre cloth awning on four corner poles, baskets and bowls on a low board and on the ground",
+      "source": "tools/blender/models_camp.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "d349c6b45c46d2bb5e1cf63000f3544cd02889ca9c1ee90ab31cdca24438f503"
+    },
+    {
+      "path": "assets/models/market_stall_c.glb",
+      "kind": "model",
+      "title": "Market stall: a sage cloth awning on four corner poles, jars and bowls on a low board and on the ground",
+      "source": "tools/blender/models_camp.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "4d65b35e8b5fb3571e924b1c023dfc8af2a68d8bdac688904b37d2b244e02608"
     },
     {
       "path": "assets/models/pegs_line.glb",
@@ -588,7 +846,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "f9ad5b3e2ae7631b2d112c622d9e1235d6e33be0435c7ca5ba50c0a5e315b52a"
+      "sha256": "d8827691a97e26703a6beb1833c1ba090dff9fe2b4fdfa7bf0cd9b8e6a4d547a"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
@@ -598,7 +856,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "808d9bdba5d2b662ce3f8fbb42ca8b3d76a14d07d0aaf02b78a07d65f3cc23f2"
+      "sha256": "7e7b8d313fbfe89b5e2fe21cc30266dd6196483890bd8bd0fe77d7ff2ab72341"
     },
     {
       "path": "assets/models/sheep_grazing.glb",
@@ -648,7 +906,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "5058bd62990f691cba66ffd95ea5b14048d27b45113351f8520c4b8c6d71c92a"
+      "sha256": "cbeb0c22d9853ac00bc6a7d058a08545339c7fcf1cd156d5c2f527135d574610"
     },
     {
       "path": "assets/models/tar_heap.glb",
@@ -871,6 +1129,36 @@
       "date": "2026-12-05",
       "conversion": "cwebp -q 75 -metadata none from park_dirt_rough_1k.jpg (original not kept in the repository)",
       "sha256": "636fa3bd052bbdad917f7db8cd4fd919cbc04183ed6c7a86720937d52e0b5685"
+    },
+    {
+      "path": "assets/textures/garment/garment_color.webp",
+      "kind": "texture",
+      "title": "Woven cloth for the family's garments: grey detail of a plain weave (the hue comes from the model's vertex colours)",
+      "source": "tools/blender/figures_build.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "2355e853766e1c9f3007b77f1fe4d6e08d913c8d112687991f9a13a38933d0c7"
+    },
+    {
+      "path": "assets/textures/garment/garment_normal.webp",
+      "kind": "texture",
+      "title": "Woven cloth for the family's garments: normal map (OpenGL) of a plain weave",
+      "source": "tools/blender/figures_build.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "a0ea97f62649308ed3568af032dbe817434fab1475046e3d402403c3bc069931"
+    },
+    {
+      "path": "assets/textures/garment/garment_rough.webp",
+      "kind": "texture",
+      "title": "Woven cloth for the family's garments: roughness of a plain weave",
+      "source": "tools/blender/figures_build.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "1c96683ef9038bcdbc5c43e8a88f98c399287fcf69688f23b10bc098429b5297"
     },
     {
       "path": "assets/textures/grass/grass_color.webp",
