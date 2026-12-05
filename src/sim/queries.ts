@@ -4,7 +4,7 @@ import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { commandedDesign, currentStage, stageAmount, stageFinished, stageList } from './design.ts';
-import { SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
+import { MEMBERS, SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
 import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, ToolSet, UnityWord } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { doWork } from './resolve.ts';
@@ -109,6 +109,13 @@ export interface Forecast {
   } | null;
   /** Years the build still takes at the pace of the last four seasons; `null` without four seasons of progress. */
   readonly yearsLeft: number | null;
+  /**
+   * Section 13 (decision 64): two or more `warn` orders of the plan are possible and the household
+   * is not prepared for ridicule this season. A `prepare` evening planned for this season does not
+   * count: it prepares for the seasons after it (section 12; `resolve.ts` halves a drop by the
+   * preparation at the season's start).
+   */
+  readonly severalWarnUnprepared: boolean;
 }
 
 /** Material all stages still need (unset sections counted at their commanded amounts). */
@@ -183,5 +190,22 @@ export function forecast(state: GameState, plan: SeasonPlan): Forecast {
   const yearsLeft =
     state.recentBuilt.length >= SEASONS_PER_YEAR && pace > 0 ? Math.round((remainingMaterial(state) / pace) * 10) / 10 : null;
 
-  return { outputs: work.outputs, refused, foodSeasons, expectedCrop, seasonsToHarvest, foodLastsToHarvest, foodSeasonsWithCrop, wornTools, stage, yearsLeft };
+  // Section 13 (decision 64): orders that are not possible are `stay` in `work.effective`. As in
+  // resolution, preparation is read from the state at the season's start.
+  const warners = MEMBERS.filter((m) => work.effective[m].order.task === 'warn').length;
+  const severalWarnUnprepared = warners >= 2 && state.preparedUntil.ridicule < state.turn;
+
+  return {
+    outputs: work.outputs,
+    refused,
+    foodSeasons,
+    expectedCrop,
+    seasonsToHarvest,
+    foodLastsToHarvest,
+    foodSeasonsWithCrop,
+    wornTools,
+    stage,
+    yearsLeft,
+    severalWarnUnprepared,
+  };
 }

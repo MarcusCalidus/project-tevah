@@ -270,7 +270,9 @@ export type ReportId = (typeof REPORT_IDS)[number];
  *   `account` and `retell`, the prepare topic for `prepare`, and absent for `prayer`.
  * - warn_response {kind, variant, hex, member}: the response to one warning visit (section 13; any
  *   member may warn, decision 48); kind `ridicule` or `indifference`. One event per member who
- *   warned, in the order of MEMBERS. `member` since save format 3.
+ *   warned, in the order of MEMBERS. `member` since save format 3. The events carry no unity
+ *   change: ridicule lowers unity once in a season however many responses were ridicule
+ *   (decision 60), and only the word `unity_word` reports a change.
  * - settlement_ridicule {variant}; disagreement {variant, couple_a, couple_b}; disagreement_resolved {couple_a, couple_b}.
  * - nephilim_event_1 .. nephilim_event_4 {region}: the named violence events.
  * - lamech_death {}; complete {}.

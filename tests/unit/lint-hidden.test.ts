@@ -8,7 +8,7 @@ const SIM = "'../sim/index.ts'";
 
 describe('hidden values stay hidden (tevah/hidden)', () => {
   const hiddenIn = async (path: string, code: string) => only(await lintAs(path, code), 'tevah/hidden');
-  const LAYERS = ['src/ui/probe.ts', 'src/render/probe.ts', 'src/art/probe.ts', 'src/audio/probe.ts'];
+  const LAYERS = ['src/ui/probe.ts', 'src/render/probe.ts', 'src/art/probe.ts', 'src/audio/probe.ts', 'src/i18n/probe.ts'];
 
   it('names only real exports of src/sim/index.ts', () => {
     const index = readFileSync('src/sim/index.ts', 'utf8');
@@ -92,7 +92,13 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     expect(await hiddenIn('src/ui/probe.ts', code)).toEqual([]);
   });
 
-  it('applies to the four layers only: src/app and src/sim hold the state', async () => {
+  it('covers src/i18n too, which may import the id types of the simulation', async () => {
+    const code = `import type { GameState } from ${SIM};\nexport const a = (s: GameState) => s.preparedUntil;`;
+    expect((await hiddenIn('src/i18n/probe.ts', code)).length).toBeGreaterThan(0);
+    expect(await hiddenIn('src/i18n/probe.ts', `import type { Task } from ${SIM};\nexport const b = (t: Task) => t;`)).toEqual([]);
+  });
+
+  it('applies to these five layers only: src/app and src/sim hold the state', async () => {
     const code = `import { endSeason } from ${SIM};\nexport const a = (s: { unity: number }) => [endSeason, s.unity];`;
     expect(await hiddenIn('src/app/probe.ts', code.replace(SIM, "'../sim/index.ts'"))).toEqual([]);
     expect(await hiddenIn('src/content/probe.ts', 'export const a = (s: { unity: number }) => s.unity;')).toEqual([]);

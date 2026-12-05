@@ -222,7 +222,7 @@ Unity has no decline of its own. It changes only as follows:
 | Worship neglected | −3 the first season, −5 the second in a row, −7 from the third |
 | Rest days kept | 0: rest prevents a loss and adds no gain |
 | Rest neglected | −4 the first season, −5 the second in a row, −6 from the third |
-| Ridicule after a warning visit (section 13) | −3. That people mocked is not in a verse; it is a game assumption taken from how the publications portray the response |
+| Ridicule after warning (section 13) | −3 once in a season, however many of that season's visits met ridicule (decision 60). That people mocked is not in a verse; it is a game assumption taken from how the publications portray the response |
 | Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. A member who is there to warn does not count here; each warning visit has its own response (section 13) | −2 |
 | Named violence event | −5 |
 | A region next to the home region becomes `unsafe` | −2 |
@@ -242,7 +242,9 @@ Unity has no decline of its own. It changes only as follows:
 
 - `warn` is an order for any member of the household (decision 48) on an explored `settlement` hex that is not in an `unsafe` region. It uses that member's whole season. More than one member may warn in a season, at the same settlement or at different ones; each visit has its own response.
 - The response is told as text and is one of two kinds, drawn from the seed with even odds: `ridicule` or `indifference` (the concept cites Matthew 24:38, 39). Nobody converts.
-- Ridicule lowers unity as in section 12. Indifference changes nothing.
+- Ridicule lowers unity as in section 12, once in a season however many visits met it (decision 60). A second or third member who warns costs that member's season and no further unity. Indifference changes nothing.
+- What follows from this, measured in step 2d and by its review (40 seeds, 40 years, worship held every season in changing formats, rest kept): with several members warning, some visit meets ridicule in most seasons. A household that is prepared for ridicule bears that for the whole campaign: unity never fell below 88, with one warner or with all eight. A household that is not prepared loses unity when several warn every season: with three warners unity was lost on all 40 seeds, in years 17 to 24; with two, on 33 of 40; with one, never (lowest value 47). The worship evening gives its +2 only when its format changes from season to season. The household can be prepared for ridicule and for violence at the same time, through two `prepare` evenings (section 12).
+- **This stays** (decision 64): preparing matters. The plan shows a note when more than one member warns and the household is not prepared for ridicule.
 - The game keeps no count of warning visits and shows none. It remembers only the season of the last visit by anyone of the household. If a year begins and nobody has warned for four seasons or more, a reminder panel is shown (the concept cites 2 Peter 2:5). The reminder has no effect, and neglect never fails the game.
 
 ## 14. The death of Lamech
@@ -329,10 +331,11 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 ## 19. The end of tier 1
 
 When, at a season's end, every design section has passed its check and the ark stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
+- **The closing texts** (decision 68): first the event "The ark stands" (`event.complete`), then, as the last panel of tier 1, the panel on Genesis 6:22 (`instruction.did_so`, marked `placement: 'complete'` in the content index). That panel is not shown among the instructions at the start. The order of the two was proposed by the `content` agent; the lead took it over, and it stands until the maintainer says otherwise.
 
 ## 20. What the simulation tells the interface
 
-The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
+The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. The forecast for a plan says, as yes or no, whether two or more of its `warn` orders are possible while the household is not prepared for ridicule in that season (decision 64); a `prepare` evening in the same plan does not change it, because it prepares for the seasons after it. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
 
 ## 21. What the player may see
 
@@ -354,7 +357,7 @@ Added on 2026-12-05 by Marco's decision 41. Everything in this section is a game
 
 - **Wear.** Each member-season of `fell` that produced something lowers the felling tools by 1. Each member-season of `hew` or `join` that produced something lowers the shaping tools by 0.8. Condition never falls below 0, and tools never break: a blunt set still works, slowly.
 - **The smith.** Some settlements have a smith (the map data says which; at least one, at most two). `visit_smith` is an order for any member on such a settlement's hex, if the hex is explored, can be reached and is not in an `unsafe` region. It uses the member's whole season. The order names one or both sets.
-- **The price** is 6 food from the larder for each set, paid when the season is resolved. The household's meal comes first: a set is repaired only if the larder holds its price beyond what the household eats this season. If it does not, that set is not repaired and nothing is paid for it. When the larder covers one set only, the set in the worse condition is repaired. A set that is already at 100 is not paid for. There is no money in the game.
+- **The price** is 6 food from the larder for each set, paid when the season is resolved. The household's meal comes first: a set is repaired only if the larder holds its price beyond what the household eats this season. If it does not, that set is not repaired and nothing is paid for it. When the larder covers one set only, the set in the worse condition is repaired; if both are in the same condition, the felling tools (the lead's reading). A set that is already at 100 is not paid for. There is no money in the game.
 - **The repair** brings each paid set back to 100.
 - A member at the smith's counts as working near a settlement for ridicule (section 12), and the safety check of section 11 applies as for any order.
 - The household cannot repair its tools itself.

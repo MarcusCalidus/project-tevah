@@ -313,6 +313,63 @@ Marco asked whether there were open questions. The lead put the eight that neede
 
 Smaller wording points stay open in `docs/content-check.md` for Marco's check of the texts by hand.
 
+## 2026-12-05: ridicule weighs once per season
+
+The review of step 2c measured what decision 48 does to unity. Each warning visit that met ridicule cost 3, and the worship evening restores 2 a season at most. With two members warning every season, unity was lost completely after 11 to 26 years, with worship and rest kept all the time; with three members, after 6 to 12 years. Before decision 48, with Noah alone, worship could carry it. The lead put this to Marco with the question tool.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 60 | How ridicule weighs when several members warn in one season | **Once per season, however many warn.** If one or more warning visits of a season meet ridicule, unity drops once: by 3, or by 1 when the household is prepared. Sending more members costs their work time, as option C intends, and does not multiply the loss. | Each ridiculed visit costs 1; keep 3 for each visit |
+
+The lead's reading, not Marco's words: each visit still gets its own response as text; ridicule near a settlement where members work (rules section 12) is another cause and keeps its own drop.
+
+## 2026-12-05: people and animals
+
+Marco looked at the samples page and asked how the family will be rendered and whether free models are used for the people. Nothing was built yet. The lead put two questions to him with the question tool; he chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 61 | How the eight family members are built as 3D figures | **A free base body, our own clothing.** A free (CC0) plain human base body with a skeleton gives the proportions and the movement. Garments, sashes, head cloths, hair and beards are built by our own scripts, so that every period detail stays ours. The licence is read on the source's page first. If no base fits our style, the figures are built by our own scripts and Marco is told. | Our own scripts only; ready-made free characters in a pack's clothing |
+| 62 | Whether free models may be used for animals | **Yes.** Animals count as things of nature. A model needs the CC0 licence, its entry in the manifest, and must fit the palette and the style; otherwise our own models stay. | Keep our own scripts for animals |
+
+Marco also asked that the family be shown to him only when at least one full pass is done. That is blocking checkpoint 2.
+
+Later the same evening Marco added: "Please also add the links in the documentation to the models used."
+
+| # | Matter | Marco's words | The lead's reading |
+| --- | --- | --- | --- |
+| 63 | Where a reader finds what was used | **The documentation links to the models used.** | `docs/assets.md` lists every asset from a third party, textures and fonts as well as models, each with a link to its page at the source, its author and a link to its licence. The page is generated from `assets/manifest.json`, so that it cannot fall behind; the gate fails when the two differ; the README links to it. The tool arrives with the assets branch. |
+
+The lead's reading of decision 61, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements. Marco was asked about the eight family members only.
+
+## 2026-12-05: eight more answers
+
+Marco asked again whether there were open questions. The lead put eight to him with the question tool, in two rounds.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 64 | Step 2d measured that a family which has not prepared for ridicule loses unity over the years when several members warn every season, while a prepared one bears it for the whole game. Is that right? | **Yes, preparing matters.** It stays. The worship evening that prepares for ridicule gets its meaning, and the plan screen shows a note when several members warn and the family is not prepared. | Warning never wears unity; lower the cost to 2 |
+| 65 | How the 3D ark shows the window of Genesis 6:16, for which the Study Edition's footnote gives two readings | **A light gap under a gently sloped roof:** an opening one cubit high along the top of the walls on every side, under a roof with a slight slope. The picture is compatible with both readings, and the notes view says that the form is not known. | Light gap under a flat roof; sloped roof without a gap |
+| 66 | Whether settlements show a market | **Yes, a small market:** a few stalls under cloth awnings with pots and baskets at each settlement, labelled as a game assumption in the notes view. It follows decision 47. | Only at the smith's settlements; no market |
+| 67 | Whether each response to a warning visit names the member who went | **Yes, name the member.** | Name nobody |
+| 68 | Where the panel on Genesis 6:22 with the title "Just so" appears | **Only when the ark is complete,** as the closing text of tier 1. | At the start with another title; keep it |
+| 69 | Enoch's age in the worship evening text | **He lived 365 years.** The text says only what the verses say and no longer gives his age at the moment God took him. | Keep "when he was 365" |
+| 70 | "Holy myriads" / „heilige Myriaden“ in the text on Jude 14, 15 | **Keep the term and add what it means,** in a few words, as with cubit and tar. | The term alone; „Zehntausende“ in German |
+| 71 | The German title of the family's worship evening | **„Familienstudierabend“.** Marco wrote the word himself; it was not among the options. The English title stays "Family worship". | „Gemeinsame Anbetung“; „Studierabend der Familie“; „Familienanbetung“ |
+
+Not yet asked, because they need the page beside them and not a choice: the points under "Still open" and "To compare with the source" in `docs/content-check.md`. Also open and the lead's reading until Marco says otherwise: when both tool sets are in the same condition and only one can be paid, the smith repairs the felling tools (rules section 22).
+
+## 2026-12-05: narration
+
+Marco asked whether spoken narration would suit the game, "only for the cut scenes and intro", and proposed a synthetic voice made with Qwen3 TTS. The lead answered that it fits the genre, named the rules it touches (decision 30, the rule against a voice that stands for Jehovah, the check of every text by hand), and put two questions to him with the question tool. He chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 72 | Whether the intro and the cut scenes get spoken narration | **Yes, a synthetic voice, made late.** Pre-made clips for the intro and the scene texts, in English and German, from a text-to-speech model such as Qwen3 TTS with a stock voice. A clip is made only once the maintainer has cleared its text. The lead reads the model's licence first and lists it in `docs/assets.md`. Marco checks every clip by ear. Narration has its own off switch. This is the one exception to decision 30: music and effects stay synthesized. | A real person reads; decide after the first playable build; no narration |
+| 73 | Whether the narrator also reads the instruction panels | **No. The panels stay silent text.** The narrator tells the story round them; the instructions are read, never heard, so that nothing can be taken for the voice of God. | Read them in reported speech |
+
+The lead's reading, not Marco's words: the clips ship with the game under `assets/` with an entry in the manifest (the model, its licence, the key of the text and the fingerprint of the text the clip was made from), and the gate fails on a clip whose text has changed or is not cleared; the clips play through the Web Audio API, never through an audio element, so that Silent Mode is respected; the text stays on screen while a clip plays; no voice is cloned from a real person; a changed text gets a new clip. Nothing is built until the first texts are cleared.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

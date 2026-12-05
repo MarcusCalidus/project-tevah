@@ -32,7 +32,7 @@ export const ALLOWED: Readonly<Record<Restricted, readonly Layer[]>> = {
   sim: [],
   content: ['sim'],
   lang: [],
-  i18n: ['lang', 'content'],
+  i18n: ['lang', 'content', 'sim'],
   art: ['sim'],
   audio: ['sim'],
   render: ['sim', 'art', 'i18n'],

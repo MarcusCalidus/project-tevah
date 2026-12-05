@@ -9,9 +9,9 @@ function strategy(name: string) {
 }
 
 describe('campaign runs', () => {
-  it('has the eighteen strategies, each with a name once', () => {
-    expect(STRATEGIES).toHaveLength(18);
-    expect(new Set(STRATEGY_NAMES).size).toBe(18);
+  it('has the nineteen strategies, each with a name once', () => {
+    expect(STRATEGIES).toHaveLength(19);
+    expect(new Set(STRATEGY_NAMES).size).toBe(19);
   });
 
   it('plays the reference to the end with a full record', () => {

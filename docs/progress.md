@@ -2,6 +2,68 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Steps 2d and 5d: ridicule once per season; texts for the smith, trade and the family's warning
+
+**Done**
+
+- **Step 5d (pull request 11, merged).** Content round 3: the smith's offer, the wares list, the tool sets, seven notes on game assumptions, the warning by any member. `docs/history-notes.md` D2: what the pictures and captions of the video show. Reviewed before the push; six points corrected.
+- **Step 2d.** Decision 60: ridicule after warning weighs once in a season, however many visits met it. Tests for the three gaps the review of step 2c found. The harness has a strategy `many_warn`.
+- **Decisions 60 to 63 recorded:** ridicule once per season; the family on a free base body with our own clothing; free animal models allowed; `docs/assets.md` links to every third-party asset.
+
+**Found on the way**
+
+- Members who stored food could carry off what the scripted player had kept back for the smith and the meal; 2 of 13 such seasons ended with the smith unpaid. Fixed in the scripted player; the rules were right.
+
+**What the harness shows (40 seeds)**
+
+| Scripted player | Completed | Years (first, median, last) |
+| --- | --- | --- |
+| reference | 40 of 40 | 34, 34.5, 37 |
+| always_warn (one member every season) | 40 of 40 | 37, 38, 39 |
+| many_warn (three members every season) | 23 of 40 | 54 to 75; 17 end on lost unity |
+
+`many_warn` prepares for violence whenever a region is threatened and is then unprepared for ridicule. A probe with the household prepared for ridicule throughout: unity never falls below 88, even with all eight warning every season. So decision 60 does what was intended for a household that prepares; an unprepared one that sends several members every season still loses unity over the years. The rules say so now (section 13), and the plan screen has to show it.
+
+**Test status**
+
+`npm run gate` passes on `step/02d-sim`: 898 unit tests, the campaign quick check, the asset check, 539 browser tests.
+
+**Open for Marco**
+
+- Answered the same evening (decision 64): preparing matters, and the plan screen says so. Decisions 65 to 71 followed: the ark's window, a market at settlements, names in the responses, three text questions and the German title „Familienstudierabend“.
+- Still the lead's reading: when both tool sets are in the same condition and only one can be paid, the smith repairs the felling tools (rules section 22).
+
+## 2026-12-05 · Steps 1d, 2b, 2c, 5b and 5c: assets gate, the smith, any member warns, history notes
+
+Five pull requests since step 2, each merged after the local gate, a review by the `reviewer` agent and a green CI run on its head commit.
+
+**Done**
+
+- **Step 1d (pull request 7).** The gate checks assets: every file under `assets/` needs its entry in `assets/manifest.json` with source, author, licence, date and checksum; audio files and remote addresses fail. Lint guards for three.js text, for network calls and for hidden values outside `src/app`.
+- **Step 5b (pull request 6).** Content round 2: the fixes from the review of step 5.
+- **Step 2b (pull request 8).** Tools and the smith (decisions 41 to 46; rules section 22), the first balance values (`docs/balance/2026-12-05-first-pass.md`), and the leftovers of the review of step 2.
+- **Step 5c (pull request 9).** `docs/history-notes.md`: every passage about Noah (section A), the facts behind drawings and events (B, C) and the video (D).
+- **Step 2c (pull request 10).** Any member can warn (decision 48), food is stored only once the compartments are built (51), the household's meal comes before the smith's price, felled forest grows back only to half (54), save format 3 with a migration.
+
+**What went wrong, and what changed because of it**
+
+- A branch with unreviewed retellings of verses was pushed (step 5c). It was deleted from the remote at once, the notes were rewritten and reviewed twice, and `CLAUDE.md` now says: texts and notes about scripture are reviewed before they are pushed.
+- Pull request 7 failed on CI because a unit test measured time. The clock was removed from the test; the harness prints its own run time.
+
+**Test status after step 2c**
+
+`npm run gate` passes: 882 unit tests, the campaign quick check, the asset check, 539 browser tests, about 28 seconds.
+
+**What the harness shows (40 seeds, the careful scripted player)**
+
+Completion in years 33 to 37, median 34.5, no failures. That is below the concept's target of about 45 years. Marco decided to tune the length after real play (decision 53).
+
+**Open from the review of step 2c** (taken up in step 2d)
+
+- With several members warning, unity was lost within years. Settled by decision 60: ridicule weighs once per season.
+- No test covers the migration of saved restore points from format 2 to 3, and none checks that the scripted player keeps the meal back when it sends someone to the smith.
+- The harness describes the `home_only` strategy wrongly: it stops for lack of tar, not of timber.
+
 ## 2026-12-05 · Step 2: simulation core and campaign harness
 
 **What changed**

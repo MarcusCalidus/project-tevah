@@ -34,7 +34,7 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 | --- | --- | --- |
 | `src/sim` | nothing outside `src/sim` | DOM, three.js, `Date`, timers, `Math.random`, any text |
 | `src/content` | `src/sim` (ids only) | prose; that lives in `src/lang` |
-| `src/i18n` | `src/lang`, `src/content` | |
+| `src/i18n` | `src/lang`, `src/content`, `src/sim` (ids and types, for the key helpers in `keys.ts`) | |
 | `src/art`, `src/audio` | `src/sim` (types and ids), three.js | the DOM interface |
 | `src/render` | `src/sim` (the map and `PlayerView`, never the full state), `src/art`, `src/i18n`, three.js | `src/ui` |
 | `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, three.js |
@@ -49,7 +49,11 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 - **Ending a season** calls the pure function `resolveSeason(state, plan)` in `src/sim`. It returns either the next state with a list of report entries, or a failure with its reason. On a failure the controller keeps the state it had.
 - **Report entries, events and failures are ids with parameters**, never sentences. The interface looks them up through `t(key, params)`.
 - **The renderer** reports what the player pointed at (a hex was tapped). It never carries out an order itself.
-- **Saving:** after every season the controller writes the campaign to IndexedDB as versioned JSON, together with the restore points (one per in-game year). Options (language, sound) are stored separately.
+- **The season plan** is cleared after every resolved season and after a return to a year, and kept on a restart of the season. The plan of the last resolved season stays readable through `lastPlan()`, so that a screen can offer it again; the controller never applies it by itself.
+- **A failure is not saved.** After a reload the failed season is played again with the plan that was saved.
+- **A completed campaign** allows a return to an earlier year only when the action says `replace: true`, because the return discards the completed state; restarting the season is refused with `campaign_complete`.
+- **Saving:** the controller writes the campaign to IndexedDB as versioned JSON (`serializeCampaign`, restore points included, one per in-game year) after every resolved season, after a design change, a restart and a return to a year. The plan in the making is written at once, to a record of its own, after every change. Options (language, sound) are stored separately.
+- **The save slot is never written over by accident.** A read of the slot that fails leaves its state unknown, not empty: play goes on in memory, nothing is written to it, and `saving()` says `unavailable` until a read succeeds (the controller tries again before the next write and on `load_save`). A stored text that cannot be read, or one of a newer format, is kept until the player replaces or deletes it. Loading a save, or starting a new campaign, while a campaign is held or stored needs `replace: true`.
 
 ## Text
 
@@ -78,8 +82,10 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | Parameter | Effect |
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
-| `seed=<number>` | Starts a new campaign with that seed |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. Until the DOM interface exists, the page then shows that state's map full-screen; tapping a hex selects it |
+| `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
+| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save. Until the DOM interface exists, the page then shows that state's map full-screen; tapping a hex selects it |
+
+Test hooks never cost a player a save.
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
 | `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |
@@ -98,7 +104,7 @@ The map's container (`.map-view`) carries data attributes for browser tests: `da
 | The link that the player opens (`<a href>` to wol.jw.org, built by `chapterAddress` or listed in the content index) is the one allowed address | `src/content/` only |
 | No text on the canvas or in the 3D scene, also through a computed member (`ctx[k]`, `THREE[k]`): no `fillText`, no `TextGeometry`, `FontLoader`, `CSS2DRenderer`, `CSS3DRenderer`, `CSS2DObject`, `CSS3DObject` or sprite text. Labels on the map are DOM elements that the interface positions | ESLint `tevah/no-canvas-text` (off in `src/render/label.ts` only); the lists of three.js and PixiJS text classes are in `tools/eslint-rules/canvas-text.ts`, and `tests/unit/canvas-text-list.test.ts` checks them against the packages once `three` or `pixi.js` is installed |
 | three.js loaders may load a relative address (into `assets/`), never a remote one | ESLint `tevah/no-network`: `load`, `loadAsync`, `setPath` and `setResourcePath` are checked like `fetch` |
-| Hidden values stay hidden: `src/ui`, `src/render`, `src/art` and `src/audio` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
+| Hidden values stay hidden: `src/ui`, `src/render`, `src/art`, `src/audio` and `src/i18n` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |

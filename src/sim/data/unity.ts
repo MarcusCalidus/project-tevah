@@ -27,7 +27,7 @@ export const WORSHIP_NEGLECT: readonly number[] = [3, 5, 7];
 export const REST_GAIN = 0;
 /** Section 12: rest neglected for the 1st, 2nd and 3rd-or-later season in a row. */
 export const REST_NEGLECT: readonly number[] = [4, 5, 6];
-/** Section 12: ridicule after a warning visit. */
+/** Section 12 (decision 60): ridicule after warning, once in a season however many visits met it. */
 export const WARN_RIDICULE_LOSS = 3;
 /** Section 12: ridicule near a settlement. */
 export const SETTLEMENT_RIDICULE_LOSS = 2;

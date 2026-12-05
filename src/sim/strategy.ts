@@ -82,6 +82,12 @@ export interface ReferenceOptions {
    * tar work (REFERENCE_WARN_TAKE_FROM), the one with the least practice in it.
    */
   readonly warner: 'noah' | 'least_useful';
+  /**
+   * Section 13 (decisions 48 and 60): how many members warn in a season when a warning is due
+   * (default 1). The first is chosen by `warner`; every further one as `least_useful` chooses, each
+   * at the nearest settlement that can be reached (by default not in a threatened region).
+   */
+  readonly warners: number;
   /** Never give an order into a threatened region. */
   readonly avoidThreatened: boolean;
   /** Give orders into protected regions only. */
@@ -116,6 +122,7 @@ export const REFERENCE_DEFAULTS: ReferenceOptions = deepFreeze({
   rest: true,
   warn: 'yearly',
   warner: 'noah',
+  warners: 1,
   avoidThreatened: true,
   protectedOnly: false,
   storeFood: 'final_phase',
@@ -199,6 +206,12 @@ class Planner {
   assign(member: MemberId, order: Order): void {
     this.orders[member] = order;
     this.free = this.free.filter((m) => m !== member);
+  }
+
+  /** Takes an order back: the member is free again, in the order of MEMBERS. */
+  unassign(member: MemberId): void {
+    delete this.orders[member];
+    this.free = MEMBERS.filter((m) => m === member || this.free.includes(m));
   }
 
   /** Work a member is expected to do alone on a task at path cost d (without team). */
@@ -393,7 +406,15 @@ function planStore(p: Planner): void {
   if (!hasSkill(p.state, 'food_drying') || !storingPhase(p.state, p.options)) return;
   const storable = Math.min(p.state.stock.larder + expectedHarvest(p) - p.reserved, STORES_AIM - p.state.stock.stores);
   if (storable < REFERENCE_MIN_BATCH) return;
-  p.team(p.pool(), { task: 'store', hex: p.map.home }, 'store', STORE_FACTOR, storable, REFERENCE_MAX_STORERS);
+  const order: Order = { task: 'store', hex: p.map.home };
+  const picked = p.team(p.pool(), order, 'store', STORE_FACTOR, storable, REFERENCE_MAX_STORERS);
+  if (p.reserved <= 0) return;
+  // A store order moves all that its members can, not a set amount (section 5). With a visit to the
+  // smith planned, storers whose work would reach into the food kept back for the price and the meal
+  // stay free, the last picked first.
+  const moved = (members: readonly MemberId[]) =>
+    members.reduce((sum, m) => sum + STORE_FACTOR * p.work(m, 'store', p.cost(m, order) ?? 0), 0) * teamFactor(members.length);
+  while (picked.length > 0 && moved(picked) > storable + 1e-9) p.unassign(picked.pop() as MemberId);
 }
 
 /** Season ends, counting this one, before the next harvest brings food in (sowing 2, growing 1, harvest 4, fallow 3). */
@@ -488,10 +509,20 @@ function planWarn(p: Planner): void {
  * Section 13 (decision 48), the option `warner: 'least_useful'`: planned last. A member who would
  * otherwise stay warns; if nobody is free, a member is taken from the largest team on timber or tar
  * work (REFERENCE_WARN_TAKE_FROM), the one with the least practice in that task. Farming, storing,
- * exploring and the smith are never given up for it.
+ * exploring and the smith are never given up for it. The option `warners` repeats the choice for
+ * every further warner (also after Noah, with `warner: 'noah'`, if he warns).
  */
 function planWarnLeastUseful(p: Planner): void {
-  if (p.options.warner !== 'least_useful' || !warnDue(p)) return;
+  if (!warnDue(p)) return;
+  const already = MEMBERS.filter((m) => p.orders[m]?.task === 'warn').length;
+  if (p.options.warner === 'noah' && already === 0) return;
+  for (let k = already; k < p.options.warners; k++) {
+    if (!warnOneLeastUseful(p)) return;
+  }
+}
+
+/** One more warner chosen as `least_useful` chooses. False if nobody can be sent. */
+function warnOneLeastUseful(p: Planner): boolean {
   const key = (m: MemberId) => JSON.stringify(p.orders[m] ?? null);
   const teamSize = (m: MemberId) => MEMBERS.filter((o) => key(o) === key(m)).length;
   const taskOf = (m: MemberId): TaskId => p.orders[m]?.task ?? 'stay';
@@ -504,8 +535,9 @@ function planWarnLeastUseful(p: Planner): void {
     const hex = warnTarget(p, member);
     if (hex === null) continue;
     p.assign(member, { task: 'warn', hex });
-    return;
+    return true;
   }
+  return false;
 }
 
 /** Known timber that can be felled now (explored, reachable, safe). */
