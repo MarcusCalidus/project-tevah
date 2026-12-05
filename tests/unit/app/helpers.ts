@@ -157,3 +157,9 @@ export function pair(campaign: SaveStore, plan: SaveStore): SaveStores {
     },
   };
 }
+
+/** The token of what a controller says is stored, as a screen would take it from `stored()`. */
+export function storedToken(controller: Controller): string | undefined {
+  const stored = controller.stored();
+  return stored.state === 'present' ? stored.token : undefined;
+}

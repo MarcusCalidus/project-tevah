@@ -1,135 +1,125 @@
 import type { SaveStores } from './store.ts';
-import type { SavingStatus } from './types.ts';
 
-/**
- * What the controller knows about the campaign record of the save slot:
- * - `unknown`: no read of it has succeeded yet. Nothing is written to it.
- * - `ours`: it holds `known`, the text this controller last read or wrote (null: empty), and that
- *   text is the controller's to replace. Every write is a compare and swap against `known`.
- * - `foreign`: it holds `known`, a text that is not the controller's to overwrite: an unreadable or
- *   newer save, a save found while another game is played in memory, or what another tab wrote.
- *   Nothing is written to it until the player decides.
+/*
+ * The save slot as the controller uses it. The invariant it keeps: a stored campaign text T is
+ * replaced or deleted only if this controller wrote T itself or adopted it as the game it plays
+ * (`own`), or the player's action carried T's token (`licence`). Every write is a compare and swap
+ * against the text the slot knows to be stored, so a text it has not seen is never written over.
  */
-export type SlotState = 'unknown' | 'ours' | 'foreign';
 
-/** The result of reading the slot. The plan record is null when it is empty or could not be read. */
-export type SlotRead =
-  | { readonly kind: 'failed' }
-  | { readonly kind: 'empty' }
-  | { readonly kind: 'text'; readonly text: string; readonly plan: string | null };
+/** A short fingerprint of an exact stored text, handed to the player's actions as consent. Not a secret. */
+export function tokenOf(text: string): string {
+  // Two 32-bit FNV-1a hashes with different offsets, and the length.
+  let a = 0x811c9dc5;
+  let b = 0x01234567;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x01000193) >>> 0;
+  }
+  return `${text.length.toString(36)}-${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
 
 /** How many times a write tries again when it finds the record emptied under it (another tab deleted it). */
 const EMPTIED_RETRIES = 2;
 
 /**
- * The save slot as the controller uses it: reads, and one write at a time. Only the latest text of
- * each record waits to be written. A campaign write is a compare and swap: when another writer has
- * changed the record, nothing is written and the record becomes `foreign`. A write that fails stays
- * waiting and is tried again with the next write of any kind, and after a read that finds the
- * record as this controller left it (or empty): `read` learns the record's state, and the
- * controller's `settle` or `setState('ours')` that follows every read sends what waits. The plan
- * record follows the campaign record: it is written only while that is `ours` and has no write
- * waiting.
+ * Reads, and one write at a time. Only the latest text of each record waits to be written; a write
+ * that fails stays waiting and is tried again with the next write of any kind, and after a read
+ * (the controller's `settle` follows every read). The plan record is written only beside the
+ * campaign text that is the controller's own, in one step with a look at the campaign record.
  *
- * `hasGame` tells whether a campaign is being played; `onSaving` is called when `saving()` changes.
+ * `onChange` is called whenever what the slot knows, or the outcome of a write, changes.
  */
-export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving: () => void) {
-  let state: SlotState = 'unknown';
-  let known: string | null = null;
+export function createSlot(stores: SaveStores, onChange: () => void) {
+  /** Whether the last read of the campaign record succeeded (or a write has shown what is stored). */
+  let known = false;
+  /** The campaign text known to be stored (null: empty). Kept when a read fails, to recognise it later. */
+  let text: string | null = null;
+  /** The stored text is this controller's own game: it wrote it or adopted it, and may write over it. */
+  let own = false;
+  /** A stored text that the player's action allowed to be replaced, by its token. */
+  let licence: string | null | undefined;
   const waiting: { campaign?: string | null; plan?: string | null } = {};
   let running: Promise<void> | null = null;
   let lastWriteFailed = false;
-  let saving: SavingStatus = 'unavailable';
-  /** The other game's text while in conflict: a new one found is told like a new conflict. */
-  let conflictText: string | null | undefined;
 
-  const update = (): void => {
-    let next: SavingStatus = 'ok';
-    if (state === 'unknown' || lastWriteFailed) next = 'unavailable';
-    else if (state === 'foreign' && hasGame()) next = 'conflict';
-    const text = next === 'conflict' ? known : undefined;
-    if (next === saving && text === conflictText) return;
-    saving = next;
-    conflictText = text;
-    onSaving();
-  };
-
-  /** What a successful read of the campaign record means for its state. */
-  const learn = (text: string | null): void => {
-    if (text === null) state = 'ours';
-    else if (!(state === 'ours' && text === known)) state = 'foreign';
-    known = text;
-  };
-
-  /** Before the campaign record is written: a record whose state is unknown is read first. */
-  const campaignWritable = async (): Promise<boolean> => {
-    if (state === 'unknown') {
-      try {
-        learn(await stores.campaign.load());
-        lastWriteFailed = false;
-      } catch {
-        lastWriteFailed = true;
-        return false;
-      }
+  /** What a successful read means: a text that differs from the one known is nobody's licence and not ours. */
+  const learn = (found: string | null): void => {
+    if (!known || found !== text) {
+      own = false;
+      licence = undefined;
     }
-    return state === 'ours';
+    known = true;
+    text = found;
+  };
+
+  const writable = (): boolean => known && (text === null || own || licence === text);
+
+  const ensureKnown = async (): Promise<boolean> => {
+    if (known) return true;
+    try {
+      learn(await stores.campaign.load());
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const writeCampaign = async (): Promise<boolean> => {
     for (let attempt = 0; attempt <= EMPTIED_RETRIES; attempt++) {
-      const text = waiting.campaign;
-      if (text === undefined) return true;
+      const next = waiting.campaign;
+      if (next === undefined) return true;
+      if (!writable()) return false;
       let result;
       try {
-        result = await stores.campaign.replace(known, text);
+        result = await stores.campaign.replace(text, next);
       } catch {
         lastWriteFailed = true;
         return false;
       }
       lastWriteFailed = false;
+      licence = undefined;
       if (result.outcome === 'written') {
-        known = text;
-        if (waiting.campaign === text) delete waiting.campaign;
+        text = next;
+        own = next !== null;
+        if (waiting.campaign === next) delete waiting.campaign;
         return true;
       }
-      known = result.current;
-      // Emptied under us: no other game is there, so the write is tried against the empty record.
-      if (result.current === null) continue;
-      state = 'foreign';
-      return false;
+      // Another writer got there first: what it stored is not ours.
+      text = result.current;
+      own = false;
+      if (result.current !== null) return false;
     }
-    state = 'foreign';
     return false;
   };
 
-  /**
-   * The plan is written in one step with a look at the campaign record: only beside the campaign
-   * text this controller holds as `ours`. Another writer's campaign makes the record `foreign`, as a
-   * campaign write would.
-   */
   const writePlan = async (): Promise<boolean> => {
-    const text = waiting.plan;
-    if (text === undefined) return true;
+    const next = waiting.plan;
+    if (next === undefined) return true;
+    // Beside the campaign text that is ours, or beside an empty record (the plan of a deleted game is cleared).
+    if (!known || !(own || text === null)) return false;
+    const ours = text;
     let result;
     try {
-      result = await stores.replacePlan(known, text);
+      result = await stores.replacePlan(ours, next);
     } catch {
       lastWriteFailed = true;
       return false;
     }
     lastWriteFailed = false;
     if (result.outcome === 'written') {
-      if (waiting.plan === text) delete waiting.plan;
+      if (waiting.plan === next) delete waiting.plan;
       return true;
     }
-    if (result.current === null) {
-      // Emptied under us (another tab deleted it): no other game is there, so ours is written again first.
-      if (waiting.campaign === undefined && known !== null) waiting.campaign = known;
-      known = null;
+    text = result.current;
+    own = false;
+    licence = undefined;
+    if (result.current === null && ours !== null) {
+      // Emptied under us (another tab deleted it): our game is written again first.
+      if (waiting.campaign === undefined) waiting.campaign = ours;
       return true;
     }
-    known = result.current;
-    state = 'foreign';
     return false;
   };
 
@@ -137,18 +127,17 @@ export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving:
     try {
       for (;;) {
         if (waiting.campaign !== undefined) {
-          if (!(await campaignWritable()) || !(await writeCampaign())) break;
+          if (!(await ensureKnown()) || !(await writeCampaign())) break;
         } else if (waiting.plan !== undefined) {
-          // A plan is written only beside the campaign record this controller holds as its own.
-          if (!(await campaignWritable()) || !(await writePlan())) break;
+          if (!(await ensureKnown()) || !(await writePlan())) break;
         } else {
           break;
         }
-        update();
+        onChange();
       }
     } finally {
       running = null;
-      update();
+      onChange();
     }
   };
 
@@ -161,66 +150,69 @@ export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving:
   };
 
   return {
-    saving: (): SavingStatus => saving,
-    state: (): SlotState => state,
-    /** The campaign text last read or written (the other game's while `foreign`). */
-    known: (): string | null => known,
-    /**
-     * Sets the state after the controller has interpreted a read, or on the player's explicit word.
-     * `ours` keeps `known`: a replace the player asked for is still a compare and swap against the
-     * text that was last read, so that a third writer is noticed.
-     */
-    setState(next: SlotState): void {
-      state = next;
-      update();
-      if (next === 'ours') kick();
+    /** Whether the record's content is known; the stored text (null: empty); whether it is this controller's own. */
+    known: (): boolean => known,
+    text: (): string | null => text,
+    own: (): boolean => own,
+    /** Whether the stored text may be written over now (empty, own, or licensed). */
+    writable,
+    /** Whether a write is held back because storage did not answer. */
+    failed: (): boolean => lastWriteFailed,
+    /** The stored text has been licensed by the player's token (a write over it is on its way). */
+    licensed: (): boolean => known && text !== null && licence === text,
+    /** The controller now plays the stored text as its own game (it was loaded). */
+    adopt(): void {
+      own = known && text !== null;
     },
-    /** After a read: the saving status is brought up to date and waiting writes go out if the record is ours. */
-    settle(): void {
-      update();
-      if (state === 'ours') kick();
+    /** The game being played is no longer the stored one (a new game started, or another was loaded). */
+    disown(): void {
+      own = false;
+      licence = undefined;
     },
-    /** Tells the slot that the game in memory may have started or ended (it changes `conflict`). */
-    refresh: update,
+    /** The player's action carried a token: it licenses the stored text if the token names exactly it. */
+    license(token: string | undefined): boolean {
+      if (!known || text === null || token === undefined || token !== tokenOf(text)) return false;
+      licence = text;
+      return true;
+    },
     /**
-     * Reads both records, after any running write. Updates what is known about the campaign record
-     * but starts nothing: the controller interprets the read and then calls `settle` or `setState`.
+     * Reads both records, after any running write. Updates what is known but starts nothing: the
+     * controller interprets the read and then calls `settle`.
      */
-    async read(): Promise<SlotRead> {
+    async read(): Promise<{ readonly ok: true; readonly plan: string | null } | { readonly ok: false }> {
       await flush();
-      let text: string | null;
       try {
-        text = await stores.campaign.load();
+        learn(await stores.campaign.load());
       } catch {
-        return { kind: 'failed' };
+        known = false;
+        return { ok: false };
       }
-      // Storage answers: whether a write is still held back is decided when it is tried again (settle).
       lastWriteFailed = false;
-      learn(text);
       let plan: string | null = null;
       try {
         plan = await stores.plan.load();
       } catch {
         // No plan: the season is planned again.
       }
-      return text === null ? { kind: 'empty' } : { kind: 'text', text, plan };
+      return { ok: true, plan };
+    },
+    /** After a read or a change of consent: what waits is sent if it may be. */
+    settle(): void {
+      onChange();
+      kick();
     },
     /** Asks for writes: a text, or null to remove the record. */
     schedule(writes: { campaign?: string | null; plan?: string | null }): void {
       if (writes.campaign !== undefined) waiting.campaign = writes.campaign;
       if (writes.plan !== undefined) waiting.plan = writes.plan;
-      update();
       kick();
     },
-    /** Drops the writes that wait (they belong to a campaign that is being replaced). */
+    /** Drops the writes that wait (they belong to a game that is being replaced). */
     discard(): void {
       delete waiting.campaign;
       delete waiting.plan;
       lastWriteFailed = false;
-      update();
     },
-    /** Whether the last write failed (storage did not answer). */
-    failed: (): boolean => lastWriteFailed,
     /** Resolves once no write is running. */
     flush,
   };

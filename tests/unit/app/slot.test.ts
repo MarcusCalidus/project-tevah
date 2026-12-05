@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createController, memorySaveStore, memorySaveStores } from '../../../src/app/controller/index.ts';
+import { createController, memorySaveStore, memorySaveStores, tokenOf } from '../../../src/app/controller/index.ts';
 import type { SaveStore } from '../../../src/app/controller/index.ts';
 import { readPlan, serializePlan } from '../../../src/app/controller/plan.ts';
 import {
@@ -39,16 +39,20 @@ function failingFirst(n: number, initial: string | null): SaveStore & { text: st
 }
 
 describe('a read of the slot that fails is "unknown", never "empty"', () => {
-  it('throws once, then recovers: a new campaign finds the stored one, loads it and needs replace', async () => {
+  it('throws once, then recovers: a new campaign finds the stored one and leaves it; its token is then consent', async () => {
     const campaign = failingFirst(1, SAVED);
     const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
+    expect(controller.stored()).toEqual({ state: 'unknown' });
     expect(controller.saving()).toBe('unavailable');
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
-    expect(controller.status()).toEqual({ kind: 'playing' });
-    expect(controller.view()).toEqual(playerView(newCampaign(30)));
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: true, notice: 'save_conflict' });
+    expect(controller.view()).toEqual(playerView(newCampaign(9)));
+    expect(controller.stored()).toEqual({ state: 'present', token: tokenOf(SAVED), kind: 'readable', turn: 0, year: 1 });
     await controller.flush();
     expect(campaign.text).toBe(SAVED);
+    expect(controller.saving()).toBe('conflict');
+    expect(await controller.dispatch({ type: 'keep_this_game', token: tokenOf(SAVED) })).toEqual({ ok: true });
+    expect(campaign.text).toBe(serializeCampaign(newCampaign(9)));
     expect(controller.saving()).toBe('ok');
   });
 
@@ -76,11 +80,11 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
     expect(campaign.text).toBe(SAVED);
     // Storage works again, but holds another game: a conflict, told once.
     expect(controller.saving()).toBe('conflict');
-    expect(controller.lastNotice()).toEqual({ id: 'save_conflict', serial: 1 });
+    expect(controller.notice()).toEqual({ id: 'save_conflict', token: tokenOf(SAVED), serial: 1 });
     expect(controller.status()).toEqual({ kind: 'playing' });
-    // The player may replace it explicitly.
+    // The player may replace it explicitly, with its token.
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true })).toEqual({ ok: true });
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true, token: controller.notice()!.token })).toEqual({ ok: true });
     await controller.flush();
     expect(campaign.text).toBe(serializeCampaign(newCampaign(9)));
     expect(controller.saving()).toBe('ok');

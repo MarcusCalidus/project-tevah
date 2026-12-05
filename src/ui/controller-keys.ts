@@ -36,6 +36,9 @@ export const loadNoticeKey = (id: LoadNotice): TextKey => NOTICE_KEYS[id];
 
 const RAISED_NOTICE_KEYS: Readonly<Record<RaisedNoticeId, TextKey>> = {
   save_conflict: 'ui.notice.save_conflict',
+  // An unreadable or newer stored text is told with the same line as on the start screen.
+  save_unreadable: 'ui.notice.save_unreadable',
+  save_newer: 'ui.notice.save_newer',
 };
 /** A notice the controller raises while a game is played. */
 export const raisedNoticeKey = (id: RaisedNoticeId): TextKey => RAISED_NOTICE_KEYS[id];

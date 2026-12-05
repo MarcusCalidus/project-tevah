@@ -143,7 +143,7 @@
   "ui.forecast.several_warn_unprepared": ["Mehrere von euch wollen in dieser Jahreszeit die Menschen warnen. Sie werden euch wahrscheinlich verspotten, und das belastet die Familie. Ein Familienstudierabend zur Vorbereitung auf Spott hilft der Familie, ihn in den Jahreszeiten danach zu ertragen.", "30f48e08"],
   "ui.controller_refusal.no_campaign": ["Es läuft kein Spiel. Starte ein neues Spiel oder öffne einen gespeicherten Spielstand.", "5ded978b"],
   "ui.controller_refusal.season_failed": ["Diese Jahreszeit ist nicht genau so verlaufen, wie Gott es gesagt hat. Beginne sie noch einmal oder geh zu einem früheren Jahr zurück.", "0fe1bf49"],
-  "ui.controller_refusal.replace_needed": ["Es gibt schon einen gespeicherten Spielstand. Ein neues Spiel würde ihn ersetzen, bestätige das also zuerst.", "b4442eb7"],
+  "ui.controller_refusal.replace_needed": ["Es läuft schon ein Spiel. Das würde es beenden, bestätige das also zuerst.", "d74d94b1"],
   "ui.controller_refusal.internal": ["Etwas ist schiefgelaufen, und nichts wurde geändert.", "6b09d0db"],
   "ui.controller_refusal.talk_not_possible": ["Gerade gibt es keine Meinungsverschiedenheit, die geklärt werden muss.", "b0a88fe1"],
   "ui.controller_refusal.comfort_not_possible": ["Gerade gibt es niemanden zu trösten. Das geht nur in den zwei Jahreszeiten nach einem Todesfall.", "32a2107e"],

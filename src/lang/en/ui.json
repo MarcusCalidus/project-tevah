@@ -155,7 +155,7 @@
 
   "ui.controller_refusal.no_campaign": "There's no game running. Start a new game or open a saved one.",
   "ui.controller_refusal.season_failed": "This season didn't work out as commanded. Start it again, or go back to an earlier year.",
-  "ui.controller_refusal.replace_needed": "There's already a saved game. Starting a new one would replace it, so confirm that first.",
+  "ui.controller_refusal.replace_needed": "A game is already running. This would end it, so confirm that first.",
   "ui.controller_refusal.internal": "Something went wrong, and nothing was changed.",
   "ui.controller_refusal.talk_not_possible": "Nobody has a disagreement to talk through right now.",
   "ui.controller_refusal.comfort_not_possible": "There's nobody to comfort right now. That's only possible in the two seasons after a death.",
