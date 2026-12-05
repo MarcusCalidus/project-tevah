@@ -75,7 +75,7 @@ After the lookup of terms and history (`docs/history-notes.md`) the lead listed 
 | 17 | The ark's shape and the first stage's name | **No keel.** The first build stage is called "hull frame", German „Rumpfrahmen“. The ark is drawn as a long box with a flat bottom and square corners, with no keel and no pointed bow. This replaces "keel and frame" in the concept. |
 | 18 | German failure message | **„Noch nicht genau so, wie Gott es gesagt hat“.** The English stays "Not yet as commanded". |
 | 19 | The window on the design screen | **The parameter stays, and its wording fits both readings of Genesis 6:16**: it speaks of the window and one cubit and does not say "below the top". The notes view says that the verse can be read in two ways. |
-| 20 | Building time | **The game says that the Flood was likely 40 to 50 years away when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
+| 20 | Building time | **Replaced by decision 49.** At the time: the game says that the Flood was likely 40 to 50 years away when the instructions came, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
 | 21 | Seasons | **Farming names for the four turns** (sowing, growing, harvest, and a fourth). **No cold, snow, frost or falling rain is shown.** |
 | 22 | Tools, tar, clothing | **All three are labelled game assumptions in the notes view.** Metal-headed axes and adzes are drawn plainly. Boiling the tar stays in the game. People wear plain long garments. |
 
@@ -279,6 +279,22 @@ How it is said in the game:
 - No text says that scripture or Jesus states buying and selling for Noah's day.
 - Marco's reference is an illustration. The lookup tool cannot see pictures, so that observation is recorded as Marco's own and was not verified by an agent. The page's text is read for facts; nothing of its artwork is copied or imitated.
 - **A second reference, checked.** Marco then named the animated video "Noah – He Walked With God" on jw.org (German: „Noah – er wandelte mit Gott“) and asked for its audio to be checked. It has no subtitles. The lead downloaded the German video once, transcribed its audio on Marco's machine with a speech-recognition program (whisper.cpp, installed for this), read the transcript and deleted the video, the audio and the transcript afterwards. **Result: the narration does say it.** Describing the people of that violent world, it says that they married, ate and drank, that they bought and sold, and that they gave no thought to God. So decision 47 has a publication behind it: the notes view may name this video as portraying buying and selling in Noah's day. The verses themselves (Matthew 24:38; Luke 17:27) still name eating, drinking and marrying, and the game does not say otherwise. An automatic transcript can mishear; the other things the video says are being written into `docs/history-notes.md` with that caution.
+
+## 2026-12-05: four rule decisions after reading every passage about Noah
+
+The `content` agent read every passage of the Bible about Noah (21 passages, in English and German) and three publications beside them, and the lead wrote up what the video "Noah – He Walked With God" portrays. The balance report had left one rule question open. The lead asked four questions with the question tool; Marco chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 48 | Who can warn | **Any family member.** Each uses their own season. The texts still call Noah the preacher of righteousness (2 Peter 2:5). The yearly reminder appears when nobody from the household has warned for a year. The rest of option C stands: no counter, no target, nobody converts. This replaces "only Noah" in the concept's option C. | Only Noah |
+| 49 | How the building time is worded | **"Perhaps 40 to 50 years."** The notes view says that no verse gives the time and that the publications speak of perhaps 40 to 50 years of building. **This replaces decision 20.** | Keep decision 20 |
+| 50 | Water | **No new resource.** The ark stores stay one resource; their description and the notes view say that they stand for food and water, as a game assumption. | Water as its own provision; leave water out |
+| 51 | When food can be stored in the ark | **Only once the compartments are built.** Before that there is nowhere to put it. The household may still eat from the ark stores when the larder is empty. | Ark stores set aside and never eaten; leave it as it is |
+
+Findings from the same reading that need no decision, only correction:
+
+- **Ridicule is in no verse.** Matthew 24:38, 39 supports that people took no note. That they mocked comes from the publications and the video. The rules and texts cite the verses for indifference only and label ridicule as an assumption.
+- **Genesis 7:2, 3** (seven of each clean animal) was said seven days before the Flood, not with the commission. The notes view says when.
 
 ## 2026-12-05: painting into a canvas
 
