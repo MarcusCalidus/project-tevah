@@ -1,0 +1,84 @@
+import { getLanguage, resolveLanguage, setLanguage, t } from '../i18n/index.ts';
+import type { Language } from '../i18n/index.ts';
+import { parseHooks } from './hooks.ts';
+import './style.css';
+
+const OPTIONS_KEY = 'tevah.options';
+
+const hooks = parseHooks(window.location.search);
+
+function readSavedLanguage(): string | undefined {
+  if (hooks.nosave) return undefined;
+  try {
+    const raw = window.localStorage.getItem(OPTIONS_KEY);
+    const parsed: unknown = raw === null ? undefined : JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null && 'lang' in parsed && typeof parsed.lang === 'string') {
+      return parsed.lang;
+    }
+  } catch {
+    // Storage may be blocked; the game then starts in the default language.
+  }
+  return undefined;
+}
+
+function saveLanguage(language: Language): void {
+  if (hooks.nosave) return;
+  try {
+    window.localStorage.setItem(OPTIONS_KEY, JSON.stringify({ lang: language }));
+  } catch {
+    // Not saving is harmless.
+  }
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function languageButton(app: HTMLElement, language: 'en' | 'de'): HTMLButtonElement {
+  const button = el('button', undefined, t(language === 'en' ? 'ui.language_name_en' : 'ui.language_name_de'));
+  button.type = 'button';
+  button.lang = language;
+  button.setAttribute('aria-pressed', String(getLanguage() === language));
+  button.addEventListener('click', () => {
+    setLanguage(language);
+    saveLanguage(language);
+    render(app);
+  });
+  return button;
+}
+
+function render(app: HTMLElement): void {
+  document.title = t('ui.game_title');
+  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
+
+  const title = el('main', 'screen title-screen');
+  title.append(el('h1', undefined, t('ui.game_title')), el('p', 'notice', t('ui.prototype_notice')));
+
+  const switcher = el('div', 'language-switch');
+  switcher.setAttribute('role', 'group');
+  switcher.setAttribute('aria-label', t('ui.language_switch'));
+  switcher.append(el('span', undefined, t('ui.language_switch')));
+  switcher.append(languageButton(app, 'en'), languageButton(app, 'de'));
+  title.append(switcher);
+
+  const rotate = el('div', 'screen rotate-screen', t('ui.rotate_device'));
+  rotate.setAttribute('role', 'status');
+
+  app.replaceChildren(title, rotate);
+  document.documentElement.dataset['ready'] = '1';
+}
+
+const app = document.getElementById('app');
+if (app) {
+  setLanguage(
+    hooks.lang ?? resolveLanguage({ saved: readSavedLanguage(), browser: window.navigator.languages }),
+  );
+  render(app);
+}

@@ -1,0 +1,19 @@
+import { expect, languages, openGame, test, text } from './fixtures.ts';
+
+for (const lang of languages) {
+  test(`rotate screen matches the orientation in ${lang}`, async ({ page }, testInfo) => {
+    const portraitPhone = testInfo.project.metadata['portrait'] === true;
+    await openGame(page, `lang=${lang}`);
+    const rotate = page.getByText(text(lang, 'ui.rotate_device'), { exact: true });
+    const title = page.getByRole('heading', { level: 1 });
+    if (portraitPhone) {
+      await expect(rotate).toBeVisible();
+      await expect(title).toBeHidden();
+      await expect(page.getByText(text(lang, 'ui.prototype_notice'), { exact: true })).toBeHidden();
+      await expect(page.locator('button').first()).toBeHidden();
+    } else {
+      await expect(rotate).toBeHidden();
+      await expect(title).toBeVisible();
+    }
+  });
+}

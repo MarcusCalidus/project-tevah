@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkBuild, checkSource } from '../../tools/asset-check/check.ts';
+import { makeRepo, removeRepo } from './helpers.ts';
+
+const roots: string[] = [];
+function repo(files: Record<string, string>): string {
+  const root = makeRepo(files);
+  roots.push(root);
+  return root;
+}
+afterEach(() => {
+  for (const root of roots.splice(0)) removeRepo(root);
+});
+
+describe('asset check', () => {
+  it('accepts a build of html, script and style only', () => {
+    const root = repo({ 'dist/index.html': '<html></html>', 'dist/assets/a.js': '1', 'dist/assets/a.css': 'a{}' });
+    expect(checkBuild(`${root}/dist`)).toEqual([]);
+  });
+
+  it.each(['a.png', 'x/a.svg', 'a.mp3', 'a.woff2', 'favicon.ico', 'a.ttf', 'A.JPG'])('fails on %s in the build', (name) => {
+    const root = repo({ 'dist/index.html': '', [`dist/${name}`]: 'x' });
+    expect(checkBuild(`${root}/dist`)).toHaveLength(1);
+  });
+
+  it('fails when the build is missing', () => {
+    expect(checkBuild('/nonexistent/dist')).toHaveLength(1);
+  });
+
+  it('accepts source without remote assets, including links to a web page', () => {
+    const root = repo({
+      'index.html': '<div id="app"></div><script type="module" src="/src/app/main.ts"></script>',
+      'src/app/a.ts': "export const link = 'https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6';",
+      'src/app/a.css': 'a { font-family: system-ui, sans-serif; }',
+    });
+    expect(checkSource(root)).toEqual([]);
+  });
+
+  it.each([
+    ["const a = new Audio('https://example.com/sound.mp3');"],
+    ["const u = 'https://cdn.example.com/pic.png?v=2';"],
+    ["const u = '//cdn.example.com/font.woff2';"],
+    ['@font-face { src: url(https://example.com/f); }'],
+    ["@import url('https://fonts.googleapis.com/css?family=Foo');"],
+    ["const d = 'data:image/png;base64,AAAA';"],
+  ])('fails on a remote or embedded asset: %s', (content) => {
+    const root = repo({ 'src/app/a.ts': content });
+    expect(checkSource(root).length).toBeGreaterThan(0);
+  });
+
+  it('fails on remote tags in index.html and on a stray file in src', () => {
+    const root = repo({
+      'index.html': '<link rel="stylesheet" href="https://example.com/a.css"><img src="https://example.com/x">',
+      'src/art/logo.png': 'x',
+    });
+    const problems = checkSource(root).join('\n');
+    expect(problems).toContain('remote <link>');
+    expect(problems).toContain('remote src');
+    expect(problems).toContain('Source contains an image');
+  });
+});

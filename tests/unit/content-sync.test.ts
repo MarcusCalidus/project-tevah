@@ -1,0 +1,97 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ContentItem } from '../../src/content/items.ts';
+import { fingerprint } from '../../src/i18n/fingerprint.ts';
+import { PLACEHOLDER, computeSync, writeSync } from '../../tools/content-sync/sync.ts';
+import { makeRepo, removeRepo } from './helpers.ts';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) removeRepo(root);
+});
+
+const header = '# Content check\n\nIntro stays.\n\n## Open questions for Marco\n\n- A question.\n\n## Items\n\n';
+const footer = '\n\n## Looked up\n\nNotes stay.\n';
+
+function repo(itemLines: string, english = 'Lamech died.', german = 'Lamech starb.'): string {
+  const root = makeRepo({
+    'docs/content-check.md': header + itemLines + footer,
+    'src/content/status.json': '{\n  "checked": []\n}\n',
+    'src/lang/en/event.json': JSON.stringify({ 'event.lamech_death.body': english }),
+    'src/lang/de/event.json': JSON.stringify({ 'event.lamech_death.body': [german, fingerprint(english)] }),
+  });
+  roots.push(root);
+  return root;
+}
+
+const item: ContentItem = {
+  id: 'event.lamech_death',
+  kind: 'event',
+  textKeys: ['event.lamech_death.body'],
+  references: ['Genesis 5:28-31'],
+};
+
+const line = (mark: ' ' | 'x', en: string, de: string) =>
+  `- [${mark}] \`event.lamech_death\` · event · Genesis 5:28-31 · en:${fingerprint(en)} · de:${fingerprint(de)}`;
+
+describe('content sync', () => {
+  it('passes with an empty index and leaves the file as it is', () => {
+    const root = repo(PLACEHOLDER);
+    const result = computeSync(root, []);
+    expect(result.problems).toEqual([]);
+    expect(result.changed).toBe(false);
+  });
+
+  it('adds a missing item as unchecked and keeps the rest of the file', () => {
+    const root = repo(PLACEHOLDER);
+    const result = computeSync(root, [item]);
+    expect(result.problems).toEqual([]);
+    expect(result.changed).toBe(true);
+    expect(result.checklist).toBe(header + line(' ', 'Lamech died.', 'Lamech starb.') + footer);
+    expect(JSON.parse(result.status)).toEqual({ checked: [] });
+  });
+
+  it('keeps a cleared item cleared and lists it in the status', () => {
+    const root = repo(line('x', 'Lamech died.', 'Lamech starb.'));
+    const result = computeSync(root, [item]);
+    expect(result.changed).toBe(true); // only the status file's content differs
+    expect(result.checklist).toContain('- [x] `event.lamech_death`');
+    expect(JSON.parse(result.status)).toEqual({ checked: ['event.lamech_death'] });
+    writeSync(root, result);
+    expect(computeSync(root, [item]).changed).toBe(false);
+  });
+
+  it('sets an item back to unchecked when the English or the German text changed', () => {
+    const cleared = line('x', 'Lamech died.', 'Lamech starb.');
+    const english = computeSync(repo(cleared, 'Lamech passed away.', 'Lamech starb.'), [item]);
+    expect(english.checklist).toContain('- [ ] `event.lamech_death`');
+    expect(english.checklist).toContain(`en:${fingerprint('Lamech passed away.')}`);
+    const german = computeSync(repo(cleared, 'Lamech died.', 'Lamech ist gestorben.'), [item]);
+    expect(german.checklist).toContain('- [ ] `event.lamech_death`');
+    expect(JSON.parse(german.status)).toEqual({ checked: [] });
+  });
+
+  it('reports a text key without text, and a checklist line that is not in the index', () => {
+    const root = repo(line(' ', 'Lamech died.', 'Lamech starb.'));
+    const broken = computeSync(root, [{ ...item, textKeys: ['event.nowhere'] }]);
+    expect(broken.problems.join('\n')).toContain('key "event.nowhere" has no English text');
+    const orphan = computeSync(root, []);
+    expect(orphan.problems.join('\n')).toContain('"event.lamech_death", which is not in the content index');
+  });
+
+  it('writes the files', () => {
+    const root = repo(PLACEHOLDER);
+    writeSync(root, computeSync(root, [item]));
+    expect(readFileSync(join(root, 'docs/content-check.md'), 'utf8')).toContain('`event.lamech_death`');
+  });
+});
+
+describe('the real repository', () => {
+  it('is in sync', async () => {
+    const { contentItems } = await import('../../src/content/items.ts');
+    const result = computeSync(process.cwd(), contentItems);
+    expect(result.problems).toEqual([]);
+    expect(result.changed).toBe(false);
+  });
+});
