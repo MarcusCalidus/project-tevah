@@ -116,6 +116,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
 - [ ] `note.assumption.practice` · note · - · en:cc549b3c · de:8a76c2ae
 - [ ] `note.assumption.amounts` · note · - · en:ddecd414 · de:8f1b30db
+- [ ] `note.assumption.building_site` · note · Genesis 6:15 · en:722abe52 · de:543bf163
 - [ ] `note.assumption.design_options` · note · - · en:907b1306 · de:877f4627
 - [ ] `note.assumption.forest` · note · - · en:1ec9823e · de:6b9685f9
 - [ ] `note.assumption.food` · note · Genesis 6:21 · en:0fa5b0ff · de:303432a3
@@ -427,3 +428,7 @@ No page was opened. The texts rest on the maintainer's decisions 74 to 77 as the
 - `note.assumption.nephilim_shown` (new; decisions 75, 76): Genesis 6:4 in the shared wording of `note.account.violence` and `note.assumption.violence_events`, added to that group in `src/content/shared.ts`; it points to "Violence and the Nephilim" / „Gewalt und die Nephilim“ for the rest. No height, no name, no deed, no word giants or „Riesen“ (open question 31).
 - `note.assumption.settlement_people` (decision 77): two sentences after the first: the people are shown busy with daily life, and nobody turns to the family or listens. The Matthew 24:38, 39 sentence is unchanged.
 - Checked against decisions 75 and 76, unchanged: `event.nephilim_event_1` to `_4` (they speak of violent men making a region unsafe, which the figures on the map show; none says that violence is told only in text), `note.account.violence`, `note.assumption.violence_events`, `note.assumption.unsafe_regions`, and the glossary row for Nephilim.
+
+### 2026-12-06: the building site, `content` agent
+
+- `note.assumption.building_site` (new; `docs/tier1-rules.md`, section 17, item 35; decision 79): Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6), one read each, asked only what verse 15 gives and whether verses 14 to 22, their footnotes or study notes say anything about the site. Verse 15 gives the measurements in cubits / Ellen; nothing on the pages names a place or describes the site. The entry gives the reference only and does not tell the verse again; its measurements stay under `instruction.hull.body`. The content index has no mapping from section 17 to item ids, so nothing else was added.

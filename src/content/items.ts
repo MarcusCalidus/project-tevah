@@ -574,6 +574,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.amounts.title', 'note.assumption.amounts.body'],
     references: [],
   },
+  // docs/tier1-rules.md, section 17, item 35; decision 79. Genesis 6:15 is cited, not told again.
+  {
+    id: 'note.assumption.building_site',
+    kind: 'note',
+    textKeys: ['note.assumption.building_site.title', 'note.assumption.building_site.body'],
+    references: ['Genesis 6:15'],
+  },
   {
     id: 'note.assumption.design_options',
     kind: 'note',
