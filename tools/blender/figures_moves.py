@@ -18,8 +18,12 @@ Moves (frames at 24 per second; each loops: its last frame equals its first):
   hew    1.3 s   an adze worked in the right hand down onto a beam at knee height in front, the left hand
                  on the left thigh
   stoop  2.6 s   bent over field work: the right hand reaches to the ground, gathers and comes up
-  sit    6.0 s   sitting on the ground with the knees up, hands on the knees, breathing, the head turning
-                 a little as in talk
+  sit_a  6.0 s   sitting on the ground, legs folded to the right, leaning on the right hand, the left
+                 hand in the lap, the head turning a little as in talk
+  sit_b  7.0 s   sitting on the ground, the left knee drawn up, the right leg lying out, leaning back on
+                 the right hand, the left forearm on the left knee, the head turned a little the other way
+                 (two sittings, so that the family together never looks arranged; never hands on both
+                 knees, never palms up)
 
 Props for the moves (`figure_props.glb`, built here too): `prop_axe` and `prop_adze` hang on `grip_r`
 (and the left hand closes on the axe's handle), `prop_sack` on `load`. Each prop is modelled in the
@@ -43,7 +47,7 @@ from mathutils import Euler, Matrix, Vector
 import models_figures as F
 
 FPS = 24
-MOVES = [("stand", 4.0), ("walk", 1.1), ("carry", 1.25), ("fell", 1.6), ("hew", 1.3), ("stoop", 2.6), ("sit", 6.0)]
+MOVES = [("stand", 4.0), ("walk", 1.1), ("carry", 1.25), ("fell", 1.6), ("hew", 1.4), ("stoop", 2.6), ("sit_a", 6.0), ("sit_b", 7.0)]
 MOVE_PROPS = {"fell": {"grip_r": "prop_axe"}, "hew": {"grip_r": "prop_adze"}, "carry": {"load": "prop_sack"}}
 
 _SKEL = {}
@@ -207,8 +211,10 @@ def walk_legs(L, u, A, lift=1.0):
         swing = max(0.0, -math.sin(2 * math.pi * (v - 0.04)))
         stance = max(0.0, math.sin(2 * math.pi * v))
         flex = 5.0 + 48.0 * lift * swing ** 1.4 + 9.0 * stance ** 2
-        toe = 14.0 * math.exp(-(((v - 0.52) / 0.07) ** 2)) - 6.0 * swing
-        leg(L, side, a, flex, 2.5, toe)
+        # the foot rolls: heel down at the strike, flat in the stance, heel up and toes down as it
+        # pushes off, level again as it swings through
+        roll = keyed([(0.0, -8.0), (0.08, 0.0), (0.38, 0.0), (0.55, 26.0), (0.66, 16.0), (0.84, 0.0), (0.95, -8.0)], v)
+        leg(L, side, a, flex, 2.5, roll)
     L["hips"] = E(0, 0, -4.0 * math.cos(w))
     L["spine"] = E(3.0, 0, 2.0 * math.cos(w))
     L["chest"] = E(0, 0, 2.5 * math.cos(w))
@@ -229,21 +235,23 @@ def walk(u, A=17.0):
 
 
 def carry(u):
+    """A sack on the right shoulder and upper back; the right hand steadies it from the front and
+    below (the forearm stays beside the face, never across it); the body leans a little forward."""
     L = {}
-    walk_legs(L, u, 13.0, 0.85)
-    L["spine"] = L["spine"] @ E(2.0, 3.0, 0)
-    L["neck"] = E(0, -3.0, 0)
-    a = 0.6 * 13.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
-    L["upper_arm_l"] = E(-a, -2.0, 0)
+    walk_legs(L, u, 12.0, 0.85)
+    L["spine"] = L["spine"] @ E(6.0, 4.0, 0)
+    L["chest"] = L["chest"] @ E(2.0, 0, 0)
+    L["neck"] = E(-4.0, -4.0, 0)
+    a = 0.6 * 12.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
+    L["upper_arm_l"] = E(-a, -3.0, 0)
     L["forearm_l"] = E(-12, 0, 0)
     S, _ = fk(L)
     J = skeleton()
     load = S["load"] @ Vector(J["load"])
-    # the right hand holds the front of the sack on the shoulder, the elbow down and forward
-    target = load + Vector((0.02, -0.13, 0.02))
-    Rf = arm_ik(L, "_r", target, (-0.35, -0.7, -0.6))
+    target = load + Vector((-0.05, -0.1, -0.1))
+    Rf = arm_ik(L, "_r", target, (-0.55, -0.25, -0.8))
     S, Rw = fk(L)
-    hand_to(L, "_r", Rf, Rw["chest"] @ E(-150, 0, -10))
+    hand_to(L, "_r", Rf, Rw["chest"] @ E(-150, 0, -25))
     return L, plant(L)
 
 
@@ -265,13 +273,16 @@ def two_hand(L, G, D, B, left_back=0.2):
 
 def fell(u):
     # keys: (u, hands (grip of the right hand), handle direction, blade direction, chest turn, bend, knees)
-    strike = ((-0.02, -0.42, 0.9), (0.42, -0.8, -0.42), (0.55, -0.15, -0.8), 14.0, 16.0, 16.0)
-    after = ((-0.05, -0.36, 0.92), (0.38, -0.8, -0.36), (0.5, -0.2, -0.8), 12.0, 14.0, 15.0)
+    strike = ((-0.02, -0.4, 0.74), (0.35, -0.65, -0.68), (0.6, -0.4, 0.3), 14.0, 26.0, 20.0)
+    after = ((-0.05, -0.36, 0.8), (0.32, -0.66, -0.6), (0.6, -0.4, 0.3), 12.0, 22.0, 18.0)
     # the handle never stands upright: at the top of the backswing it lies at a slant behind the
     # right shoulder, the head below the top of the head
     mid = ((-0.22, -0.25, 1.02), (-0.55, -0.45, 0.62), (0.3, -0.75, -0.4), -12.0, 7.0, 11.0)
     top = ((-0.28, -0.1, 1.14), (-0.75, 0.45, 0.45), (0.45, -0.75, 0.3), -32.0, 2.0, 9.0)
-    keys = [(0.0, after), (0.22, mid), (0.5, top), (0.62, strike), (0.74, strike)]
+    # the axe comes back up quickly through the level (a moment between two frames), never resting there
+    low = ((-0.08, -0.34, 0.86), (-0.45, -0.75, -0.42), (0.5, -0.5, 0.3), 6.0, 18.0, 16.0)
+    high = ((-0.14, -0.3, 0.94), (-0.5, -0.6, 0.5), (0.45, -0.6, -0.1), 0.0, 13.0, 14.0)
+    keys = [(0.0, after), (0.1, low), (0.135, high), (0.25, mid), (0.5, top), (0.62, strike), (0.74, strike)]
 
     def field(i):
         return keyed([(k, v[i]) for k, v in keys], u)
@@ -300,19 +311,19 @@ def hew(u):
         return D, B
 
     impact = Vector((-0.08, -0.62, 0.46))
-    keys = [(0.0, (-28.0, 0.0)), (0.2, (-20.0, 0.25)), (0.55, (40.0, 1.0)), (0.72, (-28.0, 0.0))]
+    keys = [(0.0, (-42.0, 0.0)), (0.18, (-30.0, 0.35)), (0.55, (34.0, 1.0)), (0.7, (-42.0, 0.0))]
     ang, lift = keyed(keys, u)
     D, B = frame(ang)
     B = (B - D * B.dot(D)).normalized()
     L = {}
     stance_apart(L, 28.0, 14.0, 9.0)
-    L["spine"] = E(30.0 + 4 * lift, 0, -4.0)
+    L["spine"] = E(38.0 - 6 * lift, 0, -4.0)
     L["chest"] = E(8.0 - 6 * lift, 0, -3.0)
     L["neck"] = E(-22.0, 0, 3.0)
     L["head"] = E(-8.0, 0, 0)
     root = plant(L)
     head_at = impact - B * 0.11
-    G = head_at - D * 0.36 + Vector((0, 0.04, 0.12)) * lift
+    G = head_at - D * 0.36 + Vector((0, 0.06, 0.26)) * lift
     R = tool_frame(D, B)
     Rf = arm_ik(L, "_r", wrist_for("_r", G - Vector(root), R), (-0.7, 0.3, -0.6))
     hand_to(L, "_r", Rf, R)
@@ -329,14 +340,14 @@ def hew(u):
 
 def stoop(u):
     L = {}
-    leg(L, "_l", 34.0, 58.0, 8.0)
-    leg(L, "_r", 22.0, 46.0, 8.0)
-    L["spine"] = E(66.0, 0, -5.0)
-    L["chest"] = E(18.0, 0, -4.0)
+    leg(L, "_l", 46.0, 82.0, 9.0)
+    leg(L, "_r", 30.0, 64.0, 9.0)
+    L["spine"] = E(70.0, 0, -6.0)
+    L["chest"] = E(20.0, 0, -5.0)
     L["neck"] = E(-34.0, 0, 4.0)
     L["head"] = E(-16.0, 0, 0)
     root = plant(L)
-    keys = [(0.0, (-0.16, -0.52, 0.14)), (0.25, (-0.08, -0.58, 0.1)), (0.45, (-0.2, -0.55, 0.12)), (0.7, (-0.2, -0.32, 0.45)), (0.85, (-0.18, -0.4, 0.32))]
+    keys = [(0.0, (-0.16, -0.5, 0.09)), (0.25, (-0.08, -0.56, 0.08)), (0.45, (-0.2, -0.53, 0.09)), (0.7, (-0.2, -0.34, 0.4)), (0.85, (-0.18, -0.42, 0.25))]
     tx, ty, tz = keyed(keys, u)
     target = Vector((tx, ty, tz)) - Vector(root)
     Rf = arm_ik(L, "_r", target, (-0.6, 0.4, 0.3))
@@ -350,52 +361,69 @@ def stoop(u):
     return L, root
 
 
-_SIT = {}
-
-
-def sit_legs():
-    """Thigh and knee angles for sitting on the ground with the feet flat."""
-    if "legs" in _SIT:
-        return _SIT["legs"]
+def seat_root():
     J = skeleton()
-    seat = J["hips"].z - 0.13
-    best = None
-    for fwd in range(60, 96):
-        for flex in range(90, 141, 2):
-            L = {}
-            leg(L, "_l", fwd, flex, 9.0)
-            S, _ = fk(L, (0, 0, -seat))
-            heel = (S["foot_l"] @ Vector((J["foot_l"].x, J["foot_l"].y + 0.05, 0.0))).z
-            err = abs(heel) + 0.002 * abs(flex - 115)
-            if best is None or err < best[0]:
-                best = (err, fwd, flex)
-    _SIT["legs"] = (best[1], best[2], seat)
-    return _SIT["legs"]
+    return (0.0, 0.0, -(J["hips"].z - 0.13))
 
 
-def sit(u):
+def ground_hand(L, side, at, root, pole):
+    """A hand resting flat on the ground at `at` (world, after the root has dropped)."""
+    Rf = arm_ik(L, side, Vector(at) - Vector(root) + Vector((0, 0, 0.075)), pole)
+    # flat on the ground, the fingers pointing out to the side and back
+    hand_to(L, side, Rf, E(0, 70.0 if side == "_r" else -70.0, 0) @ E(30.0, 0, 0))
+    return Rf
+
+
+def sit_a(u):
+    """Sitting on the ground with both legs folded to the right, leaning on the right hand, the left
+    hand in the lap, the head turned a little to the left as in talk."""
     w = 2 * math.pi * u
-    fwd, flex, seat = sit_legs()
+    root = seat_root()
     L = {}
-    leg(L, "_l", fwd, flex, 9.0)
-    leg(L, "_r", fwd - 2.0, flex - 4.0, 10.0)
-    L["spine"] = E(10.0 + 0.8 * math.sin(2 * w), 0, 0)
-    L["chest"] = E(4.0 - 0.6 * math.sin(2 * w), 0, 0)
-    L["neck"] = E(-6.0, 0, 0)
-    turn = keyed([(0.0, 0.0), (0.2, 0.0), (0.35, 9.0), (0.55, 9.0), (0.7, -6.0), (0.85, -6.0)], u)
-    L["head"] = E(-2.0 + 1.0 * math.sin(w), 0, turn)
-    root = (0.0, 0.0, -seat)
-    S, Rw = fk(L, root)
-    J = skeleton()
-    for side, pole in (("_l", (0.6, 0.2, -0.5)), ("_r", (-0.6, 0.2, -0.5))):
-        knee = S["shin" + side] @ Vector(J["shin" + side])
-        target = knee + Vector((0.0, -0.03, 0.06)) - Vector(root)
-        Rf = arm_ik(L, side, target, pole)
-        hand_to(L, side, Rf, Rf @ E(-25, 0, 0))
+    for side, fwd, flex in (("_l", 62.0, 128.0), ("_r", 50.0, 140.0)):
+        leg(L, side, fwd, flex, 0.0)
+        L["thigh" + side] = E(0, 0, 42.0) @ L["thigh" + side]
+        L["foot" + side] = E(30.0, 0, 0)
+    L["hips"] = E(0, -8.0, 10.0)
+    L["spine"] = E(6.0 + 0.6 * math.sin(2 * w), -6.0, -4.0)
+    L["chest"] = E(3.0 - 0.5 * math.sin(2 * w), 0, -4.0)
+    turn = keyed([(0.0, 14.0), (0.3, 14.0), (0.45, 4.0), (0.7, 4.0), (0.85, 18.0)], u)
+    L["neck"] = E(-4.0, 3.0, turn * 0.5)
+    L["head"] = E(-2.0 + 1.0 * math.sin(w), 0, turn * 0.5)
+    ground_hand(L, "_r", (-0.3, 0.12, 0.0), root, (-0.3, 0.6, 0.2))
+    S, Rw = fk(L)
+    lap = S["hips"] @ (skeleton()["hips"] + Vector((0.06, -0.2, 0.08)))
+    Rf = arm_ik(L, "_l", lap + Vector((0.0, 0.0, 0.07)), (0.6, 0.2, -0.4))
+    hand_to(L, "_l", Rf, Rf @ E(-40, 0, 20))
     return L, root
 
 
-FUNCS = {"stand": stand, "walk": walk, "carry": carry, "fell": fell, "hew": hew, "stoop": stoop, "sit": sit}
+def sit_b(u):
+    """Sitting on the ground, the left knee drawn up loosely, the right leg lying out in front, leaning
+    back a little on the right hand; the left forearm rests on the left knee, the hand hanging down in
+    front of it; the head turned a little to the right."""
+    w = 2 * math.pi * u
+    root = seat_root()
+    L = {}
+    leg(L, "_l", 72.0, 118.0, 8.0)
+    leg(L, "_r", 80.0, 28.0, 0.0)
+    L["thigh_r"] = E(0, 0, -16.0) @ L["thigh_r"]
+    L["foot_r"] = E(-20.0, 0, 0)
+    L["spine"] = E(-4.0 + 0.6 * math.sin(2 * w), 3.0, 3.0)
+    L["chest"] = E(4.0 - 0.5 * math.sin(2 * w), 0, 3.0)
+    turn = keyed([(0.0, -12.0), (0.35, -12.0), (0.5, -2.0), (0.75, -2.0), (0.9, -16.0)], u)
+    L["neck"] = E(-3.0, -2.0, turn * 0.5)
+    L["head"] = E(-1.0 + 1.0 * math.sin(w), 0, turn * 0.5)
+    ground_hand(L, "_r", (-0.28, 0.2, 0.0), root, (-0.4, 0.6, 0.0))
+    S, Rw = fk(L)
+    J = skeleton()
+    knee = S["shin_l"] @ Vector(J["shin_l"])
+    Rf = arm_ik(L, "_l", knee + Vector((0.0, -0.07, -0.03)), (0.5, 0.3, -0.5))
+    hand_to(L, "_l", Rf, Rf @ E(-15, 0, 0))
+    return L, root
+
+
+FUNCS = {"stand": stand, "walk": walk, "carry": carry, "fell": fell, "hew": hew, "stoop": stoop, "sit_a": sit_a, "sit_b": sit_b}
 
 
 def sample(move):

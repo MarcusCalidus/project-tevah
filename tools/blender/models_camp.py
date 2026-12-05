@@ -1,4 +1,4 @@
-"""Tents of the tent dwellers, their livestock (sheep, goats, cattle) and a stone pen.
+"""Tents of the tent dwellers, their livestock (sheep, goats, cattle), a stone pen and market stalls.
 
 The form of tents in that age is not described in anything read: dark woven cloth over several low
 poles, held by guy ropes to pegs, is a game assumption. Poles stand under the cloth's peaks (the
@@ -326,6 +326,87 @@ def pen_stone():
     return b
 
 
+# ----- a small market (decision 66) -------------------------------------------------------------------
+# A stall is a cloth awning tied at its four corners to the tops of four poles and sagging between
+# them: no beam, no pole under the middle of anything, no crossing brace, no lattice. Goods stand on
+# the ground and on a low board that rests on a stone at each end. Plain cloth tones from the palette.
+
+
+def pole(b, base, height, seed):
+    pts = path_line(base + Vector((0, 0, -0.12)), base + Vector((0, 0, height)), 4, bend=lambda t: (0.012 * math.sin(3 * t + seed), 0.0, 0.0))
+    b.sweep(pts, ring_profile(lambda i, s: 0.03 - 0.004 * i / 4, 6, seed, rough=0.08), "wood_hewn", col_mix(linear("wood_weathered"), linear("bark"), 0.3), cap0=False, cap1=True)
+
+
+def awning(b, w, d, h_front, h_back, tone, seed, cell=0.25):
+    nx, ny = max(4, int(w / cell)), max(3, int(d / cell))
+    base = linear(tone)
+    top, bot = [], []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            u, v = i / nx, j / ny
+            x, y = -w / 2 + w * u, -d / 2 + d * v
+            z = h_front + (h_back - h_front) * v
+            # the cloth sags between its four tied corners, most in the middle
+            su, sv = 4 * u * (1 - u), 4 * v * (1 - v)
+            z -= 0.16 * su * sv + 0.05 * (su + sv) * 0.5
+            z += 0.012 * n3(Vector((x, y, 0)), 2.0, seed)
+            c = col_mix(col_scale(base, 0.82), base, 0.5 + 0.5 * n3(Vector((x * 3, y * 3, 0)), 1.0, seed + 1))
+            top.append(b.v((x, y, z), c))
+            bot.append(b.v((x, y, z - 0.01), col_scale(c, 0.55)))
+    for j in range(ny):
+        for i in range(nx):
+            q = [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]
+            b.face([top[k] for k in q], "cloth", None, True)
+            b.face([bot[k] for k in reversed(q)], "cloth", None, True)
+
+
+def pot(b, c, kind, seed):
+    c = Vector(c)
+    if kind == "jar":
+        prof = [(0.0, 0.0), (0.09, 0.0), (0.15, 0.12), (0.16, 0.24), (0.1, 0.36), (0.06, 0.4), (0.07, 0.43), (0.0, 0.43)]
+        mat, col = "pottery", lambda j, k, p: col_mix(linear("clay_pot"), linear("clay_pot_dark"), 0.3 + 0.3 * n3(p, 3.0, seed))
+    elif kind == "bowl":
+        prof = [(0.0, 0.0), (0.06, 0.0), (0.13, 0.05), (0.15, 0.08), (0.12, 0.07), (0.0, 0.05)]
+        mat, col = "pottery", lambda j, k, p: col_mix(linear("clay_pot"), linear("earth_light"), 0.4)
+    else:  # a basket of plaited straw, a little wider at the top
+        prof = [(0.0, 0.0), (0.13, 0.0), (0.16, 0.08), (0.18, 0.18), (0.15, 0.17), (0.0, 0.12)]
+        mat, col = "thatch", lambda j, k, p: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * n3(p, 6.0, seed))
+    b.lathe(prof, 9, mat, col, center=c, wobble=0.04, seed=seed)
+
+
+def stall(name, w, d, tone, goods_board, goods_ground):
+    rng = rng_for(name)
+    b = Builder()
+    hf, hb = rng.uniform(1.9, 2.05), rng.uniform(1.7, 1.8)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pole(b, Vector((sx * w / 2, sy * d / 2, 0.0)), hf if sy < 0 else hb, rng.random() * 5)
+    awning(b, w + 0.08, d + 0.08, hf + 0.01, hb + 0.01, tone, rng.random() * 5)
+    # the low board on a stone at each end
+    bw, bd = w * 0.7, 0.36
+    for sx in (-1, 1):
+        b.blob((sx * bw * 0.42, 0.0, 0.12), (0.12, 0.16, 0.13), "rock", linear("stone"), subdiv=1, amp=0.15, seed=rng.random() * 5)
+    b.rounded_box((0.0, 0.0, 0.27), (bw / 2, bd / 2, 0.025), 0.01, (4, 1, 1), "wood_hewn", linear("wood_weathered"))
+    for k, kind in enumerate(goods_board):
+        x = -bw / 2 + bw * (k + 0.5) / len(goods_board) + rng.uniform(-0.05, 0.05)
+        pot(b, (x, rng.uniform(-0.06, 0.06), 0.295), kind, rng.random() * 5)
+    for kind, (x, y) in goods_ground:
+        pot(b, (x, y, 0.0), kind, rng.random() * 5)
+    return b
+
+
+def market_stall_a():
+    return stall("market_stall_a", 2.4, 1.6, "cloth_undyed", ["bowl", "jar", "bowl", "basket"], [("jar", (-0.9, -0.95)), ("jar", (-0.6, -1.05)), ("basket", (0.8, -1.0))])
+
+
+def market_stall_b():
+    return stall("market_stall_b", 2.0, 1.5, "cloth_ochre", ["basket", "basket", "bowl"], [("basket", (-0.7, -0.95)), ("bowl", (0.4, -1.0)), ("bowl", (0.7, -0.9)), ("jar", (1.15, 0.2))])
+
+
+def market_stall_c():
+    return stall("market_stall_c", 2.6, 1.7, "cloth_sage", ["jar", "jar", "bowl", "bowl", "jar"], [("jar", (-1.0, -1.0)), ("basket", (0.2, -1.05)), ("jar", (1.45, -0.3))])
+
+
 MODELS = [
     ("tent_family", "Family tent: long and low, dark woven cloth peaking over a row of poles, front side open, side cloths to the ground, guy ropes fanning out", tent_family),
     ("tent_small", "Smaller long tent of dark woven cloth, front half closed", tent_small),
@@ -337,9 +418,12 @@ MODELS = [
     ("cattle_standing", "Cattle, standing", lambda: animal("cattle", False)),
     ("cattle_grazing", "Cattle, grazing", lambda: animal("cattle", True)),
     ("pen_stone", "Low pen of rough stones with one opening", pen_stone),
+    ("market_stall_a", "Market stall: an undyed cloth awning sagging between four corner poles, pots, bowls and a basket on a low board and on the ground", market_stall_a),
+    ("market_stall_b", "Market stall: an ochre cloth awning on four corner poles, baskets and bowls on a low board and on the ground", market_stall_b),
+    ("market_stall_c", "Market stall: a sage cloth awning on four corner poles, jars and bowls on a low board and on the ground", market_stall_c),
 ]
 
 # smooth bodies: only edges sharper than this are hard
 SHARP_ANGLE = 75.0
 
-CATEGORY = {name: ("animal" if any(name.startswith(a) for a in ("sheep", "goat", "cattle")) else "camp") for name, _d, _f in MODELS}
+CATEGORY = {name: ("animal" if any(name.startswith(a) for a in ("sheep", "goat", "cattle")) else "market" if name.startswith("market") else "camp") for name, _d, _f in MODELS}

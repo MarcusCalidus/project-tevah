@@ -83,6 +83,7 @@ TILE_METRES = {
     "grass": 2.0,
     "earth_trodden": 2.0,
     "thatch": 1.5,
+    "garment": 0.1,
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
 CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
@@ -96,6 +97,7 @@ PAGES = [
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
     ("animals", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "animal"]),
+    ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
     ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
     ("props", [m[0] for m in models_props.MODELS]),
@@ -112,6 +114,7 @@ def page_filter():
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _FIG_MATS.clear()
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
     sc.eevee.taa_render_samples = 48
@@ -566,6 +569,7 @@ def render_stand(lod):
 
 C_YUP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], dtype=np.float64)  # glTF -> Blender
 _GLB = {}
+_FIG_MATS = {}
 
 
 def glb(name):
@@ -612,12 +616,12 @@ def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=T
             c = col[loop.vertex_index]
             ca.data[loop.index].color = (c[0], c[1], c[2], 1.0)
             uvl.data[loop.index].uv = (uv[loop.vertex_index][0], 1.0 - uv[loop.vertex_index][1])
-        mat = bpy.data.materials.get("fig_" + mat_name)
+        mat = _FIG_MATS.get(mat_name)
         if mat is None:
-            mat = bpy.data.materials.new("fig_" + mat_name)
-            mat.name = mat_name if mat_name not in bpy.data.materials else mat.name
+            mat = bpy.data.materials.new(mat_name)
             preview_material(mat, "Color")
             mat.use_backface_culling = mat_name != "garment"
+            _FIG_MATS[mat_name] = mat
         me.materials.append(mat)
         ob = bpy.data.objects.new(f"{name}_{pi}", me)
         bpy.context.scene.collection.objects.link(ob)
@@ -709,6 +713,7 @@ def crop_enlarge(path, box, factor):
 
 
 def render_figures():
+    _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
     os.makedirs(out_dir, exist_ok=True)
     order = models_figures.ORDER
@@ -733,7 +738,7 @@ def render_figures():
     if tree:
         tree.location = (5.5, 4.5, 0.0)
     spots = [(-3.2, -0.6), (-2.4, -0.9), (-1.2, -0.2), (-0.5, -1.0), (0.6, -0.4), (1.4, -1.1), (2.4, -0.5), (3.2, -1.3)]
-    moves = ["stand", "stand", "walk", "carry", "stoop", "stand", "fell", "sit"]
+    moves = ["stand", "stand", "walk", "carry", "stoop", "stand", "fell", "sit_a"]
     for k, n in enumerate(names):
         figure_objects(n, moves[k], 0.3 * k, at=spots[k], turn=[0, 0.5, -0.9, 1.6, 0.3, 3.1, -0.4, 2.2][k])
     tan = math.tan(math.radians(FOV / 2))
@@ -786,6 +791,41 @@ def render_figures():
             bpy.data.objects.remove(co)
         stack(rows, os.path.join(out_dir, f"c_move_{move}.png"))
         print("move sheet", move)
+    # (e) portraits: the eight heads close, from the front and three-quarter
+    sc = reset()
+    ground(80, Vector((0, 0, 0)))
+    for k, n in enumerate(names):
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 0.0))
+        figure_objects(n, "stand", 0.0, at=(-7.0 + k * 2.0, 20.0), turn=math.radians(35))
+    parts = []
+    for row in (0, 1):
+        for k in range(8):
+            co = ortho_view(sc, (-7.0 + k * 2.0, row * 20.0, 1.58 if k % 2 == 0 else 1.48), 12, 0, 0.62)
+            p = os.path.join(out_dir, f"_e_{row}_{k}.png")
+            render(sc, p, (300, 300))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    row_paths = []
+    for row in (0, 1):
+        rp = os.path.join(out_dir, f"_e_row{row}.png")
+        compose(parts[row * 8 : row * 8 + 8], rp)
+        row_paths.append(rp)
+    stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
+    # (f) the eight sitting together in a loose group beside a house, at the game's closest tilt
+    sc = reset()
+    ground(200, Vector((0, 0, 0)))
+    house = import_model("home_courtyard")
+    if house:
+        house.location = (0.0, 6.5, 0.0)
+    seats = [(-1.6, 0.6, -0.4), (-0.6, 1.3, 0.3), (0.7, 1.2, -2.6), (1.7, 0.3, -1.9), (1.3, -0.8, -1.2), (0.1, -1.2, 0.2), (-1.1, -0.9, 0.9), (-2.0, -0.1, 1.6)]
+    for k, n in enumerate(names):
+        x, y, turn = seats[k]
+        # facing the middle of the group, more or less
+        face = math.atan2(-x, y) + math.pi + 0.25 * ((k * 37) % 5 - 2)
+        figure_objects(n, "sit_a" if k % 2 == 0 else "sit_b", 0.7 * k, at=(x, y), turn=face)
+    co = ortho_view(sc, (0.0, 1.5, 0.6), PITCH_CLOSE, 0, 11.0)
+    render(sc, os.path.join(out_dir, "f_sitting_group.png"), (2000, 1300))
+    bpy.data.objects.remove(co)
     # (d) the files' rest pose with no animation, read by Blender's own glTF importer
     sc = reset()
     ground(80, Vector((0, 0, 0)))

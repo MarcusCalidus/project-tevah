@@ -33,7 +33,7 @@ from mathutils import Matrix, Quaternion, Vector  # noqa: F401
 
 import figures_base
 from palette import linear
-from tevah_lib import Builder, col_mix, col_scale, fbm, n3, rng_for
+from tevah_lib import Builder, col_mix, col_scale, fbm, n3, rng_for, smoothstep
 
 # ----- the skeleton --------------------------------------------------------------------------------
 
@@ -172,7 +172,7 @@ def base_body(sex):
     tails["root"] = Vector((0.0, 0.0, 0.1))
     # the load rests on the right shoulder, over the joint of the upper arm
     ua = heads["upper_arm_r"]
-    heads["load"] = Vector((ua.x * 0.95, ua.y + 0.015, ua.z + 0.085))
+    heads["load"] = Vector((ua.x * 0.8, ua.y + 0.05, ua.z + 0.07))
     tails["load"] = heads["load"] + Vector((0, 0, 0.1))
 
     # pose into the relaxed stance by aiming the limbs, parent first
@@ -229,21 +229,21 @@ def fit_body(sex, height, wide=1.0, deep=1.0):
 # skin, hair, garment, sash, head covering. Everything about how they look is a game assumption
 # (none of it is stated in the account); the "To check" list of the report names each choice.
 FIGURES = {
-    "noah": dict(sex="male", height=1.72, wide=1.06, deep=1.04, skin="skin_c", hair="hair_grey", beard="long",
-                 garment="cloth_flax", sash="cloth_brown", head="wrap", head_col="cloth_undyed", age=1.0),
-    "shem": dict(sex="male", height=1.73, wide=1.0, deep=1.0, skin="skin_b", hair="hair_dark", beard="full",
-                 garment="cloth_olive", sash="cloth_earth", head="band", head_col="cloth_brown", age=0.0),
-    "ham": dict(sex="male", height=1.70, wide=1.12, deep=1.1, skin="skin_d", hair="hair_black", beard="full",
+    "noah": dict(sex="male", height=1.72, wide=1.06, deep=1.04, skin="skin_middle", hair="hair_grey", beard="long",
+                 garment="cloth_flax", sash="cloth_brown", head="band", head_col="cloth_brown", age=1.0),
+    "shem": dict(sex="male", height=1.73, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark", beard="full",
+                 garment="cloth_olive", sash="cloth_earth", head="wrap", head_col="cloth_undyed", age=0.0),
+    "ham": dict(sex="male", height=1.70, wide=1.12, deep=1.1, skin="skin_deep", hair="hair_black", beard="full",
                 garment="cloth_madder", sash="cloth_dark", head="wrap_low", head_col="cloth_earth", age=0.0),
-    "japheth": dict(sex="male", height=1.74, wide=0.93, deep=0.95, skin="skin_a", hair="hair_brown", beard="short",
+    "japheth": dict(sex="male", height=1.74, wide=0.93, deep=0.95, skin="skin_light", hair="hair_auburn", beard="full",
                     garment="cloth_ochre", sash="cloth_brown", head="band", head_col="cloth_olive", age=0.0),
-    "noah_wife": dict(sex="female", height=1.60, wide=1.04, deep=1.04, skin="skin_c", hair="hair_grey_dark",
+    "noah_wife": dict(sex="female", height=1.60, wide=1.04, deep=1.04, skin="skin_middle", hair="hair_grey_dark",
                       garment="cloth_brown_light", sash="cloth_dark", head="veil", head_col="cloth_undyed", age=1.0),
-    "shem_wife": dict(sex="female", height=1.61, wide=0.95, deep=0.96, skin="skin_a", hair="hair_dark",
+    "shem_wife": dict(sex="female", height=1.61, wide=0.95, deep=0.96, skin="skin_tan", hair="hair_brown",
                       garment="cloth_sage", sash="cloth_earth", head="veil", head_col="cloth_flax", age=0.0),
-    "ham_wife": dict(sex="female", height=1.58, wide=1.08, deep=1.06, skin="skin_d", hair="hair_black",
+    "ham_wife": dict(sex="female", height=1.58, wide=1.08, deep=1.06, skin="skin_warm", hair="hair_black",
                      garment="cloth_madder_light", sash="cloth_brown", head="veil", head_col="cloth_sage", age=0.0),
-    "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_b", hair="hair_brown",
+    "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_olive", hair="hair_dark",
                          garment="cloth_earth", sash="cloth_olive", head="veil", head_col="cloth_olive", age=0.0),
 }
 ORDER = ["noah", "noah_wife", "shem", "shem_wife", "ham", "ham_wife", "japheth", "japheth_wife"]
@@ -465,7 +465,7 @@ def cloth_col(name, seed):
     return col
 
 
-def tunic(p, body, P, PW, cfg, cut, sides=14):
+def tunic(p, body, P, PW, cfg, cut, sides=12):
     """The long garment: rings round the body from the hem up to the collar. Below the hips it hangs
     from the hips and flares to the hem, round both legs (never split between them)."""
     J = body["joints"]
@@ -513,13 +513,15 @@ def tunic(p, body, P, PW, cfg, cut, sides=14):
     cn = np.array([0.0, float(np.median(neck_pts[:, 1]))]) if len(neck_pts) else ca
     rn = support(neck_pts, cn, dirs)
     rn = (rn if rn is not None else np.full(sides, 0.06)) + 0.018
-    half_w = abs(J["upper_arm_l"].x) + 0.06
+    ex, ey = float(max(rn[0], rn[sides // 2])), float((rn[sides // 4] + rn[3 * sides // 4]) / 2)
+    rn = np.array([1.0 / math.sqrt((dirs[k, 0] / ex) ** 2 + (dirs[k, 1] / ey) ** 2) for k in range(sides)])
+    half_w = abs(J["upper_arm_l"].x) + 0.035
     depth = float((ra[sides // 4] + ra[3 * sides // 4]) / 2) * 0.92
     ell = []
     for k in range(sides):
         cx_, sy_ = abs(dirs[k, 0]), abs(dirs[k, 1])
         # a rounded box (superellipse) over the shoulders
-        e = 3.0
+        e = 2.2
         ell.append(1.0 / ((cx_ / half_w) ** e + (sy_ / depth) ** e) ** (1.0 / e))
     ell = np.array(ell)
     r_sh = np.maximum(ra * 0.97, ell)
@@ -542,7 +544,7 @@ def tunic(p, body, P, PW, cfg, cut, sides=14):
             flare = hip_r * (1.0 + 0.14 * t) + 0.02 * t
             r = np.maximum(r + 0.012, flare)
             # vertical folds deepening toward the hem
-            fold = 0.012 * t * np.array([n3(Vector((math.cos(a) * 2.2, math.sin(a) * 2.2, 0.0)), 1.4, 3.0 + len(cfg["name"])) for a in angles])
+            fold = 0.026 * t * np.array([0.6 * math.cos(5 * a + len(cfg["name"])) + 0.6 * n3(Vector((math.cos(a) * 2.2, math.sin(a) * 2.2, 0.0)), 1.4, 3.0 + len(cfg["name"])) for a in angles])
             r = r + fold
         out.append((z, c, r))
     # a little smoothing between rings so that the profile hangs
@@ -554,12 +556,18 @@ def tunic(p, body, P, PW, cfg, cut, sides=14):
         sm.append((z, c, r))
     start = p.mark()
     vrings = []
-    for z, c, r in sm:
+    hem_seed = 2.0 + len(cfg["name"])
+    for li, (z, c, r) in enumerate(sm):
         ring = []
         for k in range(sides):
             x = c[0] + dirs[k, 0] * r[k]
             y = c[1] + dirs[k, 1] * r[k]
-            pt = (x, y, z)
+            zz = z
+            if li == len(sm) - 1:
+                zz -= 0.025 * max(0.0, -dirs[k, 1])  # the neck opening dips at the front
+            if li == 0:
+                zz += 0.02 * n3(Vector((dirs[k, 0] * 2, dirs[k, 1] * 2, 0)), 1.0, hem_seed)  # an uneven hem
+            pt = (x, y, zz)
             ring.append(p.b.v(pt, col(pt)))
         vrings.append(ring)
     axis_out = lambda q: (q.x, q.y - float(sm[0][1][1]), 0.0)
@@ -568,14 +576,14 @@ def tunic(p, body, P, PW, cfg, cut, sides=14):
     z0, c0, r0 = sm[0]
     inner = []
     for k in range(sides):
-        pt = (c0[0] + dirs[k, 0] * (r0[k] - 0.012), c0[1] + dirs[k, 1] * (r0[k] - 0.012), z0 + 0.05)
+        pt = (c0[0] + dirs[k, 0] * (r0[k] - 0.012), c0[1] + dirs[k, 1] * (r0[k] - 0.012), p.b.verts[vrings[0][k]].z + 0.05)
         inner.append(p.b.v(pt, col_scale(linear(cfg["garment"]), 0.45)))
     grid_faces(p, [inner, vrings[0]], sides, "garment", outward=lambda q: (0, 0, -1))
     # the neck opening turned in: a band down to the neck, so nothing shows through it
     zc, cc, rc = sm[-1]
     lining = []
     for k in range(sides):
-        pt = (cc[0] + dirs[k, 0] * (rc[k] - 0.022), cc[1] + dirs[k, 1] * (rc[k] - 0.022), zc - 0.035)
+        pt = (cc[0] + dirs[k, 0] * (rc[k] - 0.022), cc[1] + dirs[k, 1] * (rc[k] - 0.022), p.b.verts[vrings[-1][k]].z - 0.035)
         lining.append(p.b.v(pt, col_scale(linear(cfg["garment"]), 0.3)))
     grid_faces(p, [vrings[-1], lining], sides, "garment", outward=lambda q: (0, 0, 1))
     mid = p.b.v((cc[0], cc[1], zc - 0.05), col_scale(linear(cfg["garment"]), 0.25))
@@ -634,7 +642,7 @@ def ring_at(sm, z):
     return sm[-1][1], sm[-1][2]
 
 
-def sash(p, body, P, PW, cfg, sm, z_mid, height, sides=14):
+def sash(p, body, P, PW, cfg, sm, z_mid, height, sides=12):
     dirs, _a = ring_dirs(sides)
     col = cloth_col(cfg["sash"], 7.0)
     start = p.mark()
@@ -649,18 +657,33 @@ def sash(p, body, P, PW, cfg, sm, z_mid, height, sides=14):
             ring.append(p.b.v(pt, col(pt)))
         rings.append(ring)
     grid_faces(p, rings, sides, "garment", outward=lambda q: (q.x, q.y - float(c2[1]), 0.0))
+    # the knot's short end falls at the left hip at a slant (never straight down from the middle)
+    ang = math.radians(-25)  # front of the left hip (+x is the figure's left, -y its front)
+    d = np.array([math.cos(ang), math.sin(ang)])
+    k = int(round(ang / (2 * math.pi / sides))) % sides
+    c, r = ring_at(sm, z_mid)
+    root = np.array([c[0] + d[0] * (r[k] + 0.016), c[1] + d[1] * (r[k] + 0.016), z_mid - height / 2 + 0.01])
+    side = np.array([-d[1], d[0], 0.0])
+    fall = np.array([0.6, -0.2, -1.0])
+    fall = fall / np.linalg.norm(fall)
+    w = 0.035
+    ids = []
+    for u, v in ((-w, 0.0), (w, 0.0), (w * 0.8, 0.15), (-w * 0.8, 0.15)):
+        q = root + side * u + fall * v
+        ids.append(p.b.v(tuple(q), col(q)))
+    p.b.face(ids, "garment")
     X = p.verts(start)
     p.set_weights(start, nearest_weights(X, P, PW, allowed=("hips", "spine")))
 
 
-def sleeve(p, body, P, PW, cfg, side, end_t, sides=8):
+def sleeve(p, body, P, PW, cfg, side, end_t, sides=7):
     """A loose sleeve along the upper arm, ending at the elbow (men) or below it (women)."""
     J = body["joints"]
     sh = Vector(J["upper_arm" + side])
     el = Vector(J["forearm" + side])
     wr = Vector(J["hand" + side])
     inward = Vector((-sh.x, 0, 0)).normalized()
-    pts = [sh + inward * 0.03 + Vector((0, 0, -0.01)), sh.lerp(el, 0.12), sh.lerp(el, 0.5), el]
+    pts = [sh + inward * 0.035 + Vector((0, 0, 0.02)), sh + Vector((0, 0, 0.005)), sh.lerp(el, 0.45), el]
     if end_t > 0:
         pts.append(el.lerp(wr, end_t))
     else:
@@ -685,10 +708,8 @@ def sleeve(p, body, P, PW, cfg, side, end_t, sides=8):
             r = float(np.linalg.norm(perp, axis=1).max())
         else:
             r = 0.05
-        # narrow where it grows out of the shoulder, a little wider toward its open end
-        r = r + 0.008 + 0.018 * (i / (n_pts - 1))
-        if i == 0:
-            r *= 0.75
+        # round over the shoulder, tapering softly to the open end
+        r = [0.072, 0.075][i] if i < 2 else r + 0.016 + 0.006 * (i / (n_pts - 1))
         ring = []
         for k in range(sides):
             a = 2 * math.pi * k / sides
@@ -781,7 +802,7 @@ def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, 
             if i not in base:
                 q = SV[i] + SN[i] * close_edge
                 c = colour(q) if callable(colour) else colour
-                base[i] = p.b.v(tuple(q), col_scale(c, 0.6))
+                base[i] = p.b.v(tuple(q), col_scale(c, 0.8))
         # the face continues the selected face's winding: outer b -> outer a -> base a -> base b
         p.b.face([outer[b], outer[a], base[a], base[b]], mat)
     X = p.verts(start)
@@ -793,125 +814,176 @@ def head_weights(X, body, P, PW):
     return nearest_weights(X, P, PW, allowed=("head",))
 
 
-def hair_and_beard(p, SV, SF, SN, zone, body, P, PW, cfg, hc, hr):
+# Rings of the head from the crown down (t = cos of the polar angle; 1 is the crown, -1 under the chin):
+# placed where the face needs them (brow, eyes, nose tip, mouth, chin, jaw).
+HEAD_T = [0.92, 0.72, 0.48, 0.28, 0.12, -0.06, -0.24, -0.42, -0.6, -0.78, -0.92]
+HEAD_K = 12  # meridians; k = 0 runs down the middle of the face
+
+
+def bump(x, mu, w):
+    return math.exp(-(((x - mu) / w) ** 2))
+
+
+def build_head(hc, hr, beard_room=False):
+    """A simple face on an egg-shaped head: brow, nose, cheekbones, a narrower jaw and a chin, and
+    shallow hollows for the eyes (shaded by colour as well, never a dot). Returns arrays and, per
+    vertex, its ring height t, its angle a round the head (0 = the middle of the face) and a shade."""
+    rx, ry, rz = hr
+    V, T, A, SH = [], [], [], []
+    for t in HEAD_T:
+        phi = math.acos(t)
+        for k in range(HEAD_K):
+            a = 2 * math.pi * k / HEAD_K
+            if a > math.pi:
+                a -= 2 * math.pi
+            ca, sa = math.cos(a), math.sin(a)
+            front = max(0.0, ca)
+            x = rx * math.sin(phi) * sa
+            y = -ry * math.sin(phi) * ca
+            z = rz * t
+            # jaw and the back of the lower head narrow toward the neck
+            low = smoothstep(-0.1, -0.95, t)
+            x *= 1.0 - 0.28 * low
+            if ca < 0:
+                y *= 1.0 - 0.45 * low
+            else:
+                y *= 1.0 - 0.12 * low
+            shade = 1.0
+            # brow ridge, eye hollows, nose, cheekbones, chin
+            y -= 0.008 * front ** 2 * bump(t, 0.28, 0.1)
+            eye = bump(abs(a), math.radians(30), math.radians(14)) * bump(t, 0.12, 0.09)
+            y += 0.011 * eye
+            shade -= 0.18 * eye
+            nose = bump(a, 0.0, math.radians(11)) * (bump(t, -0.22, 0.12) + 0.5 * bump(t, 0.02, 0.1))
+            y -= 0.024 * nose
+            x *= 1.0 + 0.05 * bump(abs(a), math.radians(60), math.radians(20)) * bump(t, -0.04, 0.12)
+            y -= 0.01 * bump(a, 0.0, math.radians(20)) * bump(t, -0.78, 0.1)
+            shade -= 0.12 * bump(abs(a), math.radians(30), math.radians(25)) * bump(t, -0.12, 0.08)
+            V.append((hc[0] + x, hc[1] + y, hc[2] + z))
+            T.append(t)
+            A.append(a)
+            SH.append(shade)
+    n = len(V)
+    V.append((hc[0], hc[1] + 0.005, hc[2] + rz * 1.0))
+    V.append((hc[0], hc[1] - ry * 0.35, hc[2] - rz * 0.97))
+    T += [1.0, -1.0]
+    A += [0.0, 0.0]
+    SH += [1.0, 1.0]
+    F = []
+    R = len(HEAD_T)
+    for j in range(R - 1):
+        for k in range(HEAD_K):
+            k1 = (k + 1) % HEAD_K
+            F.append([j * HEAD_K + k, (j + 1) * HEAD_K + k, (j + 1) * HEAD_K + k1, j * HEAD_K + k1])
+    for k in range(HEAD_K):
+        k1 = (k + 1) % HEAD_K
+        F.append([n, k, k1])
+        F.append([n + 1, (R - 1) * HEAD_K + k1, (R - 1) * HEAD_K + k])
+    V = np.array(V)
+    # wind every face outward from the head's middle
+    c = np.array(hc)
+    out = []
+    for f in F:
+        pts = V[f]
+        nrm = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+        if np.dot(nrm, pts.mean(axis=0) - c) < 0:
+            f = list(reversed(f))
+        out.append(f)
+    return {"V": V, "F": out, "N": vertex_normals(V, out), "t": np.array(T), "a": np.array(A), "shade": np.array(SH), "c": c, "r": hr}
+
+
+def hair_and_beard(p, H, body, P, PW, cfg):
     J = body["joints"]
-    c = hc
-    is_head = np.array([z == "head" for z in zone])
-    rel = SV - c
     hair_col = linear(cfg["hair"])
     rng = rng_for(cfg["name"] + "hair")
+    seed = rng.random()
 
     def hcol(q):
-        t = 0.5 + 0.5 * n3(Vector((q[0] * 30, q[1] * 30, q[2] * 30)), 1.0, rng.random())
-        return col_mix(col_scale(hair_col, 0.8), hair_col, t)
+        t = 0.5 + 0.5 * n3(Vector((q[0] * 30, q[1] * 30, q[2] * 30)), 1.0, seed)
+        return col_mix(col_scale(hair_col, 0.78), hair_col, t)
 
-    # hair: the top and back of the head down to the nape, not the face
-    scalp = is_head & ((rel[:, 2] > 0.035) | ((rel[:, 1] > -0.01) & (rel[:, 2] > -0.06)) | ((rel[:, 1] > 0.03) & (SV[:, 2] > J["neck"].z + 0.03)))
-    shell(p, SV, SF, SN, scalp, 0.011, hcol, "hair", lambda X: head_weights(X, body, P, PW))
+    t, a = H["t"], H["a"]
+    ca = np.cos(a)
+    # hair: a volume over the crown and the back of the head to the nape; the face stays free
+    # the hairline sits high on the forehead
+    scalp = (t > 0.55) | ((t > 0.3) & (ca < 0.6)) | ((ca < -0.05) & (t > -0.3)) | ((ca < -0.4) & (t > -0.6))
+    thick = 0.02 if cfg["sex"] == "male" else 0.014
+
+    def off(i):
+        return thick * (0.7 + 0.3 * max(0.0, -ca[i])) + 0.004 * n3(Vector(H["V"][i] * 25), 1.0, seed)
+
+    shell(p, H["V"], H["F"], H["N"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)))
     if cfg["sex"] != "male":
         return
-    # the beard: one rounded mass over jaw and chin, longer for an older man
-    length = {"short": 0.0, "full": 0.025, "long": 0.07}[cfg["beard"]]
-    front = is_head & (rel[:, 1] < -0.02) & (rel[:, 2] < -0.03) & (SV[:, 2] > J["neck"].z + 0.01)
-    chin = SV[front][np.argmin(SV[front][:, 2])] if np.any(front) else hc + np.array([0, -0.08, -0.09])
-    jaw_y = float(SV[front][:, 1].max()) if np.any(front) else hc[1]
-    centre = Vector((0.0, chin[1] + 0.022, chin[2] + 0.015 - length * 0.4))
-    radii = (hr[0] * 0.9, 0.042, 0.04 + length * 0.5)
-    start = p.mark()
-    tilt = Matrix.Rotation(math.radians(-12), 3, "X")
-    p.b.blob(centre, radii, "hair", lambda w, d, r: hcol(w), subdiv=1, amp=0.12, freq=2.0, seed=len(cfg["name"]), rot=tilt, cuts=(((0, 0, 1), 0.75),))
-    X = p.verts(start)
-    Wb = np.zeros((len(X), NB))
-    for i, x in enumerate(X):
-        t = max(0.0, min(1.0, (chin[2] - x[2]) / 0.08))
-        Wb[i, BI["head"]] = 1.0 - 0.5 * t
-        Wb[i, BI["neck"]] = 0.5 * t
-    p.set_weights(start, Wb)
+    # the beard: a volume over jaw, chin and cheeks below the nose, standing out from the jaw and
+    # longer at the chin (Noah's the longest)
+    length = {"short": 0.006, "full": 0.022, "long": 0.06}[cfg["beard"]]
+    # below the mouth in front, from the cheeks down at the sides: it follows the jaw
+    jaw = ((t <= -0.5) & (ca > -0.35)) | ((t <= -0.2) & (ca > -0.35) & (ca < 0.8))
+
+    def boff(i):
+        return 0.014 + 0.008 * max(0.0, ca[i]) + 0.003 * n3(Vector(H["V"][i] * 30), 1.0, seed + 2)
+
+    def disp(i):
+        # rounded at the chin: the middle hangs longest, the sides follow the jaw
+        down = max(0.0, ca[i]) * smoothstep(-0.5, -1.0, t[i])
+        return np.array([0.0, -0.25 * length * down, -length * down])
+
+    def bweights(X):
+        W = np.zeros((len(X), NB))
+        for i, x in enumerate(X):
+            u = max(0.0, min(1.0, (H["c"][2] - H["r"][2] * 0.8 - x[2]) / 0.08))
+            W[i, BI["head"]] = 1.0 - 0.4 * u
+            W[i, BI["neck"]] = 0.4 * u
+        return W
+
+    shell(p, H["V"], H["F"], H["N"], jaw, boff, hcol, "hair", bweights, displace=disp)
 
 
-def head_cover(p, SV, SF, SN, zone, body, P, PW, cfg, hc, hr, sm):
-    J = body["joints"]
-    rel = SV - hc
-    is_head = np.array([z == "head" for z in zone])
+def head_cover(p, H, body, P, PW, cfg, sm):
     kind = cfg["head"]
     col = cloth_col(cfg["head_col"], 11.0)
-    if kind in ("wrap", "wrap_low", "kerchief"):
-        low = {"wrap": 0.005, "wrap_low": -0.012, "kerchief": 0.0}[kind]
-        sel = is_head & ((rel[:, 2] > low + 0.02 * np.clip(-rel[:, 1] / hr[1], -1, 1)) | ((rel[:, 1] > 0.02) & (rel[:, 2] > low - 0.03)))
-        puff = {"wrap": 0.03, "wrap_low": 0.022, "kerchief": 0.024}[kind]
+    t, a = H["t"], H["a"]
+    ca = np.cos(a)
+    if kind in ("wrap", "wrap_low"):
+        low = {"wrap": 0.32, "wrap_low": 0.2}[kind]
+        sel = (t > low + 0.12 * ca) | ((ca < -0.2) & (t > low - 0.25))
+        puff = {"wrap": 0.042, "wrap_low": 0.034}[kind]
 
         def off(i):
             # turns of a wrapped cloth: low ridges round the head, uneven
-            q = SV[i]
-            return puff + 0.006 * math.sin(q[2] * 95.0 + 2.0 * q[0] * 10) + 0.005 * n3(Vector((q[0] * 18, q[1] * 18, q[2] * 6)), 1.0, 5.0)
+            q = H["V"][i]
+            return puff + 0.007 * math.sin(q[2] * 90.0 + 2.0 * q[0] * 10) + 0.005 * n3(Vector((q[0] * 18, q[1] * 18, q[2] * 6)), 1.0, 5.0)
 
-        shell(p, SV, SF, SN, sel, off, col, "garment", lambda X: head_weights(X, body, P, PW))
-        if kind == "kerchief":
-            kerchief_flap(p, body, P, PW, cfg, hc, hr, col)
+        shell(p, H["V"], H["F"], H["N"], sel, off, col, "garment", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), close_edge=0.012)
     elif kind == "band":
-        head_band(p, SV, zone, body, P, PW, cfg, hc, hr, col)
+        head_band(p, H, body, cfg, col)
     elif kind == "veil":
-        veil(p, body, P, PW, cfg, hc, hr, sm, col)
+        veil(p, body, P, PW, cfg, H["c"], H["r"], sm, col)
 
 
-def kerchief_flap(p, body, P, PW, cfg, hc, hr, col):
-    """The cloth falls from the back of the head over the nape to the top of the back."""
-    J = body["joints"]
-    n = 7
+def head_band(p, H, body, cfg, col):
+    """A rolled cloth band tied round the head above the brow, close to it and thick enough to read."""
+    n = HEAD_K
+    hc = H["c"]
     start = p.mark()
     rings = []
-    z_top = hc[2] + 0.0
-    z_end = J["neck"].z - 0.07
-    for j, s in enumerate((0.0, 0.35, 0.7, 1.0)):
-        z = z_top + (z_end - z_top) * s
+    V = H["V"]
+    for dz, extra in ((-0.024, 0.016), (-0.02, 0.028), (0.0, 0.032), (0.02, 0.028), (0.024, 0.014)):
         ring = []
         for k in range(n):
-            a = math.radians(-75 + 150 * k / (n - 1))  # around the back
-            rx = (hr[0] + 0.03) * (1 + 0.25 * s)
-            ry = (hr[1] + 0.03) * (1 + 0.1 * s)
-            pt = (hc[0] + math.sin(a) * rx, hc[1] + math.cos(a) * ry + 0.015 * s, z)
-            ring.append(p.b.v(pt, col(pt)))
-        rings.append(ring)
-    grid_faces(p, rings, n, "garment", closed=False, outward=lambda q: (q.x, q.y - hc[1], 0.0))
-    # the lining, darker
-    lin = []
-    for ring in rings:
-        lin.append([p.b.v(tuple(Vector(p.b.verts[i]) + (Vector(hc) - Vector(p.b.verts[i])) * Vector((1, 1, 0)) * 0.06), col_scale(linear(cfg["head_col"]), 0.5)) for i in ring])
-    grid_faces(p, lin, n, "garment", closed=False, outward=lambda q: (-q.x, -(q.y - hc[1]), 0.0))
-    X = p.verts(start)
-    W = nearest_weights(X, P, PW, allowed=("head", "neck"))
-    for i, x in enumerate(X):
-        t = max(0.0, min(1.0, (hc[2] - x[2]) / max(0.05, hc[2] - (J["neck"].z - 0.07))))
-        row = np.zeros(NB)
-        row[BI["head"]] = 1 - t
-        row[BI["neck"]] = t * 0.7
-        row[BI["chest"]] = t * 0.3
-        W[i] = row
-    p.set_weights(start, W)
-
-
-def head_band(p, SV, zone, body, P, PW, cfg, hc, hr, col):
-    """A cloth band tied round the head at the brow, close to it (no ring standing off the head)."""
-    n = 14
-    is_head = np.array([z == "head" for z in zone])
-    H = SV[is_head]
-    start = p.mark()
-    rings = []
-    for dz, extra in ((-0.022, 0.003), (-0.016, 0.011), (0.014, 0.011), (0.02, 0.003)):
-        ring = []
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            d = np.array([math.sin(a), -math.cos(a)])
-            z = hc[2] + 0.03 + dz - 0.025 * (-math.cos(a) < 0) * abs(math.cos(a))  # lower at the back
-            sel = np.abs(H[:, 2] - z) < 0.025
-            pts = H[sel][:, :2]
-            r = float(((pts - hc[:2]) @ d).max()) if len(pts) else hr[0]
+            ang = 2 * math.pi * k / n
+            d = np.array([math.sin(ang), -math.cos(ang)])
+            z = hc[2] + H["r"][2] * 0.58 + dz - 0.04 * max(0.0, math.cos(ang + math.pi))  # lower at the back
+            sel = np.abs(V[:, 2] - z) < 0.03
+            pts = V[sel][:, :2]
+            r = float(((pts - hc[:2]) @ d).max()) if len(pts) else H["r"][0]
             pt = (hc[0] + d[0] * (r + extra), hc[1] + d[1] * (r + extra), z)
             ring.append(p.b.v(pt, col(pt)))
         rings.append(ring)
-    grid_faces(p, rings, n, "garment", outward=lambda q: (q.x, q.y - hc[1], 0.0))
+    grid_faces(p, rings, n, "garment", outward=lambda q: (q.x - hc[0], q.y - hc[1], 0.0))
     X = p.verts(start)
-    p.set_weights(start, head_weights(X, body, P, PW))
+    p.set_weights(start, np.tile(np.eye(NB)[BI["head"]], (len(X), 1)))
 
 
 def veil(p, body, P, PW, cfg, hc, hr, sm, col):
@@ -920,11 +992,11 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
     J = body["joints"]
     nu = 9
     a0 = math.radians(58)
-    rows_head = [0.0, 0.3, 0.55, 0.8, 1.0]
-    rows_drape = [0.5, 1.0]
-    o = 0.026
+    rows_head = [0.0, 0.3, 0.58, 0.85, 1.0]
+    rows_drape = [0.45, 1.0]
+    o = 0.036
     shoulder_z = J["upper_arm_l"].z + 0.035
-    z_end = shoulder_z - 0.26
+    z_end = shoulder_z - 0.3
     c_sh, r_sh = ring_at(sm, shoulder_z - 0.04)
     dirs, _ang = ring_dirs(len(r_sh))
     ang_tunic = np.arctan2(dirs[:, 1], dirs[:, 0])
@@ -957,12 +1029,12 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
         for k in range(nu):
             alpha = a0 + (2 * math.pi - 2 * a0) * k / (nu - 1)
             q0 = last[k]
-            rr = tunic_r(alpha) + 0.045
+            rr = tunic_r(alpha) + 0.06
             horiz = np.array([math.sin(alpha), -math.cos(alpha)])
             r0 = float(np.linalg.norm(q0[:2] - np.array([c_sh[0], c_sh[1]])))
             r = r0 + (rr - r0) * min(1.0, (s / 0.6)) ** 0.7
             # the front edges fall a little lower, over the chest
-            zend = z_end - 0.02 * max(0.0, math.cos(alpha))
+            zend = z_end + 0.1 * max(0.0, math.cos(alpha))  # the front edges end higher, over the collarbones
             z = q0[2] + (zend - q0[2]) * s
             xy = np.array([c_sh[0], c_sh[1]]) + horiz * r
             row.append(np.array([xy[0], xy[1], z]))
@@ -978,12 +1050,16 @@ def veil(p, body, P, PW, cfg, hc, hr, sm, col):
         for q in row:
             d = q - np.array([hc[0], hc[1], q[2] if q[2] < hc[2] else hc[2]])
             d = d / max(1e-6, np.linalg.norm(d))
-            lr.append(p.b.v(tuple(q - d * 0.009), inner_col))
+            lr.append(p.b.v(tuple(q - d * 0.014), inner_col))
         lin.append(lr)
     grid_faces(p, lin, nu, "garment", closed=False, outward=lambda q: (-(q.x - hc[0]), -(q.y - hc[1]), -(q.z - hc[2] + 0.1)))
     # the cut edges of the cloth: close the gap between the two layers round the face and the hem
     for k in range(nu - 1):
         p.b.face([ids[-1][k], ids[-1][k + 1], lin[-1][k + 1], lin[-1][k]], "garment")
+    # the edges round the face: the cloth's thickness shows
+    for j in range(len(ids) - 1):
+        for col_i in (0, nu - 1):
+            p.b.face([ids[j][col_i], ids[j + 1][col_i], lin[j + 1][col_i], lin[j][col_i]], "garment")
     X = p.verts(start)
     W = np.zeros((len(X), NB))
     for i, x in enumerate(X):
@@ -1062,7 +1138,7 @@ def figure_cut(body, male):
         "sleeve_t": 0.15 if male else 0.5,
         "sleeve_overlap": 0.12,
         "collar_drop": 0.05,
-        "limb_ratio": 0.26,
+        "limb_ratio": 0.22,
     }
 
 
@@ -1078,26 +1154,44 @@ def build_parts(name):
     SV, SF, SW, zone = shown_body(body, cut)
     SN = vertex_normals(SV, SF)
     p = Parts()
-    # the skin that shows
+    hc, hr = head_frame(SV, zone, body)
+    # the base head is replaced by our own (a face with brow, nose, cheeks and jaw); its neck stays
+    head_w = SW[:, BI["head"]]
+    jaw_z = hc[2] - hr[2] * 1.0
+    keep_face = [f for f in SF if not (all(zone[i] == "head" for i in f) and (float(np.mean(head_w[f])) > 0.55 or max(SV[i, 2] for i in f) > jaw_z))]
+    used = sorted({i for f in keep_face for i in f})
+    remap = {o: n for n, o in enumerate(used)}
     skin = linear(cfg["skin"])
     rng = rng_for(name + "skin")
     seed = rng.random() * 10
     start = p.mark()
-    for i, q in enumerate(SV):
+    for o in used:
+        q = SV[o]
         t = 0.5 + 0.5 * n3(Vector(q * 12.0), 1.0, seed)
-        c = col_mix(col_scale(skin, 0.9), skin, t)
-        p.b.v(tuple(q), c)
-    for f in SF:
+        p.b.v(tuple(q), col_mix(col_scale(skin, 0.9), skin, t))
+    for f in keep_face:
+        p.b.face([start + remap[i] for i in f], "skin")
+    p.set_weights(start, SW[used])
+    H = build_head(hc, hr)
+    start = p.mark()
+    for i, q in enumerate(H["V"]):
+        t = 0.5 + 0.5 * n3(Vector(q * 12.0), 1.0, seed)
+        p.b.v(tuple(q), col_scale(col_mix(col_scale(skin, 0.92), skin, t), H["shade"][i]))
+    for f in H["F"]:
         p.b.face([start + i for i in f], "skin")
-    p.set_weights(start, SW)
+    Wh = np.zeros((len(H["V"]), NB))
+    for i, q in enumerate(H["V"]):
+        u = max(0.0, min(1.0, (hc[2] - hr[2] * 0.75 - q[2]) / 0.06)) * (1.0 if math.cos(H["a"][i]) < 0 else 0.4)
+        Wh[i, BI["head"]] = 1.0 - 0.5 * u
+        Wh[i, BI["neck"]] = 0.5 * u
+    p.set_weights(start, Wh)
     sm, levels, hip, armpit = tunic(p, body, P, PW, cfg, cut)
     waist = (J["hips"].z + J["spine"].z) / 2 + 0.02
     sash(p, body, P, PW, cfg, sm, waist, 0.11 if male else 0.085)
     for side in ("_l", "_r"):
         sleeve(p, body, P, PW, cfg, side, cut["sleeve_t"])
-    hc, hr = head_frame(SV, zone, body)
-    hair_and_beard(p, SV, SF, SN, zone, body, P, PW, cfg, hc, hr)
-    head_cover(p, SV, SF, SN, zone, body, P, PW, cfg, hc, hr, sm)
+    hair_and_beard(p, H, body, P, PW, cfg)
+    head_cover(p, H, body, P, PW, cfg, sm)
     fs = len(p.b.faces)
     sandals(p, SV, zone, body, P, PW)
     # each sole is a closed box: face away from its own middle

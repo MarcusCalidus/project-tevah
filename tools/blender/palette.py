@@ -72,16 +72,20 @@ PALETTE = {
     # metal tool heads (plain iron)
     "iron": "#4d4b48",
     "iron_edge": "#6f6c67",
-    # people: skin in natural tones, varied within one family (a game assumption)
-    "skin_a": "#a87650",
-    "skin_b": "#97653f",
-    "skin_c": "#8c5b3b",
-    "skin_d": "#7a4c30",
-    "lip": "#7a4436",
+    # people (decision of 2026-12-05, a game assumption): natural skin tones, varied within the family as
+    # the sons are traditionally pictured (Ham dark, Shem olive, Japheth lighter, Noah and his wife a
+    # middle tone); the wives vary too, not matched to their husbands. Tone only, one face for all.
+    "skin_middle": "#9c6a48",
+    "skin_olive": "#a07850",
+    "skin_deep": "#5e3b27",
+    "skin_light": "#c39274",
+    "skin_tan": "#b07f5c",
+    "skin_warm": "#86573a",
     # hair and beards
     "hair_black": "#1f1915",
     "hair_dark": "#2f241c",
     "hair_brown": "#4a3424",
+    "hair_auburn": "#7a4226",
     "hair_grey": "#a39d93",
     "hair_grey_dark": "#6d665d",
     # garments: plain woven cloth in earth, plant and unbleached tones (no bright dye, no pattern)

@@ -54,6 +54,7 @@ def entry(name, title, own=False):
         "author": SRC["author"] + "; clothing, hair and conversion: Project Tevah",
         "licence": SRC["licence"],
         "licencePage": SRC["licencePage"],
+        "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
         "conversion": CONVERSION + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
     }
 
@@ -84,11 +85,11 @@ def props():
     sack = T.Builder()
     rng = T.rng_for("prop_sack")
     base = linear("cloth_earth")
-    sack.blob((-0.02, 0.0, -0.01), (0.11, 0.21, 0.085), "cloth", lambda w, d, r: T.col_mix(T.col_scale(base, 0.75), base, 0.5 + 0.5 * T.n3(w * 8.0, 1.0, 2.0)), subdiv=2, amp=0.12, freq=1.8, seed=rng.random() * 5,
-              cuts=(((0, 0, -1), 0.55),))
+    sack.blob((0.0, 0.05, -0.01), (0.12, 0.17, 0.11), "cloth", lambda w, d, r: T.col_mix(T.col_scale(base, 0.75), base, 0.5 + 0.5 * T.n3(w * 8.0, 1.0, 2.0)), subdiv=2, amp=0.12, freq=1.8, seed=rng.random() * 5,
+              cuts=(((0, 0, -1), 0.55),), rot=T.Matrix.Rotation(math.radians(-32), 3, "X"))
     # it sags over the shoulder: the ends hang lower than the middle
     for i, v in enumerate(sack.verts):
-        v.z -= 0.9 * (v.y ** 2)
+        v.z -= 0.6 * (v.y ** 2)
     out.append(("prop_sack", sack))
     return out
 
@@ -118,10 +119,66 @@ def check_file(path, name):
     return out
 
 
+def paint_cloth(root):
+    """A small tiling woven-cloth texture set for the material `garment` (assets/textures/garment/):
+    a plain weave of 16 threads a tile (the tile is 0.1 m; see preview.TILE_METRES), grey detail for
+    the colour (the palette's hue stays in the vertex colours), an OpenGL normal map and a roughness
+    map. Painted here with a fixed random seed, saved as lossless WebP."""
+    import numpy as np
+
+    size, threads = 128, 16
+    cell = size // threads
+    rng = np.random.default_rng(61)
+    warp_tone = rng.normal(0.0, 0.05, threads)
+    weft_tone = rng.normal(0.0, 0.05, threads)
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float64)
+    i, j = (xx // cell).astype(int), (yy // cell).astype(int)
+    fx, fy = (xx % cell + 0.5) / cell, (yy % cell + 0.5) / cell
+    over = (i + j) % 2 == 0  # the warp thread lies on top here
+    warp_h = np.sin(np.pi * fx) * (0.6 + 0.4 * np.sin(np.pi * fy))
+    weft_h = np.sin(np.pi * fy) * (0.6 + 0.4 * np.sin(np.pi * fx))
+    h = np.where(over, warp_h, weft_h)
+    tone = np.where(over, warp_tone[i], weft_tone[j])
+    lum = np.clip(0.5 + 0.06 * (h - 0.5) + 0.5 * tone, 0.0, 1.0)
+    gx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * 0.5
+    gy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * 0.5
+    k = 0.6
+    n = np.stack([-gx * k, -gy * k, np.ones_like(h)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    rough = np.clip(0.95 - 0.08 * h, 0.0, 1.0)
+    out_dir = os.path.join(root, "assets", "textures", "garment")
+    os.makedirs(out_dir, exist_ok=True)
+    entries = []
+    for kind, rgb, title in (
+        ("color", np.stack([lum] * 3, axis=-1), "grey detail of a plain weave (the hue comes from the model's vertex colours)"),
+        ("normal", n * 0.5 + 0.5, "normal map (OpenGL) of a plain weave"),
+        ("rough", np.stack([rough] * 3, axis=-1), "roughness of a plain weave"),
+    ):
+        img = bpy.data.images.new(f"garment_{kind}", size, size, alpha=False, float_buffer=False)
+        if kind != "color":
+            img.colorspace_settings.name = "Non-Color"
+        px = np.concatenate([rgb, np.ones((size, size, 1))], axis=-1)[::-1].astype(np.float32)
+        img.pixels = px.ravel()
+        path = os.path.join(out_dir, f"garment_{kind}.webp")
+        img.filepath_raw = path
+        img.file_format = "WEBP"
+        sc = bpy.context.scene
+        sc.render.image_settings.file_format = "WEBP"
+        sc.render.image_settings.quality = 100
+        sc.render.image_settings.color_mode = "RGB"
+        img.save_render(path, scene=sc)
+        bpy.data.images.remove(img)
+        entries.append({"path": f"assets/textures/garment/garment_{kind}.webp", "kind": "texture", "title": f"Woven cloth for the family's garments: {title}", "source": "tools/blender/figures_build.py", "author": "Project Tevah (own Blender script)", "licence": "own"})
+    return entries
+
+
 def build(out_dir, only=None):
     """Returns (manifest entries, report rows, problems)."""
     entries, report, problems = [], [], []
     names = [n for n in F.ORDER if not only or f"figure_{n}" in only or "figures" in only]
+    if not only or "figures" in only:
+        T.reset_scene()
+        entries.extend(paint_cloth(os.path.dirname(os.path.dirname(out_dir))))
     total = 0
     for n in names:
         T.reset_scene()
