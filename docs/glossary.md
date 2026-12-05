@@ -41,7 +41,7 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | food | Nahrungsmittel | confirmed from the Study Edition | Genesis 6:21 / 1. Mose 6:21 | The verse has the form "Nahrungsmitteln" |
 | violence | Gewalt | confirmed from the Study Edition | Genesis 6:11-13 / 1. Mose 6:11-13 | |
 | ruined | verdorben | confirmed from the Study Edition | Genesis 6:11-13 / 1. Mose 6:11-13 | The condition of the earth |
-| sons of the true God | Söhne des wahren Gottes | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | An English footnote in 6:1-4 says the phrase refers to angels |
+| sons of the true God | Söhne des wahren Gottes | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | An English footnote in 6:1-4 says the phrase refers to angels. A fixed name, so a deliberate exception to the limit of three words for a term |
 | men of fame | berühmte Männer | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | The verse has "berühmten Männer" |
 | Noah | Noah | confirmed from the Study Edition | Genesis 5:29; 6:10 / 1. Mose 5:29; 6:10 | |
 | Shem, Ham, Japheth | Sem, Ham, Japhet | confirmed from the Study Edition | Genesis 6:10; 7:13 / 1. Mose 6:10; 7:13 | |
@@ -54,6 +54,42 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | household | Hausgemeinschaft | confirmed from the Study Edition | Hebrews 11:7 / Hebräer 11:7 | The game's own German texts say „Familie“; open question in `docs/content-check.md` |
 | preacher of righteousness | Prediger der Gerechtigkeit | confirmed from the Study Edition | 2 Peter 2:5 / 2. Petrus 2:5 | |
 | Flood | Sintflut | confirmed from the Study Edition | Genesis 7 / 1. Mose 7 | |
+
+## Terms about Noah in the whole account
+
+Looked up by the `content` agent on 2026-12-05 in the English and the German Study Edition, each in its own language, for `docs/history-notes.md`, section A. Status `confirmed from the Study Edition` unless the note says otherwise; read through a fetch tool's report, so the maintainer still checks each one.
+
+| English | German | Reference | Note |
+| --- | --- | --- | --- |
+| comfort (footnote: relief) | Erleichterung (Fußnote: Trost) | Genesis 5:29 / 1. Mose 5:29 | Text and footnote the other way round in the two languages. The name Noah: probably rest or comfort |
+| ground | Erdboden | Genesis 5:29 / 1. Mose 5:29 | |
+| after (he was 500), became father to | nachdem, wurde Vater | Genesis 5:32 / 1. Mose 5:32 | |
+| favor | Gunst | Genesis 6:8 / 1. Mose 6:8 | Favor with Jehovah; the divine name stands in the verse in both languages |
+| righteous | gerecht | Genesis 6:9; 7:1 / 1. Mose 6:9; 7:1 | |
+| faultless (footnote: blameless) | einwandfreies Leben (Fußnote: untadelig) | Genesis 6:9 / 1. Mose 6:9 | Said of Noah in comparison with the people of his time. German footnote on the people: „Generationen“ |
+| walked with | ging mit (Fußnote: wandelte) | Genesis 6:9 / 1. Mose 6:9 | In both languages the one Noah walked with is the true God („wahren Gott“) |
+| covenant | Bund | Genesis 6:18; 9:9-11 / 1. Mose 6:18; 9:9-11 | |
+| bring (the animals) into the ark; go in to you | bringen (in die Arche); hineingehen | Genesis 6:19, 20 / 1. Mose 6:19, 20 | Decision 23 |
+| take (food) | mitnehmen („Nimm … mit“) | Genesis 6:21 / 1. Mose 6:21 | |
+| household | Hausgemeinschaft | Genesis 7:1 / 1. Mose 7:1 | Also Hebrews 11:7 |
+| commanded (Jehovah) | aufgetragen (Jehova) | Genesis 7:5 / 1. Mose 7:5 | Genesis 6:22 has God and „gesagt hatte“ |
+| by twos | paarweise | Genesis 7:9 / 1. Mose 7:9 | |
+| window (that Noah opened) | Fenster | Genesis 8:6 / 1. Mose 8:6 | Not the word of Genesis 6:16 („Lichtöffnung“) |
+| covering (of the ark) | Abdeckung | Genesis 8:13 / 1. Mose 8:13 | |
+| altar, burnt offerings | Altar, Brandopfer | Genesis 8:20 / 1. Mose 8:20 | After the Flood; nothing in tier 1 |
+| raven, dove, olive leaf | Rabe, Taube, Olivenblatt | Genesis 8:7-11 / 1. Mose 8:7-11 | |
+| rainbow, sign | Regenbogen, Zeichen | Genesis 9:13 / 1. Mose 9:13 | |
+| farmer; vineyard | Ackerbau; Weingarten | Genesis 9:20 / 1. Mose 9:20 | German is not „Weinberg“ |
+| the days of Noah | Zeit Noahs (Fußnote: wörtlich Tage Noahs) | Matthew 24:37 / Matthäus 24:37 | Luke 17:26 has „Tage Noahs“ in the text |
+| took no note | nahmen keine Notiz | Matthew 24:39 / Matthäus 24:39 | |
+| divine warning | göttliche Warnung | Hebrews 11:7 / Hebräer 11:7 | |
+| godly fear | Ehrfurcht vor Gott | Hebrews 11:7 / Hebräer 11:7 | Not „Gottesfurcht“ |
+| heir of righteousness | Erbe der Gerechtigkeit | Hebrews 11:7 / Hebräer 11:7 | The German verse ties the righteousness to faith („aus dem Glauben“) |
+| eight souls (footnote: persons) | acht Seelen (Fußnote: Personen) | 1 Peter 3:20 / 1. Petrus 3:20 | |
+| with seven others | mit sieben anderen | 2 Peter 2:5 / 2. Petrus 2:5 | |
+| Noah, Daniel, Job | Noah, Daniel, Hiob | Ezekiel 14:14, 20 | „Hesekiel“ confirmed on the German book list of the Study Edition on 2026-12-05 |
+
+Book names seen on the pages: „1. Chronika“ (1 Chronicles), „Jesaja“ (Isaiah), „Judas“ (Jude, page title „Der Brief von Judas“). „Lukas“ (Luke) and „Hesekiel“ (Ezekiel) were confirmed on the German book list of the Study Edition on 2026-12-05 (one read by the `content` agent).
 
 ## Cain's line, tents and metal (Genesis 4:16-24)
 

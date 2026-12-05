@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newCampaign } from '../../../src/sim/campaign.ts';
 import type { Campaign } from '../../../src/sim/campaign.ts';
 import { STAGE_DEFS } from '../../../src/sim/data/stages.ts';
+import { REFERENCE_MIN_BATCH } from '../../../src/sim/data/strategy.ts';
 import { currentStage, sectionIsSet } from '../../../src/sim/design.ts';
 import { fixtureState } from '../../../src/sim/fixtures.ts';
 import { forecast } from '../../../src/sim/queries.ts';
@@ -10,7 +11,7 @@ import type { ReferenceOptions } from '../../../src/sim/strategy.ts';
 import type { GameState, SeasonPlan } from '../../../src/sim/types.ts';
 import { checkOrder } from '../../../src/sim/orders.ts';
 import { getMap } from '../../../src/sim/mapgen.ts';
-import { hexStatus, yearOf } from '../../../src/sim/world.ts';
+import { hexStatus, pathTo, yearOf } from '../../../src/sim/world.ts';
 import { unityWordOf } from '../../../src/sim/work.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -98,6 +99,33 @@ describe('the reference strategy', () => {
     for (const run of runs.values()) {
       expect(run.campaign.current.passed).toHaveLength(6);
       expect(run.campaign.current.stock.stores).toBeGreaterThanOrEqual(240);
+    }
+  });
+});
+
+describe('the reference strategy’s felling (section 10, decision 54)', () => {
+  it('never sends a member to fell for less than a batch, and fells farther out as the near forest is spent', () => {
+    for (const seed of [1, 2, 3]) {
+      let campaign = newCampaign(seed);
+      const costs: { year: number; cost: number }[] = [];
+      while (!campaign.current.complete && campaign.current.turn < 400) {
+        const state = campaign.current;
+        const turn = referenceTurn(state);
+        for (const out of forecast(state, turn.plan).outputs) {
+          if (out.task === 'fell') expect(out.amount, `seed ${seed}, turn ${state.turn}, ${out.member}`).toBeGreaterThanOrEqual(REFERENCE_MIN_BATCH);
+        }
+        for (const order of Object.values(turn.plan.orders)) {
+          if (order.task === 'fell') costs.push({ year: yearOf(state.turn), cost: pathTo(state, order.hex)!.cost });
+        }
+        const result = referenceSeason(campaign);
+        if (!result.ok) throw new Error(`seed ${seed} failed`);
+        campaign = result.campaign;
+      }
+      const mean = (from: number, to: number) => {
+        const xs = costs.filter((c) => c.year >= from && c.year <= to).map((c) => c.cost);
+        return xs.reduce((a, b) => a + b, 0) / xs.length;
+      };
+      expect(mean(11, 25), `seed ${seed}`).toBeGreaterThan(mean(1, 5));
     }
   });
 });

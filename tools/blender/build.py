@@ -8,7 +8,7 @@ Run (from the repository root):
 
 Budget (enforced here, the run fails when it is broken):
   - no model above 20,000 triangles;
-  - a tree between 300 and 1,500 triangles;
+  - a tree between 300 and 1,500 triangles; its low-detail version (`<name>_lod1`) at most 150;
   - all of assets/ under 25 MB.
 
 The run also writes each model's entry into assets/manifest.json (path, kind, description, source,
@@ -42,6 +42,7 @@ REPORT = os.path.join(ROOT, "tools", "out", "models", "build-report.json")
 
 MAX_TRIS = 20000
 TREE_TRIS = (300, 1500)
+LOD_TRIS = 150
 MAX_ASSETS_BYTES = 25 * 1024 * 1024
 
 # (module, AO ray length in metres)
@@ -123,12 +124,20 @@ def main():
             continue
         T.reset_scene()
         b = fn()
+        # Nothing floats: a model whose lowest point is above the ground is set down onto it. (Parts
+        # meant to go into the ground, such as tree feet, stakes and bedded rocks, reach below 0.)
+        low = min(v.z for v in b.verts)
+        if low > 0.0:
+            for v in b.verts:
+                v.z -= low
         tris = b.triangles()
         cat = mod.CATEGORY[name]
         if tris > MAX_TRIS:
             problems.append(f"{name}: {tris} triangles, above {MAX_TRIS}")
         if cat == "tree" and not (TREE_TRIS[0] <= tris <= TREE_TRIS[1]):
             problems.append(f"{name}: {tris} triangles, a tree must have {TREE_TRIS[0]} to {TREE_TRIS[1]}")
+        if cat == "tree_lod" and tris > LOD_TRIS:
+            problems.append(f"{name}: {tris} triangles, a low-detail tree may have at most {LOD_TRIS}")
         obj = b.to_object(name, getattr(mod, "SHARP_ANGLE", 48.0))
         T.bake_ao(obj, max_dist=ao)
         path = os.path.join(OUT, name + ".glb")

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hexesWithin, neighbours } from '../../../src/sim/hex.ts';
-import { REGIONS } from '../../../src/sim/ids.ts';
+import { MEMBERS, REFUSAL_REASONS, REGIONS } from '../../../src/sim/ids.ts';
 import type { RegionId } from '../../../src/sim/ids.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { checkOrder, ordersAt } from '../../../src/sim/orders.ts';
@@ -48,11 +48,14 @@ describe('section 5: which orders are possible', () => {
     expect(checkOrder(state, 'shem', { task: 'fell', hex: -1 })).toEqual({ ok: false, reason: 'wrong_place' });
   });
 
-  it('section 3 and 13: only Noah warns, on a settlement', () => {
+  it('section 3 and 13 (decision 48): any member warns, on a settlement', () => {
     const state = exploreAll(newGame(1));
-    expect(checkOrder(state, 'shem', { task: 'warn', hex: settlement })).toEqual({ ok: false, reason: 'noah_only' });
-    expect(checkOrder(state, 'noah', { task: 'warn', hex: settlement }).ok).toBe(true);
-    expect(checkOrder(state, 'noah', { task: 'warn', hex: nearForest })).toEqual({ ok: false, reason: 'wrong_place' });
+    for (const member of MEMBERS) {
+      expect(checkOrder(state, member, { task: 'warn', hex: settlement }).ok, member).toBe(true);
+      expect(checkOrder(state, member, { task: 'warn', hex: nearForest })).toEqual({ ok: false, reason: 'wrong_place' });
+      expect(ordersAt(state, member, settlement).map((o) => o.order.task)).toContain('warn');
+    }
+    expect(REFUSAL_REASONS).not.toContain('noah_only');
   });
 
   it('section 13: no warning in an unsafe region', () => {
@@ -106,7 +109,7 @@ describe('section 5: which orders are possible', () => {
     expect(checkOrder(state, 'shem', { task: 'boil_tar', hex: map.ark })).toEqual({ ok: false, reason: 'skill_missing' });
     expect(checkOrder(learn(state, 'tar_boiling'), 'shem', { task: 'boil_tar', hex: map.ark }).ok).toBe(true);
     expect(checkOrder(state, 'shem', { task: 'store', hex: map.home })).toEqual({ ok: false, reason: 'skill_missing' });
-    expect(checkOrder(learn(state, 'food_drying'), 'shem', { task: 'store', hex: map.home }).ok).toBe(true);
+    expect(checkOrder(learn(atStage(state, 'coating'), 'food_drying'), 'shem', { task: 'store', hex: map.home }).ok).toBe(true);
     const coating = atStage(state, 'coating');
     expect(checkOrder(coating, 'shem', { task: 'coat', hex: map.ark })).toEqual({ ok: false, reason: 'skill_missing' });
     expect(checkOrder(learn(coating, 'hull_coating'), 'shem', { task: 'coat', hex: map.ark }).ok).toBe(true);

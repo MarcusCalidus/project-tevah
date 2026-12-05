@@ -158,7 +158,7 @@ export interface GameState {
   readonly lamechDeathTurn: number;
   /** Section 22 (decision 46): whether the smith's offer has been told (on the first visit to a smith). Not a count. */
   readonly smithOfferTold: boolean;
-  /** Turn of Noah's last warning visit; −1 if none. */
+  /** Section 13: turn of the last warning visit by anyone of the household; −1 if none. Not a count. */
   readonly lastWarnTurn: number;
   /** Learning points per skill. */
   readonly skillPoints: Readonly<Record<SkillId, number>>;

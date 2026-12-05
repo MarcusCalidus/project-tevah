@@ -53,4 +53,12 @@ export const sharedWordings: readonly SharedWording[] = [
       'note.account.preacher.body',
     ],
   },
+  {
+    reference: 'Genesis 4:22',
+    keys: ['note.assumption.tools.body', 'note.assumption.smith.body', 'note.assumption.weapons.body'],
+  },
+  {
+    reference: 'Matthew 24:38, 39',
+    keys: ['note.assumption.settlement_people.body', 'note.assumption.trade.body'],
+  },
 ];

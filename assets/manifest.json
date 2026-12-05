@@ -18,7 +18,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "050a4af184ea7189416f7e4ace9e3367db536e2ea64c3b97f2a097f856a82d64"
+      "sha256": "3b1019daf7359682d1325fbe2c69102ba88a76c140d43b18050b19a196f77dbc"
     },
     {
       "path": "assets/models/cattle_standing.glb",
@@ -28,67 +28,127 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "705ad0576e8aaa018d73f731831731edcaf2519aa18c0486383ba8662ec61b6e"
+      "sha256": "5d3406b112da0bf79fa11db3ed5c1e3bf8551b46baa0aa0c3104fc9d0c99bfeb"
     },
     {
       "path": "assets/models/conifer_cypress_a.glb",
       "kind": "model",
-      "title": "Cypress-like conifer a: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer a: a dense, narrow, leaning column with a shoulder, a gap and a blunt round top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "d03189c43eba958fdaa1f92de33ca51bf6544132955678ae5d52ecba1d3a6e5f"
+      "sha256": "c4e4cabca9e9a283fab687abd60c96f77416a9fe26cc05a42748bdf946dc89ea"
+    },
+    {
+      "path": "assets/models/conifer_cypress_a_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_a for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "8c05c0d5a6b25be78f12abcc9f0b7791e631bfd755a3d30d53351284c2318807"
     },
     {
       "path": "assets/models/conifer_cypress_b.glb",
       "kind": "model",
-      "title": "Cypress-like conifer b: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer b: a dense, narrow, leaning column with a shoulder, a gap and a blunt bent top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "0f90fd44695a4b104c1fe508836f6e0e24b67583eb98f7abdbfbfb82f5d4700a"
+      "sha256": "3f41eedf575123c4fd61ddf324767750e3e7e545601bfabd11b519e395a67cce"
+    },
+    {
+      "path": "assets/models/conifer_cypress_b_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_b for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "dbbec5bdac798ce628e4c6a886d438884f60ab596dc43d9e15387b89a30e9b5b"
     },
     {
       "path": "assets/models/conifer_cypress_c.glb",
       "kind": "model",
-      "title": "Cypress-like conifer c: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer c: a dense, narrow, leaning column with a shoulder, a gap and a blunt fork top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "a61d82abfb4b903e982caa3f70de7207c1cdc34ea7b7d17c32b26d6e54ed4d28"
+      "sha256": "49d3e755cd0e9f5593b1479947a68545ee8fb5f4b27643e0db5a9c0abd27fa16"
+    },
+    {
+      "path": "assets/models/conifer_cypress_c_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_c for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "8440a5b7e88f89880e31ea3ea5d0c38064eddfce0653e178e34029a19e5b38ba"
     },
     {
       "path": "assets/models/conifer_cypress_d.glb",
       "kind": "model",
-      "title": "Cypress-like conifer d: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer d: a dense, narrow, leaning column with a shoulder, a gap and a blunt round top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "399fe6b5f50ec92c3d65e39271ddc4965d3c18618d5d6e8e093f32345a2a60c7"
+      "sha256": "36ba013725bedd36d2ecf3f3471988b64dd213a9ba909a8aa88b44f627374a97"
+    },
+    {
+      "path": "assets/models/conifer_cypress_d_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_d for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "469facc1d2b69179876d32f0fbe3734bc80b33a56ca306e78f1883686d30fe2f"
     },
     {
       "path": "assets/models/conifer_cypress_e.glb",
       "kind": "model",
-      "title": "Cypress-like conifer e: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer e: a dense, narrow, leaning column with a shoulder, a gap and a blunt fork top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "2286bdc21df733c619beaa7d2ac2ef494cb37d5715c9f772738b4756f5ecc249"
+      "sha256": "6c1a3075fa0fec28fe7e41f77ad7820712a6684d16b6a214ca9a62e5b4194cb1"
+    },
+    {
+      "path": "assets/models/conifer_cypress_e_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_e for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "c5da3310c6e4f9811c7c3959deab272082cf4aea9815c19c3344fa0e290842a5"
     },
     {
       "path": "assets/models/conifer_cypress_f.glb",
       "kind": "model",
-      "title": "Cypress-like conifer f: a tall, dense, irregular spindle with a blunt bent tip",
+      "title": "Cypress-like conifer f: a dense, narrow, leaning column with a shoulder, a gap and a blunt bent top",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "68e7063b71d4643f7b3ce64a72993062e6eeb482eff51cd0caee42fa49c20f52"
+      "sha256": "70c94ffff8ba0fd61b1acfa834cb4b27e5124ec23e72865da9fe7b5406e8ba71"
+    },
+    {
+      "path": "assets/models/conifer_cypress_f_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_f for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "061a800decfabf6b44c6c46375b6b3ca8837afe48f093414d35759965d6b964d"
     },
     {
       "path": "assets/models/conifer_cypress_young_a.glb",
@@ -98,77 +158,157 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "bb05ed4cabba3d6b500800f45339b8e0870a78cdb439dfd3d7396e8512544af3"
+      "sha256": "e88a51a1caf44e7eb36499ea9f0a9fbf426004b54ba61be50de027ec2449aab3"
+    },
+    {
+      "path": "assets/models/conifer_cypress_young_a_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_young_a for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "85945552b6647d003ea83c1137ccc8ba57bc527979a23b192d3494334e7b3eb4"
     },
     {
       "path": "assets/models/conifer_cypress_young_b.glb",
       "kind": "model",
-      "title": "Young cypress-like conifer, taller",
+      "title": "Young cypress-like conifer",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "af95dd03fcde651908b983c26309cd12e7e3946b0ba3cc6e0cb3f9de4c0ca548"
+      "sha256": "8b56587c0c0d78ac997caf3260133c5be06169efd13738bc7b2af983d5175c0e"
+    },
+    {
+      "path": "assets/models/conifer_cypress_young_b_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_cypress_young_b for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "1ff069752c93aa533d92e1c1e1995faf76fb6235090b91c104285189f094f694"
     },
     {
       "path": "assets/models/conifer_pine_a.glb",
       "kind": "model",
-      "title": "Pine-like conifer a: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer a: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "366212d1effe7381b94ae2ef0cb7ec7b5804c20ab71eebb12d9af8155511f1d8"
+      "sha256": "0abe7769670bcf4dc7e4adfb016140403dc60a4dd63f646592fdb783dd003b12"
+    },
+    {
+      "path": "assets/models/conifer_pine_a_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_a for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "ae36ad85710bc58804b5cc11995aaa1091b8c7cc492760bf0ff49cb3d0a756c3"
     },
     {
       "path": "assets/models/conifer_pine_b.glb",
       "kind": "model",
-      "title": "Pine-like conifer b: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer b: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "25b58016ad91a1ea61957e7a41e487471de5a113fec1310da0393fae091faee1"
+      "sha256": "2cb0a22c3b9332336ff189621bb4c1b019cefe4c7b888c67af55995a1fed1c8f"
+    },
+    {
+      "path": "assets/models/conifer_pine_b_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_b for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "6a8c8b6235b2df0d0fe3d6fd7139633b53b6fb7a3dedb708b8d80418ab34714e"
     },
     {
       "path": "assets/models/conifer_pine_c.glb",
       "kind": "model",
-      "title": "Pine-like conifer c: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer c: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "dc98352e1ab55703b63e1349c3f00a7e37f85479b053259d4ad3958eb8845166"
+      "sha256": "5f7be8315eb27452115270a9d4194d4367196075ee05fa275dd666ed93894b15"
+    },
+    {
+      "path": "assets/models/conifer_pine_c_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_c for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "a7b05c95819bb7386c40b1d573f37b6d58b42f01092fa94d7da407f90f5e7710"
     },
     {
       "path": "assets/models/conifer_pine_d.glb",
       "kind": "model",
-      "title": "Pine-like conifer d: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer d: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "cb09f298ecd8608a0006fcb0ab196ab152f47f2af01258ec0dce399821a428c3"
+      "sha256": "c4d9e39ee3c9b120a346871c4aaac26edc2369f58c331208bf485ba02af4c66b"
+    },
+    {
+      "path": "assets/models/conifer_pine_d_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_d for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "36e96b934d94ba8439db8d8e08535ed69fba962af86263c790043f7e9cb964e5"
     },
     {
       "path": "assets/models/conifer_pine_e.glb",
       "kind": "model",
-      "title": "Pine-like conifer e: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer e: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "52fe79645164b2c520a660c5e64bec8cd7ee1a0a542c6b2748af56e2187a2ccc"
+      "sha256": "9fb7f1900ce4b72ad60a7e673e4336df5597e0f59fec0a135d18977e81e3b286"
+    },
+    {
+      "path": "assets/models/conifer_pine_e_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_e for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "121838324594299184ace6d4c76741c146e25f1e99f52b492c0a57341a6a87dc"
     },
     {
       "path": "assets/models/conifer_pine_f.glb",
       "kind": "model",
-      "title": "Pine-like conifer f: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "title": "Pine-like conifer f: sturdy trunk, one dense irregular dome of needle clumps, a lower bough on one side",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "97ea2f7ec60e84a886bcf72c25e202a21cefc6b3837f348e40d2302d974f29f8"
+      "sha256": "4f451e30ef5735acf3b1d74e3f493f01d3d2dd3c148740e57dc5098728992d2b"
+    },
+    {
+      "path": "assets/models/conifer_pine_f_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_f for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "6f465f5aae766952c2996816e97e8c6fdc1b17a7e8fd2126a68ad91ef9feafb7"
     },
     {
       "path": "assets/models/conifer_pine_young_a.glb",
@@ -178,17 +318,37 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "a1947bd4ba32dfd14a8e7660986b770424ee5e96b0b2b302df5293dd3f32c6ee"
+      "sha256": "542033b7d7e31f75b36dc44e1bc097ea2a1797d928c5a802c7047dfcd4894e01"
     },
     {
-      "path": "assets/models/conifer_pine_young_b.glb",
+      "path": "assets/models/conifer_pine_young_a_lod1.glb",
       "kind": "model",
-      "title": "Young pine-like conifer, taller",
+      "title": "Low-detail version of conifer_pine_young_a for distance (at most 150 triangles), same outline and tones",
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "c0558d7f04537ee40c8cb48c39f5f16a10c7a1dbf8cf4f46b5e9f9384d16dcfe"
+      "sha256": "2b436c1375e10bba289c63982611ae4b471741ed03061aebb7952042ed0b33c6"
+    },
+    {
+      "path": "assets/models/conifer_pine_young_b.glb",
+      "kind": "model",
+      "title": "Young pine-like conifer",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "70aabf20b029401b2c3ecae5d1ff9d487577a26d6ba3884b3736f4f07f34aed5"
+    },
+    {
+      "path": "assets/models/conifer_pine_young_b_lod1.glb",
+      "kind": "model",
+      "title": "Low-detail version of conifer_pine_young_b for distance (at most 150 triangles), same outline and tones",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "1e787d0706465dfc77d6d265c70fb309a25525b7014bddbf08e6a713a97d7e43"
     },
     {
       "path": "assets/models/dwelling_a.glb",
@@ -368,7 +528,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "31efe6d0542dc987262fa31ad9177a25236c5589ca703d3331c60e4618a14063"
+      "sha256": "d47330e8305c6910dc03320ca26c6c867eb9a1b7e7ff293cbdcf39839a8982cc"
     },
     {
       "path": "assets/models/rock_boulder_b.glb",
@@ -378,7 +538,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "c1d49a28c657b7a6a659b35adca6da14ff51ef58376e99c1d6106b27f14dbc97"
+      "sha256": "8e3bd3e26011163d403966e44a0b90557b85d1fe0fc5170a55ec0a280a441e02"
     },
     {
       "path": "assets/models/rock_boulder_c.glb",
@@ -388,7 +548,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "922081a5fb4147f427191b945b77f79eaf43c038349622129df2072305d0f08f"
+      "sha256": "ab12a4f2ee79df5b5b8a5eb4332485ad61a39aee06b9370a34a35c06d1614b63"
     },
     {
       "path": "assets/models/rock_cluster.glb",
@@ -398,7 +558,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "9cbfdb8060f8279cc38ee523cb0af39e3481f0ef31cb72e80c9a1b649179a916"
+      "sha256": "fe5c97e3576bab8065dedde88ea389fe02a70619873b617dffe5a168c43ba21f"
     },
     {
       "path": "assets/models/rock_outcrop.glb",
@@ -408,7 +568,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "089acf935d50f486d22f7f73852f3c715af58572f8933f8e39052a1a77c8c0f9"
+      "sha256": "6d38e0fac9c0ddfdde3dce71baa3bd4dbe23ed43bc8e60a8750a20531e10d68e"
     },
     {
       "path": "assets/models/rock_split.glb",
@@ -418,7 +578,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "f691bba50368ecb86b96aa0f785b2014b7a8cec59c93479a3ebf808786a7bbe5"
+      "sha256": "362f93369025818e639e409903abf6ba647787d83de2b0e804e234839c4063c5"
     },
     {
       "path": "assets/models/settlement_cluster_a.glb",
@@ -468,7 +628,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "da2b4bca74ca572cec538468f6d1f3b852149596ffa695813621dff94767e465"
+      "sha256": "dd06e8fb0058c6b20d1149700406eae69eeaee3cb363e88d9f9dbbc704e9aa01"
     },
     {
       "path": "assets/models/smithy.glb",
@@ -528,7 +688,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "1de6ef2f2bda80aebc6200145b68100222ca342ba7e1dea35aafe983ade245c4"
+      "sha256": "b502ae7a67c56f16bb9dd9cc1dc5037720c416edd414674520d85c27da86afdb"
     },
     {
       "path": "assets/models/tent_shelter.glb",
@@ -538,7 +698,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "da20eeab824797fc9b4b747c2e01a4561bc3ef1098d862a9e1821cb2a40d1465"
+      "sha256": "88ac9dfa5c172813f3f08534e54302e8f43b279d182a4ccc8331ab2099a0154a"
     },
     {
       "path": "assets/models/tent_small.glb",
@@ -548,7 +708,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "4cd8e38b8cba42b2d262059d440f1fa1a82cb9f335c42baa1e4bab61224d4c67"
+      "sha256": "b80618c7f31eac5e76d3987b71e550c57a33971833682e6b5abd7d46c22ac6ae"
     },
     {
       "path": "assets/models/tool_adze.glb",

@@ -153,7 +153,7 @@ describe('saving: versioned JSON with a place for migrations', () => {
       const result = referenceSeason(campaign);
       if (result.ok) campaign = result.campaign;
     }
-    expect(FORMAT_VERSION).toBe(2);
+    expect(FORMAT_VERSION).toBe(3);
     const old = JSON.parse(serializeCampaign(campaign)) as Record<string, unknown> & { current: Record<string, unknown>; seasonStart: Record<string, unknown>; restorePoints: Record<string, unknown>[] };
     old.formatVersion = 1;
     for (const s of [old.current, old.seasonStart, ...old.restorePoints]) {
@@ -164,7 +164,7 @@ describe('saving: versioned JSON with a place for migrations', () => {
     const migrated = MIGRATIONS[1]!(JSON.parse(v1) as Record<string, unknown>);
     const loaded = deserializeCampaign(v1);
     if (!loaded.ok) throw new Error(JSON.stringify(loaded));
-    expect(loaded.campaign.formatVersion).toBe(2);
+    expect(loaded.campaign.formatVersion).toBe(FORMAT_VERSION);
     for (const s of [loaded.campaign.current, loaded.campaign.seasonStart, ...loaded.campaign.restorePoints]) {
       expect(s.tools).toEqual({ felling: 100, shaping: 100 });
       expect(s.smithOfferTold).toBe(false);
