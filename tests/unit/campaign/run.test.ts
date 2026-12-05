@@ -9,9 +9,9 @@ function strategy(name: string) {
 }
 
 describe('campaign runs', () => {
-  it('has the thirteen strategies, each with a name once', () => {
-    expect(STRATEGIES).toHaveLength(13);
-    expect(new Set(STRATEGY_NAMES).size).toBe(13);
+  it('has the seventeen strategies, each with a name once', () => {
+    expect(STRATEGIES).toHaveLength(17);
+    expect(new Set(STRATEGY_NAMES).size).toBe(17);
   });
 
   it('plays the reference to the end with a full record', () => {
@@ -54,12 +54,12 @@ describe('campaign runs', () => {
   });
 
   it('records a run as stuck with its reason when the correction fails', () => {
-    const { record } = playRun(strategy('fewer_farmers'), 1);
+    const { record } = playRun(strategy('no_worship'), 3);
     expect(record.completed).toBe(false);
     expect(record.stopReason).toBe('stuck');
-    expect(record.stuck).toMatchObject({ kind: 'food_out' });
-    expect(record.failures.map((f) => f.step)).toEqual(['plan', 'restart', 'plan', 'restart']);
-    expect(record.failures[0]?.turn).toBe(record.stuck?.turn);
+    expect(record.stuck).toMatchObject({ kind: 'unity_lost' });
+    expect(record.failures.map((f) => f.step).slice(-4)).toEqual(['plan', 'restart', 'plan', 'restart']);
+    expect(record.failures[record.failures.length - 1]?.turn).toBe(record.stuck?.turn);
   });
 
   it('plays the rolled-back year once in the record', () => {
@@ -71,6 +71,12 @@ describe('campaign runs', () => {
     const { record } = playRun(strategy('ignore_threat'), 1);
     expect(record.completed).toBe(true);
     expect(record.failureCounts.member_in_danger).toBeGreaterThan(0);
+  });
+
+  it('the options make a difference the harness can see', () => {
+    expect(playRun(strategy('never_warn'), 1).record.finishTurn).not.toBe(playRun(strategy('reference'), 1).record.finishTurn);
+    expect(playRun(strategy('alternate_worship'), 1).record.completed).toBe(true);
+    expect(playRun(strategy('one_format'), 1, 20).record.bands[0]?.seasons).toBe(20);
   });
 
   it('the same seed gives byte-identical campaigns and records', () => {

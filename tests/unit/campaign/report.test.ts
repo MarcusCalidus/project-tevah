@@ -13,6 +13,19 @@ import { strategyByName } from '../../../tools/campaign/strategies.ts';
 const small = { seeds: 2, firstSeed: 4, strategies: ['reference', 'no_worship'], turnLimit: 60 };
 
 describe('campaign report', () => {
+  it('has a per-band table whose shares add up', () => {
+    const batch = playBatch({ ...small, turnLimit: 60 });
+    const bands = batch.summaries[0]?.bands ?? [];
+    expect(bands.length).toBeGreaterThan(2);
+    for (const b of bands) {
+      expect(Object.values(b.taskShare).reduce((a, c) => a + c, 0)).toBeCloseTo(1, 1);
+      expect(Object.values(b.unityShare).reduce((a, c) => a + c, 0)).toBeCloseTo(1, 1);
+    }
+    expect(markdownText(small, batch)).toContain('## Per five-year band');
+    expect(jsonText(small, batch)).toContain('"unityShare"');
+    expect(consoleText(batch)).not.toContain('unityShare');
+  });
+
   it('summarizes runs per strategy', () => {
     const batch = playBatch({ ...small, turnLimit: 400 });
     expect(batch.summaries.map((s) => s.strategy)).toEqual(['reference', 'no_worship']);
@@ -72,9 +85,9 @@ describe('campaign report', () => {
 describe('quick checks', () => {
   it('all pass on the real simulation', () => {
     const checks = quickChecks();
-    expect(checks).toHaveLength(5);
+    expect(checks).toHaveLength(6);
     expect(checks.filter((c) => !c.ok)).toEqual([]);
-    expect(formatChecks(checks).split('\n')).toHaveLength(5);
+    expect(formatChecks(checks).split('\n')).toHaveLength(6);
   });
 
   it('fail when the reference fails or runs too long', () => {
@@ -91,7 +104,7 @@ describe('quick checks', () => {
     let calls = 0;
     const play: typeof playRun = (s, seed, limit) => {
       const r = playRun(s, seed, limit);
-      return ++calls === 10 ? { ...r, serialized: `${r.serialized} ` } : r;
+      return ++calls > 12 ? { ...r, serialized: `${r.serialized} ` } : r;
     };
     const check = quickChecks({ play }).find((c) => c.name.includes('byte-identical'));
     expect(check?.ok).toBe(false);

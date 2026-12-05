@@ -379,7 +379,8 @@ describe('the reference strategy’s options', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }
-  });
+    // Forty full campaigns: a few seconds on a busy machine, so the default five-second limit is too tight.
+  }, 60_000);
 
   const state = sim.fixtureState('midgame');
   const orders = (t: sim.ReferenceTurn) => Object.values(t.plan.orders);

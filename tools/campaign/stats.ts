@@ -27,6 +27,9 @@ function zero<K extends string>(keys: readonly K[]): Record<K, number> {
   return Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
 }
 
+/** Stocks that count for "empty most often": not those that are only passed through (raw tar at the site is boiled at once). */
+export const BOTTLENECK_STOCKS: readonly StockKey[] = STOCK_KEYS.filter((k) => k !== 'rawTarSite');
+
 export const emptyStocks = (): Stocks => zero(STOCK_KEYS);
 export const emptyTasks = (): Record<TaskId, number> => zero(TASKS);
 
@@ -110,7 +113,7 @@ export function summarizeThird(runs: readonly (readonly BandRecord[])[], third: 
   let topTask: TaskId | null = null;
   for (const t of TASKS) if (t !== 'stay' && tasks[t] > 0 && (topTask === null || tasks[t] > tasks[topTask])) topTask = t;
   let emptiest: StockKey | null = null;
-  for (const k of STOCK_KEYS) if (empty[k] > 0 && (emptiest === null || empty[k] > empty[emptiest])) emptiest = k;
+  for (const k of BOTTLENECK_STOCKS) if (empty[k] > 0 && (emptiest === null || empty[k] > empty[emptiest])) emptiest = k;
   const share = (n: number, d: number) => (d === 0 ? 0 : Math.round((n / d) * 1000) / 1000);
   return {
     third,
@@ -120,4 +123,54 @@ export function summarizeThird(runs: readonly (readonly BandRecord[])[], third: 
     emptiestShare: emptiest === null ? 0 : share(empty[emptiest], seasons),
     idleShare: share(tasks.stay, total),
   };
+}
+
+export interface BandSummary {
+  readonly band: number;
+  readonly firstYear: number;
+  /** Runs that reached this band. */
+  readonly runs: number;
+  /** Share of member-seasons per task (sums to 1). */
+  readonly taskShare: Record<TaskId, number>;
+  /** Share of seasons per unity word at the end of the season (sums to 1). */
+  readonly unityShare: Record<UnityWord, number>;
+  /** Mean number of regions per season that are threatened or unsafe. */
+  readonly threatenedPerSeason: number;
+  readonly unsafePerSeason: number;
+}
+
+/** Per five-year band over many runs; the runs are given as their bands. */
+export function summarizeBands(runs: readonly (readonly BandRecord[])[]): BandSummary[] {
+  const count = Math.max(0, ...runs.map((r) => r.length));
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  const out: BandSummary[] = [];
+  for (let i = 0; i < count; i++) {
+    const tasks = emptyTasks();
+    const words = zero(UNITY_WORDS) as Record<UnityWord, number>;
+    let seasons = 0;
+    let threatened = 0;
+    let unsafe = 0;
+    let reached = 0;
+    for (const bands of runs) {
+      const b = bands[i];
+      if (!b) continue;
+      reached += 1;
+      seasons += b.seasons;
+      threatened += b.regionsThreatened;
+      unsafe += b.regionsUnsafe;
+      for (const t of TASKS) tasks[t] += b.memberSeasons[t];
+      for (const w of UNITY_WORDS) words[w] += b.unityWords[w];
+    }
+    const total = TASKS.reduce((sum, t) => sum + tasks[t], 0);
+    out.push({
+      band: i,
+      firstYear: i * BAND_YEARS + 1,
+      runs: reached,
+      taskShare: Object.fromEntries(TASKS.map((t) => [t, total === 0 ? 0 : round(tasks[t] / total)])) as Record<TaskId, number>,
+      unityShare: Object.fromEntries(UNITY_WORDS.map((w) => [w, seasons === 0 ? 0 : round(words[w] / seasons)])) as Record<UnityWord, number>,
+      threatenedPerSeason: seasons === 0 ? 0 : round(threatened / seasons),
+      unsafePerSeason: seasons === 0 ? 0 : round(unsafe / seasons),
+    });
+  }
+  return out;
 }

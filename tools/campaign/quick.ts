@@ -33,6 +33,7 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
   const reference = play('reference');
   const careless = play('careless_design');
   const ignore = play('ignore_threat');
+  const noWorship = play('no_worship');
   const checks: QuickCheck[] = [];
 
   const refRecords = reference.map((r) => r.record);
@@ -63,6 +64,14 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
     name: 'ignore_threat produces a member_in_danger and still completes',
     ok: count(ignoreRecords, 'member_in_danger') > 0 && ignoreRecords.every((r) => r.completed),
     detail: `${count(ignoreRecords, 'member_in_danger')} member_in_danger, ${ignoreRecords.filter((r) => r.completed).length} of ${ignoreRecords.length} completed`,
+  });
+
+  const noWorshipRecords = noWorship.map((r) => r.record);
+  const lost = noWorshipRecords.reduce((sum, r) => sum + r.failureCounts.unity_lost, 0);
+  checks.push({
+    name: 'no_worship produces a unity_lost',
+    ok: lost > 0,
+    detail: `${lost} unity_lost, ${noWorshipRecords.filter((r) => r.completed).length} of ${noWorshipRecords.length} completed`,
   });
 
   const all = [...refRecords, ...carelessRecords, ...ignoreRecords];
