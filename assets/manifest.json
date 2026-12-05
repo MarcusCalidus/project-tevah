@@ -809,7 +809,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "9abfea96f2a0419067a99bfbbb1cf74eb3b25e8bd05e17f62a33a306b74861be"
+      "sha256": "78312bfa7ce1ee10824eab0b43339278f27512b8bcdb217d5a0e745ce2940108"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -822,7 +822,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "43611c00349b7ee84f2b20466be7e5f47c3095b54e23599c8fa23e54027b60e1"
+      "sha256": "1b3f154597e4b8ae492879aeed3683fdea8c66c21dac11cc1d13af6f398e6cf5"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -835,7 +835,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "5dd39541ab7f2e6298f4be7a77a96f32f57e98dd457623667d6dc025c9c42774"
+      "sha256": "aaafae8e64b9ff564fc1c88e69869e028ca800baeaf9e71708bb8ba9e1b65a9c"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -848,7 +848,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "6de1a039f59aaaa471913ee467bfb8cd7f33a182a84fd43ff0d5bc31687bd086"
+      "sha256": "83f9263c0e2a14bdcdba7c2a9e73e2f41cf937a85133ea9b2e7dbd88cba4fb02"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -861,7 +861,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "5c383569f9dd29117f8c76abc6bf07f52a02f75dd79dd050f93a6e51f2dadf4d"
+      "sha256": "a38259787f5957df1242ad96ed79bac67f305ec5ac39a615b2dd4f9bcdb23a28"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -874,7 +874,7 @@
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
       "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "a89690cef25fbadb9d4fcaa0ae1d29ef94db75927c0a41a4af88f595600980be"
+      "sha256": "ebfb33717a515612bc0949d877388f3d2c673e28c9890c3ae7f982fdef336fb6"
     },
     {
       "path": "assets/models/pegs_line.glb",

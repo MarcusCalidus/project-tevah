@@ -308,11 +308,11 @@ VILLAGERS = {
 # garment that leaves arms and lower legs free, a wide belt, rough hair and beard; the same face. No
 # armour, helmet, mark, ornament or weapon.
 NEPHILIM = {
-    "a": dict(sex="male", height=2.27, wide=1.42, deep=1.32, bulk=0.45, head_scale=0.86, neck_scale=1.35, skin="skin_tan", hair="hair_dark", beard="rough", rough=True,
+    "a": dict(sex="male", height=2.2, wide=1.42, deep=1.32, bulk=0.45, head_scale=0.86, neck_scale=1.35, skin="skin_tan", hair="hair_dark", beard="rough", rough=True,
               hem="knee", sleeve_s=0.0, garment="cloth_bark", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
-    "b": dict(sex="male", height=2.18, wide=1.38, deep=1.3, bulk=0.4, head_scale=0.88, neck_scale=1.3, skin="skin_warm", hair="hair_black", beard="rough", rough=True,
+    "b": dict(sex="male", height=2.12, wide=1.38, deep=1.3, bulk=0.4, head_scale=0.88, neck_scale=1.3, skin="skin_warm", hair="hair_black", beard="rough", rough=True,
               hem="knee", sleeve_s=0.0, garment="cloth_ash", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
-    "c": dict(sex="male", height=2.23, wide=1.45, deep=1.35, bulk=0.5, head_scale=0.86, neck_scale=1.4, skin="skin_olive", hair="hair_brown", beard="rough", rough=True,
+    "c": dict(sex="male", height=2.16, wide=1.45, deep=1.35, bulk=0.5, head_scale=0.86, neck_scale=1.4, skin="skin_olive", hair="hair_brown", beard="rough", rough=True,
               hem="knee", sleeve_s=0.0, garment="cloth_rust_dull", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
 }
 for _k, _v in VILLAGERS.items():
