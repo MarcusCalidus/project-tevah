@@ -6,10 +6,10 @@
  * round the view. A field whose crop changes is repainted, nothing else.
  */
 
-import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RedFormat, RGBAFormat, SRGBColorSpace } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RedFormat, RGBAFormat, SRGBColorSpace } from 'three';
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
-import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
+import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -30,6 +30,14 @@ const DETAIL_SIZE = 3.6;
 const TILE = 6;
 /** Pixels per hex width of the mask that keeps the grid off the river bed and paths. */
 const MASK_SCALE = 16;
+/** Hollows: the radius (world units) of the land a vertex is compared with, and how much a hollow darkens. */
+const CAVITY_RADIUS = 0.22;
+const CAVITY_DARK = 3.2;
+/** The layer of the coarse copy of the land that only casts shadows (the sun's shadow camera sees it, the view's camera does not). */
+export const SHADOW_LAYER = 1;
+/** Vertex spacing of that copy, world units, and how far it is sunk so it never shadows its own slope. */
+const CASTER_STEP = 0.15;
+const CASTER_SINK = 0.012;
 
 /** A rectangle of map pixels (art/hex.ts) and the world rectangle it covers. */
 interface PixelRect {
@@ -77,6 +85,41 @@ interface Tile {
   colour: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; px: PixelRect } | null;
   rough: { canvas: HTMLCanvasElement; texture: CanvasTexture } | null;
   painting: boolean;
+  /** The mesh's triangles at full detail and at a quarter (far out). */
+  readonly fine: BufferAttribute;
+  readonly coarseIndex: BufferAttribute;
+}
+
+/** Zoom from which the land is drawn with a quarter of its triangles. */
+const COARSE_FROM = 0.55;
+
+/**
+ * Triangles over an nx by nz grid of vertices, using every `stride`th vertex (and always the last
+ * row and column). The diagonals alternate so that no long straight seam runs across the relief.
+ */
+function gridIndex(nx: number, nz: number, stride: number, parity: number): Uint32Array {
+  const pick = (n: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < n - 1; i += stride) out.push(i);
+    out.push(n - 1);
+    return out;
+  };
+  const xs = pick(nx);
+  const zs = pick(nz);
+  const index = new Uint32Array((xs.length - 1) * (zs.length - 1) * 6);
+  let n = 0;
+  for (let j = 0; j + 1 < zs.length; j++) {
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const a = (zs[j] as number) * nx + (xs[i] as number);
+      const b = (zs[j] as number) * nx + (xs[i + 1] as number);
+      const c = (zs[j + 1] as number) * nx + (xs[i] as number);
+      const d = (zs[j + 1] as number) * nx + (xs[i + 1] as number);
+      if (((parity + i + j) & 1) === 0) index.set([a, c, b, b, c, d], n);
+      else index.set([a, c, d, a, d, b], n);
+      n += 6;
+    }
+  }
+  return index;
 }
 
 export class Terrain {
@@ -93,6 +136,7 @@ export class Terrain {
   private anisotropy = 4;
   private readonly changed: () => void;
   private readonly mask: DataTexture;
+  private readonly cavity: Float32Array;
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality, queue: PaintQueue, overlayRect: Rect, changed: () => void) {
     this.map = map;
@@ -103,6 +147,7 @@ export class Terrain {
     this.group.name = 'terrain';
     this.mask = this.gridMask(overlayRect);
     shared.uGridMask.value = this.mask;
+    this.cavity = heights.cavity(CAVITY_RADIUS);
   }
 
   setAnisotropy(n: number): void {
@@ -132,7 +177,50 @@ export class Terrain {
       }
     }
     for (const t of this.tiles) this.refine(t);
+    this.group.add(this.caster());
   }
+
+  /**
+   * A coarse copy of the land that only casts shadows, so hills shade the land behind them at a
+   * ninth of the fine mesh's cost in the shadow pass. It lives on SHADOW_LAYER.
+   */
+  private caster(): Mesh {
+    const g = this.heights;
+    const r = g.rect;
+    const nx = Math.ceil((r.x1 - r.x0) / CASTER_STEP) + 1;
+    const nz = Math.ceil((r.z1 - r.z0) / CASTER_STEP) + 1;
+    const pos = new Float32Array(nx * nz * 3);
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const x = Math.min(r.x1, r.x0 + i * CASTER_STEP);
+        const z = Math.min(r.z1, r.z0 + j * CASTER_STEP);
+        pos.set([x, g.at(x, z) - CASTER_SINK, z], (j * nx + i) * 3);
+      }
+    }
+    const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let n = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i;
+        index.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], n);
+        n += 6;
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.setIndex(new BufferAttribute(index, 1));
+    geo.computeBoundingSphere();
+    const mesh = new Mesh(geo, new MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    mesh.name = 'ground-shadow';
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.layers.set(SHADOW_LAYER);
+    this.casterMesh = mesh;
+    return mesh;
+  }
+
+  private casterMesh: Mesh | null = null;
+  private coarseMesh = false;
 
   private tile(i0: number, j0: number, i1: number, j1: number): Tile {
     const g = this.heights;
@@ -142,6 +230,8 @@ export class Terrain {
     const pos = new Float32Array(nx * nz * 3);
     const nor = new Float32Array(nx * nz * 3);
     const uv = new Float32Array(nx * nz * 2);
+    // Hollows a little darker, rises a touch lighter: what the sky's light reaches less or more.
+    const col = new Float32Array(nx * nz * 3);
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
@@ -159,38 +249,36 @@ export class Terrain {
         nor[k * 3 + 2] = -dz / len;
         uv[k * 2] = i / (nx - 1);
         uv[k * 2 + 1] = j / (nz - 1);
+        const cav = this.cavity[Math.min(g.nz - 1, gj) * g.nx + Math.min(g.nx - 1, gi)] ?? 0;
+        const ao = Math.min(1.04, Math.max(0.7, 1 + cav * CAVITY_DARK));
+        col.fill(ao, k * 3, k * 3 + 3);
       }
     }
-    const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
-    let n = 0;
-    for (let j = 0; j < nz - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) {
-        const a = j * nx + i;
-        const b = a + 1;
-        const c = a + nx;
-        const d = c + 1;
-        // Alternate the diagonal so that no long straight seams run across the relief.
-        if (((i0 + i + j0 + j) & 1) === 0) index.set([a, c, b, b, c, d], n);
-        else index.set([a, c, d, a, d, b], n);
-        n += 6;
-      }
-    }
+    const index = gridIndex(nx, nz, 1, i0 + j0);
+    // Far out the same vertices, every other one: a quarter of the triangles, and since every tile
+    // switches at once (setFocus), their edges still meet.
+    const coarseIndex = gridIndex(nx, nz, 2, 0);
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(pos, 3));
     geo.setAttribute('normal', new BufferAttribute(nor, 3));
     geo.setAttribute('uv', new BufferAttribute(uv, 2));
-    geo.setIndex(new BufferAttribute(index, 1));
+    geo.setAttribute('color', new BufferAttribute(col, 3));
+    const fine = new BufferAttribute(index, 1);
+    geo.setIndex(fine);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     const map = (this.coarse as NonNullable<typeof this.coarse>).texture.clone();
     fitTexture(map, rect, (this.coarse as NonNullable<typeof this.coarse>).px.world);
-    const material = new MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
+    const material = new MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, vertexColors: true });
+    if (this.quality.name !== 'low') material.defines = { TEVAH_RICH: '' };
     patchGround(material);
     const mesh = new Mesh(geo, material);
     mesh.receiveShadow = true;
+    // The fine mesh receives shadows; the coarse caster (caster()) throws the hills' shadows.
+    mesh.castShadow = false;
     mesh.name = 'ground';
     this.group.add(mesh);
-    return { mesh, material, rect, centre: { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 }, colour: null, rough: null, painting: false };
+    return { mesh, material, rect, centre: { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 }, colour: null, rough: null, painting: false, fine, coarseIndex: new BufferAttribute(coarseIndex, 1) };
   }
 
   /** Queues the sharp colour picture of a tile, then its roughness. */
@@ -241,6 +329,11 @@ export class Terrain {
   /** Where the camera looks: the tiles nearest to it are painted first; close up, the sharp picture follows it. */
   setFocus(x: number, z: number, zoom: number): void {
     this.focus = { x, z };
+    const coarse = zoom >= COARSE_FROM;
+    if (coarse !== this.coarseMesh) {
+      this.coarseMesh = coarse;
+      for (const t of this.tiles) t.mesh.geometry.setIndex(coarse ? t.coarseIndex : t.fine);
+    }
     if (!this.quality.closeDetail) return;
     if (zoom > 0.32) return;
     const d = this.detail;
@@ -336,8 +429,9 @@ export class Terrain {
     const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
     const data = new Uint8Array(w * h);
     // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
-    // gravel, A rock; plain grass where none of them is.
+    // gravel, A rock; in the second picture R dry grass. Lush grass where none of them is.
     const layers = new Uint8Array(w * h * 4);
+    const more = new Uint8Array(w * h * 4);
     const ss = (e0: number, e1: number, v: number): number => {
       const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
@@ -349,20 +443,37 @@ export class Terrain {
         sampleGround(model, x, z, MASK_SCALE * 4, s);
         data[j * w + i] = s.mat === MAT.bed || s.wear > 0.35 ? 0 : 255;
         let soil = 0;
-        let trodden = Math.min(1, s.wear * 1.5);
+        let trodden = 0;
         let sand = 0;
         let rock = 0;
+        let dry = 0;
         if (s.mat === MAT.soil) soil = 1;
         else if (s.mat === MAT.clay || s.mat === MAT.site || s.mat === MAT.cut || s.mat === MAT.stain) trodden = 1;
-        else if (s.mat === MAT.sand || s.mat === MAT.wet || s.mat === MAT.bed || s.mat === MAT.bank) sand = 1;
-        else if (s.mat === MAT.hill) rock = ss(0.45, 1.0, s.slope);
+        else if (s.mat === MAT.sand || s.mat === MAT.wet || s.mat === MAT.bed) sand = 1;
+        else if (s.mat === MAT.bank) dry = 0.6;
+        else if (s.mat === MAT.forest) {
+          soil = 0.55;
+          dry = 0.45;
+        } else if (s.mat === MAT.hill) {
+          rock = ss(0.4, 0.95, s.slope);
+          dry = (1 - rock) * 0.85;
+        } else if (s.mat === MAT.meadow) dry = meadowDryness(x, z);
+        // A worn path is trodden earth in its middle.
+        const worn = Math.min(1, s.wear * s.wear * 1.4);
+        const keep = 1 - worn;
         const o = (j * w + i) * 4;
-        layers[o] = Math.round(soil * 255);
-        layers[o + 1] = Math.round(Math.min(1, trodden) * 255);
-        layers[o + 2] = Math.round(sand * 255);
-        layers[o + 3] = Math.round(rock * 255);
+        layers[o] = Math.round(soil * keep * 255);
+        layers[o + 1] = Math.round(Math.min(1, trodden * keep + worn) * 255);
+        layers[o + 2] = Math.round(sand * keep * 255);
+        layers[o + 3] = Math.round(rock * keep * 255);
+        more[o] = Math.round(dry * keep * 255);
       }
     }
+    this.moreWeights = new DataTexture(more, w, h, RGBAFormat);
+    this.moreWeights.magFilter = LinearFilter;
+    this.moreWeights.minFilter = LinearFilter;
+    this.moreWeights.needsUpdate = true;
+    shared.uGWeights2.value = this.moreWeights;
     this.layerWeights = new DataTexture(layers, w, h, RGBAFormat);
     this.layerWeights.magFilter = LinearFilter;
     this.layerWeights.minFilter = LinearFilter;
@@ -376,11 +487,18 @@ export class Terrain {
   }
 
   private layerWeights: DataTexture | null = null;
+  private moreWeights: DataTexture | null = null;
 
   /** Changes the quality: a new ground scale repaints every tile. */
   setQuality(q: Quality): void {
     const repaint = q.groundScale !== this.quality.groundScale;
     this.quality = q;
+    for (const t of this.tiles) {
+      const rich = q.name !== 'low';
+      if (rich === (t.material.defines?.['TEVAH_RICH'] !== undefined)) continue;
+      t.material.defines = rich ? { TEVAH_RICH: '' } : {};
+      t.material.needsUpdate = true;
+    }
     if (!q.closeDetail) shared.uDetailOn.value = 0;
     if (repaint) for (const t of this.tiles) this.refine(t);
   }
@@ -412,7 +530,10 @@ export class Terrain {
     }
     this.coarse?.texture.dispose();
     this.detail?.texture.dispose();
+    this.casterMesh?.geometry.dispose();
+    (this.casterMesh?.material as MeshBasicMaterial | undefined)?.dispose();
     this.mask.dispose();
     this.layerWeights?.dispose();
+    this.moreWeights?.dispose();
   }
 }

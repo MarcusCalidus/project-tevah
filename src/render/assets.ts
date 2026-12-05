@@ -12,7 +12,7 @@
  * alpha test.
  */
 
-import { DataArrayTexture, EquirectangularReflectionMapping, FileLoader, ImageLoader, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, PMREMGenerator, RepeatWrapping, RGBAFormat, SRGBColorSpace, TextureLoader } from 'three';
+import { DataArrayTexture, EquirectangularReflectionMapping, FileLoader, FloatType, ImageLoader, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, PMREMGenerator, RepeatWrapping, RGBAFormat, SRGBColorSpace, TextureLoader } from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Material, MeshStandardMaterial, Texture, WebGLRenderer } from 'three';
 import { catalogFrom } from './catalog.ts';
@@ -146,15 +146,22 @@ export class TextureStore {
   }
 }
 
-/** The ground's detail layers, in the order of the weight texture's channels after plain grass. */
-export const GROUND_LAYERS = ['grass', 'soil', 'earth_trodden', 'sand_gravel', 'rock'] as const;
-const LAYER_SIZE = 1024;
+/**
+ * The ground's detail layers: plain grass, then the first weight picture's channels (R soil, G
+ * trodden earth, B sand and gravel, A rock), then the second's (R dry grass).
+ */
+export const GROUND_LAYERS = ['grass', 'soil', 'earth_trodden', 'sand_gravel', 'rock', 'grass_dry'] as const;
 
 /**
- * The ground's photo detail as one texture array, a layer per set: rgb the set's normal (or flat),
- * alpha its luminance divided by twice its mean (so 0.5 is "as painted"). One sampler for all sets.
+ * The ground's photo detail as two texture arrays, a layer per set (GROUND_LAYERS):
+ *   colour   rgb the set's colour divided by its own mean, channel by channel, halved (so 0.5 is "as
+ *            painted": the painted ground keeps its hue and the photo adds its blades, clods and grit
+ *            with their own light and dark and their small shifts of colour); alpha unused;
+ *   normal   rgb the set's normal map (OpenGL convention, flat where it has none), alpha its roughness.
+ * One sampler each for all sets.
  */
-export async function groundLayers(catalog: Catalog, withNormals: boolean): Promise<{ texture: DataArrayTexture; bytes: number } | null> {
+export async function groundLayers(catalog: Catalog, size = 1024): Promise<{ colour: DataArrayTexture; normal: DataArrayTexture; bytes: number } | null> {
+  const LAYER_SIZE = size;
   const loader = new ImageLoader();
   const canvas = document.createElement('canvas');
   canvas.width = LAYER_SIZE;
@@ -162,67 +169,102 @@ export async function groundLayers(catalog: Catalog, withNormals: boolean): Prom
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   const n = GROUND_LAYERS.length;
-  const data = new Uint8Array(LAYER_SIZE * LAYER_SIZE * 4 * n);
   const px = LAYER_SIZE * LAYER_SIZE;
+  const colour = new Uint8Array(px * 4 * n);
+  const normal = new Uint8Array(px * 4 * n);
   const lin = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
     const x = i / 255;
     lin[i] = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
   }
+  const read = async (url: string): Promise<Uint8ClampedArray> => {
+    const image = await loader.loadAsync(url);
+    ctx.clearRect(0, 0, LAYER_SIZE, LAYER_SIZE);
+    ctx.drawImage(image, 0, 0, LAYER_SIZE, LAYER_SIZE);
+    return ctx.getImageData(0, 0, LAYER_SIZE, LAYER_SIZE).data;
+  };
   let found = 0;
   for (let l = 0; l < n; l++) {
     const set = catalog.textures.get(GROUND_LAYERS[l] as string);
     const base = l * px * 4;
-    // Flat normal, luminance as painted, until a picture says otherwise.
-    for (let i = 0; i < px; i++) data.set([128, 128, 255, 128], base + i * 4);
+    // As painted, flat and matt, until a picture says otherwise.
+    for (let i = 0; i < px; i++) {
+      colour.set([128, 128, 128, 255], base + i * 4);
+      normal.set([128, 128, 255, 240], base + i * 4);
+    }
     if (!set?.colour) continue;
     try {
-      const colour = await loader.loadAsync(set.colour);
-      ctx.drawImage(colour, 0, 0, LAYER_SIZE, LAYER_SIZE);
-      const c = ctx.getImageData(0, 0, LAYER_SIZE, LAYER_SIZE).data;
-      const lum = new Float32Array(px);
-      let sum = 0;
+      const c = await read(set.colour);
+      const mean = [0, 0, 0];
+      for (let i = 0; i < px; i++) for (let ch = 0; ch < 3; ch++) (mean[ch] as number) += lin[c[i * 4 + ch] as number] as number;
+      const m = mean.map((v) => Math.max(0.005, v / px));
       for (let i = 0; i < px; i++) {
-        const v = 0.2126 * (lin[c[i * 4] as number] as number) + 0.7152 * (lin[c[i * 4 + 1] as number] as number) + 0.0722 * (lin[c[i * 4 + 2] as number] as number);
-        lum[i] = v;
-        sum += v;
+        for (let ch = 0; ch < 3; ch++) colour[base + i * 4 + ch] = Math.min(255, Math.round(((lin[c[i * 4 + ch] as number] as number) / (m[ch] as number)) * 127.5));
       }
-      const mean = Math.max(0.01, sum / px);
-      for (let i = 0; i < px; i++) data[base + i * 4 + 3] = Math.min(255, Math.round(((lum[i] as number) / mean) * 127.5));
-      if (withNormals && set.normal) {
-        const normal = await loader.loadAsync(set.normal);
-        ctx.drawImage(normal, 0, 0, LAYER_SIZE, LAYER_SIZE);
-        const nd = ctx.getImageData(0, 0, LAYER_SIZE, LAYER_SIZE).data;
+      if (set.normal) {
+        const nd = await read(set.normal);
         for (let i = 0; i < px; i++) {
-          data[base + i * 4] = nd[i * 4] as number;
-          data[base + i * 4 + 1] = nd[i * 4 + 1] as number;
-          data[base + i * 4 + 2] = nd[i * 4 + 2] as number;
+          normal[base + i * 4] = nd[i * 4] as number;
+          normal[base + i * 4 + 1] = nd[i * 4 + 1] as number;
+          normal[base + i * 4 + 2] = nd[i * 4 + 2] as number;
         }
+      }
+      if (set.rough) {
+        const rd = await read(set.rough);
+        for (let i = 0; i < px; i++) normal[base + i * 4 + 3] = rd[i * 4] as number;
       }
       found++;
     } catch {
-      // This layer stays flat.
+      // This layer stays as painted.
     }
   }
   if (found === 0) return null;
-  const texture = new DataArrayTexture(data, LAYER_SIZE, LAYER_SIZE, n);
-  texture.format = RGBAFormat;
-  texture.wrapS = RepeatWrapping;
-  texture.wrapT = RepeatWrapping;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return { texture, bytes: data.byteLength * 1.34 };
+  const make = (data: Uint8Array): DataArrayTexture => {
+    const t = new DataArrayTexture(data, LAYER_SIZE, LAYER_SIZE, n);
+    t.format = RGBAFormat;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  };
+  return { colour: make(colour), normal: make(normal), bytes: (colour.byteLength + normal.byteLength) * 1.34 };
+}
+
+/**
+ * Takes the sun out of the sky picture: every pixel brighter than a few times the sky's mean is
+ * brought down to that. The sun of the scene is the one directional light that casts shadows; a sun
+ * in the sky light as well would light every shadow from the same side and wash it out.
+ */
+export function tameSun(data: Float32Array, channels = 4, cap = 2.5): void {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i + 2 < data.length; i += channels) {
+    sum += 0.2126 * (data[i] as number) + 0.7152 * (data[i + 1] as number) + 0.0722 * (data[i + 2] as number);
+    n++;
+  }
+  const limit = (n > 0 ? sum / n : 1) * cap;
+  for (let i = 0; i + 2 < data.length; i += channels) {
+    const lum = 0.2126 * (data[i] as number) + 0.7152 * (data[i + 1] as number) + 0.0722 * (data[i + 2] as number);
+    if (lum <= limit) continue;
+    const k = limit / lum;
+    data[i] = (data[i] as number) * k;
+    data[i + 1] = (data[i + 1] as number) * k;
+    data[i + 2] = (data[i + 2] as number) * k;
+  }
 }
 
 /** The sky for image-based light (ambient and reflections), as an environment map. */
 export async function loadSky(catalog: Catalog, renderer: WebGLRenderer): Promise<Texture | null> {
   if (!catalog.sky) return null;
   try {
-    const hdr = await new HDRLoader().loadAsync(catalog.sky);
+    const hdr = await new HDRLoader().setDataType(FloatType).loadAsync(catalog.sky);
     hdr.mapping = EquirectangularReflectionMapping;
+    tameSun(hdr.image.data as Float32Array);
+    hdr.needsUpdate = true;
     const pmrem = new PMREMGenerator(renderer);
     const env = pmrem.fromEquirectangular(hdr).texture;
     pmrem.dispose();
@@ -248,6 +290,8 @@ export async function dressMaterial(material: Material, store: TextureStore): Pr
     m.transparent = false;
     return { mean: card.mean };
   }
+  // The smith's coals glow dull red in daylight, never white (the model's emissive at full would read as a lamp).
+  if (m.name === 'coals' && 'emissiveIntensity' in m) m.emissiveIntensity = 0.25;
   const set = await store.set(m.name);
   if (!set) return null;
   if (set.colour) m.map = set.colour;

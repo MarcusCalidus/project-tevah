@@ -15,7 +15,7 @@
 import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
-import { riverHalfWidth, SITE_CENTRE_Y, SITE_HALF_DEPTH, SITE_HALF_LENGTH } from './ground.ts';
+import { FIELD_EDGE, groundModel, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, SITE_CENTRE_Y, SITE_HALF_DEPTH, SITE_HALF_LENGTH, WOOD_FLOOR } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 
@@ -60,7 +60,7 @@ export interface StumpPlace {
 }
 
 /** Planting grid of a wood (world units) and its jitter. */
-const STAND_STEP = 0.13;
+export const STAND_STEP = 0.13;
 const STAND_JITTER = 0.045;
 /** A full-grown conifer is about half a hex tall. */
 const TREE_HEIGHT = [0.42, 0.6] as const;
@@ -187,10 +187,20 @@ export interface PropPlace {
   readonly rotation: number;
 }
 
+/**
+ * A low wattle fence along these ground points, laid in pieces of about 4 m (0.2 world units). A
+ * run ends in an end piece; a gap piece leaves a way through. No stake stands proud of the weave.
+ */
+export interface FencePlace {
+  readonly points: readonly Point[];
+  /** Index of the piece (from the first point) that has a gap, or −1. */
+  readonly gap: number;
+}
+
 /** Home: the household's dwelling and store on a trodden yard, a chopping block and a stack of timber. */
-export function homeLayout(map: GameMap): { buildings: BuildingPlace[]; props: PropPlace[]; walls: WallPlace[] } {
+export function homeLayout(map: GameMap): { buildings: BuildingPlace[]; props: PropPlace[]; walls: WallPlace[]; fences: FencePlace[] } {
   const hex = map.hexes[map.home];
-  if (!hex) return { buildings: [], props: [], walls: [] };
+  if (!hex) return { buildings: [], props: [], walls: [], fences: [] };
   const c = worldCentre(hex.col, hex.row);
   const v = new Variation(hashInts(hex.col, hex.row, SALT.buildings));
   return {
@@ -203,6 +213,8 @@ export function homeLayout(map: GameMap): { buildings: BuildingPlace[]; props: P
       { kind: 'choppingBlock', x: c.x + 0.26, y: c.y + 0.2, count: 1, rotation: v.range(0, Math.PI) },
     ],
     walls: [{ points: [{ x: c.x + 0.12, y: c.y + 0.34 }, { x: c.x + 0.36, y: c.y + 0.25 }], height: 0.025, thickness: 0.02 }],
+    // The paths leave home on every side; a fence here would stand across one.
+    fences: [],
   };
 }
 
@@ -215,10 +227,46 @@ const SETTLEMENT_SLOTS: readonly Point[] = [
   { x: -0.04, y: -0.25 },
 ];
 
-/** A settlement: four or five plain dwellings round an open middle, a low wall across the front in two runs. */
-export function settlementLayout(map: GameMap, index: number): { buildings: BuildingPlace[]; walls: WallPlace[] } {
+/** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, an animal). */
+export interface ThingPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  /** Size as a share of the model's own (real) size. */
+  readonly scale: number;
+  readonly variation: number;
+}
+
+export interface SettlementLayout {
+  readonly buildings: BuildingPlace[];
+  readonly walls: WallPlace[];
+  /** Houses standing roof to roof, at the back of the yard (model set); empty for a camp of tents only. */
+  readonly clusters: ThingPlace[];
+  /** Single dwellings close to the cluster (model set). */
+  readonly dwellings: ThingPlace[];
+  /** The smith's open shelter and his wares beside it, at a settlement with a smith. */
+  readonly smithy: ThingPlace | null;
+  readonly wares: ThingPlace | null;
+  /** Tents, a pen of rough stones and the animals in and round it, at a settlement with tents. */
+  readonly tents: ThingPlace[];
+  readonly pen: ThingPlace | null;
+  readonly animals: (ThingPlace & { readonly grazing: boolean })[];
+  /** Some settlements close their front with wattle fences instead of low walls (model set). */
+  readonly fences: FencePlace[];
+}
+
+/**
+ * A settlement. With the model set: a cluster of houses standing roof to roof at the back of the
+ * yard and single dwellings close to it; the smithy and its wares to the east where the map names a
+ * smith; tents to the west and a stone pen with a few standing or grazing animals to the south where
+ * it names tents. The middle of the yard stays open (where a figure stands). Without the model set:
+ * four or five plain dwellings round the open middle (`buildings`). A low wall across the front in
+ * two runs (or, at some settlements, a wattle fence along the same line), except where the pen stands.
+ */
+export function settlementLayout(map: GameMap, index: number): SettlementLayout {
+  const empty: SettlementLayout = { buildings: [], walls: [], clusters: [], dwellings: [], smithy: null, wares: null, tents: [], pen: null, animals: [], fences: [] };
   const hex = map.hexes[index];
-  if (!hex || hex.terrain !== 'settlement') return { buildings: [], walls: [] };
+  if (!hex || hex.terrain !== 'settlement') return empty;
   const c = worldCentre(hex.col, hex.row);
   const v = new Variation(hashInts(hex.col, hex.row, SALT.buildings));
   const chosen = SETTLEMENT_SLOTS.map((p) => ({ p, k: v.next() }))
@@ -236,14 +284,38 @@ export function settlementLayout(map: GameMap, index: number): { buildings: Buil
     door: v.next() < 0.8 ? v.range(-0.7, 0.7) : null,
     variation: v.next(),
   }));
+  const smith = map.smiths.includes(index);
+  const tented = map.tents.includes(index);
+  const m = new Variation(hashInts(hex.col, hex.row, SALT.buildings, 2));
+  const at = (x: number, y: number, rotation: number, scale: number): ThingPlace => ({ x: c.x + x + m.range(-0.012, 0.012), y: c.y + y + m.range(-0.012, 0.012), rotation, scale, variation: m.next() });
+  // The cluster's front edge is about 0.1 south of its origin, its back 0.4 north (at full size).
+  const clusters = [at(m.range(-0.05, 0.03), -0.16, m.range(-0.08, 0.08), 0.74)];
+  const dwellings: ThingPlace[] = [];
+  if (!tented) dwellings.push(at(-0.31, 0.06, m.range(0.25, 0.45), 0.72));
+  if (!smith) dwellings.push(at(0.31, 0.06, m.range(-0.45, -0.25), 0.72));
+  if (!tented && m.next() < 0.6) dwellings.push(at(-0.08, 0.3, m.range(-0.15, 0.15), 0.62));
+  const smithy = smith ? at(0.29, 0.1, m.range(-0.35, -0.2), 0.85) : null;
+  const wares = smith ? at(0.25, 0.31, m.range(-0.1, 0.05), 0.8) : null;
+  const tents = tented ? [at(-0.3, 0.02, m.range(0.15, 0.35), 0.8), at(-0.27, 0.27, m.range(-0.3, -0.1), 0.75)] : [];
+  const pen = tented ? at(0.04, 0.32, m.range(-0.12, 0.12), 0.58) : null;
+  const animals: (ThingPlace & { grazing: boolean })[] = [];
+  if (pen) {
+    // Inside the pen (about 0.3 by 0.22 at this size), and two grazing just outside it.
+    const n = m.int(3, 5);
+    for (let i = 0; i < n; i++) animals.push({ ...at(0.04 + m.range(-0.1, 0.11), 0.32 + m.range(-0.06, 0.07), m.next() < 0.5 ? 0 : Math.PI, 1), grazing: m.next() < 0.5 });
+    for (let i = 0; i < 2; i++) animals.push({ ...at(m.range(-0.42, -0.12), m.range(0.42, 0.5), m.next() < 0.5 ? 0.2 : Math.PI - 0.2, 1), grazing: true });
+  }
   const wy = c.y + 0.4;
-  return {
-    buildings,
-    walls: [
-      { points: [{ x: c.x - 0.4, y: c.y + 0.1 }, { x: c.x - 0.3, y: wy - 0.02 }, { x: c.x - 0.07, y: wy + 0.04 }], height: 0.035, thickness: 0.025 },
-      { points: [{ x: c.x + 0.08, y: wy + 0.04 }, { x: c.x + 0.3, y: wy - 0.02 }, { x: c.x + 0.4, y: c.y + 0.1 }], height: 0.035, thickness: 0.025 },
-    ],
-  };
+  const walls: WallPlace[] = tented
+    ? []
+    : [
+        { points: [{ x: c.x - 0.4, y: c.y + 0.1 }, { x: c.x - 0.3, y: wy - 0.02 }, { x: c.x - 0.07, y: wy + 0.04 }], height: 0.035, thickness: 0.025 },
+        { points: [{ x: c.x + 0.08, y: wy + 0.04 }, { x: c.x + 0.3, y: wy - 0.02 }, { x: c.x + 0.4, y: c.y + 0.1 }], height: 0.035, thickness: 0.025 },
+      ];
+  // Half the settlements without tents fence their front with wattle instead (where the model set has fences).
+  const fenced = !tented && m.next() < 0.5;
+  const fences: FencePlace[] = fenced ? walls.map((w) => ({ points: w.points, gap: -1 })) : [];
+  return { buildings, walls, clusters, dwellings, smithy, wares, tents, pen, animals, fences };
 }
 
 // ----- The building ground -----
@@ -262,6 +334,16 @@ export interface SiteLayout {
   /** Squared beams stacked staggered (never two by two). */
   readonly beams: { x: number; y: number; count: number; length: number; size: number; rotation: number };
   readonly logs: { x: number; y: number; count: number; rotation: number };
+  /** Planks stacked flat on bearers. */
+  readonly planks: { x: number; y: number; rotation: number };
+  /** The pot for boiling tar on its hearth stones, at the ground's west end, away from the timber. */
+  readonly tarPot: { x: number; y: number; rotation: number };
+  /**
+   * The tools, each as the model set lays it: the axe driven into a block, the adze and the mallet
+   * leaning on a log; their heads lie along their handles as seen from the map's view, so they are
+   * never turned more than a little.
+   */
+  readonly tools: readonly { kind: 'axe' | 'adze' | 'mallet'; x: number; y: number; rotation: number }[];
 }
 
 /** The building ground next to home, with the work set out on it. No ark and no people. */
@@ -292,7 +374,200 @@ export function siteLayout(map: GameMap): SiteLayout {
     ],
     beams: { x: c.x + 0.27, y: front + 0.02, count: 3, length: 0.2, size: 0.026, rotation: 0 },
     logs: { x: c.x - 0.3, y: back + 0.03, count: 4, rotation: 0.3 },
+    planks: { x: c.x + 0.25, y: y0 - 0.05, rotation: 0.04 },
+    tarPot: { x: c.x - 0.37, y: front - 0.01, rotation: 0.3 },
+    tools: [
+      { kind: 'axe', x: c.x - 0.11, y: y0 + 0.11, rotation: 0.1 },
+      { kind: 'adze', x: c.x + 0.12, y: y0 + 0.1, rotation: -0.08 },
+      { kind: 'mallet', x: c.x + 0.09, y: y0 - 0.07, rotation: 0.05 },
+    ],
   };
+}
+
+// ----- Field edges -----
+
+export interface EdgePiece {
+  readonly x: number;
+  readonly y: number;
+  /** Turn of the piece about the vertical: its length runs along the plot's outline. */
+  readonly rotation: number;
+  /** Length in world units (a piece of the model set is 4 m, 0.2). */
+  readonly length: number;
+  readonly kind: 'bank' | 'hedge';
+}
+
+/** Points along a plot's outline at hex distance measure `level` (FIELD_EDGE on the soil's edge), from its middle outwards. */
+function plotOutline(map: GameMap, index: number, level: number, n: number): Point[] {
+  const hex = map.hexes[index];
+  const plot = features(map).plots[index];
+  if (!hex || !plot) return [];
+  const c = worldCentre(hex.col, hex.row);
+  const out: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    let lo = 0;
+    let hi = 0.5;
+    for (let k = 0; k < 24; k++) {
+      const mid = (lo + hi) / 2;
+      if (plotDistance(dx * mid, dy * mid, plot) < level) lo = mid;
+      else hi = mid;
+    }
+    out.push({ x: c.x + dx * lo, y: c.y + dy * lo });
+  }
+  return out;
+}
+
+/**
+ * The edge of a field's plot: low earth banks with grass on top, end to end along the plot's
+ * outline, and on one stretch of it a hedge instead. A piece is left out where a path comes in, so
+ * no bank or hedge lies across a way.
+ */
+export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
+  const hex = map.hexes[index];
+  if (!hex || hex.terrain !== 'field') return [];
+  const ring = plotOutline(map, index, FIELD_EDGE + 0.028, 96);
+  if (ring.length < 3) return [];
+  const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge));
+  const hedgeFrom = v.next();
+  const hedgeShare = v.next() < 0.55 ? v.range(0.2, 0.38) : 0;
+  const model = groundModel(map);
+  const s = newSample();
+  const out: EdgePiece[] = [];
+  // Walk the outline in pieces of about 0.17 world units.
+  const lengths = ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length] as Point;
+    return Math.hypot(q.x - p.x, q.y - p.y);
+  });
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const count = Math.max(6, Math.round(total / 0.17));
+  const piece = total / count;
+  let i = 0;
+  let along = 0;
+  for (let k = 0; k < count; k++) {
+    const want = (k + 0.5) * piece;
+    while (i < ring.length - 1 && along + (lengths[i] as number) < want) along += lengths[i++] as number;
+    const p = ring[i] as Point;
+    const q = ring[(i + 1) % ring.length] as Point;
+    const t = ((want - along) / ((lengths[i] as number) || 1)) as number;
+    const x = p.x + (q.x - p.x) * t;
+    const y = p.y + (q.y - p.y) * t;
+    sampleGround(model, x, y, 64, s);
+    if (s.wear > 0.05) continue;
+    // A worn path a little further out counts too: the way comes in there.
+    const ox = x + (x - (worldCentre(hex.col, hex.row).x)) * 0.12;
+    const oy = y + (y - (worldCentre(hex.col, hex.row).y)) * 0.12;
+    sampleGround(model, ox, oy, 64, s);
+    if (s.wear > 0.05) continue;
+    const share = ((k / count - hedgeFrom + 1) % 1);
+    const kind = share < hedgeShare ? 'hedge' : 'bank';
+    out.push({ x, y, rotation: -Math.atan2(q.y - p.y, q.x - p.x), length: piece * (kind === 'hedge' ? 1.08 : 1.35), kind });
+  }
+  return out;
+}
+
+/**
+ * Where the reaping of a ripe field has got to: along the plot's furrows (local coordinate `u`, from
+ * the plot's middle, world units), the grain still stands below this value and lies cut beyond it.
+ */
+export function reapedFrom(map: GameMap, index: number): number {
+  const hex = map.hexes[index];
+  if (!hex) return Infinity;
+  const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge, 5));
+  return v.range(0.02, 0.16) * v.sign();
+}
+
+/** Sheaves lying on the stubble of a ripe field, in the part already reaped, away from the plot's rim. */
+export function sheafLayout(map: GameMap, index: number): ThingPlace[] {
+  const hex = map.hexes[index];
+  const plot = features(map).plots[index];
+  if (!hex || !plot) return [];
+  const c = worldCentre(hex.col, hex.row);
+  const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge, 3));
+  const reap = reapedFrom(map, index);
+  const side = reap >= 0 ? 1 : -1;
+  const ca = Math.cos(plot.angle);
+  const sa = Math.sin(plot.angle);
+  const out: ThingPlace[] = [];
+  const n = v.int(2, 3);
+  for (let k = 0; k < n * 8 && out.length < n; k++) {
+    // Along the furrows, inside the reaped part; across them, anywhere on the plot.
+    const u = side * v.range(Math.abs(reap) + 0.06, 0.3);
+    const w = v.range(-0.2, 0.2);
+    const x = ca * u - sa * w;
+    const y = sa * u + ca * w;
+    if (Math.hypot(x, y) < 0.09 || plotDistance(x, y, plot) > FIELD_EDGE - 0.08) continue;
+    if (out.some((o) => Math.hypot(o.x - c.x - x, o.y - c.y - y) < 0.12)) continue;
+    out.push({ x: c.x + x, y: c.y + y, rotation: -plot.angle + v.range(-0.15, 0.15), scale: v.range(0.55, 0.72), variation: v.next() });
+  }
+  return out;
+}
+
+// ----- Life on open ground -----
+
+export interface ScatterPlace {
+  readonly kind: 'rock' | 'stones' | 'shrub' | 'conifer';
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  /** Size as a share of the model's own size (a conifer: its height in world units). */
+  readonly size: number;
+  readonly variation: number;
+  readonly seed: number;
+}
+
+/** Grid of candidate spots for scattered things, world units. */
+const SCATTER_CELL = 0.085;
+const NO_SCATTER: ReadonlySet<string> = new Set(['forest', 'water', 'ford', 'home', 'ark', 'settlement']);
+
+/**
+ * What stands about on open ground in hex `index`: rocks, low stones, shrubs and now and then a lone
+ * conifer, by a hash of the position. Denser near hills and at a wood's edge, sparse on open meadow;
+ * never on a field's plot or bank, a path, a yard, the building ground, the river's bed and banks, a
+ * tar seep, nor at the hex's middle (where a figure stands).
+ */
+export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
+  const hex = map.hexes[index];
+  if (!hex || NO_SCATTER.has(hex.terrain)) return [];
+  const c = worldCentre(hex.col, hex.row);
+  const model = groundModel(map);
+  const s = newSample();
+  const out: ScatterPlace[] = [];
+  const i0 = Math.floor((c.x - 0.5) / SCATTER_CELL);
+  const i1 = Math.ceil((c.x + 0.5) / SCATTER_CELL);
+  const j0 = Math.floor((c.y - 0.6) / SCATTER_CELL);
+  const j1 = Math.ceil((c.y + 0.6) / SCATTER_CELL);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const v = new Variation(hashInts(i, j, SALT.scatter));
+      const x = (i + 0.15 + v.next() * 0.7) * SCATTER_CELL;
+      const y = (j + 0.15 + v.next() * 0.7) * SCATTER_CELL;
+      // Each spot belongs to the hex it lies in, so neighbouring hexes never place the same thing twice.
+      const lx = x - c.x;
+      const ly = y - c.y;
+      if (Math.max(Math.abs(lx), Math.abs(lx * 0.5 + ly * 0.8660254), Math.abs(-lx * 0.5 + ly * 0.8660254)) > 0.5) continue;
+      if (Math.hypot(lx, ly) < 0.11) continue;
+      const roll = v.next();
+      // A cheap first test before the ground is sampled: the densest ground holds about one thing in nine cells.
+      if (roll > 0.12) continue;
+      sampleGround(model, x, y, 64, s);
+      if (s.wear > 0.02) continue;
+      const open = s.mat === MAT.meadow || s.mat === MAT.hill;
+      if (!open) continue;
+      if (hex.terrain === 'field' && plotDistance(lx, ly, features(map).plots[index]) < FIELD_EDGE + 0.1) continue;
+      // How much life the ground holds here: a little on open meadow, more on hills and at a wood's edge.
+      const edge = s.wood > 0.05 ? Math.min(1, s.wood / WOOD_FLOOR) : 0;
+      const density = 0.006 + 0.03 * s.mass + 0.07 * edge + (hex.terrain === 'hill' ? 0.012 : 0);
+      if (roll > density) continue;
+      const pick = v.next();
+      const kind: ScatterPlace['kind'] =
+        s.mat === MAT.hill ? (pick < 0.35 ? 'rock' : pick < 0.7 ? 'stones' : 'shrub') : edge > 0.3 ? (pick < 0.4 ? 'conifer' : pick < 0.85 ? 'shrub' : 'stones') : pick < 0.15 ? 'conifer' : pick < 0.6 ? 'shrub' : pick < 0.88 ? 'stones' : 'rock';
+      const size = kind === 'conifer' ? v.range(0.3, 0.52) : kind === 'shrub' ? v.range(0.26, 0.42) : kind === 'rock' ? v.range(0.6, 1.1) : v.range(0.7, 1.2);
+      out.push({ kind, x, y, rotation: v.range(0, Math.PI * 2), size, variation: v.next(), seed: hashInts(i, j, SALT.scatter, 7) });
+    }
+  }
+  return out;
 }
 
 // ----- Piles -----

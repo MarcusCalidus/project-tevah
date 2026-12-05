@@ -10,6 +10,8 @@ import { expect, openGame, test } from './fixtures.ts';
 const map = (page: Page) => page.locator('.map-view');
 
 async function openMap(page: Page, testInfo: TestInfo, query = ''): Promise<boolean> {
+  // The map's mount and its model set take several times longer on the throttled phone: give the test the time.
+  if (testInfo.project.name === 'phone-landscape-slow') test.slow();
   await openGame(page, `fixture=start&quality=low${query}`);
   if (testInfo.project.metadata['rotateScreen'] === true) return false;
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });

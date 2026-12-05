@@ -33,7 +33,9 @@ export const shared = {
   uTime: { value: 0 },
   /** The ground's photo detail (assets.ts groundLayers), where each layer lies, and whether to use it and its normals. */
   uGLayers: { value: null as Texture | null },
+  uGNormals: { value: null as Texture | null },
   uGWeights: { value: null as Texture | null },
+  uGWeights2: { value: null as Texture | null },
   uGOn: { value: 0 },
   uGNormalOn: { value: 0 },
 };
@@ -111,7 +113,9 @@ const END_MIST = /* glsl */ `
 
 /** The ground's material additions. */
 export function patchGround(material: Material): void {
-  material.customProgramCacheKey = () => 'tevah-ground';
+  // TEVAH_RICH (set by the terrain above the low level) adds the photo detail and the small bumps;
+  // without it the shader stays small, for slow devices.
+  material.customProgramCacheKey = () => `tevah-ground-${material.defines?.['TEVAH_RICH'] !== undefined ? 'rich' : 'lite'}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
     patchVertex(shader);
@@ -129,16 +133,42 @@ uniform vec4 uDetailRect;
 uniform float uDetailOn;
 uniform vec3 uGrid;
 uniform float uZoom;
+#ifdef TEVAH_RICH
 uniform highp sampler2DArray uGLayers;
+uniform highp sampler2DArray uGNormals;
+#endif
 uniform sampler2D uGWeights;
+uniform sampler2D uGWeights2;
 uniform float uGOn;
-uniform float uGNormalOn;`,
+uniform float uGNormalOn;
+#ifdef TEVAH_RICH
+// One layer of a photo array at ground point p and a tile of 1/scale world units, without visible
+// tiling: two lookups, the second turned and shifted, blended by a slow noise, so no repeat lines up.
+vec4 gTex(highp sampler2DArray s, vec2 p, float scale, float layer) {
+  vec2 uv = p * scale;
+  vec2 uv2 = mat2(0.799, -0.602, 0.602, 0.799) * uv + vec2(0.43, 0.71);
+  float m = smoothstep(0.3, 0.7, vnoise(p * scale * 0.21 + layer * 3.1));
+  return mix(texture(s, vec3(uv, layer)), texture(s, vec3(uv2, layer)), m);
+}
+// The ground's photo layers, weighted: lush grass, the four of the first weight picture, dry grass.
+vec4 gLayers(highp sampler2DArray s, vec2 p, float scale, float wg, vec4 lw, float wdry) {
+  vec4 acc = gTex(s, p, scale, 0.0) * wg;
+  if (lw.r > 0.01) acc += gTex(s, p, scale, 1.0) * lw.r;
+  if (lw.g > 0.01) acc += gTex(s, p, scale * 1.3, 2.0) * lw.g;
+  if (lw.b > 0.01) acc += gTex(s, p, scale, 3.0) * lw.b;
+  if (lw.a > 0.01) acc += gTex(s, p, scale * 0.7, 4.0) * lw.a;
+  if (wdry > 0.01) acc += gTex(s, p, scale * 1.1, 5.0) * wdry;
+  return acc / max(0.001, wg + wdry + lw.r + lw.g + lw.b + lw.a);
+}
+#endif`,
       )
       .replace(
         '#include <map_fragment>',
         /* glsl */ `#include <map_fragment>
 float gDetailFade = 0.0;
 vec3 gDetailN = vec3(0.0, 0.0, 1.0);
+vec4 gFog = vec4(0.0);
+float gRough = 1.0;
 {
   vec2 p = vWorld.xz;
   // The sharper picture round a close view, faded in at its rim.
@@ -161,45 +191,98 @@ vec3 gDetailN = vec3(0.0, 0.0, 1.0);
   float f2 = 1.0 - smoothstep(0.0025, 0.0065, px);
   diffuseColor.rgb *= 1.0 + g0 * f0 * 0.16 + g1 * f1 * 0.22 + g2 * f2 * 0.2;
   diffuseColor.rgb += vec3(0.012, 0.01, -0.012) * g1 * f1;
-  // Photo detail of the model set's ground textures, as luminance (the painted colour keeps the hue)
-  // and a normal map, close up only. A texture tile is 2 m; a hex is 20 m.
-  gDetailFade = uGOn * (1.0 - smoothstep(0.004, 0.014, px));
-  if (gDetailFade > 0.001) {
-    vec4 lw = texture2D(uGWeights, (p - uOverlayRect.xy) / uOverlayRect.zw);
-    float wg = max(0.0, 1.0 - lw.r - lw.g - lw.b - lw.a);
-    vec2 tuv = p * 10.0;
-    vec4 d0 = texture(uGLayers, vec3(tuv, 0.0)) * wg;
-    vec4 d1 = lw.r > 0.01 ? texture(uGLayers, vec3(tuv, 1.0)) * lw.r : vec4(0.0);
-    vec4 d2 = lw.g > 0.01 ? texture(uGLayers, vec3(tuv * 1.3, 2.0)) * lw.g : vec4(0.0);
-    vec4 d3 = lw.b > 0.01 ? texture(uGLayers, vec3(tuv, 3.0)) * lw.b : vec4(0.0);
-    vec4 d4 = lw.a > 0.01 ? texture(uGLayers, vec3(tuv * 0.7, 4.0)) * lw.a : vec4(0.0);
-    vec4 d = (d0 + d1 + d2 + d3 + d4) / max(0.001, wg + lw.r + lw.g + lw.b + lw.a);
-    diffuseColor.rgb *= mix(1.0, clamp(d.a * 2.0, 0.35, 1.8), gDetailFade * 0.8);
-    gDetailN = (d.xyz * 2.0 - 1.0) * uGNormalOn;
+  // Small bumps of the sward and the soil, from the same noise: a normal that catches the low sun
+  // (with the photo detail only, so the low level stays cheap).
+#ifdef TEVAH_RICH
+  if (uGOn > 0.5) {
+    float e = 0.004;
+    float hb = vnoise(p * 38.0) + 0.5 * vnoise(p * 97.0 + 5.0);
+    float hx = vnoise((p + vec2(e, 0.0)) * 38.0) + 0.5 * vnoise((p + vec2(e, 0.0)) * 97.0 + 5.0);
+    float hz = vnoise((p + vec2(0.0, e)) * 38.0) + 0.5 * vnoise((p + vec2(0.0, e)) * 97.0 + 5.0);
+    float fb = 1.0 - smoothstep(0.004, 0.014, px);
+    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb;
   }
+  // Photo detail of the ground's texture sets (grass, dry grass, soil, trodden earth, gravel, rock),
+  // blended by what the painted ground says lies where and by the slope: the photo's own light and
+  // dark and small shifts of colour over the painted hue, its normal map and its roughness. Three
+  // tiles of the same pictures (2 m, 6 m, 18 m), each turned against its own repeats; the mipmaps keep
+  // them from shimmering.
+  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px));
+  if (gDetailFade > 0.001) {
+    vec2 wuv = (p - uOverlayRect.xy) / uOverlayRect.zw;
+    vec4 lw = texture2D(uGWeights, wuv);
+    float ld = texture2D(uGWeights2, wuv).r;
+    // Ragged borders between the layers, not the weight picture's soft squares.
+    float wob = vnoise(p * 9.0 + 17.0) - 0.5 + (vnoise(p * 31.0) - 0.5) * 0.5;
+    lw = clamp(lw + wob * 0.35 * (lw * (1.0 - lw)) * 4.0, 0.0, 1.0);
+    ld = clamp(ld + wob * 0.6, 0.0, 1.0);
+    // Rock shows where the land is steep, whatever lies there; bare earth on a bank.
+    vec3 gn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    float slope = 1.0 - abs(gn.y);
+    lw.a = max(lw.a, smoothstep(0.32, 0.55, slope + wob * 0.1));
+    lw.g = max(lw.g, smoothstep(0.18, 0.32, slope) * 0.5 * (1.0 - lw.a));
+    float wsum = lw.r + lw.g + lw.b + lw.a;
+    float wg = max(0.0, 1.0 - wsum);
+    float wdry = wg * ld;
+    wg -= wdry;
+    float nearT = 1.0 - smoothstep(0.003, 0.009, px);
+    float midT = 1.0 - smoothstep(0.012, 0.035, px);
+    vec4 c = gLayers(uGLayers, p, 0.55, wg, lw, wdry);
+    vec4 n = gLayers(uGNormals, p, 0.55, wg, lw, wdry);
+    if (midT > 0.001) {
+      c = mix(c, gLayers(uGLayers, p, 1.7, wg, lw, wdry), midT * 0.65);
+      n = mix(n, gLayers(uGNormals, p, 1.7, wg, lw, wdry), midT * 0.65);
+    }
+    if (nearT > 0.001) {
+      c = mix(c, gLayers(uGLayers, p, 5.0, wg, lw, wdry), nearT * 0.7);
+      n = mix(n, gLayers(uGNormals, p, 5.0, wg, lw, wdry), nearT * 0.7);
+    }
+    // 0.5 is the painted colour: the photo's light and dark in full, its colour shifts in part.
+    vec3 ratio = c.rgb * 2.0;
+    float lumR = dot(ratio, vec3(0.2126, 0.7152, 0.0722));
+    // Seen from the map's height the pictures' finest grain is averaged away: their tufts, clods and
+    // grit are shown with more contrast than the photo has up close.
+    vec3 tint = 1.0 + (mix(vec3(lumR), ratio, 0.5) - 1.0) * mix(2.2, 1.6, nearT);
+    float strength = mix(0.85, 1.0, midT) * gDetailFade;
+    diffuseColor.rgb *= mix(vec3(1.0), clamp(tint, 0.2, 2.3), strength);
+    gDetailN += (n.xyz * 2.0 - 1.0) * uGNormalOn * mix(1.2, 1.6, midT) * gDetailFade;
+    gRough = mix(1.0, 0.7 + 0.45 * n.a, gDetailFade);
+  }
+#endif
 
   vec2 a = hexRound(p);
   vec4 me = hexInfo(a);
   float e = hexEdge(p - hexCentre(a));
   float fe = max(fwidth(e), 1e-5);
 
-  // The hex grid: a thin dark line, the same width on screen at every zoom, quieter far out and over fog.
+  // The hex grid: a thin line a little darker than the ground under it, about one pixel wide at every
+  // zoom, following the relief; quieter far out and over fog, left out over the river bed and paths.
   float mask = texture2D(uGridMask, (p - uOverlayRect.xy) / uOverlayRect.zw).r;
-  float line = 1.0 - smoothstep(0.9 * fe, 2.1 * fe, e);
-  float gridAmt = mix(0.5, 0.3, uZoom) * mask * mix(0.35, 1.0, me.g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uGrid, line * gridAmt);
+  float line = 1.0 - smoothstep(0.35 * fe, 1.25 * fe, e);
+  float gridAmt = mix(0.42, 0.2, smoothstep(0.35, 0.85, uZoom)) * mask * mix(0.4, 1.0, me.g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + uGrid * 0.12, line * gridAmt);
 
   // The painted overlays: fog over unexplored hexes, the washes and rims of threatened and unsafe regions.
+  // Fog is laid on after the light (below), so the relief under it does not shade it: a bank of
+  // mist reads as mist, never as a lit white slope.
   vec4 ov = texture2D(uOverlay, (p - uOverlayRect.xy) / uOverlayRect.zw);
-  diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+  if (me.g < 0.5) gFog = ov;
+  else diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
 }`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>
-  if (gDetailFade > 0.001) normal = normalize(normal + (viewMatrix * vec4(gDetailN.x, 0.0, gDetailN.y, 0.0)).xyz * 0.6 * gDetailFade);`,
+  normal = normalize(normal + (viewMatrix * vec4(gDetailN.x, 0.0, gDetailN.y, 0.0)).xyz * 0.8);`,
       )
-      .replace('#include <dithering_fragment>', END_MIST);
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+  roughnessFactor = clamp(roughnessFactor * gRough, 0.25, 1.0);`,
+      )
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(gFog.rgb, 1.0)).rgb, gFog.a);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));`);
   };
 }
 
@@ -208,7 +291,11 @@ vec3 gDetailN = vec3(0.0, 0.0, 1.0);
  * break-up of the colour (needles, straw), strongest close up and gone far out.
  */
 export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null): void {
-  material.customProgramCacheKey = () => `tevah-object-${name}-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : meanLum.toFixed(3)}`;
+  void name;
+  // One program for every material with the same features (three.js adds its own: map, normal map,
+  // alpha test…); the texture's mean is a uniform of each material, so materials share programs and a
+  // slow device compiles a handful of shaders, not one per material.
+  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}`;
   // A model file's texture adds detail as luminance only: the vertex colour keeps the palette's hue.
   const map =
     meanLum === null
@@ -216,14 +303,14 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
       : /* glsl */ `#ifdef USE_MAP
   vec4 sampledDiffuseColor = texture2D( map, vMapUv );
   float lumT = dot( sampledDiffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-  diffuseColor.rgb *= clamp( lumT / ${Math.max(0.02, meanLum).toFixed(4)}, 0.0, 2.5 );
+  diffuseColor.rgb *= clamp( lumT / uMeanLum, 0.0, 2.5 );
   diffuseColor.a *= sampledDiffuseColor.a;
 #endif`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared);
+    Object.assign(shader.uniforms, shared, { uMeanLum: { value: Math.max(0.02, meanLum ?? 1) } });
     patchVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform vec3 uUnsafe;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform vec3 uUnsafe;\nuniform float uMeanLum;`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
@@ -258,7 +345,9 @@ export function patchWater(material: Material): void {
     Object.assign(shader.uniforms, shared);
     patchVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform float uTime;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform float uTime;`)
+      // Unexplored water lies under the fog like the land: not drawn over it.
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  if (hexInfo(hexRound(vWorld.xz)).g < 0.5) discard;')
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>

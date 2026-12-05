@@ -2,11 +2,16 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { preview } from 'vite';
+import { FIXTURES } from '../../src/sim/index.ts';
+import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
+import { mapShots } from './views.ts';
+import type { MapShot } from './views.ts';
 
 /**
- * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]...
+ * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]... [--map]
  * Builds the game (the published build, without the pseudo-language), serves dist/, and shoots every
  * viewport in English and German into docs/checkpoints/<YYYY-MM-DD>-<step>/, plus one shot of a phone held
  * upright (the rotate screen) per language. These PNG files are test output kept in docs/ and never reach
@@ -15,6 +20,16 @@ import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
  * One folder can hold several screens: run the command again with the same <step>, another --fixture and
  * --name. File names start with the label (default: the fixture name). An existing README.md is never
  * overwritten.
+ *
+ * On a page with a fixture the script waits until the map has painted every picture and loaded its
+ * model set (`data-painted`, `data-assets`; views.ts).
+ *
+ * The map checkpoint: `--map` with a fixture (the step `map` implies it), and no --query. Instead of one
+ * screen per viewport it shoots the map's views of views.ts, at the high quality level and still: per
+ * viewport the planning view, a middle zoom round home and a close view of home and the building ground,
+ * and at the desktop size a settlement with tents and a smithy, a forest edge, and a threatened region
+ * beside an unsafe one. The map holds no words, so these are shot in English only; the upright phone is
+ * shot in both languages as always.
  */
 
 const PHONE_UPRIGHT = { name: 'phone-portrait', width: 390, height: 844, touch: true } as const;
@@ -35,6 +50,7 @@ const queries: string[] = [];
 let step: string | undefined;
 let fixture: string | undefined;
 let label: string | undefined;
+let mapViews = false;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -47,6 +63,8 @@ for (let i = 0; i < args.length; i++) {
   } else if (arg === '--name') {
     label = args[++i];
     if (label === undefined || !/^[a-z0-9][a-z0-9_-]*$/i.test(label)) fail('--name needs a label of letters, digits, "-" and "_".');
+  } else if (arg === '--map') {
+    mapViews = true;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -58,6 +76,10 @@ for (let i = 0; i < args.length; i++) {
 if (!step || !/^[a-z0-9][a-z0-9_-]*$/i.test(step)) {
   fail('usage: npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "<page query string>"]...  (step: letters, digits, "-", "_")');
 }
+if (step === 'map') mapViews = true;
+if (mapViews && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map (and the step "map") needs --fixture with a known fixture.');
+if (mapViews && queries.length > 0) fail('--map shoots its own views; leave out --query.');
+const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : null;
 if (queries.length === 0) queries.push('');
 if (fixture !== undefined) {
   for (let i = 0; i < queries.length; i++) queries[i] = [queries[i], `fixture=${fixture}`].filter(Boolean).join('&');
@@ -87,10 +109,22 @@ const server = await preview({
   preview: { host: '127.0.0.1', port: Number(fixedPort ?? portBase() + PORT_OFFSETS.checkpoint), strictPort: fixedPort !== undefined, open: false },
 });
 const baseUrl = server.resolvedUrls?.local[0] ?? fail('the preview server did not start.');
-const browser = await chromium.launch();
+// The map is drawn with WebGL: let the browser use the graphics chip where it can (Metal on macOS).
+const browser = await chromium.launch({ args: ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] });
 const files: string[] = [];
 
-async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[]): Promise<void> {
+/** With a fixture, the map's pictures are painted and its models loaded before the shot (or the wait gives up). */
+async function waitForMap(page: Page): Promise<void> {
+  const map = page.locator('.map-view');
+  if ((await map.count()) === 0) return;
+  try {
+    await page.locator('.map-view[data-map-ready="1"][data-painted="1"][data-assets="1"]').waitFor({ state: 'attached', timeout: 180_000 });
+  } catch {
+    console.warn('checkpoint: the map did not report painted and loaded in time; shot as it was.');
+  }
+}
+
+async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[]): Promise<void> {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: viewport.touch,
@@ -101,14 +135,15 @@ async function shoot(viewport: { name: string; width: number; height: number; to
     colorScheme: 'light',
     reducedMotion: 'reduce',
   });
-  for (const query of shotQueries) {
-    for (const lang of LANGUAGES) {
+  for (const [qi, query] of shotQueries.entries()) {
+    for (const lang of languages) {
       const page = await context.newPage();
       const params = [`lang=${lang}`, 'nosave=1', query].filter(Boolean).join('&');
       await page.goto(`${baseUrl}?${params}`);
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await page.evaluate('document.fonts.ready');
-      const name = [prefix, viewport.name, lang, slug(query)].filter(Boolean).join('-') + '.png';
+      if (/(^|&)fixture=/.test(query)) await waitForMap(page);
+      const name = [prefix, names?.[qi], viewport.name, lang, names ? '' : slug(query)].filter(Boolean).join('-') + '.png';
       await page.screenshot({ path: join(outDir, name) });
       files.push(name);
       await page.close();
@@ -118,9 +153,22 @@ async function shoot(viewport: { name: string; width: number; height: number; to
 }
 
 try {
-  for (const viewport of VIEWPORTS) await shoot(viewport, queries);
-  // The phone held upright shows the rotate screen whatever the query; one shot per language is enough.
-  await shoot(PHONE_UPRIGHT, [queries[0] ?? '']);
+  if (shots) {
+    for (const viewport of VIEWPORTS) {
+      const mine = shots.filter((s) => s.everyViewport || viewport.name === 'desktop');
+      await shoot(
+        viewport,
+        mine.map((s) => s.query),
+        ['en'],
+        mine.map((s) => s.name),
+      );
+    }
+    await shoot(PHONE_UPRIGHT, [`fixture=${fixture}`]);
+  } else {
+    for (const viewport of VIEWPORTS) await shoot(viewport, queries);
+    // The phone held upright shows the rotate screen whatever the query; one shot per language is enough.
+    await shoot(PHONE_UPRIGHT, [queries[0] ?? '']);
+  }
 } finally {
   await browser.close();
   await server.close();

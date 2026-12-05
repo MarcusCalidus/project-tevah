@@ -29,14 +29,15 @@
  * never carries out an order.
  *
  * For tests the container carries data attributes: `data-map-ready` (first frame drawn),
- * `data-painted` (every sharp picture painted), `data-selected` (the selected hex index, or empty),
+ * `data-painted` (every sharp picture painted), `data-assets` (the model set, textures and sky loaded,
+ * or given up on), `data-selected` (the selected hex index, or empty),
  * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
  * `data-frames` (frames drawn so far: with nothing moving, it does not change).
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -62,7 +63,7 @@ import { guessQuality, isQualityName, QUALITIES } from './quality.ts';
 import type { QualityName } from './quality.ts';
 import { patchObject, shared } from './shaders.ts';
 import { tone } from './standins.ts';
-import { Terrain } from './terrain.ts';
+import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
 
 export type { QualityName } from './quality.ts';
@@ -119,8 +120,27 @@ export interface MapView {
 
 /** How far beyond the map's rim the land goes on (it fades into haze there). */
 const MARGIN = 2;
-/** Direction towards the sun: from the upper left of the screen (north-west), high. */
-const SUN_DIR = new Vector3(-0.68, 0.95, -0.55).normalize();
+/**
+ * Direction towards the sun: from the left of the screen, a touch behind (west by north), fairly low
+ * (about 40 degrees), so slopes shade, everything that stands casts a long, soft shadow to the right,
+ * and the sides of things that face the view still catch light. All shadows on the map fall one way.
+ */
+const SUN_DIR = new Vector3(-0.82, 0.7, -0.18).normalize();
+/** Points of the view (shares of its width and height) whose ground the sun's shadow must cover. */
+const SHADOW_PROBES: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.5, 0],
+  [1, 0],
+  [0, 0.5],
+  [1, 0.5],
+  [0, 1],
+  [0.5, 1],
+  [1, 1],
+];
+/** How far the sun's shadow camera stands from the point the view looks at, world units. */
+const SUN_DISTANCE = 40;
+/** Least time between two frames that only show freshly painted ground, milliseconds. */
+const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
 const SHIMMER_MS = 90;
 
@@ -152,7 +172,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const renderer = new WebGLRenderer({ canvas: glCanvas, antialias: quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: still });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 0.88;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = true;
@@ -168,12 +188,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const rect = mapRect(map);
   shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
 
-  const sun = new DirectionalLight(tone('paper', 'base'), 2.4);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.012;
-  sun.shadow.radius = 3;
+  const sun = new DirectionalLight(tone('paper', 'base'), 3.2);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
+  sun.shadow.intensity = 0.85;
+  // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
-  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.62);
+  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.55);
   scene.add(sky);
   const applyShadow = (): void => {
     sun.castShadow = quality.shadowMap > 0;
@@ -194,16 +218,30 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     requestAnimationFrame(frame);
   };
 
+  // Pictures that finish painting ask for a frame, but at most a few times a second: on a slow
+  // device a frame costs more than the painting of a tile, and the land fills in just as well.
+  let soonTimer = 0;
+  const invalidateSoon = (): void => {
+    if (still) {
+      invalidate();
+      return;
+    }
+    if (soonTimer || disposed) return;
+    soonTimer = window.setTimeout(() => {
+      soonTimer = 0;
+      invalidate();
+    }, PAINT_FRAME_MS);
+  };
   const queue = new PaintQueue(10, () => {
     container.dataset['painted'] = terrain.refined ? '1' : '0';
-    invalidate();
+    invalidateSoon();
   });
   const ground = new Group();
   const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
   const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
-  const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidate);
+  const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   terrain.build();
   ground.add(terrain.group);
@@ -301,6 +339,60 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   motionQuery.addEventListener('change', onMotion);
   document.addEventListener('visibilitychange', onMotion);
 
+  /**
+   * Fits the sun's shadow box to the land in view: the ground under the view's corners and edges
+   * (no further than the haze lets one see shadows), lifted by the tallest things that stand, as seen
+   * from the sun. With a low sun a square box round the view's middle would reach across the whole
+   * map along the sun's direction and draw every tree on it into the shadow map.
+   */
+  const sunProbe = new OrthographicCamera();
+  const corner = new Vector3();
+  function fitShadow(): void {
+    const tgt = rig.target(cam);
+    sun.target.position.copy(tgt);
+    sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
+    sun.target.updateMatrixWorld();
+    sunProbe.position.copy(sun.position);
+    sunProbe.lookAt(tgt);
+    sunProbe.updateMatrixWorld(true);
+    const far = cam.dist * 2.2;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const [fx, fy] of SHADOW_PROBES) {
+      const hit = rig.onPlane(cam, fx * width, fy * height, tgt.y);
+      if (hit) {
+        const dx = hit.x - tgt.x;
+        const dz = hit.z - tgt.z;
+        const d = Math.hypot(dx, dz);
+        if (d > far) hit.set(tgt.x + (dx / d) * far, tgt.y, tgt.z + (dz / d) * far);
+      } else continue;
+      for (const lift of [-0.3, 0.9]) {
+        corner.set(hit.x, hit.y + lift, hit.z).applyMatrix4(sunProbe.matrixWorldInverse);
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        y0 = Math.min(y0, corner.y);
+        y1 = Math.max(y1, corner.y);
+        z0 = Math.min(z0, -corner.z);
+        z1 = Math.max(z1, -corner.z);
+      }
+    }
+    if (!Number.isFinite(x0)) return;
+    const c = sun.shadow.camera;
+    const pad = 0.15;
+    c.left = x0 - pad;
+    c.right = x1 + pad;
+    c.bottom = y0 - pad;
+    c.top = y1 + pad;
+    // Hills a few hexes upwind still throw their shadows in.
+    c.near = Math.max(0.5, z0 - 3);
+    c.far = z1 + 0.5;
+    c.updateProjectionMatrix();
+  }
+
   let last = performance.now();
   function frame(now: number): void {
     pending = false;
@@ -328,23 +420,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       scene.fog.far = cam.dist * 3.4;
     }
     // The sun's shadow covers what is in view: sharp close up, still whole far out.
-    if (sun.castShadow) {
-      const extent = Math.min(22, Math.max(1.4, cam.dist * 0.7));
-      const tgt = rig.target(cam);
-      tgt.z -= extent * 0.1;
-      sun.target.position.copy(tgt);
-      sun.position.copy(tgt).addScaledVector(SUN_DIR, 40);
-      const c = sun.shadow.camera;
-      c.left = -extent;
-      c.right = extent;
-      c.top = extent;
-      c.bottom = -extent;
-      c.near = 1;
-      c.far = 90;
-      c.updateProjectionMatrix();
-      sun.target.updateMatrixWorld();
-    }
-    objectsRef.current.setNear(cam.x, cam.z, zoom < 0.5 ? Math.max(1.2, cam.dist * 0.8) : -1);
+    if (sun.castShadow) fitShadow();
+    // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
+    // (in the haze) and at the far zooms, where a tree is a few pixels.
+    objectsRef.current.setNear(cam.x, cam.z, zoom < 0.62 ? Math.max(1.2, cam.dist * 1.8) : -1);
+    objectsRef.current.setShadowDetail(zoom < 0.55);
     terrain.setFocus(cam.x, cam.z, zoom);
     if (still && queue.busy) queue.flush();
     renderer.render(scene, rig.camera);
@@ -381,22 +461,23 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
     const [models, layers, skyEnv] = await Promise.all([
       loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
-      q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high'),
+      q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
       q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer),
     ]);
     if (disposed) return;
     if (layers) {
-      shared.uGLayers.value = layers.texture;
+      shared.uGLayers.value = layers.colour;
+      shared.uGNormals.value = layers.normal;
       shared.uGOn.value = 1;
-      shared.uGNormalOn.value = q.name === 'high' ? 1 : 0;
-      loadedTextures.push(layers.texture);
+      shared.uGNormalOn.value = 1;
+      loadedTextures.push(layers.colour, layers.normal);
       assetBytes += layers.bytes;
     }
     if (skyEnv) {
       // The sky lights the shadows and is mirrored in water and tar; the sun stays the one light that casts.
       scene.environment = skyEnv;
-      scene.environmentIntensity = 0.55;
-      sky.intensity = 0.25;
+      scene.environmentIntensity = 0.5;
+      sky.intensity = 0.15;
       (river.material as MeshStandardMaterial).envMap = skyEnv;
       loadedTextures.push(skyEnv);
     }
@@ -406,7 +487,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       ground.remove(objectsRef.current.group);
       const fresh = new ObjectLayer(map, library, heights, quality);
       fresh.buildStatic();
-      if (lastView) fresh.update(lastView);
+      if (lastView) fresh.update(lastView, prevLooks);
       ground.add(fresh.group);
       objectsRef.current = fresh;
     }
@@ -443,7 +524,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       terrain.setFields(looks);
       crops.set(looks, exploredOf(view), quality.groundScale);
       planning.setFields(looks, changed);
-      objectsRef.current.update(view);
+      objectsRef.current.update(view, looks);
       if (still) queue.flush();
       invalidate();
     },
@@ -527,6 +608,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     dispose(): void {
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      if (soonTimer) window.clearTimeout(soonTimer);
       queue.stop();
       ro.disconnect();
       input.dispose();

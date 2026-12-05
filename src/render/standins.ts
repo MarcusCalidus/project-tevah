@@ -112,6 +112,16 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   tent: 0,
   pen: 0,
   animal: 0,
+  cluster: 0,
+  fence: 0,
+  fieldBank: 0,
+  hedge: 0,
+  sheaves: 0,
+  plankStack: 0,
+  tarPot: 0,
+  toolAxe: 0,
+  toolAdze: 0,
+  toolMallet: 0,
 };
 
 /** Where the doorway sits along the front for each house variant; the last variant has it at the back. */

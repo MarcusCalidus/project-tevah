@@ -58,6 +58,16 @@ export const MODEL_KINDS = [
   'tent',
   'pen',
   'animal',
+  'cluster',
+  'fence',
+  'fieldBank',
+  'hedge',
+  'sheaves',
+  'plankStack',
+  'tarPot',
+  'toolAxe',
+  'toolAdze',
+  'toolMallet',
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
@@ -86,10 +96,30 @@ export const FILE_KINDS: readonly (readonly [RegExp, ModelKind])[] = [
   [/^tent_[a-z]+$/, 'tent'],
   [/^pen_stone$/, 'pen'],
   [/^(sheep|goat|cattle)_[a-z]+$/, 'animal'],
+  [/^settlement_cluster_[a-z]$/, 'cluster'],
+  [/^fence_straight$/, 'fence'],
+  [/^field_bank$/, 'fieldBank'],
+  [/^field_hedge$/, 'hedge'],
+  [/^field_sheaves$/, 'sheaves'],
+  [/^plank_stack$/, 'plankStack'],
+  [/^tar_pot_pit$/, 'tarPot'],
+  [/^tool_axe$/, 'toolAxe'],
+  [/^tool_adze$/, 'toolAdze'],
+  [/^tool_mallet$/, 'toolMallet'],
 ];
 
+/** The suffix of a model's low-detail version in the manifest: `conifer_pine_a_lod1` for `conifer_pine_a`. */
+export const LOD_SUFFIX = '_lod1';
+
+/** The model a low-detail file belongs to (`conifer_pine_a` for `conifer_pine_a_lod1`), or null. */
+export function lodBaseOf(name: string): string | null {
+  return name.endsWith(LOD_SUFFIX) ? name.slice(0, -LOD_SUFFIX.length) : null;
+}
+
 export function kindOfFile(name: string): ModelKind | null {
-  for (const [re, kind] of FILE_KINDS) if (re.test(name)) return kind;
+  // A low-detail version is the same kind as its model.
+  const base = lodBaseOf(name) ?? name;
+  for (const [re, kind] of FILE_KINDS) if (re.test(base)) return kind;
   return null;
 }
 
@@ -119,6 +149,12 @@ export interface ModelLibrary {
   get(kind: ModelKind, variant: number, detail?: Detail): Model | null;
   /** Whether a kind comes from files. */
   fromFile(kind: ModelKind): boolean;
+  /**
+   * The low-detail version of a model from a file: `<name>_lod1` when the manifest lists it
+   * (`fromFile` true); without one, for a model with foliage cards, the model without its cards (the
+   * core mass and the trunk; `fromFile` false). Null if neither.
+   */
+  lod(model: Model): { model: Model; fromFile: boolean } | null;
   dispose(): void;
 }
 
@@ -134,6 +170,7 @@ export function boxOf(parts: readonly ModelPart[]): { size: Vector3; min: Vector
 class Library implements ModelLibrary {
   private readonly cache = new Map<string, Model>();
   private readonly files = new Map<ModelKind, Model[]>();
+  private readonly lods = new Map<string, Model>();
   private readonly owned = new Set<{ dispose(): void }>();
 
   variants(kind: ModelKind): number {
@@ -142,6 +179,22 @@ class Library implements ModelLibrary {
 
   fromFile(kind: ModelKind): boolean {
     return (this.files.get(kind)?.length ?? 0) > 0;
+  }
+
+  private readonly cores = new Map<string, Model | null>();
+
+  lod(model: Model): { model: Model; fromFile: boolean } | null {
+    if (!model.name) return null;
+    const file = this.lods.get(model.name);
+    if (file) return { model: file, fromFile: true };
+    let core = this.cores.get(model.name);
+    if (core === undefined) {
+      // Foliage cards are the alpha-tested parts (assets.ts dressMaterial).
+      const parts = model.parts.filter((p) => !((p.material as { alphaTest?: number }).alphaTest ?? 0));
+      core = parts.length > 0 && parts.length < model.parts.length ? { ...model, parts, name: `${model.name}~core` } : null;
+      this.cores.set(model.name, core);
+    }
+    return core ? { model: core, fromFile: false } : null;
   }
 
   get(kind: ModelKind, variant: number, detail: Detail = 'near'): Model | null {
@@ -166,10 +219,16 @@ class Library implements ModelLibrary {
   /** Puts the models of loaded files in place of the stand-ins of their kinds. */
   useFiles(loaded: readonly { kind: ModelKind; model: Model }[], materials: readonly Material[]): void {
     for (const l of loaded) {
+      for (const p of l.model.parts) this.owned.add(p.geometry);
+      // A low-detail version stands beside its model; it is never a variant of its own.
+      const base = lodBaseOf(l.model.name ?? '');
+      if (base) {
+        this.lods.set(base, l.model);
+        continue;
+      }
       const list = this.files.get(l.kind) ?? [];
       list.push(l.model);
       this.files.set(l.kind, list);
-      for (const p of l.model.parts) this.owned.add(p.geometry);
     }
     for (const m of materials) this.owned.add(m);
   }
@@ -178,6 +237,7 @@ class Library implements ModelLibrary {
     for (const o of this.owned) o.dispose();
     this.owned.clear();
     this.cache.clear();
+    this.cores.clear();
     MATERIALS.dispose();
   }
 }

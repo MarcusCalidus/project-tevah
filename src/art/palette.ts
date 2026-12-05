@@ -21,12 +21,12 @@ const BASE = {
   dusk: 0x1a1e2b,
 
   // Ground.
-  /** `plain`: open meadow. */
-  meadow: 0x9cc356,
-  /** `hill`: grassy rises over earth. */
-  hill: 0xb7b35a,
-  /** Bare earth: hill flanks, stumps' ground, the stain round a tar seep. */
-  earth: 0xa8743f,
+  /** `plain`: open meadow, a deep olive grass green (never lime). */
+  meadow: 0x678a32,
+  /** `hill`: dry, grassy rises over earth. */
+  hill: 0x8f8c4e,
+  /** Bare earth: hill flanks, stumps' ground, worn paths, the stain round a tar seep. */
+  earth: 0x8f6a43,
   /** Rock showing through on steep hillsides, scree, stones. */
   stone: 0xa39886,
   /** Packed earth of yards and of the levelled building ground. */
@@ -35,8 +35,8 @@ const BASE = {
   sand: 0xe0c98c,
 
   // Forest.
-  /** Forest floor under resinous trees. */
-  forestFloor: 0x5f9440,
+  /** Forest floor under resinous trees; also damp grass in hollows. */
+  forestFloor: 0x4d6430,
   /** Needles of the conifers. */
   needle: 0x2f6e45,
   /** Bark, trunks, the long sides of logs. */
@@ -58,11 +58,11 @@ const BASE = {
 
   // Fields.
   /** Ploughed soil of a field. */
-  soil: 0x8a5532,
+  soil: 0x7e5434,
   /** A growing crop. */
-  crop: 0x79b83d,
+  crop: 0x6a9638,
   /** A ripe crop. */
-  grain: 0xe8b93b,
+  grain: 0xd9ad4a,
 
   // Buildings.
   /** Earthen walls of dwellings, the low wall of a settlement. */

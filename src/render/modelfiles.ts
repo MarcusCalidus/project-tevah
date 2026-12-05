@@ -6,6 +6,7 @@
 import { BufferAttribute, Mesh } from 'three';
 import type { BufferGeometry, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { toPalette } from './recolour.ts';
 import type { Catalog, TextureStore } from './assets.ts';
 import { dressMaterial } from './assets.ts';
 import { boxOf, kindOfFile } from './models.ts';
@@ -95,6 +96,7 @@ export async function loadModels(catalog: Catalog, store: TextureStore, skip: Re
   });
   await Promise.all(jobs);
   await Promise.all(dressing.values());
+  toPalette(loaded.flatMap((l) => l.model.parts));
   // Variants in the manifest's order, whatever order the files arrived in.
   const order = [...catalog.models.keys()];
   loaded.sort((a, b) => order.indexOf(a.model.name ?? '') - order.indexOf(b.model.name ?? ''));

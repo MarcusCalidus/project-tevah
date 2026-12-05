@@ -62,4 +62,6 @@ export const SALT = {
   fog: 8,
   marks: 9,
   site: 10,
+  scatter: 11,
+  fieldEdge: 12,
 } as const;

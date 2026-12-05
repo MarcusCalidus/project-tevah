@@ -2,7 +2,7 @@
  * Pictures for looking at the art enlarged (`npm run art:sheet`). Text is not allowed on a canvas in
  * this project, so there are no captions; each picture is its own canvas with a name:
  *
- * Of the real map (getMap(), state of the `midgame` fixture, fields shown in all four states):
+ * Of the real map (getMap(), the PlayerView of the `midgame` fixture that the tool passes in, fields shown in all four states):
  *   ground-*      the unlit ground colour
  *   height-*      the height field as grey (black low, white high)
  *   rough-*       the roughness map (black shiny, white matt)
@@ -19,8 +19,8 @@
  *              food at 12, 16, 20, 24, 32 and 48 px
  */
 
-import { fixtureState, getMap, seasonOf } from '../sim/index.ts';
-import type { GameMap, GameState, MapHex, RegionId, RegionStatus, TerrainId } from '../sim/index.ts';
+import { getMap } from '../sim/index.ts';
+import type { GameMap, MapHex, PlayerView, RegionId, RegionStatus, TerrainId } from '../sim/index.ts';
 import { FIELD_LOOKS } from './ground.ts';
 import type { FieldLook } from './ground.ts';
 import { hexPixelCentre, worldToPixel } from './hex.ts';
@@ -75,10 +75,10 @@ export function paintRect(paint: (ctx: Ctx, req: PaintRequest) => void, base: Om
 }
 
 /** How a field is shown in a season: the renderer's choice, used here. */
-export function fieldLookOf(state: GameState, hex: number): FieldLook {
-  const f = state.fields.find((x) => x.hex === hex);
+export function fieldLookOf(view: PlayerView, hex: number): FieldLook {
+  const f = view.fields.find((x) => x.hex === hex);
   if (!f || f.sown <= 0) return 'bare';
-  const season = seasonOf(state.turn);
+  const season = view.season;
   return season === 'sowing' ? 'sown' : season === 'growing' ? 'growing' : season === 'harvest' ? 'ripe' : 'bare';
 }
 
@@ -88,7 +88,8 @@ function demoFields(map: GameMap): (index: number) => FieldLook {
 }
 
 /** Trees and stumps as dots and the dwellings' footprints, over a picture of the rectangle. */
-function drawPlaces(ctx: Ctx, map: GameMap, state: GameState, scale: number, rect: { x: number; y: number }): void {
+function drawPlaces(ctx: Ctx, map: GameMap, view: PlayerView, scale: number, rect: { x: number; y: number }): void {
+  const logs = new Map(view.timber.map((t) => [t.hex, t.logs]));
   const dot = (x: number, y: number, r: number, colour: number): void => {
     const p = worldToPixel(x, y, scale);
     ctx.beginPath();
@@ -98,7 +99,7 @@ function drawPlaces(ctx: Ctx, map: GameMap, state: GameState, scale: number, rec
   };
   for (const hex of map.hexes) {
     if (hex.terrain !== 'forest') continue;
-    const level = timberLevel((state.timber[hex.index] ?? 0) / (hex.fullTimber || 1));
+    const level = timberLevel((logs.get(hex.index) ?? 0) / (hex.fullTimber || 1));
     const stand = standAt(map, hex.index, level);
     for (const s of stand.stumps) dot(s.x, s.y, s.radius, PALETTE.bark.light);
     for (const t of stand.trees) dot(t.x, t.y, t.crown * 0.5, t.habit === 'pine' ? PALETTE.needle.deep : PALETTE.needle.light);
@@ -119,10 +120,9 @@ function drawPlaces(ctx: Ctx, map: GameMap, state: GameState, scale: number, rec
   for (const p of site.pegs) dot(p.x, p.y, 0.01, PALETTE.bark.deep);
 }
 
-/** All pictures of the real map. */
-export function mapPictures(): Picture[] {
+/** All pictures of the real map, with the trees of `view` (the tool passes the `midgame` fixture's PlayerView). */
+export function mapPictures(view: PlayerView): Picture[] {
   const map = getMap();
-  const state = fixtureState('midgame');
   const fields = demoFields(map);
   const out: Picture[] = [];
   const views = [
@@ -138,7 +138,7 @@ export function mapPictures(): Picture[] {
     out.push({ name: `planning-${v.tag}`, canvas: paintRect(paintPlanning, base, v.rect) });
     const trees = paintRect(paintGroundColour, base, v.rect);
     const tctx = trees.getContext('2d');
-    if (tctx) drawPlaces(tctx, map, state, v.scale, v.rect);
+    if (tctx) drawPlaces(tctx, map, view, v.scale, v.rect);
     out.push({ name: `trees-${v.tag}`, canvas: trees });
   }
   // The closest view: home and the building ground.
@@ -164,7 +164,7 @@ export function sheetPictures(): Picture[] {
 function oneHex(terrain: TerrainId): GameMap {
   const hexes: MapHex[] = [{ index: 0, col: 0, row: 0, q: 0, r: 0, terrain, region: 'home_valley' as RegionId, fertility: 1, fullTimber: 0 }];
   const fields = terrain === 'field' ? [0] : [];
-  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields, householdFields: fields, settlementFields: [], forests: [], tarpits: [], settlements: [], protectedRegions: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
+  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields, householdFields: fields, settlementFields: [], forests: [], tarpits: [], settlements: [], smiths: [], tents: [], protectedRegions: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
 }
 
 function fieldsSection(): OffscreenCanvas {

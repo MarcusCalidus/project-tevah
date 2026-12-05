@@ -10,7 +10,7 @@
       // hands them back as PNG data, together with timings. Nothing here is part of the game.
       import { mapPictures, sheetPictures, paintRect } from '/src/art/sheet.ts';
       import { paintGroundColour, paintRoughness, terrainSize } from '/src/art/painter.ts';
-      import { getMap } from '/src/sim/index.ts';
+      import { fixtureState, getMap, playerView } from '/src/sim/index.ts';
 
       const MAX_SIDE = 4000;
 
@@ -35,7 +35,7 @@
       window.__run = async (view) => {
         const out = [];
         if (view === 'pictures') {
-          for (const p of [...mapPictures(), ...sheetPictures()]) {
+          for (const p of [...mapPictures(playerView(fixtureState('midgame'))), ...sheetPictures()]) {
             out.push({ name: p.name, data: await png(p.canvas) });
             const k = p.name.startsWith('sheet-planning') || p.name.startsWith('sheet-marks') ? 3 : p.name.endsWith('-home') && !p.name.includes('close') ? 2 : 1;
             if (k > 1) out.push({ name: `${p.name}-x${k}`, data: await png(enlarge(p.canvas, k)) });

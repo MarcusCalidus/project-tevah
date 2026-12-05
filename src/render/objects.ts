@@ -15,11 +15,12 @@
 
 import { BatchedMesh, Color, Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
 import type { BufferGeometry, Material } from 'three';
-import { SEEP } from '../art/ground.ts';
+import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
-import { homeLayout, pileLayout, riverCourse, settlementLayout, siteLayout, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
-import type { BuildingPlace, StumpPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import { fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import type { FieldLook } from '../art/ground.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint } from './coords.ts';
 import type { HeightGrid } from './heights.ts';
@@ -47,10 +48,19 @@ function groundDir(angle: number): { x: number; z: number } {
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
-/** Map data the simulation may gain: settlements with a smith, settlements with tents. Read if present. */
-interface MapExtras {
-  readonly smiths?: readonly number[];
-  readonly tents?: readonly number[];
+/** Materials of small things whose shadows are left out far out (setShadowDetail). */
+const LIGHT_CASTERS = /^(rock|stone|shrub|thatch|grass|soil)$/;
+
+/** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
+const CROWN_FILL = 1.3;
+
+/** A tree with a low-detail version: both sets of instances, one of them shown. */
+interface LodTree {
+  readonly x: number;
+  readonly z: number;
+  readonly near: Placed[];
+  readonly far: Placed[];
+  shown: 'near' | 'far';
 }
 
 export class ObjectLayer {
@@ -67,11 +77,13 @@ export class ObjectLayer {
   /** What each hex's instances were built from, to rebuild only what changed. */
   private readonly built = new Map<number, string>();
   private readonly trees: Placed[] = [];
+  private readonly lodTrees: LodTree[] = [];
   private nearAt: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly tint = new Color();
+  private readonly sample = newSample();
 
   constructor(map: GameMap, library: ModelLibrary, heights: HeightGrid, quality: Quality) {
     this.map = map;
@@ -91,7 +103,7 @@ export class ObjectLayer {
       const index = geometry.index ? Math.max(geometry.index.count * 8, 120000) : 0;
       b = new BatchedMesh(2048, verts, index, material);
       this.capacity.set(b, { verts, index });
-      b.castShadow = this.quality.shadowMap > 0;
+      b.castShadow = this.casts(material);
       b.receiveShadow = true;
       b.sortObjects = false;
       b.perObjectFrustumCulled = true;
@@ -121,9 +133,10 @@ export class ObjectLayer {
     return id;
   }
 
-  /** Adds an instance of every part of a model with one transform. */
-  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }): void {
+  /** Adds an instance of every part of a model with one transform; returns what was placed. */
+  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }): Placed[] {
     const list = this.owners.get(owner) ?? [];
+    const placedNow: Placed[] = [];
     model.parts.forEach((part, i) => {
       const mesh = this.batch(part.material, part.geometry);
       const nearId = this.geometryId(mesh, part.geometry);
@@ -136,9 +149,11 @@ export class ObjectLayer {
       mesh.setColorAt(id, colour ?? this.tint.setRGB(1, 1, 1));
       const placed: Placed = tree && farId !== nearId ? { mesh, id, near: nearId, far: farId, x: tree.x, z: tree.z } : { mesh, id };
       list.push(placed);
+      placedNow.push(placed);
       if (tree && farId !== nearId) this.trees.push(placed);
     });
     this.owners.set(owner, list);
+    return placedNow;
   }
 
   private clearOwner(owner: string): void {
@@ -147,6 +162,7 @@ export class ObjectLayer {
     for (const p of list) p.mesh.deleteInstance(p.id);
     const gone = new Set(list);
     for (let i = this.trees.length - 1; i >= 0; i--) if (gone.has(this.trees[i] as Placed)) this.trees.splice(i, 1);
+    for (let i = this.lodTrees.length - 1; i >= 0; i--) if (gone.has((this.lodTrees[i] as LodTree).far[0] as Placed)) this.lodTrees.splice(i, 1);
     this.owners.delete(owner);
   }
 
@@ -172,6 +188,19 @@ export class ObjectLayer {
     this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), null);
   }
 
+  /** Places a model of the set whole, as a layout's ThingPlace says (its real size times the place's scale). */
+  private thing(owner: string, kind: ModelKind, variant: number, t: ThingPlace, sink = 0.002): void {
+    this.real(owner, kind, variant, t.x, t.y, -t.rotation, t.scale, sink);
+  }
+
+  /** The variant of a kind whose file name contains `word` (an animal grazing or standing), chosen by `pick`. */
+  private variantWith(kind: ModelKind, word: string, pick: number): number {
+    const n = this.library.variants(kind);
+    const fitting: number[] = [];
+    for (let i = 0; i < n; i++) if (this.library.get(kind, i)?.name?.includes(word)) fitting.push(i);
+    return fitting.length > 0 ? (fitting[Math.floor(pick * fitting.length) % fitting.length] as number) : Math.floor(pick * Math.max(1, n));
+  }
+
   // ----- Static things: built once -----
 
   buildStatic(): void {
@@ -188,8 +217,34 @@ export class ObjectLayer {
         if (block) this.add(owner, block, this.compose(p.x, this.heights.at(p.x, p.y) - 0.004, p.y, -p.rotation, 0.024, 0.032, 0.024), null);
       }
     }
+    if (this.library.fromFile('fence')) for (const f of home.fences) this.fence(owner, f);
     this.site(owner);
     this.fordStones(owner);
+  }
+
+  /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
+  private fence(owner: string, f: FencePlace): void {
+    const model = this.library.get('fence', 0);
+    if (!model) return;
+    let piece = 0;
+    for (let i = 0; i + 1 < f.points.length; i++) {
+      const a = f.points[i] as { x: number; y: number };
+      const b = f.points[i + 1] as { x: number; y: number };
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
+      const n = Math.max(1, Math.round(len / (model.size.x * M)));
+      for (let k = 0; k < n; k++, piece++) {
+        if (piece === f.gap) continue;
+        const t = (k + 0.5) / n;
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.y + (b.y - a.y) * t;
+        // Never across a path: a piece where a way runs is left out.
+        sampleGround(groundModel(this.map), x, z, 64, this.sample);
+        if (this.sample.wear > 0.02) continue;
+        const y = this.heights.lowest(x, z, len / n / 2) - 0.002;
+        this.add(owner, model, this.compose(x, y, z, yaw, len / n / model.size.x, M * 0.9, M), null);
+      }
+    }
   }
 
   private building(owner: string, b: BuildingPlace, kind: ModelKind): void {
@@ -303,6 +358,14 @@ export class ObjectLayer {
       });
     }
     this.logs(owner, s.logs.x, s.logs.y, s.logs.count, s.logs.rotation, 0.11);
+    // The model set's planks, tar pot and tools, where it has them.
+    if (this.library.fromFile('plankStack')) this.real(owner, 'plankStack', 0, s.planks.x, s.planks.y, -s.planks.rotation, 0.9);
+    if (this.library.fromFile('tarPot')) this.real(owner, 'tarPot', 0, s.tarPot.x, s.tarPot.y, -s.tarPot.rotation, 0.95, 0.004);
+    for (const tool of s.tools) {
+      const kind: ModelKind = tool.kind === 'axe' ? 'toolAxe' : tool.kind === 'adze' ? 'toolAdze' : 'toolMallet';
+      // Tools are shown a little larger than life, so they read on the map; never turned far (their heads stay along their handles).
+      if (this.library.fromFile(kind)) this.real(owner, kind, 0, tool.x, tool.y, -tool.rotation, 1.6);
+    }
   }
 
   private standInLines(owner: string, s: ReturnType<typeof siteLayout>): void {
@@ -371,15 +434,16 @@ export class ObjectLayer {
   // ----- What the state changes -----
 
   /** Brings trees, stumps, settlements and piles in line with a view; only hexes whose look changed are rebuilt. */
-  update(view: PlayerView): void {
+  update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
     const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
     const piles = new Map(view.piles.map((p) => [p.hex, p]));
-    const extras = this.map as GameMap & MapExtras;
+    this.looks = looks;
     for (const hex of this.map.hexes) {
       const explored = (view.explored[hex.index] ?? 0) > 0 || hex.index === this.map.home || hex.index === this.map.ark;
       let key = explored ? 'e' : 'u';
       const level = hex.terrain === 'forest' ? timberLevel((timber.get(hex.index) ?? hex.fullTimber) / (hex.fullTimber || 1)) : 0;
       if (hex.terrain === 'forest') key += `:t${level}`;
+      if (hex.terrain === 'field') key += `:f${looks.get(hex.index) ?? 'bare'}`;
       const pile = piles.get(hex.index);
       if (pile) key += `:p${Math.ceil(pile.logs / 5)},${Math.ceil(pile.rawTar / 5)}`;
       if (this.built.get(hex.index) === key) continue;
@@ -388,16 +452,101 @@ export class ObjectLayer {
       this.clearOwner(owner);
       if (!explored) continue;
       if (hex.terrain === 'forest') this.stand(owner, hex.index, level);
-      if (hex.terrain === 'settlement') {
-        const s = settlementLayout(this.map, hex.index);
-        for (const b of s.buildings) this.building(owner, b, 'house');
-        for (const w of s.walls) this.wall(owner, w);
-        this.settlementEdge(owner, hex.index, extras.smiths?.includes(hex.index) ?? false, extras.tents?.includes(hex.index) ?? false);
-      }
+      if (hex.terrain === 'settlement') this.settlement(owner, hex.index);
+      if (hex.terrain === 'field') this.field(owner, hex.index, this.looks.get(hex.index) ?? 'bare');
       if (hex.terrain === 'tarpit') this.seep(owner, hex.index);
       if (hex.terrain === 'hill') this.rocks(owner, hex.index);
+      this.scatter(owner, hex.index);
       if (pile) this.pile(owner, hex.index, pile.logs, pile.rawTar);
     }
+  }
+
+  private looks: ReadonlyMap<number, FieldLook> = new Map();
+
+  /** A settlement: with the model set its cluster, dwellings, smithy and tents; the stand-ins otherwise. */
+  private settlement(owner: string, index: number): void {
+    const s = settlementLayout(this.map, index);
+    if (!this.library.fromFile('cluster') && !this.library.fromFile('house')) {
+      for (const b of s.buildings) this.building(owner, b, 'house');
+      for (const w of s.walls) this.wall(owner, w);
+      return;
+    }
+    const v = new Variation(hashInts(index, 401));
+    for (const c of s.clusters) this.thing(owner, this.library.fromFile('cluster') ? 'cluster' : 'house', Math.floor(c.variation * 97), c, 0.006);
+    for (const d of s.dwellings) this.thing(owner, 'house', Math.floor(d.variation * 89), d, 0.006);
+    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f);
+    else for (const w of s.walls) this.wall(owner, w);
+    if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
+    if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
+    if (this.library.fromFile('tent')) for (const t of s.tents) this.thing(owner, 'tent', Math.floor(t.variation * 31), t, 0.004);
+    if (s.pen && this.library.fromFile('pen')) this.thing(owner, 'pen', 0, s.pen, 0.004);
+    if (this.library.fromFile('animal')) for (const a of s.animals) this.thing(owner, 'animal', this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next()), a);
+  }
+
+  /** A field's edge (banks and a hedge of the model set) and, on a ripe field, sheaves. */
+  private field(owner: string, index: number, look: FieldLook): void {
+    const bank = this.library.get('fieldBank', 0);
+    const hedge = this.library.get('hedge', 0);
+    if (bank && this.library.fromFile('fieldBank')) {
+      for (const e of fieldEdgeLayout(this.map, index)) {
+        const model = e.kind === 'hedge' && hedge && this.library.fromFile('hedge') ? hedge : bank;
+        const sx = e.length / (model.size.x * M);
+        const y = this.heights.lowest(e.x, e.y, e.length * 0.3) - 0.003;
+        const isHedge = model === hedge;
+        // The bank a little darker than its file: rough grass in the low sun, not a pale kerb.
+        const k = isHedge ? 1 : 0.68;
+        this.add(owner, model, this.compose(e.x, y, e.y, e.rotation, M * sx, M * (isHedge ? 0.7 : 0.55), M * (isHedge ? 0.7 : 0.9)), this.tint.setRGB(k, k, k));
+      }
+    }
+    if (look === 'ripe' && this.library.fromFile('sheaves')) for (const t of sheafLayout(this.map, index)) this.thing(owner, 'sheaves', 0, t, 0.001);
+  }
+
+  /** Rocks, low stones, shrubs and lone conifers on open ground (art placement's scatter). */
+  private scatter(owner: string, index: number): void {
+    const places = scatterAt(this.map, index);
+    if (places.length === 0) return;
+    const files = this.library.fromFile('rock');
+    for (const p of places) {
+      if (p.kind === 'conifer') {
+        this.loneTree(owner, p);
+        continue;
+      }
+      if (p.kind === 'shrub') {
+        const shrub = this.library.get('hedge', 0);
+        if (!shrub || !this.library.fromFile('hedge')) continue;
+        // A short piece of hedge reads as one shrub: shortened along its length, kept in height.
+        const s = M * p.size;
+        const y = this.heights.lowest(p.x, p.y, 0.02) - 0.004;
+        this.add(owner, shrub, this.compose(p.x, y, p.y, p.rotation, s * 0.9, s * 1.9, s * 1.8), this.tint.setRGB(0.92 + 0.16 * p.variation, 0.92 + 0.16 * p.variation, 0.92 + 0.16 * p.variation));
+        continue;
+      }
+      if (p.kind === 'rock' && files) {
+        this.real(owner, 'rock', Math.floor(p.variation * 5), p.x, p.y, p.rotation, p.size, 0.008);
+        continue;
+      }
+      // Low stones: two or three small lumps (cheap; the model set's rocks are for the larger ones).
+      const v = new Variation(p.seed);
+      const n = v.int(2, 3);
+      for (let i = 0; i < n; i++) {
+        const stone = this.library.get('stone', v.int(0, 2));
+        if (!stone) break;
+        const r = 0.006 * p.size * v.range(0.7, 1.3);
+        const x = p.x + v.range(-0.018, 0.018);
+        const z = p.y + v.range(-0.018, 0.018);
+        this.add(owner, stone, this.compose(x, this.heights.at(x, z) - r * 0.3, z, v.range(0, 6.28), r * 1.3, r, r * 1.1), null);
+      }
+    }
+  }
+
+  /** A lone conifer on open ground: its natural crown, not narrowed to a stand's spacing. */
+  private loneTree(owner: string, p: ScatterPlace): void {
+    const v = new Variation(hashInts(p.seed, 29));
+    // Lone trees are mostly of the narrow, cypress-like habit.
+    const pine = v.next() < 0.3;
+    const young = v.next() < 0.35;
+    const kind: ModelKind = young && this.library.fromFile(pine ? 'pineYoung' : 'cypressYoung') ? (pine ? 'pineYoung' : 'cypressYoung') : pine ? 'pine' : 'cypress';
+    const t: TreePlace = { x: p.x, y: p.y, height: p.size, crown: p.size * 0.22, lean: v.range(0, 0.1), leanToward: v.range(0, Math.PI * 2), habit: pine ? 'pine' : 'cypress', variation: p.variation, seed: p.seed };
+    this.placeTree(owner, t, kind, Math.floor(v.next() * 1000), 1, false);
   }
 
   /** Share of pines in a forest: some forests are mostly cypresses, others mostly pines, by their region. */
@@ -427,27 +576,55 @@ export class ObjectLayer {
     const pine = files ? v.next() < pines : t.habit === 'pine';
     const young = files && v.next() < 0.12 && this.library.fromFile(pine ? 'pineYoung' : 'cypressYoung');
     const kind: ModelKind = young ? (pine ? 'pineYoung' : 'cypressYoung') : pine ? 'pine' : 'cypress';
-    const model = this.library.get(kind, Math.floor(v.next() * 1000));
+    this.placeTree(owner, t, kind, Math.floor(v.next() * 1000), fuller, true, young);
+  }
+
+  /**
+   * Places one tree. A model of the set stands at the layout's height; in a stand (`inStand`) its
+   * crown is scaled to the stand's planting step, so neighbouring crowns just touch and a wood is
+   * neither a gappy orchard nor one solid mass. Where the manifest lists a low-detail version
+   * (`<model>_lod1`), it is placed too and shown beyond a distance, or always at the low level.
+   */
+  private placeTree(owner: string, t: TreePlace, kind: ModelKind, variant: number, fuller: number, inStand: boolean, young = false): void {
+    const v = new Variation(hashInts(t.seed, 41));
+    const model = this.library.get(kind, variant);
     if (!model) return;
     const y = this.heights.at(t.x, t.y) - 0.012;
     // Each tree its own shade, along the needles' own ramp (lighter or darker, never another hue).
     const k = 0.86 + 0.26 * t.variation;
     this.tint.setRGB(k, k, k);
     if (model.metric) {
-      // The model set's needles are dark: lift them a little along their own ramp, so a wood is not a black mass.
-      this.tint.multiplyScalar(1.3);
-      // Height as the layout asks (young trees keep their own size); the crown narrowed, never
-      // widened, towards the layout's crown, so a dense stand does not become one mass.
+      // Needles in a mass of crowns read darker than one tree alone: lift them a little along their ramp.
+      this.tint.multiplyScalar(1.15);
       const sy = young ? M * v.range(0.9, 1.15) : t.height / (model.size.y * M) * M;
       const wide = Math.max(model.size.x, model.size.z) * sy;
-      const sxz = sy * clamp((2.6 * t.crown * fuller) / wide, 0.62, 1);
-      const m = this.compose(t.x, y, t.y, v.range(0, Math.PI * 2), sxz, sy, sxz, { angle: t.lean * 0.4, toward: t.leanToward });
-      this.add(owner, model, m, this.tint);
+      const want = inStand ? STAND_STEP * CROWN_FILL * fuller * (young ? 0.8 : 1) : wide;
+      const sxz = sy * clamp(want / wide, 0.55, 1.15);
+      const m = this.compose(t.x, y, t.y, v.range(0, Math.PI * 2), sxz, sy, sxz, { angle: t.lean * 0.4, toward: t.leanToward }).clone();
+      const lod = this.library.lod(model);
+      const coarse = this.quality.treeDetail === 'coarse';
+      if (!lod || (coarse && !lod.fromFile)) {
+        this.add(owner, model, m, this.tint);
+        return;
+      }
+      // A core without its cards is darker than the whole crown: lift it along the same ramp.
+      const far = this.add(owner, lod.model, m, lod.fromFile ? this.tint : this.tint.clone().multiplyScalar(1.5));
+      if (coarse) return;
+      const near = this.add(owner, model, m, this.tint);
+      const entry: LodTree = { x: t.x, z: t.y, near, far, shown: 'near' };
+      this.lodTrees.push(entry);
+      this.showLod(entry, this.isNear(t.x, t.y) ? 'near' : 'far');
       return;
     }
     const spread = (t.crown / 0.2) * fuller;
     const m = this.compose(t.x, y, t.y, v.range(0, Math.PI * 2), spread, t.height * (0.96 + 0.08 * fuller - 0.04), spread, { angle: t.lean, toward: t.leanToward });
-    this.add(owner, model, m, this.tint, { x: t.x, z: t.y, far: this.library.get(kind, Math.floor(t.seed % 1000), 'far') });
+    this.add(owner, model, m, this.tint, { x: t.x, z: t.y, far: this.library.get(kind, variant, 'far') });
+  }
+
+  private showLod(t: LodTree, which: 'near' | 'far'): void {
+    t.shown = which;
+    for (const p of t.near) p.mesh.setVisibleAt(p.id, which === 'near');
+    for (const p of t.far) p.mesh.setVisibleAt(p.id, which === 'far');
   }
 
   private stump(owner: string, s: StumpPlace): void {
@@ -498,40 +675,15 @@ export class ObjectLayer {
     if (!hex || !this.library.fromFile('rock')) return;
     const c = worldCentre(hex.col, hex.row);
     const v = new Variation(hashInts(hex.col, hex.row, 177));
-    const n = v.int(2, 5);
+    const n = v.int(1, 3);
     for (let i = 0; i < n; i++) {
       const a = v.range(0, Math.PI * 2);
       const r = v.range(0.17, 0.4);
       this.real(owner, 'rock', v.int(0, 9), c.x + Math.cos(a) * r, c.y + Math.sin(a) * r * 0.9, v.range(0, 6.28), v.range(0.9, 1.6), 0.006);
     }
-    if (v.next() < 0.35 && this.library.fromFile('outcrop')) {
+    if (v.next() < 0.22 && this.library.fromFile('outcrop')) {
       const a = v.range(0, Math.PI * 2);
       this.real(owner, 'outcrop', 0, c.x + Math.cos(a) * 0.27, c.y + Math.sin(a) * 0.24, v.range(0, 6.28), v.range(0.8, 1.0), 0.012);
-    }
-  }
-
-  /**
-   * At the edge of a settlement that has them (map data, when the simulation has it): a smithy with
-   * its wares beside it; tents and a stone pen with a few animals standing still.
-   */
-  private settlementEdge(owner: string, index: number, smith: boolean, tents: boolean): void {
-    const hex = this.map.hexes[index];
-    if (!hex) return;
-    const c = worldCentre(hex.col, hex.row);
-    const v = new Variation(hashInts(hex.col, hex.row, 191));
-    if (smith && this.library.fromFile('smithy')) {
-      this.real(owner, 'smithy', 0, c.x + 0.33, c.y - 0.27, 0);
-      if (this.library.fromFile('wares')) this.real(owner, 'wares', 0, c.x + 0.33, c.y - 0.12, 0);
-    }
-    if (tents && this.library.fromFile('tent')) {
-      this.real(owner, 'tent', v.int(0, 9), c.x - 0.36, c.y - 0.22, v.range(-0.2, 0.2));
-      this.real(owner, 'tent', v.int(0, 9), c.x - 0.18, c.y - 0.36, v.range(-0.2, 0.2));
-      if (this.library.fromFile('pen')) {
-        const px = c.x - 0.34;
-        const pz = c.y + 0.2;
-        this.real(owner, 'pen', 0, px, pz, 0);
-        for (let i = 0; i < 4; i++) this.real(owner, 'animal', v.int(0, 9), px + v.range(-0.15, 0.15), pz + v.range(-0.1, 0.1), v.next() < 0.5 ? 0 : Math.PI, 1, 0.002);
-      }
     }
   }
 
@@ -553,16 +705,40 @@ export class ObjectLayer {
       const want = this.isNear(t.x, t.z) ? t.near : t.far;
       if (t.mesh.getGeometryIdAt(t.id) !== want) t.mesh.setGeometryIdAt(t.id, want);
     }
+    for (const t of this.lodTrees) {
+      const want = this.isNear(t.x, t.z) ? 'near' : 'far';
+      if (t.shown !== want) this.showLod(t, want);
+    }
   }
+
+  /**
+   * Whether a batch casts a shadow. The trees' foliage cards never do: the dense core mass under them
+   * throws nearly the same shadow at a third of the cost, and the shadow map is the costliest pass.
+   * Far out (`fullShadows` false) small things (stones, rocks, shrubs, sheaves) stop casting too:
+   * their shadows are a pixel or two there.
+   */
+  private casts(material: Material): boolean {
+    if (this.quality.shadowMap <= 0) return false;
+    if ((material as { alphaTest?: number }).alphaTest) return false;
+    return this.fullShadows || !LIGHT_CASTERS.test(material.name);
+  }
+
+  setShadowDetail(full: boolean): void {
+    if (full === this.fullShadows) return;
+    this.fullShadows = full;
+    for (const [material, b] of this.batches) b.castShadow = this.casts(material);
+  }
+
+  private fullShadows = true;
 
   setQuality(quality: Quality, view: PlayerView | null): void {
     const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail;
     this.quality = quality;
-    for (const b of this.batches.values()) b.castShadow = quality.shadowMap > 0;
+    for (const [material, b] of this.batches) b.castShadow = this.casts(material);
     if (rebuild && view) {
       this.built.clear();
       this.nearAt = { x: 0, z: 0, r: -1 };
-      this.update(view);
+      this.update(view, this.looks);
     }
   }
 

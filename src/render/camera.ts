@@ -24,8 +24,8 @@ export interface CameraState {
 /** Vertical field of view, degrees. */
 export const FOV = 30;
 /** Tilt (angle above the ground plane) at the closest zoom, where the planning view starts, and at the farthest. */
-const PITCH_NEAR = MathUtils.degToRad(36);
-const PITCH_MID = MathUtils.degToRad(62);
+const PITCH_NEAR = MathUtils.degToRad(34);
+const PITCH_MID = MathUtils.degToRad(57);
 const PITCH_FAR = MathUtils.degToRad(90);
 /** Zoom (0 closest, 1 farthest) where the tilt starts to rise to straight down, and where the planning view is complete. */
 export const PLAN_START = 0.8;
@@ -228,7 +228,8 @@ export class CameraRig {
 
 /** The tilt at a zoom (0 closest, 1 farthest), radians. */
 export function pitchAtZoom(zoom: number): number {
-  if (zoom <= PLAN_START) return PITCH_NEAR + (PITCH_MID - PITCH_NEAR) * Math.pow(zoom / PLAN_START, 0.85);
+  // Low over the land through the middle zooms, where the relief and the shadows tell; rising faster towards the planning view.
+  if (zoom <= PLAN_START) return PITCH_NEAR + (PITCH_MID - PITCH_NEAR) * Math.pow(zoom / PLAN_START, 1.15);
   return PITCH_MID + (PITCH_FAR - PITCH_MID) * smoothstep(PLAN_START, PLAN_FULL, zoom);
 }
 

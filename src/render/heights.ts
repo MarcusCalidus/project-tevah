@@ -95,6 +95,39 @@ export class HeightGrid {
     return m;
   }
 
+  /**
+   * How far each vertex lies below (negative) or above (positive) the mean of the land round it,
+   * within `radius` world units: hollows, gullies and the foot of a bank are negative. Two passes of
+   * a box blur, so the mean is smooth.
+   */
+  cavity(radius: number): Float32Array {
+    const r = Math.max(1, Math.round(radius / this.step));
+    const { nx, nz } = this;
+    let a = Float32Array.from(this.data);
+    let b = new Float32Array(a.length);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          let sum = 0;
+          for (let k = -r; k <= r; k++) sum += a[j * nx + Math.min(nx - 1, Math.max(0, i + k))] as number;
+          b[j * nx + i] = sum / (2 * r + 1);
+        }
+      }
+      [a, b] = [b, a];
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          let sum = 0;
+          for (let k = -r; k <= r; k++) sum += a[Math.min(nz - 1, Math.max(0, j + k)) * nx + i] as number;
+          b[j * nx + i] = sum / (2 * r + 1);
+        }
+      }
+      [a, b] = [b, a];
+    }
+    const out = new Float32Array(this.data.length);
+    for (let i = 0; i < out.length; i++) out[i] = (this.data[i] as number) - (a[i] as number);
+    return out;
+  }
+
   /** A coarse, blurred copy (for the camera, which rides over the land without following each bump). */
   smoothed(): HeightGrid {
     if (this.smooth) return this.smooth;

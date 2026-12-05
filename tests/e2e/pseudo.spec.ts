@@ -19,6 +19,8 @@ test('every visible text on the title screen is a translated string', async ({ p
 });
 
 test('every fixture the page knows shows only translated text', async ({ page }) => {
+  // Each fixture mounts the whole 3D map with its model set; the walk over all of them needs more than one page's time.
+  test.slow();
   await openGame(page, 'lang=xx');
   const names = await page.evaluate(() => (document.documentElement.dataset['fixtures'] ?? '').split(',').filter(Boolean));
   // With no fixtures yet this walks nothing and passes; the list lives in KNOWN_FIXTURES in src/app/main.ts.
