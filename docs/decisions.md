@@ -370,6 +370,54 @@ Marco asked whether spoken narration would suit the game, "only for the cut scen
 
 The lead's reading, not Marco's words: the clips ship with the game under `assets/` with an entry in the manifest (the model, its licence, the key of the text and the fingerprint of the text the clip was made from), and the gate fails on a clip whose text has changed or is not cleared; the clips play through the Web Audio API, never through an audio element, so that Silent Mode is respected; the text stays on screen while a clip plays; no voice is cloned from a real person; a changed text gets a new clip. Nothing is built until the first texts are cleared.
 
+## 2026-12-05: the family's look, the Nephilim, village people
+
+Marco saw the first pass of the family figures and wrote: "rendering of family already goes into right direction. Traditionally the sons can have different hair color and skin tone. Ham is usually depicted as dark skinned, Japheth as lighter (maybe with red or blond beard) and Sem as typically semitic. Also the wives could have different skin tones. The nephilim are depicted as being "giants", so bigger than usual and more muscular. also render some village people, like smith etc."
+
+The lead told him what the rules and the notes said until then (the violence is told in text and shows on the map as unsafe regions; Genesis 6 gives no size, *Insight* treats "giants" as other translations' word, the jw.org video pictures them as huge men: `docs/history-notes.md`, C2 and D) and put three questions to him with the question tool. He chose the recommended option each time.
+
+| # | Matter | Marco's decision | Not chosen |
+| --- | --- | --- | --- |
+| 74 | The look of the eight | **The sons differ in hair colour and skin tone, as they are traditionally pictured:** Ham dark-skinned, Japheth lighter, perhaps with a red or blond beard, Shem as typically Semitic. The wives can have different skin tones too. | |
+| 75 | Where Nephilim figures appear | **On the map, in unsafe regions.** A few of them stand or walk in a region that is threatened or unsafe, as the visible reason to stay away. They never strike, carry no weapon in use, have no names, and the family never goes near them. The notes view says that the account gives no size and that their look follows how the publications picture them. | Also beside event texts; build the models and place them later |
+| 76 | How much bigger they are | **A head taller and much broader:** about 2.1 to 2.2 m with a heavy, muscular build. Clearly stronger than anyone else at a glance, and still men. | Half again as tall; twice as tall |
+| 77 | What village people do on the map | **Busy with daily life:** the smith at his anvil, people at the market stalls, herders with animals, people eating and talking. Nobody turns to the family or listens. The response to a warning stays text. | Also show the response to a warning; standing figures only |
+
+The lead's reading, not Marco's words: for decision 74, tone and colour only, on one shared face model, never caricature; the texts of the game still give the Nephilim no height and do not call them giants (history notes C2), and the picture is labelled as a game assumption; village people stand on the same base body as the family (decision 61) and have no names (CONTRIBUTING section 2). For the map: a Nephilim figure is never drawn within two hexes of a family member, so that the note "never close to the family" (`note.assumption.nephilim_shown`) stays true even when a member crosses a threatened region; the figures are a display of the region's state and change no rule.
+
+## 2026-12-05: blocking checkpoint 1, the 3D map
+
+The lead showed Marco the map in 3D at desktop, tablet and phone size as a private page (the pictures are in `docs/checkpoints/2026-12-05-map/`), with his own verdict and the planning view's white fog named as not for approval.
+
+| # | Matter | Marco's words | What follows |
+| --- | --- | --- | --- |
+| 78 | The look of the map | "texture of ground and the whole map look just fine. Buildings on it a bit rough though. may be because of just rendering ground? I would like to see a scene with the family home if that is possible at this stage." | **The ground and the map as a whole are approved.** Work that depends on this look may go on. The buildings get a detail pass, the home first. The family is put onto the real map, and Marco is shown the home at the closest zoom with the family there. |
+
+Still open from the same evening: the faces of the family figures (accept as they are, look for a better free head, or leave them to the polishing run) and whether the tones are right.
+
+## 2026-12-05: the ark's size on the map, faces, textures, clothing
+
+After the map's approval the lead put three questions to Marco with the question tool. A fourth point came from him unasked.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 79 | How big the ark is on the map, where a hex is drawn 20 m across and houses and people stand at their real size | **True to the people's scale, about seven hexes:** about 134 m long and 13 m high for the commanded design, as high as four house storeys. The map round the home is rearranged for it, and the rules' map data changes. | Three hexes at about half scale (the lead's recommendation); one hex, symbolic |
+| 80 | The family's faces, still simple close up after three passes | **Look for a better free head model.** A CC0 head with real facial shapes, fitted to the figures; the licence has to be clear. | Accept them for the map; leave them to the polishing run |
+| 81 | Whether free library textures may be the surface of man-made things (plaster on mud walls, reed, hewn wood) | **Yes, as a surface on our own models.** Shapes and period details stay ours and are checked as facts. This settles the lead's reading of decision 37. | Only for nature |
+| 82 | Clothing | Marco, unasked: **"clothing texture shall be more detailed (it was more detailed in Paul of Tarsus)".** | |
+
+The lead's reading, not Marco's words: for decision 79 the ark is built from the design the player has set, so its footprint has to hold the largest design on offer (350 by 60 cubits, about 156 by 27 m), with building ground beside it; the ark hex of the rules stays the place where the work is ordered. For decision 82, "more detailed" means cloth that shows its weave, folds, seams, hems and wear, and layered dress (an outer garment over a tunic, a sash with a knot), at the level of the figures in Marco's Paul of Tarsus project; nothing of that project's first-century dress (fringes, cases, Roman dress) is taken over, and the plain long garments of decision 22 stay.
+
+## 2026-12-05: blocking checkpoint 2, part one: the figures
+
+The lead showed Marco the figures three times on a private page: the first pass; then the tones, the sitting group and the heads; then the new head (decision 80), the detailed dress (decision 82), round arms and hands, the people of the settlements, the smith and the Nephilim.
+
+| # | Matter | Marco's words | What follows |
+| --- | --- | --- | --- |
+| 83 | The figures | "figures approved with dress and faces" | **The family's figures, their dress and their faces are approved.** The people of the settlements and the Nephilim figures, built with the same body, head and dress, were on the same page. The figures go onto the map. The second part of checkpoint 2, the ark's build stages, is still to come. |
+
+Named on that page as still to correct, and not part of what was approved: two tools at the smithy that lean almost upright, and a stray stone on an awning.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

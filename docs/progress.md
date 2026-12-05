@@ -2,6 +2,65 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
+
+**Merged since the last entry**
+
+- Steps 4a to 4e (pull requests 13, 15, 16, 19, 20): the controller; every id with its text in both languages; saves with a token for the stored text, safe with two tabs, with time limits; the forecast note for warning unprepared.
+- Steps 5e and 5f (pull requests 14, 17): texts for decisions 64 to 77.
+
+**In review or in work**
+
+- Step 3 (pull request 18, to be superseded by `step/03b-figures-on-map`): the map in 3D. The review found one blocker, a path crossing a region rim at a right angle; it is being fixed with the figures.
+- Step 2f (pull request 21): the map makes room for an ark at the people's scale (decision 79).
+- Step 6 (pull request 22): the sound, from the maintainer's own session.
+- The family, the people of the settlements and the Nephilim as figures (`step/03-figures`), approved by Marco (decision 83).
+- The ark as a kit of build stages (`step/03c-ark-kit`).
+- The build-design screen (`step/04f-design-screen`), blocking checkpoint 4.
+
+**Checkpoints**
+
+| Checkpoint | State |
+| --- | --- |
+| 1 The 3D map | Ground and overall look approved (decision 78) |
+| 2 Family and ark stages | Figures approved (decision 83); the ark's build stages still to come |
+| 3 First full interface layout | Not started |
+| 4 The build-design screen | Built; German in work; not yet shown |
+
+**Open**
+
+- A notes view entry for rules section 17 item 35 (the building site beside the home), for the `content` agent.
+- A campaign carried over from the old map is not told what changed. No save from a published build exists, because no published build could save.
+- The largest design on offer needs more timber than the protected regions hold (2,419 against 1,915 logs). It only matters for a design that fails its check anyway.
+- Real browser IndexedDB is tested against a stand-in until the first screen uses the controller.
+
+## 2026-12-05 · Step 3: the map in 3D; blocking checkpoint 1 approved for ground and map
+
+**Done**
+
+- The renderer on three.js: camera (wheel, pinch, drag, tap selects), terrain with relief, ground from CC0 texture sets blended by what lies there and by slope, a lower sun with soft shadows, fields with furrows and rows as geometry, forest with two conifer habits and low-detail trees far out, settlements with dwellings, smithy, tents, a pen and animals, the building ground with tools, hex borders, region rims, mist over unexplored land, the flat planning view.
+- Models by our own Blender scripts (three passes), `docs/assets.md` with a link to every third-party source.
+- The checkpoint tool takes map views for a fixture: `npm run checkpoint -- map --fixture midgame`.
+
+**Checkpoint 1** (pictures: `docs/checkpoints/2026-12-05-map/midgame-{planning,middle,close}-{desktop,tablet,phone-landscape}-en.png`, and `midgame-{settlement,forest-edge,regions}-desktop-en.png`)
+
+- Shown to Marco as a private page on 2026-12-05. His answer (decision 78): the ground and the whole map look fine; the buildings are a bit rough; he wants to see a scene with the family home.
+- Not for approval and being corrected: the planning view's unexplored land (a white surface that read as snow).
+
+**Test status**
+
+`npm run gate` passes on `step/03-render`: 1,056 unit tests, the campaign quick check, the asset check, 595 browser tests.
+
+**Next**
+
+- A detail pass on the buildings, the home first.
+- The family on the map (figures loaded by the renderer), and the home scene for Marco.
+- Review of the branch by the `reviewer` agent, then the merge.
+
+**Open for Marco**
+
+- The family's faces and tones (page shown the same evening).
+
 ## 2026-12-05 · Steps 2d and 5d: ridicule once per season; texts for the smith, trade and the family's warning
 
 **Done**
