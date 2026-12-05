@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { checkCredits } from '../assets/credits.ts';
+
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
  *
@@ -83,6 +85,12 @@ const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'
  */
 const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion'] as const;
 
+/** An `https` address with a host and a path beyond the site's root: a link to the asset's own page, not to a home page. */
+export function isPageAddress(value: string): boolean {
+  if (!isHttpsAddress(value)) return false;
+  return new URL(value).pathname.replace(/\//g, '') !== '';
+}
+
 /** An `https` address with a host and no spaces. */
 export function isHttpsAddress(value: string): boolean {
   if (/\s/.test(value)) return false;
@@ -148,6 +156,8 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
     if (entry.licencePage !== undefined) fail('field "licencePage" is not allowed with licence "own" (the project\'s own files have no licence page)');
   } else if (licence !== '') {
     const page = entry.licencePage;
+    const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+    if (source !== '' && !isPageAddress(source)) fail(`"source" of a third-party file must be an https address of the asset's own page (a path beyond the site's root), got "${source}"`);
     if (page === undefined) fail('missing field "licencePage": a third-party file needs the address of the licence page that was read on the day of download');
     else if (typeof page !== 'string' || !isHttpsAddress(page.trim())) fail('field "licencePage" is not an https address');
   }
@@ -372,5 +382,6 @@ export function checkAssets(root: string): string[] {
     ...checkBuild(join(root, 'dist'), root),
     ...(existsSync(e2e) ? checkBuild(e2e, root) : []),
     ...checkSource(root),
+    ...checkCredits(root),
   ];
 }

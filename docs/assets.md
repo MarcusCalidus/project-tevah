@@ -1,0 +1,40 @@
+# Assets and their sources
+
+This page lists the models, textures and fonts that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project's own scripts.
+
+## From others
+
+| What it is | Kind | Author | Source page | Licence | Fetched | How it was changed | Files |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bare farm soil | texture | Amal Kumar (All), Poly Haven | [polyhaven.com/a/farm_soil](https://polyhaven.com/a/farm_soil) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/soil/soil_color.webp`<br>`assets/textures/soil/soil_normal.webp`<br>`assets/textures/soil/soil_rough.webp` |
+| Conifer (pine) bark | texture | Dimitrios Savva (All), Poly Haven | [polyhaven.com/a/pine_bark](https://polyhaven.com/a/pine_bark) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/bark_conifer/bark_conifer_color.webp`<br>`assets/textures/bark_conifer/bark_conifer_normal.webp`<br>`assets/textures/bark_conifer/bark_conifer_rough.webp` |
+| Dry grass ground | texture | Charlotte Baglioni (All), Poly Haven | [polyhaven.com/a/grass_ground](https://polyhaven.com/a/grass_ground) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/grass_dry/grass_dry_color.webp`<br>`assets/textures/grass_dry/grass_dry_normal.webp`<br>`assets/textures/grass_dry/grass_dry_rough.webp` |
+| Dry rock surface | texture | Dimitrios Savva (Photography), Rico Cilliers (Processing), Poly Haven | [polyhaven.com/a/rock_boulder_dry](https://polyhaven.com/a/rock_boulder_dry) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/rock/rock_color.webp`<br>`assets/textures/rock/rock_normal.webp`<br>`assets/textures/rock/rock_rough.webp` |
+| Gravelly river sand | texture | Dario Barresi (All), Poly Haven | [polyhaven.com/a/gravelly_sand](https://polyhaven.com/a/gravelly_sand) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/sand_gravel/sand_gravel_color.webp`<br>`assets/textures/sand_gravel/sand_gravel_normal.webp`<br>`assets/textures/sand_gravel/sand_gravel_rough.webp` |
+| Lightly clouded midday sky | texture | Greg Zaal (Original), Jarod Guest (Sky edits), Poly Haven | [polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | none: the 1k .hdr file as downloaded (three.js loads it with its RGBELoader, no decoder) | `assets/textures/sky/sky_day_1k.hdr` |
+| Lush grass | texture | ambientCG | [ambientcg.com/a/Grass004](https://ambientcg.com/a/Grass004) | [CC0-1.0](https://docs.ambientcg.com/license/) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/grass/grass_color.webp`<br>`assets/textures/grass/grass_normal.webp`<br>`assets/textures/grass/grass_rough.webp` |
+| Reed thatch (used for straw and reeds, not for roofs) | texture | Rob Tuytel (All), Poly Haven | [polyhaven.com/a/reed_roof_04](https://polyhaven.com/a/reed_roof_04) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/thatch/thatch_color.webp`<br>`assets/textures/thatch/thatch_normal.webp`<br>`assets/textures/thatch/thatch_rough.webp` |
+| Rough plaster (used as mud plaster detail) | texture | Rob Tuytel (All), Poly Haven | [polyhaven.com/a/white_plaster_rough_01](https://polyhaven.com/a/white_plaster_rough_01) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/mud_wall/mud_wall_color.webp`<br>`assets/textures/mud_wall/mud_wall_normal.webp`<br>`assets/textures/mud_wall/mud_wall_rough.webp` |
+| Rough weathered wood grain | texture | Rob Tuytel (All), Poly Haven | [polyhaven.com/a/rough_wood](https://polyhaven.com/a/rough_wood) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/wood_hewn/wood_hewn_color.webp`<br>`assets/textures/wood_hewn/wood_hewn_normal.webp`<br>`assets/textures/wood_hewn/wood_hewn_rough.webp` |
+| Trodden, compacted earth | texture | Christopher Melani (All), Poly Haven | [polyhaven.com/a/park_dirt](https://polyhaven.com/a/park_dirt) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/earth_trodden/earth_trodden_color.webp`<br>`assets/textures/earth_trodden/earth_trodden_normal.webp`<br>`assets/textures/earth_trodden/earth_trodden_rough.webp` |
+
+## Our own
+
+| Script | Files | Kinds | Folder |
+| --- | --- | --- | --- |
+| [`tools/blender/models_buildings.py`](../tools/blender/models_buildings.py) | 20 | model | `assets/models/` |
+| [`tools/blender/models_camp.py`](../tools/blender/models_camp.py) | 10 | model | `assets/models/` |
+| [`tools/blender/models_conifers.py`](../tools/blender/models_conifers.py) | 32 | model | `assets/models/` |
+| [`tools/blender/models_nature.py`](../tools/blender/models_nature.py) | 9 | model | `assets/models/` |
+| [`tools/blender/models_props.py`](../tools/blender/models_props.py) | 6 | model | `assets/models/` |
+| [`tools/blender/models_trees.py`](../tools/blender/models_trees.py) | 3 | model | `assets/models/` |
+| [`tools/blender/textures.py`](../tools/blender/textures.py) | 2 | texture | `assets/textures/needle_cards/` |
+
+## Totals
+
+| Kind | From others: files | From others: size | Our own: files | Our own: size |
+| --- | --- | --- | --- | --- |
+| models | 0 | 0 B | 80 | 5.17 MB |
+| textures | 31 | 10.28 MB | 2 | 206.4 KB |
+| fonts | 0 | 0 B | 0 | 0 B |
+| all | 31 | 10.28 MB | 82 | 5.37 MB |

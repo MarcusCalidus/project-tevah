@@ -31,6 +31,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { CREDITS_PATH, renderCredits } from './credits.ts';
 
 export type AssetKind = 'model' | 'texture' | 'font';
 
@@ -131,6 +132,7 @@ function main(): void {
     console.error(`assets:manifest: ${problems.length} problem(s)`);
     process.exit(1);
   }
+  if (!check) writeFileSync(join(root, CREDITS_PATH), renderCredits(root));
   console.log(`assets:manifest: ${manifest.files.length} entries ok${changed && !check ? ' (updated)' : ''}`);
 }
 
