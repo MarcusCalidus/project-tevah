@@ -117,6 +117,26 @@ What the lead takes "rich" and "professional" to mean, as the bar for the `art-a
 - Ambience per terrain and work sounds (axe, adze, mallet) that sit in the same space as the music.
 - It still follows `CONTRIBUTING.md` section 4: silent until the first tap, quiet in Silent Mode on iPhone and iPad, tension never as a held drone, no rain in tier 1.
 
+## 2026-12-05: art direction
+
+Marco asked whether the art would look professional like Civilization VI. The lead answered no: those games are hand-made 3D art, and this game draws everything in code. Marco's answer, in his words: "I know that code generated graphics are very powerful based on the paul game and also demos I saw from claude/gemini generated game code online. I would suggest you do your best in claude to make it look rich (lighting, texture, etc.) and we have another polishing run with Gemini later?"
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 31 | The look of the map | **Rich, with lighting and texture, as far as code-drawn art can go.** This replaces the flat cut-paper look the lead had first given the `art-audio` agent. Everything is still painted in code at run time; no image file is shipped. |
+| 32 | Polishing | **A later polishing run on the art with Gemini.** |
+
+What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; Marco judges the result at the first blocking checkpoint:
+
+- One light for the whole map. The ground has relief and is shaded from that light.
+- Texture from code: grass and soil, furrows, bark and needles, ripples and depth in water, a dull gloss on tar.
+- Terrain flows across hex borders, and the hex grid lies on top as a quiet, clear line.
+- Trees and dwellings stand up, with a lit side, a shadow side and a cast shadow.
+- The flat planning view at the farthest zoom stays flat, as the concept asks.
+- The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
+
+For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

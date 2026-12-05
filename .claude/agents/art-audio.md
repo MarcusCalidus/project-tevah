@@ -21,8 +21,9 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 ## Rules for the art
 
 - **One palette**, defined once in `src/art/palette.ts` (earth, forest, tar black, sky) and used by every drawing function. No colour literal anywhere else.
-- **Drawn in code only.** No image file, no font file, no bitmap art of any origin. Shapes are redrawn sharply at every zoom level.
+- **Drawn in code only.** No image file, no font file, no bitmap art that is shipped or embedded. What you paint into a canvas at run time is code-drawn and is allowed. Everything is repainted sharply for each zoom class.
 - **Our own look.** Bright, saturated terrain with clear tile borders is a generic convention and is fine. Nothing is taken from Civilization or any other game: no icon, colour scheme, frame, font or figure.
+- **Rich, not flat (decision 31, 2026-12-05).** The maintainer wants lighting and texture: one light for everything, ground with relief shaded from that light, texture painted in code, terrain that flows across hex borders, things that stand up with a lit side, a shadow side and a cast shadow. Painting into offscreen canvases in code is allowed (gradients, per-pixel shading, noise from a hash); the renderer caches the result as textures. Lighting moves a colour along the palette's ramps and adds no new hue. The planning view stays flat. A second assistant polishes the art later, so keep painters readable.
 - **People** are drawn simply, in clothing of the period, with no halo and no glow. Clothing and tools are facts to check, not to guess: if the lead has not given you a checked description, draw the plainest version and list it under "To check" in your report.
 - **Jehovah is never depicted.** No figure, no light beam, no ray, no glowing cloud.
 - **No temple, altar, idol or image of a god** in a settlement.
