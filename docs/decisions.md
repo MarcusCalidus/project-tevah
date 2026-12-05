@@ -148,7 +148,26 @@ Marco asked that the art agent do its best to make the map look like Civilizatio
 
 | # | Topic | Decided |
 | --- | --- | --- |
-| 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+| 33 | How the map is rendered | **Settled by decision 35 (3D).** At the time: not decided yet, on purpose; Marco sees both and then chooses. The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
+## 2026-12-05: the map is 3D
+
+Marco saw the first pass of the painted 2.5D map as a preview, before the planned side-by-side with the 3D sample. His answer, in his words: "2.5D looks cheap, don't use it. I want rich 3d graphics". He then asked whether objects need Blender; the lead answered no: every object is built in code, and a model file would be an asset from outside.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 35 | How the map is rendered | **True 3D, with rich graphics. The painted 2.5D map is not used.** This settles decision 33 and replaces "PixiJS renderer for the hex map" in the concept's stack with three.js for the map. |
+
+What follows from decision 35, as the lead reads it:
+
+- **No assets, as before.** Terrain, trees, dwellings, the ark and the family members are built in code as geometry and materials. No model file, no texture file, no modelling tool.
+- **The painted ground is reused.** The art agent's painter becomes the ground's colour texture without baked light, and its height field becomes the terrain's shape. Light, shadow, tilt and everything that stands up come from the 3D scene.
+- **The flat planning view at the farthest zoom stays 2D,** as the concept asks.
+- **The interface stays DOM** and does not scale with the map.
+- **PixiJS is removed** once nothing uses it.
+- **The first blocking checkpoint** is now the 3D map alone: the look of the terrain and the palette under real light.
+- **Costs the lead named before the decision:** every object needs a shape built in code (the eight family members and the ark's eight stages are the large items); more load on phones and tablets, to be measured on Marco's iPad, Android tablet and iPhone; organic shapes, people above all, come out stylized.
+- **Hard rules that 3D makes harder to keep:** cross shapes can appear from any camera angle (posts and beams, fences, the ark's frame), a conifer must never be a stack of cones, and a round thing must not sit behind a head from the camera's usual angles. The reviewer checks screenshots from several angles.
 
 ## 2026-12-05: painting into a canvas
 
