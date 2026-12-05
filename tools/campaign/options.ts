@@ -1,0 +1,90 @@
+import { STRATEGY_NAMES } from './strategies.ts';
+import { DEFAULT_TURN_LIMIT } from './run.ts';
+
+export interface Options {
+  readonly seeds: number;
+  readonly firstSeed: number;
+  /** Empty means all strategies. */
+  readonly strategies: readonly string[];
+  readonly turnLimit: number;
+  readonly json: string;
+  readonly markdown: string;
+  readonly quick: boolean;
+  readonly help: boolean;
+}
+
+export const DEFAULT_JSON = 'tools/out/campaign.json';
+export const DEFAULT_MARKDOWN = 'tools/out/campaign.md';
+
+export class OptionsError extends Error {}
+
+export const USAGE = `Usage: npm run campaign -- [options]
+  --seeds <n>          seeds per strategy (default 20)
+  --first-seed <n>     first seed (default 1)
+  --strategy <name>    strategy to play; repeatable (default: all)
+  --turn-limit <n>     seasons after which a run stops (default ${DEFAULT_TURN_LIMIT})
+  --json <file>        JSON file (default ${DEFAULT_JSON})
+  --markdown <file>    Markdown file (default ${DEFAULT_MARKDOWN})
+  --quick              the checks of the gate; writes no file
+Strategies: ${STRATEGY_NAMES.join(', ')}`;
+
+function integer(name: string, value: string | undefined, min: number): number {
+  if (value === undefined || !/^-?\d+$/.test(value)) throw new OptionsError(`${name} needs a whole number`);
+  const n = Number(value);
+  if (n < min) throw new OptionsError(`${name} must be at least ${min}`);
+  return n;
+}
+
+function text(name: string, value: string | undefined): string {
+  if (value === undefined || value === '' || value.startsWith('--')) throw new OptionsError(`${name} needs a value`);
+  return value;
+}
+
+/** Reads the command line (without node and the script). Throws OptionsError on a mistake. */
+export function parseOptions(args: readonly string[]): Options {
+  let seeds = 20;
+  let firstSeed = 1;
+  const strategies: string[] = [];
+  let turnLimit = DEFAULT_TURN_LIMIT;
+  let json = DEFAULT_JSON;
+  let markdown = DEFAULT_MARKDOWN;
+  let quick = false;
+  let help = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    const [flag, inline] = arg.startsWith('--') && arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, undefined];
+    const value = (): string | undefined => inline ?? args[++i];
+    switch (flag) {
+      case '--seeds':
+        seeds = integer('--seeds', value(), 1);
+        break;
+      case '--first-seed':
+        firstSeed = integer('--first-seed', value(), 0);
+        break;
+      case '--strategy': {
+        const name = text('--strategy', value());
+        if (!STRATEGY_NAMES.includes(name)) throw new OptionsError(`unknown strategy ${name}; known: ${STRATEGY_NAMES.join(', ')}`);
+        if (!strategies.includes(name)) strategies.push(name);
+        break;
+      }
+      case '--turn-limit':
+        turnLimit = integer('--turn-limit', value(), 1);
+        break;
+      case '--json':
+        json = text('--json', value());
+        break;
+      case '--markdown':
+        markdown = text('--markdown', value());
+        break;
+      case '--quick':
+        quick = true;
+        break;
+      case '--help':
+        help = true;
+        break;
+      default:
+        throw new OptionsError(`unknown option ${arg}`);
+    }
+  }
+  return { seeds, firstSeed, strategies, turnLimit, json, markdown, quick, help };
+}
