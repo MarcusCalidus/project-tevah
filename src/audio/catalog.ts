@@ -1,0 +1,25 @@
+import { DANGER } from './music/danger.ts';
+import { MARKET } from './music/market.ts';
+import type { Piece } from './music/score.ts';
+import { SEASONS } from './music/seasons.ts';
+import { TITLE_THEME } from './music/title-theme.ts';
+import { WARNING } from './music/warning.ts';
+import { WORSHIP_EVENING } from './music/worship-evening.ts';
+
+/**
+ * Everything the game can play, by id. The ids are not text for the player; the interface names a track through
+ * the translation files if it ever shows one.
+ */
+export interface CatalogEntry {
+  readonly id: string;
+  readonly kind: 'music' | 'sound';
+  readonly piece: Piece;
+}
+
+const MUSIC: readonly Piece[] = [TITLE_THEME, SEASONS, WORSHIP_EVENING, WARNING, MARKET, DANGER];
+
+export const CATALOG: readonly CatalogEntry[] = MUSIC.map((piece) => ({ id: piece.id, kind: 'music', piece }));
+
+export function entryOf(id: string): CatalogEntry | undefined {
+  return CATALOG.find((entry) => entry.id === id);
+}
