@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { t as tFunction } from '../../src/i18n/index.ts';
 import { fingerprint } from '../../src/i18n/fingerprint.ts';
+import { CLOSE as MARK_CLOSE, NUM_CLOSE, NUM_OPEN, OPEN as MARK_OPEN } from '../e2e/text-rules.ts';
 import {
-  MARK_CLOSE,
-  MARK_OPEN,
-  NUM_CLOSE,
-  NUM_OPEN,
   formatNumber,
   getLanguage,
   parseLanguage,
@@ -104,9 +101,22 @@ describe('formatNumber (step 1c, point 2)', () => {
     expect(formatNumber(-3)).toBe('-3');
   });
 
-  it('wraps the result in number markers in the pseudo-language', () => {
+  it('is plain in the pseudo-language: only a number filled into a template inside t() is marked', async () => {
     setLanguage('xx');
-    expect(formatNumber(12)).toBe(`${NUM_OPEN}12${NUM_CLOSE}`);
+    expect(formatNumber(1234)).toBe('1,234');
+    const lines = (await import('../../src/i18n/catalog.ts')).english as Record<string, string>;
+    const original = lines['ui.rotate_device'];
+    lines['ui.rotate_device'] = 'Felled {n}';
+    try {
+      expect(t('ui.rotate_device', { n: 1234 })).toBe(`${MARK_OPEN}Felled ${MARK_CLOSE}${NUM_OPEN}1,234${NUM_CLOSE}`);
+    } finally {
+      lines['ui.rotate_device'] = original as string;
+    }
+  });
+
+  it('does not export the markers: code cannot produce them', async () => {
+    const mod = (await import('../../src/i18n/index.ts')) as Record<string, unknown>;
+    for (const name of ['MARK_OPEN', 'MARK_CLOSE', 'NUM_OPEN', 'NUM_CLOSE']) expect(mod[name], name).toBeUndefined();
   });
 
   it('is what a numeric template parameter gets', async () => {

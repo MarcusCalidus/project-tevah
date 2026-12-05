@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import type { Project } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import { deployedUrl, port, pseudoUrl } from './tests/e2e/ports.ts';
 import { PORT_OFFSETS, portBase } from './tools/lib/ports.ts';
 
@@ -8,6 +9,13 @@ import { PORT_OFFSETS, portBase } from './tools/lib/ports.ts';
  * that are narrow or upright but are not phones and must show the normal page.
  * `rotateScreen` in the metadata says whether the rotate screen must be shown.
  */
+// Only in the main Playwright process (not in a worker, and not when Vitest reads this file): if a port of the
+// gate is taken, say how to get out instead of Playwright's bare "already used".
+if (process.env['TEST_WORKER_INDEX'] === undefined && process.env['VITEST'] === undefined) {
+  const check = spawnSync(process.execPath, ['tools/lib/port-free.ts', String(port), String(portBase() + PORT_OFFSETS.pseudo)], { encoding: 'utf8', cwd: import.meta.dirname });
+  if (check.status !== 0) throw new Error(check.stderr.trim() || 'a port of the gate is in use; set TEVAH_PORT_BASE');
+}
+
 const common = { browserName: 'chromium' as const, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' as const };
 
 const projects: Project[] = [

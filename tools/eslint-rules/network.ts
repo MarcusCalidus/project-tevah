@@ -18,6 +18,10 @@ import type { Node, RuleContext } from './ast.ts';
  *    (`new Image().src = ...`, `link.href = ...`), also through `setAttribute` or an object literal;
  *  - `navigator.serviceWorker`, whatever is done with it.
  *
+ * Anywhere (option `allowJwLiterals` turns it off): a string or template literal that contains `jw.org` is an
+ * error, so that `const u = 'https://wol.jw.org/...'; page.goto(u)` is found without following the variable.
+ * Left open: an address assembled from pieces, the `user@host` trick, `node:http` and `node:net` used with a computed host.
+ *
  * One deliberate exception (option `allowLinks`, on for `src/content/`): a link that the player opens. The game
  * links to scripture, and an `<a href>` to wol.jw.org or jw.org that `chapterAddress` builds or that the content
  * index lists is how it does that (CONTRIBUTING section 1: "The game links to wol.jw.org instead"). Opening a link
@@ -84,6 +88,8 @@ function chain(node: Node | null | undefined): string {
 interface Options {
   readonly scope?: 'src' | 'tooling';
   readonly allowLinks?: boolean;
+  /** `src/content/` and the tests of that code may hold a literal that names jw.org. */
+  readonly allowJwLiterals?: boolean;
 }
 
 export default {
@@ -92,7 +98,7 @@ export default {
     schema: [
       {
         type: 'object',
-        properties: { scope: { enum: ['src', 'tooling'] }, allowLinks: { type: 'boolean' } },
+        properties: { scope: { enum: ['src', 'tooling'] }, allowLinks: { type: 'boolean' }, allowJwLiterals: { type: 'boolean' } },
         additionalProperties: false,
       },
     ],
@@ -101,6 +107,7 @@ export default {
       unchecked: '"{{ name }}" may be used in tools and tests only with a local ("127.0.0.1", "localhost") or relative address that can be read in the code.',
       remote: 'Do not use a remote address ("{{ name }}"): no tool, no test and not the game makes a request to a remote host (CONTRIBUTING section 4).',
       jw: 'A request to jw.org or wol.jw.org ("{{ name }}"). No tool, no test and not the game makes one: CONTRIBUTING section 1, "Terms of use of jw.org" ("Do not build or ship a tool that collects, copies or scrapes data from jw.org or wol.jw.org. The game makes no request to those sites; it only shows links").',
+      jwLiteral: 'A string that names jw.org or wol.jw.org ("{{ name }}"). Only src/content/ (the links that the player opens) and the tests of that code may hold one: CONTRIBUTING section 1, "Terms of use of jw.org". An address in a variable is still an address that something may request.',
       module: 'Do not import "{{ name }}": it exists to make remote requests (CONTRIBUTING section 4).',
       worker: 'navigator.serviceWorker is not used: the game works from its own files and caches nothing outside the browser\'s own cache.',
     },
@@ -181,7 +188,16 @@ export default {
       flagAddress(node, prefix);
     };
 
+    const jwLiteral = (node: Node, value: string) => {
+      if (!options.allowJwLiterals && JW.test(value)) context.report({ node, messageId: 'jwLiteral', data: { name: value.slice(0, 60) } });
+    };
     return {
+      Literal(node: Node) {
+        if (typeof node.value === 'string') jwLiteral(node, node.value);
+      },
+      TemplateElement(node: Node) {
+        jwLiteral(node, (node.value?.cooked as string | undefined) ?? '');
+      },
       Identifier(node: Node) {
         const name = node.name as string;
         if (!inSrc || !GLOBALS.has(name)) return;

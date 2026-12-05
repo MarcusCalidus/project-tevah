@@ -9,7 +9,10 @@ import { judge } from './text-rules.ts';
  * What counts as hard-coded text, per string:
  *  - A string with a marked segment may hold nothing else but white space outside the markers. So
  *    `⟦Gold⟧ 12`, `⟦Food⟧: 40` and `⟦Gold⟧ 12 ⟦logs⟧` fail: a number that belongs to a sentence goes
- *    through a template parameter, which formats it for the language (`formatNumber`).
+ *    through a template parameter, which formats it for the language. A number formatted outside a template
+ *    (`formatNumber`) is bare, and fails next to a translated word.
+ *  - The direct text nodes of one element are also judged joined: `el.append(t(k), ': ', '12')` reads
+ *    "Gold: 12" and fails, though each node alone looks fine.
  *  - A string with no marked segment may be made only of digits, punctuation, math signs, currency signs and
  *    the degree sign: "12", "3 / 5", "+2", "−4", "×3", "50%", "€", "°". That is a count in its own element or
  *    a separator in its own element. Any letter (in any script), emoji or pictograph needs a translation.
@@ -105,6 +108,11 @@ async function collect(page: Page): Promise<Collected> {
           continue;
         }
         if (!shown) continue;
+        // The direct text nodes of one element, together: they read as one line.
+        const direct = [...el.childNodes].filter((child): child is Text => child.nodeType === Node.TEXT_NODE);
+        if (direct.length > 1 && !['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION', 'OPTGROUP'].includes(el.tagName)) {
+          check('text (direct text nodes together)', direct.map((child) => child.data).join(''));
+        }
         for (const name of attributes) check(name, el.getAttribute(name));
         if (el instanceof HTMLButtonElement) check('button value', el.getAttribute('value'));
         if (el instanceof HTMLInputElement) {

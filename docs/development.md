@@ -95,7 +95,9 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |
-| Text that appears later in a browser test (a toast, delayed text, a changed attribute) | the recorder that `tests/e2e/fixtures.ts` installs in every test (`tests/e2e/recorder.ts`) |
+| Text that appears later in a browser test (a toast, delayed text, a changed attribute, a panel built hidden and shown later) | the recorder (`tests/e2e/recorder.ts`) that the shared fixture `tests/e2e/fixtures.ts` installs in every test that takes `test` from it. That is enforced by the lint rule `tevah/fixture-only`: in `tests/e2e/`, `test` and `expect` may not be imported from `@playwright/test` (exempt: `fixtures.ts` and `pseudo-check.ts`) |
+| The pseudo-language markers ⟦ ⟧ ⟪ ⟫ are made by `src/i18n/index.ts` only; numbers are marked only inside a template in `t()` | not exported; ESLint `tevah/no-marker-characters` for `src/` |
+| A literal that names jw.org | ESLint `tevah/no-network`: an error everywhere except `src/content/` and `tests/unit/` (and the rule files) |
 
 ## Ports
 

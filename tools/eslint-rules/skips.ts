@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { propertyName } from './ast.ts';
 import type { Node, RuleContext } from './ast.ts';
 
 /**
  * A skipped test is a check that does not run (CLAUDE.md: "Never weaken, skip or delete a check"). So
  * `it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `test.describe.skip`,
- * `testInfo.skip()` and the old `xit`, `xtest`, `xdescribe` fail lint. A left-over `.only` is refused by the
+ * `ctx.skip()`, `info.fixme()` and `x.fail()` on any identifier inside `tests/`, `it.fails`, and the old `xit`, `xtest`, `xdescribe` fail lint. A left-over `.only` is refused by the
  * Vitest and Playwright configs.
  *
  * The one way to allow a skip: a comment on the line directly before it that names an entry of docs/progress.md
@@ -20,7 +20,9 @@ import type { Node, RuleContext } from './ast.ts';
  */
 
 const ROOTS = new Set(['it', 'test', 'describe', 'suite', 'bench', 'testInfo']);
-const SKIPS = new Set(['skip', 'todo', 'skipIf', 'runIf', 'fixme']);
+const SKIPS = new Set(['skip', 'todo', 'skipIf', 'runIf', 'fixme', 'fails']);
+/** Called on any identifier inside tests/ (`ctx.skip()`, `info.fixme()`, `test.fail()`): the parameter may have any name. */
+const CALLED_SKIPS = new Set(['skip', 'fixme', 'fail']);
 const OLD = new Set(['xit', 'xtest', 'xdescribe']);
 const TEST_MODULES = /^(?:vitest|@playwright\/test|(?:\.\.?\/)+(?:[\w-]+\/)*fixtures(?:\.ts)?)$/;
 const ALLOWANCE = /docs\/progress\.md\W+"([^"]{8,})"/;
@@ -41,6 +43,7 @@ export default {
     const options = (context.options[0] ?? {}) as Options;
     const root = options.root ?? resolve(import.meta.dirname, '..', '..');
     const names = new Set(ROOTS);
+    const inTests = relative(root, context.filename).split(sep)[0] === 'tests';
     const progressPath = join(root, 'docs', 'progress.md');
     const progress = existsSync(progressPath) ? readFileSync(progressPath, 'utf8') : '';
 
@@ -73,9 +76,14 @@ export default {
       },
       MemberExpression(node: Node) {
         const name = propertyName(node);
-        if (name === undefined || !SKIPS.has(name)) return;
+        if (name === undefined || !(SKIPS.has(name) || CALLED_SKIPS.has(name))) return;
         const root = rootOf(node.object as Node);
-        if (root !== undefined && names.has(root)) report(node, `${root}...${name}`);
+        if (root !== undefined && names.has(root)) {
+          report(node, `${root}...${name}`);
+          return;
+        }
+        const called = node.parent?.type === 'CallExpression' && node.parent.callee === node;
+        if (inTests && called && CALLED_SKIPS.has(name) && (node.object as Node).type === 'Identifier') report(node, `${root ?? '?'}.${name}()`);
       },
       Identifier(node: Node) {
         if (!OLD.has(node.name as string)) return;

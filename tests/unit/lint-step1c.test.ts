@@ -187,7 +187,7 @@ describe('skipped tests fail lint (step 1c, point 9)', () => {
     const messages = linter.verify(
       code,
       [{ files: ['**/*.js'], plugins: { tevah: { rules: { 'no-skipped-tests': skips as never } } }, rules: { 'tevah/no-skipped-tests': ['error', { root: progress }] }, languageOptions: { ecmaVersion: 2023, sourceType: 'module' } }],
-      { filename: 'probe.test.js' },
+      { filename: 'tests/unit/probe.test.js' },
     );
     return messages.map((m) => m.message);
   };
@@ -293,5 +293,52 @@ describe('layer rule: absolute paths, URLs and workers (step 1c, point 10)', () 
     expect(await layers('export const a = (p: string) => new URL(p, import.meta.url);')).toHaveLength(1);
     expect(await layers("export const a = new Worker(new URL('../i18n/w.ts', import.meta.url));")).toEqual([]);
     expect(await layers("export const a = new URL('https://example.com/x', 'https://example.com');")).toEqual([]);
+  });
+});
+
+describe('step 1c follow-up: ordinary accidents', () => {
+  const only2 = (messages: string[], rule: string) => messages.filter((m) => m.startsWith(`${rule}:`));
+
+  it('refuses the marker characters in a literal outside src/i18n/index.ts', async () => {
+    for (const code of ["export const a = '⟦Gold⟧';", 'export const a = `⟪${1}⟫`;', "export const a = '⟧';"]) {
+      expect(only2(await lintAs('src/ui/probe.ts', code), 'tevah/no-marker-characters'), code).not.toEqual([]);
+    }
+    expect(only2(await lintAs('src/i18n/index.ts', "export const a = '⟦';"), 'tevah/no-marker-characters')).toEqual([]);
+    expect(only2(await lintAs('src/ui/probe.ts', "export const a = 'plain';"), 'tevah/no-marker-characters')).toEqual([]);
+  });
+
+  it('wants test and expect in tests/e2e from the fixture, not from Playwright', async () => {
+    const fixture = (code: string, path = 'tests/e2e/probe.spec.ts') => lintAs(path, code).then((m) => only2(m, 'tevah/fixture-only'));
+    expect(await fixture("import { test } from '@playwright/test';\nexport const a = test;")).toHaveLength(1);
+    expect(await fixture("import { test as base, expect } from '@playwright/test';\nexport const a = [base, expect];")).toHaveLength(2);
+    expect(await fixture("import * as pw from '@playwright/test';\nexport const a = pw;")).toHaveLength(1);
+    expect(await fixture("import pw from '@playwright/test';\nexport const a = pw;")).toHaveLength(1);
+    expect(await fixture("export { test } from '@playwright/test';")).toHaveLength(1);
+    expect(await fixture("export const a = () => import('@playwright/test');")).toHaveLength(1);
+    expect(await fixture("import { test } from './fixtures.ts';\nimport type { Page } from '@playwright/test';\nimport { chromium } from '@playwright/test';\nexport const a = [test, chromium];")).toEqual([]);
+    expect(await fixture("import { test, expect } from '@playwright/test';\nexport const a = [test, expect];", 'tests/e2e/fixtures.ts')).toEqual([]);
+    expect(await fixture("import { expect } from '@playwright/test';\nexport const a = expect;", 'tests/e2e/pseudo-check.ts')).toEqual([]);
+  });
+
+  it('refuses a literal that names jw.org, also when it is only put in a variable', async () => {
+    const code = "export const u = 'https://wol.jw.org/en/wol/binav/r1/lp-e/nwtsty';\nexport const go = (page: { goto(u: string): void }) => page.goto(u);";
+    for (const path of ['src/ui/probe.ts', 'src/app/probe.ts', 'tools/probe/index.ts', 'tests/e2e/probe.spec.ts', 'playwright.config.ts']) {
+      expect(only2(await lintAs(path, code), 'tevah/no-network').length, path).toBeGreaterThan(0);
+    }
+    expect(only2(await lintAs('tools/probe/index.ts', 'export const u = `https://wol.jw.org/${1}`;'), 'tevah/no-network').length).toBeGreaterThan(0);
+    for (const path of ['src/content/links.ts', 'tests/unit/links.test.ts']) {
+      expect(only2(await lintAs(path, "export const u = 'https://wol.jw.org/en';"), 'tevah/no-network'), path).toEqual([]);
+    }
+    expect(only2(await lintAs('tests/e2e/probe.spec.ts', "export const u = 'https://example.com/';"), 'tevah/no-network')).toEqual([]);
+  });
+
+  it('refuses skip, fixme and fail on any identifier inside tests/, and it.fails', async () => {
+    const skipped = async (code: string, path = 'tests/e2e/probe.spec.ts') => only2(await lintAs(path, code), 'tevah/no-skipped-tests');
+    expect(await skipped("export const a = (ctx: { skip(): void }) => ctx.skip();")).toHaveLength(1);
+    expect(await skipped("export const a = (info: { fixme(): void }) => info.fixme();")).toHaveLength(1);
+    expect(await skipped("export const a = (x: { fail(): void }) => x.fail();", 'tests/unit/probe.test.ts')).toHaveLength(1);
+    expect(await skipped("it.fails('a', () => {});", 'tests/unit/probe.test.ts')).toHaveLength(1);
+    expect(await skipped("export const a = (ctx: { skip(): void }) => ctx.skip();", 'src/app/probe.ts')).toEqual([]);
+    expect(await skipped('export const a = (o: { skip: number }) => o.skip;')).toEqual([]);
   });
 });

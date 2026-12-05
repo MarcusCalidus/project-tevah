@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import playwright from '../../playwright.config.ts';
+import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { PORT_OFFSETS, defaultPortBase, portBase } from '../../tools/lib/ports.ts';
 import { deployedUrl, pseudoUrl } from '../e2e/ports.ts';
 import vitest from '../../vitest.config.ts';
@@ -31,6 +33,8 @@ describe('other checkouts inside this one (step 1c)', () => {
     const { ESLint } = await import('eslint');
     const eslint = new ESLint({ cwd: process.cwd() });
     expect(await eslint.isPathIgnored(`${process.cwd()}/.claude/worktrees/agent-x/src/art/sheet.ts`)).toBe(true);
+    // ...but nothing else under .claude is skipped
+    expect(await eslint.isPathIgnored(`${process.cwd()}/.claude/agents/probe.ts`)).toBe(false);
     expect(await eslint.isPathIgnored(`${process.cwd()}/src/art/sheet.ts`)).toBe(false);
   });
 });
@@ -54,6 +58,24 @@ describe('ports (step 1c, point 10)', () => {
     expect(portBase({}, '/a')).toBe(defaultPortBase('/a'));
     expect(() => portBase({ TEVAH_PORT_BASE: 'x' }, '/a')).toThrow();
     expect(() => portBase({ TEVAH_PORT_BASE: '80' }, '/a')).toThrow();
+  });
+
+  it('never starts at 5000 or 7000, which macOS uses', () => {
+    for (let i = 0; i < 20_000; i++) expect([5000, 7000]).not.toContain(defaultPortBase(`/work/checkout-${i}`));
+  });
+
+  it('stops with a message that names TEVAH_PORT_BASE when a port is in use', async () => {
+    const server = createServer();
+    const taken = await new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as { port: number }).port)));
+    try {
+      const busy = spawnSync(process.execPath, ['tools/lib/port-free.ts', String(taken)], { encoding: 'utf8' });
+      expect(busy.status).toBe(1);
+      expect(busy.stderr).toContain('TEVAH_PORT_BASE');
+      expect(busy.stderr).toContain(String(taken));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    expect(spawnSync(process.execPath, ['tools/lib/port-free.ts', String(taken)], { encoding: 'utf8' }).status).toBe(0);
   });
 
   it('gives two worktrees different default ports, in a range that holds the three servers', () => {

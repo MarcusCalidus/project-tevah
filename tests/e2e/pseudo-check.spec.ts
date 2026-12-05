@@ -48,6 +48,17 @@ test.describe('the pseudo-language check', () => {
     { name: 'a value passed into a template as a plain string', body: '<p>⟦Felled by ⟧Shem</p>', expected: 'Shem' },
     { name: 'a plain number string passed into a template', body: '<p>⟦Felled ⟧12⟦ logs⟧</p>', expected: 'text outside the markers' },
     { name: 'number markers that hold a word', body: '<p>⟦Gold: ⟧⟪many⟫</p>', expected: 'not a number' },
+    {
+      name: 'sibling text nodes: a translated word, a separator and a number put together in code',
+      body: '<p id="p"></p><script>document.getElementById("p").append(document.createTextNode("⟦Gold⟧"), ": ", String(12))</script>',
+      expected: 'direct text nodes together',
+    },
+    {
+      name: 'a translated word and a number formatted outside a template (bare digits)',
+      body: '<p id="p"></p><script>document.getElementById("p").append("⟦Gold⟧", " ", (12).toLocaleString("en-US"))</script>',
+      expected: 'direct text nodes together',
+    },
+    { name: 'number markers that hold non-ASCII digits', body: '<p>⟦Gold: ⟧⟪١٢⟫</p>', expected: 'not a number' },
     { name: 'a letter among numbers', body: '<p>⟦Gold⟧ 12x</p>', expected: '12x' },
     { name: 'an emoji used as a label', body: '<p>⟦Gold⟧ 🔥</p>', expected: '🔥' },
     { name: 'an unbalanced marker', body: '<p>⟦Gold</p>', expected: 'Gold' },
@@ -155,6 +166,53 @@ test.describe('the recorder of text that appears later', () => {
       document.body.append(toast, hidden);
     });
     expect(await recorder.problems()).toEqual([]);
+  });
+
+  test('finds sibling text nodes that read as one line', async ({ page, recorder }) => {
+    await openGame(page, 'lang=xx');
+    await page.evaluate(() => {
+      const line = document.createElement('p');
+      document.body.append(line);
+      line.append('⟦Gold⟧', ': ', String(12));
+    });
+    expect((await recorder.problems()).join('\n')).toContain('direct text nodes together');
+    recorder.discard();
+  });
+
+  test('finds text that was written while its panel was hidden and shown later, by class, by hidden and by style', async ({ page, recorder }) => {
+    await openGame(page, 'lang=xx');
+    await page.evaluate(() => {
+      const style = document.createElement('style');
+      style.textContent = '.closed { display: none }';
+      document.head.append(style);
+      const make = (text: string) => {
+        const panel = document.createElement('div');
+        const inner = document.createElement('p');
+        inner.textContent = text;
+        panel.append(inner);
+        return panel;
+      };
+      const byClass = make('Class panel');
+      byClass.className = 'closed';
+      const byAttribute = make('Attribute panel');
+      byAttribute.hidden = true;
+      const byStyle = make('Style panel');
+      byStyle.style.display = 'none';
+      const neverShown = make('Never shown panel');
+      neverShown.hidden = true;
+      const removed = make('Removed while hidden panel');
+      removed.hidden = true;
+      document.body.append(byClass, byAttribute, byStyle, neverShown, removed);
+      removed.remove();
+      byClass.className = '';
+      byAttribute.hidden = false;
+      byStyle.style.display = '';
+    });
+    const problems = (await recorder.problems()).join('\n');
+    for (const text of ['Class panel', 'Attribute panel', 'Style panel']) expect(problems).toContain(text);
+    expect(problems).not.toContain('Never shown');
+    expect(problems).not.toContain('Removed while hidden');
+    recorder.discard();
   });
 
   test('judges only what runs in lang=xx', async ({ page, recorder }) => {

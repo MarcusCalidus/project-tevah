@@ -7,12 +7,16 @@ export type { TextKey } from './catalog.ts';
 /** `xx` is the pseudo-language for tests: English, every looked-up string wrapped in markers. */
 export type Language = 'en' | 'de' | 'xx';
 
+/**
+ * The markers are private to this file on purpose: code outside it must not be able to produce them (the lint
+ * rule `tevah/no-marker-characters` also refuses the four characters in any literal in `src/` elsewhere).
+ */
 /** In the pseudo-language, round the literal parts of a looked-up template, and round a text that came from `t()` as a whole. */
-export const MARK_OPEN = '⟦';
-export const MARK_CLOSE = '⟧';
+const MARK_OPEN = '⟦';
+const MARK_CLOSE = '⟧';
 /** In the pseudo-language, round a number that the i18n layer formatted for a template parameter. */
-export const NUM_OPEN = '⟪';
-export const NUM_CLOSE = '⟫';
+const NUM_OPEN = '⟪';
+const NUM_CLOSE = '⟫';
 
 export const DEFAULT_LANGUAGE: Language = 'en';
 
@@ -75,19 +79,24 @@ const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
 
 const numberFormats = new Map<Language, Intl.NumberFormat>();
 
-/**
- * A number in the current language's own format: German "1.234,5", English "1,234.5". Numbers that
- * reach a template as parameters go through this by default. In the pseudo-language the result is
- * wrapped in the number markers, so that the browser test sees that it came from here and not from code.
- */
-export function formatNumber(value: number): string {
+/** The number in the current language's own format: German "1.234,5", English "1,234.5". */
+function format(value: number): string {
   let format = numberFormats.get(current);
   if (!format) {
     format = new Intl.NumberFormat(current === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 6 });
     numberFormats.set(current, format);
   }
-  const text = format.format(value);
-  return current === 'xx' ? `${NUM_OPEN}${text}${NUM_CLOSE}` : text;
+  return format.format(value);
+}
+
+/**
+ * A number in the current language's own format, for a number that stands alone (a count in its own element).
+ * It is plain text in every language, also in the pseudo-language: only a number that is filled into a template
+ * inside `t()` is marked there. A line put together in code from `t()` and `formatNumber()` therefore shows
+ * bare digits next to a translated word, which the browser test refuses.
+ */
+export function formatNumber(value: number): string {
+  return format(value);
 }
 
 /**
@@ -112,7 +121,7 @@ function fill(template: string, params: Params | undefined): string {
     }
     out += wrap(literal);
     literal = '';
-    out += typeof value === 'number' ? formatNumber(value) : value;
+    out += typeof value === 'number' ? (pseudo ? `${NUM_OPEN}${format(value)}${NUM_CLOSE}` : format(value)) : value;
   }
   return out + wrap(literal + template.slice(last));
 }

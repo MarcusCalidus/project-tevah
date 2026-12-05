@@ -6,11 +6,12 @@
  * What the i18n layer produces in `lang=xx` (src/i18n/index.ts):
  *  - the literal parts of a looked-up template are wrapped in ⟦ ⟧;
  *  - a value that came from `t()` is a marked segment of its own;
- *  - a number that went through `formatNumber` is wrapped in ⟪ ⟫;
+ *  - a number that is filled into a template inside `t()` is wrapped in ⟪ ⟫ (a number formatted outside a
+ *    template is bare, so it fails next to a translated word);
  *  - a string that code passed in, or wrote itself, has no marker.
  *
  * The rule:
- *  1. Remove every marked segment (nested ones too). A ⟪ ⟫ segment must hold a number.
+ *  1. Remove every marked segment (nested ones too). A ⟪ ⟫ segment must hold a number (ASCII digits and separators).
  *  2. If anything was removed, only white space may be left. A number or a sign next to a translated
  *     word is a line put together in code, with its word order fixed there (CONTRIBUTING section 8);
  *     it belongs in a template parameter.
@@ -26,7 +27,8 @@ export const NUM_CLOSE = '⟫';
 
 const text = /⟦[^⟦⟧⟪⟫]*⟧/g;
 const number = /⟪([^⟦⟧⟪⟫]*)⟫/g;
-const numberContent = /^[\s\p{N}\p{P}\p{Sm}]*\p{N}[\s\p{N}\p{P}\p{Sm}]*$/u;
+/** A number from `Intl.NumberFormat` of en and de: ASCII digits, the separators `.` `,`, a minus, and spaces. */
+const numberContent = /^[\s\u00a0\u202f.,'\-\u2212]*[0-9][\s\u00a0\u202f.,'0-9\-\u2212]*$/;
 const bareLeftover = /^[\s\p{N}\p{P}\p{Sm}\p{Sc}°]*$/u;
 
 export interface Verdict {

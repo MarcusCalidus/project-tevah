@@ -45,18 +45,55 @@ export async function installRecorder(page: Page): Promise<Recorder> {
       const push = (where: string, value: string | null | undefined) => {
         if (value && value.trim()) out.push({ origin: location.origin, lang: new URL(location.href).searchParams.get('lang'), where, value });
       };
-      /** An element that is on the page and hidden is not text the player sees; one that has gone is kept. */
-      const hidden = (el: Element | null): boolean =>
-        !!el && el.isConnected && typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      /** An element that is on the page and hidden is not text the player sees (yet). */
+      const hidden = (el: Element | null): boolean => {
+        if (!el) return false;
+        if (el.isConnected) return typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+        // Already gone from the page when looked at (the callback runs after the change): only what it says itself can tell.
+        for (let node: Element | null = el; node; node = node.parentElement) {
+          if (node.hasAttribute('hidden') || (node as HTMLElement).style?.display === 'none') return true;
+        }
+        return false;
+      };
+
+      /**
+       * Text written into an element that is hidden is kept with its element and judged once the element is
+       * visible, which is checked after every change and once more when the test ends: a panel that is built
+       * hidden and then shown is the normal way to write an interface. An element that left the page while
+       * hidden is dropped; one that left while visible keeps its text (a toast).
+       */
+      const pending: { el: Element; item: { origin: string; lang: string | null; where: string; value: string } }[] = [];
+      const consider = (el: Element, where: string, value: string | null | undefined) => {
+        if (!value || !value.trim()) return;
+        const item = { origin: location.origin, lang: new URL(location.href).searchParams.get('lang'), where, value };
+        if (hidden(el)) pending.push({ el, item });
+        else out.push(item);
+      };
+      const release = () => {
+        for (let i = pending.length - 1; i >= 0; i--) {
+          const { el, item } = pending[i] as (typeof pending)[number];
+          if (!el.isConnected) pending.splice(i, 1);
+          else if (!hidden(el)) {
+            out.push(item);
+            pending.splice(i, 1);
+          }
+        }
+      };
 
       const text = (node: Text) => {
         const parent = node.parentElement;
         if (!parent || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(parent.tagName)) return;
-        if (['TITLE', 'OPTION', 'OPTGROUP'].includes(parent.tagName) || parent.closest('svg')) push(`${parent.localName} text`, node.data);
-        else if (!hidden(parent)) push('text', node.data);
+        if (['TITLE', 'OPTION', 'OPTGROUP'].includes(parent.tagName) || parent.closest('svg')) {
+          push(`${parent.localName} text`, node.data);
+          return;
+        }
+        consider(parent, 'text', node.data);
+        // The direct text nodes of one element read as one line.
+        const direct = [...parent.childNodes].filter((child): child is Text => child.nodeType === Node.TEXT_NODE);
+        if (direct.length > 1) consider(parent, 'text (direct text nodes together)', direct.map((child) => child.data).join(''));
       };
       const element = (el: Element) => {
-        if (!hidden(el)) for (const name of attributes) push(`${name} (${el.localName})`, el.getAttribute(name));
+        for (const name of attributes) consider(el, `${name} (${el.localName})`, el.getAttribute(name));
         if (el.shadowRoot) watch(el.shadowRoot);
       };
       const walk = (node: Node) => {
@@ -68,15 +105,17 @@ export async function installRecorder(page: Page): Promise<Recorder> {
         for (const record of records) {
           if (record.type === 'childList') record.addedNodes.forEach(walk);
           else if (record.type === 'characterData') text(record.target as Text);
-          else if (record.attributeName) {
+          else if (record.attributeName && attributes.includes(record.attributeName)) {
             const target = record.target as Element;
-            if (!hidden(target)) push(`${record.attributeName} (${target.localName})`, target.getAttribute(record.attributeName));
+            consider(target, `${record.attributeName} (${target.localName})`, target.getAttribute(record.attributeName));
           }
         }
+        release();
         if (out.length > 0) send(out.splice(0));
       };
       const observer = new MutationObserver(handle);
-      const options = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: attributes };
+      // style, class and hidden decide whether text is shown; they are watched but never judged as text.
+      const options = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...attributes, 'style', 'class', 'hidden', 'open'] };
       function watch(root: Node) {
         observer.observe(root, options);
       }

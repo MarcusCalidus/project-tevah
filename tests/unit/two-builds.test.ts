@@ -36,11 +36,13 @@ afterAll(() => rmSync(base, { recursive: true, force: true }));
 /** File names with the content hash taken out: index-AbCd1234.js becomes index-HASH.js. */
 const unhash = (text: string): string => text.replace(/-[A-Za-z0-9_-]{8}\.(js|css)\b/g, '-HASH.$1');
 const files = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort();
-const read = (dir: string, pattern: RegExp): string => {
-  const name = files(dir).find((file) => pattern.test(file));
-  if (!name) throw new Error(`no ${String(pattern)} in ${dir}`);
-  return readFileSync(join(dir, name), 'utf8');
-};
+/** Every file of the build that matches, as [unhashed name, content], in the order of the unhashed names. */
+const readAll = (dir: string, pattern: RegExp): [string, string][] =>
+  files(dir)
+    .filter((file) => pattern.test(file))
+    .map((file): [string, string] => [unhash(file), readFileSync(join(dir, file), 'utf8')])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+const read = (dir: string, pattern: RegExp): string => readAll(dir, pattern).map(([, content]) => content).join('\n');
 
 describe('dist/ and dist-e2e/ (step 1c, point 8)', () => {
   it('hold the same files, and the same page apart from the hashes in the names', () => {
@@ -48,25 +50,34 @@ describe('dist/ and dist-e2e/ (step 1c, point 8)', () => {
     expect(unhash(readFileSync(join(out('dist-e2e'), 'index.html'), 'utf8'))).toBe(unhash(readFileSync(join(out('dist'), 'index.html'), 'utf8')));
   });
 
-  it('have the same stylesheet, byte for byte', () => {
-    expect(read(out('dist-e2e'), /\.css$/)).toBe(read(out('dist'), /\.css$/));
+  it('have the same stylesheets, byte for byte, every one of them', () => {
+    const published = readAll(out('dist'), /\.css$/);
+    expect(published.length).toBeGreaterThan(0);
+    expect(readAll(out('dist-e2e'), /\.css$/)).toEqual(published);
   });
 
-  it('have scripts that differ in one flag only', () => {
-    const published = read(out('dist'), /\.js$/);
-    const e2e = read(out('dist-e2e'), /\.js$/);
-    expect(e2e).not.toBe(published);
-    // Trim what the two share at the start and at the end; what is left in the middle is every difference.
-    let start = 0;
-    while (start < published.length && start < e2e.length && published[start] === e2e[start]) start++;
-    let end = 0;
-    while (end < published.length - start && end < e2e.length - start && published[published.length - 1 - end] === e2e[e2e.length - 1 - end]) end++;
-    const a = published.slice(start, published.length - end);
-    const b = e2e.slice(start, e2e.length - end);
-    // One constant folded from false to true: a few characters in one place, not code that only one build has.
-    expect(a.length, `published: ${a}`).toBeLessThanOrEqual(4);
-    expect(b.length, `e2e: ${b}`).toBeLessThanOrEqual(4);
-    expect(Math.abs(published.length - e2e.length)).toBeLessThanOrEqual(1);
+  it('have scripts that differ in one flag only, every script compared', () => {
+    const published = readAll(out('dist'), /\.js$/);
+    const e2e = readAll(out('dist-e2e'), /\.js$/);
+    expect(published.length).toBeGreaterThan(0);
+    expect(e2e.map(([name]) => name)).toEqual(published.map(([name]) => name));
+    let differing = 0;
+    for (const [i, [name, a0]] of published.entries()) {
+      const b0 = (e2e[i] as [string, string])[1];
+      if (a0 === b0) continue;
+      differing++;
+      // Trim what the two share at the start and at the end; what is left in the middle is every difference.
+      let start = 0;
+      while (start < a0.length && start < b0.length && a0[start] === b0[start]) start++;
+      let end = 0;
+      while (end < a0.length - start && end < b0.length - start && a0[a0.length - 1 - end] === b0[b0.length - 1 - end]) end++;
+      const a = a0.slice(start, a0.length - end);
+      const b = b0.slice(start, b0.length - end);
+      // One constant folded from false to true: a few characters in one place, not code that only one build has.
+      expect(a.length, `${name} published: ${a}`).toBeLessThanOrEqual(4);
+      expect(b.length, `${name} e2e: ${b}`).toBeLessThanOrEqual(4);
+    }
+    expect(differing, 'exactly one script holds the flag').toBe(1);
   });
 
   it('differ in the flag that switches the pseudo-language on, and in that only', () => {

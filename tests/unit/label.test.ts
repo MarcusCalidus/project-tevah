@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MARK_CLOSE, MARK_OPEN, setLanguage, t } from '../../src/i18n/index.ts';
+import { setLanguage, t } from '../../src/i18n/index.ts';
+import { CLOSE as MARK_CLOSE, OPEN as MARK_OPEN } from '../e2e/text-rules.ts';
 import { label } from '../../src/render/label.ts';
 
 describe('src/render/label.ts', () => {
