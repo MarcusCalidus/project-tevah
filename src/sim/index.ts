@@ -11,7 +11,7 @@ export { FORMAT_VERSION } from './campaign.ts';
 export type { Campaign, EndSeasonResult, LoadResult } from './campaign.ts';
 /** newCampaign(seed): a new campaign at turn 0. campaignFromState(state): a campaign that starts from a state. */
 export { newCampaign, campaignFromState } from './campaign.ts';
-/** endSeason(campaign, plan): resolves the season; on a failure the campaign is returned unchanged with the failure. */
+/** endSeason(campaign, plan): resolves the season; on a failure (or the refusal campaign_complete) the campaign is returned unchanged. */
 export { endSeason } from './campaign.ts';
 /** changeDesign(campaign, section, values): a design change on the current state (section 8). */
 export { changeDesign } from './campaign.ts';
@@ -112,6 +112,7 @@ export {
   FAILURES,
   REFUSAL_REASONS,
   DESIGN_REFUSALS,
+  SEASON_REFUSALS,
   WARN_RESPONSE_KINDS,
   VARIANT_COUNT,
   REPORT_IDS,
@@ -142,6 +143,7 @@ export type {
   FailureId,
   RefusalReason,
   DesignRefusal,
+  SeasonRefusal,
   WarnResponseKind,
   ReportId,
   EventId,

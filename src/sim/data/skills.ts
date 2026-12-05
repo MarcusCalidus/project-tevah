@@ -15,7 +15,7 @@ export interface SkillDef {
 export const SKILL_DEFS: Readonly<Record<SkillId, SkillDef>> = {
   carpentry: { requires: null, practiceTasks: ['hew'], cost: 6, branch: 'building' },
   joinery: { requires: 'carpentry', practiceTasks: ['hew', 'join'], cost: 14, branch: 'building' },
-  scaffolding: { requires: 'joinery', practiceTasks: ['join'], cost: 18, branch: 'building' },
+  scaffolding: { requires: 'joinery', practiceTasks: ['join', 'hew'], cost: 18, branch: 'building' },
   felling_craft: { requires: null, practiceTasks: ['fell'], cost: 8, branch: 'timber' },
   log_sledges: { requires: 'felling_craft', practiceTasks: ['haul'], cost: 12, branch: 'timber' },
   tar_boiling: { requires: null, practiceTasks: ['gather_tar'], cost: 8, branch: 'tar' },

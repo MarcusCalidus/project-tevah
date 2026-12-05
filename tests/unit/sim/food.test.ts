@@ -15,7 +15,7 @@ const fieldOf = (state: GameState) => state.fields.find((f) => f.hex === field)!
 const food = (state: GameState, larder: number, stores: number): GameState => patch(state, { stock: { ...state.stock, larder, stores } });
 
 describe('section 9: food', () => {
-  it('starts with 40 food in the larder and empty voyage stores', () => {
+  it('starts with 40 food in the larder and empty ark stores', () => {
     expect(newGame(1).stock.larder).toBe(40);
     expect(newGame(1).stock.stores).toBe(0);
   });
@@ -57,7 +57,7 @@ describe('section 9: food', () => {
     expect(result.report).toContainEqual({ id: 'fields_cleared', params: {} });
   });
 
-  it('eating: 8 at the season’s end, from the larder first, then from the voyage stores', () => {
+  it('eating: 8 at the season’s end, from the larder first, then from the ark stores', () => {
     const result = resolveOk(food(quietGame(), 5, 50), plan());
     expect(result.report).toContainEqual({ id: 'food_eaten', params: { larder: 5, stores: 3 } });
     expect(result.state.stock.larder).toBe(0);

@@ -25,7 +25,7 @@ function isPlainJson(value: unknown): boolean {
 
 function step(campaign: Campaign): Campaign {
   const result = referenceSeason(campaign);
-  if (!result.ok) throw new Error(JSON.stringify(result.failure));
+  if (!result.ok) throw new Error(JSON.stringify(result));
   return result.campaign;
 }
 

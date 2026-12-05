@@ -180,6 +180,10 @@ export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 export const DESIGN_REFUSALS = ['section_locked', 'invalid_value'] as const;
 export type DesignRefusal = (typeof DESIGN_REFUSALS)[number];
 
+/** Section 19: why the campaign refuses to end a season (no further season can be played). */
+export const SEASON_REFUSALS = ['campaign_complete'] as const;
+export type SeasonRefusal = (typeof SEASON_REFUSALS)[number];
+
 /** Section 13: the two kinds of response to a warning visit. */
 export const WARN_RESPONSE_KINDS = ['ridicule', 'indifference'] as const;
 export type WarnResponseKind = (typeof WARN_RESPONSE_KINDS)[number];

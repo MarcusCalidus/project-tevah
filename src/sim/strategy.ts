@@ -153,7 +153,7 @@ function settingsFor(state: GameState): SeasonPlan {
   };
 }
 
-/** Is the build in its last part (coating or later)? Then the voyage stores are filled too. */
+/** Is the build in its last part (coating or later)? Then the ark stores are filled too. */
 function finalPhase(state: GameState): boolean {
   const stage = currentStage(state);
   return stage === null || stageList(state.design).indexOf(stage) >= stageList(state.design).indexOf('coating');
@@ -354,7 +354,7 @@ function chooseFocus(p: Planner): SkillId | null {
 /**
  * The reference strategy: the season of a careful player for a state. Keeps worship with varied
  * formats and rest, never sends anyone into a threatened region, sets every design section as
- * commanded, keeps the household fed, learns skills in a sensible order, fills the voyage stores
+ * commanded, keeps the household fed, learns skills in a sensible order, fills the ark stores
  * at the end and sends Noah to warn about once a year. Design changes apply before the plan. Pure.
  */
 export function referenceTurn(state: GameState): ReferenceTurn {

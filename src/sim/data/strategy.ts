@@ -22,13 +22,13 @@ export const REFERENCE_SKILL_PRIORITY: readonly SkillId[] = [
   'store_keeping',
 ];
 
-/** Food the reference strategy aims to harvest per year in normal years, less half the voyage stores … */
+/** Food the reference strategy aims to harvest per year in normal years, less half the ark stores … */
 export const REFERENCE_HARVEST_TARGET = 70;
 /** … but at least this much. */
 export const REFERENCE_HARVEST_MIN = 45;
 /** Food kept in the larder (not stored) before the final phase. */
 export const REFERENCE_LARDER_KEEP = 70;
-/** Margin over the full voyage stores that the final phase aims for. */
+/** Margin over the full ark stores that the final phase aims for. */
 export const REFERENCE_STORES_MARGIN = 30;
 /** Most fields farmed in a year. */
 export const REFERENCE_MAX_FIELDS = 4;

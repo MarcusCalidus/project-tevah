@@ -11,7 +11,7 @@ export const UNSAFE_MIN_SEASONS = 2;
 /** Section 11: … and at most. */
 export const UNSAFE_MAX_SEASONS = 5;
 /** Section 11: the levels at which the four named events happen, in order. */
-export const NAMED_EVENT_LEVELS: readonly number[] = [20, 35, 50, 65];
+export const NAMED_EVENT_LEVELS: readonly number[] = [18, 30, 42, 54];
 /** Section 11: a named event makes its region unsafe for this many seasons at least … */
 export const NAMED_UNSAFE_MIN_SEASONS = 8;
 /** Section 11: … and at most. */

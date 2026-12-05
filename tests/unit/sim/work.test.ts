@@ -40,7 +40,7 @@ describe('section 3: the household', () => {
   });
 
   it('adds one practice point per season worked in a group (tar covers gathering, boiling and coating)', () => {
-    const state = learn(base(), 'tar_boiling');
+    const state = patch(learn(base(), 'tar_boiling'), { stock: { ...base().stock, rawTar: 50 } });
     const result = resolveOk(
       state,
       plan({
@@ -186,7 +186,7 @@ describe('section 5: work and the tasks', () => {
     expect(coated.state.stock.pitch).toBeCloseTo(50 - 0.6 * 9 * 1.25, 9);
   });
 
-  it('store: turns 1.5 × work food from the larder into voyage stores', () => {
+  it('store: turns 1.5 × work food from the larder into ark stores', () => {
     const state = learn(base(), 'field_care', 'food_drying');
     const result = resolveOk(state, plan({ shem: { task: 'store', hex: map.home } }));
     const stored = 1.5 * 10 * PLAN * (1 - 0.02 * 1);

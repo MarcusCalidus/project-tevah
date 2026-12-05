@@ -3,6 +3,10 @@ import { SKILL_DEFS } from '../../../src/sim/data/skills.ts';
 import { SKILLS } from '../../../src/sim/ids.ts';
 import { skillStatus } from '../../../src/sim/queries.ts';
 import { canFocus } from '../../../src/sim/work.ts';
+import { campaignFromState, newCampaign } from '../../../src/sim/campaign.ts';
+import type { Campaign } from '../../../src/sim/campaign.ts';
+import { currentStage } from '../../../src/sim/design.ts';
+import { referenceSeason } from '../../../src/sim/strategy.ts';
 import { exploreAll, learn, map, patch, plan, quietGame, resolveOk } from './helpers.ts';
 
 const stocked = () => patch(exploreAll(quietGame()), { stock: { ...quietGame().stock, logs: 500 } });
@@ -13,7 +17,7 @@ describe('section 6: know-how', () => {
     expect(SKILLS).toHaveLength(10);
     expect(SKILL_DEFS.carpentry).toMatchObject({ requires: null, practiceTasks: ['hew'], cost: 6 });
     expect(SKILL_DEFS.joinery).toMatchObject({ requires: 'carpentry', practiceTasks: ['hew', 'join'], cost: 14 });
-    expect(SKILL_DEFS.scaffolding).toMatchObject({ requires: 'joinery', practiceTasks: ['join'], cost: 18 });
+    expect(SKILL_DEFS.scaffolding).toMatchObject({ requires: 'joinery', practiceTasks: ['join', 'hew'], cost: 18 });
     expect(SKILL_DEFS.felling_craft).toMatchObject({ requires: null, practiceTasks: ['fell'], cost: 8 });
     expect(SKILL_DEFS.log_sledges).toMatchObject({ requires: 'felling_craft', practiceTasks: ['haul'], cost: 12 });
     expect(SKILL_DEFS.tar_boiling).toMatchObject({ requires: null, practiceTasks: ['gather_tar'], cost: 8 });
@@ -68,5 +72,46 @@ describe('section 6: know-how', () => {
         .reduce((sum, r) => sum + (r.params.food as number), 0);
     expect(harvest(state)).toBeCloseTo(crop, 0);
     expect(harvest(learn(state, 'field_care'))).toBeCloseTo(crop * 1.25, 0);
+  });
+
+  it('sections 3 and 6: hewing with no logs at the site gives neither practice nor learning points', () => {
+    const empty = exploreAll(quietGame());
+    const idle = resolveOk(empty, plan({ shem: hew }, { focusSkill: 'carpentry' }));
+    expect(idle.state.members.find((m) => m.id === 'shem')!.practice.hew).toBe(0);
+    expect(idle.state.skillPoints.carpentry).toBe(0);
+    const busy = resolveOk(stocked(), plan({ shem: hew }, { focusSkill: 'carpentry' }));
+    expect(busy.state.members.find((m) => m.id === 'shem')!.practice.hew).toBe(1);
+    expect(busy.state.skillPoints.carpentry).toBe(1);
+  });
+
+  it('sections 3 and 6: other work that produces nothing teaches nothing either', () => {
+    const field = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
+    const full = patch(exploreAll(quietGame()), { fields: quietGame().fields.map((f) => (f.hex === field ? { ...f, sown: 20 } : f)) });
+    const result = resolveOk(full, plan({ shem: { task: 'farm', hex: field } }, { focusSkill: 'field_care' }));
+    expect(result.state.members.find((m) => m.id === 'shem')!.practice.farm).toBe(0);
+    expect(result.state.skillPoints.field_care).toBe(0);
+  });
+
+  it('section 6: a campaign that reaches the third deck without scaffolding can still learn it (by hewing) and finish', () => {
+    let campaign: Campaign = newCampaign(3);
+    while (currentStage(campaign.current) !== 'deck_3') {
+      const r = referenceSeason(campaign);
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      campaign = r.campaign;
+    }
+    const s = campaign.current;
+    campaign = campaignFromState({
+      ...s,
+      learned: s.learned.filter((k) => k !== 'scaffolding'),
+      skillPoints: { ...s.skillPoints, scaffolding: 0 },
+    });
+    expect(canFocus(campaign.current, 'scaffolding')).toBe(true);
+    while (!campaign.current.complete && campaign.current.turn < 400) {
+      const r = referenceSeason(campaign);
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      campaign = r.campaign;
+    }
+    expect(campaign.current.learned).toContain('scaffolding');
+    expect(campaign.current.complete).toBe(true);
   });
 });

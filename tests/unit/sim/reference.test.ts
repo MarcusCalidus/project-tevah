@@ -33,7 +33,7 @@ function play(seed: number): Run {
       if (order.task === 'warn') warnings++;
     }
     const result = referenceSeason(campaign);
-    if (!result.ok) throw new Error(`seed ${seed}, turn ${campaign.current.turn}: ${JSON.stringify(result.failure)}`);
+    if (!result.ok) throw new Error(`seed ${seed}, turn ${campaign.current.turn}: ${JSON.stringify('failure' in result ? result.failure : result.refusal)}`);
     campaign = result.campaign;
     reminders += result.events.filter((e) => e.id === 'warn_reminder').length;
     refused += result.report.filter((r) => r.id === 'order_refused').length;
@@ -72,7 +72,7 @@ describe('the reference strategy', () => {
     }
   });
 
-  it('sets every design section as commanded and fills the voyage stores', () => {
+  it('sets every design section as commanded and fills the ark stores', () => {
     for (const run of runs.values()) {
       expect(run.campaign.current.passed).toHaveLength(6);
       expect(run.campaign.current.stock.stores).toBeGreaterThanOrEqual(240);

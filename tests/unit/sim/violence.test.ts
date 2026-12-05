@@ -81,8 +81,8 @@ describe('section 11: violence', () => {
     expect(resolveSeason(state, plan({ shem: { task: 'fell', hex: forest } })).ok).toBe(true);
   });
 
-  it('named events at levels 20, 35, 50 and 65: one region each, threatened for a season, then unsafe for 8 to 12; unity −5', () => {
-    const levels = [20, 35, 50, 65];
+  it('named events at levels 18, 30, 42 and 54: one region each, threatened for a season, then unsafe for 8 to 12; unity −5', () => {
+    const levels = [18, 30, 42, 54];
     levels.forEach((level, k) => {
       const seed = quietSeed(40);
       const state = patch(game(seed), { turn: 40, violence: level, namedEvents: k, unity: 80 });
@@ -101,7 +101,7 @@ describe('section 11: violence', () => {
       expect(unsafe.safeAfter - result.state.turn).toBeLessThanOrEqual(12);
     });
     // Below the next level nothing happens.
-    const quiet = resolveOk(patch(game(), { violence: 19.9 }), plan());
+    const quiet = resolveOk(patch(game(), { violence: 17.9 }), plan());
     expect(quiet.events.some((e) => e.id.startsWith('nephilim_event_'))).toBe(false);
   });
 
@@ -124,7 +124,7 @@ describe('section 11: violence', () => {
 
   it('a named event on a region that is already unsafe keeps it unsafe for 8 to 12 seasons from now (assumption)', () => {
     const seed = quietSeed(40);
-    const state = setRegion(patch(game(seed), { turn: 40, violence: 20, namedEvents: 0 }), 'eastern_plain', 'unsafe', 41);
+    const state = setRegion(patch(game(seed), { turn: 40, violence: 18, namedEvents: 0 }), 'eastern_plain', 'unsafe', 41);
     const result = resolveOk(state, plan());
     const region = statusOf(result.state, 'eastern_plain');
     expect(region.status).toBe('unsafe');

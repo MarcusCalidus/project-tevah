@@ -1,6 +1,6 @@
 import { FOOD_PER_SEASON, HARVEST_FACTOR, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, SOWN_MAX, STORES_SPOILAGE, STORES_SPOILAGE_KEPT, STORES_TARGET } from './data/food.ts';
 import { FOREST_REGROWTH } from './data/forest.ts';
-import { PRACTICE_PER_SEASON } from './data/household.ts';
+import { PRACTICE_PER_SEASON, PRODUCED_MIN } from './data/household.ts';
 import { EXPLORE_RADIUS, NAMED_EVENT_REGIONS, REGION_DEFS, SEASON_EXPLORED_RADIUS } from './data/map.ts';
 import { FIELD_CARE_FACTOR, LEARNING_PER_MEMBER, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
@@ -284,6 +284,16 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
   return { draft: s, effective, report, outputs, built: builtThisSeason };
 }
 
+/**
+ * Sections 3 and 6: whether a member's season produced something, which is what earns practice
+ * and learning points. Every task with a material output counts when that output is above
+ * PRODUCED_MIN; `explore`, `warn` and `stay` never count (they teach nothing anyway).
+ */
+export function producedSomething(output: Output): boolean {
+  if (output.task === 'explore' || output.task === 'warn' || output.task === 'stay') return false;
+  return output.amount > PRODUCED_MIN;
+}
+
 function fail(id: FailureId, params: Params = {}): SeasonResult {
   return { ok: false, failure: { id, params } };
 }
@@ -326,15 +336,17 @@ export function resolveSeason(state: GameState, plan: SeasonPlan): SeasonResult 
   }
   s.recentBuilt = [...state.recentBuilt, w.built].slice(-SEASONS_PER_YEAR);
 
-  // Step 4: practice and learning points.
+  // Step 4: practice and learning points, only for work that produced something.
+  const productive = new Set(w.outputs.filter(producedSomething).map((o) => o.member));
   for (const m of s.members) {
     const group = TASK_GROUP[w.effective[m.id].order.task];
-    if (group) m.practice[group] += PRACTICE_PER_SEASON;
+    if (group && productive.has(m.id)) m.practice[group] += PRACTICE_PER_SEASON;
   }
   const focus = settings.focusSkill;
   if (focus) {
     const def = SKILL_DEFS[focus];
-    const points = effective.filter((e) => def.practiceTasks.includes(e.order.task)).length * LEARNING_PER_MEMBER;
+    const learners = effective.filter((e) => productive.has(e.member) && def.practiceTasks.includes(e.order.task));
+    const points = learners.length * LEARNING_PER_MEMBER;
     s.skillPoints[focus] += points;
     if (s.skillPoints[focus] >= def.cost) {
       s.learned.push(focus);

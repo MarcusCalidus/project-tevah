@@ -1,7 +1,7 @@
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { setDesign } from './design.ts';
 import type { SectionValues } from './design.ts';
-import type { DesignRefusal, SectionId } from './ids.ts';
+import type { DesignRefusal, SeasonRefusal, SectionId } from './ids.ts';
 import { newGame } from './newgame.ts';
 import { resolveSeason } from './resolve.ts';
 import type { Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './types.ts';
@@ -40,10 +40,15 @@ export type EndSeasonResult =
       readonly report: readonly ReportEntry[];
       readonly events: readonly GameEvent[];
     }
-  | { readonly ok: false; readonly failure: Failure; readonly campaign: Campaign };
+  | { readonly ok: false; readonly failure: Failure; readonly campaign: Campaign }
+  | { readonly ok: false; readonly refusal: SeasonRefusal; readonly campaign: Campaign };
 
-/** Ends the season with a plan. On a failure the campaign is returned unchanged with the failure. */
+/**
+ * Ends the season with a plan. On a failure the campaign is returned unchanged with the failure.
+ * A campaign that is complete is returned unchanged with the refusal `campaign_complete`.
+ */
 export function endSeason(campaign: Campaign, plan: SeasonPlan): EndSeasonResult {
+  if (campaign.current.complete) return { ok: false, refusal: 'campaign_complete', campaign };
   const result = resolveSeason(campaign.current, plan);
   if (!result.ok) return { ok: false, failure: result.failure, campaign };
   const next = result.state;

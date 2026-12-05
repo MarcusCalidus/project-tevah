@@ -26,7 +26,7 @@ export const GATHER_FACTOR = 0.6;
 export const BOIL_FACTOR = 0.8;
 /** Section 5: `coat` applies COAT_FACTOR × work pitch. */
 export const COAT_FACTOR = 0.6;
-/** Section 5: `store` turns STORE_FACTOR × work larder food into voyage stores. */
+/** Section 5: `store` turns STORE_FACTOR × work larder food into ark stores. */
 export const STORE_FACTOR = 1.5;
 /** Section 5: `hew` turns HEW_FACTOR × work logs into beams (one beam per log). */
 export const HEW_FACTOR = 1;

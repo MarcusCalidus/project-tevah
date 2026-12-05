@@ -59,7 +59,7 @@ describe('section 15: failure', () => {
       const before = serializeCampaign(campaign);
       const first = endSeason(campaign, c.fails);
       expect(first.ok).toBe(false);
-      if (first.ok) return;
+      if (first.ok || !('failure' in first)) throw new Error('expected a failure');
       expect(first.failure.id).toBe(id);
       expect(first.campaign).toBe(campaign);
       expect(serializeCampaign(campaign)).toBe(before);
@@ -102,6 +102,14 @@ describe('section 15: failure', () => {
       if (result.ok) replay = result.campaign;
     }
     expect(replay.restorePoints.map((s) => s.turn)).toEqual([0, 4, 8]);
+  });
+
+  it('section 19: endSeason on a complete campaign returns the refusal campaign_complete instead of throwing', () => {
+    const done = campaignFromState({ ...newGame(1), complete: true });
+    const result = endSeason(done, plan());
+    expect(result).toEqual({ ok: false, refusal: 'campaign_complete', campaign: done });
+    expect(result.campaign).toBe(done);
+    expect(() => resolveSeason(done.current, plan())).toThrow('campaign_complete');
   });
 
   it('restartSeason drops design changes made during the season', () => {
