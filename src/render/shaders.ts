@@ -27,6 +27,10 @@ export const shared = {
   uDetailRect: { value: new Vector4(0, 0, 0, 0) },
   uDetailOn: { value: 0 },
   uGrid: { value: new Color() },
+  /** The mist over unexplored land (linear), the border's width in CSS px, device pixels per CSS px. */
+  uMist: { value: new Color() },
+  uLinePx: { value: 1.25 },
+  uPixelRatio: { value: 1 },
   uUnsafe: { value: new Color() },
   uEdge: { value: new Color() },
   uZoom: { value: 0 },
@@ -132,6 +136,9 @@ uniform sampler2D uDetail;
 uniform vec4 uDetailRect;
 uniform float uDetailOn;
 uniform vec3 uGrid;
+uniform vec3 uMist;
+uniform float uLinePx;
+uniform float uPixelRatio;
 uniform float uZoom;
 #ifdef TEVAH_RICH
 uniform highp sampler2DArray uGLayers;
@@ -167,7 +174,9 @@ vec4 gLayers(highp sampler2DArray s, vec2 p, float scale, float wg, vec4 lw, flo
         /* glsl */ `#include <map_fragment>
 float gDetailFade = 0.0;
 vec3 gDetailN = vec3(0.0, 0.0, 1.0);
-vec4 gFog = vec4(0.0);
+float gLine = 0.0;
+float gFogA = 0.0;
+float gFogTone = 1.0;
 float gRough = 1.0;
 {
   vec2 p = vWorld.xz;
@@ -242,7 +251,7 @@ float gRough = 1.0;
     float lumR = dot(ratio, vec3(0.2126, 0.7152, 0.0722));
     // Seen from the map's height the pictures' finest grain is averaged away: their tufts, clods and
     // grit are shown with more contrast than the photo has up close.
-    vec3 tint = 1.0 + (mix(vec3(lumR), ratio, 0.5) - 1.0) * mix(2.2, 1.6, nearT);
+    vec3 tint = 1.0 + (mix(vec3(lumR), ratio, 0.3) - 1.0) * mix(2.2, 1.6, nearT);
     float strength = mix(0.85, 1.0, midT) * gDetailFade;
     diffuseColor.rgb *= mix(vec3(1.0), clamp(tint, 0.2, 2.3), strength);
     gDetailN += (n.xyz * 2.0 - 1.0) * uGNormalOn * mix(1.2, 1.6, midT) * gDetailFade;
@@ -255,19 +264,41 @@ float gRough = 1.0;
   float e = hexEdge(p - hexCentre(a));
   float fe = max(fwidth(e), 1e-5);
 
-  // The hex grid: a thin line a little darker than the ground under it, about one pixel wide at every
-  // zoom, following the relief; quieter far out and over fog, left out over the river bed and paths.
+  // The hex grid: a thin line along every border, following the relief. Its width is held in screen
+  // pixels (uLinePx CSS px, times the device's pixel ratio), so it neither thickens close up nor
+  // breaks up far out; it is laid on after the light (below), a little darker than what it lies on,
+  // a little lighter over dark ground. Left out only where a worn path or the river bed crosses it.
   float mask = texture2D(uGridMask, (p - uOverlayRect.xy) / uOverlayRect.zw).r;
-  float line = 1.0 - smoothstep(0.35 * fe, 1.25 * fe, e);
-  float gridAmt = mix(0.42, 0.2, smoothstep(0.35, 0.85, uZoom)) * mask * mix(0.4, 1.0, me.g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + uGrid * 0.12, line * gridAmt);
+  float halfPx = 0.5 * uLinePx * uPixelRatio;
+  float onEdge = e / fe;
+  float cover = 1.0 - smoothstep(halfPx - 0.5, halfPx + 0.5, onEdge);
+  gLine = cover * mask * mix(0.78, 0.62, smoothstep(0.4, 0.85, uZoom));
 
-  // The painted overlays: fog over unexplored hexes, the washes and rims of threatened and unsafe regions.
-  // Fog is laid on after the light (below), so the relief under it does not shade it: a bank of
-  // mist reads as mist, never as a lit white slope.
+  // Unexplored land lies under a bank of low mist: flat, unlit, grey-blue, opaque inside, with a
+  // soft and uneven edge that spills a little onto explored land. Its edge is measured to the
+  // borders it shares with explored hexes.
+  {
+    vec2 l = p - hexCentre(a);
+    float toExplored = 9.0;
+    float toHidden = 9.0;
+    for (int i = 0; i < 6; i++) {
+      vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
+      vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
+      float d = 0.5 - dot(l, w);
+      if (hexInfo(a + dir).g > 0.5) toExplored = min(toExplored, d);
+      else toHidden = min(toHidden, d);
+    }
+    float wob = (vnoise(p * 2.7 + 5.0) - 0.5) * 0.12 + (vnoise(p * 8.0 + 1.0) - 0.5) * 0.04;
+    // Signed: negative inside the mist, positive on explored land.
+    float sd = (me.g < 0.5 ? -toExplored : toHidden) + wob;
+    gFogA = 1.0 - smoothstep(-0.14, 0.12, sd);
+    // Slow, faint swirls in the mist, never a lit bump.
+    gFogTone = 0.94 + 0.08 * vnoise(p * 0.8 + 11.0);
+  }
+
+  // The painted region washes and rims (threatened, unsafe) lie on explored ground.
   vec4 ov = texture2D(uOverlay, (p - uOverlayRect.xy) / uOverlayRect.zw);
-  if (me.g < 0.5) gFog = ov;
-  else diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+  if (me.g > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
 }`,
       )
       .replace(
@@ -281,7 +312,14 @@ float gRough = 1.0;
   roughnessFactor = clamp(roughnessFactor * gRough, 0.25, 1.0);`,
       )
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(gFog.rgb, 1.0)).rgb, gFog.a);
+  {
+    float lum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 darker = gl_FragColor.rgb * 0.5;
+    vec3 lighter = mix(gl_FragColor.rgb, vec3(0.86, 0.84, 0.76), 0.3);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(lighter, darker, smoothstep(0.12, 0.26, lum)), gLine);
+    vec3 mist = sRGBTransferOETF(vec4(uMist * gFogTone, 1.0)).rgb;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, gFogA);
+  }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));`);
   };
 }

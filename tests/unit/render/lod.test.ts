@@ -53,18 +53,18 @@ describe('low-detail trees (`<model>_lod1` in the manifest)', () => {
 });
 
 describe('the model set brought to the palette', () => {
-  it('scales the needles so their mean is the palette tone, keeping their light and dark', () => {
+  it('scales a cypress’s needles so their mean is its palette mix, keeping their light and dark', () => {
     const geometry = new BoxGeometry();
     const n = geometry.getAttribute('position').count;
     const colours = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) colours.set([0.01 * (1 + (i % 2)), 0.03 * (1 + (i % 2)), 0.02, 1], i * 4);
     geometry.setAttribute('color', new BufferAttribute(colours, 4));
-    toPalette([{ geometry, material: new MeshStandardMaterial({ name: 'needles' }) }]);
+    toPalette([{ name: 'conifer_cypress_a', parts: [{ geometry, material: new MeshStandardMaterial({ name: 'needles' }) }] }]);
     const c = geometry.getAttribute('color');
     let g = 0;
     for (let i = 0; i < n; i++) g += c.getY(i);
     const s = sceneColours();
-    const want = s.needle.deep.linear[1] + (s.forestFloor.deep.linear[1] - s.needle.deep.linear[1]) * 0.35;
+    const want = s.needle.deep.linear[1] * 0.45 + s.forestFloor.deep.linear[1] * 0.55;
     expect(g / n).toBeCloseTo(want, 5);
     // Lighter vertices stay lighter.
     expect(c.getY(1)).toBeGreaterThan(c.getY(0));

@@ -272,8 +272,10 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
     }
     case 'settlement':
     case 'home': {
-      const d = Math.min(1, Math.hypot(lx, ly * 1.1) / YARD_RADIUS[terrain]);
-      h *= 0.2 + 0.8 * d * d;
+      // The yard is levelled; round a settlement the land is eased out a little further, so its pen
+      // and tents stand level (still inside the hex, so it joins its neighbours).
+      const d = Math.min(1, Math.hypot(lx, ly * 1.1) / (YARD_RADIUS[terrain] * (terrain === 'settlement' ? 1.33 : 1)));
+      h *= terrain === 'settlement' ? 0.1 + 0.9 * d * d * d * d : 0.2 + 0.8 * d * d;
       break;
     }
     case 'ark':
@@ -593,12 +595,12 @@ function stoneAt(wx: number, wy: number, scale: number, share: number): number {
 function meadowInto(col: Triple, wx: number, wy: number, scale: number, minWave: number): number {
   const m = meadowFields(wx, wy, minWave);
   // Broad zones first: lush and deep in one place, dry and pale in another.
-  mixInto(col, C.meadow, m.zone > 0 ? C.meadowDeep : C.dryDeep, smoothstep(0.05, 0.6, Math.abs(m.zone)) * (m.zone > 0 ? 0.45 : 0.4));
+  mixInto(col, C.meadow, m.zone > 0 ? C.meadowDeep : C.dryDeep, smoothstep(0.05, 0.6, Math.abs(m.zone)) * (m.zone > 0 ? 0.45 : 0.5));
   // Drifts of lighter and darker grass.
   mixInto(col, col, m.drift > 0 ? C.meadowLight : C.meadowDark, smoothstep(0.08, 0.6, Math.abs(m.drift)) * (m.drift > 0 ? 0.3 : 0.35));
   // Damp hollows and dry rises follow the broad relief (heightAt's first term).
-  if (m.relief < -0.1) mixInto(col, col, C.damp, smoothstep(-0.1, -0.5, m.relief) * 0.55);
-  else if (m.relief > 0.18) mixInto(col, col, C.dry, smoothstep(0.18, 0.6, m.relief) * 0.55);
+  if (m.relief < -0.1) mixInto(col, col, C.damp, smoothstep(-0.1, -0.45, m.relief) * 0.75);
+  else if (m.relief > 0.15) mixInto(col, col, C.dry, smoothstep(0.15, 0.55, m.relief) * 0.7);
   // Patches of dry grass and of bare earth, with ragged edges.
   if (m.patch > 0.3) mixInto(col, col, C.dry, smoothstep(0.3, 0.55, m.patch) * 0.6);
   if (m.bare > 0.46) mixInto(col, col, C.bare, smoothstep(0.46, 0.64, m.bare) * 0.45);
@@ -627,7 +629,7 @@ function meadowFields(wx: number, wy: number, minWave: number): { zone: number; 
 export function meadowDryness(wx: number, wy: number): number {
   const m = meadowFields(wx, wy, 0.05);
   const zone = m.zone < 0 ? smoothstep(0.05, 0.55, -m.zone) * 0.55 : 0;
-  const rise = smoothstep(0.18, 0.6, m.relief) * 0.55;
+  const rise = smoothstep(0.15, 0.55, m.relief) * 0.7;
   const patch = smoothstep(0.3, 0.55, m.patch) * 0.6;
   const damp = smoothstep(-0.1, -0.45, m.relief);
   return Math.min(1, Math.max(0, Math.max(zone, rise, patch) * 1.3 - damp));

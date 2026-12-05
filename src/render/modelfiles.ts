@@ -96,7 +96,7 @@ export async function loadModels(catalog: Catalog, store: TextureStore, skip: Re
   });
   await Promise.all(jobs);
   await Promise.all(dressing.values());
-  toPalette(loaded.flatMap((l) => l.model.parts));
+  toPalette(loaded.map((l) => l.model));
   // Variants in the manifest's order, whatever order the files arrived in.
   const order = [...catalog.models.keys()];
   loaded.sort((a, b) => order.indexOf(a.model.name ?? '') - order.indexOf(b.model.name ?? ''));

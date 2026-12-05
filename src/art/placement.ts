@@ -15,7 +15,7 @@
 import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
-import { FIELD_EDGE, groundModel, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, SITE_CENTRE_Y, SITE_HALF_DEPTH, SITE_HALF_LENGTH, WOOD_FLOOR } from './ground.ts';
+import { FIELD_EDGE, groundModel, heightAt, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, SITE_CENTRE_Y, SITE_HALF_DEPTH, SITE_HALF_LENGTH, WOOD_FLOOR } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 
@@ -227,6 +227,36 @@ const SETTLEMENT_SLOTS: readonly Point[] = [
   { x: -0.04, y: -0.25 },
 ];
 
+/** Where a settlement's pen may stand (offsets from the hex's middle). */
+const PEN_SPOTS: readonly Point[] = [
+  { x: 0.03, y: 0.25 },
+  { x: 0.05, y: 0.3 },
+  { x: -0.03, y: 0.29 },
+  { x: 0.09, y: 0.22 },
+];
+
+/** Of a few spots round `c`, the one whose land varies least in height within `radius`. */
+function flattest(map: GameMap, c: Point, spots: readonly Point[], radius: number): Point {
+  let best = spots[0] as Point;
+  let bestRange = Infinity;
+  for (const s of spots) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = 0; k <= 8; k++) {
+      const r = k === 8 ? 0 : radius;
+      const a = (k / 8) * Math.PI * 2;
+      const h = heightAt(map, c.x + s.x + Math.cos(a) * r, c.y + s.y + Math.sin(a) * r * 0.75);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    if (hi - lo < bestRange) {
+      bestRange = hi - lo;
+      best = s;
+    }
+  }
+  return best;
+}
+
 /** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, an animal). */
 export interface ThingPlace {
   readonly x: number;
@@ -295,14 +325,17 @@ export function settlementLayout(map: GameMap, index: number): SettlementLayout 
   if (!smith) dwellings.push(at(0.31, 0.06, m.range(-0.45, -0.25), 0.72));
   if (!tented && m.next() < 0.6) dwellings.push(at(-0.08, 0.3, m.range(-0.15, 0.15), 0.62));
   const smithy = smith ? at(0.29, 0.1, m.range(-0.35, -0.2), 0.85) : null;
-  const wares = smith ? at(0.25, 0.31, m.range(-0.1, 0.05), 0.8) : null;
+  const wares = smith ? at(0.31, 0.3, m.range(-0.1, 0.05), 0.8) : null;
   const tents = tented ? [at(-0.3, 0.02, m.range(0.15, 0.35), 0.8), at(-0.27, 0.27, m.range(-0.3, -0.1), 0.75)] : [];
-  const pen = tented ? at(0.04, 0.32, m.range(-0.12, 0.12), 0.58) : null;
+  // The pen stands on the flattest of a few spots towards the yard's south side, so its low wall
+  // neither sinks into a slope nor stands off it.
+  const penAt = tented ? flattest(map, c, PEN_SPOTS, 0.15) : null;
+  const pen = penAt ? at(penAt.x, penAt.y, m.range(-0.12, 0.12), 0.58) : null;
   const animals: (ThingPlace & { grazing: boolean })[] = [];
-  if (pen) {
+  if (pen && penAt) {
     // Inside the pen (about 0.3 by 0.22 at this size), and two grazing just outside it.
     const n = m.int(3, 5);
-    for (let i = 0; i < n; i++) animals.push({ ...at(0.04 + m.range(-0.1, 0.11), 0.32 + m.range(-0.06, 0.07), m.next() < 0.5 ? 0 : Math.PI, 1), grazing: m.next() < 0.5 });
+    for (let i = 0; i < n; i++) animals.push({ ...at(penAt.x + m.range(-0.1, 0.11), penAt.y + m.range(-0.06, 0.07), m.next() < 0.5 ? 0 : Math.PI, 1), grazing: m.next() < 0.5 });
     for (let i = 0; i < 2; i++) animals.push({ ...at(m.range(-0.42, -0.12), m.range(0.42, 0.5), m.next() < 0.5 ? 0.2 : Math.PI - 0.2, 1), grazing: true });
   }
   const wy = c.y + 0.4;

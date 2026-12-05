@@ -183,6 +183,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.background = haze;
   scene.fog = new Fog(haze, 10, 60);
   shared.uGrid.value.copy(tone('border', 'base'));
+  // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
+  shared.uMist.value.copy(tone('fog', 'shade').lerp(tone('sky', 'shade'), 0.35));
   shared.uUnsafe.value.copy(tone('unsafe', 'base'));
   shared.uEdge.value.copy(haze);
   const rect = mapRect(map);
@@ -277,6 +279,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     height = Math.max(1, Math.round(r.height));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
     renderer.setSize(width, height, false);
+    shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
     cam = rig.clamp(cam);
     if (goal) goal = rig.clamp(goal);
@@ -566,6 +569,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       applyShadow();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
       renderer.setSize(width, height, false);
+      shared.uPixelRatio.value = renderer.getPixelRatio();
       terrain.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);

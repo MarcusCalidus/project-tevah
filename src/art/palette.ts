@@ -22,7 +22,7 @@ const BASE = {
 
   // Ground.
   /** `plain`: open meadow, a deep olive grass green (never lime). */
-  meadow: 0x678a32,
+  meadow: 0x6a8540,
   /** `hill`: dry, grassy rises over earth. */
   hill: 0x8f8c4e,
   /** Bare earth: hill flanks, stumps' ground, worn paths, the stain round a tar seep. */

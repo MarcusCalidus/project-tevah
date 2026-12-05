@@ -178,13 +178,17 @@ export class ObjectLayer {
   }
 
   /** Places a model at real size (×`k`), standing on the land. */
-  private real(owner: string, kind: ModelKind, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002): void {
+  private real(owner: string, kind: ModelKind, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest'): void {
     const model = this.library.get(kind, variant);
     if (!model) return;
     const r = Math.max(model.size.x, model.size.z) * M * k * 0.35;
     const s = (model.metric ? M : 1) * k;
-    // A model whose lowest point is above its origin (some rocks) is set down onto the land.
-    const y = this.heights.lowest(x, z, r) - sink - Math.max(0, model.min.y) * s;
+    // A model whose lowest point is above its origin (some rocks) is set down onto the land. A wide,
+    // low thing (the pen) is seated between its lowest point and its middle: it neither sinks on its
+    // uphill side nor stands off the slope on its downhill side.
+    const low = this.heights.lowest(x, z, r);
+    const ground = seat === 'between' ? (low + this.heights.at(x, z)) / 2 : low;
+    const y = ground - sink - Math.max(0, model.min.y) * s;
     this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), null);
   }
 
@@ -233,6 +237,12 @@ export class ObjectLayer {
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
       const n = Math.max(1, Math.round(len / (model.size.x * M)));
+      // Only stretches that face the view: a wattle fence seen along its length shows its stakes
+      // against its rods, a row of small crosses (CONTRIBUTING section 3).
+      if (Math.abs(Math.sin(yaw)) > Math.sin((30 * Math.PI) / 180)) {
+        piece += n;
+        continue;
+      }
       for (let k = 0; k < n; k++, piece++) {
         if (piece === f.gap) continue;
         const t = (k + 0.5) / n;
@@ -479,7 +489,7 @@ export class ObjectLayer {
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
     if (this.library.fromFile('tent')) for (const t of s.tents) this.thing(owner, 'tent', Math.floor(t.variation * 31), t, 0.004);
-    if (s.pen && this.library.fromFile('pen')) this.thing(owner, 'pen', 0, s.pen, 0.004);
+    if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
     if (this.library.fromFile('animal')) for (const a of s.animals) this.thing(owner, 'animal', this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next()), a);
   }
 

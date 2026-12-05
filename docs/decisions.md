@@ -383,7 +383,7 @@ The lead told him what the rules and the notes said until then (the violence is 
 | 76 | How much bigger they are | **A head taller and much broader:** about 2.1 to 2.2 m with a heavy, muscular build. Clearly stronger than anyone else at a glance, and still men. | Half again as tall; twice as tall |
 | 77 | What village people do on the map | **Busy with daily life:** the smith at his anvil, people at the market stalls, herders with animals, people eating and talking. Nobody turns to the family or listens. The response to a warning stays text. | Also show the response to a warning; standing figures only |
 
-The lead's reading, not Marco's words: for decision 74, tone and colour only, on one shared face model, never caricature; the texts of the game still give the Nephilim no height and do not call them giants (history notes C2), and the picture is labelled as a game assumption; village people stand on the same base body as the family (decision 61) and have no names (CONTRIBUTING section 2).
+The lead's reading, not Marco's words: for decision 74, tone and colour only, on one shared face model, never caricature; the texts of the game still give the Nephilim no height and do not call them giants (history notes C2), and the picture is labelled as a game assumption; village people stand on the same base body as the family (decision 61) and have no names (CONTRIBUTING section 2). For the map: a Nephilim figure is never drawn within two hexes of a family member, so that the note "never close to the family" (`note.assumption.nephilim_shown`) stays true even when a member crosses a threatened region; the figures are a display of the region's state and change no rule.
 
 ## 2026-12-05: painting into a canvas
 
