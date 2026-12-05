@@ -33,7 +33,7 @@ No blockers; verdict: merge. It tried to break each check and found gaps that ar
 
 `npm run gate` passes locally and in CI: 53 unit tests, 50 browser tests in five viewport projects. `npm run campaign` is still a labelled placeholder; the real harness comes with step 2.
 
-**Checkpoint** (not blocking): `docs/checkpoints/2026-12-05-skeleton/`
+**Checkpoint** (not blocking): `docs/checkpoints/2026-12-05-skeleton/`, shown to Marco as a private page: https://claude.ai/artifact/VLo9PpWpLXQgJWjpVimb8g
 
 - `desktop-en.png`, `desktop-de.png`
 - `tablet-en.png`, `tablet-de.png`

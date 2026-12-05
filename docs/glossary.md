@@ -16,7 +16,9 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | notes (the notes view) | Anmerkungen | working | |
 | game assumption | Spielannahme | working | |
 | not yet checked | noch nicht geprüft | fixed | The mark on unchecked content |
-| not yet as commanded | noch nicht wie geboten | to confirm | The failure message; wording follows Genesis 6:22 in each language's Study Edition. The German verse has no form of "gebieten": see "Failure message" below |
+| not yet as commanded | noch nicht genau so, wie Gott es gesagt hat | fixed | The failure message (decision 18, 2026-12-05). The German follows the German Genesis 6:22, which has no form of "gebieten": see "Failure message" below |
+| hull frame | Rumpfrahmen | fixed | The first build stage (decision 17, 2026-12-05). The sources describe no keel |
+| sowing season, growing season, harvest season, fallow season | Saatzeit, Wachstumszeit, Erntezeit, Brachzeit | working | Farming names (decision 21). The wording is content and `needs-check` |
 
 ## Terms from the account
 
@@ -65,7 +67,7 @@ From the Bible book list of each Study Edition: `https://wol.jw.org/en/wol/binav
 
 What the verse has, in single terms: in English, Noah did "just so", as God "had commanded" him; in German, „Genau so“, as God had told him ("gesagt hatte"). In both languages the one who gave the instruction is called God, not Jehovah. The German verse uses no form of "gebieten" or "befehlen".
 
-Proposals by the `content` agent, for the maintainer to decide (status stays `to confirm`):
+Proposals by the `content` agent. Marco accepted them on 2026-12-05 (decision 18): the English stays, and the German is the first proposal.
 
 - **English:** "Not yet as commanded" can stay. It keeps the verse's verb and says no more than the verse.
 - **German:** „Noch nicht genau so, wie Gott es gesagt hat“. It keeps the verse's two distinctive terms (genau so, gesagt) in a sentence of its own. A shorter option is „Noch nicht genau wie gesagt“. „Noch nicht wie geboten“ reads well but rests on the English verb, not on the German verse.

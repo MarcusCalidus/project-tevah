@@ -66,6 +66,26 @@ GitHub refused to enable Pages on the private repository ("Your current plan doe
 - Answer 5 stands: every push to `main` deploys, after the gate has passed in CI.
 - Everything in the repository can now be read by anyone, including `docs/` and the history. The rule that no jw.org or wol.jw.org text appears anywhere in the repository (CONTRIBUTING section 1) now protects a public website.
 
+## 2026-12-05: six proposals from the lookup accepted
+
+After the lookup of terms and history (`docs/history-notes.md`) the lead listed six findings with a proposal each. Marco's answer, in his words: "Accept all six proposals".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 17 | The ark's shape and the first stage's name | **No keel.** The first build stage is called "hull frame", German „Rumpfrahmen“. The ark is drawn as a long box with a flat bottom and square corners, with no keel and no pointed bow. This replaces "keel and frame" in the concept. |
+| 18 | German failure message | **„Noch nicht genau so, wie Gott es gesagt hat“.** The English stays "Not yet as commanded". |
+| 19 | The window on the design screen | **The parameter stays, and its wording fits both readings of Genesis 6:16**: it speaks of the window and one cubit and does not say "below the top". The notes view says that the verse can be read in two ways. |
+| 20 | Building time | **The game says that some 40 or 50 years likely remained when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
+| 21 | Seasons | **Farming names for the four turns** (sowing, growing, harvest, and a fourth). **No cold, snow, frost or falling rain is shown.** |
+| 22 | Tools, tar, clothing | **All three are labelled game assumptions in the notes view.** Metal-headed axes and adzes are drawn plainly. Boiling the tar stays in the game. People wear plain long garments. |
+
+The lead's reading of two points that the proposals left open; Marco can overrule either:
+
+- **Saws.** Nothing that was read mentions saws, so no saw is drawn and no saw is heard. The concept's list of work sounds (axe, saw, mallet) becomes axe, adze and mallet.
+- **The fourth season's name.** The English working name is "fallow season". It is content and stays `needs-check` like every other text.
+
+Still open from the lookup: whether the game says "entrance" or "door" where it refers to the commission (working choice: "entrance" / „Eingang“, the word of Genesis 6:16), and the German working title „Noahs Arche: Elle um Elle“.
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

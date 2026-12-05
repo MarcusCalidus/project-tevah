@@ -11,9 +11,9 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 
 ## 1. Time
 
-- One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. These are internal ids; the names shown to the player are content (`needs-check`).
+- One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are farming names, and the game shows no cold, snow, frost or falling rain (decision 21). The names are content (`needs-check`).
 - The campaign starts in the `sowing` season of year 1, right after the commission.
-- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player.
+- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that some 40 or 50 years likely remained when the instructions came, not that the building took that long (decision 20).
 
 ## 2. Map
 
@@ -136,7 +136,7 @@ The ark is built in this fixed order. Each stage needs one skill and one materia
 
 - The number of deck stages follows the design: a design with 2 decks has 2 deck stages, one with 4 has 4. Every deck above the second needs `scaffolding`.
 - A stage is finished when the material built into it reaches its amount.
-- The concept calls stage 1 "keel and frame". The lookup of 2026-12-05 found that *Insight on the Scriptures*, "Ark", describes a chest-like vessel with a flat bottom and does not mention a keel (`docs/history-notes.md`, B1). The id stays `frame`. The working name shown to the player is "hull frame", German „Rumpfrahmen“, until Marco decides.
+- The concept calls stage 1 "keel and frame". The lookup of 2026-12-05 found that *Insight on the Scriptures*, "Ark", describes a chest-like vessel with a flat bottom and does not mention a keel (`docs/history-notes.md`, B1). The id stays `frame`. The name shown to the player is "hull frame", German „Rumpfrahmen“ (decision 17).
 - Stage 8 builds what Genesis 6:16 calls the entrance in the side (German „Eingang“). Genesis 7:16 has "door" (German „Tür“). The id stays `door`; the name shown follows the commission.
 
 ## 8. The design step
@@ -152,13 +152,13 @@ Before a stage can be worked on, the player sets the parameters of its design se
 | decks | `deck_count` | 1, 2, 3, 4 | 3 | Genesis 6:16 | One deck stage per deck |
 | compartments | `compartments_layout` | `compartments`, `open_holds` | `compartments` | Genesis 6:14 | `open_holds`: amount × 0.4 |
 | coating | `coating_sides` | `inside`, `outside`, `both` | `both` | Genesis 6:14 | One side only: amount × 0.5 |
-| window | `window_gap` (cubits below the top) | 1, 2, 3 | 1 | Genesis 6:16 | none |
+| window | `window_gap` (cubits) | 1, 2, 3 | 1 | Genesis 6:16 | none |
 | door | `door_position` | `side`, `end`, `top` | `side` | Genesis 6:16 | none |
 
 - The size factor is the mean of `length ÷ 300`, `width ÷ 50` and `height ÷ 30`. It multiplies every timber amount and the pitch amount.
 - The point of the cost effects: a smaller or simpler ark is cheaper, so the player is tempted to cut corners. The check below is what stops that. The lesson is the concept's: obedience in detail, not speed.
 - **The check.** When the last stage of a design section is finished, the section is compared with the commanded values. If any parameter differs, the season fails with `design_mismatch` (section 15). The message names the section, not the parameter, and opens the design screen with the commission panel.
-- Open point for Marco: the footnote on Genesis 6:16 gives two readings of the window (an opening for light, or a roof sloping about one cubit). The parameter `window_gap` follows the first. Until he decides, the label on the design screen is worded so that it claims no more than the verse (`docs/history-notes.md`, B1).
+- The footnote on Genesis 6:16 gives two readings of the window (an opening for light, or a roof sloping about one cubit). The parameter `window_gap` stays, and its label is worded to fit both: it speaks of the window and a number of cubits and does not say "below the top" (decision 19; `docs/history-notes.md`, B1). The notes view names both readings.
 - A section can be changed until its check has passed. After that it is locked. Changing a section whose stage is under way recalculates the amount; material already built in is kept up to the new amount, and any excess is lost.
 
 ## 9. Food
@@ -293,7 +293,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 19. The moment at which Lamech's death is told.
 20. Restarting a season and returning to an earlier year. These are aids for the player; the account has one course of events.
 21. That the tar was boiled before it was put on. The account says only that the ark was covered with tar inside and outside (Genesis 6:14).
-22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated.
+22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets and no saw (decision 22).
 23. The clothing of the people.
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
 25. The look of the ark's roof and window, and the number and layout of its compartments.

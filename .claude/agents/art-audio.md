@@ -29,7 +29,8 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 - **Trees grow.** A conifer is never a stack of triangles. This also holds for the timber icon and the planning view.
 - **No cross shapes and no accidental halos**, at any zoom level: see CONTRIBUTING section 3. The ark's frame, decks, scaffolding, hull planks and door are the risky drawings. A mallet, an axe or an adze drawn alone is a T shape: draw tools in a hand or at an angle with the head off-centre.
 - **A log lying down shows one end.** Hull planks run in courses with staggered joints that stop inside their own course.
-- **No snow, frost or bare winter trees.** What the seasons before the Flood were like has not been checked.
+- **No cold, snow, frost, bare winter trees or falling rain** (decided 2026-12-05).
+- **The ark is a long box** with a flat bottom and square corners: no keel, no pointed bow, no rudder. **Tools** are axes, adzes and mallets, drawn plainly; no saw is drawn or heard. People wear plain long garments.
 - **Nothing flashes.** Any brightening comes up and fades over at least 0.4 seconds. Animations stop when the device asks for reduced motion.
 
 ## Rules for the sound
