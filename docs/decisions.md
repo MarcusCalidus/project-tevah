@@ -323,6 +323,19 @@ The review of step 2c measured what decision 48 does to unity. Each warning visi
 
 The lead's reading, not Marco's words: each visit still gets its own response as text; ridicule near a settlement where members work (rules section 12) is another cause and keeps its own drop.
 
+## 2026-12-05: people and animals
+
+Marco looked at the samples page and asked how the family will be rendered and whether free models are used for the people. Nothing was built yet. The lead put two questions to him with the question tool; he chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 61 | How the eight family members are built as 3D figures | **A free base body, our own clothing.** A free (CC0) plain human base body with a skeleton gives the proportions and the movement. Garments, sashes, head cloths, hair and beards are built by our own scripts, so that every period detail stays ours. The licence is read on the source's page first. If no base fits our style, the figures are built by our own scripts and Marco is told. | Our own scripts only; ready-made free characters in a pack's clothing |
+| 62 | Whether free models may be used for animals | **Yes.** Animals count as things of nature. A model needs the CC0 licence, its entry in the manifest, and must fit the palette and the style; otherwise our own models stay. | Keep our own scripts for animals |
+
+Marco also asked that the family be shown to him only when at least one full pass is done. That is blocking checkpoint 2.
+
+The lead's reading, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
