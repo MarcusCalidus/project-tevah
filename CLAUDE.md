@@ -24,6 +24,7 @@ A merge into `main` publishes the game, so the order is always: gate, review by 
 
 - The lead agent plans, delegates, integrates and reviews. Worker tasks go to the subagents in `.claude/agents/`. Subagents do not start other subagents.
 - One branch per step (`step/NN-name`), one pull request per step.
+- **Texts and notes about scripture are reviewed before they are pushed.** The repository is public. Anything that tells what a verse or a publication says (game texts, `docs/history-notes.md`, the glossary) is committed locally, checked by the `reviewer` agent for its shape against CONTRIBUTING section 1, corrected, and only then pushed.
 - After every step: update `docs/progress.md`. After every step that changes what is on screen: `npm run checkpoint -- <step>`.
 - Stop and ask the maintainer before: deleting files outside the build output, adding a dependency with a non-permissive license, changing a hard rule, or any change to theology, game rules or scope.
 

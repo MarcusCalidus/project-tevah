@@ -1,5 +1,5 @@
 import { FOOD_PER_SEASON, HARVEST_FACTOR, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, SOWN_MAX, STORES_SPOILAGE, STORES_SPOILAGE_KEPT, STORES_TARGET } from './data/food.ts';
-import { FOREST_REGROWTH } from './data/forest.ts';
+import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from './data/forest.ts';
 import { PRACTICE_PER_SEASON, PRODUCED_MIN } from './data/household.ts';
 import { EXPLORE_RADIUS, NAMED_EVENT_REGIONS, REGION_DEFS, SEASON_EXPLORED_RADIUS } from './data/map.ts';
 import { FIELD_CARE_FACTOR, LEARNING_PER_MEMBER, SKILL_DEFS } from './data/skills.ts';
@@ -298,12 +298,16 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           out(member, task, 'none', 0);
           break;
         case 'visit_smith': {
-          // Section 22: each named set below full condition is repaired if the larder holds its
-          // price now; otherwise it stays as it is and nothing is paid for it.
+          // Section 22: resolved last in step 2. The household's meal comes first: a named set below
+          // full condition is repaired only if the larder holds its price beyond what the household
+          // eats this season; otherwise it stays as it is and nothing is paid for it. The set in the
+          // worse condition is paid for first; on a tie, the felling tools (the order of TOOL_SETS).
           let repaired = 0;
-          for (const set of orderedSets(e.order.sets)) {
-            if (s.tools[set] >= TOOL_FULL) continue;
-            if (s.stock.larder < SMITH_PRICE - 1e-9) {
+          const due = orderedSets(e.order.sets)
+            .filter((set) => s.tools[set] < TOOL_FULL)
+            .sort((a, b) => s.tools[a] - s.tools[b] || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b));
+          for (const set of due) {
+            if (s.stock.larder - FOOD_PER_SEASON < SMITH_PRICE - 1e-9) {
               report.push({ id: 'tools_unpaid', params: { member, set, price: SMITH_PRICE } });
               continue;
             }
@@ -425,15 +429,20 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
     }
   }
 
-  const warner = effective.find((e) => e.order.task === 'warn');
-  if (warner) {
-    const kind = draw(seed, turn, 'warn_kind', 0) < WARN_RIDICULE_CHANCE ? 'ridicule' : 'indifference';
-    const variant = drawInt(seed, turn, 'warn_variant', 0, 0, VARIANT_COUNT - 1);
-    events.push({ id: 'warn_response', params: { kind, variant, hex: warner.position } });
+  // Section 13 (decision 48): any member may warn; each visit has its own response. The draws use
+  // the member's fixed position in MEMBERS as index (section 18), so they do not depend on how many
+  // members warn or in which order the plan lists them. Noah's index is 0.
+  for (const warner of effective.filter((e) => e.order.task === 'warn')) {
+    const index = MEMBERS.indexOf(warner.member);
+    const kind = draw(seed, turn, 'warn_kind', index) < WARN_RIDICULE_CHANCE ? 'ridicule' : 'indifference';
+    const variant = drawInt(seed, turn, 'warn_variant', index, 0, VARIANT_COUNT - 1);
+    events.push({ id: 'warn_response', params: { kind, variant, hex: warner.position, member: warner.member } });
+    // Section 12: each response of ridicule lowers unity; the halving when prepared applies to each.
     if (kind === 'ridicule') delta -= drop(WARN_RIDICULE_LOSS, 'ridicule');
     s.lastWarnTurn = turn;
   }
 
+  // Section 12: a member who warns has the response above and does not count here as well.
   const nearSettlement = effective.some(
     (e) => e.order.task !== 'stay' && e.order.task !== 'warn' && map.settlements.some((h) => distance(h, e.position) <= SETTLEMENT_RIDICULE_RADIUS),
   );
@@ -586,7 +595,10 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   }
   for (const h of map.forests) {
     const full = map.hexes[h]?.fullTimber ?? 0;
-    s.timber[h] = Math.min(full, (s.timber[h] ?? 0) + FOREST_REGROWTH * full);
+    // Section 10 (decision 54): regrowth stops at half of the full amount; above it, none.
+    const cap = FOREST_REGROWTH_CAP * full;
+    const standing = s.timber[h] ?? 0;
+    if (standing < cap) s.timber[h] = Math.min(cap, standing + FOREST_REGROWTH * full);
   }
 
   // Step 10: completion; the turn number rises; the reminder at the start of a year.
@@ -597,7 +609,8 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   }
   s.turn = turn + 1;
   if (!s.complete && s.turn % SEASONS_PER_YEAR === 0 && s.turn - 1 - s.lastWarnTurn >= WARN_REMINDER_SEASONS) {
-    // Section 13: the text can differ for a household that has never warned; the season stays hidden.
+    // Section 13: nobody of the household has warned for four seasons or more. The text can differ
+    // for a household that has never warned; the season stays hidden.
     events.push({ id: 'warn_reminder', params: { ever_warned: s.lastWarnTurn >= 0 } });
   }
   s.lastReport = clone(report);

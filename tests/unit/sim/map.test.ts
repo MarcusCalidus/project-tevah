@@ -27,6 +27,7 @@ import type { RegionId } from '../../../src/sim/ids.ts';
 import { generateMap, getMap } from '../../../src/sim/mapgen.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { costField } from '../../../src/sim/paths.ts';
+import { FOREST_REGROWTH_CAP } from '../../../src/sim/data/forest.ts';
 import { map } from './helpers.ts';
 
 const free = costField(map.ark, (i) => TERRAIN_COST[map.hexes[i]!.terrain]);
@@ -183,6 +184,10 @@ describe('section 2: map', () => {
       .filter((s) => STAGE_DEFS[s].material === 'beams')
       .reduce((sum, s) => sum + (stageAmount(design, s) ?? 0), 0);
     expect(need).toBe(1730);
+    // Decision 54: each hex can be felled once from full and then gives at most its regrowth, which
+    // never takes it above half (FOREST_REGROWTH_CAP). The full amounts alone cover the ark, without
+    // counting any regrowth (today 2170 logs on 34 hexes against 1730 beams).
+    expect(FOREST_REGROWTH_CAP).toBeLessThan(1);
     expect(timber).toBeGreaterThanOrEqual(need);
   });
 

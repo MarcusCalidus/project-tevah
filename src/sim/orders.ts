@@ -1,6 +1,7 @@
+import { FOOD_PER_SEASON } from './data/food.ts';
 import { STAGE_DEFS } from './data/stages.ts';
-import { TOOL_FULL } from './data/tools.ts';
-import { currentStage, stageAmount } from './design.ts';
+import { SMITH_PRICE, TOOL_FULL } from './data/tools.ts';
+import { currentStage, stageAmount, stageFinished } from './design.ts';
 import { HEX_COUNT, neighbours } from './hex.ts';
 import { TOOL_SETS } from './ids.ts';
 import type { MemberId, TaskId, TerrainId } from './ids.ts';
@@ -26,6 +27,14 @@ const TASK_TERRAIN: Readonly<Record<Exclude<TaskId, 'stay'>, readonly TerrainId[
 };
 
 /**
+ * Section 9 (decision 51): food can be put into the ark only once the compartments stage is
+ * finished and its design check has passed.
+ */
+export function storeAllowed(state: GameState): boolean {
+  return state.passed.includes('compartments') && stageFinished(state, 'compartments');
+}
+
+/**
  * Section 5: whether a member can be given an order now, and if not, why. The checks run in a
  * fixed order so that the reason is the first that applies. Pure and cheap.
  */
@@ -35,7 +44,6 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
   const hex = order.hex;
   const h = Number.isInteger(hex) && hex >= 0 && hex < HEX_COUNT ? map.hexes[hex] : undefined;
   if (!h) return { ok: false, reason: 'wrong_place' };
-  if (order.task === 'warn' && member !== 'noah') return { ok: false, reason: 'noah_only' };
 
   const terrains = TASK_TERRAIN[order.task];
   if (terrains && !terrains.includes(h.terrain)) return { ok: false, reason: 'wrong_place' };
@@ -74,10 +82,13 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
       break;
     case 'store':
       if (!hasSkill(state, 'food_drying')) return { ok: false, reason: 'skill_missing' };
+      if (!storeAllowed(state)) return { ok: false, reason: 'compartments_not_built' };
       break;
     case 'visit_smith':
-      // Section 22: the price is not checked here; a set the larder cannot pay for is left as it is.
+      // Section 22: at least one named set below full condition, and the larder holds one price
+      // beyond this season's meal now. At resolution the payment is checked again (resolve.ts).
       if (orderedSets(order.sets).every((set) => state.tools[set] >= TOOL_FULL)) return { ok: false, reason: 'nothing_to_repair' };
+      if (state.stock.larder - FOOD_PER_SEASON < SMITH_PRICE - 1e-9) return { ok: false, reason: 'price_not_spare' };
       break;
     default:
       break;
@@ -92,7 +103,6 @@ export function ordersAt(state: GameState, member: MemberId, hex: number): { rea
   const orders: Order[] = [];
   for (const [task, terrains] of Object.entries(TASK_TERRAIN) as [Exclude<TaskId, 'stay'>, readonly TerrainId[] | null][]) {
     if (task === 'explore' || (terrains && !terrains.includes(h.terrain))) continue;
-    if (task === 'warn' && member !== 'noah') continue;
     if (task === 'visit_smith') {
       if (!getMap().smiths.includes(hex)) continue;
       // Every set that is below full condition; both sets (refused as nothing to repair) when none is.
