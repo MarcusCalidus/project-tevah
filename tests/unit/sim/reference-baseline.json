@@ -1,202 +1,202 @@
 {
   "1": {
-    "turn": 149,
-    "plans": "9f4e9aef06465ca0",
-    "state": "6569fa4aba3d9589"
+    "turn": 134,
+    "plans": "4a555fb2801addbd",
+    "state": "412e37574abd0ade"
   },
   "2": {
-    "turn": 151,
-    "plans": "d08b646bd73a68db",
-    "state": "3f32e39de97e5bed"
+    "turn": 140,
+    "plans": "4ccde88e4cb2ba5f",
+    "state": "b5fcaaf2cd0f2eac"
   },
   "3": {
-    "turn": 148,
-    "plans": "9009519bf57f914e",
-    "state": "018da9d742198a53"
+    "turn": 139,
+    "plans": "1ddc41a9e9710790",
+    "state": "c353058abfd4d1ef"
   },
   "4": {
-    "turn": 146,
-    "plans": "816d458c7db72d1e",
-    "state": "d7f479b4cd4e7a5c"
+    "turn": 137,
+    "plans": "dbd23c73ede4d180",
+    "state": "59b6140c28cd134f"
   },
   "5": {
-    "turn": 150,
-    "plans": "13b6647ac8f2ec06",
-    "state": "e3f0b5f2c6fc34bd"
+    "turn": 137,
+    "plans": "7ef991c7f36e5f5e",
+    "state": "883699630feffb9b"
   },
   "6": {
-    "turn": 150,
-    "plans": "c08ef7c31a24a157",
-    "state": "8e910c7a2516c6e2"
+    "turn": 134,
+    "plans": "73b8c332f4e95cc3",
+    "state": "b3368e0789f48a15"
   },
   "7": {
-    "turn": 146,
-    "plans": "5cfd270f07f525c6",
-    "state": "d7bb7470925abd78"
+    "turn": 142,
+    "plans": "371e3a259b982088",
+    "state": "0628863975701710"
   },
   "8": {
-    "turn": 149,
-    "plans": "870f2ea9b91ff019",
-    "state": "cfc4e676b33f276a"
+    "turn": 134,
+    "plans": "10185e7a4b75f511",
+    "state": "2adf1cbee9bc7018"
   },
   "9": {
-    "turn": 152,
-    "plans": "dcdc6c07d98e1182",
-    "state": "43591311d2575eaf"
+    "turn": 141,
+    "plans": "07c485d9765da57a",
+    "state": "53552d293b7764c6"
   },
   "10": {
-    "turn": 148,
-    "plans": "f7e9096167072955",
-    "state": "3394d2cf101340ca"
+    "turn": 137,
+    "plans": "dc8e25817b67b054",
+    "state": "322921ee4f80a348"
   },
   "11": {
-    "turn": 148,
-    "plans": "0bd69ed5a114f47a",
-    "state": "7a5932b47f7d9e2d"
+    "turn": 137,
+    "plans": "fcc6fca5453d0411",
+    "state": "e9b539d0ac80de80"
   },
   "12": {
-    "turn": 148,
-    "plans": "5ad5a8672646d779",
-    "state": "fc31d8ee29ac130c"
+    "turn": 134,
+    "plans": "2302ec042d9e6459",
+    "state": "bdd968570f7f0b00"
   },
   "13": {
-    "turn": 149,
-    "plans": "a9d56922d21c5b04",
-    "state": "3cc2557254c04bdf"
+    "turn": 141,
+    "plans": "9257ec9aec566fda",
+    "state": "7bcc756e85c34cff"
   },
   "14": {
-    "turn": 150,
-    "plans": "278fb61590a69045",
-    "state": "79b40a13107dacaf"
+    "turn": 136,
+    "plans": "9dbd50dfd4ede52f",
+    "state": "b3eba36258334882"
   },
   "15": {
-    "turn": 151,
-    "plans": "24edd6b61e2e7ea9",
-    "state": "f9467067abaea1f0"
+    "turn": 134,
+    "plans": "13beb8ecf87b0fa1",
+    "state": "503cfd470a2c8c96"
   },
   "16": {
-    "turn": 146,
-    "plans": "176f6a286839b312",
-    "state": "89919c91caf842e7"
+    "turn": 134,
+    "plans": "794cd60642881df4",
+    "state": "fdbd49efc272e399"
   },
   "17": {
-    "turn": 152,
-    "plans": "7a9d53f70d1e1e32",
-    "state": "b7a51e959f776ff8"
+    "turn": 143,
+    "plans": "5543eebccd49e72c",
+    "state": "08ceacbed0f4090f"
   },
   "18": {
-    "turn": 146,
-    "plans": "0d943088e2d1855d",
-    "state": "a81843a82e54c00c"
+    "turn": 137,
+    "plans": "415868e78699fb06",
+    "state": "69a184341cecaa0d"
   },
   "19": {
-    "turn": 149,
-    "plans": "e882f7f588f5f877",
-    "state": "e1a75d4d3d4f467a"
+    "turn": 133,
+    "plans": "a532f713bfd8661a",
+    "state": "49984f45f1e08fc3"
   },
   "20": {
-    "turn": 152,
-    "plans": "8e131504171b8b1d",
-    "state": "19fbd8e3870a8a19"
+    "turn": 144,
+    "plans": "13d3a5f20a6dc82a",
+    "state": "db8be1d5de4199f4"
   },
   "21": {
-    "turn": 146,
-    "plans": "4d0e4a17130be197",
-    "state": "c2452c0c68e5211f"
+    "turn": 132,
+    "plans": "7adf03cfe59c3479",
+    "state": "e230fb087000c3f4"
   },
   "22": {
-    "turn": 151,
-    "plans": "0a52548c399494eb",
-    "state": "45438895c702fb88"
+    "turn": 137,
+    "plans": "e88d34f4407a8052",
+    "state": "ecfcffa64ab51537"
   },
   "23": {
-    "turn": 148,
-    "plans": "e021f7f07fe7e034",
-    "state": "36f3726bb0daf7b2"
+    "turn": 136,
+    "plans": "73252dac09a5a93d",
+    "state": "6cf848469d869566"
   },
   "24": {
-    "turn": 156,
-    "plans": "2edac035aacae601",
-    "state": "ebcdcd3f91f53897"
+    "turn": 136,
+    "plans": "8f1ef5eea09e8814",
+    "state": "25eb343ac4f67084"
   },
   "25": {
-    "turn": 146,
-    "plans": "d0940424d4ba0fdb",
-    "state": "b3f1a1ac4eee3d05"
+    "turn": 133,
+    "plans": "c09a99be1131f329",
+    "state": "6cbe85dfdf06617d"
   },
   "26": {
-    "turn": 144,
-    "plans": "67c74b148f9336cc",
-    "state": "45919bfceb5671c2"
+    "turn": 134,
+    "plans": "e6f5baf3007ba77a",
+    "state": "4d841acbd7da3b94"
   },
   "27": {
-    "turn": 148,
-    "plans": "0b43fe5679d3da56",
-    "state": "04e7131330d2eb1e"
+    "turn": 140,
+    "plans": "5a101560ca74e80c",
+    "state": "7d4e565491f370b1"
   },
   "28": {
-    "turn": 147,
-    "plans": "f420bc63e7d6532e",
-    "state": "c50078297b76d604"
+    "turn": 141,
+    "plans": "20200436ca55766b",
+    "state": "38c8526445f2cdca"
   },
   "29": {
-    "turn": 148,
-    "plans": "6102f5befc9b8752",
-    "state": "74e87695fa436e45"
+    "turn": 142,
+    "plans": "2eeb797ec84d37ea",
+    "state": "6d1e50c1913ffcad"
   },
   "30": {
-    "turn": 145,
-    "plans": "a17e7ff40c51c2cd",
-    "state": "a2bea1344450ef10"
+    "turn": 134,
+    "plans": "49166e0d88c3bb20",
+    "state": "f2085832046ce01a"
   },
   "31": {
-    "turn": 150,
-    "plans": "ec47912504c50595",
-    "state": "6b6b2bc297fef6de"
+    "turn": 141,
+    "plans": "eed85d9842cd3f53",
+    "state": "120e36464ab83d2e"
   },
   "32": {
-    "turn": 148,
-    "plans": "c0265ebc3b0614d5",
-    "state": "b28195931f372b9e"
+    "turn": 134,
+    "plans": "aeb52b8125cb19f7",
+    "state": "f64af143532cf862"
   },
   "33": {
-    "turn": 147,
-    "plans": "0797aa75b2e745b7",
-    "state": "72408d0f461c2f6e"
+    "turn": 135,
+    "plans": "4c1d10c4f5bd4d45",
+    "state": "4b01d64a4ee308cb"
   },
   "34": {
-    "turn": 143,
-    "plans": "ca4db910c587cf1f",
-    "state": "72705330f5c89f98"
+    "turn": 134,
+    "plans": "9da18100900bb196",
+    "state": "2d2fd8f20b887b8f"
   },
   "35": {
-    "turn": 152,
-    "plans": "23c89ef4ded6e30b",
-    "state": "98c490b5b9092fd1"
+    "turn": 136,
+    "plans": "1887e58027a02692",
+    "state": "b5db0c565025cd9f"
   },
   "36": {
-    "turn": 152,
-    "plans": "183c91b9923b6111",
-    "state": "30604a5c21256d8d"
+    "turn": 142,
+    "plans": "fa37afa2594a01f7",
+    "state": "47ebddfa039c18ec"
   },
   "37": {
-    "turn": 150,
-    "plans": "8b447b82f53cdd27",
-    "state": "06845827d0f67a45"
+    "turn": 145,
+    "plans": "aa4a4a5f2b9ba4f7",
+    "state": "14378be0c4ad2693"
   },
   "38": {
-    "turn": 143,
-    "plans": "88cfd64bcc3fbfef",
-    "state": "d78c3e815a859b8a"
+    "turn": 134,
+    "plans": "deee9f0bc3b56a7b",
+    "state": "def008ef5fab05d3"
   },
   "39": {
-    "turn": 147,
-    "plans": "4ae9ec1e047944ff",
-    "state": "a684472e0b795ff0"
+    "turn": 140,
+    "plans": "1e6e5bb66154e2f8",
+    "state": "fc4176891dd14480"
   },
   "40": {
-    "turn": 148,
-    "plans": "37e84cf38d0a71b6",
-    "state": "803e69486293417f"
+    "turn": 134,
+    "plans": "90cd3d6519557e36",
+    "state": "e535b39db44d739f"
   }
 }

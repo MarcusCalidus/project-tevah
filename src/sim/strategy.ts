@@ -230,20 +230,27 @@ class Planner {
           this.practice(b, task) - this.practice(a, task) ||
           MEMBERS.indexOf(a) - MEMBERS.indexOf(b),
       );
+    // Members already given this very order (by an earlier call this season) count towards the target.
+    const key = JSON.stringify(order);
+    const already = MEMBERS.filter((m) => !this.free.includes(m) && JSON.stringify(this.orders[m]) === key);
     const picked: MemberId[] = [];
     const output = (m: MemberId) => factor * this.work(m, task, this.cost(m, order) ?? 0);
-    let total = 0;
+    const totalOf = (members: readonly MemberId[]) => members.reduce((sum, p) => sum + output(p), 0) * teamFactor(members.length);
+    let total = already.length > 0 ? totalOf(already) : 0;
     for (const m of candidates) {
       if (picked.length >= max || total >= target) break;
+      // Nobody is added for a remainder smaller than a batch worth a member's season.
+      if (picked.length + already.length > 0 && target - total < REFERENCE_MIN_BATCH) break;
       picked.push(m);
-      total = picked.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length);
+      total = totalOf([...already, ...picked]);
     }
-    // Nobody is sent whose work the target could not take: if the others (with the team factor)
-    // already cover the target, the weakest member would produce nothing and stays free.
-    while (picked.length > 1) {
+    // Nobody is sent whose work the target could not take: work is done in member order, so if the
+    // others (with the team factor of the whole team) leave less than a batch of the target, the
+    // weakest would produce little or nothing and stays free.
+    while (picked.length > 0 && picked.length + already.length > 1) {
       const weakest = picked.reduce((a, b) => (output(b) < output(a) ? b : a));
-      const others = picked.filter((m) => m !== weakest);
-      if (others.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length) < target) break;
+      const others = [...already, ...picked.filter((m) => m !== weakest)];
+      if (others.reduce((sum, p) => sum + output(p), 0) * teamFactor(others.length + 1) < target - REFERENCE_MIN_BATCH) break;
       picked.splice(picked.indexOf(weakest), 1);
     }
     for (const m of picked) this.assign(m, order);
@@ -583,11 +590,24 @@ function planTimber(p: Planner, pool: MemberId[]): void {
   for (const pile of piles) {
     p.team(pool, { task: 'haul', hex: pile.hex, cargo: 'logs' }, 'haul', 1, pile.logs, pool.length);
   }
-  if (short <= 0) return;
-  let toFell = short;
+  // Felling already planned this season (by an earlier call) counts towards what is short.
+  const planned = (Object.entries(p.orders) as [MemberId, Order][]).reduce(
+    (sum, [m, o]) => (o.task === 'fell' ? sum + Math.min(p.work(m, 'fell', p.cost(m, o) ?? 0), state.timber[o.hex] ?? 0) : sum),
+    0,
+  );
+  let toFell = short - planned;
+  if (toFell <= 0) return;
+  // Section 10 (decision 54): a felled hex grows back slowly and only to half, so the near forest
+  // is soon spent. A hex is worth a trip only while it holds at least one member's season of
+  // felling there (or all that is still short); otherwise the felling moves outward, nearest first.
+  const worker = pool.find((m) => p.free.includes(m));
+  if (!worker) return;
   const forests = map.forests
-    .map((hex) => ({ hex, cost: p.cost('shem', { task: 'fell', hex }), logs: state.timber[hex] ?? 0 }))
-    .filter((f): f is { hex: number; cost: number; logs: number } => f.cost !== null && f.logs >= REFERENCE_MIN_BATCH * 2)
+    .map((hex) => ({ hex, cost: p.cost(worker, { task: 'fell', hex }), logs: state.timber[hex] ?? 0 }))
+    .filter((f): f is { hex: number; cost: number; logs: number } => {
+      if (f.cost === null || f.logs < REFERENCE_MIN_BATCH * 2) return false;
+      return f.logs >= Math.min(p.work(worker, 'fell', f.cost), toFell);
+    })
     .sort((a, b) => a.cost - b.cost || b.logs - a.logs || a.hex - b.hex);
   for (const f of forests) {
     if (toFell <= 0 || !pool.some((m) => p.free.includes(m))) break;

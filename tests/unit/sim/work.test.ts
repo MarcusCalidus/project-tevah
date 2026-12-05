@@ -106,7 +106,8 @@ describe('section 5: work and the tasks', () => {
     const logs = 10 * PLAN * (1 - 0.02 * d);
     expect(result.state.piles).toEqual([{ hex: nearForest, logs: expect.closeTo(logs, 9), rawTar: 0 }]);
     const full = map.hexes[nearForest]!.fullTimber;
-    expect(result.state.timber[nearForest]).toBeCloseTo(Math.min(full, full - logs + 0.015 * full), 9);
+    // Section 10 (decision 54): the hex still holds more than half, so it does not grow back.
+    expect(result.state.timber[nearForest]).toBeCloseTo(full - logs, 9);
     const thin = patch(state, { timber: state.timber.map((t, i) => (i === nearForest ? 3 : t)) });
     const limited = resolveOk(thin, plan({ shem: { task: 'fell', hex: nearForest } }));
     expect(limited.state.piles[0]!.logs).toBeCloseTo(3, 9);

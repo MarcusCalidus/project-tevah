@@ -438,7 +438,7 @@ describe('the reference strategy’s options', () => {
     };
   };
 
-  it('defaults give the 40 recorded campaigns (baseline regenerated in round 3: the smith pays after the meal and the reference reads the tools’ words)', () => {
+  it('defaults give the 40 recorded campaigns (baseline regenerated for decision 54: partial regrowth and the reference’s felling)', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }
@@ -490,7 +490,8 @@ describe('the reference strategy’s options', () => {
     const early = patch(learn(state, 'food_drying'), { stock: { ...state.stock, larder: 40 } });
     for (const storeFood of ['final_phase', 'from_start', 'after_build'] as const) expect(storersIn(early, { storeFood }), storeFood).toBe(0);
     const late = sim.fixtureState('late');
-    const store = patch(learn(late, 'food_drying'), { stock: { ...late.stock, larder: 40, stores: 0 } });
+    // A fallow season, so that nobody is needed on the fields.
+    const store = patch(learn(late, 'food_drying'), { turn: late.turn - (late.turn % 4) + 3, stock: { ...late.stock, larder: 40, stores: 0 } });
     const storers = (o: Partial<sim.ReferenceOptions>) => storersIn(store, o);
     expect(storers({})).toBeGreaterThan(0);
     expect(storers({ storeFood: 'from_start' })).toBeGreaterThan(0);

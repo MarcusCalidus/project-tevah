@@ -1,5 +1,5 @@
 import { FOOD_PER_SEASON, HARVEST_FACTOR, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, SOWN_MAX, STORES_SPOILAGE, STORES_SPOILAGE_KEPT, STORES_TARGET } from './data/food.ts';
-import { FOREST_REGROWTH } from './data/forest.ts';
+import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from './data/forest.ts';
 import { PRACTICE_PER_SEASON, PRODUCED_MIN } from './data/household.ts';
 import { EXPLORE_RADIUS, NAMED_EVENT_REGIONS, REGION_DEFS, SEASON_EXPLORED_RADIUS } from './data/map.ts';
 import { FIELD_CARE_FACTOR, LEARNING_PER_MEMBER, SKILL_DEFS } from './data/skills.ts';
@@ -595,7 +595,10 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   }
   for (const h of map.forests) {
     const full = map.hexes[h]?.fullTimber ?? 0;
-    s.timber[h] = Math.min(full, (s.timber[h] ?? 0) + FOREST_REGROWTH * full);
+    // Section 10 (decision 54): regrowth stops at half of the full amount; above it, none.
+    const cap = FOREST_REGROWTH_CAP * full;
+    const standing = s.timber[h] ?? 0;
+    if (standing < cap) s.timber[h] = Math.min(cap, standing + FOREST_REGROWTH * full);
   }
 
   // Step 10: completion; the turn number rises; the reminder at the start of a year.
