@@ -20,6 +20,7 @@ import {
   fixtureCampaign,
   getMap,
   newCampaign,
+  playerView as playerViewOf,
   referenceSeason,
   referenceTurn,
   serializeCampaign,
@@ -28,7 +29,7 @@ import type { Campaign, FailureId, GameState, SeasonPlan } from '../../../src/si
 import { HIDDEN_PROPERTIES } from '../../../tools/eslint-rules/hidden.ts';
 import { atStage, exploreAll, learn, patch, plan, quietSeed } from '../sim/helpers.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
-import { applyPlan, brokenStore, referenceThroughActions, slowStore, storedCampaign, walk } from './helpers.ts';
+import { applyPlan, brokenStore, newController, referenceThroughActions, slowStore, storedCampaign, switchableStore, walk } from './helpers.ts';
 
 const map = getMap();
 const homeField = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
@@ -66,7 +67,7 @@ function failureCases(): Record<FailureId, { state: GameState; fails: SeasonPlan
 
 async function started(seed = 5): Promise<{ controller: Controller; stores: SaveStores }> {
   const stores = memorySaveStores();
-  const controller = await createController({ stores, seed });
+  const controller = await newController(stores, seed);
   return { controller, stores };
 }
 
@@ -111,14 +112,40 @@ describe('controller: starting', () => {
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true })).toEqual({ ok: true });
   });
 
-  it('starts from a fixture for ?fixture=', async () => {
+  it('?fixture= starts from a fixture on a slot of its own: the player`s save is neither read nor written', async () => {
     for (const name of FIXTURES) expect(isFixtureName(name)).toBe(true);
     expect(isFixtureName('nonsense')).toBe(false);
-    const stores = memorySaveStores();
-    const controller = await createController({ stores, fixture: 'midgame' });
-    await controller.flush();
-    expect(await stores.campaign.load()).toBe(serializeCampaign(fixtureCampaign('midgame')));
+    const saved = serializeCampaign(newCampaign(30));
+    const campaign = switchableStore(() => false, saved);
+    const plan = switchableStore(() => false, null);
+    const controller = await createController({ stores: { campaign, plan }, fixture: 'midgame' });
     expect(controller.view()?.turn).toBe(fixtureCampaign('midgame').current.turn);
+    expect(controller.saving()).toBe('ok');
+    await controller.dispatch({ type: 'set_rest', on: true });
+    await controller.dispatch({ type: 'new_campaign', seed: 3, replace: true });
+    await controller.dispatch({ type: 'delete_save' });
+    await controller.flush();
+    expect(campaign.calls + plan.calls).toBe(0);
+    expect(campaign.text).toBe(saved);
+  });
+
+  it('?seed= never replaces a stored campaign; it is the seed of the next new campaign, once', async () => {
+    const saved = serializeCampaign(newCampaign(30));
+    const stores = memorySaveStores(saved);
+    const controller = await createController({ stores, seed: 99 });
+    expect(controller.status()).toEqual({ kind: 'playing' });
+    expect(controller.view()).toEqual(playerViewOf(newCampaign(30)));
+    await controller.flush();
+    expect(await stores.campaign.load()).toBe(saved);
+
+    const empty = memorySaveStores();
+    const fresh = await createController({ stores: empty, seed: 99 });
+    expect(fresh.status()).toEqual({ kind: 'no_campaign', notice: null });
+    expect(await fresh.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
+    await fresh.flush();
+    expect(await empty.campaign.load()).toBe(serializeCampaign(newCampaign(99)));
+    // Used once: the next new campaign needs a seed of its own.
+    expect(await fresh.dispatch({ type: 'new_campaign', replace: true })).toEqual({ ok: false, refusal: 'invalid_seed' });
   });
 
   it('randomSeed draws whole numbers from the platform', () => {
@@ -131,7 +158,7 @@ describe('controller: starting', () => {
 describe('controller: a whole campaign through actions', () => {
   it('plays from the late fixture to the end with the reference plans, as referenceSeason does', async () => {
     const stores = memorySaveStores();
-    const controller = await createController({ stores, fixture: 'late' });
+    const controller = await createController({ stores, campaign: fixtureCampaign('late') });
     let parallel: Campaign = fixtureCampaign('late');
     let seasons = 0;
     while (controller.status().kind === 'playing') {
@@ -149,12 +176,16 @@ describe('controller: a whole campaign through actions', () => {
     }
     expect(controller.status()).toEqual({ kind: 'complete' });
     expect(serializeCampaign(parallel)).toBe(serializeCampaign(fixtureCampaign('complete')));
-    expect(controller.available()).toEqual(['restart_season', 'return_to_year', 'new_campaign', 'load_save', 'delete_save']);
+    expect(controller.available()).toEqual(['return_to_year', 'new_campaign', 'load_save', 'delete_save']);
     expect(await controller.dispatch({ type: 'end_season' })).toEqual({ ok: false, refusal: 'campaign_complete' });
     expect(await controller.dispatch({ type: 'set_rest', on: true })).toEqual({ ok: false, refusal: 'campaign_complete' });
-    // Returning to an earlier year is still possible.
+    expect(await controller.dispatch({ type: 'restart_season' })).toEqual({ ok: false, refusal: 'campaign_complete' });
+    // Returning to an earlier year is still possible, and discards the completed state only when the player says so.
     const years = controller.restoreYears()!;
-    expect(await controller.dispatch({ type: 'return_to_year', year: years[years.length - 1]! })).toEqual({ ok: true });
+    const last = years[years.length - 1]!;
+    expect(await controller.dispatch({ type: 'return_to_year', year: last })).toEqual({ ok: false, refusal: 'replace_needed' });
+    expect(controller.status()).toEqual({ kind: 'complete' });
+    expect(await controller.dispatch({ type: 'return_to_year', year: last, replace: true })).toEqual({ ok: true });
     expect(controller.status()).toEqual({ kind: 'playing' });
   });
 });
@@ -162,7 +193,7 @@ describe('controller: a whole campaign through actions', () => {
 describe('controller: determinism and saving', () => {
   async function play(seed: number, seasons: number, reloadAt: number | null): Promise<string> {
     const stores = memorySaveStores();
-    let controller = await createController({ stores, seed });
+    let controller = await newController(stores, seed);
     for (let i = 0; i < seasons; i++) {
       if (i === reloadAt) {
         // A plan half made, then a reload: the new controller reads the slot.
@@ -192,7 +223,7 @@ describe('controller: determinism and saving', () => {
 
   it('a plan in the making survives a reload; a plan for another season or a broken one is dropped silently', async () => {
     const stores = memorySaveStores();
-    const controller = await createController({ stores, seed: 3 });
+    const controller = await newController(stores, 3);
     await controller.dispatch({ type: 'set_worship', format: 'prepare', topic: 'ridicule' });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.dispatch({ type: 'set_order', member: 'shem', order: { task: 'fell', hex: homeForest } });
@@ -213,7 +244,7 @@ describe('controller: determinism and saving', () => {
 
   it('an order that no longer fits when the plan is read back is dropped, the rest is kept', async () => {
     const stores = memorySaveStores();
-    const controller = await createController({ stores, seed: 3 });
+    const controller = await newController(stores, 3);
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.flush();
     const stored = JSON.parse((await stores.plan.load())!) as { plan: SeasonPlan };
@@ -256,9 +287,9 @@ describe('controller: determinism and saving', () => {
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
   });
 
-  it('a readable save is loaded; an older format is migrated on the way in', async () => {
+  it('a readable save is loaded and not written again until it changes', async () => {
     const stores = memorySaveStores();
-    const first = await createController({ stores, seed: 8 });
+    const first = await newController(stores, 8);
     await referenceThroughActions(first, stores);
     await first.flush();
     const text = (await stores.campaign.load())!;
@@ -268,17 +299,16 @@ describe('controller: determinism and saving', () => {
     await second.dispatch({ type: 'set_rest', on: true });
     await second.flush();
     expect(await stores.campaign.load()).toBe(text);
-
-    // Format 2: every warn_response event lacks the member; the migration of the simulation adds it.
-    const older = JSON.stringify({ ...JSON.parse(text), formatVersion: 2 });
-    const third = await createController({ stores: memorySaveStores(older) });
-    expect(third.status()).toEqual({ kind: 'playing' });
+    // Older formats: tests/unit/app/slot.test.ts.
   });
 
   it('storage that is not available does not stop play', async () => {
     const stores = { campaign: brokenStore(), plan: brokenStore() };
     const controller = await createController({ stores, seed: 6 });
     expect(controller.saving()).toBe('unavailable');
+    expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
+    // Nothing is written while the slot is unknown, so the new campaign needs no replace.
+    expect(await controller.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
     expect(controller.status()).toEqual({ kind: 'playing' });
     const before = controller.view()!.turn;
     const turn = referenceTurn(newCampaign(6).current);
@@ -288,7 +318,7 @@ describe('controller: determinism and saving', () => {
     expect(controller.view()!.turn).toBe(before + 1);
     expect(controller.saving()).toBe('unavailable');
     // Reading the slot again fails, and the campaign in memory stays.
-    expect(await controller.dispatch({ type: 'load_save' })).toEqual({ ok: false, refusal: 'no_save' });
+    expect(await controller.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: false, refusal: 'save_unreachable' });
     expect(controller.view()!.turn).toBe(before + 1);
   });
 
@@ -300,7 +330,7 @@ describe('controller: determinism and saving', () => {
       save: (text: string) => (failing ? Promise.reject(new Error('quota')) : inner.save(text)),
       clear: () => inner.clear(),
     };
-    const controller = await createController({ stores: { campaign: flaky, plan: memorySaveStore() }, seed: 2 });
+    const controller = await newController({ campaign: flaky, plan: memorySaveStore() }, 2);
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');
     const listener = vi.fn();
@@ -319,7 +349,8 @@ describe('controller: determinism and saving', () => {
     const log: string[] = [];
     const campaignStore = slowStore(log, 'campaign');
     const planStore = slowStore(log, 'plan');
-    const controller = await createController({ stores: { campaign: campaignStore, plan: planStore }, seed: 1 });
+    const controller = await createController({ stores: { campaign: campaignStore, plan: planStore } });
+    void controller.dispatch({ type: 'new_campaign', seed: 1 });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.dispatch({ type: 'set_worship', format: 'account', topic: null });
     await controller.dispatch({ type: 'set_order', member: 'shem', order: { task: 'fell', hex: homeForest } });
@@ -332,8 +363,8 @@ describe('controller: determinism and saving', () => {
       await new Promise((resolve) => setImmediate(resolve));
     }
     await controller.flush();
-    // The campaign and the plan of the start, then the latest plan (the two plans between were overtaken).
-    expect(log.length).toBe(6);
+    // The campaign of the start, then only the latest plan: the plans between were overtaken while the first write ran.
+    expect(log.length).toBe(4);
     // Never two writes at once: every start is followed by its end before the next start.
     for (let i = 0; i < log.length; i += 2) {
       expect(log[i]!.startsWith('start')).toBe(true);
@@ -564,7 +595,7 @@ describe('controller: hidden values stay inside', () => {
   it('in every fixture, after a season and after a failure', async () => {
     for (const fixture of FIXTURES) {
       const stores = memorySaveStores();
-      const controller = await createController({ stores, fixture });
+      const controller = await createController({ stores, campaign: fixtureCampaign(fixture) });
       await everything(controller, fixture);
       if (controller.status().kind === 'playing') {
         await referenceThroughActions(controller, stores);

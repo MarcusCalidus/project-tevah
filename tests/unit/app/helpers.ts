@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import { MEMBERS, deserializeCampaign, referenceTurn } from '../../../src/sim/index.ts';
 import type { Campaign, SeasonPlan } from '../../../src/sim/index.ts';
+import { createController } from '../../../src/app/controller/index.ts';
 import type { Controller, SaveStore, SaveStores } from '../../../src/app/controller/index.ts';
 
 /** The campaign held in a save slot (the controller itself never hands it out). */
@@ -84,4 +85,36 @@ export function walk(value: unknown, visit: (key: string, value: unknown) => voi
       walk(item, visit);
     }
   }
+}
+
+/** A controller on these stores with a new campaign from a seed, started as the player would. */
+export async function newController(stores: SaveStores, seed: number): Promise<Controller> {
+  const controller = await createController({ stores });
+  expect(await controller.dispatch({ type: 'new_campaign', seed, replace: true })).toEqual({ ok: true });
+  return controller;
+}
+
+/** A store that fails while `failing()` says so, and otherwise keeps its text in memory. Counts its calls. */
+export function switchableStore(failing: () => boolean, initial: string | null = null): SaveStore & { text: string | null; calls: number } {
+  const store = {
+    text: initial,
+    calls: 0,
+    load: () => {
+      store.calls += 1;
+      return failing() ? Promise.reject(new Error('unavailable')) : Promise.resolve(store.text);
+    },
+    save: (text: string) => {
+      store.calls += 1;
+      if (failing()) return Promise.reject(new Error('unavailable'));
+      store.text = text;
+      return Promise.resolve();
+    },
+    clear: () => {
+      store.calls += 1;
+      if (failing()) return Promise.reject(new Error('unavailable'));
+      store.text = null;
+      return Promise.resolve();
+    },
+  };
+  return store;
 }
