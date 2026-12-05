@@ -29,11 +29,13 @@ interface Entry {
 /** A valid entry for a file with this content; `change` overrides fields (undefined removes one). */
 function entry(path: string, content: string, change: Record<string, unknown> = {}): Entry {
   const kind = /\.(?:png|jpg)$/.test(path) ? 'texture' : /\.(?:woff2|ttf)$/.test(path) ? 'font' : 'model';
-  const base: Record<string, unknown> = { path, kind, title: 'Thing', source: 'https://example.org/thing', author: 'Someone', licence: kind === 'font' ? 'OFL-1.1' : 'CC0-1.0', date: '2026-12-05', sha256: sha(content) };
+  const base: Record<string, unknown> = { path, kind, title: 'Thing', source: 'https://example.org/thing', author: 'Someone', licence: kind === 'font' ? 'OFL-1.1' : 'CC0-1.0', date: '2026-12-05', sha256: sha(content), licencePage: 'https://example.org/licence' };
   for (const [key, value] of Object.entries(change)) {
     if (value === undefined) delete base[key];
     else base[key] = value;
   }
+  // The licence page belongs to third-party files only: an "own" entry has none unless the test gives one.
+  if (base.licence === 'own' && !('licencePage' in change)) delete base.licencePage;
   return base as Entry;
 }
 
@@ -161,6 +163,38 @@ describe('asset manifest check (decisions 36 to 38)', () => {
       expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 36 })).toContain('does not name this asset');
       expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 37 })).toBe('');
       expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 3 })).toContain('not allowed');
+    });
+
+    it('needs a licence page, an https address, for a third-party file', () => {
+      expect(one('assets/a.glb', { licencePage: undefined })).toContain('missing field "licencePage"');
+      expect(one('assets/b.png', { licencePage: undefined })).toContain('missing field "licencePage"');
+      expect(one('assets/c.woff2', { licencePage: undefined })).toContain('missing field "licencePage"');
+      expect(one('assets/a.glb', { licencePage: '' })).toContain('licencePage');
+      expect(one('assets/a.glb', { licencePage: 'http://example.org/licence' })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 'example.org/licence' })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 'https://' })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 'https://example.org/a licence' })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 'file:///etc/hosts' })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 42 })).toContain('not an https address');
+      expect(one('assets/a.glb', { licencePage: 'https://creativecommons.org/publicdomain/zero/1.0/' })).toBe('');
+    });
+
+    it('needs the licence page for an approved other licence too', () => {
+      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36, licencePage: undefined })).toContain('missing field "licencePage"');
+      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36 })).toBe('');
+    });
+
+    it('forbids a licence page for an "own" file', () => {
+      const script = { 'tools/blender/make.py': '# script' };
+      const own = { licence: 'own', source: 'tools/blender/make.py' };
+      expect(one('assets/a.glb', own, script)).toBe('');
+      expect(one('assets/a.glb', { ...own, licencePage: 'https://example.org/licence' }, script)).toContain('"licencePage" is not allowed with licence "own"');
+    });
+
+    it('takes conversion as a free string, and refuses it empty or not a string', () => {
+      expect(one('assets/b.png', { conversion: 'cwebp -q 80 in.png -o b.png' })).toBe('');
+      expect(one('assets/b.png', { conversion: '' })).toContain('"conversion"');
+      expect(one('assets/b.png', { conversion: ['cwebp'] })).toContain('"conversion"');
     });
 
     it('allows "own" only when source is a path inside the repository that exists', () => {

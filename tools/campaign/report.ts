@@ -15,6 +15,8 @@ export interface StrategySummary {
   readonly yearMin: number | null;
   readonly yearMedian: number | null;
   readonly yearMax: number | null;
+  /** Visits to a smith over all runs (member-seasons with the task visit_smith; section 22). */
+  readonly smithVisits: number;
   /** Failures over all runs, every attempt counted. */
   readonly failures: Record<FailureId, number>;
   readonly thirds: readonly ThirdSummary[];
@@ -36,6 +38,7 @@ export function summarize(strategy: string, runs: readonly RunRecord[]): Strateg
     yearMin: minOf(years),
     yearMedian: median(years),
     yearMax: maxOf(years),
+    smithVisits: runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0),
     failures,
     thirds: [0, 1, 2].map((t) => summarizeThird(bands, t)),
     bands: summarizeBands(bands),
@@ -46,7 +49,7 @@ const dash = (n: number | null): string => (n === null ? '-' : String(n));
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 const THIRD_NAMES = ['first third', 'second third', 'last third'];
 
-const HEADER = ['strategy', 'runs', 'completed', 'stuck', 'turn limit', 'year min', 'year median', 'year max', ...FAILURES];
+const HEADER = ['strategy', 'runs', 'completed', 'stuck', 'turn limit', 'year min', 'year median', 'year max', 'smith visits', ...FAILURES];
 
 function rowOf(s: StrategySummary): string[] {
   return [
@@ -58,6 +61,7 @@ function rowOf(s: StrategySummary): string[] {
     dash(s.yearMin),
     dash(s.yearMedian),
     dash(s.yearMax),
+    String(s.smithVisits),
     ...FAILURES.map((f) => String(s.failures[f])),
   ];
 }
