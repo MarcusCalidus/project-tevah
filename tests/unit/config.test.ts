@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import playwright from '../../playwright.config.ts';
+import { PORT_OFFSETS, defaultPortBase, portBase } from '../../tools/lib/ports.ts';
+import { deployedUrl, pseudoUrl } from '../e2e/ports.ts';
 import vitest from '../../vitest.config.ts';
 
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -21,6 +23,46 @@ describe('the local gate matches CI (step 1b, point 6)', () => {
     const urls = [playwright.webServer].flat().map((server) => server?.url);
     expect(new Set(urls).size).toBe(2);
     expect(playwright.use?.baseURL).toBe(urls[0]);
+  });
+});
+
+describe('other checkouts inside this one (step 1c)', () => {
+  it('are not linted: a git worktree under .claude/worktrees has its own gate', async () => {
+    const { ESLint } = await import('eslint');
+    const eslint = new ESLint({ cwd: process.cwd() });
+    expect(await eslint.isPathIgnored(`${process.cwd()}/.claude/worktrees/agent-x/src/art/sheet.ts`)).toBe(true);
+    expect(await eslint.isPathIgnored(`${process.cwd()}/src/art/sheet.ts`)).toBe(false);
+  });
+});
+
+describe('ports (step 1c, point 10)', () => {
+  it('gives the deployed build, the pseudo-language build and the checkpoint test three different ports', () => {
+    const base = portBase({}, '/a');
+    const ports = Object.values(PORT_OFFSETS).map((offset) => base + offset);
+    expect(new Set(ports).size).toBe(ports.length);
+    expect(deployedUrl).toBe(`http://127.0.0.1:${portBase() + PORT_OFFSETS.deployed}`);
+    expect(pseudoUrl).toBe(`http://127.0.0.1:${portBase() + PORT_OFFSETS.pseudo}`);
+    const urls = [playwright.webServer].flat().map((server) => server?.url);
+    expect(urls).toEqual([deployedUrl, pseudoUrl]);
+    expect([playwright.webServer].flat().map((server) => server?.command)[1]).toContain(`--port ${portBase() + PORT_OFFSETS.pseudo}`);
+  });
+
+  it('takes the base from TEVAH_PORT_BASE, or from the path of the checkout', () => {
+    expect(portBase({ TEVAH_PORT_BASE: '5500' }, '/a')).toBe(5500);
+    expect(portBase({ TEVAH_E2E_PORT: '5600' }, '/a')).toBe(5600);
+    expect(portBase({ TEVAH_PORT_BASE: '5500', TEVAH_E2E_PORT: '5600' }, '/a')).toBe(5500);
+    expect(portBase({}, '/a')).toBe(defaultPortBase('/a'));
+    expect(() => portBase({ TEVAH_PORT_BASE: 'x' }, '/a')).toThrow();
+    expect(() => portBase({ TEVAH_PORT_BASE: '80' }, '/a')).toThrow();
+  });
+
+  it('gives two worktrees different default ports, in a range that holds the three servers', () => {
+    const bases = ['/work/noahs-ark', '/work/noahs-ark/.claude/worktrees/agent-a1', '/work/noahs-ark/.claude/worktrees/agent-b2', '/work/noahs-ark/.claude/worktrees/agent-c3'].map((path) => defaultPortBase(path));
+    expect(new Set(bases).size).toBe(bases.length);
+    for (const base of bases) {
+      expect(base).toBeGreaterThanOrEqual(4200);
+      expect(base + 9).toBeLessThanOrEqual(9199);
+    }
   });
 });
 
@@ -69,9 +111,14 @@ describe('style.css (step 1b, point 5)', () => {
 describe('CI (step 1b, point 9)', () => {
   const ci = read('.github/workflows/ci.yml');
 
-  it('never cancels a run on main, only an older one on a pull request', () => {
+  it('does not cancel a run on main that is running, only an older run on a pull request', () => {
     expect(ci).toMatch(/cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/);
     expect(ci).not.toMatch(/^\s{2}cancel-in-progress:\s*true/m);
+  });
+
+  it('says in its comment that a pending run on main can still be replaced by a newer one', () => {
+    expect(ci).toMatch(/pending/i);
+    expect(ci).not.toMatch(/never cancelled/i);
   });
 
   it('runs the same gate as the laptop', () => {

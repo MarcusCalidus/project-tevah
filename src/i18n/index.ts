@@ -7,8 +7,12 @@ export type { TextKey } from './catalog.ts';
 /** `xx` is the pseudo-language for tests: English, every looked-up string wrapped in markers. */
 export type Language = 'en' | 'de' | 'xx';
 
+/** In the pseudo-language, round the literal parts of a looked-up template, and round a text that came from `t()` as a whole. */
 export const MARK_OPEN = '⟦';
 export const MARK_CLOSE = '⟧';
+/** In the pseudo-language, round a number that the i18n layer formatted for a template parameter. */
+export const NUM_OPEN = '⟪';
+export const NUM_CLOSE = '⟫';
 
 export const DEFAULT_LANGUAGE: Language = 'en';
 
@@ -67,17 +71,54 @@ export function getLanguage(): Language {
   return current;
 }
 
+const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
+
+const numberFormats = new Map<Language, Intl.NumberFormat>();
+
+/**
+ * A number in the current language's own format: German "1.234,5", English "1,234.5". Numbers that
+ * reach a template as parameters go through this by default. In the pseudo-language the result is
+ * wrapped in the number markers, so that the browser test sees that it came from here and not from code.
+ */
+export function formatNumber(value: number): string {
+  let format = numberFormats.get(current);
+  if (!format) {
+    format = new Intl.NumberFormat(current === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 6 });
+    numberFormats.set(current, format);
+  }
+  const text = format.format(value);
+  return current === 'xx' ? `${NUM_OPEN}${text}${NUM_CLOSE}` : text;
+}
+
+/**
+ * Fills the named placeholders. In the pseudo-language only the literal parts of the template are wrapped
+ * in the markers; a filled-in value stays as it is. So a value that came from `t()` is a marked segment
+ * of its own, a number is a number in number markers, and a string that code wrote itself stays unmarked,
+ * where the browser test finds it. Whitespace between the parts is left outside the markers.
+ */
 function fill(template: string, params: Params | undefined): string {
-  if (!params) return template;
-  return template.replace(/\{([a-z0-9_]+)\}/g, (whole, name: string) => {
-    const value = params[name];
-    return value === undefined ? whole : String(value);
-  });
+  const pseudo = current === 'xx';
+  const wrap = (literal: string): string => (pseudo && literal.trim() !== '' ? `${MARK_OPEN}${literal}${MARK_CLOSE}` : literal);
+  let out = '';
+  let literal = '';
+  let last = 0;
+  for (const match of template.matchAll(PLACEHOLDER)) {
+    const value = params?.[match[1] as string];
+    literal += template.slice(last, match.index);
+    last = (match.index ?? 0) + match[0].length;
+    if (value === undefined) {
+      literal += match[0];
+      continue;
+    }
+    out += wrap(literal);
+    literal = '';
+    out += typeof value === 'number' ? formatNumber(value) : value;
+  }
+  return out + wrap(literal + template.slice(last));
 }
 
 /** Looks a key up in the current language and fills its named placeholders. */
 export function t(key: TextKey, params?: Params): string {
   const text = current === 'de' ? (german[key] ?? english[key]) : english[key];
-  const filled = fill(text, params);
-  return current === 'xx' ? `${MARK_OPEN}${filled}${MARK_CLOSE}` : filled;
+  return fill(text, params);
 }

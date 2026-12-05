@@ -98,6 +98,12 @@ describe('string check', () => {
       ['an empty English text', '', 'Tschüss', 'Empty English text: "ui.bye".'],
       ['a white-space English text', ' \n\t ', 'Tschüss', 'Empty English text: "ui.bye".'],
       ['a zero-width English text', '\u200b', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a text of invisible formatting characters', '\u200b\u2060\ufeff\u00ad\u200e', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a text of punctuation and symbols only', '…!? —', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a text of one placeholder', '{name}', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a text of placeholders and punctuation', '{a}, {b}!', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a German text of invisible characters', 'Bye', '\u200b\u00a0', 'Empty German text: "ui.bye".'],
+      ['a German text of placeholders only', 'Bye {n}', '{n}', 'Empty German text: "ui.bye".'],
       ['an empty German text', 'Bye', '', 'Empty German text: "ui.bye".'],
       ['a white-space German text', 'Bye', '   ', 'Empty German text: "ui.bye".'],
     ])('fails on %s', (_name, english, german, expected) => {
@@ -105,6 +111,13 @@ describe('string check', () => {
       files['src/lang/en/ui.json'] = en({ 'ui.hello': 'Hello', 'ui.bye': english });
       files['src/lang/de/ui.json'] = de({ 'ui.hello': ['Hallo', fingerprint('Hello')], 'ui.bye': [german, fingerprint(english)] });
       expect(checkStrings(repo(files), none).problems).toContain(expected);
+    });
+
+    it.each(['Bye', '12', 'Ø', '{n} logs', '{a} und {b}', 'x'])('accepts the filled text %j', (english) => {
+      const files = good();
+      files['src/lang/en/ui.json'] = en({ 'ui.hello': 'Hello', 'ui.bye': english });
+      files['src/lang/de/ui.json'] = de({ 'ui.hello': ['Hallo', fingerprint('Hello')], 'ui.bye': [`${english} de`, fingerprint(english)] });
+      expect(checkStrings(repo(files), none).problems).toEqual([]);
     });
 
     const none = { texts: [], keys: [] };

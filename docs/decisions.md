@@ -137,6 +137,17 @@ What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; M
 
 For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
 
+## 2026-12-05: Civilization imagery, and 2.5D or 3D
+
+Marco asked that the art agent do its best to make the map look like Civilization imagery, with a link to a review of Civilization VII, and whether that needs 3D rendering.
+
+- **What the lead did not do:** point the art agent at that game's pictures to imitate them. The concept and the kickoff's hard rule exclude Civilization's art, and the lead does not recreate a specific game's look. What is pursued instead is the richness of the genre, which no game owns: a tilted map with relief and lighting, dense forest, water with depth, haze in the distance, cast shadows; with this game's own palette, shapes, icons and interface.
+- **2.5D or 3D:** the lead set out both routes. Painted relief in PixiJS (the concept's stack) is lighter and under way. True 3D with three.js gets closer to the depth of modern strategy maps but replaces PixiJS for the map and costs more work and more load on phones. Both keep the no-assets rule.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

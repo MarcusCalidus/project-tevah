@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import type { Project } from '@playwright/test';
 import { deployedUrl, port, pseudoUrl } from './tests/e2e/ports.ts';
+import { PORT_OFFSETS, portBase } from './tools/lib/ports.ts';
 
 /**
  * Viewports of CONTRIBUTING section 6, plus a portrait phone for the rotate screen, and three devices
@@ -70,7 +71,7 @@ export default defineConfig({
   use: { baseURL: deployedUrl },
   projects,
   // Never reuse a server that is already running: it may serve an old build. If a port is taken, Playwright
-  // stops with "already used"; set TEVAH_E2E_PORT to run beside another server.
+  // stops with "already used"; set TEVAH_PORT_BASE to run beside another server (docs/development.md).
   webServer: [
     {
       command: `npm run preview -- --port ${port}`,
@@ -79,7 +80,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `npm run build:e2e && npm run preview:e2e -- --port ${port + 1}`,
+      command: `npm run build:e2e && npm run preview:e2e -- --port ${portBase() + PORT_OFFSETS.pseudo}`,
       url: pseudoUrl,
       reuseExistingServer: false,
       timeout: 120_000,

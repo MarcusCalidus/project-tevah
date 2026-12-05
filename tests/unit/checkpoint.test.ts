@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PORT_OFFSETS, portBase } from '../../tools/lib/ports.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
 const out = makeRepo({});
@@ -10,7 +11,8 @@ afterAll(() => removeRepo(out));
 function run(...args: string[]) {
   return spawnSync('node', ['tools/checkpoint/index.ts', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, TEVAH_CHECKPOINT_DIR: out },
+    // A port of its own: not the browser tests' (base, base + 1), and not another checkout's.
+    env: { ...process.env, TEVAH_CHECKPOINT_DIR: out, TEVAH_CHECKPOINT_PORT: String(portBase() + PORT_OFFSETS.checkpoint) },
   });
 }
 

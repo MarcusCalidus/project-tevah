@@ -10,8 +10,11 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Cancel an older run only on a pull request. A run on main is never cancelled: stopping it half way
-  # through a deploy could leave the site half published.
+  # Cancel an older run only on a pull request. A run on main that is already running is not cancelled:
+  # stopping it half way through a deploy could leave the site half published. A run on main that is still
+  # pending (waiting for the running one) can be replaced by a newer push: GitHub keeps one running and one
+  # pending run per group, and the newest pending run wins. That is harmless, because the newer run
+  # contains the older commit and runs the whole gate.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
