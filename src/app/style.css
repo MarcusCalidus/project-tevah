@@ -1,0 +1,77 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  line-height: 1.4;
+}
+
+html,
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+}
+
+.screen {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.title-screen {
+  margin: auto;
+  max-width: 40rem;
+  text-align: center;
+}
+
+.title-screen h1 {
+  font-size: 1.75rem;
+  margin: 0 0 1rem;
+}
+
+.rotate-screen {
+  display: none;
+  margin: auto;
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.language-switch {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.language-switch button {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+}
+
+.check-mark {
+  font-size: 0.75rem;
+}
+
+/* A phone held upright shows only the request to turn it. */
+@media (orientation: portrait) and (max-width: 599px) {
+  .title-screen {
+    display: none;
+  }
+
+  .rotate-screen {
+    display: block;
+  }
+}

@@ -57,6 +57,15 @@ Also settled with question 9: the concept's tier table lists the warning system 
 | 15 | Save export code and installable offline app | **Neither in tier 1.** Tier 1 has automatic saves after every turn and yearly restore points in IndexedDB. Both extras are listed for a later tier. | Export code in tier 1; both in tier 1 |
 | 16 | How checkpoints are shown | **One private page per checkpoint with desktop, tablet and landscape phone side by side and the short notes; the lead gives the link. The files are also in `docs/checkpoints/` and listed in `docs/progress.md`.** | Open the files locally; paths only |
 
+## 2026-12-05: repository made public, Pages enabled
+
+GitHub refused to enable Pages on the private repository ("Your current plan does not support GitHub Pages for this repository"). Marco's instruction, in his words: "Make the repository public and enable Pages".
+
+- **The repository `MarcusCalidus/project-tevah` is public** since 2026-12-05. This replaces the word "private" in answer 1.
+- **GitHub Pages is enabled**, deployed by the GitHub Actions workflow. The game's address is https://marcuscalidus.github.io/project-tevah/.
+- Answer 5 stands: every push to `main` deploys, after the gate has passed in CI.
+- Everything in the repository can now be read by anyone, including `docs/` and the history. The rule that no jw.org or wol.jw.org text appears anywhere in the repository (CONTRIBUTING section 1) now protects a public website.
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.
@@ -78,3 +87,5 @@ These follow from the concept, the kickoff or the Paul project and did not seem 
 | Fonts | System font stacks only | Hard rule: no font assets from outside |
 | Names of the four season turns | Internal ids are `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are content and stay `needs-check` | What the account says about seasons before the Flood has to be checked before the game calls a turn "winter" |
 | Map | The map is the same in every game (fixed map seed). The seed for events differs per campaign | "One map" in the tier 1 list; seeded events in the concept |
+| Vite version | Pinned to Vite 7. Vite 8 depends on `lightningcss`, which is under MPL-2.0 (weak copyleft, build time only) | The kickoff says to ask before adding a dependency with a non-permissive license. Staying on Vite 7 avoids the question; moving to Vite 8 later needs Marco's yes |
+| What counts as permissive | MIT, Apache-2.0, BSD, ISC, 0BSD and BlueOak-1.0.0 | Two small packages under the Blue Oak Model License come in with the lint tooling; that license is permissive |

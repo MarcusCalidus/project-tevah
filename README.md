@@ -10,7 +10,9 @@ There are no image, audio or font files. Everything is drawn in code on a canvas
 
 ## Play
 
-The address of the published game will stand here once it is live.
+**Play online: https://marcuscalidus.github.io/project-tevah/**
+
+The online version is built and published by GitHub Pages from the `main` branch.
 
 To run it from this repository you need Node 26:
 

@@ -94,10 +94,11 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `npm run content:sync` | See above |
 | `npm run test:unit` | Vitest |
 | `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German |
+| `npm run assets` | Fails if `dist/` holds an image, audio or font file, or if the source refers to a remote or embedded one; the gate runs it after the build |
 | `npm run campaign` | Headless campaign harness; `-- --quick` for the gate |
 | `npm run checkpoint -- <step>` | Screenshots in three viewports into `docs/checkpoints/<date>-<step>/` |
 | `npm run gate` | Everything that must pass before a merge (`CLAUDE.md`) |
 
 ## Publishing
 
-`.github/workflows/ci.yml` runs the gate on every pull request and on every push. `.github/workflows/deploy.yml` builds and deploys `dist/` to GitHub Pages on every push to `main` (decided 2026-12-05). The build uses relative paths, so it works under any address.
+`.github/workflows/ci.yml` runs the gate on every pull request and on every push. In the same workflow, a second job deploys the `dist/` of the gate run to GitHub Pages on a push to `main`, and only after the gate job has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.

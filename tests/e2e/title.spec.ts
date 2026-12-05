@@ -1,0 +1,42 @@
+import { expect, languages, openGame, test, text } from './fixtures.ts';
+
+for (const lang of languages) {
+  test(`title and prototype notice are shown in ${lang}`, async ({ page }) => {
+    await openGame(page, `lang=${lang}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text(lang, 'ui.game_title'));
+    await expect(page.getByText(text(lang, 'ui.prototype_notice'), { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(text(lang, 'ui.game_title'));
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+  });
+}
+
+test('the language switch changes the language and is remembered', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+  // A fresh visit without ?lang= uses the saved option.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+  await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
+});
+
+test('?lang= wins over the saved option and nosave=1 does not save', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
+  await page.goto('/?lang=en');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
+  await page.goto('/?lang=en&nosave=1');
+  await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+});
+
+test.describe('browser language', () => {
+  test.use({ locale: 'de-DE' });
+  test('German browser starts in German', async ({ page }) => {
+    await page.goto('/?nosave=1');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+  });
+});

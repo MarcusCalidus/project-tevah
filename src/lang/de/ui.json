@@ -1,0 +1,9 @@
+{
+  "ui.game_title": ["Noahs Arche: Elle um Elle", "028cb8e8"],
+  "ui.prototype_notice": ["Das ist ein unfertiger Prototyp. Die Inhalte wurden noch nicht geprüft.", "d391c3c2"],
+  "ui.rotate_device": ["Dreh dein Gerät ins Querformat, um zu spielen.", "7f0c2f81"],
+  "ui.not_checked_mark": ["noch nicht geprüft", "93f2bb0d"],
+  "ui.language_switch": ["Sprache", "9a73db9b"],
+  "ui.language_name_en": ["English", "1b9ae0bb"],
+  "ui.language_name_de": ["Deutsch", "f41f19e3"]
+}
