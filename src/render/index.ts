@@ -39,6 +39,7 @@
 
 import { DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
+import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial } from 'three';
@@ -184,7 +185,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.fog = new Fog(haze, 10, 60);
   shared.uGrid.value.copy(tone('border', 'base'));
   // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
-  shared.uMist.value.copy(tone('fog', 'shade').lerp(tone('sky', 'shade'), 0.35));
+  shared.uMist.value.set(MIST);
   shared.uUnsafe.value.copy(tone('unsafe', 'base'));
   shared.uEdge.value.copy(haze);
   const rect = mapRect(map);

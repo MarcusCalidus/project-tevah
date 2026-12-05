@@ -11,7 +11,7 @@
 
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, SRGBColorSpace } from 'three';
 import { HEX_RADIUS, worldCentre } from '../art/hex.ts';
-import { paintFog, paintThreatened, paintUnsafe } from '../art/overlays.ts';
+import { paintMist, paintThreatened, paintUnsafe } from '../art/overlays.ts';
 import type { GameMap, PlayerView, RegionStatus } from '../sim/index.ts';
 import { cellOf, mapRect, neighbourOf } from './coords.ts';
 import type { Rect } from './coords.ts';
@@ -109,12 +109,19 @@ export class Overlay {
     });
   }
 
+  /** Edges of an unexplored hex (E, NE, NW, W, SW, SE) that it shares with an explored hex. */
+  private openEdges(index: number): boolean[] {
+    return [0, 1, 2, 3, 4, 5].map((d) => {
+      const n = neighbourOf(this.map, index, d);
+      return n >= 0 && (this.looks[n]?.explored ?? false);
+    });
+  }
+
   private paintHex(index: number): void {
     const look = this.looks[index];
     if (!look) return;
-    const { col, row } = cellOf(this.map, index);
     const c = this.centrePx(index);
-    if (!look.explored) paintFog(this.ctx, c.x, c.y, this.scale, col, row, 'normal');
+    if (!look.explored) paintMist(this.ctx, c.x, c.y, this.scale, this.openEdges(index));
     else if (look.status === 'threatened') paintThreatened(this.ctx, c.x, c.y, this.scale, this.outline(index));
     else if (look.status === 'unsafe') paintUnsafe(this.ctx, c.x, c.y, this.scale, this.outline(index));
   }

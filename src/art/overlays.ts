@@ -15,7 +15,7 @@ import { edgeCorners, hexOutline, UNIT_CORNERS, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hash2 } from './noise.ts';
 import { NOISE } from './noise.ts';
-import { cssColour, cssRgba, PALETTE } from './palette.ts';
+import { cssColour, cssRgba, mix, PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { Pen } from './pen.ts';
 import type { Ctx, Detail } from './pen.ts';
@@ -34,6 +34,45 @@ function hexPath(ctx: Ctx, cx: number, cy: number, scale: number): void {
   ctx.moveTo(pts[0] as number, pts[1] as number);
   for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] as number, pts[i + 1] as number);
   ctx.closePath();
+}
+
+/**
+ * The colour of the low mist over unexplored land, the same in the 3D map and the planning view: the
+ * palette's fog tone mixed towards the sky, a soft grey-blue that reads as cloud, never as snow.
+ */
+export const MIST: Rgb = mix(PALETTE.fog.shade, PALETTE.sky.shade, 0.35);
+/** How far the mist thins in from an edge it shares with explored land (hex widths), and how see-through it is at that edge. */
+const MIST_EDGE = 0.2;
+const MIST_RIM_CLEAR = 0.45;
+
+/**
+ * Low mist over the unexplored hex centred at (cx, cy): one flat, unlit fill, no banks and no light
+ * on it. Along the edges in `open` (those shared with explored hexes) it thins over a fifth of a hex
+ * towards the edge, so the explored land's rim shows a little through it; elsewhere it is opaque.
+ */
+export function paintMist(ctx: Ctx, cx: number, cy: number, scale: number, open: readonly boolean[]): void {
+  const pts = hexOutline(cx, cy, scale);
+  ctx.save();
+  hexPath(ctx, cx, cy, scale);
+  ctx.clip();
+  ctx.fillStyle = cssColour(MIST);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out';
+  open.forEach((on, d) => {
+    if (!on) return;
+    const [ia, ib] = edgeCorners(d);
+    const mx = ((pts[ia * 2] as number) + (pts[ib * 2] as number)) / 2;
+    const my = ((pts[ia * 2 + 1] as number) + (pts[ib * 2 + 1] as number)) / 2;
+    const len = Math.hypot(mx - cx, my - cy) || 1;
+    const k = Math.max(0, 1 - (MIST_EDGE * scale) / len);
+    const g = ctx.createLinearGradient(mx, my, cx + (mx - cx) * k, cy + (my - cy) * k);
+    // Erasing: only the alpha counts.
+    g.addColorStop(0, cssRgba(MIST, MIST_RIM_CLEAR));
+    g.addColorStop(1, cssRgba(MIST, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - scale, cy - scale, 2 * scale, 2 * scale);
+  });
+  ctx.restore();
 }
 
 /**
