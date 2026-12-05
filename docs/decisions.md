@@ -296,6 +296,23 @@ Findings from the same reading that need no decision, only correction:
 - **Ridicule is in no verse.** Matthew 24:38, 39 supports that people took no note. That they mocked comes from the publications and the video. The rules and texts cite the verses for indifference only and label ridicule as an assumption.
 - **Genesis 7:2, 3** (seven of each clean animal) was said seven days before the Flood, not with the commission. The notes view says when.
 
+## 2026-12-05: eight open questions answered
+
+Marco asked whether there were open questions. The lead put the eight that needed a decision to him with the question tool; he chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 52 | How heavy neglecting the worship evening weighs | **Keep it strict.** A household has to hold the evening in at least 3 of 4 seasons through the campaign; one missed season is made up in two. The interface must make sliding unity impossible to miss. | Gentler; let rest restore a little too |
+| 53 | The scripted careful player finishes in about 37 years; the concept aims at about 45 | **Wait for real play before tuning.** | Raise the timber now |
+| 54 | Delay stops costing timber after about year 30, because forest grows back fully | **Felled forest grows back only partly,** to about half of what it was, so that hauling distance keeps growing as the concept says. | Keep full regrowth |
+| 55 | A careful household always climbs back to the top word for unity | **Keep it.** Unity has no decline of its own, as the concept decided. | Recover only part of the way |
+| 56 | Saws | **No saw.** Tools are axes, adzes and mallets; beams are hewn. This settles what was the lead's reading under decision 22. | Keep the saw as a labelled assumption |
+| 57 | "Entrance" or "door" | **"Entrance" / „Eingang“,** the word of the commission (Genesis 6:16), for the build stage and the design screen. "Door" / „Tür“ is kept for the scene of Genesis 7:16 in a later tier. | "Door" everywhere |
+| 58 | German word for the household | **„Familie“ in the game's own texts.** „Hausgemeinschaft“ only where a text tells Hebräer 11:7. | „Hausgemeinschaft“ throughout |
+| 59 | German working title | **„Noahs Arche: Elle um Elle“ stays as the working title** until the release title check. | The English title in German too |
+
+Smaller wording points stay open in `docs/content-check.md` for Marco's check of the texts by hand.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
