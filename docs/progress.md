@@ -2,6 +2,15 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## Taken unattended, for Marco's review
+
+Marco asked the lead to work through the night of 2026-12-05 without him, to take its best guess where something blocks, and to record it (decisions 84 to 86). Every entry here is the lead's own call and stands until Marco has looked at it.
+
+| # | What came up | What the lead did | Where to look |
+| --- | --- | --- | --- |
+| U1 | Pull request 22 (sound) fails CI. The lead's mistake: in the audio worktree it committed with `git add -A` while Marco's music session was in the middle of an edit, so commit 73a9a86, whose message speaks only of a test, also holds that session's half-done changes to five audio files, and the snapshot has a type error | Not merged. Nothing was rewritten: the branch belongs to the music session's work. Files not yet committed were left alone, as decided. The music session got a note with the review's findings and this point. From here on the lead commits in a worktree it shares only by naming the files | Pull request 22; commit 73a9a86 |
+| U2 | The saves' invariant test times out on a machine busy with several agents | Split into 16 chunks of 25 seeds with the totals checked at the end; nothing else changed | `tests/unit/app/saves-invariant.test.ts` |
+
 ## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
 
 **Merged since the last entry**
