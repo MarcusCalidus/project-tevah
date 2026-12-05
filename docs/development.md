@@ -49,7 +49,11 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 - **Ending a season** calls the pure function `resolveSeason(state, plan)` in `src/sim`. It returns either the next state with a list of report entries, or a failure with its reason. On a failure the controller keeps the state it had.
 - **Report entries, events and failures are ids with parameters**, never sentences. The interface looks them up through `t(key, params)`.
 - **The renderer** reports what the player pointed at (a hex was tapped). It never carries out an order itself.
-- **Saving:** after every season the controller writes the campaign to IndexedDB as versioned JSON, together with the restore points (one per in-game year). Options (language, sound) are stored separately.
+- **The season plan** is cleared after every resolved season and after a return to a year, and kept on a restart of the season. The plan of the last resolved season stays readable through `lastPlan()`, so that a screen can offer it again; the controller never applies it by itself.
+- **A failure is not saved.** After a reload the failed season is played again with the plan that was saved.
+- **A completed campaign** allows a return to an earlier year only when the action says `replace: true`, because the return discards the completed state; restarting the season is refused with `campaign_complete`.
+- **Saving:** the controller writes the campaign to IndexedDB as versioned JSON (`serializeCampaign`, restore points included, one per in-game year) after every resolved season, after a design change, a restart and a return to a year. The plan in the making is written at once, to a record of its own, after every change. Options (language, sound) are stored separately.
+- **The save slot is never written over by accident.** A read of the slot that fails leaves its state unknown, not empty: play goes on in memory, nothing is written to it, and `saving()` says `unavailable` until a read succeeds (the controller tries again before the next write and on `load_save`). A stored text that cannot be read, or one of a newer format, is kept until the player replaces or deletes it. Loading a save, or starting a new campaign, while a campaign is held or stored needs `replace: true`.
 
 ## Text
 
@@ -78,8 +82,10 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | Parameter | Effect |
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
-| `seed=<number>` | Starts a new campaign with that seed |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim` |
+| `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
+| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save |
+
+Test hooks never cost a player a save.
 | `nosave=1` | Does not read or write IndexedDB |
 
 ## Checks that guard the rules

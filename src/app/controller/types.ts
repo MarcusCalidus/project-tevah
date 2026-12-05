@@ -24,8 +24,12 @@ import type {
 
 /** What the player can do. Each action returns ok or a refusal id. */
 export type Action =
-  /** Starts a new campaign. `replace` must be true while a campaign or an unreadable save is held: it says the old one may go. */
-  | { readonly type: 'new_campaign'; readonly seed: number; readonly replace?: boolean }
+  /**
+   * Starts a new campaign. Without `seed`, the seed of `?seed=` is used once; without either the
+   * action is refused. `replace` must be true while a campaign is held or the slot holds a save:
+   * it says the old one may go.
+   */
+  | { readonly type: 'new_campaign'; readonly seed?: number; readonly replace?: boolean }
   | { readonly type: 'set_order'; readonly member: MemberId; readonly order: Order }
   | { readonly type: 'clear_order'; readonly member: MemberId }
   /** The worship evening: `none` or a format; the topic counts only with `prepare`. */
@@ -39,9 +43,10 @@ export type Action =
   | { readonly type: 'end_season' }
   /** While playing: back to the start of the season, design changes discarded. After a failure: on from the start of the failed season, design changes kept (section 15). */
   | { readonly type: 'restart_season' }
-  | { readonly type: 'return_to_year'; readonly year: number }
-  /** Reads the save slot again. */
-  | { readonly type: 'load_save' }
+  /** Back to the start of an earlier year. Once the campaign is complete, `replace` must be true: the completed state is discarded. */
+  | { readonly type: 'return_to_year'; readonly year: number; readonly replace?: boolean }
+  /** Reads the save slot again. While a campaign is held, `replace` must be true. */
+  | { readonly type: 'load_save'; readonly replace?: boolean }
   /** Empties the save slot; the controller then holds no campaign. */
   | { readonly type: 'delete_save' };
 
@@ -79,6 +84,7 @@ export const CONTROLLER_REFUSALS = Object.freeze([
   'skill_not_focusable',
   'no_restore_point',
   'no_save',
+  'save_unreachable',
   'save_unreadable',
   'save_newer',
 ] as const);
@@ -120,12 +126,17 @@ export interface SeasonReport {
 export interface Controller {
   view(): PlayerView | null;
   plan(): SeasonPlan;
+  /** The plan of the last season resolved in this session, or null; read only, never applied by the controller. */
+  lastPlan(): SeasonPlan | null;
   report(): SeasonReport;
   status(): ControllerStatus;
   saving(): SavingStatus;
   /** The action types that can be dispatched now (for example only restart and return after a failure). */
   available(): readonly ActionType[];
-  /** Listeners are called once after each action that changed something, and when `saving()` changes. */
+  /**
+   * Listeners are called once after each action that changed something, and when `saving()`
+   * changes. A listener that throws affects nothing else: the error goes to `onListenerError`.
+   */
   subscribe(listener: () => void): () => void;
   /** Actions run one after the other, in the order they were dispatched. */
   dispatch(action: Action): Promise<ActionResult>;

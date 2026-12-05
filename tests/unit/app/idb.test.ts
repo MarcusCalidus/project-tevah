@@ -177,6 +177,7 @@ describe('IndexedDB save slot', () => {
   it('the controller saves through it, and reloads from it', async () => {
     const fake = fakeIndexedDb();
     const controller = await createController({ stores: indexedDbSaveStores(fake.factory), seed: 17 });
+    expect(await controller.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
     await controller.flush();
     expect(fake.data.get('campaign')).toBe(serializeCampaign(newCampaign(17)));
     await controller.dispatch({ type: 'set_rest', on: true });
@@ -190,6 +191,7 @@ describe('IndexedDB save slot', () => {
     const fake = fakeIndexedDb();
     fake.failOpen = true;
     const controller = await createController({ stores: indexedDbSaveStores(fake.factory), seed: 17 });
+    expect(await controller.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');
     expect(controller.status()).toEqual({ kind: 'playing' });
