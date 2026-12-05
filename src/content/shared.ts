@@ -37,10 +37,6 @@ export const sharedWordings: readonly SharedWording[] = [
     keys: ['note.account.violence.body', 'note.assumption.violence_events.body'],
   },
   {
-    reference: 'Genesis 6:22',
-    keys: ['instruction.did_so.body', 'event.complete.body'],
-  },
-  {
     reference: '1 Peter 3:20',
     keys: ['failure.member_in_danger.body', 'note.account.eight.body'],
   },
