@@ -135,7 +135,7 @@ What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; M
 - The flat planning view at the farthest zoom stays flat, as the concept asks.
 - The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
 - Colours stay on the one palette: lighting moves a colour along the palette's own ramps and adds no new hue.
-- **A reading of a hard rule that Marco should confirm:** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The lead reads the second as excluding image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed. The `art-audio` agent's definition was reworded from "no bitmap art of any origin" to say this.
+- **Confirmed by Marco on 2026-12-05 (decision 34):** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The second excludes image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed.
 
 For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
 
@@ -149,6 +149,14 @@ Marco asked that the art agent do its best to make the map look like Civilizatio
 | # | Topic | Decided |
 | --- | --- | --- |
 | 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
+## 2026-12-05: painting into a canvas
+
+The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 34 | What "no generated bitmap art" excludes | **Image files and pictures made by an image generator.** Painting into a canvas by code while the game runs is allowed. |
 
 ## 2026-12-05: findings that change the kickoff's assumptions
 
