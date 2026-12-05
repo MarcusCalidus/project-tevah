@@ -2,6 +2,78 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## Taken unattended, for Marco's review
+
+Marco asked the lead to work through the night of 2026-12-05 without him, to take its best guess where something blocks, and to record it (decisions 84 to 86). Every entry here is the lead's own call and stands until Marco has looked at it.
+
+| # | What came up | What the lead did | Where to look |
+| --- | --- | --- | --- |
+| U1 | Pull request 22 (sound) fails CI. The lead's mistake: in the audio worktree it committed with `git add -A` while Marco's music session was in the middle of an edit, so commit 73a9a86, whose message speaks only of a test, also holds that session's half-done changes to five audio files, and the snapshot has a type error | Not merged. Nothing was rewritten: the branch belongs to the music session's work. Files not yet committed were left alone, as decided. The music session got a note with the review's findings and this point. From here on the lead commits in a worktree it shares only by naming the files | Pull request 22; commit 73a9a86 |
+| U2 | The saves' invariant test times out on a machine busy with several agents | Split into 16 chunks of 25 seeds with the totals checked at the end; nothing else changed | `tests/unit/app/saves-invariant.test.ts` |
+| U3 | The gate failed three times on the map branch with the family's figures on the same problem: browser tests time out. Two causes: the machine (10 cores) is shared by up to seven agents and its load average is above 50; and on CI one map test needs more than its 30 seconds with software rendering (pull request 18 fails CI on it) | That line of work stopped, as CLAUDE.md asks. The agents were told to run only their own browser tests; the lead runs the full gate once per branch when the machine is quiet. The test set-up is being changed: longer time limits for the map's tests, fewer workers, the map's tests at the three gate sizes. No assertion is removed | `playwright.config.ts`, `tests/e2e/map.spec.ts` on `step/03b-figures-on-map` |
+| U4 | Working men of the settlements and the Nephilim wear knee-length tunics, while decision 22 says people wear plain long garments. They were on the page Marco approved with "figures approved with dress and faces", but the question was never put to him | Kept as built: the family wears long garments, working men of the settlements and the Nephilim short ones. Needs Marco's word | `tools/blender/models_figures.py` on `step/03-figures`; the figures page |
+| U5 | At the closest zoom a person is about 20 pixels tall, too small for the scene with the family home that Marco asked for | The camera may come about three times closer, so that a person is about 60 to 80 pixels tall on a desktop screen. The concept asks that the closest zoom shows single build steps | `src/render/camera.ts` on `step/03b-figures-on-map` |
+| U6 | One Nephilim figure is 2.27 m tall; decision 76 says 2.1 to 2.2 m | Being corrected to at most 2.2 m | `tools/blender/models_figures.py` |
+
+## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
+
+**Merged since the last entry**
+
+- Steps 4a to 4e (pull requests 13, 15, 16, 19, 20): the controller; every id with its text in both languages; saves with a token for the stored text, safe with two tabs, with time limits; the forecast note for warning unprepared.
+- Steps 5e and 5f (pull requests 14, 17): texts for decisions 64 to 77.
+
+**In review or in work**
+
+- Step 3 (pull request 18, to be superseded by `step/03b-figures-on-map`): the map in 3D. The review found one blocker, a path crossing a region rim at a right angle; it is being fixed with the figures.
+- Step 2f (pull request 21): the map makes room for an ark at the people's scale (decision 79).
+- Step 6 (pull request 22): the sound, from the maintainer's own session.
+- The family, the people of the settlements and the Nephilim as figures (`step/03-figures`). The family's figures are approved (decision 83); the others were on the same page.
+- The ark as a kit of build stages (`step/03c-ark-kit`).
+- The build-design screen (`step/04f-design-screen`), blocking checkpoint 4.
+
+**Checkpoints**
+
+| Checkpoint | State |
+| --- | --- |
+| 1 The 3D map | Ground and overall look approved (decision 78) |
+| 2 Family and ark stages | Figures approved (decision 83); the ark's build stages still to come |
+| 3 First full interface layout | Not started |
+| 4 The build-design screen | Built; German in work; not yet shown |
+
+**Open**
+
+- A notes view entry for rules section 17 item 35 (the building site beside the home), for the `content` agent.
+- A campaign carried over from the old map is not told what changed. No save from a published build exists, because no published build could save.
+- The largest design on offer needs more timber than the protected regions hold (2,419 against 1,915 logs). It only matters for a design that fails its check anyway.
+- Real browser IndexedDB is tested against a stand-in until the first screen uses the controller.
+
+## 2026-12-05 · Step 3: the map in 3D; blocking checkpoint 1 approved for ground and map
+
+**Done**
+
+- The renderer on three.js: camera (wheel, pinch, drag, tap selects), terrain with relief, ground from CC0 texture sets blended by what lies there and by slope, a lower sun with soft shadows, fields with furrows and rows as geometry, forest with two conifer habits and low-detail trees far out, settlements with dwellings, smithy, tents, a pen and animals, the building ground with tools, hex borders, region rims, mist over unexplored land, the flat planning view.
+- Models by our own Blender scripts (three passes), `docs/assets.md` with a link to every third-party source.
+- The checkpoint tool takes map views for a fixture: `npm run checkpoint -- map --fixture midgame`.
+
+**Checkpoint 1** (pictures: `docs/checkpoints/2026-12-05-map/midgame-{planning,middle,close}-{desktop,tablet,phone-landscape}-en.png`, and `midgame-{settlement,forest-edge,regions}-desktop-en.png`)
+
+- Shown to Marco as a private page on 2026-12-05. His answer (decision 78): the ground and the whole map look fine; the buildings are a bit rough; he wants to see a scene with the family home.
+- Not for approval and being corrected: the planning view's unexplored land (a white surface that read as snow).
+
+**Test status**
+
+`npm run gate` passes on `step/03-render`: 1,056 unit tests, the campaign quick check, the asset check, 595 browser tests.
+
+**Next**
+
+- A detail pass on the buildings, the home first.
+- The family on the map (figures loaded by the renderer), and the home scene for Marco.
+- Review of the branch by the `reviewer` agent, then the merge.
+
+**Open for Marco**
+
+- The family's faces and tones (page shown the same evening).
+
 ## 2026-12-05 · Steps 2d and 5d: ridicule once per season; texts for the smith, trade and the family's warning
 
 **Done**
