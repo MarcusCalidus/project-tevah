@@ -102,8 +102,31 @@ export const contentItems: readonly ContentItem[] = [
       'resource.pitch',
       'resource.larder',
       'resource.stores',
+      'resource.stores.note',
     ],
     references: ['Genesis 6:14, 21'],
+  },
+  // Section 22 of the rules: the two sets of tools and the words for their condition (game assumptions,
+  // `note.assumption.tools`, `note.assumption.tool_wear`).
+  {
+    id: 'term.tools',
+    kind: 'term',
+    textKeys: ['tools.felling', 'tools.shaping', 'tools.condition.sharp', 'tools.condition.worn', 'tools.condition.blunt'],
+    references: [],
+  },
+  // Decisions 42 and 43: the smith's wares list. Weapons are shown and cannot be chosen.
+  {
+    id: 'term.smith',
+    kind: 'term',
+    textKeys: [
+      'smith.title',
+      'smith.repair.felling',
+      'smith.repair.shaping',
+      'smith.price',
+      'smith.weapons',
+      'smith.weapons.note',
+    ],
+    references: [],
   },
   {
     id: 'term.glossary',
@@ -316,20 +339,28 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['event.complete.title', 'event.complete.body'],
     references: ['Genesis 6:22'],
   },
+  // Decision 46: told once, on the first visit to a smith. A dramatization; it cites no verse.
+  {
+    id: 'event.smith_offer',
+    kind: 'event',
+    textKeys: ['event.smith_offer.title', 'event.smith_offer.body'],
+    references: [],
+  },
 
   // 5. Responses to the warning
   {
     id: 'response.ridicule',
     kind: 'response',
     textKeys: ['response.ridicule.0', 'response.ridicule.1', 'response.ridicule.2'],
-    // Matthew 24:38, 39 does not speak of ridicule; open question 7 in docs/content-check.md.
-    references: ['2 Peter 2:5'],
+    // No verse says that people mocked Noah (docs/history-notes.md, A, question 8); the notes view
+    // labels ridicule as a game assumption (`note.assumption.settlement_people`).
+    references: [],
   },
   {
     id: 'response.indifference',
     kind: 'response',
     textKeys: ['response.indifference.0', 'response.indifference.1', 'response.indifference.2'],
-    references: ['Matthew 24:38, 39', '2 Peter 2:5'],
+    references: ['Matthew 24:38, 39'],
   },
 
   // 6. Worship evenings
@@ -465,7 +496,7 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.account.animals',
     kind: 'note',
     textKeys: ['note.account.animals.title', 'instruction.animals.body', 'note.account.animals.body'],
-    references: ['Genesis 6:19, 20', 'Genesis 7:2, 3'],
+    references: ['Genesis 6:19, 20', 'Genesis 7:4, 10', 'Genesis 7:2, 3'],
   },
   {
     id: 'note.account.preacher',
@@ -573,7 +604,7 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.assumption.settlement_people',
     kind: 'note',
     textKeys: ['note.assumption.settlement_people.title', 'note.assumption.settlement_people.body'],
-    references: [],
+    references: ['Matthew 24:38, 39'],
   },
   {
     id: 'note.assumption.warning_shown',
@@ -670,6 +701,54 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.assumption.building_time',
     kind: 'note',
     textKeys: ['note.assumption.building_time.title', 'note.assumption.building_time.body'],
+    references: [],
+  },
+  // Decision 47; docs/history-notes.md, A, question 1. Luke 17:28 is cited for buying and selling, never Luke 17:27.
+  {
+    id: 'note.assumption.trade',
+    kind: 'note',
+    textKeys: ['note.assumption.trade.title', 'note.assumption.trade.body'],
+    references: ['Matthew 24:38, 39', 'Luke 17:27, 28'],
+  },
+  // docs/history-notes.md, C5.
+  {
+    id: 'note.assumption.smith',
+    kind: 'note',
+    textKeys: ['note.assumption.smith.title', 'note.assumption.smith.body'],
+    references: ['Genesis 4:22'],
+  },
+  // Decision 43; docs/history-notes.md, C5. No 1980 article, no tradition, no link to Lamech's words.
+  {
+    id: 'note.assumption.weapons',
+    kind: 'note',
+    textKeys: ['note.assumption.weapons.title', 'note.assumption.weapons.body'],
+    references: ['Genesis 4:22'],
+  },
+  {
+    id: 'note.assumption.tool_wear',
+    kind: 'note',
+    textKeys: ['note.assumption.tool_wear.title', 'note.assumption.tool_wear.body'],
+    references: [],
+  },
+  // Decision 40; docs/history-notes.md, B7.
+  {
+    id: 'note.assumption.tents',
+    kind: 'note',
+    textKeys: ['note.assumption.tents.title', 'note.assumption.tents.body'],
+    references: ['Genesis 4:20'],
+  },
+  // Decision 50.
+  {
+    id: 'note.assumption.stores_water',
+    kind: 'note',
+    textKeys: ['note.assumption.stores_water.title', 'note.assumption.stores_water.body'],
+    references: ['Genesis 6:21'],
+  },
+  // Decision 51.
+  {
+    id: 'note.assumption.storing_late',
+    kind: 'note',
+    textKeys: ['note.assumption.storing_late.title', 'note.assumption.storing_late.body'],
     references: [],
   },
 ];

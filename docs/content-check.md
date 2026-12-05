@@ -12,25 +12,29 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 These are points an agent could not settle. They are not content items. The pages that were read are named in `docs/history-notes.md` and under "Looked up" below.
 
-**Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, "likely 40 to 50 years away", farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“).
+**Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, "likely 40 to 50 years away", farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“), and decisions 48 to 59 with the findings recorded beside them. These settle the old questions 1 ("entrance" / „Eingang“, decision 57), 2 (no saw, decision 56), 3 (the German working title, decision 59), 7 (ridicule cites no verse) and 8 („Familie“, and „Hausgemeinschaft“ only for Hebräer 11:7, decision 58).
 
-**Still open**
+**Still open** (each question keeps the number it was first given, so that the notes under "Looked up" still point to it)
 
-1. **"Entrance" and "door".** Genesis 6:16 has "entrance" / „Eingang“ and Genesis 7:16 has "door" / „Tür“. Working choice: "entrance" / „Eingang“ where the game refers to the commission.
-2. **Saws.** For now no saw is drawn or heard, because nothing that was read mentions saws. Say so if you want the saw from the concept's list of work sounds kept.
-3. **The German working title** „Noahs Arche: Elle um Elle“.
-4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
-5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
-6. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
-7. **`response.ridicule`** cited Matthew 24:38, 39, which says the people took no note; ridicule is not in those verses. Until you decide, the ridicule lines cite 2 Peter 2:5 only, and the indifference lines keep Matthew 24:38, 39 (changed 2026-12-05). Keep it so, or restore Matthew for ridicule?
-8. **"Household" in German.** The German texts say „Familie“ everywhere except where Hebräer 11:7 has „Hausgemeinschaft“. Keep?
-9. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering. Keep, or add a few words?
-10. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
-11. **Region names.** The nine regions are named by the land only: Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands; German Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland. Is „Oberlauf“ / „Unterlauf“ clear enough on a map without „des Flusses“?
-12. **The violence events and Genesis 6:4.** The four events now cite Genesis 6:11 only and say nothing about the Nephilim, although their ids say `nephilim_event`. Each begins with the same sentence on 6:11, so the verse has one wording. Is the repetition acceptable, or should the verse stand once beside the panel instead?
-13. **Enoch's age when God took him.** `worship.topic.enoch` says that God took Enoch when he was 365. The verses give 365 as his whole lifespan and then say that God took him; the age at that moment is an inference. Keep, or say only that he lived 365 years?
-14. **German covenant verb.** 1. Mose 6:18 has the present tense. `instruction.household` says „dass er mit ihm einen Bund schließt“ (indicative in reported speech). The Konjunktiv I „schließe“ is more formal. Which?
-15. **The worship evening's title.** "Family worship" / „Gemeinsame Anbetung“ (`worship.title`). Is there a German term families know better? It was not looked up.
+- 4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
+- 5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
+- 6. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
+- 9. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering. Keep, or add a few words?
+- 10. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
+- 11. **Region names.** The nine regions are named by the land only: Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands; German Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland. Is „Oberlauf“ / „Unterlauf“ clear enough on a map without „des Flusses“?
+- 12. **The violence events and Genesis 6:4.** The four events now cite Genesis 6:11 only and say nothing about the Nephilim, although their ids say `nephilim_event`. Each begins with the same sentence on 6:11, so the verse has one wording. Is the repetition acceptable, or should the verse stand once beside the panel instead?
+- 13. **Enoch's age when God took him.** `worship.topic.enoch` says that God took Enoch when he was 365. The verses give 365 as his whole lifespan and then say that God took him; the age at that moment is an inference. Keep, or say only that he lived 365 years?
+- 14. **German covenant verb.** 1. Mose 6:18 has the present tense. `instruction.household` says „dass er mit ihm einen Bund schließt“ (indicative in reported speech). The Konjunktiv I „schließe“ is more formal. Which?
+- 15. **The worship evening's title.** "Family worship" / „Gemeinsame Anbetung“ (`worship.title`). Is there a German term families know better? It was not looked up.
+- 16. **The title "Just so" of `instruction.did_so`** reads like an outcome before any work is done (`docs/history-notes.md`, A, "What the game should change", item 5). Retitle the panel, or show it only at the end? Not changed.
+- 17. **The order in `instruction.household`** (wife before sons, while Genesis 6:18 names the sons first; item 4 of the same list) was not changed: the meaning is the same, and the verse's order would bring the line back towards the verse's clause order, which the second pass moved it away from. Change it anyway?
+- 18. **The building time.** `note.assumption.building_time` now names only the book Imitate Their Faith, whose chapter on Noah speaks of perhaps 40 to 50 years. *Insight* "Noah", cited there before, speaks of the years that were left when the instructions came, which is another statement, so it is no longer cited. The 40 to 50 years were noted from the English chapter; please check that the German chapter (*Ahmt ihren Glauben nach*, Kapitel 2) says the same.
+- 19. **What the video says.** `note.assumption.trade`, `note.assumption.warning_shown` and `note.assumption.settlement_people` name the video "Noah – He Walked With God" / „Noah – er wandelte mit Gott“ for buying and selling, for the family warning with Noah, and for mockery. They rest on the lead's notes of an automatic transcript (`docs/history-notes.md`, D), which no agent heard. Please listen to those passages.
+- 20. **The smith's offer** (`event.smith_offer`). The smith says that many people fear the Nephilim and that a weapon would help against the dangers out there. It is told as his talk („meinte er“, with Konjunktiv II „hätten“ in the German reported speech), names no deed, size or name, and the household says no in one sentence. Is that the tone you want?
+- 21. **„Zimmerwerkzeug“** is the German name of the shaping tools (adzes and mallets), chosen so that it is one word that reads in every case. Alternatives: „Formwerkzeug“, or „Dechsel und Hämmer“, which changes in the dative. Which?
+- 22. **`resource.stores.note`** was added although the name "Ark stores" / „Archenvorrat“ does not mention food, because decision 50 asks the description to say that the stores stand for food and water. Nothing in the interface uses it yet.
+- 23. **The responses name the member who warned.** Each of the six `response.*` lines has `{member}` as the subject of its clause, so that the German name stays in the nominative. The interface has to fill `{member}` with the `member.*` text. Is a name in every response what you want, or should they name nobody?
+- 24. **„Lukas“** was confirmed today on the German book list (one read), and so was „Hesekiel“; `docs/glossary.md` still lists both as "to confirm". The glossary is not the `content` agent's file.
 
 ## Items
 
@@ -38,7 +42,9 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `term.seasons` · term · - · en:086b87db · de:1e96325c
 - [ ] `term.stages` · term · Genesis 6:14-16 · en:944cdccf · de:55edd589
 - [ ] `term.design` · term · Genesis 6:14-16 · en:ef774c6a · de:8f8fc634
-- [ ] `term.resources` · term · Genesis 6:14, 21 · en:591fed81 · de:4dae6ada
+- [ ] `term.resources` · term · Genesis 6:14, 21 · en:4f84282c · de:b1f43521
+- [ ] `term.tools` · term · - · en:5f703603 · de:b686cbed
+- [ ] `term.smith` · term · - · en:7b3498e9 · de:32190b5d
 - [ ] `term.glossary` · term · Genesis 6:14, 15 · en:c03e40ca · de:ce40ae5d
 - [ ] `term.regions` · term · - · en:be47531d · de:ff3ad410
 - [ ] `event.commission` · event · Genesis 6:11; Genesis 6:13-18 · en:424ee209 · de:46269fd3
@@ -63,13 +69,14 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `event.nephilim_event_3` · event · Genesis 6:11 · en:d676776a · de:ecd18471
 - [ ] `event.nephilim_event_4` · event · Genesis 6:11 · en:72fde77a · de:636218fc
 - [ ] `event.lamech_death` · event · Genesis 5:28-31 · en:75ad29b6 · de:c0ea1654
-- [ ] `event.warn_reminder` · event · 2 Peter 2:5 · en:5b6d1683 · de:5dea363a
+- [ ] `event.warn_reminder` · event · 2 Peter 2:5 · en:e8fa949f · de:db5edde2
 - [ ] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
 - [ ] `event.disagreement` · event · - · en:aeb1fb59 · de:37757527
 - [ ] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
 - [ ] `event.complete` · event · Genesis 6:22 · en:8b339a9c · de:8c5ced42
-- [ ] `response.ridicule` · response · 2 Peter 2:5 · en:b3262730 · de:044f3325
-- [ ] `response.indifference` · response · Matthew 24:38, 39; 2 Peter 2:5 · en:5a4327fb · de:d3473eaf
+- [ ] `event.smith_offer` · event · - · en:fb28a2cf · de:beb7e94e
+- [ ] `response.ridicule` · response · - · en:0680b7e3 · de:75578c01
+- [ ] `response.indifference` · response · Matthew 24:38, 39 · en:0cfb4a0a · de:1d7e73a2
 - [ ] `worship.formats` · worship · - · en:80725ff5 · de:69fde632
 - [ ] `worship.topic.creation` · worship · Genesis 1 · en:39858a38 · de:b6aa7a19
 - [ ] `worship.topic.garden` · worship · Genesis 2 · en:6065614c · de:17adae4d
@@ -88,7 +95,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
 - [ ] `note.account.decks_window_door` · note · Genesis 6:16 · en:a9c741d7 · de:95c84770
 - [ ] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
-- [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:2, 3 · en:a851d891 · de:ce07a1b5
+- [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:4, 10; Genesis 7:2, 3 · en:2c48d7ec · de:663c88af
 - [ ] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
 - [ ] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
 - [ ] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
@@ -101,14 +108,14 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.practice` · note · - · en:cc549b3c · de:8a76c2ae
 - [ ] `note.assumption.amounts` · note · - · en:ddecd414 · de:8f1b30db
 - [ ] `note.assumption.design_options` · note · - · en:907b1306 · de:877f4627
-- [ ] `note.assumption.forest` · note · - · en:2df9803c · de:8e42230c
+- [ ] `note.assumption.forest` · note · - · en:1ec9823e · de:6b9685f9
 - [ ] `note.assumption.food` · note · Genesis 6:21 · en:0fa5b0ff · de:303432a3
 - [ ] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
 - [ ] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
 - [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
-- [ ] `note.assumption.settlement_people` · note · - · en:445e2c8b · de:b98b2f8b
-- [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d191c24f · de:b502c15a
-- [ ] `note.assumption.warning_reminder` · note · - · en:ac0fd290 · de:98901edc
+- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:f2f7cb5a · de:74f30834
+- [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:0e45307a · de:6df99701
+- [ ] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
 - [ ] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
 - [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:f150893f
@@ -117,12 +124,19 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
 - [ ] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
 - [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
-- [ ] `note.assumption.tools` · note · Genesis 4:22 · en:74eeb910 · de:8eb0924f
+- [ ] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:915d0201 · de:9c1d17bb
-- [ ] `note.assumption.building_time` · note · - · en:6ec6df3c · de:fe3ecd21
+- [ ] `note.assumption.building_time` · note · - · en:e7480277 · de:5473fde5
+- [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:d01df557 · de:fb174942
+- [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
+- [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:4bbccf91 · de:23ebf541
+- [ ] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
+- [ ] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:0d5c471f
+- [ ] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
+- [ ] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
 
 ## Looked up
 
@@ -320,3 +334,39 @@ For the 3D dwellings. Same fetch tool, which returns a small model's summary. As
 - `note.assumption.houses` (new): the Study Edition media page "A First-Century House", English https://wol.jw.org/en/wol/d/r1/lp-e/1001072003 (two reads) and German https://wol.jw.org/de/wol/d/r10/lp-x/1001072003 (one read; the term „Lehmziegel“ comes from it); *Insight* "Everyday Life in Ancient Israel", https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Everyday-Life-in-Ancient-Israel/ (one read; mainly pictures, which were not seen; its text has flat roofs); *Insight* "House", English, https://www.jw.org/en/library/books/Insight-on-the-Scriptures/House/ (two reads); Genesis 4, English (one read, 4:17 and 4:20: a city built by Cain, and tent dwellers; nothing on how either looked). The note says only what the game draws and that the account does not describe houses of Noah's time; it cites no verse.
 - The German *Insight* article „Haus“ was not read: the address tried (https://www.jw.org/de/bibliothek/buecher/einsichten-ueber-die-heilige-schrift/Haus/) does not exist. Genesis 4 was not read in German, because the note does not use it.
 - "A later time than Noah's" / „aus einer späteren Zeit als der Noahs“ is my inference: the pages are about Israel, which came after the Flood. No date was looked up for it.
+
+### 2026-12-05: smith, tools, trade, and the corrections after reading every passage about Noah, `content` agent (fourth pass)
+
+Written from `docs/history-notes.md` (sections A, B3, B7, C2, C5 and D) and `docs/decisions.md` (decisions 39 to 59), without opening the Bible pages again. One page was read: the German book list of the Study Edition, https://wol.jw.org/de/wol/binav/r10/lp-x/nwtsty, once, to confirm „Lukas“ for the references to Luke 17 (it also showed „Hesekiel“). Nothing of it is recorded here beyond the two book names.
+
+**New items**
+
+- `event.smith_offer`: decision 46; `docs/history-notes.md`, C2 (what may be said of the Nephilim: no deed, no size, no name) and C5 (the smith unnamed, nobody's descendant). A dramatization; no reference. Open question 20.
+- `term.smith`: decisions 42 and 43; `docs/tier1-rules.md`, section 22 (the price in food, no money). No reference.
+- `term.tools`: `docs/tier1-rules.md`, section 22 (two sets, three words). No reference. Open question 21.
+- `note.assumption.trade`: decision 47; `docs/history-notes.md`, A14, A16 and question 1 (Matthew 24:38, 39 and Luke 17:27 for Noah's day, Luke 17:28 for Lot's day), and D, point 1 (the video). Luke 17:27 is not cited for trade. Open question 19.
+- `note.assumption.smith`: `docs/history-notes.md`, C5, "Smiths and tools" (unnamed, not Tubal-cain, no descendant; a smith in Noah's day is not stated). Genesis 4:22 in the wording of `note.assumption.tools`.
+- `note.assumption.weapons`: decision 43; `docs/history-notes.md`, C5, "Weapons". It cites Genesis 4:22 only; it names neither the 1980 article nor any tradition, and does not mention Lamech.
+- `note.assumption.tool_wear`: `docs/tier1-rules.md`, section 22; `docs/history-notes.md`, C5 (nothing read says how tools were kept or mended before the Flood).
+- `note.assumption.tents`: decision 40; `docs/history-notes.md`, B7 (Genesis 4:20 in both languages: founder / „Stammvater“, tents / „in Zelten wohnen“, livestock / „Vieh züchten“; the tents' look from later periods; no descendant of Jabal). "Even before the Flood" / „Schon vor der Sintflut“ is the place of Genesis 4 in the account, not a word of the verse. To avoid the verse's run of words, the German says „lebten … in Zelten und züchteten Vieh“.
+- `note.assumption.stores_water`: decision 50; `docs/history-notes.md`, A5 and question 7 (Genesis 6:21 names food; water is not mentioned).
+- `note.assumption.storing_late`: decision 51; `docs/history-notes.md`, A, question 7 (when the food was put into the ark is not stated).
+
+**Changed items**
+
+- `term.resources`: `resource.stores.note` added (decision 50). Open question 22.
+- `event.warn_reminder`: both bodies speak of anyone from the household (decision 48); 2 Peter 2:5 keeps its shared wording (`docs/history-notes.md`, A19).
+- `response.ridicule`, `response.indifference`: each line names the member who warned as `{member}`, the subject of its clause in both languages, so the German name stays in the nominative and reads for all eight („Noahs Frau warnte“, „Als Sem ging“, „während Japhets Frau sprach“). No line gives anyone words. References: ridicule none (`docs/history-notes.md`, A, question 8); indifference Matthew 24:38, 39 only (A14). 2 Peter 2:5 removed from both, as the lines no longer speak of Noah. Open question 23.
+- `note.assumption.settlement_people`: says what Jesus said of the people of Noah's day, who took no note (Matthew 24:38, 39, a wording shared with `note.assumption.trade`), that the account does not say they mocked Noah or his family, and that the mockery in the game follows *Imitate Their Faith*, chapter 2, and the video (`docs/history-notes.md`, A, question 8; D, point 5). It is the entry that covers the responses and `event.settlement_ridicule`, which keeps no reference.
+- `note.assumption.warning_shown`: any member warns (decision 48); Noah stays the preacher of righteousness (2 Peter 2:5, shared wording); that the family warned with him follows the video (`docs/history-notes.md`, A19; D, point 5).
+- `note.assumption.warning_reminder`: the reminder comes when nobody from the household has warned (decision 48).
+- `note.account.animals`: a first sentence says that Jehovah spoke to Noah again seven days before the Flood (Genesis 7:4, 10), so that Genesis 7:2, 3 no longer reads as part of the commission (`docs/history-notes.md`, A6 and question 5). The sentence on 7:2, 3 is otherwise unchanged; it now opens "He told Noah" / „Er sagte ihm“.
+- `note.assumption.tools`: adds that the game shows no saw and the beams are hewn (decision 56; `docs/history-notes.md`, B3).
+- `note.assumption.forest`: felled forest grows back slowly and only to about half (decision 54; `docs/tier1-rules.md`, section 10).
+- `note.assumption.building_time`: no verse gives the time; *Imitate Their Faith*, chapter 2, speaks of perhaps 40 to 50 years (decision 49; `docs/history-notes.md`, A, question 3). Open question 18.
+
+**German words across all texts:** „Hausgemeinschaft“ stands only in `note.account.preacher` (Hebräer 11:7); every other German text says „Familie“ (decision 58). The opening in the ark's side is „Eingang“ everywhere; „Tür“ occurs only in `worship.topic.abel` (sin at the door, 1. Mose 4:7), which is another matter (decision 57). No German text needed a change for these two decisions.
+
+**"What the game should change" (`docs/history-notes.md`, A), item by item:** 1 done (`note.assumption.trade`); 2 done for the texts (`response.*`, `note.assumption.settlement_people`), while rules section 13 is not a text matter; 3 done (`note.account.animals`); 4 not changed (open question 17); 5 left to the maintainer (open question 16); 6 done (`note.assumption.warning_shown`, `.warning_reminder`, `event.warn_reminder`); 7 done (`note.assumption.building_time`); 8 done (`note.assumption.stores_water`, `.storing_late`, `resource.stores.note`); 9 and 10 are not text matters (no text cites Genesis 7:16, the rain note on Hebrews 11:7, or *Insight* on Matthew 24).
+
+**One wording per verse:** new groups in `src/content/shared.ts` for Genesis 4:22 (`note.assumption.tools`, `.smith`, `.weapons`) and Matthew 24:38, 39 (`note.assumption.settlement_people`, `.trade`).

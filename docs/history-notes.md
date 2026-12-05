@@ -843,6 +843,43 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 | 9 The family led the animals in | No animal phase in tier 1; decision 23 | A tier 2 matter. Leading them in is the video's portrayal; Genesis 7:9, 15, 16 say that they went in to Noah, and CONTRIBUTING section 1 says that nobody catches, hunts or collects them. Whether members may be shown leading them is a question for the maintainer (section A, question 1) |
 | 10 Jehovah shut the door; "just so" | Failure message (decision 18); `instruction.did_so` | Agrees; the door is tier 2 |
 
+### D2. What the pictures of the video show
+
+Looked at by the lead on 2026-12-05 at the maintainer's request: one still every fifteen seconds and two denser passes (the town and market; the clearing and the building). The video and the stills were deleted afterwards. Everything below is how the video portrays things, in a mix of painted scenes and scenes played by actors. It is a dramatization. Nothing of its artwork is copied or imitated; the points are facts for our own models.
+
+**Towns and houses, as the video shows them**
+
+- The video shows towns as dense clusters of pale, box-shaped houses with flat roofs, one to three storeys high, stepping up a slope, with small square openings, outside stairs and roof terraces.
+- The video shows a town wall of large rough stones and a gate with heavy wooden doors.
+- The video shows a market on the open ground before a town: rows of stalls under cloth awnings on poles, goods in baskets and in many clay pots and bowls set on the ground, and a crowd. The caption at this place names marrying, eating, drinking, buying and selling.
+- Rooms in the video have mud-plastered walls, oil lamps in wall niches, large storage jars, woven baskets and mats on the floor.
+
+**People and clothing, as the video shows them** (the scenes with Noah's family are played by actors)
+
+- The men wear a loose tunic to the knee or the calf with short sleeves, in plain earth and plant colours (green, tan, brown, unbleached), tied with a wide cloth sash; a band or a wrapped cloth round the head; a beard; sandals.
+- The women wear a long dress to the ankle and a cloth over head and shoulders.
+- Noah is shown with grey hair and a grey beard, in a green tunic with a tan sash.
+
+**The work, as the video shows it**
+
+- The ark's outline is scratched into the ground with a stick as a long rectangle.
+- The building place is a wide clearing at the edge of a forest of tall, straight conifers with bare trunks and dark crowns high up. Stumps and brushwood are left on it, and the family is spread over it at work.
+- A man swings a large wooden mallet; axe strokes are heard; a woman works on an axe head at a block beside a house.
+
+**The ark, as the video's paintings show it**
+
+- A very long dark box of level planks in many courses, with upright ends and a nearly flat roof that overhangs a little.
+- A row of small openings just under the roof along the sides.
+- A long ramp on a timber trestle up to an opening in the side; scaffolding of poles tied with rope; a hoist of poles with a rope.
+
+**For the game**
+
+- Clothing for the eight family figures can follow this: knee-length tunics with a sash and a head cloth for the men, long dresses with a head covering for the women, in plain colours. It stays a labelled game assumption; the account does not describe it.
+- A settlement can have a market: stalls under cloth awnings, pots and baskets. This fits decision 47.
+- The building ground as a clearing with stumps at the forest's edge fits the map.
+- The ark as a long box of plank courses with a row of openings under the roof and a ramp to the entrance fits decisions 17 and 19; the row of openings is one of the two readings of Genesis 6:16.
+- **Not to take over:** the paintings brace their scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each is a cross or a T shape under CONTRIBUTING section 3; our scaffolds use upright poles and level rails tied at the ends. The video paints the Nephilim as huge men and shows blows; the game shows neither.
+
 ## Questions for the maintainer
 
 **Answered on 2026-12-05** (`docs/decisions.md`, decisions 17 to 22): questions 1, 2, 3, 4, 5 and 7, and question 6 as far as axes and adzes go. Still open: saws (question 6) and "entrance" or "door" (question 8). The questions are kept below as they were asked.
