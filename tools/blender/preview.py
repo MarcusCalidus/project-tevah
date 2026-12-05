@@ -736,6 +736,52 @@ def render_portraits(out_dir, names):
     stack(row_paths, os.path.join(out_dir, "e_portraits.png"))
 
 
+def render_home():
+    """The home from four sides at the game's closest tilt (36 degrees) and from the far tilt (62),
+    on the grass beside a pine, with two of the family standing in the yard for scale; then the
+    settlement houses and the smithy, each from the front and the back at 36 degrees."""
+    out_dir = os.path.join(OUT, "home")
+    os.makedirs(out_dir, exist_ok=True)
+    sc = reset()
+    ground(200, Vector((0, 0, 0)))
+    import_model("home_courtyard")
+    tree = import_model("conifer_pine_c")
+    if tree:
+        tree.location = (7.0, 5.0, 0.0)
+    figure_objects("figure_shem", "stand", 0.0, at=(-0.8, -2.2), turn=0.3)
+    figure_objects("figure_shem_wife", "stand", 1.0, at=(1.4, -1.5), turn=-0.4)
+    parts = []
+    for az in (0, 90, 180, 270):
+        co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_CLOSE, az, 15.0)
+        p = os.path.join(out_dir, f"_home_{az}.png")
+        render(sc, p, (1100, 900))
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    compose(parts[:2], os.path.join(out_dir, "_r0.png"))
+    compose(parts[2:], os.path.join(out_dir, "_r1.png"))
+    stack([os.path.join(out_dir, "_r0.png"), os.path.join(out_dir, "_r1.png")], os.path.join(out_dir, "home_four_sides.png"))
+    co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_PHONE, 0, 24.0)
+    p = os.path.join(out_dir, "home_far.png")
+    render(sc, p, (120, 120))
+    enlarge(p, 6)
+    bpy.data.objects.remove(co)
+    co = ortho_view(sc, (0.5, -0.5, 1.0), PITCH_CLOSE, 20, 15.0)
+    render(sc, os.path.join(out_dir, "home_close.png"), (1800, 1400))
+    bpy.data.objects.remove(co)
+    # the settlement set
+    names = ["dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "store_home", "smithy"]
+    for az, tag in ((0, "front"), (180, "back")):
+        sc = reset()
+        ground(300, Vector((0, 0, 0)))
+        for k, n in enumerate(names):
+            o = import_model(n)
+            o.location = (-25 + k * 10.0, 0.0, 0.0)
+        co = ortho_view(sc, (0.0, 0.0, 1.2), PITCH_CLOSE, az, 62.0)
+        render(sc, os.path.join(out_dir, f"settlement_{tag}.png"), (2600, 700))
+        bpy.data.objects.remove(co)
+    print("home done", out_dir)
+
+
 def render_figures():
     _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
@@ -861,6 +907,9 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
         render_stand(True)
+        return
+    if "--home" in argv:
+        render_home()
         return
     if "--portraits" in argv:
         out_dir = os.path.join(OUT, "figures")

@@ -43,9 +43,9 @@ PALETTE = {
     "straw": "#d3b45e",
     "straw_dark": "#a98a3d",
     "cord": "#bfa577",
-    # cloth of the tents (dark woven hair) and the animals
-    "tent_cloth": "#2e2724",
-    "tent_cloth_light": "#4a3f37",
+    # cloth of the tents (dark woven goat hair, brown-grey) and the animals
+    "tent_cloth": "#544638",
+    "tent_cloth_light": "#6c5c4b",
     "wool": "#d9cfb8",
     "wool_shade": "#b8ab90",
     "goat_hair": "#3a2e26",

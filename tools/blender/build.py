@@ -47,6 +47,8 @@ MAX_TRIS = 20000
 TREE_TRIS = (300, 1500)
 LOD_TRIS = 150
 MAX_ASSETS_BYTES = 25 * 1024 * 1024
+# buildings (the lead's budget, 2026-12-05): the home group, a settlement house, their low-detail versions
+BUILDING_TRIS = {"home": 6000, "home_lod": 900, "house": 1800, "house_lod": 300}
 
 # (module, AO ray length in metres)
 SOURCES = [
@@ -142,6 +144,18 @@ def main():
         if cat == "tree_lod" and tris > LOD_TRIS:
             problems.append(f"{name}: {tris} triangles, a low-detail tree may have at most {LOD_TRIS}")
         obj = b.to_object(name, getattr(mod, "SHARP_ANGLE", 48.0))
+        target = getattr(mod, "DECIMATE", {}).get(name)
+        if target:
+            dm = obj.modifiers.new("lod", "DECIMATE")
+            dm.decimate_type = "COLLAPSE"
+            dm.ratio = min(1.0, target / max(1, tris))
+            dg = bpy.context.evaluated_depsgraph_get()
+            me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+            obj.modifiers.remove(dm)
+            obj.data = me
+            tris = sum(len(pl.vertices) - 2 for pl in me.polygons)
+        if cat in BUILDING_TRIS and tris > BUILDING_TRIS[cat]:
+            problems.append(f"{name}: {tris} triangles, a {cat} may have at most {BUILDING_TRIS[cat]}")
         T.bake_ao(obj, max_dist=ao)
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)

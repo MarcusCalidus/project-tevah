@@ -51,10 +51,16 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
             z = hr + (hb - hr) * t - 0.1 * math.sin(math.pi * t)
         return z + 0.025 * n3(Vector((x, y, 0)), 1.3, 3.0)
 
-    def cloth_col(x, y, under=False):
-        # woven strips run the length of the tent
+    zmax = max(h for _x, h in ridge)
+
+    def cloth_col(x, y, under=False, z=None):
+        # woven strips run the length of the tent, each with a finer weave; the cloth is darker where
+        # it sags between the poles
         band = int((y + D / 2) / 0.55) % 2
-        c = col_mix(linear("tent_cloth"), linear("tent_cloth_light"), 0.2 + 0.3 * band + 0.15 * (0.5 + 0.5 * n3(Vector((x, y, 0)), 1.5, 4.0)))
+        weave = 0.5 + 0.5 * math.sin((y + D / 2) * 2 * math.pi / 0.11)
+        c = col_mix(linear("tent_cloth"), linear("tent_cloth_light"), 0.15 + 0.25 * band + 0.12 * weave + 0.15 * (0.5 + 0.5 * n3(Vector((x, y, 0)), 1.5, 4.0)))
+        if z is not None:
+            c = col_scale(c, 0.78 + 0.22 * max(0.0, min(1.0, z / zmax)))
         return col_scale(c, 0.45) if under else c
 
     top, bot = {}, {}
@@ -63,7 +69,7 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
             x = -W / 2 + W * i / nx
             y = -D / 2 + D * j / ny
             z = height(x, y)
-            top[(i, j)] = b.v((x, y, z), cloth_col(x, y))
+            top[(i, j)] = b.v((x, y, z), cloth_col(x, y, z=z))
             bot[(i, j)] = b.v((x, y, z - 0.05), cloth_col(x, y, True))
     for i in range(nx):
         for j in range(ny):

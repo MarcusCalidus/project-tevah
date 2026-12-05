@@ -77,5 +77,6 @@ Every random choice comes from `random.Random` seeded by the model's name (`rng_
 - Foliage cards are never set as pairs crossing at right angles (plus signs from above): they fan along each bough or hug the cypress column at uneven angles.
 - No band round a bundle: sheaves are bound with their own straw, logs and stacks have no ties or stakes.
 - Spears lie along a bench, side by side, never crossing each other or a level edge; blades have no guard.
-- No temple, altar, idol, image, banner or symbol; no roof parapet; no lattice in windows; doors in plain openings.
+- No temple, altar, idol, image, banner or symbol; no parapet (a low lip of earth at the roof's edge holds the earth, after `docs/history-notes.md` B6); no lattice in windows; doorways with a wooden lintel on two jambs, a door of upright planks with nothing laid across them.
+- Low-detail buildings (`<name>_lod1`) are the full model reduced by edge collapse in `build.py` (`DECIMATE` in the module). Budgets: the home group 6,000 triangles (low detail under 900), a settlement house 1,800 (under 300).
 - No snow, frost or bare winter tree; no saw.
