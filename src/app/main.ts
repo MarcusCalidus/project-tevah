@@ -3,6 +3,10 @@ import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
 import { isFixture, parseMapHooks, showFixtureMap } from './map-page.ts';
 import { FIXTURES } from '../sim/index.ts';
+import { arkPlan } from '../art/ark-plan.ts';
+import { paletteCssText } from '../art/palette.ts';
+import { showDesignScreen } from '../ui/shell.ts';
+import { createController, memorySaveStores } from './controller/index.ts';
 import './style.css';
 
 /**
@@ -101,11 +105,30 @@ function renderFixture(app: HTMLElement, name: string): void {
   document.documentElement.dataset['ready'] = '1';
 }
 
+/** The palette as custom properties (--tevah-<name>[-<tone>]), the only source of colour for the style sheets. */
+function installPalette(): void {
+  const style = document.createElement('style');
+  style.textContent = paletteCssText();
+  document.head.append(style);
+}
+
+/** With `?fixture=<name>&screen=design`: the build-design screen of that prepared state, full-window. */
+async function renderDesign(app: HTMLElement, name: string): Promise<void> {
+  if (!isFixture(name)) return;
+  const controller = await createController({ stores: memorySaveStores(), fixture: name });
+  document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
+  showDesignScreen(app, { host: controller, plan: (design) => arkPlan(design).svg });
+  document.documentElement.dataset['ready'] = '1';
+}
+
 const app = document.getElementById('app');
 if (app) {
   setLanguage(
     hooks.lang ?? resolveLanguage({ saved: readSavedLanguage(), browser: window.navigator.languages }),
   );
-  if (hooks.fixture !== undefined && KNOWN_FIXTURES.includes(hooks.fixture)) renderFixture(app, hooks.fixture);
-  else render(app);
+  installPalette();
+  if (hooks.fixture !== undefined && KNOWN_FIXTURES.includes(hooks.fixture)) {
+    if (hooks.screen === 'design') void renderDesign(app, hooks.fixture);
+    else renderFixture(app, hooks.fixture);
+  } else render(app);
 }

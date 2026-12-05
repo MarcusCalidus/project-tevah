@@ -20,7 +20,7 @@ src/
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
   audio/                  Web Audio synthesis
   render/                 the three.js map: terrain, objects (model library), water, overlays, camera, picking, planning view
-  ui/                     DOM panels, the three layouts, the build-design screen, the notes view
+  ui/                     DOM panels, the three layouts, the notes view; design/ is the build-design screen (its sketch of the ark is src/art/ark-plan.ts, handed in by src/app because ui may not import art)
   app/                    main entry, the controller, saving to IndexedDB
 tools/                    campaign harness, string check, content status sync, checkpoint script
 tests/unit/               Vitest
@@ -107,7 +107,8 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
 | `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save. Until the DOM interface exists, the page then shows that state's map full-screen; tapping a hex selects it |
+| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save. Without `screen`, and until the DOM interface exists, the page shows that state's map full-screen; tapping a hex selects it |
+| `screen=design` | With `fixture`: the build-design screen of that state (`src/ui/design/`, full-window) instead of the map. The fixtures `start` (nothing set), `design` (a stage waits for its design), `midgame` (hull locked) and `late` (coating under way) give four states. The page sets `data-ready="1"` once the screen is drawn |
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
 | `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |

@@ -6,6 +6,8 @@ export interface Hooks {
   readonly lang: Language | undefined;
   readonly seed: number | undefined;
   readonly fixture: string | undefined;
+  /** `screen=design` with a fixture: the build-design screen instead of the map. */
+  readonly screen: 'design' | undefined;
   readonly nosave: boolean;
 }
 
@@ -18,6 +20,7 @@ export function parseHooks(search: string): Hooks {
     lang: parseLanguage(params.get('lang')),
     seed,
     fixture: fixtureText && /^[a-z0-9_]+$/.test(fixtureText) ? fixtureText : undefined,
+    screen: params.get('screen') === 'design' ? 'design' : undefined,
     nosave: params.get('nosave') === '1',
   };
 }

@@ -131,6 +131,17 @@ const SECTION_KEYS: Readonly<Record<SectionId, TextKey>> = {
 };
 export const sectionKey = (id: SectionId): TextKey => SECTION_KEYS[id];
 
+/** The commission's panel for a design section: its title and body (`instruction.<section>.*`), and the content item that holds them. */
+const INSTRUCTION_KEYS: Readonly<Record<SectionId, { readonly title: TextKey; readonly body: TextKey; readonly content: string }>> = {
+  hull: { title: 'instruction.hull.title', body: 'instruction.hull.body', content: 'instruction.hull' },
+  decks: { title: 'instruction.decks.title', body: 'instruction.decks.body', content: 'instruction.decks' },
+  compartments: { title: 'instruction.compartments.title', body: 'instruction.compartments.body', content: 'instruction.compartments' },
+  coating: { title: 'instruction.coating.title', body: 'instruction.coating.body', content: 'instruction.coating' },
+  window: { title: 'instruction.window.title', body: 'instruction.window.body', content: 'instruction.window' },
+  door: { title: 'instruction.door.title', body: 'instruction.door.body', content: 'instruction.door' },
+};
+export const instructionKeys = (id: SectionId): { readonly title: TextKey; readonly body: TextKey; readonly content: string } => INSTRUCTION_KEYS[id];
+
 const REGION_NAME_KEYS: Readonly<Record<RegionId, TextKey>> = {
   home_valley: 'region.home_valley.name',
   western_woods: 'region.western_woods.name',
