@@ -234,7 +234,7 @@ What follows, as the lead reads it:
 The `content` agent read 43 pages on wol.jw.org and jw.org (`docs/history-notes.md`, sections B7 and C5). Three findings ran against what decisions 40 to 42 had assumed, so the lead put them to Marco:
 
 - **Weapons.** No verse, footnote or current *Insight* article says that weapons were made before the Flood. Genesis 4:22 speaks of tools. Only an *Awake!* article of 1980 raises it, as a Jewish tradition with the article's own inference.
-- **Who and when.** Genesis 4:20-22 places the tent dwellers and Tubal-cain in Cain's line; the publications put Tubal-cain well before Noah's birth. Nothing says such people lived near Noah.
+- **Who and when.** Genesis 4:20-22 places the tent dwellers and Tubal-cain in Cain's line; *Insight* puts Tubal-cain in the fourth millennium B.C.E., which is before Noah's birth, possibly only shortly before (the lead first wrote "well before", which overstated the notes). Nothing says such people lived near Noah.
 - **Trade.** Nothing says Noah traded with anyone. Buying and selling are listed for Lot's day (Luke 17:28), not for Noah's. Paying a smith sits at the edge of the concept's "family only" rule.
 
 | # | Question | Marco's answer | Not chosen |
@@ -249,6 +249,21 @@ What binds texts and models as a result:
 - The smith repairs tools. He never works on the ark, and no one from outside the household does. The household still builds alone.
 - A weapon model has no cross-guard and no shape that makes a cross, is never shown in use, and stands apart from the tools.
 - The tents' look is an assumption: the sources describe tents of later periods only.
+
+## 2026-12-05: buying and selling; all accounts about Noah; the smith's offer
+
+**A point where Marco and the lookup differ.** The lead had reported that buying and selling are listed for Lot's day, not Noah's. Marco's correction, in his words: "buying and selling were stated by Jesus as being commonplace in Noah's time as was marrying so the people were too busy to take notice of Noah's message and work. Please take all Accounts of the bible about Noah into consideration". The lead had the verses read again, in English and German. What came back: Luke 17:27 (the days of Noah) lists eating, drinking, marrying and being given in marriage; Luke 17:28 (the days of Lot) lists eating, drinking, buying, selling, planting and building, and opens with a linking word ("Likewise"); Matthew 24:38 lists eating, drinking and marrying. These readings came through a tool's summary of each page. **Open until Marco has looked at Luke 17:26-28 himself.** Until then no text says that Jesus named buying and selling for Noah's day. It changes nothing in decision 44: the trade with the smith is a labelled game assumption either way.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 45 | All accounts about Noah | **Every passage of the Bible about Noah is taken into consideration.** The `content` agent reads them all and writes what each states into `docs/history-notes.md`; the lead then checks the rules and the texts against that list. |
+| 46 | The smith's offer | Marco's suggestion: "maybe smith can advertise in dialog that weapons would help when venturing out to the Nephilim". **Taken up as a text at the smith's, with no choice attached.** |
+
+How the lead builds decision 46; Marco sees the text as a content item and can change it:
+
+- On the household's first visit to a smith a text panel tells that the smith offers weapons and says they would help against the dangers out there. The household declines and takes only its tools. It is told, not chosen: there is no option to accept, because the hard rule excludes player-chosen violence.
+- It is the smith's sales talk, a dramatization. The text does not say that he is right, does not describe anything the Nephilim did, and gives the household no sermon in reply.
+- The weapons stay in the wares list, shown and not choosable (decisions 42 and 43).
 
 ## 2026-12-05: painting into a canvas
 

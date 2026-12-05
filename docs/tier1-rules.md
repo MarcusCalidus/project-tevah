@@ -356,6 +356,7 @@ Added on 2026-12-05 by Marco's decision 41. Everything in this section is a game
 - **The repair** brings each paid set back to 100.
 - A member at the smith's counts as working near a settlement for ridicule (section 12), and the safety check of section 11 applies as for any order.
 - The household cannot repair its tools itself.
+- **The smith's offer** (decision 46). On the household's first visit to a smith, an event is told once: the smith offers weapons, and the household declines. It has no effect and no choice.
 - **Weapons** (decision 42). The smith's wares include weapons. The interface shows them in the wares list as wares that cannot be chosen, with a line that says the household does not take up weapons. The simulation has no order, state or value for a weapon, and none will be added.
 - The forecast shows what an order is expected to produce with the tools as they are, and names a set that is `worn` or `blunt`.
 - The reference strategy sends a member when a set is `worn`, a smith can be reached in a region that is neither `unsafe` nor `threatened`, and the larder can spare the price.
