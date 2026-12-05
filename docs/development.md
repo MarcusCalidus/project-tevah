@@ -76,7 +76,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 
 | Parameter | Effect |
 | --- | --- |
-| `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language) |
+| `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
 | `seed=<number>` | Starts a new campaign with that seed |
 | `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim` |
 | `nosave=1` | Does not read or write IndexedDB |
@@ -87,18 +87,19 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | --- | --- |
 | `npm run dev` | Development server |
 | `npm run build` | Production build into `dist/` |
+| `npm run build:e2e` | The same build with `--mode e2e` into `dist-e2e/`, the only difference being that `?lang=xx` works; used by the browser tests |
 | `npm run preview` | Serves `dist/` |
 | `npm run lint` | ESLint, including the import rules in the table above |
 | `npm run typecheck` | Type check of every TypeScript project |
 | `npm run strings` | String check: missing, orphan, stale and unused keys |
-| `npm run content:sync` | See above |
+| `npm run content:sync` | See above; `-- --report` lists every item cleared with `[x]`, with its fingerprints |
 | `npm run test:unit` | Vitest |
 | `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German |
 | `npm run assets` | Fails if `dist/` holds an image, audio or font file, or if the source refers to a remote or embedded one; the gate runs it after the build |
 | `npm run campaign` | Headless campaign harness; `-- --quick` for the gate |
-| `npm run checkpoint -- <step>` | Screenshots in three viewports into `docs/checkpoints/<date>-<step>/` |
+| `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept |
 | `npm run gate` | Everything that must pass before a merge (`CLAUDE.md`) |
 
 ## Publishing
 
-`.github/workflows/ci.yml` runs the gate on every pull request and on every push. In the same workflow, a second job deploys the `dist/` of the gate run to GitHub Pages on a push to `main`, and only after the gate job has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.
+`.github/workflows/ci.yml` runs the gate on every pull request and on every push to `main`. In the same workflow, a second job deploys the `dist/` of the gate run to GitHub Pages on a push to `main`, and only after the gate job has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.

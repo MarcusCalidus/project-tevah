@@ -1,21 +1,44 @@
 import { defineConfig } from '@playwright/test';
 import type { Project } from '@playwright/test';
+import { deployedUrl, port, pseudoUrl } from './tests/e2e/ports.ts';
 
-/** Viewports of CONTRIBUTING section 6, plus a portrait phone for the rotate screen. */
+/**
+ * Viewports of CONTRIBUTING section 6, plus a portrait phone for the rotate screen, and three devices
+ * that are narrow or upright but are not phones and must show the normal page.
+ * `rotateScreen` in the metadata says whether the rotate screen must be shown.
+ */
 const common = { browserName: 'chromium' as const, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' as const };
 
 const projects: Project[] = [
-  { name: 'desktop', use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { portrait: false } },
-  { name: 'tablet', use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { portrait: false } },
+  { name: 'desktop', use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
+  { name: 'tablet', use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
   {
     name: 'phone-landscape',
     use: { ...common, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
-    metadata: { portrait: false },
+    metadata: { rotateScreen: false },
+  },
+  {
+    // An iPad held upright: touch, but not a phone.
+    name: 'tablet-portrait',
+    use: { ...common, viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    metadata: { rotateScreen: false },
+  },
+  {
+    // A narrow desktop window: taller than wide, mouse.
+    name: 'desktop-narrow',
+    use: { ...common, viewport: { width: 500, height: 800 } },
+    metadata: { rotateScreen: false },
+  },
+  {
+    // An iPad in Slide Over: a narrow, tall window (320 px) on a screen that is 820 px wide, touch.
+    name: 'tablet-slide-over',
+    use: { ...common, viewport: { width: 320, height: 1180 }, screen: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    metadata: { rotateScreen: false },
   },
   {
     name: 'phone-portrait',
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
-    metadata: { portrait: true },
+    metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
     testIgnore: /title\.spec/,
   },
@@ -30,24 +53,36 @@ const projects: Project[] = [
       deviceScaleFactor: 2,
       cpuThrottle: 6,
     },
-    metadata: { portrait: false },
+    metadata: { rotateScreen: false },
   },
 ];
 
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
-  forbidOnly: !!process.env['CI'],
+  // Never allow a left-over `.only`, on a laptop as in CI: the local gate must match CI.
+  forbidOnly: true,
   retries: 0,
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : [['list']],
   timeout: 30_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: 'http://127.0.0.1:4173' },
+  // The deployed build is the default; specs that need ?lang=xx switch to the pseudo-language build.
+  use: { baseURL: deployedUrl },
   projects,
-  webServer: {
-    command: 'npm run preview',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 60_000,
-  },
+  // Never reuse a server that is already running: it may serve an old build. If a port is taken, Playwright
+  // stops with "already used"; set TEVAH_E2E_PORT to run beside another server.
+  webServer: [
+    {
+      command: `npm run preview -- --port ${port}`,
+      url: deployedUrl,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `npm run build:e2e && npm run preview:e2e -- --port ${port + 1}`,
+      url: pseudoUrl,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
 });

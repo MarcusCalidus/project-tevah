@@ -12,14 +12,13 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 These are points an agent could not settle. They are not content items. Each is explained, with the pages that were read, in `docs/history-notes.md` under "Questions for the maintainer".
 
-1. **Name of the first build stage.** The sources describe a chest-like vessel with a flat bottom and no keel. Working name: "hull frame" / „Rumpfrahmen“.
-2. **Names of the four season turns.** Working names are farming names (sowing, growing, harvest, and a fourth). No cold, snow or falling rain is shown.
-3. **German failure message.** The German Genesis 6:22 has no form of „gebieten“. Proposal: „Noch nicht genau so, wie Gott es gesagt hat“.
-4. **The window on the design screen.** Genesis 6:16 has two readings; the option "cubits below the top" follows one of them.
-5. **Building time.** "Likely 40 to 50 years remained" rather than "the building took 40 to 50 years"?
-6. **Tools.** Metal-headed axes and adzes, plainly drawn, labelled as an assumption? Saws are not mentioned in anything read.
-7. **Boiling tar.** Keep it as a labelled game assumption?
-8. **"Entrance" and "door".** Use "entrance" / „Eingang“ where the game refers to the commission?
+**Settled on 2026-12-05** (`docs/decisions.md`, decisions 17 to 22): the first stage is the "hull frame" / „Rumpfrahmen“ and the ark has no keel; the German failure message is „Noch nicht genau so, wie Gott es gesagt hat“; the window's wording fits both readings of Genesis 6:16; the game says that 40 or 50 years likely remained; the turns have farming names and no cold, snow or falling rain is shown; tools, boiled tar and clothing are labelled game assumptions.
+
+**Still open**
+
+1. **"Entrance" and "door".** Genesis 6:16 has "entrance" / „Eingang“ and Genesis 7:16 has "door" / „Tür“. Working choice: "entrance" / „Eingang“ where the game refers to the commission.
+2. **Saws.** The lead reads decision 22 as: no saw is drawn or heard, because nothing that was read mentions saws. Say so if you want the saw from the concept's list of work sounds kept.
+3. **The German working title** „Noahs Arche: Elle um Elle“.
 
 Added by the `content` agent on 2026-12-05, with the tier 1 texts. Details are under "Looked up" below.
 

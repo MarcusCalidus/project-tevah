@@ -92,4 +92,48 @@ describe('string check', () => {
     expect(written['ui.hello']).toEqual(['Hallo', fingerprint('Hello there')]);
     expect(recordFingerprints(root, ['ui.unknown'])).toEqual(['"ui.unknown" has no German entry.']);
   });
+
+  describe('empty and identical texts (step 1b, point 4)', () => {
+    it.each([
+      ['an empty English text', '', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a white-space English text', ' \n\t ', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['a zero-width English text', '\u200b', 'Tschüss', 'Empty English text: "ui.bye".'],
+      ['an empty German text', 'Bye', '', 'Empty German text: "ui.bye".'],
+      ['a white-space German text', 'Bye', '   ', 'Empty German text: "ui.bye".'],
+    ])('fails on %s', (_name, english, german, expected) => {
+      const files = good();
+      files['src/lang/en/ui.json'] = en({ 'ui.hello': 'Hello', 'ui.bye': english });
+      files['src/lang/de/ui.json'] = de({ 'ui.hello': ['Hallo', fingerprint('Hello')], 'ui.bye': [german, fingerprint(english)] });
+      expect(checkStrings(repo(files), none).problems).toContain(expected);
+    });
+
+    const none = { texts: [], keys: [] };
+    const same = (): Record<string, string> => {
+      const files = good();
+      files['src/lang/de/ui.json'] = de({ 'ui.hello': ['Hello', fingerprint('Hello')], 'ui.bye': ['Tschüss', fingerprint('Bye')] });
+      return files;
+    };
+
+    it('warns, without failing, when the German text equals the English one', () => {
+      const report = checkStrings(repo(same()), none);
+      expect(report.problems).toEqual([]);
+      expect(report.warnings).toHaveLength(1);
+      expect(report.warnings[0]).toContain('"ui.hello"');
+    });
+
+    it('does not warn for an allow-listed text or key, or for a line without letters', () => {
+      expect(checkStrings(repo(same()), { texts: ['Hello'], keys: [] }).warnings).toEqual([]);
+      expect(checkStrings(repo(same()), { texts: [], keys: ['ui.hello'] }).warnings).toEqual([]);
+      const files = good();
+      files['src/lang/en/ui.json'] = en({ 'ui.hello': '{n} / 5', 'ui.bye': 'Bye' });
+      files['src/lang/de/ui.json'] = de({ 'ui.hello': ['{n} / 5', fingerprint('{n} / 5')], 'ui.bye': ['Tschüss', fingerprint('Bye')] });
+      expect(checkStrings(repo(files), none).warnings).toEqual([]);
+    });
+
+    it('has the real allow-list for the language names, and the real texts raise no warning', () => {
+      const report = checkStrings(process.cwd());
+      expect(report.warnings).toEqual([]);
+      expect(report.problems).toEqual([]);
+    });
+  });
 });

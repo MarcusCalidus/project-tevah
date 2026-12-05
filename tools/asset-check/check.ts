@@ -4,17 +4,19 @@ import { extname, join, relative } from 'node:path';
 /** No image, audio or font file ships with the game (CONTRIBUTING section 4). */
 export const FORBIDDEN_EXTENSIONS: readonly string[] = [
   // images
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'apng', 'cur',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'apng', 'cur', 'jxl', 'psd', 'jfif', 'jp2',
   // audio and video
   'mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'mp4', 'webm', 'mov',
   // fonts
   'woff', 'woff2', 'ttf', 'otf', 'eot', 'ttc',
+  // manifests that name icons and so pull in image files
+  'webmanifest',
 ];
 
 const EXT = FORBIDDEN_EXTENSIONS.join('|');
 
 const SOURCE_PATTERNS: readonly { pattern: RegExp; what: string }[] = [
-  { pattern: new RegExp(`(?:https?:)?//[^\\s'"\`)<>]+\\.(?:${EXT})(?![a-z0-9])`, 'gi'), what: 'remote image, audio or font file' },
+  { pattern: new RegExp(`(?:[a-z][a-z0-9+.-]*:)?//[^\\s'"\`)<>]+\\.(?:${EXT})(?![a-z0-9])`, 'gi'), what: 'remote image, audio or font file' },
   { pattern: /url\(\s*['"]?(?:https?:)?\/\//gi, what: 'remote url() in a stylesheet' },
   { pattern: /@import\s+(?:url\(\s*)?['"]?(?:https?:)?\/\//gi, what: 'remote @import' },
   { pattern: /<link\b[^>]*\bhref\s*=\s*['"](?:https?:)?\/\//gi, what: 'remote <link>' },
@@ -22,6 +24,31 @@ const SOURCE_PATTERNS: readonly { pattern: RegExp; what: string }[] = [
   { pattern: /fonts\.(?:googleapis|gstatic)\.com|use\.typekit\.net|use\.fontawesome\.com/gi, what: 'remote font host' },
   { pattern: /data:(?:image|audio|video|font|application\/(?:font|x-font|vnd\.ms-fontobject))[^,;]*[;,]/gi, what: 'embedded image, audio or font data' },
 ];
+
+const ENDS_WITH_ASSET = new RegExp(`\\.(?:${EXT})(?:[?#][^'"\`]*)?$`, 'i');
+const STRING_LITERAL = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
+
+/**
+ * A statement that holds a literal with "://" (or starting "//") and a literal that ends in an
+ * asset extension builds a remote asset address from parts: `'https://cdn.example/' + 'a.png'`,
+ * `['https://x/', 'a.png'].join('')`. A statement is the text between two semicolons.
+ */
+export function joinedRemoteAssets(text: string): { index: number; text: string }[] {
+  const found: { index: number; text: string }[] = [];
+  let offset = 0;
+  for (const statement of text.split(';')) {
+    const literals = [...statement.matchAll(STRING_LITERAL)].map((m) => m[2] ?? '');
+    const remote = (value: string) => value.includes('://') || value.startsWith('//');
+    const asset = literals.filter((value) => ENDS_WITH_ASSET.test(value));
+    const wholeInOne = literals.some((value) => remote(value) && ENDS_WITH_ASSET.test(value));
+    if (!wholeInOne && asset.length > 0 && (literals.some(remote) || literals.join('').includes('://'))) {
+      found.push({ index: offset, text: statement.trim().slice(0, 80) });
+    }
+    offset += statement.length + 1;
+  }
+  return found;
+}
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.json']);
 
@@ -58,6 +85,12 @@ export function checkSource(root: string): string[] {
         problems.push(`${relative(root, file)}:${line}: ${what}: ${match[0].slice(0, 80)}`);
       }
     }
+    if (CODE_EXTENSIONS.has(extname(file).toLowerCase())) {
+      for (const hit of joinedRemoteAssets(text)) {
+        const line = text.slice(0, hit.index).split('\n').length;
+        problems.push(`${relative(root, file)}:${line}: remote asset address built from parts: ${hit.text}`);
+      }
+    }
   }
   const stray = walk(join(root, 'src')).filter((file) => FORBIDDEN_EXTENSIONS.includes(extname(file).slice(1).toLowerCase()));
   for (const file of stray) problems.push(`Source contains an image, audio or font file: ${relative(root, file)}`);
@@ -65,5 +98,7 @@ export function checkSource(root: string): string[] {
 }
 
 export function checkAssets(root: string): string[] {
-  return [...checkBuild(join(root, 'dist')), ...checkSource(root)];
+  // The browser tests' own build (dist-e2e) holds the same files; check it too when it exists.
+  const e2e = join(root, 'dist-e2e');
+  return [...checkBuild(join(root, 'dist')), ...(existsSync(e2e) ? checkBuild(e2e) : []), ...checkSource(root)];
 }
