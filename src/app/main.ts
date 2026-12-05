@@ -1,6 +1,7 @@
 import { getLanguage, resolveLanguage, setLanguage, t } from '../i18n/index.ts';
 import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
+import { FIXTURES } from '../sim/index.ts';
 import './style.css';
 
 /**
@@ -8,7 +9,7 @@ import './style.css';
  * each one in the pseudo-language (tests/e2e/pseudo.spec.ts), so a name added to the controller's
  * fixtures must be added here too.
  */
-const KNOWN_FIXTURES: readonly string[] = [];
+const KNOWN_FIXTURES: readonly string[] = FIXTURES;
 
 const OPTIONS_KEY = 'tevah.options';
 
