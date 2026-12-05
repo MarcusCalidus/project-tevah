@@ -319,7 +319,7 @@ When, at a season's end, every design section has passed its check and the ark s
 
 ## 20. What the simulation tells the interface
 
-The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
+The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
 
 ## 21. What the player may see
 
