@@ -1,5 +1,5 @@
 import {
-  ARK_CELL,
+  ARK_ROW,
   FERTILITY_MAX,
   FERTILITY_MIN,
   FIELD_NEAR_RADIUS,
@@ -49,7 +49,16 @@ export interface GameMap {
   readonly rows: number;
   readonly hexes: readonly MapHex[];
   readonly home: number;
+  /** Section 2: the build site, the end of `arkRow` next to `home`. Every order at the site names it; path costs `d` are measured from it. */
   readonly ark: number;
+  /**
+   * Section 2 (decision 79): the hexes the ark and its building ground occupy, by index: `arkRow`
+   * and the rows above and below it in the same columns. All are terrain `ark`, explored from the
+   * start and in the home region.
+   */
+  readonly arkFootprint: readonly number[];
+  /** Section 2 (decision 79): the row the ark stands on, from west to east. */
+  readonly arkRow: readonly number[];
   readonly fields: readonly number[];
   /** Section 2: fields the household may farm (not next to a settlement). */
   readonly householdFields: readonly number[];
@@ -76,7 +85,15 @@ function generate(seed: number): GameMap {
   const fertility = new Array<number>(HEX_COUNT).fill(0);
   const timber = new Array<number>(HEX_COUNT).fill(0);
 
-  // Regions: nearest centre, ties to the earlier region.
+  // The ark's footprint (decision 79): its row and the rows above and below, in the same columns.
+  const columns = Array.from({ length: ARK_ROW.length }, (_, k) => ARK_ROW.firstCol + k);
+  const arkRow = columns.map((c) => hexIndex(c, ARK_ROW.row));
+  const footprint = [ARK_ROW.row - 1, ARK_ROW.row, ARK_ROW.row + 1].flatMap((r) => columns.map((c) => hexIndex(c, r))).sort((a, b) => a - b);
+  const home = hexIndex(HOME_CELL.col, HOME_CELL.row);
+  const ark = [arkRow[0], arkRow[arkRow.length - 1]].find((end) => end !== undefined && distance(end, home) === 1);
+  if (ark === undefined || footprint.includes(home)) throw new Error('map data: home must touch one end of the ark row');
+
+  // Regions: nearest centre, ties to the earlier region. The footprint belongs to the home region.
   const centres = REGIONS.map((id) => hexIndex(REGION_DEFS[id].centre.col, REGION_DEFS[id].centre.row));
   const region: RegionId[] = Array.from({ length: HEX_COUNT }, (_, i) => {
     let best = 0;
@@ -90,19 +107,21 @@ function generate(seed: number): GameMap {
     });
     return REGIONS[best] as RegionId;
   });
+  for (const i of footprint) region[i] = region[home] as RegionId;
 
-  const home = hexIndex(HOME_CELL.col, HOME_CELL.row);
-  const ark = hexIndex(ARK_CELL.col, ARK_CELL.row);
   terrain[home] = 'home';
-  terrain[ark] = 'ark';
   reserved[home] = true;
-  reserved[ark] = true;
+  for (const i of footprint) {
+    terrain[i] = 'ark';
+    reserved[i] = true;
+  }
 
   // The river: a chain of water hexes from the top edge to the bottom edge, with fords.
   const river: number[] = [];
   let col: number = RIVER.startCol;
   for (let row = 0; row < MAP_ROWS; row++) {
     const i = hexIndex(col, row);
+    if (reserved[i]) throw new Error('map data: the river must not run through home or the ark footprint');
     river.push(i);
     terrain[i] = 'water';
     reserved[i] = true;
@@ -267,6 +286,8 @@ function generate(seed: number): GameMap {
     hexes,
     home,
     ark,
+    arkFootprint: footprint,
+    arkRow,
     fields: byTerrain('field'),
     householdFields: byTerrain('field').filter((f) => !neighbours(f).some((n) => terrain[n] === 'settlement')),
     settlementFields: byTerrain('field').filter((f) => neighbours(f).some((n) => terrain[n] === 'settlement')),

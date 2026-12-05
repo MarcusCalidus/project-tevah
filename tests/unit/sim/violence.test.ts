@@ -68,11 +68,11 @@ describe('section 11: violence', () => {
   });
 
   it('a threatened region can still be entered during its season', () => {
-    const forest = map.forests.find((f) => map.hexes[f]!.region === 'northern_hills')!;
-    const state = setRegion(game(), 'northern_hills', 'threatened');
+    const forest = map.forests.find((f) => map.hexes[f]!.region === 'southern_hills')!;
+    const state = setRegion(game(), 'southern_hills', 'threatened');
     const result = resolveSeason(state, plan({ shem: { task: 'fell', hex: forest } }));
     // Entering is possible, but the member ends the season there as it turns unsafe: the safety check fails.
-    expect(result).toEqual({ ok: false, failure: { id: 'member_in_danger', params: { member: 'shem', region: 'northern_hills', count: 1 } } });
+    expect(result).toEqual({ ok: false, failure: { id: 'member_in_danger', params: { member: 'shem', region: 'southern_hills', count: 1 } } });
   });
 
   it('the safety check passes when nobody ends the season in an unsafe region', () => {

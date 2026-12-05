@@ -36,8 +36,10 @@ import { pair, storedToken } from './helpers.ts';
 
 const map = getMap();
 const homeField = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
-const homeForest = map.forests.find((f) => map.hexes[f]!.region === 'home_valley')!;
-const hillsForest = map.forests.find((f) => map.hexes[f]!.region === 'northern_hills')!;
+// Picked by their properties, so that a change of the map's layout does not move them out from under the tests.
+const homeForest = map.forests.find((f) => map.hexes[f]!.region === map.hexes[map.home]!.region && newGame(1).explored[f] === 1)!;
+const dangerForest = map.forests.find((f) => !map.protectedRegions.includes(map.hexes[f]!.region))!;
+const dangerRegion = map.hexes[dangerForest]!.region;
 
 /** For each failure: a state, a plan that fails with it, and a changed plan that passes (as in tests/unit/sim/campaign.test.ts). */
 function failureCases(): Record<FailureId, { state: GameState; fails: SeasonPlan; passes: SeasonPlan }> {
@@ -48,7 +50,7 @@ function failureCases(): Record<FailureId, { state: GameState; fails: SeasonPlan
     fields: base.fields.map((f) => (f.hex === homeField ? { ...f, sown: 20, tended: 20 } : f)),
   });
   const farm = { task: 'farm', hex: homeField } as const;
-  const danger = patch(base, { regions: base.regions.map((r) => (r.id === 'northern_hills' ? { ...r, status: 'threatened' } : r)) });
+  const danger = patch(base, { regions: base.regions.map((r) => (r.id === dangerRegion ? { ...r, status: 'threatened' } : r)) });
   const frame = learn(atStage(base, 'frame'), 'carpentry');
   const mismatch = patch(frame, {
     design: { ...frame.design, hull_length: 250 },
@@ -60,7 +62,7 @@ function failureCases(): Record<FailureId, { state: GameState; fails: SeasonPlan
     food_out: { state: harvest, fails: plan(), passes: plan({ shem: farm, ham: farm }) },
     member_in_danger: {
       state: danger,
-      fails: plan({ shem: { task: 'fell', hex: hillsForest } }),
+      fails: plan({ shem: { task: 'fell', hex: dangerForest } }),
       passes: plan({ shem: { task: 'fell', hex: homeForest } }),
     },
     design_mismatch: { state: mismatch, fails: plan({ shem: { task: 'join', hex: map.ark } }), passes: plan() },

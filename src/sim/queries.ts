@@ -3,15 +3,16 @@ import { FORECAST_MAX_SEASONS } from './data/forecast.ts';
 import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
-import { commandedDesign, currentStage, stageAmount, stageFinished, stageList } from './design.ts';
-import { MEMBERS, SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
+import { DESIGN_PARAMETERS } from './data/design.ts';
+import { currentStage, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
+import { DESIGN_SECTIONS, MEMBERS, SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
 import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, ToolSet, UnityWord } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { doWork } from './resolve.ts';
 import type { Output } from './resolve.ts';
-import type { GameState, SeasonPlan } from './types.ts';
+import type { DesignValues, GameState, SeasonPlan } from './types.ts';
 import { canFocus, normalizePlan, toolWordOf, unityWordOf } from './work.ts';
-import { hexStatus, seasonOf } from './world.ts';
+import { hexStatus, isSealed, seasonOf } from './world.ts';
 
 /** Section 12: the word for the household's unity (the number is never shown). */
 export function unityWord(state: GameState): UnityWord {
@@ -118,13 +119,47 @@ export interface Forecast {
   readonly severalWarnUnprepared: boolean;
 }
 
-/** Material all stages still need (unset sections counted at their commanded amounts). */
+/** Every way to set the unset parameters of `section` in `design` (just `design` when none is unset). */
+function choices(design: DesignValues, section: SectionId): DesignValues[] {
+  let out: DesignValues[] = [design];
+  for (const p of DESIGN_PARAMETERS) {
+    if (p.section !== section || design[p.id] !== null) continue;
+    out = out.flatMap((d) => p.options.map((option) => ({ ...d, [p.id]: option })));
+  }
+  return out;
+}
+
+/**
+ * Sections 7 and 20: material all stages still need. A section that is not set is counted at the
+ * most any of its options would need (with the other sections as they are), never at its commanded
+ * values, so that the estimate tells nothing of them. A section's stages depend only on the hull
+ * and on the section itself, so each section is taken at its most for each way the hull may be set.
+ */
 export function remainingMaterial(state: GameState): number {
-  const commanded = commandedDesign();
-  return stageList(state.design).reduce((sum, stage) => {
-    const amount = stageAmount(state.design, stage) ?? stageAmount(commanded, stage) ?? 0;
-    return sum + Math.max(0, amount - state.built[stage]);
-  }, 0);
+  // Cached only for a design and built amounts that the core sealed, as world.ts does for path costs.
+  const cacheable = isSealed(state.design) && isSealed(state.built);
+  const cached = cacheable ? remainingCache.get(state.design)?.get(state.built) : undefined;
+  if (cached !== undefined) return cached;
+  const most = computeRemaining(state);
+  if (cacheable) {
+    const inner = remainingCache.get(state.design) ?? new WeakMap<GameState['built'], number>();
+    inner.set(state.built, most);
+    remainingCache.set(state.design, inner);
+  }
+  return most;
+}
+
+const remainingCache = new WeakMap<DesignValues, WeakMap<GameState['built'], number>>();
+
+function computeRemaining(state: GameState): number {
+  const left = (design: DesignValues, section: SectionId) =>
+    sectionStages(design, section).reduce((sum, stage) => sum + Math.max(0, (stageAmount(design, stage) ?? 0) - state.built[stage]), 0);
+  let most = 0;
+  for (const hull of choices(state.design, 'hull')) {
+    const total = DESIGN_SECTIONS.reduce((sum, section) => sum + Math.max(...choices(hull, section).map((d) => left(d, section))), 0);
+    most = Math.max(most, total);
+  }
+  return most;
 }
 
 /** A forecast for a plan without resolving the season (no random draw is made). Pure. */

@@ -60,7 +60,7 @@ import { distance, hexesWithin } from './hex.ts';
 import { DESIGN_SECTIONS, HUSBANDS, MEMBERS, TOOL_SETS, VARIANT_COUNT, WORSHIP_TOPICS } from './ids.ts';
 import type { EventId, FailureId, HusbandId, MemberId, PrepareTopic, RegionId, TaskId } from './ids.ts';
 import { getMap } from './mapgen.ts';
-import { checkOrder } from './orders.ts';
+import { checkOrder, normalizeOrder } from './orders.ts';
 import { draw, drawInt } from './random.ts';
 import type { GameEvent, GameState, Order, Params, Pile, ReportEntry, SeasonPlan, SeasonResult } from './types.ts';
 import {
@@ -119,7 +119,8 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
   // Step 1.
   const effective = {} as Record<MemberId, EffectiveOrder>;
   for (const member of MEMBERS) {
-    const order: Order = plan.orders[member] ?? { task: 'stay' };
+    // Decision 79: an order on the ark's footprint is the order at its place (orders.ts).
+    const order: Order = normalizeOrder(plan.orders[member] ?? { task: 'stay' });
     const check = checkOrder(state, member, order);
     if (check.ok) {
       effective[member] = { member, order, cost: check.cost, position: order.task === 'stay' ? map.home : order.hex };
