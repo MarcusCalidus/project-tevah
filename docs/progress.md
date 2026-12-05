@@ -30,7 +30,8 @@ Newest entry at the top. Each entry: date, step, what changed, test status, open
 
 **Open for Marco**
 
-- Is it right that warning with several members every season wears unity down unless the household has prepared for ridicule in a worship evening? The lead's reading is yes: it gives the `prepare` evening its meaning. Said to him in the session on 2026-12-05.
+- Answered the same evening (decision 64): preparing matters, and the plan screen says so. Decisions 65 to 71 followed: the ark's window, a market at settlements, names in the responses, three text questions and the German title „Familienstudierabend“.
+- Still the lead's reading: when both tool sets are in the same condition and only one can be paid, the smith repairs the felling tools (rules section 22).
 
 ## 2026-12-05 · Steps 1d, 2b, 2c, 5b and 5c: assets gate, the smith, any member warns, history notes
 

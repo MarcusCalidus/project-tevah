@@ -334,11 +334,30 @@ Marco looked at the samples page and asked how the family will be rendered and w
 
 Marco also asked that the family be shown to him only when at least one full pass is done. That is blocking checkpoint 2.
 
-| 63 | Where a reader finds what was used | **The documentation links to the models used.** Marco: "Please also add the links in the documentation to the models used." `docs/assets.md` lists every asset from a third party (models, textures, fonts) with a link to its page at the source, its author and a link to its licence. | |
+Later the same evening Marco added: "Please also add the links in the documentation to the models used."
 
-The lead's reading of decision 63: the page is generated from `assets/manifest.json`, so that it cannot fall behind; the gate fails when the two differ; the README links to it.
+| # | Matter | Marco's words | The lead's reading |
+| --- | --- | --- | --- |
+| 63 | Where a reader finds what was used | **The documentation links to the models used.** | `docs/assets.md` lists every asset from a third party, textures and fonts as well as models, each with a link to its page at the source, its author and a link to its licence. The page is generated from `assets/manifest.json`, so that it cannot fall behind; the gate fails when the two differ; the README links to it. The tool arrives with the assets branch. |
 
-The lead's reading of decision 61, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements.
+The lead's reading of decision 61, not Marco's words: the base body is a plain mannequin without clothing of its own, and the game shows it only where a garment leaves it free (head, hands, feet); the same holds for the people of the settlements. Marco was asked about the eight family members only.
+
+## 2026-12-05: eight more answers
+
+Marco asked again whether there were open questions. The lead put eight to him with the question tool, in two rounds.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 64 | Step 2d measured that a family which has not prepared for ridicule loses unity over the years when several members warn every season, while a prepared one bears it for the whole game. Is that right? | **Yes, preparing matters.** It stays. The worship evening that prepares for ridicule gets its meaning, and the plan screen shows a note when several members warn and the family is not prepared. | Warning never wears unity; lower the cost to 2 |
+| 65 | How the 3D ark shows the window of Genesis 6:16, for which the Study Edition's footnote gives two readings | **A light gap under a gently sloped roof:** an opening one cubit high along the top of the walls on every side, under a roof with a slight slope. The picture is compatible with both readings, and the notes view says that the form is not known. | Light gap under a flat roof; sloped roof without a gap |
+| 66 | Whether settlements show a market | **Yes, a small market:** a few stalls under cloth awnings with pots and baskets at each settlement, labelled as a game assumption in the notes view. It follows decision 47. | Only at the smith's settlements; no market |
+| 67 | Whether each response to a warning visit names the member who went | **Yes, name the member.** | Name nobody |
+| 68 | Where the panel on Genesis 6:22 with the title "Just so" appears | **Only when the ark is complete,** as the closing text of tier 1. | At the start with another title; keep it |
+| 69 | Enoch's age in the worship evening text | **He lived 365 years.** The text says only what the verses say and no longer gives his age at the moment God took him. | Keep "when he was 365" |
+| 70 | "Holy myriads" / „heilige Myriaden“ in the text on Jude 14, 15 | **Keep the term and add what it means,** in a few words, as with cubit and tar. | The term alone; „Zehntausende“ in German |
+| 71 | The German title of the family's worship evening | **„Familienstudierabend“.** Marco wrote the word himself; it was not among the options. The English title stays "Family worship". | „Gemeinsame Anbetung“; „Studierabend der Familie“; „Familienanbetung“ |
+
+Not yet asked, because they need the page beside them and not a choice: the points under "Still open" and "To compare with the source" in `docs/content-check.md`. Also open and the lead's reading until Marco says otherwise: when both tool sets are in the same condition and only one can be paid, the smith repairs the felling tools (rules section 22).
 
 ## 2026-12-05: painting into a canvas
 
