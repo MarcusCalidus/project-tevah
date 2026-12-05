@@ -30,7 +30,7 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 - **No cross shapes and no accidental halos**, at any zoom level: see CONTRIBUTING section 3. The ark's frame, decks, scaffolding, hull planks and door are the risky drawings. A mallet, an axe or an adze drawn alone is a T shape: draw tools in a hand or at an angle with the head off-centre.
 - **A log lying down shows one end.** Hull planks run in courses with staggered joints that stop inside their own course.
 - **No cold, snow, frost, bare winter trees or falling rain** (decided 2026-12-05).
-- **The ark is a long box** with a flat bottom and square corners: no keel, no pointed bow, no rudder. **Tools** are axes, adzes and mallets, drawn plainly; no saw is drawn or heard. People wear plain long garments.
+- **The ark is a long box** with a flat bottom and square corners: no keel and no pointed bow (decided 2026-12-05), and no rudder or sail (the lead's reading). **Tools** are axes and adzes with metal heads and wooden mallets, drawn plainly. Draw no saw and synthesize no saw sound for now: that point is still open with the maintainer. People wear plain long garments.
 - **Nothing flashes.** Any brightening comes up and fades over at least 0.4 seconds. Animations stop when the device asks for reduced motion.
 
 ## Rules for the sound

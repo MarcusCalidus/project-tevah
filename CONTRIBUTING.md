@@ -30,7 +30,7 @@ These rules were adapted from the Paul of Tarsus project on 2026-12-05. `docs/ru
 - Watch for details that are easy to get wrong. The concept in `docs/` names the ones that shape this game:
   - The animals come to Noah (Genesis 6:20). Nobody catches, hunts or collects them.
   - Eight persons survived (1 Peter 3:20). Nobody else is saved, nobody converts, and the game never shows another course of history.
-  - How long the building took is not stated in a verse. The publications reason that some 40 or 50 years likely remained when the instructions came. The game says it that way, with "likely", and never says that the building took 40 to 50 years (decided 2026-12-05).
+  - How long the building took is not stated in a verse. The publications reason that the Flood was likely 40 to 50 years away when the instructions came. The game says it that way, with "likely", and never says that the building took 40 to 50 years (decided 2026-12-05).
   - Noah learned the time only seven days before (Genesis 7:4). The game has no countdown and no deadline.
 - Use jw.org and wol.jw.org to check facts only. Do not copy their artwork, photographs, maps or publication text into the game.
 
@@ -84,7 +84,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
   - plank joints drawn across their courses: each joint stops at the edge of its own course.
 - A halo can come about by accident too: the sun, a round stack, a wheel, a round pool of tar or a round window that lies just behind a head reads as a ring round it. Give such a thing another shape, or move it.
 - A tree is drawn as it grows. A conifer is never a stack of triangles: that is the picture of a Christmas tree. This holds for the forest, the timber icon and the planning view.
-- No cold, snow, frost, bare winter trees or falling rain. The four turns of a year carry farming names, not spring, summer, autumn and winter: nothing in the account describes the weather before the Flood (decided 2026-12-05).
+- No cold, snow, frost, bare winter trees or falling rain. The four turns of a year carry farming names, not spring, summer, autumn and winter (decided 2026-12-05). The sources that were read say nothing about seasons or cold before the Flood (`docs/history-notes.md`, B5).
 - Look at screenshots of every changed screen, enlarged, before committing.
 
 ## 4. Look and sound
@@ -93,8 +93,8 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 - One fixed palette (earth, forest, tar black, sky) is defined once in code and used by every drawing function and by the interface.
 - People are drawn simply, in clothing of the period, with no halo and no glow. Dress fits the period and the person and is checked as a fact (section 1).
 - **There are no image, audio or font files.** Everything is drawn in code, and all sound is synthesized with the Web Audio API. No bitmap art is used, whether drawn, photographed or generated. Text uses the device's own fonts.
-- The ark is drawn as a long box with a flat bottom and square corners. It has no keel, no pointed bow and no rudder, and its first build stage is the "hull frame" (decided 2026-12-05).
-- Tools are drawn plainly: axes, adzes and mallets, with metal heads where a head is shown. No saw is drawn or heard. People wear plain long garments. Each of these is labelled as a game assumption in the notes view (decided 2026-12-05).
+- The ark is drawn as a long box with a flat bottom and square corners. It has no keel and no pointed bow, and its first build stage is the "hull frame" (decided 2026-12-05). It is drawn without a rudder or a sail as well: the sources describe a vessel that was not steered (the lead's reading of `docs/history-notes.md`, B1; the maintainer has not decided this).
+- Tools are drawn plainly: axes and adzes, with metal heads where a head is shown, and wooden mallets. People wear plain long garments. Each of these is labelled as a game assumption in the notes view (decided 2026-12-05). No saw is drawn or heard for now: nothing that was read mentions saws. This is the lead's reading and is still open for the maintainer (`docs/content-check.md`).
 - A log lying on its side shows one end. The ark's hull is drawn in courses of planks with staggered joints. Water runs somewhere: a river reaches the map's edge or a lake. All shadows on the map fall one way. What stands in front hides what stands behind.
 - A movement says something, and what it says must be true: no crowd is drawn listening or agreeing, and a figure that works with a tool moves its arm with it.
 - Nothing flashes. Any brightening comes up and fades over at least four tenths of a second. Animations and camera easing stop for a player whose device asks for reduced motion.

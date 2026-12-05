@@ -75,13 +75,14 @@ After the lookup of terms and history (`docs/history-notes.md`) the lead listed 
 | 17 | The ark's shape and the first stage's name | **No keel.** The first build stage is called "hull frame", German „Rumpfrahmen“. The ark is drawn as a long box with a flat bottom and square corners, with no keel and no pointed bow. This replaces "keel and frame" in the concept. |
 | 18 | German failure message | **„Noch nicht genau so, wie Gott es gesagt hat“.** The English stays "Not yet as commanded". |
 | 19 | The window on the design screen | **The parameter stays, and its wording fits both readings of Genesis 6:16**: it speaks of the window and one cubit and does not say "below the top". The notes view says that the verse can be read in two ways. |
-| 20 | Building time | **The game says that some 40 or 50 years likely remained when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
+| 20 | Building time | **The game says that the Flood was likely 40 to 50 years away when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
 | 21 | Seasons | **Farming names for the four turns** (sowing, growing, harvest, and a fourth). **No cold, snow, frost or falling rain is shown.** |
 | 22 | Tools, tar, clothing | **All three are labelled game assumptions in the notes view.** Metal-headed axes and adzes are drawn plainly. Boiling the tar stays in the game. People wear plain long garments. |
 
 The lead's reading of two points that the proposals left open; Marco can overrule either:
 
-- **Saws.** Nothing that was read mentions saws, so no saw is drawn and no saw is heard. The concept's list of work sounds (axe, saw, mallet) becomes axe, adze and mallet.
+- **Saws.** Nothing that was read mentions saws, so for now no saw is drawn and no saw is heard, and the concept's list of work sounds (axe, saw, mallet) becomes axe, adze and mallet. This is not Marco's decision; it is listed as open in `docs/content-check.md`.
+- **Mallets, rudder.** Mallets are drawn as wooden; the ark is drawn without a rudder or a sail, because the sources describe a vessel that was not steered. Both are the lead's reading, not part of decisions 17 and 22.
 - **The fourth season's name.** The English working name is "fallow season". It is content and stays `needs-check` like every other text.
 
 Still open from the lookup: whether the game says "entrance" or "door" where it refers to the commission (working choice: "entrance" / „Eingang“, the word of Genesis 6:16), and the German working title „Noahs Arche: Elle um Elle“.

@@ -13,7 +13,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 
 - One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are farming names, and the game shows no cold, snow, frost or falling rain (decision 21). The names are content (`needs-check`).
 - The campaign starts in the `sowing` season of year 1, right after the commission.
-- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that some 40 or 50 years likely remained when the instructions came, not that the building took that long (decision 20).
+- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that the Flood was likely 40 to 50 years away when the instructions came, not that the building took that long (decision 20).
 
 ## 2. Map
 
@@ -293,11 +293,11 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 19. The moment at which Lamech's death is told.
 20. Restarting a season and returning to an earlier year. These are aids for the player; the account has one course of events.
 21. That the tar was boiled before it was put on. The account says only that the ark was covered with tar inside and outside (Genesis 6:14).
-22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets and no saw (decision 22).
+22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets (decision 22). It shows no saw for now; that point is still open for Marco.
 23. The clothing of the people.
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
 25. The look of the ark's roof and window, and the number and layout of its compartments.
-26. How long the building took. The publications reason that some 40 or 50 years likely remained when the instructions came; no verse gives the figure.
+26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
 
 ## 18. Randomness
 
