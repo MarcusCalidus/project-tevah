@@ -307,20 +307,29 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
     return top
 
 
+PRODUCE = (("clay_pot", "straw_dark"), ("straw", "straw_dark"), ("grass_dry", "earth_light"), ("leaf_shrub", "grass_dry"))
+
+
 def roof_items(b, rng, xa, ya, xb, yb, z, seed, fine=False):
-    """What people keep on a flat roof: a roller stone for rolling the earth smooth, a reed mat with
-    produce drying on it, a jar or two."""
-    # the roller: a short stone cylinder lying along x, near the front edge
-    rx, ry = xa + (xb - xa) * rng.uniform(0.15, 0.35), ya + 0.15
-    pts = [Vector((rx - 0.28, ry, z + 0.13)), Vector((rx + 0.28, ry, z + 0.13))]
-    b.sweep(pts, ring_profile(lambda i, s_: 0.13, 10, seed, rough=0.06), "rock", linear("stone"), cap0=True, cap1=True, up=(0, 0, 1))
-    # a mat of reeds with produce drying on it (a low, lumpy layer, no small separate shapes)
-    mx, my = xa + (xb - xa) * rng.uniform(0.5, 0.75), ya + (yb - ya) * rng.uniform(0.4, 0.7)
-    lo, hi = Vector((mx - 0.6, my - 0.45, z)), Vector((mx + 0.6, my + 0.45, z + 0.03))
-    b.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (2, 2, 1), "thatch", lambda p, n: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * math.sin(p.x * 40.0)))
-    b.blob((mx, my, z + 0.04), (0.45, 0.32, 0.035), "pottery", lambda w_, d_, r_: col_mix(linear("clay_pot"), linear("straw_dark"), 0.5 + 0.5 * n3(w_, 6.0, seed)), subdiv=2 if fine else 1, amp=0.3, freq=4.0, seed=seed + 2, cuts=[((0, 0, -1), 0.2)])
-    for k in range(1):
-        jx, jy = xb - 0.25 - 0.4 * k, yb - 0.2
+    """What people keep on a flat roof, different from house to house: a roller stone for rolling the
+    earth smooth, reed mats with produce drying on them in a few small irregular heaps, jars."""
+    if rng.random() < 0.75:
+        # the roller: a short stone cylinder lying along x, near the front edge
+        rx, ry = xa + (xb - xa) * rng.uniform(0.1, 0.4), ya + 0.15
+        pts = [Vector((rx - 0.28, ry, z + 0.13)), Vector((rx + 0.28, ry, z + 0.13))]
+        b.sweep(pts, ring_profile(lambda i, s_: 0.13, 10, seed, rough=0.06), "rock", linear("stone"), cap0=True, cap1=True, up=(0, 0, 1))
+    for m in range(rng.choice((1, 1, 2)) if fine else 1):
+        mx, my = xa + (xb - xa) * rng.uniform(0.35, 0.8), ya + (yb - ya) * rng.uniform(0.3, 0.75) - 0.8 * m
+        mw, md = rng.uniform(0.45, 0.65), rng.uniform(0.32, 0.45)
+        lo, hi = Vector((mx - mw, my - md, z)), Vector((mx + mw, my + md, z + 0.03))
+        b.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (2, 2, 1), "thatch", lambda p, n: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * math.sin(p.x * 40.0)))
+        ca, cb = PRODUCE[rng.randrange(len(PRODUCE))]
+        for h in range(rng.randrange(2, 5) if fine else rng.randrange(2, 4)):
+            hx, hy = mx + rng.uniform(-mw * 0.6, mw * 0.6), my + rng.uniform(-md * 0.55, md * 0.55)
+            b.blob((hx, hy, z + 0.035), (rng.uniform(0.1, 0.18), rng.uniform(0.08, 0.14), rng.uniform(0.03, 0.06)), "pottery",
+                   lambda w_, d_, r_, ca=ca, cb=cb: col_mix(linear(ca), linear(cb), 0.4 + 0.5 * n3(w_, 9.0, seed + h)), subdiv=1, amp=0.3, freq=3.0, seed=seed + 2 + h, cuts=[((0, 0, -1), 0.3)], jitter=0.2, rng=rng)
+    for k in range(rng.choice((0, 1, 1, 2))):
+        jx, jy = xb - 0.25 - 0.45 * k, yb - 0.2
         hh = rng.uniform(0.45, 0.6)
         prof = [(0.0, 0.0), (0.1, 0.0), (0.18, hh * 0.3), (0.19, hh * 0.55), (0.12, hh * 0.88), (0.08, hh * 0.95), (0.09, hh), (0.0, hh * 0.95)]
         b.lathe(prof, 7, "pottery", lambda j, kk, pp: col_mix(linear("clay_pot"), linear("clay_pot_dark"), 0.3 + 0.3 * n3(pp, 3.0, k)), center=(jx, jy, z), wobble=0.03, seed=seed + k)
@@ -407,7 +416,7 @@ def dwelling_b():
     rng = rng_for("dwelling_b")
     b = Builder()
     w, d, h = 5.4, 4.6, 2.8
-    house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1)
+    house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1, cell=1.05)
     house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, white=True, stone_foot=True, door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
     return b
 

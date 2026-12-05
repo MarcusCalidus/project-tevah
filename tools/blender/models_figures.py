@@ -198,7 +198,10 @@ def base_body(sex):
     return out
 
 
-def fit_body(sex, height, wide=1.0, deep=1.0):
+LIMB_CHILD = {"upper_arm": "forearm", "forearm": "hand", "thigh": "shin", "shin": "foot"}
+
+
+def fit_body(sex, height, wide=1.0, deep=1.0, bulk=0.0, v_shape=False):
     """The base body scaled to a height (top of the head) and a build (width and depth of the torso;
     head, hands and feet keep their size)."""
     base = base_body(sex)
@@ -209,8 +212,22 @@ def fit_body(sex, height, wide=1.0, deep=1.0):
     W = base["W"]
     keep = W[:, BI["head"]] + 0.6 * W[:, BI["neck"]]
     t = np.clip(1.0 - keep, 0.0, 1.0)
-    V[:, 0] *= 1.0 + (wide - 1.0) * t
-    V[:, 1] *= 1.0 + (deep - 1.0) * t
+    if v_shape:
+        # broad in the shoulders and chest, less so at the waist and hips
+        J0 = base["joints"]
+        zs = np.clip((V[:, 2] / k - J0["hips"].z) / max(1e-6, J0["chest"].z - J0["hips"].z), 0.0, 1.0)
+        t = t * (0.5 + 0.5 * zs * zs * (3 - 2 * zs))
+        # the arms move out with the shoulders as they are; they do not grow wider in x
+        aw = np.clip(bw(W, ARM_BONES), 0.0, 1.0)
+        ua_x = abs(base["joints"]["upper_arm_l"].x) * k
+        shift = np.sign(V[:, 0]) * ua_x * (wide - 1.0)
+        V[:, 0] = (1 - aw) * V[:, 0] * (1.0 + (wide - 1.0) * t) + aw * (V[:, 0] + shift)
+        V[:, 1] *= 1.0 + (deep - 1.0) * t * (1 - aw)
+        t = None
+    if t is not None:
+        V[:, 0] *= 1.0 + (wide - 1.0) * t
+    if t is not None:
+        V[:, 1] *= 1.0 + (deep - 1.0) * t
     joints, tails = {}, {}
     for b in BONE_NAMES:
         for src, dst in ((base["joints"], joints), (base["tails"], tails)):
@@ -220,6 +237,23 @@ def fit_body(sex, height, wide=1.0, deep=1.0):
             p.y *= 1.0 + (deep - 1.0) * tb
             dst[b] = p
     joints["root"] = Vector((0, 0, 0))
+    if bulk:
+        # thicker arms and legs: each limb vertex moves away from its bone's line
+        for i in range(len(V)):
+            best, bwgt = None, 0.0
+            for stem, child in LIMB_CHILD.items():
+                for side in ("_l", "_r"):
+                    w = W[i, BI[stem + side]]
+                    if w > bwgt:
+                        best, bwgt = (stem + side, child + side), w
+            if best is None or bwgt < 0.3:
+                continue
+            a, c = np.array(joints[best[0]]), np.array(joints[best[1]])
+            ax = c - a
+            t = float(np.clip((V[i] - a) @ ax / (ax @ ax), 0.0, 1.0))
+            foot = a + ax * t
+            f = bulk if best[0].startswith(("upper_arm", "forearm")) else bulk * 0.6
+            V[i] = foot + (V[i] - foot) * (1.0 + f * bwgt)
     return {"V": V, "F": base["F"], "W": W.copy(), "joints": joints, "tails": tails}
 
 
@@ -246,7 +280,49 @@ FIGURES = {
     "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_olive", hair="hair_dark",
                          garment="cloth_earth", sash="cloth_olive", head="veil", head_col="cloth_olive", age=0.0),
 }
+# The people of the settlements (decision 77): the same body, head and garment scripts with other
+# parameters; plainer and a little duller than the family; some men in a short tunic for work.
+VILLAGERS = {
+    "smith": dict(sex="male", height=1.7, wide=1.12, deep=1.08, skin="skin_warm", hair="hair_dark", beard="short", hem="knee", sleeve_s=0.5,
+                  garment="cloth_bark", sash="leather", head="band", head_col="cloth_dun", apron=True, apron_col="leather"),
+    "man_a": dict(sex="male", height=1.68, wide=1.0, deep=1.0, skin="skin_tan", hair="hair_brown", beard="full", hem="knee", sleeve_s=0.5,
+                  garment="cloth_dun", sash="cloth_bark", head="none", head_col="cloth_dun"),
+    "man_b": dict(sex="male", height=1.75, wide=0.95, deep=0.95, skin="skin_deep", hair="hair_black", beard="short",
+                  garment="cloth_ash", sash="cloth_dye_red", head="wrap", head_col="cloth_sand"),
+    "man_c": dict(sex="male", height=1.66, wide=1.08, deep=1.06, skin="skin_olive", hair="hair_dark", beard="full", hem="knee", sleeve_s=0.5,
+                  garment="cloth_moss", sash="cloth_bark", head="wrap_low", head_col="cloth_ash"),
+    "man_d": dict(sex="male", height=1.72, wide=1.0, deep=1.0, skin="skin_middle", hair="hair_grey_dark", beard="full",
+                  garment="cloth_sand", sash="cloth_dye_ochre", head="band", head_col="cloth_bark"),
+    "herder": dict(sex="male", height=1.69, wide=0.97, deep=0.97, skin="skin_warm", hair="hair_black", beard="full", hem="knee", sleeve_s=0.5,
+                   garment="cloth_rust_dull", sash="cloth_bark", head="wrap", head_col="cloth_moss"),
+    "woman_a": dict(sex="female", height=1.59, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark",
+                    garment="cloth_ash", sash="cloth_bark", head="veil", head_col="cloth_dun"),
+    "woman_b": dict(sex="female", height=1.62, wide=0.95, deep=0.95, skin="skin_deep", hair="hair_black",
+                    garment="cloth_rust_dull", sash="cloth_dye_ochre", head="veil", head_col="cloth_sand"),
+    "woman_c": dict(sex="female", height=1.57, wide=1.08, deep=1.05, skin="skin_light", hair="hair_brown",
+                    garment="cloth_moss", sash="cloth_dun", head="veil", head_col="cloth_bark"),
+    "woman_d": dict(sex="female", height=1.6, wide=0.98, deep=0.98, skin="skin_tan", hair="hair_grey_dark",
+                    garment="cloth_sand", sash="cloth_dye_red", head="veil", head_col="cloth_ash"),
+}
+# The Nephilim (decisions 75, 76): about a head taller than other men and much broader; a short plain
+# garment that leaves arms and lower legs free, a wide belt, rough hair and beard; the same face. No
+# armour, helmet, mark, ornament or weapon.
+NEPHILIM = {
+    "a": dict(sex="male", height=2.27, wide=1.42, deep=1.32, bulk=0.45, head_scale=0.86, neck_scale=1.35, skin="skin_tan", hair="hair_dark", beard="rough", rough=True,
+              hem="knee", sleeve_s=0.4, garment="cloth_bark", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+    "b": dict(sex="male", height=2.18, wide=1.38, deep=1.3, bulk=0.4, head_scale=0.88, neck_scale=1.3, skin="skin_warm", hair="hair_black", beard="rough", rough=True,
+              hem="knee", sleeve_s=0.4, garment="cloth_ash", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+    "c": dict(sex="male", height=2.23, wide=1.45, deep=1.35, bulk=0.5, head_scale=0.86, neck_scale=1.4, skin="skin_olive", hair="hair_brown", beard="rough", rough=True,
+              hem="knee", sleeve_s=0.4, garment="cloth_rust_dull", sash="leather", sash_h=0.17, head="none", head_col="cloth_bark"),
+}
+for _k, _v in VILLAGERS.items():
+    FIGURES["villager_" + _k] = _v
+for _k, _v in NEPHILIM.items():
+    FIGURES["nephilim_" + _k] = _v
+
 ORDER = ["noah", "noah_wife", "shem", "shem_wife", "ham", "ham_wife", "japheth", "japheth_wife"]
+VILLAGE_ORDER = ["villager_" + k for k in VILLAGERS]
+NEPHILIM_ORDER = ["nephilim_" + k for k in NEPHILIM]
 TITLES = {
     "noah": "Noah",
     "noah_wife": "Noah's wife",
@@ -257,6 +333,10 @@ TITLES = {
     "japheth": "Japheth",
     "japheth_wife": "Japheth's wife",
 }
+for _k in VILLAGERS:
+    TITLES["villager_" + _k] = "A person of a settlement (" + _k.replace("_", " ") + ")"
+for _k in NEPHILIM:
+    TITLES["nephilim_" + _k] = "One of the Nephilim (" + _k + ")"
 
 ARM_BONES = ("upper_arm_l", "forearm_l", "hand_l", "upper_arm_r", "forearm_r", "hand_r")
 TORSO_BONES = ("hips", "spine", "chest", "neck", "shoulder_l", "shoulder_r", "thigh_l", "thigh_r", "shin_l", "shin_r")
@@ -340,7 +420,12 @@ def shown_body(body, cut):
     for side in ("_l", "_r"):
         t = arm_param(body, V, side)
         aw = bw(W, ("forearm" + side, "hand" + side))
-        is_arm |= (aw > 0.5) & (t > cut["sleeve_t"] - cut["sleeve_overlap"])
+        uw = bw(W, ("upper_arm" + side,))
+        sh, el = np.array(J["upper_arm" + side]), np.array(J["forearm" + side])
+        ax = el - sh
+        su = ((V - sh) @ ax) / (ax @ ax)
+        s_arm = np.where(aw >= uw, 1.0 + t, su)
+        is_arm |= ((aw + uw) > 0.5) & (np.maximum(aw, uw) > 0.0) & (s_arm > cut["sleeve_s"] - cut["sleeve_overlap"]) & ((aw > 0.5) | (cut["sleeve_s"] < 1.0))
     leg_w = bw(W, ("shin_l", "shin_r", "foot_l", "foot_r", "toe_l", "toe_r"))
     is_leg = (leg_w > 0.5) & (V[:, 2] < cut["hem_z"] + 0.06)
     zones = {"head": is_head, "arm": is_arm, "leg": is_leg}
@@ -487,13 +572,14 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
     while z < crotch - 1e-6:
         levels.append(z)
         z += step
+    arm_cut = 0.08 if cfg.get("sleeve_s", 1.15) < 1.0 else 0.25
     levels += [crotch, hip, (hip + J["spine"].z) / 2, J["spine"].z + 0.02, (J["spine"].z + armpit) / 2, armpit]
     rng = rng_for(cfg["name"] + "tunic")
     col = cloth_col(cfg["garment"], rng.random() * 10)
     hip_r = None
     rings, radii = [], []
     for li, z in enumerate(levels):
-        sel = (np.abs(P[:, 2] - z) < 0.045) & (lower_arm < 0.3) & (headw < 0.4) & (arm < 0.25)
+        sel = (np.abs(P[:, 2] - z) < 0.045) & (lower_arm < 0.3) & (headw < 0.4) & (arm < arm_cut)
         pts = P[sel][:, :2]
         cy = float(np.median(pts[:, 1])) if len(pts) else 0.0
         c = np.array([0.0, cy])
@@ -515,7 +601,8 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
     rn = (rn if rn is not None else np.full(sides, 0.06)) + 0.012
     ex, ey = float(max(rn[0], rn[sides // 2])), float((rn[sides // 4] + rn[3 * sides // 4]) / 2)
     rn = np.array([1.0 / math.sqrt((dirs[k, 0] / ex) ** 2 + (dirs[k, 1] / ey) ** 2) for k in range(sides)])
-    half_w = abs(J["upper_arm_l"].x) + 0.035
+    short = cfg.get("sleeve_s", 1.15) < 1.0
+    half_w = abs(J["upper_arm_l"].x) + (0.05 * cfg["height"] / 1.72 * (1.0 + 0.6 * cfg.get("bulk", 0.0)) if short else 0.035)
     depth = float((ra[sides // 4] + ra[3 * sides // 4]) / 2) * 0.92
     ell = []
     for k in range(sides):
@@ -565,6 +652,8 @@ def tunic(p, body, P, PW, cfg, cut, sides=12):
             zz = z
             if li == len(sm) - 1:
                 zz -= 0.025 * max(0.0, -dirs[k, 1])  # the neck opening dips at the front
+            if short and li in (len(sm) - 3, len(sm) - 4):
+                zz -= 0.05 * abs(dirs[k, 0]) ** 2  # the shoulders slope down to a short sleeve
             if li == 0:
                 zz += 0.02 * n3(Vector((dirs[k, 0] * 2, dirs[k, 1] * 2, 0)), 1.0, hem_seed)  # an uneven hem
             pt = (x, y, zz)
@@ -631,6 +720,32 @@ def garment_weights(X, body, P, PW, hip, crotch, hem, armpit):
     return W
 
 
+def apron(p, body, P, PW, cfg, sm, waist, cut, hip, armpit):
+    """A smith's leather apron: a panel over the front from the chest to below the knee, tied at the
+    waist (no strap across it), a little stiff, standing off the tunic."""
+    J = body["joints"]
+    col = cloth_col(cfg.get("apron_col", "leather"), 13.0)
+    z_top, z_bot = armpit - 0.06, cut["hem_z"] - 0.06
+    rows = [z_top + (z_bot - z_top) * k / 5 for k in range(6)]
+    cols_n = 5
+    start = p.mark()
+    grid = []
+    for z in rows:
+        c, r = ring_at(sm, z)
+        n = len(r)
+        row = []
+        for k in range(cols_n):
+            u = -1.0 + 2.0 * k / (cols_n - 1)
+            ang = -math.pi / 2 + u * math.radians(48 if z > waist else 40)  # round the front (-y)
+            kk = int(round((ang % (2 * math.pi)) / (2 * math.pi) * n)) % n
+            rr = r[kk] + 0.02
+            row.append(p.b.v((c[0] + math.cos(ang) * rr, c[1] + math.sin(ang) * rr, z), col((0, 0, z))))
+        grid.append(row)
+    grid_faces(p, grid, cols_n, "garment", closed=False, outward=lambda q: (0, -1, 0))
+    X = p.verts(start)
+    p.set_weights(start, garment_weights(X, body, P, PW, hip, J["thigh_l"].z - 0.1, cut["hem_z"], armpit))
+
+
 def ring_at(sm, z):
     """Interpolated tunic ring (c, r) at height z."""
     for li in range(len(sm) - 1):
@@ -683,11 +798,12 @@ def sleeve(p, body, P, PW, cfg, side, end_t, sides=7):
     el = Vector(J["forearm" + side])
     wr = Vector(J["hand" + side])
     inward = Vector((-sh.x, 0, 0)).normalized()
-    pts = [sh + inward * 0.035 + Vector((0, 0, 0.02)), sh + Vector((0, 0, 0.005)), sh.lerp(el, 0.45), el]
-    if end_t > 0:
-        pts.append(el.lerp(wr, end_t))
+    if end_t >= 0:
+        pts = [sh + inward * 0.035 + Vector((0, 0, 0.02)), sh + Vector((0, 0, 0.005)), sh.lerp(el, 0.45), el]
+        pts.append(el.lerp(wr, end_t) if end_t > 0 else el + (el - sh).normalized() * 0.05)
     else:
-        pts.append(el + (el - sh).normalized() * 0.05)
+        # a short sleeve over the shoulder and the top of the upper arm
+        pts = [sh + inward * 0.05 - Vector((0, 0, 0.045)), sh - Vector((0, 0, 0.04)), sh.lerp(el, 1.0 + end_t)]
     col = cloth_col(cfg["garment"], 3.0)
     armw = bw(PW, ("upper_arm" + side, "forearm" + side))
     sel = armw > 0.5
@@ -695,6 +811,17 @@ def sleeve(p, body, P, PW, cfg, side, end_t, sides=7):
     start = p.mark()
     rings = []
     n_pts = len(pts)
+    r_short = 0.0
+    if end_t < 0:
+        # the arm's own thickness half way down the upper arm (points of the upper arm only)
+        c_mid = np.array(sh.lerp(el, 0.55))
+        d_arm = np.array((el - sh).normalized())
+        UP = P[bw(PW, ("upper_arm" + side,)) > 0.85]
+        near = UP[np.abs((UP - c_mid) @ d_arm) < 0.05]
+        if len(near):
+            perp = (near - c_mid) - np.outer((near - c_mid) @ d_arm, d_arm)
+            r_short = float(np.median(np.linalg.norm(perp, axis=1))) * 1.15 + 0.02
+        r_short = min(r_short, 0.095 * cfg["height"] / 1.72 * (1.0 + 0.6 * cfg.get("bulk", 0.0)))
     for i, c in enumerate(pts):
         # the rings stand across the arm (the first one, inside the shoulder, too)
         d = (pts[min(max(i, 1) + 1, n_pts - 1)] - pts[max(i, 1) - 1 if i > 1 else 1]).normalized()
@@ -709,7 +836,11 @@ def sleeve(p, body, P, PW, cfg, side, end_t, sides=7):
         else:
             r = 0.05
         # round over the shoulder, tapering softly to the open end
-        r = [0.072, 0.075][i] if i < 2 else r + 0.016 + 0.006 * (i / (n_pts - 1))
+        if end_t < 0:
+            # a short sleeve: one even tube round the top of the arm, no flare
+            r = max(0.06, r_short) * (0.75, 0.9, 1.0)[min(i, 2)]
+        else:
+            r = [0.072, 0.075][i] if i < 2 else r + 0.016 + 0.006 * (i / (n_pts - 1))
         ring = []
         for k in range(sides):
             a = 2 * math.pi * k / sides
@@ -949,16 +1080,19 @@ def hair_and_beard(p, H, body, P, PW, cfg):
     # on the brow and stops at the nape
     scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45)))
     thick = 0.018 if cfg["sex"] == "male" else 0.012
+    rough = 0.012 if cfg.get("rough") else 0.003
 
     def off(i):
-        return thick * (0.75 + 0.25 * max(0.0, -ca[i])) + 0.003 * n3(Vector(H["V"][i] * 25), 1.0, seed)
+        return thick * (0.75 + 0.25 * max(0.0, -ca[i])) + rough * n3(Vector(H["V"][i] * 25), 1.0, seed)
 
     shell(p, H["V"], H["F"], H["N"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), taper=True)
     if cfg["sex"] != "male":
         return
     # the beard grows from the cheeks below the cheekbones, round the jaw from ear to ear and under
     # the chin, with the moustache under the nose: one volume on the face, thicker at the chin
-    length = {"short": 0.006, "full": 0.02, "long": 0.055}[cfg["beard"]]
+    length = {"short": 0.006, "full": 0.02, "long": 0.055, "rough": 0.04, "none": -1.0}[cfg["beard"]]
+    if length < 0:
+        return
     side = np.abs(a)
     cheeks = head & (t <= -0.12) & (side > math.radians(40)) & (side < math.radians(110))
     chin = head & (t <= -0.42) & (side <= math.radians(60))
@@ -967,7 +1101,7 @@ def hair_and_beard(p, H, body, P, PW, cfg):
     beard = cheeks | chin | lip | under
 
     def boff(i):
-        return 0.006 + 0.008 * max(0.0, ca[i]) * smoothstep(-0.3, -0.8, t[i]) + 0.002 * n3(Vector(H["V"][i] * 30), 1.0, seed + 2)
+        return 0.006 + 0.008 * max(0.0, ca[i]) * smoothstep(-0.3, -0.8, t[i]) + (4 * rough if cfg.get("rough") else 0.002) * n3(Vector(H["V"][i] * 30), 1.0, seed + 2)
 
     def disp(i):
         down = max(0.0, ca[i]) ** 1.5 * smoothstep(-0.5, -1.0, t[i] if t[i] >= -1.0 else -1.0)
@@ -1004,6 +1138,7 @@ def head_cover(p, H, body, P, PW, cfg, sm):
         head_band(p, H, body, cfg, col)
     elif kind == "veil":
         veil(p, body, P, PW, cfg, H["c"], H["r"], sm, col)
+    # "none": bare head, the hair shows
 
 
 def head_band(p, H, body, cfg, col):
@@ -1165,12 +1300,18 @@ def orient_from(p, fstart, centre):
 # ----- one figure ------------------------------------------------------------------------------------
 
 
-def figure_cut(body, male):
+def figure_cut(body, cfg):
+    """Where the garment ends: hem height and sleeve end (s along the arm: 0 shoulder, 1 elbow, 2 wrist)."""
     J = body["joints"]
     knee, ankle = J["shin_l"].z, J["foot_l"].z
+    male = cfg["sex"] == "male"
+    hem = cfg.get("hem", "calf" if male else "ankle")
+    hem_z = {"calf": ankle + (knee - ankle) * 0.4, "ankle": ankle * 0.8, "knee": knee - 0.03}[hem]
+    sleeve_s = cfg.get("sleeve_s", 1.15 if male else 1.5)
     return {
-        "hem_z": ankle + (knee - ankle) * 0.4 if male else ankle * 0.8,
-        "sleeve_t": 0.15 if male else 0.5,
+        "hem_z": hem_z,
+        "sleeve_s": sleeve_s,
+        "sleeve_t": sleeve_s - 1.0,
         "sleeve_overlap": 0.12,
         "collar_drop": 0.05,
         "limb_ratio": 0.22,
@@ -1182,9 +1323,9 @@ def build_parts(name):
     cfg = dict(FIGURES[name])
     cfg["name"] = name
     male = cfg["sex"] == "male"
-    body = fit_body(cfg["sex"], cfg["height"], cfg["wide"], cfg["deep"])
+    body = fit_body(cfg["sex"], cfg["height"], cfg["wide"], cfg["deep"], cfg.get("bulk", 0.0), cfg.get("bulk", 0.0) > 0)
     J = body["joints"]
-    cut = figure_cut(body, male)
+    cut = figure_cut(body, cfg)
     P, PW = dense_points(body["V"], body["F"], body["W"])
     SV, SF, SW, zone = shown_body(body, cut)
     SN = vertex_normals(SV, SF)
@@ -1210,9 +1351,16 @@ def build_parts(name):
     nsel = (np.abs(P[:, 2] - J["neck"].z) < 0.025) & (bw(PW, ("neck",)) > 0.4)
     NP = P[nsel]
     ny = float((NP[:, 1].max() + NP[:, 1].min()) / 2)
-    neck = (ny, float(np.abs(NP[:, 0]).max()) * 0.82, float((NP[:, 1].max() - NP[:, 1].min()) / 2) * 0.85, J["neck"].z)
+    ns = cfg.get("neck_scale", 1.0)
+    neck = (ny, float(np.abs(NP[:, 0]).max()) * 0.82 * ns, float((NP[:, 1].max() - NP[:, 1].min()) / 2) * 0.85 * ns, J["neck"].z)
     # the head sits a little lower on a shorter neck than the base body's
     hc = hc + np.array([0.0, 0.0, -0.018])
+    hs = cfg.get("head_scale", 1.0)
+    if hs != 1.0:
+        # a tall man's head is not scaled with his body: smaller, set down onto the neck; the jaw a
+        # little wider (by scale only, the same face)
+        hc = hc + np.array([0.0, 0.0, -hr[2] * (1.0 - hs)])
+        hr = (hr[0] * hs * 1.06, hr[1] * hs, hr[2] * hs)
     H = build_head(hc, hr, neck)
     start = p.mark()
     for i, q in enumerate(H["V"]):
@@ -1223,7 +1371,9 @@ def build_parts(name):
     p.set_weights(start, H["W"])
     sm, levels, hip, armpit = tunic(p, body, P, PW, cfg, cut)
     waist = (J["hips"].z + J["spine"].z) / 2 + 0.02
-    sash(p, body, P, PW, cfg, sm, waist, 0.11 if male else 0.085)
+    sash(p, body, P, PW, cfg, sm, waist, cfg.get("sash_h", 0.11 if male else 0.085))
+    if cfg.get("apron"):
+        apron(p, body, P, PW, cfg, sm, waist, cut, hip, armpit)
     for side in ("_l", "_r"):
         sleeve(p, body, P, PW, cfg, side, cut["sleeve_t"])
     hair_and_beard(p, H, body, P, PW, cfg)

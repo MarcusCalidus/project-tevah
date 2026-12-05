@@ -101,6 +101,17 @@ PALETTE = {
     "cloth_madder_light": "#a26a50",
     "cloth_dark": "#4a3a2e",
     "cloth_inner": "#3a3029",
+    # the people of the settlements: the same plain cloth, a little duller than the family's; a few
+    # better-off people with a dyed sash
+    "cloth_dun": "#958972",
+    "cloth_ash": "#86807a",
+    "cloth_moss": "#6b6a50",
+    "cloth_rust_dull": "#7c5a4c",
+    "cloth_bark": "#5c4b3c",
+    "cloth_sand": "#a39578",
+    "cloth_dye_red": "#86412f",
+    "cloth_dye_ochre": "#9c7a3e",
+    "leather": "#674a33",
     "sandal": "#4d3724",
     # sky (not used on models; the sky texture lights the scene)
     "sky": "#8ec3e6",

@@ -5,7 +5,11 @@
                            no animation inside
   figure_<name>_lod1.glb   the same at most 300 triangles, same skeleton, for distance
   figure_moves.glb         the skeleton's nodes and the seven moves as animations; no mesh
-  figure_props.glb         the props the moves use (axe, adze, sack), one node each, modelled in the
+  villager_<name>.glb, nephilim_<a|b|c>.glb  the people of the settlements and the Nephilim, same skeleton
+  villager_moves.glb       their moves (smith, talk_a, talk_b, eat, sell, browse, carry_jar, herd,
+                           stand_heavy, walk_heavy); props in extras.props
+  figure_props.glb         the props the moves use (axe, adze, sack, hammer, tongs, bowl, pot, jar,
+                           staff), one node each, modelled in the
                            frame of the joint they hang on
 
 How the renderer uses them (also in tools/blender/README.md): load each figure file and the moves
@@ -31,7 +35,7 @@ from palette import linear
 
 FIGURE_TRIS = 2200
 LOD_TRIS = 300
-FIGURE_BYTES = int(2.5 * 1024 * 1024)
+FIGURE_BYTES = int(4.5 * 1024 * 1024)
 
 SRC = figures_base.SOURCE
 CONVERSION = (
@@ -91,6 +95,51 @@ def props():
     for i, v in enumerate(sack.verts):
         v.z -= 0.6 * (v.y ** 2)
     out.append(("prop_sack", sack))
+    out.extend(village_props())
+    return out
+
+
+def village_props():
+    """Props of daily life in the settlements, each in the frame of the joint it hangs on (the hand's
+    rest frame: the handle forward through the fist, a blade or a face down):
+    a smith's hammer (its head set off-centre on the handle, the face longer than the peen), tongs
+    (two rods opening a little toward their end, holding a short bar), a bowl held on the left hand,
+    a pot held by its rim in the right hand, a water jar upright on the right shoulder, a staff."""
+    from figures_moves import BOWL_HAND
+
+    out = []
+    wood, iron = linear("wood"), linear("iron")
+    # hammer: handle forward (-y) from 0.06 behind the grip to 0.3 in front; the head across it,
+    # 0.075 below the handle and 0.035 above
+    hb = T.Builder()
+    hb.sweep([Vector((0, 0.06, 0)), Vector((0, -0.31, 0))], T.ring_profile(lambda i, s_: 0.016, 6, 1.0), "wood_hewn", wood)
+    hb.rounded_box((0.0, -0.3, -0.02), (0.022, 0.026, 0.055), 0.008, (1, 1, 2), "iron", iron)
+    out.append(("prop_hammer", hb))
+    # tongs: two iron rods from the grip forward, a little apart toward the jaws, a short bar in the jaws
+    tb = T.Builder()
+    for dz in (-0.012, 0.012):
+        tb.sweep([Vector((0, 0.08, dz * 0.3)), Vector((0, -0.25, dz)), Vector((0, -0.44, dz * 1.8))], T.ring_profile(lambda i, s_: 0.008, 5, 2.0), "iron", iron)
+    tb.rounded_box((0.0, -0.48, 0.0), (0.015, 0.05, 0.015), 0.004, (1, 1, 1), "iron", linear("coal_glow"))
+    out.append(("prop_tongs", tb))
+    # bowl: upright in the world while the left hand holds it turned by BOWL_HAND
+    bb = T.Builder()
+    bb.lathe([(0.0, 0.0), (0.05, 0.0), (0.1, 0.035), (0.11, 0.06), (0.09, 0.055), (0.0, 0.035)], 10, "pottery", linear("clay_pot"), center=(0, 0, 0), wobble=0.03, seed=3)
+    inv = BOWL_HAND.inverted().to_4x4()
+    nb = T.Builder()
+    nb.merge(bb, inv @ Matrix.Translation(Vector((0.0, 0.0, 0.03))))
+    out.append(("prop_bowl", nb))
+    # pot: held by its rim, hanging below the hand
+    pb = T.Builder()
+    pb.lathe([(0.0, -0.26), (0.07, -0.26), (0.13, -0.17), (0.13, -0.09), (0.08, -0.03), (0.07, 0.0), (0.0, -0.02)], 10, "pottery", linear("clay_pot_dark"), center=(0, 0, 0), wobble=0.03, seed=4)
+    out.append(("prop_pot", pb))
+    # water jar: upright on the shoulder
+    jb = T.Builder()
+    jb.lathe([(0.0, 0.0), (0.06, 0.0), (0.13, 0.1), (0.14, 0.22), (0.08, 0.36), (0.05, 0.4), (0.06, 0.43), (0.0, 0.42)], 10, "pottery", linear("clay_pot"), center=(0, 0, -0.02), wobble=0.03, seed=5)
+    out.append(("prop_jar", jb))
+    # staff: a plain stick, 0.35 behind the grip and 1.25 in front
+    sb = T.Builder()
+    sb.sweep(T.path_line((0, 0.35, 0), (0, -1.25, 0), 4, bend=lambda t: (0.015 * math.sin(math.pi * t), 0, 0)), T.ring_profile(lambda i, s_: 0.016 - 0.002 * i / 4, 6, 6.0, rough=0.1), "wood_hewn", linear("wood_weathered"))
+    out.append(("prop_staff", sb))
     return out
 
 
@@ -175,20 +224,21 @@ def paint_cloth(root):
 def build(out_dir, only=None):
     """Returns (manifest entries, report rows, problems)."""
     entries, report, problems = [], [], []
-    names = [n for n in F.ORDER if not only or f"figure_{n}" in only or "figures" in only]
+    groups = [("figure_" + n, n, "family") for n in F.ORDER] + [(n, n, "villager") for n in F.VILLAGE_ORDER] + [(n, n, "nephilim") for n in F.NEPHILIM_ORDER]
+    names = [g for g in groups if not only or g[0] in only or "figures" in only]
     if not only or "figures" in only:
         T.reset_scene()
         entries.extend(paint_cloth(os.path.dirname(os.path.dirname(out_dir))))
     total = 0
-    for n in names:
+    for fname, n, group in names:
         T.reset_scene()
         p, body, cfg = F.build_parts(n)
         rig = F.make_armature(body["joints"])
-        obj = F.to_skinned_object(p, f"figure_{n}", rig)
+        obj = F.to_skinned_object(p, fname, rig)
         T.bake_ao(obj, max_dist=0.3, strength=0.45)
         lod = F.lod_object(obj, rig, LOD_TRIS - 6)
         for o, suffix, limit in ((obj, "", FIGURE_TRIS), (lod, "_lod1", LOD_TRIS)):
-            name = f"figure_{n}{suffix}"
+            name = f"{fname}{suffix}"
             path = os.path.join(out_dir, name + ".glb")
             F.export_skinned([o], rig, path)
             problems.extend(check_file(path, name))
@@ -200,7 +250,8 @@ def build(out_dir, only=None):
             top = max(v.co.z for v in o.data.vertices)
             report.append({"name": name, "category": "figure_lod" if suffix else "figure", "triangles": tris, "bytes": size, "height": round(top, 3)})
             print(f"built {name:24s} figure   {tris:6d} tris {size / 1024:7.1f} KiB  height {top:.2f} m")
-            title = f"{F.TITLES[n]}: a member of Noah's household, skinned, in the relaxed stance" + (" (low detail for distance)" if suffix else "")
+            what = {"family": "a member of Noah's household", "villager": "a person of the settlements", "nephilim": "about a head taller and much broader than other men"}[group]
+            title = f"{F.TITLES[n]}: {what}, skinned, in the relaxed stance" + (" (low detail for distance)" if suffix else "")
             entries.append(entry(name, title))
     if not only or "figures" in only or "figure_moves" in only:
         path = os.path.join(out_dir, "figure_moves.glb")
@@ -221,9 +272,16 @@ def build(out_dir, only=None):
         total += size
         report.append({"name": "figure_props", "category": "figure_props", "triangles": sum(F.triangles(o) for o in objs), "bytes": size})
         print(f"built figure_props  {size / 1024:7.1f} KiB")
-        e = entry("figure_props", "Props the family's moves hold: an axe and an adze (metal heads on wooden handles) for the right hand, a sack for the right shoulder", own=True)
+        e = entry("figure_props", "Props the moves hold: an axe and an adze, a sack; for the settlements a smith's hammer and tongs, a bowl, a pot, a water jar and a herder's staff", own=True)
         e["source"] = "tools/blender/figures_build.py"
         entries.append(e)
+        path = os.path.join(out_dir, "villager_moves.glb")
+        extras = figures_moves.write_moves(path, figures_moves.VILLAGE_MOVES, figures_moves.VILLAGE_PROPS, ("carry_jar", "herd", "walk_heavy"))
+        size = os.path.getsize(path)
+        total += size
+        report.append({"name": "villager_moves", "category": "figure_moves", "triangles": 0, "bytes": size, "extras": extras})
+        print(f"built villager_moves  {size / 1024:7.1f} KiB  {extras}")
+        entries.append(entry("villager_moves", "Moves of daily life in the settlements and of the Nephilim on the shared skeleton: smith, talk_a, talk_b, eat, sell, browse, carry_jar, herd, stand_heavy, walk_heavy", own=True))
     if not only and total > FIGURE_BYTES:
         problems.append(f"figure files together {total} bytes, above {FIGURE_BYTES}")
     return entries, report, problems
