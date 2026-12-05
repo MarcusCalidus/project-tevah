@@ -129,6 +129,38 @@ Asked for by the maintainer after the first 3D dwellings ("too modern"): houses 
 
 **Doubtful points.** The page summaries may have dropped detail. P3's figures (about 1 m walls, 5 m to 32 × 30 m houses, 3.5 to 4.5 m rooms) and the roof's slight fall were reported without a verse and should be read on the page before they go into a text. P1 was first reported as not calling the roof flat; P2 and P3 do. The summary said P3 lists worship among the roof's uses with references both to false worship and to prayer; the game shows neither.
 
+### B7. Tents and livestock
+
+Asked for by the maintainer: tent dwellers with livestock in the settlements of the map, with reference to the family of Genesis 4:20. Read by the `content` agent on 2026-12-05. The family itself, and the pages read for both sections, are in C5.
+
+**Established**
+
+- **The verse.** Genesis 4:20: Jabal, a son of Adah, is called the founder (German: „Stammvater“) of tent dwellers who keep livestock. German key terms: „in Zelten wohnen“, „Vieh züchten“. Neither language has a footnote or a study note on the verse. [Genesis 4, English and German]
+- **Whose line.** Jabal is a son of Lamech and Adah, in the line of Cain (Genesis 4:17-20), not in the line of Seth that leads to Noah (Genesis 5). [*Insight* "Jabal", "Lamech", "Adah"]
+- **What "founder" means here.** *Insight* "Jabal" says he was not the first to keep animals, since Abel was a herder before him. It reads the verse as saying that Jabal began a herding life on the move, or was the leading figure in it, and says he perhaps invented the tent, which could be moved when a pasture was used up. "Perhaps" is the article's own word. [*Insight* "Jabal"] *Insight* "Adah" calls her son the founder of herdsmen who move about. *Insight* "Cain" says some of Cain's descendants were known for herding livestock on the move.
+- **Tents in general.** *Insight* "Tent" names Genesis 4:20 and Genesis 9:21 (Noah's tent after the Flood) as signs that tents were among the earliest dwellings people made. Everything else in the article is about later periods:
+  - Material: many scholars think the earliest tents were of animal skins (the article cites Genesis 3:21 and Exodus 26:14). Woven goat hair, dark in colour, is what modern Bedouin use; the article compares it with Exodus 36:14 and Song of Solomon 1:5 and says Bible-period tents were much the same.
+  - Form: rectangular; the size went with the owner's wealth and the size of the household. Several poles of about 1.5 to 2 m, the tallest near the middle. Cords tied to tent pins held it against the wind (Judges 4:21). Strips of cloth were sewn together for the cover; cloths hung along the sides gave privacy and shelter from wind and could be raised for air.
+  - Inside: larger tents had at least two rooms divided by a hanging cloth. Women sometimes had tents of their own (the summary gave Genesis 31:33 and also Genesis 13:5, which looks garbled; the tent of Sarah, Genesis 24:67, may mean her own tent or her room). Mats on the ground are called probable, with no verse.
+  - Who pitched it: Jeremiah 10:20 suggests that a family's own sons put the tent up.
+  - Periods named: the patriarchs (Abraham, Hebrews 11:9; Genesis 18:1), Israel in the wilderness, shepherds and soldiers in the Promised Land, and Bedouin today.
+  [*Insight* "Tent"]
+
+**Not known or not stated**
+
+- How tents before the Flood were made, of what, in what colour or shape. "Tent" describes later tents; for the earliest it reports only a view of scholars (skins).
+- How a camp was laid out. "Tent" does not describe it for any period.
+- **Which animals "livestock" covers in Genesis 4:20.** The verse has no note, and none of the articles read says. Abel's herding (Genesis 4:2) is mentioned in "Jabal" only to say Jabal was not the first; Genesis 4:2 itself was not read for this section.
+- Whether tent dwellers lived near Noah's household, or anywhere, in Noah's own lifetime. That Jabal's way of life was still followed in Noah's day is an inference (see C5, "Time").
+
+**For the game** (all of it a game assumption, labelled in the notes view)
+
+- **May show:** a small group of low, dark, rectangular tents on poles with cords to pegs, sides partly rolled up; a few sheep and goats grazing near them; people of the camp going about their work. The animals are kept by the camp's own people and are not taken or caught by anyone of the household.
+- **May say:** that Genesis 4:20 tells of people who lived in tents and kept livestock, and that their founder was Jabal, of Cain's line. The verse, with its reference, can stand in the notes view.
+- **Must not claim:** that the tent dwellers of the map are Jabal's descendants, or that Jabal himself is there; what tents before the Flood looked like; which animals they kept; any name for a person of the camp (CONTRIBUTING section 2); that they listened to Noah.
+- **Label as a game assumption:** the look of the tents (taken from later periods), the kinds of animals, where the camps stand, and that such people lived in the region in Noah's time.
+- **Mind CONTRIBUTING section 3:** a tent pole standing upright under the middle of a ridge makes a T; set poles in a row or at the ends. Cords that cross a pole at right angles, and a tent drawn from the gable end with a centre pole and a level ridge, can read as a cross. A round tent behind a head can read as a halo.
+
 ## C. Facts the events depend on
 
 ### C1. Noah's commission and the building time
@@ -201,6 +233,134 @@ Opened on 2026-12-05 unless noted.
 | Genesis 1, 4, 8 (English only) | https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/1, …/1/4, …/1/8 | not opened |
 
 The wol.jw.org address of an *Insight* article appears to use the same document number in both languages (seen for "Ark" / „Arche“). The English wol.jw.org addresses of the other articles were not looked up.
+
+### C5. The family of Lamech, Tubal-cain and the working of metal
+
+Asked for by the maintainer: smiths in the settlements, where the household's worn tools can be repaired or replaced, and who also offer weapons that Noah will not touch; and a reading of what wol.jw.org has on Tubal-cain. Read by the `content` agent on 2026-12-05: Genesis 4 in both languages, the site's search in both languages, and the pages listed at the end. Short names: **IT** is *Insight on the Scriptures* (current), **Aid** is its forerunner *Aid to Bible Understanding*, **g** is *Awake!*, **w** is *The Watchtower*, with the year.
+
+**Established: the family (Genesis 4:16-24)**
+
+- **The line.** Cain settled east of Eden (4:16; the land is called Exile, German „Land der Verbannung“, footnote: Nod). His son was Enoch, and Cain built a city and called it after him (4:17). Then: Enoch, Irad, Mehujael, Methushael, Lamech (4:18). German spellings: Henoch, Irad, Mehujaël, Methuschaël, Lamech.
+- **Lamech's household.** Lamech took two wives, Adah and Zillah (German: Ada, Zilla) (4:19). IT "Lamech" and IT "Zillah" call him the first man in the Bible record with more than one wife.
+  - Adah's sons: **Jabal**, called the founder of tent dwellers with livestock (4:20; see B7), and his brother **Jubal**, called the founder of everyone who plays harp or pipe (4:21; footnote: flute). German: „Stammvater“ for both; „Harfe“ and „Flöte“, footnote „Pfeife“.
+  - Zillah's children: **Tubal-cain** (German: Tubal-Kain), who forged tools of copper and of iron, of all kinds (4:22; German: he „schmiedete“ the most varied („die verschiedensten“) copper and iron tools, „Kupfer- und Eisenwerkzeuge“), and his sister **Naamah** (German: Naama), of whom the verse says nothing else.
+  - Neither language has a footnote on 4:18-20 or 4:22, and neither has a study note on 4:16-24; the page has only index links. No name meaning is given in the verses.
+- **Name meanings given by IT** (not by the verses): Naamah, pleasant; Zillah, shadow or shelter; Jubal, possibly ram. IT gives none for Tubal-cain or Jabal, and only a longer form of the name for Adah. [IT "Naamah", "Zillah", "Jubal", "Adah", "Tubal-cain", "Jabal"]
+- **Their place beside Noah's line.** They are Cain's line. Noah descends from Seth (Genesis 5; see C3). The two lines are told in separate chapters. IT "Lamech" says Cain's Lamech lived while Adam was still alive and that, as it appears, no descendant of Cain survived the Flood. IT "Cain" says plainly that Cain's line ended with the Flood. Neither gives a verse for this; it follows from 1 Peter 3:20 and the account of the eight, which these articles do not cite here.
+
+**Established: Tubal-cain**
+
+- **What he made.** Tools, of copper and of iron (Genesis 4:22). The verse names no other product. "Weapon" does not occur in 4:16-24 in either language, nor in their footnotes.
+- **Inventor, founder or leading craftsman.** IT "Tubal-cain" (and Aid, in the same words) does not decide between three readings of the verse: inventor of such tools, founder of the trade, or a leading man in it. It does not call him a teacher. German IT says the same and calls him a „Schmied“.
+- **First known.** IT "Iron" calls him the first person known to forge and work iron. IT "Metalworker" calls him the first such forger in the record. IT "Copper, Brass, Bronze" says that before the Flood he forged tools of copper, one of the oldest known metals. IT "Mine, Mining" places him in the days before the Flood.
+- **Heat.** IT "Fire" reasons that he must have used very hot fires, since iron melts only at about 1,535 °C. This is the article's inference; no furnace, bellows or method is described anywhere read for his time.
+- **Copper or bronze.** IT "Copper, Brass, Bronze" does not say whether the metal of 4:22 was pure copper or an alloy. It says copper edges could be hardened by hammering cold.
+- **What the publications draw from it about crafts before the Flood** (all of it their reasoning, not a verse):
+  - w 2002 (March 1, "Why Did That Ancient World Perish?"): the world before the Flood had forges making copper and iron tools, likely used in building, carpentry, tailoring and farming; skills such as metalwork, farming, herding, writing and the arts developed over the generations.
+  - g 1993 ("Science—Mankind's Ongoing Search for Truth"): by Tubal-cain's time knowledge and technology had clearly grown; Cain's city-building implies tools.
+  - g 1973 ("Was There a Prehistoric 'Stone Age'?"): possibly only stone tools were used before Tubal-cain; that metal was forged in his lifetime does not mean that everyone could do it. After the Flood, some of the people scattered from Babel likely carried the skill with them and others did not.
+  - g 1971 ("Uncovering the Basic Source"): Jubal and Tubal-cain show that invention as such is not the problem, its misuse is.
+  - w 2013 (December 1) and g 1973 (July 8): mention Genesis 4:22 only as an opening to articles on copper mining.
+- **Name meaning.** None is given on any page read.
+
+**Established: weapons, and Lamech's words**
+
+- **The verse and the current publications.** Genesis 4:22 speaks of tools. No verse, footnote or study note read says that weapons were made before the Flood, by him or by anyone. IT "Tubal-cain", "Metalworker", "Iron", "Copper, Brass, Bronze", "Arms, Armor", "Lamech" and w 2002 say nothing about weapons before the Flood. IT "Arms, Armor" cites Genesis 3:24 only for the Hebrew word for sword and describes no weapon before the time of the patriarchs.
+- **The one publication that speaks of it.** g 1980 (June 8, "A Nuclear Doomsday—Does the Bible Predict It?") reports that ancient Jewish comments claim he made weapons, naming the commentator Rashi and the historian Josephus, and presents this as their claim. Its own view is that metal weapons doubtless added to the violence before the Flood (Genesis 6:11, 12). It also adds its own gloss that the tools were cutting instruments. The Publications Index 1930-1985 lists this page under "Tubal-cain" as Jewish comments on his making of weapons. This is a 1980 inference and a report of tradition, not a statement of scripture, and the current *Insight* does not repeat it.
+- **Lamech's words (Genesis 4:23, 24).** He tells Adah and Zillah that he has killed a man who wounded him, a young man who struck him, and that if Cain is to be avenged seven times, he will be avenged seventy-seven times. The verse names no weapon and no victim. IT "Lamech" (and Aid) calls it a poem that shows the violent spirit of the time, and reads it as a plea of self-defence: not deliberate murder like Cain's, and a claim to be safe from revenge. "Evidently" is the article's hedge. No page read links the poem to Tubal-cain's work or to a weapon.
+- **Repair by a smith, later.** IT "Metalworker" says metalworkers also repaired things (2 Chronicles 24:12, the time of Joash). IT "Iron" says that under Saul the Israelites had no metalworker and had to take their tools to the Philistines to be sharpened (1 Samuel 13:19-22). Both are long after the Flood; 1 Samuel 13 itself was not opened.
+
+**Established: trade and contact**
+
+- Matthew 24:37-39 and Luke 17:26, 27: in Noah's days people ate, drank and married, until the day he went into the ark, and they paid no attention until the Flood came upon them and destroyed them all. The study notes say that the days of Noah were a span of years. **Buying, selling, planting and building are named in Luke 17:28 for the days of Lot, not for Noah's.**
+- Nothing read says that Noah or his household bought from, sold to or traded with anyone, or that they had tools made or mended by others. No page read mentions money or barter before the Flood. w 2002 mentions only Noah's warning among his dealings with people.
+
+**Established: time**
+
+- IT "Iron" places Tubal-cain in the fourth millennium B.C.E. g 1973 ("Stone Age") puts him seven generations after Adam. IT "Lamech" says his father's life overlapped Adam's.
+- w 1950 (September 1, "Writing Before the Flood") reasons that he was probably of the time of Enoch the son of Jared, whom it dates to the 34th century B.C.E., or perhaps a century earlier. This is an old article and its dating is its own reasoning.
+- By the dates in C1 and C3 (the Flood in 2370 B.C.E., Noah 600 years old then), Noah was born about 2970 B.C.E., after the fourth millennium. So the publications place Tubal-cain's work well before Noah's birth. **Whether Tubal-cain, Jabal or Jubal was still alive in Noah's day is not stated anywhere read.** That Cain's line lasted until the Flood (IT "Cain") means that people of that line lived in Noah's time; that they were still smiths or tent dwellers then is an inference.
+
+**Not known or not stated**
+
+- Whether Tubal-cain or anyone else made weapons before the Flood (only a 1980 inference and Jewish tradition reported in g 1980).
+- What tools he made, how he worked, where he lived, when he died, and what his name means.
+- Whether smiths were working in Noah's lifetime, near Noah's home or anywhere; whether metal tools were common or rare.
+- Whether Noah's household used metal tools (B3), and whether it got tools from anyone outside the family.
+- Any trade, money or barter before the Flood.
+- Whom Lamech killed, and with what.
+
+**For the game**
+
+*Smiths and tools*
+
+- **May show:** a smith at work in a settlement: a hot fire, a hammer, tools of a dull reddish or dark metal (copper, iron), drawn plainly. Worn tools mended or replaced there.
+- **May say:** that Genesis 4:22 tells of Tubal-cain, of Cain's line, who forged tools of copper and iron, so such tools existed before the Flood. The publications differ on whether he invented the craft, founded it or led in it; a text says no more than that he forged them.
+- **Must not claim:** that the smith is Tubal-cain or his descendant; that Tubal-cain lived in Noah's day or near him; that he invented smithing or iron (IT leaves it open; "first known" is the most the articles say); a name for the smith; that the smith listened to Noah; any method of smelting or forging as fact.
+- **Label as a game assumption:** that smiths worked in the settlements in Noah's time; that the household's tools wear and are mended or replaced by a smith; that Noah got anything from a smith, and how he paid; that metal was smelted or forged in the way shown.
+- **Ask the maintainer:** the household buying a repair from an outsider is a service, not a hired worker, but it touches the rule "Family only" (CONTRIBUTING section 2). And how is paid: nothing read mentions money or barter before the Flood.
+
+*Weapons*
+
+- **What the sources allow:** the violence of the time is stated (Genesis 6:11-13); Lamech's poem speaks of killing (4:23, 24); weapons before the Flood are stated nowhere, and suggested only in g 1980 as tradition and inference.
+- **The game may** have a smith who also offers blades that Noah does not take, as a labelled game assumption with the plain note that the account names only tools (Genesis 4:22). It **must not** say that Tubal-cain made weapons, that scripture says weapons were sold, or tie Lamech's poem to a weapon. Noah's refusal is shown in a choice or a plain line, without a sermon and without anyone being mocked.
+- **Drawing:** a sword with a crossguard, a sword hanging point down, or a spear crossed with another is a cross shape (CONTRIBUTING section 3). If a weapon is shown at all, a short blade or a spearhead lying at a slant, with no guard, is safer; leaving weapons out of the picture and naming them only in text is safest.
+
+*Naming Tubal-cain*
+
+- **Supported:** naming him in the notes view as the scriptural basis for metal tools before the Flood, with Genesis 4:22, as note 22 of the tier 1 rules already does.
+- **Goes too far:** showing him or naming him in a settlement, a smith said to be his son, or any line that puts him in Noah's lifetime or near Noah. A person named in scripture appears only where the account places him (CONTRIBUTING section 2), and the account places him only in Cain's genealogy. The same holds for Jabal, Jubal, Naamah, Lamech, Adah and Zillah. Cain's Lamech must not be mixed up with Noah's father Lamech (Genesis 5).
+
+**Search on wol.jw.org.** The site's search could be read. English, "Tubal-cain": 44 results on two pages. German, „Tubal-Kain“: 26 results on one page (29 entries shown, some twice).
+
+**Pages read** (each once unless noted, 2026-12-05; 43 reads in all)
+
+- Genesis 4, Study Edition, English: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4
+- 1. Mose 4, Studienausgabe, German: https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4 (two reads; the second for the single terms of 4:20-22)
+- Search, English: https://wol.jw.org/en/wol/s/r1/lp-e?q=Tubal-cain&p=par&r=occ and page 2 (…&pg=2)
+- Search, German: https://wol.jw.org/de/wol/s/r10/lp-x?q=Tubal-Kain&p=par&r=occ
+- IT "Tubal-cain": https://wol.jw.org/en/wol/d/r1/lp-e/1200004489; German „Tubal-Kain“: https://wol.jw.org/de/wol/d/r10/lp-x/1200004489
+- IT "Lamech": https://wol.jw.org/en/wol/d/r1/lp-e/1200002673
+- IT "Jabal": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Jabal/
+- IT "Jubal": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Jubal/
+- IT "Naamah": https://wol.jw.org/en/wol/d/r1/lp-e/1200003148
+- IT "Zillah": https://wol.jw.org/en/wol/d/r1/lp-e/1200004732
+- IT "Adah": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Adah/
+- IT "Irad": https://wol.jw.org/en/wol/d/r1/lp-e/1200002194
+- IT "Metalworker": https://wol.jw.org/en/wol/d/r1/lp-e/1200003020
+- IT "Iron": https://wol.jw.org/en/wol/d/r1/lp-e/1200002199
+- IT "Copper, Brass, Bronze": https://wol.jw.org/en/wol/d/r1/lp-e/1200001030
+- IT "Fire": https://wol.jw.org/en/wol/d/r1/lp-e/1200001523 (opening section only)
+- IT "Mine, Mining": https://wol.jw.org/en/wol/d/r1/lp-e/1200003066
+- IT "Tent": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Tent/
+- IT "Cain": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Cain/
+- IT "Enoch" (the son of Cain and the city): https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Enoch/. It calls the city the first one the Bible mentions and gives no size, walls or fate; IT "Cain" says it may have been no more than a fortified village by today's standards.
+- IT "Arms, Armor": https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Arms-Armor/
+- Aid "Tubal-Cain": https://wol.jw.org/en/wol/d/r1/lp-e/1200014383 (same as IT)
+- Aid "Lamech": https://wol.jw.org/en/wol/d/r1/lp-e/1200012618 (same as IT on Cain's Lamech)
+- Publications Index 1986-2026, "Tubal-cain": https://wol.jw.org/en/wol/d/r1/lp-e/1200275960 (points only to IT)
+- Publications Index 1930-1985, "Tubal-cain": https://wol.jw.org/en/wol/d/r1/lp-e/1200028006 (points to Aid, g 1980 on weapons, w 1950 on his time, and to older books qm and w48 that have no link)
+- Publications Index 1986-2026, "Metalworkers": https://wol.jw.org/en/wol/d/r1/lp-e/1200273794
+- Publications Index 1930-1985, "Weapons": https://wol.jw.org/en/wol/d/r1/lp-e/1200028313 (only g 1980 concerns Tubal-cain)
+- Publications Index 1930-1985, "Josephus, Flavius": https://wol.jw.org/en/wol/d/r1/lp-e/1200024244 (only g 1980)
+- g 1980 June 8: https://wol.jw.org/en/wol/d/r1/lp-e/101980404
+- w 1950 September 1: https://wol.jw.org/en/wol/d/r1/lp-e/1950646
+- g 1973 May 8 ("Stone Age"): https://wol.jw.org/en/wol/d/r1/lp-e/101973326
+- g 1973 July 8 ("Copper"): https://wol.jw.org/en/wol/d/r1/lp-e/101973486
+- w 2013 December 1 (copper): https://wol.jw.org/en/wol/d/r1/lp-e/2013886
+- g 1993 April 22: https://wol.jw.org/en/wol/d/r1/lp-e/101993286
+- g 1971 April 22: https://wol.jw.org/en/wol/d/r1/lp-e/101971287
+- w 2002 March 1, linked from the Research Guide on Genesis 4:22 (not a search hit): https://www.jw.org/en/library/magazines/w20020301/Why-Did-That-Ancient-World-Perish/
+- Matthew 24, Study Edition, English: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/40/24 (two reads; the page is long)
+- Luke 17, Study Edition, English: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/42/17
+- Tried and not found: https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Tools/ (404). No *Insight* article on tools in general was found.
+
+**Search results not opened**
+
+- English: g 1974 August 8, "Are You 'Thinking Metric'?" (101974567); g 1979 June 8, "Treat Fire with Respect!" (101979405); g 1978 August 8, "When Metals Fail Due to Fatigue" (101978567); the two crossword puzzles, g 1996 June 8 (101996405) and g 1981 April 8 (101981247); the Aid forerunners of articles read in IT: "Irad" (1200012144), "Iron (Steel)" (1200012149), "Metalworker" (1200012951), "Fire" (1200011481), "Naamah" (1200013077), "Zillah" (1200014628), "Copper" (1200011012), "Mine, Mining" (1200012997); the Research Guide on Genesis (1200029010); the Bible texts that matched (Study Edition Genesis 1001070105, New World Translation 1001061105, Reference Bible 1001060004, American Standard Version 1001100401, Rotherham 1101897101, Byington 1101972134), since Genesis 4 itself was read. The index also names the older books qm (pages 126, 267) and w48 page 198, which have no link on the site.
+- German: every German result except „Tubal-Kain“ in *Einsichten* and 1. Mose 4. The German list holds the same publications as the English one, with no German-only item. Not read in German: „Lamech“, „Zilla“, „Naama“, „Irad“, „Eisen“, „Kupfer, Bronze (Erz)“, „Metallbearbeiter“, „Bergbau“, „Feuer“, the indexes, w13, and the *Erwachet!* articles of 1973, 1974, 1980, 1993 and 1996. Matthäus 24 and Lukas 17 were not read in German, nor was the German „Zelt“ article.
+
+**Doubtful points.** The pages were read through summaries by a small model. The summary of IT "Tent" gave Genesis 13:5 for women's own tents, which looks wrong. The IT "Metalworker" claim (first such forger in the record) and the IT "Iron" claim (first known to work iron; fourth millennium B.C.E.) should be read on the page before a text uses them. The exact wording of the hedge in IT "Lamech" (evidently self-defence) should also be read on the page. The B3 doubtful point is settled: Genesis 4:22 names tools, of copper and iron, in both languages.
 
 ## Questions for the maintainer
 
