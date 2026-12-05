@@ -86,6 +86,20 @@ The lead's reading of two points that the proposals left open; Marco can overrul
 
 Still open from the lookup: whether the game says "entrance" or "door" where it refers to the commission (working choice: "entrance" / „Eingang“, the word of Genesis 6:16), and the German working title „Noahs Arche: Elle um Elle“.
 
+## 2026-12-05: content questions 9 to 17
+
+The `content` agent raised nine questions with its draft. Three were already settled (the seasons by decision 21, the window label by decision 19, and a singular form "1 cubit", which is a technical matter). The lead asked the other six with the question tool, in seven questions. Marco chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 23 | Genesis 6:19 says Noah is to bring the animals into the ark; 6:20 says they will come in to him. May the panel leave out "bring"? | **No. The panel tells both verbs.** A paraphrase must not say less than the verse where that changes the meaning. That nobody catches animals is kept by the game itself, which has no such action. | Leave "bring" out |
+| 24 | How the failure text for a member in an unsafe region uses 1 Peter 3:20 | **It states the fact the verse states (eight people came through the Flood in the ark) and then says, as a game rule, that the game lets nobody be lost before then.** Fact and game assumption stay apart. | "All eight had to come through safely"; no reference to 1 Peter |
+| 25 | Lamech's age at his death (777, Genesis 5:31) in the event text | **Keep the age.** The text still names no number of years before the Flood (decision 10). | Leave the age out |
+| 26 | One wording per verse in the notes view | **The notes view shows the instruction panels' own texts for Genesis 6:14-21** and adds only what is new there (the size in metres, the second reading of the window, Genesis 7:2, 3). | Separate wordings |
+| 27 | German names of the deck stages | **Position names as in the German Genesis 6:16: „Unteres Deck“, „Mittleres Deck“, „Oberes Deck“.** A wrongly designed fourth deck is „Viertes Deck“. | Numbered names |
+| 28 | German names of the two states of tar | **„Teer (roh)“ and „Teer (gekocht)“.** English: "Raw tar" and "Prepared tar". | „Rohteer“ and „Kochteer“; „Rohteer“ and „Streichteer“ |
+| 29 | Name of the one-year food store | **"Ark stores" / „Archenvorrat“.** The game does not say "voyage": the ark did not need to travel. This also replaces "voyage stores" in `docs/tier1-rules.md`. | "Food for the ark"; "Voyage stores" |
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

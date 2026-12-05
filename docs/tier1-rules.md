@@ -91,7 +91,7 @@ A member's **work** in a season is
 | `boil_tar` | `ark` | `tar_boiling` | Turns `0.8 × work` raw tar at the site into pitch |
 | `coat` | `ark` | `hull_coating`, current stage is the coating | Applies `0.6 × work` pitch to the coating stage |
 | `farm` | a `field` hex | not in `fallow` | Section 9 |
-| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into voyage stores |
+| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into ark stores |
 | `explore` | see section 2 | | Explores all hexes within 4 steps of the target |
 | `warn` | a `settlement` hex | Noah only | Section 13 |
 | `stay` | `home` | | Nothing. The default order |
@@ -163,16 +163,16 @@ Before a stage can be worked on, the player sets the parameters of its design se
 
 ## 9. Food
 
-- Two stocks: the **larder** (fresh food) and the **voyage stores** (preserved food for the year on board).
+- Two stocks: the **larder** (fresh food) and the **ark stores** (preserved food for the year on board; decision 29).
 - The household starts with 40 food in the larder.
 - **Farming.** A `field` hex keeps two values per year, `sown` and `tended`.
   - In `sowing`: `sown` grows by the farmers' `work`, up to 20 per field.
   - In `growing`: `tended` grows by the farmers' `work`, up to the field's `sown`.
   - In `harvest`: the crop is `sown × (1 + tended ÷ sown) × fertility`, times 1.25 with `field_care`. Farmers bring in up to `3 × work` of it. The harvest goes to the larder.
   - At the end of `fallow` both values return to 0. A crop that nobody harvested is lost.
-- **Eating.** At the season's end the household eats 8 food, from the larder first and then from the voyage stores. If both together hold less than 8, the season fails with `food_out`.
-- **Spoilage**, after eating: the larder loses 15% per season and the voyage stores 4%. With `store_keeping`: 8% and 1.5%.
-- **Target.** The voyage stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
+- **Eating.** At the season's end the household eats 8 food, from the larder first and then from the ark stores. If both together hold less than 8, the season fails with `food_out`.
+- **Spoilage**, after eating: the larder loses 15% per season and the ark stores 4%. With `store_keeping`: 8% and 1.5%.
+- **Target.** The ark stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
 
 ## 10. Timber and tar
 
@@ -243,7 +243,7 @@ Unity has no decline of its own. It changes only as follows:
 
 | Id | Condition | From the concept |
 | --- | --- | --- |
-| `food_out` | Larder and voyage stores together hold less than the household eats | Yes |
+| `food_out` | Larder and ark stores together hold less than the household eats | Yes |
 | `member_in_danger` | A member ends the season in an `unsafe` region | Yes |
 | `design_mismatch` | A finished design section differs from the commanded design | Yes |
 | `unity_lost` | Unity reaches 0 | Yes |
@@ -307,7 +307,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 
 ## 19. The end of tier 1
 
-When, at a season's end, every design section has passed its check and the voyage stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
+When, at a season's end, every design section has passed its check and the ark stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
 
 ## 20. What the simulation tells the interface
 
