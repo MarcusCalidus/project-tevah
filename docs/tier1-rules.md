@@ -184,7 +184,7 @@ Before a stage can be worked on, the player sets the parameters of its design se
 
 ## 10. Timber and tar
 
-- A `forest` hex loses the logs that are felled on it. It grows back by 1.5% of its full amount per season.
+- A `forest` hex loses the logs that are felled on it. It grows back by 1.5% of its full amount per season, but only up to half of its full amount (decision 54): a stand that has been felled does not become the forest it was within the campaign. A hex that still holds more than half does not grow.
 - Logs, raw tar, beams and pitch do not spoil.
 - A pile on a hex in an `unsafe` region cannot be reached until the region is safe again.
 
@@ -223,7 +223,7 @@ Unity has no decline of its own. It changes only as follows:
 | Rest days kept | 0: rest prevents a loss and adds no gain |
 | Rest neglected | −4 the first season, −5 the second in a row, −6 from the third |
 | Ridicule after a warning visit (section 13) | −3. That people mocked is not in a verse; it is a game assumption taken from how the publications portray the response |
-| Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. Noah's warning visit does not count here; it has its own response (section 13) | −2 |
+| Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. A member who is there to warn does not count here; each warning visit has its own response (section 13) | −2 |
 | Named violence event | −5 |
 | A region next to the home region becomes `unsafe` | −2 |
 | A disagreement between two couples is open: a seeded chance of 6% per season that one begins | −2 per season while open, from the season it begins |
@@ -306,7 +306,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 19. The moment at which Lamech's death is told.
 20. Restarting a season and returning to an earlier year. These are aids for the player; the account has one course of events.
 21. That the tar was boiled before it was put on. The account says only that the ark was covered with tar inside and outside (Genesis 6:14).
-22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets (decision 22). It shows no saw for now; that point is still open for Marco.
+22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets and no saw (decisions 22 and 56).
 23. The clothing of the people.
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
 25. The look of the ark's roof and window, and the number and layout of its compartments.
