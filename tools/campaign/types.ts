@@ -49,7 +49,14 @@ export interface BandRecord {
   readonly larderShortSeasons: number;
 }
 
-export type StopReason = 'complete' | 'turn_limit' | 'stuck';
+/** A refusal of the simulation that is not a failure; today only `campaign_complete`. */
+export interface RefusalRecord {
+  readonly turn: number;
+  readonly reason: 'campaign_complete';
+}
+
+/** `refused`: the simulation refused a season with a reason that is not a failure (it ends the run). */
+export type StopReason = 'complete' | 'turn_limit' | 'stuck' | 'refused';
 
 export interface RunRecord {
   readonly strategy: string;
@@ -63,6 +70,8 @@ export interface RunRecord {
   /** Year of the last season played (the finishing year when completed). */
   readonly finishYear: number;
   readonly failures: readonly FailureRecord[];
+  /** Seasons the simulation refused without a failure. Never a failure of the strategy: it is not counted in `failureCounts`. */
+  readonly refusals: readonly RefusalRecord[];
   readonly failureCounts: Record<FailureId, number>;
   /** Turn of the season in which each stage first got material and in which it was finished. */
   readonly stages: Record<string, { readonly started: number | null; readonly finished: number | null }>;

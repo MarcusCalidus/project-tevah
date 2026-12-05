@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkBuild, checkSource } from '../../tools/asset-check/check.ts';
+import { checkBuild, checkSource, checkStray } from '../../tools/asset-check/check.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
 const roots: string[] = [];
@@ -64,15 +64,16 @@ describe('asset check', () => {
     expect(checkSource(root).length).toBeGreaterThan(0);
   });
 
-  it('fails on remote tags in index.html and on a stray file in src', () => {
-    const root = repo({
-      'index.html': '<link rel="stylesheet" href="https://example.com/a.css"><img src="https://example.com/x">',
-      'src/art/logo.png': 'x',
-    });
+  it('fails on remote tags in index.html', () => {
+    const root = repo({ 'index.html': '<link rel="stylesheet" href="https://example.com/a.css"><img src="https://example.com/x">' });
     const problems = checkSource(root).join('\n');
     expect(problems).toContain('remote <link>');
     expect(problems).toContain('remote src');
-    expect(problems).toContain('Source contains an image');
+  });
+
+  it('fails on a stray image in src (it is outside assets/)', () => {
+    const root = repo({ 'src/art/logo.png': 'x' });
+    expect(checkStray(root).join('\n')).toContain('outside assets/');
   });
 
   it.each([
