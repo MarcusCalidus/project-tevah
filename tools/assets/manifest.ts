@@ -4,17 +4,18 @@
  *   npm run assets:manifest            add or update the checksum of every file, fail on a file without an entry
  *   npm run assets:manifest -- --check change nothing, fail if any checksum is out of date
  *
- * The manifest's format, kept simple on purpose (decision 38, asset policy point 2):
+ * The manifest's format (the shape the gate's checker in tools/asset-check/check.ts reads):
  *
  *   {
- *     "assets": [
+ *     "files": [
  *       {
  *         "path": "assets/models/conifer_pine_a.glb",   repository path, forward slashes
  *         "kind": "model",                              "model" | "texture" | "font"
- *         "description": "Broad pine-like conifer ...", what it is
- *         "source": "tools/blender/models_trees.py",    our script's path, or the page address of a third-party file
+ *         "title": "Pine-like conifer a: ...",          what it is
+ *         "source": "tools/blender/models_conifers.py", our script's path, or the page address of a third-party file
  *         "author": "...",                              who made it
- *         "licence": "CC0-1.0",                         for third-party files: "CC0-1.0" or "OFL-1.1"; ours name the project's licence
+ *         "licence": "own",                             "own" for files our scripts made; "CC0-1.0" (models,
+ *                                                       textures) or "OFL-1.1" (fonts) for third-party files
  *         "licencePage": "https://...",                 third-party files only: the licence page read on the day
  *         "date": "2026-12-05",                         day of download, or of the last change for our own files
  *         "conversion": "cwebp -q 82 ...",              optional: how an original was converted
@@ -23,9 +24,9 @@
  *     ]
  *   }
  *
- * Entries are sorted by path. The manifest itself has no entry. For our own files (a source under
- * `tools/`) the date moves to today when the checksum changes; third-party dates stay the download day.
- * This script makes no network request.
+ * Entries are sorted by path. The manifest itself has no entry. For our own files the date moves to
+ * today when the checksum changes; third-party dates stay the download day. This script makes no
+ * network request.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ export type AssetKind = 'model' | 'texture' | 'font';
 export interface AssetEntry {
   path: string;
   kind: AssetKind;
-  description: string;
+  title: string;
   source: string;
   author: string;
   licence: string;
@@ -47,11 +48,11 @@ export interface AssetEntry {
 }
 
 export interface Manifest {
-  assets: AssetEntry[];
+  files: AssetEntry[];
 }
 
 const KINDS: readonly string[] = ['model', 'texture', 'font'];
-const REQUIRED = ['path', 'kind', 'description', 'source', 'author', 'licence', 'date'] as const;
+const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'] as const;
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -73,7 +74,7 @@ export function sha256(path: string): string {
 export function updateManifest(root: string, manifest: Manifest, today: string, check: boolean): { problems: string[]; changed: boolean } {
   const problems: string[] = [];
   let changed = false;
-  const byPath = new Map(manifest.assets.map((entry) => [entry.path, entry]));
+  const byPath = new Map(manifest.files.map((entry) => [entry.path, entry]));
   const files = walk(join(root, 'assets'))
     .map((file) => relative(root, file).split(sep).join('/'))
     .filter((path) => path !== 'assets/manifest.json');
@@ -89,23 +90,29 @@ export function updateManifest(root: string, manifest: Manifest, today: string, 
         problems.push(`${path}: checksum in the manifest is out of date (run npm run assets:manifest)`);
         continue;
       }
-      if (entry.sha256 && entry.source.startsWith('tools/')) entry.date = today;
+      if (entry.sha256 && entry.licence === 'own') entry.date = today;
       entry.sha256 = sum;
       changed = true;
     }
   }
   const present = new Set(files);
-  for (const entry of manifest.assets) {
+  for (const entry of manifest.files) {
     if (!present.has(entry.path)) problems.push(`${entry.path}: entry without a file`);
     for (const field of REQUIRED) {
       if (typeof entry[field] !== 'string' || entry[field] === '') problems.push(`${entry.path}: field "${field}" is missing`);
     }
     if (!KINDS.includes(entry.kind)) problems.push(`${entry.path}: kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
-    if (!entry.source.startsWith('tools/') && !entry.licencePage) problems.push(`${entry.path}: a third-party file needs "licencePage"`);
+    if (entry.licence === 'own') {
+      if (!existsSync(join(root, entry.source))) problems.push(`${entry.path}: licence "own" needs "source" to be a script in the repository`);
+    } else {
+      const standard = entry.kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
+      if (entry.licence !== standard) problems.push(`${entry.path}: licence "${entry.licence}" is not "own" or ${standard}`);
+      if (!entry.licencePage) problems.push(`${entry.path}: a third-party file needs "licencePage"`);
+    }
   }
-  const sorted = [...manifest.assets].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  if (sorted.some((entry, i) => entry !== manifest.assets[i])) {
-    manifest.assets = sorted;
+  const sorted = [...manifest.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  if (sorted.some((entry, i) => entry !== manifest.files[i])) {
+    manifest.files = sorted;
     changed = true;
   }
   return { problems, changed };
@@ -115,7 +122,7 @@ function main(): void {
   const root = process.cwd();
   const check = process.argv.includes('--check');
   const file = join(root, 'assets', 'manifest.json');
-  const manifest: Manifest = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Manifest) : { assets: [] };
+  const manifest: Manifest = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Manifest) : { files: [] };
   const today = new Date().toISOString().slice(0, 10);
   const { problems, changed } = updateManifest(root, manifest, today, check);
   if (changed && !check) writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -124,7 +131,7 @@ function main(): void {
     console.error(`assets:manifest: ${problems.length} problem(s)`);
     process.exit(1);
   }
-  console.log(`assets:manifest: ${manifest.assets.length} entries ok${changed && !check ? ' (updated)' : ''}`);
+  console.log(`assets:manifest: ${manifest.files.length} entries ok${changed && !check ? ' (updated)' : ''}`);
 }
 
 if (import.meta.filename === process.argv[1]) main();

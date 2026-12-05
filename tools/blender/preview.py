@@ -34,6 +34,7 @@ import models_camp  # noqa: E402
 import models_nature  # noqa: E402
 import models_props  # noqa: E402
 import models_trees  # noqa: E402
+import models_conifers  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
@@ -52,12 +53,14 @@ TILE_METRES = {
     "earth_trodden": 2.0,
     "thatch": 1.5,
 }
+# Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
+CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
 # Which texture set a material borrows when it has none of its own.
 BORROW = {"wood_end": "wood_hewn"}
 
 PAGES = [
-    ("trees", [m[0] for m in models_trees.MODELS if m[0].startswith("conifer")]),
-    ("wood", [m[0] for m in models_trees.MODELS if not m[0].startswith("conifer")]),
+    ("trees", [m[0] for m in models_conifers.MODELS]),
+    ("wood", [m[0] for m in models_trees.MODELS]),
     ("houses", ["home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d"]),
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
@@ -148,6 +151,10 @@ def preview_material(mat, attr_name):
     vc.layer_name = attr_name
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
+    if base in CARDS:
+        card_material(nt, bsdf, vc, base)
+        mat.use_backface_culling = False
+        return
     set_name = BORROW.get(base, base)
     color = tex_image(set_name, "color")
     if color is None:
@@ -192,6 +199,32 @@ def preview_material(mat, attr_name):
         tr.image = rough
         nt.links.new(mapping.outputs["Vector"], tr.inputs["Vector"])
         nt.links.new(tr.outputs["Color"], bsdf.inputs["Roughness"])
+
+
+def card_material(nt, bsdf, vc, base):
+    img = bpy.data.images.load(os.path.join(TEX, CARDS[base]), check_existing=True)
+    if img.name not in _mean_cache:
+        px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+        opaque = px[px[:, 3] > 0.5][:, :3]
+        lum = float((opaque @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)).mean()) if len(opaque) else 1.0
+        _mean_cache[img.name] = lum
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = img
+    tc.interpolation = "Linear"
+    bw = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(tc.outputs["Color"], bw.inputs["Color"])
+    div = nt.nodes.new("ShaderNodeMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = _mean_cache[img.name]
+    nt.links.new(bw.outputs["Val"], div.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(vc.outputs["Color"], mul.inputs[6])
+    nt.links.new(div.outputs["Value"], mul.inputs[7])
+    nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(tc.outputs["Alpha"], bsdf.inputs["Alpha"])
 
 
 def ground(size, centre):
@@ -299,7 +332,7 @@ def camera(sc, kind, lo, hi):
     else:
         el, az = math.radians(50), 0.0
     d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
-    target = Vector((centre.x, centre.y, (lo.z + hi.z) * 0.3))
+    target = Vector((centre.x, centre.y, (lo.z + hi.z) * (0.5 if kind == "low" else 0.3)))
     cam.type = "ORTHO"
     cam.ortho_scale = (hi.x - lo.x) + 4 if kind == "low" else span
     co.location = target + d * 120

@@ -28,10 +28,12 @@ import bpy  # noqa: E402
 
 import tevah_lib as T  # noqa: E402
 import models_trees  # noqa: E402
+import models_conifers  # noqa: E402
 import models_buildings  # noqa: E402
 import models_props  # noqa: E402
 import models_nature  # noqa: E402
 import models_camp  # noqa: E402
+import textures  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "models")
@@ -44,6 +46,7 @@ MAX_ASSETS_BYTES = 25 * 1024 * 1024
 
 # (module, AO ray length in metres)
 SOURCES = [
+    (models_conifers, 2.5),
     (models_trees, 2.5),
     (models_buildings, 2.0),
     (models_props, 0.8),
@@ -74,12 +77,24 @@ def assets_size():
     return total
 
 
-def update_manifest(entries):
-    data = {"assets": []}
+def update_manifest(entries, full):
+    """Merge our entries into the manifest. After a full build, entries of models that no script
+    makes any more are dropped, and their stale .glb files removed from assets/models/."""
+    data = {"files": []}
     if os.path.exists(MANIFEST):
         with open(MANIFEST, encoding="utf-8") as fh:
             data = json.load(fh)
-    by_path = {e["path"]: e for e in data.get("assets", [])}
+    by_path = {e["path"]: e for e in data.get("files", [])}
+    if full:
+        built = {e["path"] for e in entries}
+        for path in list(by_path):
+            if path.startswith("assets/models/") and by_path[path]["source"].startswith("tools/blender/") and path not in built:
+                del by_path[path]
+        for name in sorted(os.listdir(OUT)):
+            rel = f"assets/models/{name}"
+            if name.endswith(".glb") and rel not in built:
+                os.remove(os.path.join(OUT, name))
+                print("removed stale", rel)
     today = datetime.date.today().isoformat()
     for e in entries:
         old = by_path.get(e["path"], {})
@@ -87,7 +102,7 @@ def update_manifest(entries):
         merged["date"] = old.get("date", today)
         merged["sha256"] = old.get("sha256", "")
         by_path[e["path"]] = merged
-    data["assets"] = [by_path[p] for p in sorted(by_path)]
+    data = {"files": [by_path[p] for p in sorted(by_path)]}
     with open(MANIFEST, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
@@ -98,6 +113,11 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
     problems, report, entries = [], [], []
+    # textures our own scripts paint (needle cards for the conifers) come first: no model needs
+    # them to build, but the preview does.
+    if not only:
+        T.reset_scene()
+        entries.extend(textures.build_all(ROOT))
     for mod, ao, name, desc, fn in all_models():
         if only and name not in only:
             continue
@@ -109,7 +129,7 @@ def main():
             problems.append(f"{name}: {tris} triangles, above {MAX_TRIS}")
         if cat == "tree" and not (TREE_TRIS[0] <= tris <= TREE_TRIS[1]):
             problems.append(f"{name}: {tris} triangles, a tree must have {TREE_TRIS[0]} to {TREE_TRIS[1]}")
-        obj = b.to_object(name)
+        obj = b.to_object(name, getattr(mod, "SHARP_ANGLE", 48.0))
         T.bake_ao(obj, max_dist=ao)
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)
@@ -121,10 +141,10 @@ def main():
         entries.append({
             "path": f"assets/models/{name}.glb",
             "kind": "model",
-            "description": desc,
+            "title": desc,
             "source": f"tools/blender/{mod.__name__}.py",
             "author": "Project Tevah (own Blender script)",
-            "licence": "Project Tevah licence (LICENSE)",
+            "licence": "own",
         })
     total = assets_size()
     print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
@@ -132,7 +152,7 @@ def main():
         problems.append(f"assets/ is {total} bytes, above {MAX_ASSETS_BYTES}")
     with open(REPORT, "w", encoding="utf-8") as fh:
         json.dump({"models": report, "assets_bytes": total}, fh, indent=2)
-    update_manifest(entries)
+    update_manifest(entries, full=not only)
     for p in problems:
         print("BUDGET:", p)
     if problems:

@@ -26,6 +26,8 @@ from palette import linear, mix
 MATERIALS = {
     "bark_conifer": {"roughness": 0.9, "metallic": 0.0},
     "needles": {"roughness": 0.85, "metallic": 0.0},
+    "needle_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    "cypress_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
     "wood_hewn": {"roughness": 0.8, "metallic": 0.0},
     "wood_end": {"roughness": 0.85, "metallic": 0.0},
     "mud_wall": {"roughness": 0.95, "metallic": 0.0},
@@ -501,6 +503,8 @@ def material(name):
     nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = spec["roughness"]
     bsdf.inputs["Metallic"].default_value = spec["metallic"]
+    # glTF doubleSided follows back-face culling: only the foliage cards are seen from both sides
+    m.use_backface_culling = not spec.get("card", False)
     if spec.get("emission"):
         # a steady glow (glTF emissive), never animated here
         nt.links.new(vc.outputs["Color"], bsdf.inputs["Emission Color"])

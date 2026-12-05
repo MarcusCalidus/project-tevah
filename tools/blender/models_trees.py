@@ -1,10 +1,5 @@
-"""Conifers, a stump, a felled trunk and a pile of logs.
-
-A conifer here grows irregularly: the trunk leans or forks, boughs have uneven lengths and end in
-ragged masses of needles, and gaps show the trunk. It is never a stack of cones or discs and never a
-symmetric tiered cone (CONTRIBUTING section 3). The species of the resinous wood is not known; the
-three habits (broad pine-like, tall narrow cypress-like, young) are a game assumption.
-"""
+"""A stump, a felled trunk and a pile of logs, and the bark and trunk helpers the conifers use
+(models_conifers.py)."""
 
 import math
 
@@ -326,16 +321,9 @@ def log_pile(name):
 
 
 MODELS = [
-    ("conifer_pine_a", "Broad pine-like conifer, leaning, uneven flat-topped crown", lambda: pine("conifer_pine_a", 11.0, False, 0.05, 8)),
-    ("conifer_pine_b", "Broad pine-like conifer with a forked trunk", lambda: pine("conifer_pine_b", 12.5, True, 0.03, 8)),
-    ("conifer_pine_c", "Broad pine-like conifer, lower and more lopsided", lambda: pine("conifer_pine_c", 9.0, False, 0.09, 7)),
-    ("conifer_cypress_a", "Tall narrow cypress-like conifer with a gap that shows the trunk", lambda: cypress("conifer_cypress_a", 14.0, 0.03, 0.42, 52)),
-    ("conifer_cypress_b", "Tall narrow cypress-like conifer, leaning, ragged", lambda: cypress("conifer_cypress_b", 12.0, 0.06, 0.6, 46)),
-    ("conifer_young_a", "Young conifer, crooked thin stem, few tufts", lambda: young("conifer_young_a", 4.0, 0.7)),
-    ("conifer_young_b", "Young conifer, taller sapling, lopsided", lambda: young("conifer_young_b", 5.2, 0.3)),
     ("tree_stump", "Stump of a felled conifer with a slanted cut and roots", lambda: stump("tree_stump")),
     ("tree_felled", "Felled conifer trunk lying on the ground, boughs cut", lambda: felled_trunk("tree_felled")),
     ("log_pile", "Pile of logs lying 4-3-2, cut ends visible", lambda: log_pile("log_pile")),
 ]
 
-CATEGORY = {name: ("tree" if name.startswith("conifer") else "wood") for name, _d, _f in MODELS}
+CATEGORY = {name: "wood" for name, _d, _f in MODELS}

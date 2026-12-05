@@ -23,9 +23,9 @@ PALETTE = {
     "whitewash": "#d8cfbd",
     "whitewash_worn": "#c4b598",
     # forest
-    "needle_deep": "#17301b",
-    "needle": "#264a28",
-    "needle_light": "#43692e",
+    "needle_deep": "#0e211a",
+    "needle": "#1a3629",
+    "needle_light": "#3a5f42",
     "needle_young": "#5b8a43",
     "leaf_shrub": "#3d6431",
     "grass": "#6c8c38",

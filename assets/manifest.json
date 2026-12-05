@@ -1,559 +1,649 @@
 {
-  "assets": [
+  "files": [
     {
       "path": "assets/models/beam_stack.glb",
       "kind": "model",
-      "description": "Building ground: hewn beams stacked on bearers",
+      "title": "Building ground: hewn beams stacked on bearers",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "e01e9883a4b7c2b22f5d1ce5f1610f1248e8c8fd54297a5f94ad62a8f7372792"
+      "sha256": "d32cbdaf2b49493703309ffd787cfa2a6a2b0f66839a6ef0565932d48364b890"
     },
     {
       "path": "assets/models/cattle_grazing.glb",
       "kind": "model",
-      "description": "Cattle, grazing",
+      "title": "Cattle, grazing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3d050755b3770ff5585564ea9044457753b98fece0b47a4d9ccf7b6b5ba691cf"
+      "sha256": "050a4af184ea7189416f7e4ace9e3367db536e2ea64c3b97f2a097f856a82d64"
     },
     {
       "path": "assets/models/cattle_standing.glb",
       "kind": "model",
-      "description": "Cattle, standing",
+      "title": "Cattle, standing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "7c244af31cceecec0524a13486178b26f9b87b089d51bb2726c1746643d81bcb"
+      "sha256": "705ad0576e8aaa018d73f731831731edcaf2519aa18c0486383ba8662ec61b6e"
     },
     {
       "path": "assets/models/conifer_cypress_a.glb",
       "kind": "model",
-      "description": "Tall narrow cypress-like conifer with a gap that shows the trunk",
-      "source": "tools/blender/models_trees.py",
+      "title": "Cypress-like conifer a: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3b72e5629d8a3f2e08991f706b90fb892f558760b360812a29384f928caea1e8"
+      "sha256": "d03189c43eba958fdaa1f92de33ca51bf6544132955678ae5d52ecba1d3a6e5f"
     },
     {
       "path": "assets/models/conifer_cypress_b.glb",
       "kind": "model",
-      "description": "Tall narrow cypress-like conifer, leaning, ragged",
-      "source": "tools/blender/models_trees.py",
+      "title": "Cypress-like conifer b: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "f7228babfaa3a3c40fb100b9cf04ebc152896eb5ac127045721678771a317562"
+      "sha256": "0f90fd44695a4b104c1fe508836f6e0e24b67583eb98f7abdbfbfb82f5d4700a"
+    },
+    {
+      "path": "assets/models/conifer_cypress_c.glb",
+      "kind": "model",
+      "title": "Cypress-like conifer c: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "a61d82abfb4b903e982caa3f70de7207c1cdc34ea7b7d17c32b26d6e54ed4d28"
+    },
+    {
+      "path": "assets/models/conifer_cypress_d.glb",
+      "kind": "model",
+      "title": "Cypress-like conifer d: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "399fe6b5f50ec92c3d65e39271ddc4965d3c18618d5d6e8e093f32345a2a60c7"
+    },
+    {
+      "path": "assets/models/conifer_cypress_e.glb",
+      "kind": "model",
+      "title": "Cypress-like conifer e: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "2286bdc21df733c619beaa7d2ac2ef494cb37d5715c9f772738b4756f5ecc249"
+    },
+    {
+      "path": "assets/models/conifer_cypress_f.glb",
+      "kind": "model",
+      "title": "Cypress-like conifer f: a tall, dense, irregular spindle with a blunt bent tip",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "68e7063b71d4643f7b3ce64a72993062e6eeb482eff51cd0caee42fa49c20f52"
+    },
+    {
+      "path": "assets/models/conifer_cypress_young_a.glb",
+      "kind": "model",
+      "title": "Young cypress-like conifer",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "bb05ed4cabba3d6b500800f45339b8e0870a78cdb439dfd3d7396e8512544af3"
+    },
+    {
+      "path": "assets/models/conifer_cypress_young_b.glb",
+      "kind": "model",
+      "title": "Young cypress-like conifer, taller",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "af95dd03fcde651908b983c26309cd12e7e3946b0ba3cc6e0cb3f9de4c0ca548"
     },
     {
       "path": "assets/models/conifer_pine_a.glb",
       "kind": "model",
-      "description": "Broad pine-like conifer, leaning, uneven flat-topped crown",
-      "source": "tools/blender/models_trees.py",
+      "title": "Pine-like conifer a: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "6859dbefd5610e6116be1009a9d3732d006bb90c6c0bdb25dd2b7587a3588863"
+      "sha256": "366212d1effe7381b94ae2ef0cb7ec7b5804c20ab71eebb12d9af8155511f1d8"
     },
     {
       "path": "assets/models/conifer_pine_b.glb",
       "kind": "model",
-      "description": "Broad pine-like conifer with a forked trunk",
-      "source": "tools/blender/models_trees.py",
+      "title": "Pine-like conifer b: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "40ea0d21c7ddea14782e6b00d715b682eb53b16301b78c75278331098e9d20ea"
+      "sha256": "25b58016ad91a1ea61957e7a41e487471de5a113fec1310da0393fae091faee1"
     },
     {
       "path": "assets/models/conifer_pine_c.glb",
       "kind": "model",
-      "description": "Broad pine-like conifer, lower and more lopsided",
-      "source": "tools/blender/models_trees.py",
+      "title": "Pine-like conifer c: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "c223283f841a4ca03c038ff70066ccbb511f59a5349e47fcbfe8739566ebdecb"
+      "sha256": "dc98352e1ab55703b63e1349c3f00a7e37f85479b053259d4ad3958eb8845166"
     },
     {
-      "path": "assets/models/conifer_young_a.glb",
+      "path": "assets/models/conifer_pine_d.glb",
       "kind": "model",
-      "description": "Young conifer, crooked thin stem, few tufts",
-      "source": "tools/blender/models_trees.py",
+      "title": "Pine-like conifer d: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "9e09746588887bbe5361f5b74fa26cf1df48fb369d1caffb3f2ab31ae3ef91d8"
+      "sha256": "cb09f298ecd8608a0006fcb0ab196ab152f47f2af01258ec0dce399821a428c3"
     },
     {
-      "path": "assets/models/conifer_young_b.glb",
+      "path": "assets/models/conifer_pine_e.glb",
       "kind": "model",
-      "description": "Young conifer, taller sapling, lopsided",
-      "source": "tools/blender/models_trees.py",
+      "title": "Pine-like conifer e: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "b8e2670eaa2fcea6370248ce9abdbb46f3d3578636ccd3194c3a6d0f84865872"
+      "sha256": "52fe79645164b2c520a660c5e64bec8cd7ee1a0a542c6b2748af56e2187a2ccc"
+    },
+    {
+      "path": "assets/models/conifer_pine_f.glb",
+      "kind": "model",
+      "title": "Pine-like conifer f: bare reddish trunk, flattened pads of needles on long boughs, crown broader on one side",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "97ea2f7ec60e84a886bcf72c25e202a21cefc6b3837f348e40d2302d974f29f8"
+    },
+    {
+      "path": "assets/models/conifer_pine_young_a.glb",
+      "kind": "model",
+      "title": "Young pine-like conifer",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "a1947bd4ba32dfd14a8e7660986b770424ee5e96b0b2b302df5293dd3f32c6ee"
+    },
+    {
+      "path": "assets/models/conifer_pine_young_b.glb",
+      "kind": "model",
+      "title": "Young pine-like conifer, taller",
+      "source": "tools/blender/models_conifers.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "c0558d7f04537ee40c8cb48c39f5f16a10c7a1dbf8cf4f46b5e9f9384d16dcfe"
     },
     {
       "path": "assets/models/dwelling_a.glb",
       "kind": "model",
-      "description": "Dwelling: one-room flat-roofed mud house with outside steps",
+      "title": "Dwelling: one-room flat-roofed mud house with outside steps",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3ad43cfbe05787921e7d292b5aa3523561b6d21a95293753052f98926f8c0986"
+      "sha256": "ca782a0b5b238a097eeb3c414db911abc1c3958772e5d083b42715d218adf629"
     },
     {
       "path": "assets/models/dwelling_b.glb",
       "kind": "model",
-      "description": "Dwelling: whitewashed mud house on a stone foot with a lower room attached",
+      "title": "Dwelling: whitewashed mud house on a stone foot with a lower room attached",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "731393bafcd51b20e767e36241cbb0f339d919a5ad5766ff32e89f2331a3b446"
+      "sha256": "321f9dd2b5934b145e93da3f85fd5b006e55ea7d6b270ea26391bf915f82cf35"
     },
     {
       "path": "assets/models/dwelling_c.glb",
       "kind": "model",
-      "description": "Dwelling: better-off house on a stone foot with an upper room and outside steps",
+      "title": "Dwelling: better-off house on a stone foot with an upper room and outside steps",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "4384efdf4436e89d8f7bb969ea50ad8b5ff325a895aa75b3cff08e1b938cc807"
+      "sha256": "744cc649253f8f9a25d441c0c24ce51e3088720a991c0e408c5295b17cd9571f"
     },
     {
       "path": "assets/models/dwelling_d.glb",
       "kind": "model",
-      "description": "Dwelling: small poor mud house, grass on the roof",
+      "title": "Dwelling: small poor mud house, grass on the roof",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "791943926490c36194da1f81ebc1f7b261cd409ec2ec7a028dababedb071d209"
+      "sha256": "90ebae51f411c3d326f42b2b36fabc68aa2218ae11662c126cb3dfbff8a2cc5f"
     },
     {
       "path": "assets/models/fence_end.glb",
       "kind": "model",
-      "description": "Low wattle fence, end piece",
+      "title": "Low wattle fence, end piece",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "6ce9cb5d713f09203523d315bdd72f146dd23ece621ab01456e49f86eacb4469"
+      "sha256": "9b5c6e253636f9b691d7da41143193075f0aa54a67d55ad5e68b994ef6923ba4"
     },
     {
       "path": "assets/models/fence_gap.glb",
       "kind": "model",
-      "description": "Low wattle fence with a gap",
+      "title": "Low wattle fence with a gap",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "8a18e8e913df09ed530db619ea680c940eadfe2b1c36a49d2e552dae51a826f9"
+      "sha256": "e4b58f564fb5be510c625e20b1f24847818f28fc332b18054eac6e860633309c"
     },
     {
       "path": "assets/models/fence_straight.glb",
       "kind": "model",
-      "description": "Low wattle fence, 4 m",
+      "title": "Low wattle fence, 4 m",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "20d0cb1551399614feb72080624f69c1f64e919c1bf7b5f7c154a1ff5f4dce4e"
+      "sha256": "651d20a6962027645f00f51043ca350bc7fccb7dc71905e1c328f47520a423f4"
     },
     {
       "path": "assets/models/field_bank.glb",
       "kind": "model",
-      "description": "Low field bank of earth with grass on top, 4 m",
+      "title": "Low field bank of earth with grass on top, 4 m",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "d5303315cd608fb0166513a84a0461a4027e81fee328354f5236901b6cdb1a34"
+      "sha256": "cbd1034026ab194cc0aac3647c46dc4b03a2b8ac491371e277c4c8c78ee5dbf2"
     },
     {
       "path": "assets/models/field_hedge.glb",
       "kind": "model",
-      "description": "Hedge segment, 4 m",
+      "title": "Hedge segment, 4 m",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "fb7f69a54c1d3a10d98ba07d9f00c6197df3234c5646e698a647bd3091c6406d"
+      "sha256": "006141c034c70a736fd7b8c31bd69accf1a17d1ab0182c79b819f2d67fec6ec1"
     },
     {
       "path": "assets/models/field_sheaves.glb",
       "kind": "model",
-      "description": "Sheaves lying on the stubble of a reaped field",
+      "title": "Sheaves lying on the stubble of a reaped field",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "48dccdce132f53f1d1cdf5dca13162fd2b9671476687bbad72d618315f7ebac4"
+      "sha256": "630ce62c57760412419eac90fe170b02c665747067ed54113e3643be085ad65f"
     },
     {
       "path": "assets/models/goat_grazing.glb",
       "kind": "model",
-      "description": "Goat, grazing",
+      "title": "Goat, grazing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "0fa0725a743c875e614276a389ecb151ddb157fdec262e3e377e6a5ca07d7023"
+      "sha256": "d99ab7dbd972dc82aacf65922083bdeccc3cc2ff8b36d5bb1f8aebe871c6d08e"
     },
     {
       "path": "assets/models/goat_standing.glb",
       "kind": "model",
-      "description": "Goat, standing",
+      "title": "Goat, standing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "c212281aa90ea28fcf83ed83bf483f5f50e0fe25c4818c5b8970e4183337543a"
+      "sha256": "cc6107fb6a383df98bcd8578efb7c9d2e0ef420ba075ccf7a7611755a6c9b22d"
     },
     {
       "path": "assets/models/home_courtyard.glb",
       "kind": "model",
-      "description": "The household's home: small courtyard house of mud, two rooms, walled yard, oven, outside steps",
+      "title": "The household's home: small courtyard house of mud, two rooms, walled yard, oven, outside steps",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "042cd36a57f9f62f2afd303bb9f4c58551ee297f0b15bbf28dc16dba1ba59fcd"
+      "sha256": "734fc4d6e33a8601b39e375d78a5d30f2d50b02399d5a542c05a5adbb421f044"
     },
     {
       "path": "assets/models/log_pile.glb",
       "kind": "model",
-      "description": "Pile of logs lying 4-3-2, cut ends visible",
+      "title": "Pile of logs lying 4-3-2, cut ends visible",
       "source": "tools/blender/models_trees.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "ecf0f985e26470ee1c8f3e8485c9a803ff27cf9e6cdbde1ef321508b1d6c76a8"
+      "sha256": "2aa9bc0110e37079aa5cfe252437de26b8d9d1694c5c8d90a180937d13697449"
     },
     {
       "path": "assets/models/pegs_line.glb",
       "kind": "model",
-      "description": "Building ground: two pegs with a line between them",
+      "title": "Building ground: two pegs with a line between them",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "26c70b216ebe11198b1f3e5f9326cca64c20fb00e743f82c6f6fdca1aae448a1"
+      "sha256": "f519f4b1f0ff1a581cbceed158a9404da45e165c7bc32bddb9c3a5ee26fa39cf"
     },
     {
       "path": "assets/models/pen_stone.glb",
       "kind": "model",
-      "description": "Low pen of rough stones with one opening",
+      "title": "Low pen of rough stones with one opening",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "649c23aab3244d6eaee1444c0027425606de3d8bca014a96503244621850be76"
+      "sha256": "74f8eebad663e88973f87043b01875f5ed3a95d2cc8017ecfd76805a1c2dc748"
     },
     {
       "path": "assets/models/plank_stack.glb",
       "kind": "model",
-      "description": "Building ground: planks stacked flat on bearers",
+      "title": "Building ground: planks stacked flat on bearers",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "a4905908e2097a9e1332339350396dc65eae81d308167ae9f6b5b2f21172e6a3"
+      "sha256": "40f9cd7a7484d8231333a28e646becc7eb6d0910bda8e4bcf99541f86851abb0"
     },
     {
       "path": "assets/models/rock_boulder_a.glb",
       "kind": "model",
-      "description": "Boulder, rounded",
+      "title": "Boulder, rounded",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "62644bbf038a2c7d6ccea4f8b522f9dd78cf431383b296ae9d6161510f6fced7"
+      "sha256": "31efe6d0542dc987262fa31ad9177a25236c5589ca703d3331c60e4618a14063"
     },
     {
       "path": "assets/models/rock_boulder_b.glb",
       "kind": "model",
-      "description": "Boulder, flat and wide",
+      "title": "Boulder, flat and wide",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "17090a51fe1775adf1fda5e62c9fd451b6cca875dab7d43d8f1e9223ab5d6189"
+      "sha256": "c1d49a28c657b7a6a659b35adca6da14ff51ef58376e99c1d6106b27f14dbc97"
     },
     {
       "path": "assets/models/rock_boulder_c.glb",
       "kind": "model",
-      "description": "Boulder, tall and broken",
+      "title": "Boulder, tall and broken",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "6c2aa7949fefac08caf4e61da0de7c142d243c3fc3eed91b476feabcf5d7283f"
+      "sha256": "922081a5fb4147f427191b945b77f79eaf43c038349622129df2072305d0f08f"
     },
     {
       "path": "assets/models/rock_cluster.glb",
       "kind": "model",
-      "description": "Three small stones",
+      "title": "Three small stones",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "5189ba75910073349333d73767a28dd6e52a6390ad39d98b234c5c02512efca7"
+      "sha256": "9cbfdb8060f8279cc38ee523cb0af39e3481f0ef31cb72e80c9a1b649179a916"
     },
     {
       "path": "assets/models/rock_outcrop.glb",
       "kind": "model",
-      "description": "Rock outcrop of tilted layered slabs for hill flanks",
+      "title": "Rock outcrop of tilted layered slabs for hill flanks",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "a48349370d01be54f1f1e7f0f457d341e800b8379e244c091da0ee51f93fa924"
+      "sha256": "089acf935d50f486d22f7f73852f3c715af58572f8933f8e39052a1a77c8c0f9"
     },
     {
       "path": "assets/models/rock_split.glb",
       "kind": "model",
-      "description": "Boulder split in two",
+      "title": "Boulder split in two",
       "source": "tools/blender/models_nature.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "79518bca1ff6244193c09073db85eef157dce409c83e8cb7a01cbae54d5d2cb1"
+      "sha256": "f691bba50368ecb86b96aa0f785b2014b7a8cec59c93479a3ebf808786a7bbe5"
     },
     {
       "path": "assets/models/settlement_cluster_a.glb",
       "kind": "model",
-      "description": "Houses standing close together, roof to roof (settlement)",
+      "title": "Houses standing close together, roof to roof (settlement)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "cfd73c7781b9631f1dee00be666e502601689036a4416fb1d512d4ec8d0d2912"
+      "sha256": "f9ad5b3e2ae7631b2d112c622d9e1235d6e33be0435c7ca5ba50c0a5e315b52a"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
       "kind": "model",
-      "description": "Houses standing close together with an upper room (settlement)",
+      "title": "Houses standing close together with an upper room (settlement)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "920c9d17d9a7d50107127278c101fd260559f1c6ead6dd1b077bf0b18b341c28"
+      "sha256": "808d9bdba5d2b662ce3f8fbb42ca8b3d76a14d07d0aaf02b78a07d65f3cc23f2"
     },
     {
       "path": "assets/models/sheep_grazing.glb",
       "kind": "model",
-      "description": "Sheep, grazing",
+      "title": "Sheep, grazing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "caf84caac237f9b7f897ce011cb2073e2d7fca964499918dfe31dfe29a13842f"
+      "sha256": "028c6bfc3a6e20d2c7f95b223c55541b5b6d3e4ed9f8349a7bc5745c153af015"
     },
     {
       "path": "assets/models/sheep_standing.glb",
       "kind": "model",
-      "description": "Sheep, standing",
+      "title": "Sheep, standing",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "1ad0ddfc2560f16da4ba45e3635408d34a87bb0bfa962e57f8a2f48a54bb5511"
+      "sha256": "c8909551309588323b2f6cd86f9cb6048088db49630262ffe3916b812e0c9661"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",
       "kind": "model",
-      "description": "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)",
+      "title": "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3ec33b4244b5c390681e5e96051593fbeec069296363e488c56e4526903813a4"
+      "sha256": "da2b4bca74ca572cec538468f6d1f3b852149596ffa695813621dff94767e465"
     },
     {
       "path": "assets/models/smithy.glb",
       "kind": "model",
-      "description": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools",
+      "title": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "e4a1e5ff8249845392b9c0d2542779b7f6b511877985552f85d6e7b2cb5b6f31"
+      "sha256": "96056de69ae14e1aa00cb6856d00019cd59391971f0d088d9dd37d854fdd5838"
     },
     {
       "path": "assets/models/store_home.glb",
       "kind": "model",
-      "description": "Store at home: low thick-walled mud room with a flat roof and storage jars",
+      "title": "Store at home: low thick-walled mud room with a flat roof and storage jars",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "9b224f20e155ed379cdf3f0c1e41b6a878bdc85bd16c5d8d0158a150ab1adbb4"
+      "sha256": "5058bd62990f691cba66ffd95ea5b14048d27b45113351f8520c4b8c6d71c92a"
     },
     {
       "path": "assets/models/tar_heap.glb",
       "kind": "model",
-      "description": "Heap of raw tar lumps",
+      "title": "Heap of raw tar lumps",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "9a8174dd949113bddc8473f1a687682c7926d51a67fe0a4c3d1261f0282fb205"
+      "sha256": "cc6aa6cb33a1b25d0c6900717af0df5f1b77ce8b0d7cfe8c8080a29ee3581f4f"
     },
     {
       "path": "assets/models/tar_pot_pit.glb",
       "kind": "model",
-      "description": "Clay pot for boiling tar on hearth stones over a shallow fire pit",
+      "title": "Clay pot for boiling tar on hearth stones over a shallow fire pit",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "e4f049e0b31763e1ca6696039f57cd17d184a066734336960b38c314f66eb612"
+      "sha256": "de121aed9572c5d7b7b152fbd1a55723e885483e607831d92d977334743ec7f8"
     },
     {
       "path": "assets/models/tar_seep.glb",
       "kind": "model",
-      "description": "Tar seep: crusted rim and glossy skin of tar, irregular outline",
+      "title": "Tar seep: crusted rim and glossy skin of tar, irregular outline",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "7db5f064137d1d0469f5c26dac4150badabbac44d0a93dcda9a1b4710f293dfa"
+      "sha256": "a660f34696a3ca7bc19193f4cc54c869979189d6b865f77ff8820149204ecd45"
     },
     {
       "path": "assets/models/tent_family.glb",
       "kind": "model",
-      "description": "Family tent: dark woven cloth over low poles, guy ropes fanning out to pegs",
+      "title": "Family tent: long and low, dark woven cloth peaking over a row of poles, front side open, side cloths to the ground, guy ropes fanning out",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "e747b9c2c7db46ab7a4e797e58f0af6e8d18b84d71fd0b09dcfffd4109565bb0"
+      "sha256": "1de6ef2f2bda80aebc6200145b68100222ca342ba7e1dea35aafe983ade245c4"
     },
     {
       "path": "assets/models/tent_shelter.glb",
       "kind": "model",
-      "description": "Open-sided shelter: cloth over corner poles, no walls",
+      "title": "Open-sided shelter: cloth over a ridge row and short edge poles, no side cloths",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "04a69de50af3404136c0fd533940635823dc8e4ce2a14efcd423d59f44dc471e"
+      "sha256": "da20eeab824797fc9b4b747c2e01a4561bc3ef1098d862a9e1821cb2a40d1465"
     },
     {
       "path": "assets/models/tent_small.glb",
       "kind": "model",
-      "description": "Smaller tent of dark woven cloth, front half closed",
+      "title": "Smaller long tent of dark woven cloth, front half closed",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3fbe3d0d7aaa225b7f72a70cc7fd983ada138ae90d20d1b687bd7a5c90ff1ba0"
+      "sha256": "4cd8e38b8cba42b2d262059d440f1fa1a82cb9f335c42baa1e4bab61224d4c67"
     },
     {
       "path": "assets/models/tool_adze.glb",
       "kind": "model",
-      "description": "Adze with a metal head leaning on a log",
+      "title": "Adze with a metal head leaning on a log",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "69d826cab8c7da3bf3c855508029bbb43e65add7aa80dc5757b3132f62433a1c"
+      "sha256": "898d4d33aeb00cfde63fb57efd8c4b2f5e7500d40492210792c211a1b0a57108"
     },
     {
       "path": "assets/models/tool_axe.glb",
       "kind": "model",
-      "description": "Axe with a metal head driven into a chopping block at a slant",
+      "title": "Axe with a metal head driven into a chopping block at a slant",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "fc92607f507a427e51ffd5482200febf173f7315ae6fc607af11572f58886932"
+      "sha256": "6ea7006b752123401fe366e762f2d641f9f4ef3e0ebb63a51ca5d71c4cc5a95c"
     },
     {
       "path": "assets/models/tool_mallet.glb",
       "kind": "model",
-      "description": "Wooden mallet leaning on a log",
+      "title": "Wooden mallet leaning on a log",
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "7a24394896d1e8d12f31c6a2ab62ef6321db50d84e3ea80da7f1e35e207f9d50"
+      "sha256": "13f7cbb07eeca1d3b4bbaff8e911d4b2db11a6cd756ae24db07cdd6bc51bfa5d"
     },
     {
       "path": "assets/models/tree_felled.glb",
       "kind": "model",
-      "description": "Felled conifer trunk lying on the ground, boughs cut",
+      "title": "Felled conifer trunk lying on the ground, boughs cut",
       "source": "tools/blender/models_trees.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "22ce290f1f2d0dcef36fc467ea0974b7d3482c4cbab64b3f8f2fb0734f7b521e"
+      "sha256": "5cbadba943fe6453d47902687de278c72be78e219c6b37059d546a683632f758"
     },
     {
       "path": "assets/models/tree_stump.glb",
       "kind": "model",
-      "description": "Stump of a felled conifer with a slanted cut and roots",
+      "title": "Stump of a felled conifer with a slanted cut and roots",
       "source": "tools/blender/models_trees.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "d089e6b5b71bfe3f5ccd26b3e6e97b45ee84904f0b3126390bf84ef2543eed59"
+      "sha256": "f4f66096c478f0303568f69c218f1bbc181c1b9f804b6fa53b5e9f01613c1e1b"
     },
     {
       "path": "assets/models/trestle.glb",
       "kind": "model",
-      "description": "Building ground: a trestle with splayed legs at its ends",
+      "title": "Building ground: a trestle with splayed legs at its ends",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "ccfae717d41398f767c307515eeb99302782ba33d8111f59167214bb17c44a82"
+      "sha256": "f4680d3ee4584d67b4ea764179bc066eeba8c321021219dc370c08b047b48cca"
     },
     {
       "path": "assets/models/wall_end.glb",
       "kind": "model",
-      "description": "Low settlement wall, end piece",
+      "title": "Low settlement wall, end piece",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "f79d9c4baec2aa92a49c3178cb863368a485977c9772ec34174232799bcb0fc9"
+      "sha256": "9ac43199bb9da3665693528460416d7ff9847a211dfcbf4e036312325309e65e"
     },
     {
       "path": "assets/models/wall_gap.glb",
       "kind": "model",
-      "description": "Low settlement wall with a gap",
+      "title": "Low settlement wall with a gap",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "f371e3b318c9b57403eb67f3fa6d10b023a5ef79dd496485fdae1214c9793158"
+      "sha256": "98aa601b747ebad9bd06c94fba9d1ad5cc14222470c8b8dc77675bbaacea3a8c"
     },
     {
       "path": "assets/models/wall_straight.glb",
       "kind": "model",
-      "description": "Low settlement wall of mud on a stone foot, 4 m",
+      "title": "Low settlement wall of mud on a stone foot, 4 m",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
-      "licence": "Project Tevah licence (LICENSE)",
+      "licence": "own",
       "date": "2026-12-05",
-      "sha256": "128e43af0c562653bf47bc96f791db4f3d04166c2951ce7b5bfb00dd73595232"
+      "sha256": "0ebd2ec9385927e476e751cb61dcb679eeced0bb874f30ce46ce8ac04f0b1a97"
     },
     {
       "path": "assets/textures/bark_conifer/bark_conifer_color.webp",
       "kind": "texture",
-      "description": "Conifer (pine) bark: color map, 1024 px. Poly Haven asset 'Pine Bark'",
+      "title": "Conifer (pine) bark: color map, 1024 px. Poly Haven asset 'Pine Bark'",
       "source": "https://polyhaven.com/a/pine_bark",
       "author": "Dimitrios Savva (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -565,7 +655,7 @@
     {
       "path": "assets/textures/bark_conifer/bark_conifer_normal.webp",
       "kind": "texture",
-      "description": "Conifer (pine) bark: normal map, 1024 px. Poly Haven asset 'Pine Bark'",
+      "title": "Conifer (pine) bark: normal map, 1024 px. Poly Haven asset 'Pine Bark'",
       "source": "https://polyhaven.com/a/pine_bark",
       "author": "Dimitrios Savva (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -577,7 +667,7 @@
     {
       "path": "assets/textures/bark_conifer/bark_conifer_rough.webp",
       "kind": "texture",
-      "description": "Conifer (pine) bark: rough map, 1024 px. Poly Haven asset 'Pine Bark'",
+      "title": "Conifer (pine) bark: rough map, 1024 px. Poly Haven asset 'Pine Bark'",
       "source": "https://polyhaven.com/a/pine_bark",
       "author": "Dimitrios Savva (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -589,7 +679,7 @@
     {
       "path": "assets/textures/earth_trodden/earth_trodden_color.webp",
       "kind": "texture",
-      "description": "Trodden, compacted earth: color map, 1024 px. Poly Haven asset 'Park Dirt'",
+      "title": "Trodden, compacted earth: color map, 1024 px. Poly Haven asset 'Park Dirt'",
       "source": "https://polyhaven.com/a/park_dirt",
       "author": "Christopher Melani (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -601,7 +691,7 @@
     {
       "path": "assets/textures/earth_trodden/earth_trodden_normal.webp",
       "kind": "texture",
-      "description": "Trodden, compacted earth: normal map, 1024 px. Poly Haven asset 'Park Dirt'",
+      "title": "Trodden, compacted earth: normal map, 1024 px. Poly Haven asset 'Park Dirt'",
       "source": "https://polyhaven.com/a/park_dirt",
       "author": "Christopher Melani (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -613,7 +703,7 @@
     {
       "path": "assets/textures/earth_trodden/earth_trodden_rough.webp",
       "kind": "texture",
-      "description": "Trodden, compacted earth: rough map, 1024 px. Poly Haven asset 'Park Dirt'",
+      "title": "Trodden, compacted earth: rough map, 1024 px. Poly Haven asset 'Park Dirt'",
       "source": "https://polyhaven.com/a/park_dirt",
       "author": "Christopher Melani (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -625,7 +715,7 @@
     {
       "path": "assets/textures/grass/grass_color.webp",
       "kind": "texture",
-      "description": "Lush grass: color map (2048 px). ambientCG asset Grass004",
+      "title": "Lush grass: color map (2048 px). ambientCG asset Grass004",
       "source": "https://ambientcg.com/a/Grass004",
       "author": "ambientCG",
       "licence": "CC0-1.0",
@@ -637,7 +727,7 @@
     {
       "path": "assets/textures/grass/grass_normal.webp",
       "kind": "texture",
-      "description": "Lush grass: normal map (1024 px). ambientCG asset Grass004",
+      "title": "Lush grass: normal map (1024 px). ambientCG asset Grass004",
       "source": "https://ambientcg.com/a/Grass004",
       "author": "ambientCG",
       "licence": "CC0-1.0",
@@ -649,7 +739,7 @@
     {
       "path": "assets/textures/grass/grass_rough.webp",
       "kind": "texture",
-      "description": "Lush grass: rough map (1024 px). ambientCG asset Grass004",
+      "title": "Lush grass: rough map (1024 px). ambientCG asset Grass004",
       "source": "https://ambientcg.com/a/Grass004",
       "author": "ambientCG",
       "licence": "CC0-1.0",
@@ -661,7 +751,7 @@
     {
       "path": "assets/textures/grass_dry/grass_dry_color.webp",
       "kind": "texture",
-      "description": "Dry grass ground: color map, 1024 px. Poly Haven asset 'Grass Ground'",
+      "title": "Dry grass ground: color map, 1024 px. Poly Haven asset 'Grass Ground'",
       "source": "https://polyhaven.com/a/grass_ground",
       "author": "Charlotte Baglioni (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -673,7 +763,7 @@
     {
       "path": "assets/textures/grass_dry/grass_dry_normal.webp",
       "kind": "texture",
-      "description": "Dry grass ground: normal map, 1024 px. Poly Haven asset 'Grass Ground'",
+      "title": "Dry grass ground: normal map, 1024 px. Poly Haven asset 'Grass Ground'",
       "source": "https://polyhaven.com/a/grass_ground",
       "author": "Charlotte Baglioni (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -685,7 +775,7 @@
     {
       "path": "assets/textures/grass_dry/grass_dry_rough.webp",
       "kind": "texture",
-      "description": "Dry grass ground: rough map, 1024 px. Poly Haven asset 'Grass Ground'",
+      "title": "Dry grass ground: rough map, 1024 px. Poly Haven asset 'Grass Ground'",
       "source": "https://polyhaven.com/a/grass_ground",
       "author": "Charlotte Baglioni (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -697,7 +787,7 @@
     {
       "path": "assets/textures/mud_wall/mud_wall_color.webp",
       "kind": "texture",
-      "description": "Rough plaster (used as mud plaster detail): color map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
+      "title": "Rough plaster (used as mud plaster detail): color map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
       "source": "https://polyhaven.com/a/white_plaster_rough_01",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -709,7 +799,7 @@
     {
       "path": "assets/textures/mud_wall/mud_wall_normal.webp",
       "kind": "texture",
-      "description": "Rough plaster (used as mud plaster detail): normal map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
+      "title": "Rough plaster (used as mud plaster detail): normal map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
       "source": "https://polyhaven.com/a/white_plaster_rough_01",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -721,7 +811,7 @@
     {
       "path": "assets/textures/mud_wall/mud_wall_rough.webp",
       "kind": "texture",
-      "description": "Rough plaster (used as mud plaster detail): rough map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
+      "title": "Rough plaster (used as mud plaster detail): rough map, 1024 px. Poly Haven asset 'White Plaster Rough 01'",
       "source": "https://polyhaven.com/a/white_plaster_rough_01",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -731,9 +821,29 @@
       "sha256": "95c2dbd78253011b3a0b83c27728689a94bc970381848396fe39373be60a16de"
     },
     {
+      "path": "assets/textures/needle_cards/cypress_sprig.png",
+      "kind": "texture",
+      "title": "Needle card: a cypress-like sprig of scale leaves, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "209c5fae229dfb84edfda70617a5a0d96d223456a28e762d6b88393271f91f11"
+    },
+    {
+      "path": "assets/textures/needle_cards/needle_twig.png",
+      "kind": "texture",
+      "title": "Needle card: a pine-like twig, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "7eb88afa6958dab85efe7282dbdb584b2ab7ead155a795f3dee0c729daaebc60"
+    },
+    {
       "path": "assets/textures/rock/rock_color.webp",
       "kind": "texture",
-      "description": "Dry rock surface: color map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
+      "title": "Dry rock surface: color map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
       "source": "https://polyhaven.com/a/rock_boulder_dry",
       "author": "Dimitrios Savva (Photography), Rico Cilliers (Processing), Poly Haven",
       "licence": "CC0-1.0",
@@ -745,7 +855,7 @@
     {
       "path": "assets/textures/rock/rock_normal.webp",
       "kind": "texture",
-      "description": "Dry rock surface: normal map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
+      "title": "Dry rock surface: normal map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
       "source": "https://polyhaven.com/a/rock_boulder_dry",
       "author": "Dimitrios Savva (Photography), Rico Cilliers (Processing), Poly Haven",
       "licence": "CC0-1.0",
@@ -757,7 +867,7 @@
     {
       "path": "assets/textures/rock/rock_rough.webp",
       "kind": "texture",
-      "description": "Dry rock surface: rough map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
+      "title": "Dry rock surface: rough map, 1024 px. Poly Haven asset 'Rock Boulder Dry'",
       "source": "https://polyhaven.com/a/rock_boulder_dry",
       "author": "Dimitrios Savva (Photography), Rico Cilliers (Processing), Poly Haven",
       "licence": "CC0-1.0",
@@ -769,7 +879,7 @@
     {
       "path": "assets/textures/sand_gravel/sand_gravel_color.webp",
       "kind": "texture",
-      "description": "Gravelly river sand: color map, 1024 px. Poly Haven asset 'Gravelly Sand'",
+      "title": "Gravelly river sand: color map, 1024 px. Poly Haven asset 'Gravelly Sand'",
       "source": "https://polyhaven.com/a/gravelly_sand",
       "author": "Dario Barresi (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -781,7 +891,7 @@
     {
       "path": "assets/textures/sand_gravel/sand_gravel_normal.webp",
       "kind": "texture",
-      "description": "Gravelly river sand: normal map, 1024 px. Poly Haven asset 'Gravelly Sand'",
+      "title": "Gravelly river sand: normal map, 1024 px. Poly Haven asset 'Gravelly Sand'",
       "source": "https://polyhaven.com/a/gravelly_sand",
       "author": "Dario Barresi (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -793,7 +903,7 @@
     {
       "path": "assets/textures/sand_gravel/sand_gravel_rough.webp",
       "kind": "texture",
-      "description": "Gravelly river sand: rough map, 1024 px. Poly Haven asset 'Gravelly Sand'",
+      "title": "Gravelly river sand: rough map, 1024 px. Poly Haven asset 'Gravelly Sand'",
       "source": "https://polyhaven.com/a/gravelly_sand",
       "author": "Dario Barresi (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -805,7 +915,7 @@
     {
       "path": "assets/textures/sky/sky_day_1k.hdr",
       "kind": "texture",
-      "description": "Lightly clouded midday sky (pure sky, no ground, no rain cloud) for image-based light, 1024 x 512 Radiance HDR",
+      "title": "Lightly clouded midday sky (pure sky, no ground, no rain cloud) for image-based light, 1024 x 512 Radiance HDR",
       "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
       "author": "Greg Zaal (Original), Jarod Guest (Sky edits), Poly Haven",
       "licence": "CC0-1.0",
@@ -817,7 +927,7 @@
     {
       "path": "assets/textures/soil/soil_color.webp",
       "kind": "texture",
-      "description": "Bare farm soil: color map, 1024 px. Poly Haven asset 'Farm Soil'",
+      "title": "Bare farm soil: color map, 1024 px. Poly Haven asset 'Farm Soil'",
       "source": "https://polyhaven.com/a/farm_soil",
       "author": "Amal Kumar (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -829,7 +939,7 @@
     {
       "path": "assets/textures/soil/soil_normal.webp",
       "kind": "texture",
-      "description": "Bare farm soil: normal map, 1024 px. Poly Haven asset 'Farm Soil'",
+      "title": "Bare farm soil: normal map, 1024 px. Poly Haven asset 'Farm Soil'",
       "source": "https://polyhaven.com/a/farm_soil",
       "author": "Amal Kumar (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -841,7 +951,7 @@
     {
       "path": "assets/textures/soil/soil_rough.webp",
       "kind": "texture",
-      "description": "Bare farm soil: rough map, 1024 px. Poly Haven asset 'Farm Soil'",
+      "title": "Bare farm soil: rough map, 1024 px. Poly Haven asset 'Farm Soil'",
       "source": "https://polyhaven.com/a/farm_soil",
       "author": "Amal Kumar (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -853,7 +963,7 @@
     {
       "path": "assets/textures/thatch/thatch_color.webp",
       "kind": "texture",
-      "description": "Reed thatch (used for straw and reeds, not for roofs): color map, 1024 px. Poly Haven asset 'Reed Roof 04'",
+      "title": "Reed thatch (used for straw and reeds, not for roofs): color map, 1024 px. Poly Haven asset 'Reed Roof 04'",
       "source": "https://polyhaven.com/a/reed_roof_04",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -865,7 +975,7 @@
     {
       "path": "assets/textures/thatch/thatch_normal.webp",
       "kind": "texture",
-      "description": "Reed thatch (used for straw and reeds, not for roofs): normal map, 1024 px. Poly Haven asset 'Reed Roof 04'",
+      "title": "Reed thatch (used for straw and reeds, not for roofs): normal map, 1024 px. Poly Haven asset 'Reed Roof 04'",
       "source": "https://polyhaven.com/a/reed_roof_04",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -877,7 +987,7 @@
     {
       "path": "assets/textures/thatch/thatch_rough.webp",
       "kind": "texture",
-      "description": "Reed thatch (used for straw and reeds, not for roofs): rough map, 1024 px. Poly Haven asset 'Reed Roof 04'",
+      "title": "Reed thatch (used for straw and reeds, not for roofs): rough map, 1024 px. Poly Haven asset 'Reed Roof 04'",
       "source": "https://polyhaven.com/a/reed_roof_04",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -889,7 +999,7 @@
     {
       "path": "assets/textures/wood_hewn/wood_hewn_color.webp",
       "kind": "texture",
-      "description": "Rough weathered wood grain: color map, 1024 px. Poly Haven asset 'Rough Wood'",
+      "title": "Rough weathered wood grain: color map, 1024 px. Poly Haven asset 'Rough Wood'",
       "source": "https://polyhaven.com/a/rough_wood",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -901,7 +1011,7 @@
     {
       "path": "assets/textures/wood_hewn/wood_hewn_normal.webp",
       "kind": "texture",
-      "description": "Rough weathered wood grain: normal map, 1024 px. Poly Haven asset 'Rough Wood'",
+      "title": "Rough weathered wood grain: normal map, 1024 px. Poly Haven asset 'Rough Wood'",
       "source": "https://polyhaven.com/a/rough_wood",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",
@@ -913,7 +1023,7 @@
     {
       "path": "assets/textures/wood_hewn/wood_hewn_rough.webp",
       "kind": "texture",
-      "description": "Rough weathered wood grain: rough map, 1024 px. Poly Haven asset 'Rough Wood'",
+      "title": "Rough weathered wood grain: rough map, 1024 px. Poly Haven asset 'Rough Wood'",
       "source": "https://polyhaven.com/a/rough_wood",
       "author": "Rob Tuytel (All), Poly Haven",
       "licence": "CC0-1.0",

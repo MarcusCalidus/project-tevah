@@ -53,8 +53,15 @@ def smooth01(x):
 
 
 def roof_col(seed):
+    """Packed earth of a roof: uneven in tone, with patches of fresh clay where it was mended."""
+
     def f(p, nrm):
         c = col_mix(MUD_DARK, MUD, 0.5 + 0.5 * fbm(p, 0.6, seed, 2))
+        patch = n3(p, 0.9, seed + 21)
+        if patch > 0.3:
+            c = col_mix(c, MUD_LIGHT, min(1.0, (patch - 0.3) * 4) * 0.8)
+        elif patch < -0.42:
+            c = col_mix(c, linear("earth_deep"), min(1.0, (-0.42 - patch) * 4) * 0.5)
         return c
 
     return f
@@ -182,15 +189,23 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
     roof_t = 0.32
     fall = 0.06
 
+    hx, hy = w / 2 + 0.12, d / 2 + 0.12
+
     def roof_deform(p):
+        """A slight fall for the water, a sag in the middle, an uneven surface, and a rounded edge
+        raised a little above the surface (no parapet)."""
         q = p.copy()
         rel = (q.y + d / 2) / d if roof_fall == "back" else (q.x + w / 2) / w
         if q.z > 0:
+            u, v = min(1.0, abs(q.x) / hx), min(1.0, abs(q.y) / hy)
             q.z -= fall * rel
-            q.z += 0.04 * fbm(q, 0.9, seed + 11, 2)
+            q.z -= 0.07 * (1 - u * u) * (1 - v * v)
+            q.z += 0.03 * fbm(q, 1.4, seed + 11, 3)
+            edge = max(u, v)
+            q.z += 0.06 * max(0.0, min(1.0, (edge - 0.86) / 0.08))
         return q
 
-    block(b, (x0 - 0.12, y0 - 0.12, roof_lo), (x1 + 0.12, y1 + 0.12, roof_lo + roof_t), roof_col(seed), mat="earth_trodden", radius=0.12, amp=0.02, seed=seed + 12, cell=0.7, deform=roof_deform)
+    block(b, (x0 - 0.12, y0 - 0.12, roof_lo), (x1 + 0.12, y1 + 0.12, roof_lo + roof_t), roof_col(seed), mat="earth_trodden", radius=0.12, amp=0.02, seed=seed + 12, cell=0.32, deform=roof_deform)
     n_beams = max(3, int(w / 0.55))
     for k in range(n_beams):
         if rng.random() < 0.3:
@@ -569,19 +584,22 @@ def spear(length=2.0):
 
 
 def smith_wares_weapons():
-    """The smith's wares that the household does not choose: spearheads and blades without handles
-    or guards lying at a slant on their own small bench, and three spears leaning at different
-    angles on a wall stub taller than they are (so no shaft crosses its level top), never crossing
-    each other. Placed beside the smithy; can be left out."""
+    """The smith's wares that the household does not choose: three spears lying along a long low
+    bench, side by side and never crossing (a shaft lies along the bench's edges, never across a
+    level line), and spearheads and blades without handles or guards lying at a slant on a small
+    bench of their own. Placed beside the smithy; can be left out."""
     rng = rng_for("smith_wares_weapons")
     b = Builder()
-    block(b, (-0.9, 0.0, -0.05), (0.9, 0.45, 2.4), wall_col(71.0), radius=0.12, amp=0.03, seed=71.0, cell=0.5)
-    for k, (x, ang) in enumerate(((-0.55, 72), (-0.1, 80), (0.4, 76))):
+    for x in (-0.95, 0.95):
+        block(b, (x - 0.15, -0.25, 0.0), (x + 0.15, 0.25, 0.38), stone_col(71.0 + x), mat="rock", radius=0.05, amp=0.02, seed=71.0 + x, cell=0.3)
+    beam(b, (-1.2, 0.0, 0.42), (1.2, 0.0, 0.42), 0.5, 0.07, linear("wood"), 71.5, segs=2)
+    for k, (y, ang) in enumerate(((-0.14, 0.02), (0.0, -0.015), (0.14, 0.01))):
         L = 2.0 - 0.1 * k
-        m = Matrix.Translation(Vector((x, -L * math.cos(math.radians(ang)) - 0.02, 0.0))) @ Matrix.Rotation(-(math.pi / 2 - math.radians(ang)), 4, "X")
+        # a spear is built along +z; lay it down along x on the bench top, head toward +x
+        m = Matrix.Translation(Vector((-L / 2 + 0.05 * k, y, 0.475))) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y")
         b.merge(spear(L), m)
-    # their own small bench beside the wall stub (not in front of the spears)
-    by, bxo = -0.2, 2.0
+    # their own small bench beside it
+    by, bxo = -0.1, 2.4
     for x in (-0.65, 0.65):
         block(b, (bxo + x - 0.15, by - 0.2, 0.0), (bxo + x + 0.15, by + 0.2, 0.45), stone_col(72.0 + x), mat="rock", radius=0.05, amp=0.02, seed=72.0 + x, cell=0.3)
     beam(b, (bxo - 0.85, by, 0.5), (bxo + 0.85, by, 0.5), 0.45, 0.07, linear("wood"), 73.0, segs=2)
