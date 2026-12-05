@@ -5,7 +5,7 @@
  */
 
 /** Section 3: the eight members of the household. */
-export const MEMBERS = [
+export const MEMBERS = Object.freeze([
   'noah',
   'noah_wife',
   'shem',
@@ -14,15 +14,15 @@ export const MEMBERS = [
   'ham_wife',
   'japheth',
   'japheth_wife',
-] as const;
+] as const);
 export type MemberId = (typeof MEMBERS)[number];
 
 /** Section 12: the husbands, whose ids name the couples in a disagreement. */
-export const HUSBANDS = ['noah', 'shem', 'ham', 'japheth'] as const;
+export const HUSBANDS = Object.freeze(['noah', 'shem', 'ham', 'japheth'] as const);
 export type HusbandId = (typeof HUSBANDS)[number];
 
 /** Section 2: terrain kinds. */
-export const TERRAINS = [
+export const TERRAINS = Object.freeze([
   'plain',
   'field',
   'forest',
@@ -33,11 +33,11 @@ export const TERRAINS = [
   'settlement',
   'home',
   'ark',
-] as const;
+] as const);
 export type TerrainId = (typeof TERRAINS)[number];
 
 /** Section 2: the nine regions of the map. */
-export const REGIONS = [
+export const REGIONS = Object.freeze([
   'home_valley',
   'western_woods',
   'northern_hills',
@@ -47,19 +47,19 @@ export const REGIONS = [
   'river_bend',
   'eastern_plain',
   'far_uplands',
-] as const;
+] as const);
 export type RegionId = (typeof REGIONS)[number];
 
 /** Section 11: the states of a region. */
-export const REGION_STATUSES = ['safe', 'threatened', 'unsafe'] as const;
+export const REGION_STATUSES = Object.freeze(['safe', 'threatened', 'unsafe'] as const);
 export type RegionStatus = (typeof REGION_STATUSES)[number];
 
 /** Section 1: the four seasons of a year, in order. */
-export const SEASONS = ['sowing', 'growing', 'harvest', 'fallow'] as const;
+export const SEASONS = Object.freeze(['sowing', 'growing', 'harvest', 'fallow'] as const);
 export type SeasonId = (typeof SEASONS)[number];
 
 /** Section 5: the tasks a member can be given. */
-export const TASKS = [
+export const TASKS = Object.freeze([
   'fell',
   'haul',
   'hew',
@@ -71,28 +71,37 @@ export const TASKS = [
   'store',
   'explore',
   'warn',
+  'visit_smith',
   'stay',
-] as const;
+] as const);
 export type TaskId = (typeof TASKS)[number];
 
+/** Section 22: the household's two sets of tools: felling tools (axes, for `fell`) and shaping tools (adzes and mallets, for `hew` and `join`). */
+export const TOOL_SETS = Object.freeze(['felling', 'shaping'] as const);
+export type ToolSet = (typeof TOOL_SETS)[number];
+
+/** Section 22: the words for the condition of a set of tools. */
+export const TOOL_CONDITIONS = Object.freeze(['sharp', 'worn', 'blunt'] as const);
+export type ToolCondition = (typeof TOOL_CONDITIONS)[number];
+
 /** Section 3: the practice groups. */
-export const PRACTICE_GROUPS = ['fell', 'haul', 'hew', 'join', 'tar', 'farm', 'store'] as const;
+export const PRACTICE_GROUPS = Object.freeze(['fell', 'haul', 'hew', 'join', 'tar', 'farm', 'store'] as const);
 export type PracticeGroup = (typeof PRACTICE_GROUPS)[number];
 
 /** Section 5: what a `haul` order carries. */
-export const CARGOS = ['logs', 'raw_tar'] as const;
+export const CARGOS = Object.freeze(['logs', 'raw_tar'] as const);
 export type Cargo = (typeof CARGOS)[number];
 
 /** Sections 5, 9 and 10: the stocks the household keeps. */
-export const RESOURCES = ['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'] as const;
+export const RESOURCES = Object.freeze(['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'] as const);
 export type ResourceId = (typeof RESOURCES)[number];
 
 /** Section 7: the materials built into stages. */
-export const MATERIALS = ['beams', 'pitch'] as const;
+export const MATERIALS = Object.freeze(['beams', 'pitch'] as const);
 export type MaterialId = (typeof MATERIALS)[number];
 
 /** Section 6: the ten skills. */
-export const SKILLS = [
+export const SKILLS = Object.freeze([
   'carpentry',
   'joinery',
   'scaffolding',
@@ -103,15 +112,15 @@ export const SKILLS = [
   'field_care',
   'food_drying',
   'store_keeping',
-] as const;
+] as const);
 export type SkillId = (typeof SKILLS)[number];
 
 /** Section 6: the four branches of the skill tree, drawn left to right. */
-export const SKILL_BRANCHES = ['building', 'timber', 'tar', 'food'] as const;
+export const SKILL_BRANCHES = Object.freeze(['building', 'timber', 'tar', 'food'] as const);
 export type SkillBranch = (typeof SKILL_BRANCHES)[number];
 
 /** Section 7: every build stage that a design can have (deck_4 only with four decks). */
-export const STAGES = [
+export const STAGES = Object.freeze([
   'frame',
   'deck_1',
   'deck_2',
@@ -121,15 +130,15 @@ export const STAGES = [
   'coating',
   'window',
   'door',
-] as const;
+] as const);
 export type StageId = (typeof STAGES)[number];
 
 /** Section 8: the design sections, in the order of their stages. */
-export const DESIGN_SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;
+export const DESIGN_SECTIONS = Object.freeze(['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const);
 export type SectionId = (typeof DESIGN_SECTIONS)[number];
 
 /** Section 8: the design parameters. Their options are in `DESIGN_PARAMETERS` (data/design.ts). */
-export const DESIGN_PARAMETER_IDS = [
+export const DESIGN_PARAMETER_IDS = Object.freeze([
   'hull_material',
   'hull_length',
   'hull_width',
@@ -139,31 +148,34 @@ export const DESIGN_PARAMETER_IDS = [
   'coating_sides',
   'window_gap',
   'door_position',
-] as const;
+] as const);
 export type DesignParameterId = (typeof DESIGN_PARAMETER_IDS)[number];
 
 /** Section 4: worship formats. */
-export const WORSHIP_FORMATS = ['account', 'retell', 'prayer', 'prepare'] as const;
+export const WORSHIP_FORMATS = Object.freeze(['account', 'retell', 'prayer', 'prepare'] as const);
 export type WorshipFormat = (typeof WORSHIP_FORMATS)[number];
 
 /** Section 12: worship topics for the formats `account` and `retell`, taken in turn. */
-export const WORSHIP_TOPICS = ['creation', 'garden', 'promise', 'abel', 'enoch', 'ark_instructions'] as const;
+export const WORSHIP_TOPICS = Object.freeze(['creation', 'garden', 'promise', 'abel', 'enoch', 'ark_instructions'] as const);
 export type WorshipTopic = (typeof WORSHIP_TOPICS)[number];
 
 /** Section 4: topics of the format `prepare`. */
-export const PREPARE_TOPICS = ['ridicule', 'violence'] as const;
+export const PREPARE_TOPICS = Object.freeze(['ridicule', 'violence'] as const);
 export type PrepareTopic = (typeof PREPARE_TOPICS)[number];
 
 /** Section 12: the words for family unity. */
-export const UNITY_WORDS = ['close', 'steady', 'strained', 'tense', 'divided', 'breaking'] as const;
+export const UNITY_WORDS = Object.freeze(['close', 'steady', 'strained', 'tense', 'divided', 'breaking'] as const);
 export type UnityWord = (typeof UNITY_WORDS)[number];
 
 /** Section 15: the four failures. */
-export const FAILURES = ['food_out', 'member_in_danger', 'design_mismatch', 'unity_lost'] as const;
+export const FAILURES = Object.freeze(['food_out', 'member_in_danger', 'design_mismatch', 'unity_lost'] as const);
 export type FailureId = (typeof FAILURES)[number];
 
-/** Section 5: why an order is not possible. */
-export const REFUSAL_REASONS = [
+/**
+ * Section 5: why an order is not possible. `no_smith`: a `visit_smith` order to a settlement
+ * without a smith; `nothing_to_repair`: it names no set, or only sets in full condition (section 22).
+ */
+export const REFUSAL_REASONS = Object.freeze([
   'unexplored',
   'path_blocked',
   'region_unsafe',
@@ -174,23 +186,25 @@ export const REFUSAL_REASONS = [
   'wrong_stage',
   'design_not_set',
   'settlement_field',
-] as const;
+  'no_smith',
+  'nothing_to_repair',
+] as const);
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
 /** Section 8: why a design change is refused. */
-export const DESIGN_REFUSALS = ['section_locked', 'invalid_value'] as const;
+export const DESIGN_REFUSALS = Object.freeze(['section_locked', 'invalid_value'] as const);
 export type DesignRefusal = (typeof DESIGN_REFUSALS)[number];
 
 /** Section 19: why the campaign refuses to end a season (no further season can be played). */
-export const SEASON_REFUSALS = ['campaign_complete'] as const;
+export const SEASON_REFUSALS = Object.freeze(['campaign_complete'] as const);
 export type SeasonRefusal = (typeof SEASON_REFUSALS)[number];
 
 /** Why a saved campaign cannot be loaded. */
-export const LOAD_REFUSALS = ['invalid', 'unknown_version', 'invalid_state'] as const;
+export const LOAD_REFUSALS = Object.freeze(['invalid', 'unknown_version', 'invalid_state'] as const);
 export type LoadRefusal = (typeof LOAD_REFUSALS)[number];
 
 /** Section 13: the two kinds of response to a warning visit. */
-export const WARN_RESPONSE_KINDS = ['ridicule', 'indifference'] as const;
+export const WARN_RESPONSE_KINDS = Object.freeze(['ridicule', 'indifference'] as const);
 export type WarnResponseKind = (typeof WARN_RESPONSE_KINDS)[number];
 
 /** Number of text variants of `warn_response` (per kind), `settlement_ridicule` and `disagreement`: variant 0 to 2. */
@@ -204,12 +218,15 @@ export const VARIANT_COUNT = 3;
  *   joined {member, stage, beams}; coated {member, pitch}; sown {member, hex, amount};
  *   tended {member, hex, amount}; harvested {member, hex, food}; stored {member, food};
  *   warned {member, hex}; stayed {member}.
+ * - Section 22: tools_repaired {member, set, food}: a set repaired at the smith's for that much
+ *   food; tools_unpaid {member, set, price}: the larder did not hold the price, so the set was not
+ *   repaired and nothing was paid; tools_worn {set, condition}: a set became `worn` or `blunt`.
  * - stage_finished {stage}; section_passed {section}; skill_learned {skill}; skill_progress {skill, points, cost}.
  * - food_eaten {larder, stores}; food_spoiled {larder, stores}; fields_cleared {}.
  * - region_threatened {region}; region_unsafe {region}; region_safe {region}.
  * - unity_word {word}: the word of family unity after the season, when it changed.
  */
-export const REPORT_IDS = [
+export const REPORT_IDS = Object.freeze([
   'order_refused',
   'explored',
   'felled',
@@ -225,6 +242,9 @@ export const REPORT_IDS = [
   'stored',
   'warned',
   'stayed',
+  'tools_repaired',
+  'tools_unpaid',
+  'tools_worn',
   'stage_finished',
   'section_passed',
   'skill_learned',
@@ -236,7 +256,7 @@ export const REPORT_IDS = [
   'region_unsafe',
   'region_safe',
   'unity_word',
-] as const;
+] as const);
 export type ReportId = (typeof REPORT_IDS)[number];
 
 /**
@@ -247,9 +267,13 @@ export type ReportId = (typeof REPORT_IDS)[number];
  * - warn_response {kind, variant, hex}: the response to Noah's visit; kind `ridicule` or `indifference`.
  * - settlement_ridicule {variant}; disagreement {variant, couple_a, couple_b}; disagreement_resolved {couple_a, couple_b}.
  * - nephilim_event_1 .. nephilim_event_4 {region}: the named violence events.
- * - lamech_death {}; warn_reminder {}; complete {}.
+ * - lamech_death {}; complete {}.
+ * - smith_offer {}: section 22 (decision 46): told once, in the season of the household's first
+ *   visit to a smith that is carried out; the smith offers weapons and the household declines. No effect.
+ * - warn_reminder {ever_warned}: `ever_warned` is true if Noah has made a warning visit before
+ *   (the season of the last visit stays hidden, section 21).
  */
-export const EVENT_IDS = [
+export const EVENT_IDS = Object.freeze([
   'commission',
   'worship',
   'warn_response',
@@ -262,10 +286,11 @@ export const EVENT_IDS = [
   'nephilim_event_4',
   'lamech_death',
   'warn_reminder',
+  'smith_offer',
   'complete',
-] as const;
+] as const);
 export type EventId = (typeof EVENT_IDS)[number];
 
 /** Named prepared states (fixtures). */
-export const FIXTURES = ['start', 'early', 'midgame', 'design', 'late', 'complete'] as const;
+export const FIXTURES = Object.freeze(['start', 'early', 'midgame', 'design', 'late', 'complete'] as const);
 export type FixtureName = (typeof FIXTURES)[number];

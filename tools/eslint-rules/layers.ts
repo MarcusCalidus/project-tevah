@@ -42,10 +42,10 @@ export const ALLOWED: Readonly<Record<Restricted, readonly Layer[]>> = {
 
 /** Packages (besides relative files) a layer may import. Everything else, including `node:` modules, is refused. */
 const PACKAGES: Readonly<Partial<Record<Layer, readonly string[]>>> = {
-  art: ['pixi.js'],
+  art: ['pixi.js', 'three'],
   audio: [],
-  render: ['pixi.js'],
-  app: ['pixi.js'],
+  render: ['pixi.js', 'three'],
+  app: ['pixi.js', 'three'],
   campaign: ['node:'],
 };
 

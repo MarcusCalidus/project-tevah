@@ -18,7 +18,9 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | not yet checked | noch nicht geprüft | fixed | The mark on unchecked content |
 | not yet as commanded | noch nicht genau so, wie Gott es gesagt hat | fixed | The failure message (decision 18, 2026-12-05). The German follows the German Genesis 6:22, which has no form of "gebieten": see "Failure message" below |
 | hull frame | Rumpfrahmen | fixed | The first build stage (decision 17, 2026-12-05). The sources describe no keel |
-| sowing season, growing season, harvest season, fallow season | Saatzeit, Wachstumszeit, Erntezeit, Brachzeit | working | Farming names (decision 21). The wording is content and `needs-check` |
+| Sowing, Growing, Harvest, Fallow (the four seasons) | Aussaat, Wachstum, Ernte, Brache | working | Farming names (decision 21), as the texts have them (`season.*`). The wording is content and `needs-check` |
+| larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
+| Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
 
 ## Terms from the account
 
@@ -52,6 +54,51 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | household | Hausgemeinschaft | confirmed from the Study Edition | Hebrews 11:7 / Hebräer 11:7 | The game's own German texts say „Familie“; open question in `docs/content-check.md` |
 | preacher of righteousness | Prediger der Gerechtigkeit | confirmed from the Study Edition | 2 Peter 2:5 / 2. Petrus 2:5 | |
 | Flood | Sintflut | confirmed from the Study Edition | Genesis 7 / 1. Mose 7 | |
+
+## Cain's line, tents and metal (Genesis 4:16-24)
+
+Looked up by the `content` agent on 2026-12-05 in Genesis 4 of the English Study Edition (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4) and of the German Study Edition (https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4), each in its own language. Background in `docs/history-notes.md`, B7 and C5. None of these persons may appear in a settlement of the game (CONTRIBUTING section 2); the names are here for the notes view and for checking.
+
+| English | German | Status | Reference | Note |
+| --- | --- | --- | --- | --- |
+| land of Exile (footnote: Nod) | Land der Verbannung (Fußnote: Land Nod) | confirmed from the Study Edition | Genesis 4:16 / 1. Mose 4:16 | Where Cain settled, east of Eden |
+| Enoch (son of Cain, and his city) | Henoch | confirmed from the Study Edition | Genesis 4:17 / 1. Mose 4:17 | Not Enoch the son of Jared (Genesis 5) |
+| Irad, Mehujael, Methushael | Irad, Mehujaël, Methuschaël | confirmed from the Study Edition | Genesis 4:18 / 1. Mose 4:18 | German spellings as printed, without the stress marks |
+| Lamech (son of Methushael) | Lamech | confirmed from the Study Edition | Genesis 4:18-24 / 1. Mose 4:18-24 | Cain's line. Not Noah's father (Genesis 5) |
+| Adah, Zillah | Ada, Zilla | confirmed from the Study Edition | Genesis 4:19 / 1. Mose 4:19 | Lamech's two wives |
+| Jabal, Jubal | Jabal, Jubal | confirmed from the Study Edition | Genesis 4:20, 21 / 1. Mose 4:20, 21 | Sons of Adah |
+| Naamah | Naama | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | Tubal-cain's sister; the verse says nothing more of her |
+| founder | Stammvater | confirmed from the Study Edition | Genesis 4:20, 21 / 1. Mose 4:20, 21 | Said of Jabal and of Jubal |
+| dwell in tents; tent | in Zelten wohnen; Zelt | confirmed from the Study Edition | Genesis 4:20 / 1. Mose 4:20 | |
+| (have) livestock | Vieh (züchten) | confirmed from the Study Edition | Genesis 4:20 / 1. Mose 4:20 | The German verse has the verb „züchten“. Neither language says which animals |
+| harp | Harfe | confirmed from the Study Edition | Genesis 4:21 / 1. Mose 4:21 | |
+| pipe (footnote: flute) | Flöte (Fußnote: Pfeife) | confirmed from the Study Edition | Genesis 4:21 / 1. Mose 4:21 | The two languages have text and footnote the other way round |
+| forger (of tools) | schmiedete (verb) | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | English has a noun, German a verb in the Präteritum |
+| tool | Werkzeug | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | German verse: „Kupfer- und Eisenwerkzeuge“, „die verschiedensten“ |
+| copper, iron | Kupfer, Eisen | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | |
+| smith | Schmied | working | | Not a word of either verse. „Schmied“ is the German *Insight* article „Tubal-Kain“'s word for him; the English *Insight* says "forger" and has an article "Metalworker" (German title „Metallbearbeiter“, seen in the search list, not opened). Interface use only |
+
+## Parts of a house
+
+Read by the `content` agent on 2026-12-05 in the German Study Edition's media page „Haus im 1. Jahrhundert“ (https://wol.jw.org/de/wol/d/r10/lp-x/1001072003), beside its English page "A First-Century House". Single terms only, in base form. They describe houses of Israel in the first century, not of Noah's time (`docs/history-notes.md`, B6). Status: `working`, from a publication page rather than a verse; the maintainer still checks them.
+
+| English | German | Note |
+| --- | --- | --- |
+| mud brick (sun-dried) | Lehmziegel | The page has the plural |
+| rough stone | grob behauener Stein | |
+| plastered (walls) | verputzt | The noun „Putz“ does not occur |
+| roof | Dach | |
+| beam | Balken | |
+| rafter | Sparren | |
+| branch | Zweig | |
+| reed mat | Schilfgeflecht | „Schilf“ is reed |
+| earth layer | Erdschicht | Also „Erde“, „Lehm“ |
+| post | Pfosten | |
+| stairs | Treppe | |
+| outside ladder | Außenleiter | |
+| floor | Boden | Packed earth is „gestampfte Erde“; paved is „gepflastert“ |
+
+Not read in German: courtyard, window, lattice, door, doorpost, threshold, parapet. The German *Insight* article „Haus“ was not found at the address tried. Use „Hof“, „Fenster“, „Tür“ only as plain words of the interface until they are looked up.
 
 ## Book names in references
 

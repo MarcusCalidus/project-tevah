@@ -9,9 +9,9 @@ function strategy(name: string) {
 }
 
 describe('campaign runs', () => {
-  it('has the seventeen strategies, each with a name once', () => {
-    expect(STRATEGIES).toHaveLength(17);
-    expect(new Set(STRATEGY_NAMES).size).toBe(17);
+  it('has the eighteen strategies, each with a name once', () => {
+    expect(STRATEGIES).toHaveLength(18);
+    expect(new Set(STRATEGY_NAMES).size).toBe(18);
   });
 
   it('plays the reference to the end with a full record', () => {
@@ -43,14 +43,20 @@ describe('campaign runs', () => {
     expect(record.failures.every((f) => f.kind === 'design_mismatch' && f.step === 'plan')).toBe(true);
   });
 
-  it('returns to the start of the year when the restart fails too, and goes on', () => {
+  it('a household that never worships is corrected for a while, then ends stuck on unity_lost without looping', () => {
     const { record } = playRun(strategy('no_worship'), 2);
-    expect(record.completed).toBe(true);
+    expect(record).toMatchObject({ completed: false, stopReason: 'stuck', stuck: { kind: 'unity_lost' } });
+    expect(record.failures.length).toBeGreaterThan(1);
+    expect(record.failures.length).toBeLessThan(40);
+    expect(record.failures.every((f) => f.kind === 'unity_lost')).toBe(true);
+    // Earlier seasons were saved by the restart with the reference plan: a failed plan with no failed restart after it.
     const steps = record.failures.map((f) => f.step);
-    const at = steps.indexOf('restart');
-    expect(at).toBeGreaterThan(0);
-    expect(steps[at - 1]).toBe('plan');
-    expect(record.failures[at]?.kind).toBe('unity_lost');
+    expect(steps[0]).toBe('plan');
+    expect(steps[1]).toBe('plan');
+    // The end: the plan and the restart fail, the year is replayed once, and both fail again at the same turn.
+    const last = record.failures.slice(-4);
+    expect(last.map((f) => f.step)).toEqual(['plan', 'restart', 'plan', 'restart']);
+    expect(new Set(last.map((f) => f.turn))).toEqual(new Set([record.stuck?.turn]));
   });
 
   it('records a run as stuck with its reason when the correction fails', () => {
@@ -60,10 +66,12 @@ describe('campaign runs', () => {
     expect(record.stuck).toMatchObject({ kind: 'unity_lost' });
     expect(record.failures.map((f) => f.step).slice(-4)).toEqual(['plan', 'restart', 'plan', 'restart']);
     expect(record.failures[record.failures.length - 1]?.turn).toBe(record.stuck?.turn);
+    expect(record.failureCounts.unity_lost).toBe(record.failures.length);
   });
 
   it('plays the rolled-back year once in the record', () => {
     const { record } = playRun(strategy('no_worship'), 2);
+    expect(record.stopReason).toBe('stuck');
     expect(record.bands.reduce((sum, b) => sum + b.seasons, 0)).toBe(record.finishTurn);
   });
 
@@ -75,8 +83,19 @@ describe('campaign runs', () => {
 
   it('the options make a difference the harness can see', () => {
     expect(playRun(strategy('never_warn'), 1).record.finishTurn).not.toBe(playRun(strategy('reference'), 1).record.finishTurn);
-    expect(playRun(strategy('alternate_worship'), 1).record.completed).toBe(true);
+    // Worship every second season is no longer enough: unity is lost (section 12) and the run ends stuck.
+    expect(playRun(strategy('alternate_worship'), 1).record).toMatchObject({ completed: false, stopReason: 'stuck', stuck: { kind: 'unity_lost' } });
     expect(playRun(strategy('one_format'), 1, 20).record.bands[0]?.seasons).toBe(20);
+  });
+
+  it('the reference visits the smith and never_smith, which does not, finishes later', () => {
+    const visits = (r: ReturnType<typeof playRun>['record']) => r.bands.reduce((sum, b) => sum + b.memberSeasons.visit_smith, 0);
+    const reference = playRun(strategy('reference'), 1).record;
+    const never = playRun(strategy('never_smith'), 1).record;
+    expect(visits(reference)).toBeGreaterThan(0);
+    expect(visits(never)).toBe(0);
+    expect(never.completed).toBe(true);
+    expect(never.finishTurn).toBeGreaterThan(reference.finishTurn);
   });
 
   it('the same seed gives byte-identical campaigns and records', () => {

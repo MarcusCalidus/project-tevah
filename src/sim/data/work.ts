@@ -42,7 +42,7 @@ export const REST_COST = 0.06;
 /** Section 4: share of work that talking a disagreement through costs each of the four members of the two couples. */
 export const TALK_COST = 0.2;
 /** Section 4: share of work that comfort after a death costs. */
-export const COMFORT_COST = 0.1;
+export const COMFORT_COST = 0.05;
 
 /** Section 3: the practice group of each task (`null`: the task gives no practice). */
 export const TASK_GROUP: Readonly<Record<TaskId, PracticeGroup | null>> = {
@@ -57,10 +57,15 @@ export const TASK_GROUP: Readonly<Record<TaskId, PracticeGroup | null>> = {
   store: 'store',
   explore: null,
   warn: null,
+  visit_smith: null,
   stay: null,
 };
 
-/** Section 16: the order in which tasks are resolved. */
+/**
+ * Section 16: the order in which tasks are resolved. Section 16 does not list `visit_smith`
+ * (section 22 came later); it comes last, so the smith is paid from the larder after the harvest
+ * and the storing of the same season, and repairs the tools after the season's wear.
+ */
 export const TASK_ORDER: readonly TaskId[] = [
   'explore',
   'fell',
@@ -73,4 +78,5 @@ export const TASK_ORDER: readonly TaskId[] = [
   'farm',
   'store',
   'warn',
+  'visit_smith',
 ];

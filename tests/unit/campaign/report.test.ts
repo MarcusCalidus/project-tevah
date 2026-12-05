@@ -34,6 +34,8 @@ describe('campaign report', () => {
     expect(reference?.yearMin).toBeLessThanOrEqual(reference?.yearMedian ?? 0);
     expect(reference?.yearMedian).toBeLessThanOrEqual(reference?.yearMax ?? 0);
     expect(batch.summaries[1]?.failures.unity_lost).toBeGreaterThan(0);
+    expect(reference?.smithVisits).toBeGreaterThan(0);
+    expect(consoleText(batch)).toContain('smith visits');
   });
 
   it('the finishing years count completed runs only', () => {
@@ -85,9 +87,9 @@ describe('campaign report', () => {
 describe('quick checks', () => {
   it('all pass on the real simulation', () => {
     const checks = quickChecks();
-    expect(checks).toHaveLength(6);
+    expect(checks).toHaveLength(8);
     expect(checks.filter((c) => !c.ok)).toEqual([]);
-    expect(formatChecks(checks).split('\n')).toHaveLength(6);
+    expect(formatChecks(checks).split('\n')).toHaveLength(8);
   });
 
   it('fail when the reference fails or runs too long', () => {

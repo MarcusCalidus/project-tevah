@@ -47,7 +47,7 @@ export function hasSkill(state: GameState, skill: SkillId): boolean {
   return state.learned.includes(skill);
 }
 
-/** Cached cost fields, keyed by the (frozen) explored array and checked against the (frozen) regions. */
+/** Cached cost fields, keyed by the (sealed) explored array and checked against the (sealed) regions. */
 const fieldCache = new WeakMap<readonly number[], { readonly regions: GameState['regions']; readonly field: CostField }>();
 
 function computeSiteCosts(state: GameState): CostField {
@@ -62,12 +62,11 @@ function computeSiteCosts(state: GameState): CostField {
 
 /**
  * Section 2: path costs from the site over explored hexes. Hexes in an `unsafe` region and water
- * are blocked. Cached only while the explored hexes and the regions are frozen, so the cache can
- * never go stale: an array that can still change is never used as a key.
+ * are blocked. Cached only for explored hexes and regions that the core froze throughout itself
+ * (sealed), so the cache can never go stale: an array that can still change is never used as a key.
  */
 export function siteCosts(state: GameState): CostField {
-  const cacheable =
-    Object.isFrozen(state.explored) && Object.isFrozen(state.regions) && state.regions.every((r) => Object.isFrozen(r));
+  const cacheable = isSealed(state.explored) && isSealed(state.regions);
   if (!cacheable) return computeSiteCosts(state);
   const entry = fieldCache.get(state.explored);
   if (entry && entry.regions === state.regions) return entry.field;
@@ -106,17 +105,36 @@ export function pathTo(state: GameState, hex: number): { readonly cost: number; 
   return path ? { cost: (field.cost[best] as number) + step, path: [...path, hex] } : null;
 }
 
-/** Freezes plain data and everything in it. Objects that are already frozen are taken as frozen throughout. */
+/**
+ * Objects that the core has frozen all the way down itself. Only these are taken as frozen
+ * throughout: an object a caller froze (perhaps only at the top) is never trusted, and its inner
+ * objects are never frozen by the core.
+ */
+const sealed = new WeakSet<object>();
+
+/** Whether the core froze this value all the way down itself. */
+export function isSealed(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && sealed.has(value);
+}
+
+/**
+ * Freezes plain data that the core made itself, and everything in it. Never call it on a value a
+ * caller handed in (use `owned`): it would freeze the caller's objects.
+ */
 export function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+  if (value !== null && typeof value === 'object' && !sealed.has(value)) {
     Object.freeze(value);
     for (const v of Object.values(value as object)) deepFreeze(v);
+    sealed.add(value);
   }
   return value;
 }
 
-/** A frozen version of plain data that a caller handed in: itself if frozen, otherwise a frozen copy. */
+/**
+ * Plain data that a caller handed in, as the core may keep it: itself if the core sealed it,
+ * otherwise a sealed copy. The caller's value is never frozen or changed.
+ */
 export function owned<T>(value: T): T {
-  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  if (value === null || typeof value !== 'object' || sealed.has(value)) return value;
   return deepFreeze(clone(value)) as T;
 }

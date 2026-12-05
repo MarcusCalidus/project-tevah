@@ -29,7 +29,7 @@ You build the DOM interface of Project Tevah. The lead agent gives you one task 
 - **The interface does not scale with the map**, and the page is never zoomed.
 - **German is longer than English.** Check every screen in both languages; no text may overflow its box or be cut off.
 - **No cross shapes in layout:** the gaps between buttons of two columns must not meet as a plus sign (offset the rows or use one continuous gap). The characters "+", "−" and "×" on buttons are allowed (decision 14).
-- **Nothing from Civilization:** no layout, frame, colour or font. System font stacks only; no font file.
+- **Nothing from Civilization:** no layout, frame, colour or font. Use system font stacks until the lead gives you bundled fonts: open-licensed fonts are allowed (decision 38) but are chosen by the maintainer at the interface checkpoint, and never loaded from a font service.
 - **Colours** come from CSS variables generated from `src/art/palette.ts`. No colour literal in a style sheet.
 - **Unity is shown as a word, never as a number or a bar.** No counter of warnings, worship evenings or prayers anywhere.
 - **Jehovah's instructions** appear as a parchment-style text panel with the reference and a link to wol.jw.org. No picture.

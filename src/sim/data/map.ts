@@ -104,11 +104,23 @@ export const TAR_COST_TOLERANCE = 2;
 export const SETTLEMENT_COST_MIN = 9;
 /** Section 2: upper limit of a settlement's path cost. */
 export const SETTLEMENT_COST_MAX = 16;
-/** Map generation: the settlements, each with the path cost the generator aims for. */
-export const SETTLEMENT_PLACEMENTS: readonly { readonly region: RegionId; readonly targetCost: number }[] = [
-  { region: 'river_bend', targetCost: 10 },
-  { region: 'eastern_plain', targetCost: 13 },
-  { region: 'far_uplands', targetCost: 15 },
+/**
+ * Map generation: the settlements, each with the path cost the generator aims for.
+ * Sections 2 and 22 (decisions 40 and 41): `smith` marks a settlement with a smith (one or two of
+ * the three), `tents` one that is a tent camp or has tents beside its houses (one or two).
+ * The nearest settlement (`river_bend`) has a smith, so that a smith lies outside `eastern_plain`,
+ * the most dangerous settlement region (the first named event, section 11). `far_uplands` has the
+ * second smith, for the seasons in which `river_bend` cannot be reached.
+ */
+export const SETTLEMENT_PLACEMENTS: readonly {
+  readonly region: RegionId;
+  readonly targetCost: number;
+  readonly smith: boolean;
+  readonly tents: boolean;
+}[] = [
+  { region: 'river_bend', targetCost: 10, smith: true, tents: false },
+  { region: 'eastern_plain', targetCost: 13, smith: false, tents: true },
+  { region: 'far_uplands', targetCost: 15, smith: true, tents: true },
 ];
 
 /** Section 2: one river crosses the map from the top edge to the bottom edge, east of the site. */

@@ -22,19 +22,19 @@ export const REFERENCE_SKILL_PRIORITY: readonly SkillId[] = [
   'store_keeping',
 ];
 
-/** Food the reference strategy aims to harvest per year in normal years, less half the ark stores … */
-export const REFERENCE_HARVEST_TARGET = 70;
-/** … but at least this much. */
-export const REFERENCE_HARVEST_MIN = 45;
-/** Food kept in the larder (not stored) before the final phase. */
-export const REFERENCE_LARDER_KEEP = 70;
-/** Margin over the full ark stores that the final phase aims for. */
+/**
+ * The harvest the reference strategy aims for is what the household eats from one harvest to the
+ * next (with the larder's spoilage), times this margin, less the food expected to be left when the
+ * crop comes in. While it stores food for the ark, the gap to the full ark stores is added.
+ */
+export const REFERENCE_FOOD_MARGIN = 1.25;
+/** Margin over the full ark stores that the reference strategy aims for while it stores food. */
 export const REFERENCE_STORES_MARGIN = 30;
 /** Most fields farmed in a year. */
 export const REFERENCE_MAX_FIELDS = 4;
-/** Farmers per field when sowing and tending. */
+/** Most farmers per field when sowing and tending (the option `farmers` adds to it). */
 export const REFERENCE_FARMERS_PER_FIELD = 2;
-/** Most farmers per field at harvest. */
+/** Most farmers per field at harvest (the option `farmers` adds to it). */
 export const REFERENCE_MAX_HARVESTERS = 4;
 /** Most members storing food in one season. */
 export const REFERENCE_MAX_STORERS = 3;

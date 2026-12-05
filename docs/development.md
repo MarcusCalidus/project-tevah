@@ -4,7 +4,7 @@ How the code of Project Tevah is laid out, what may import what, and which scrip
 
 ## Toolchain
 
-Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. PixiJS draws the map. Every dependency has a permissive license.
+Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. three.js draws the map (decision 35). Every dependency has a permissive license.
 
 ## Layout
 
@@ -19,7 +19,7 @@ src/
   i18n/                   looks a key up in the current language; the pseudo-language for tests
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
   audio/                  Web Audio synthesis
-  render/                 the PixiJS map, the camera, cached terrain textures, selection
+  render/                 the three.js map, the camera, cached terrain textures, selection
   ui/                     DOM panels, the three layouts, the build-design screen, the notes view
   app/                    main entry, the controller, saving to IndexedDB
 tools/                    campaign harness, string check, content status sync, checkpoint script
@@ -32,12 +32,12 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 
 | Layer | May import | Must not |
 | --- | --- | --- |
-| `src/sim` | nothing outside `src/sim` | DOM, PixiJS, `Date`, timers, `Math.random`, any text |
+| `src/sim` | nothing outside `src/sim` | DOM, three.js, `Date`, timers, `Math.random`, any text |
 | `src/content` | `src/sim` (ids only) | prose; that lives in `src/lang` |
 | `src/i18n` | `src/lang`, `src/content` | |
-| `src/art`, `src/audio` | `src/sim` (types and ids), PixiJS | the DOM interface |
-| `src/render` | `src/sim`, `src/art`, `src/i18n` | `src/ui` |
-| `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, PixiJS |
+| `src/art`, `src/audio` | `src/sim` (types and ids), three.js | the DOM interface |
+| `src/render` | `src/sim`, `src/art`, `src/i18n`, three.js | `src/ui` |
+| `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, three.js |
 | `src/app` | everything | |
 | `tools/campaign` | `src/sim/index.ts` only | |
 
@@ -91,13 +91,26 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | No file with the extension `.mts`, `.cts`, `.tsx` or `.jsx` under `src/`; no `.env*` file anywhere | ESLint (src) and `tests/unit/repo-files.test.ts` |
 | No request to a remote host from the game, a tool or a test (local `127.0.0.1` and `localhost` are allowed); any request to jw.org or wol.jw.org names CONTRIBUTING section 1; `<link rel=prefetch|preload|preconnect|dns-prefetch>` | ESLint `tevah/no-network`; `npm run assets` for the `<link>` |
 | The link that the player opens (`<a href>` to wol.jw.org, built by `chapterAddress` or listed in the content index) is the one allowed address | `src/content/` only |
-| No text on the canvas, also through a computed member (`ctx[k]`, `PIXI[k]`) | ESLint `tevah/no-canvas-text`; the list of PixiJS text classes is in `tools/eslint-rules/canvas-text.ts` and `tests/unit/canvas-text-list.test.ts` checks it against `pixi.js` once that is installed |
+| No text on the canvas or in the 3D scene, also through a computed member (`ctx[k]`, `THREE[k]`): no `fillText`, no `TextGeometry`, `FontLoader`, `CSS2DRenderer`, `CSS3DRenderer`, `CSS2DObject`, `CSS3DObject` or sprite text. Labels on the map are DOM elements that the interface positions | ESLint `tevah/no-canvas-text` (off in `src/render/label.ts` only); the lists of three.js and PixiJS text classes are in `tools/eslint-rules/canvas-text.ts`, and `tests/unit/canvas-text-list.test.ts` checks them against the packages once `three` or `pixi.js` is installed |
+| three.js loaders may load a relative address (into `assets/`), never a remote one | ESLint `tevah/no-network`: `load`, `loadAsync`, `setPath` and `setResourcePath` are checked like `fetch` |
+| Hidden values stay hidden: `src/ui`, `src/render`, `src/art` and `src/audio` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |
 | Text that appears later in a browser test (a toast, delayed text, a changed attribute, a panel built hidden and shown later) | the recorder (`tests/e2e/recorder.ts`) that the shared fixture `tests/e2e/fixtures.ts` installs in every test that takes `test` from it. That is enforced by the lint rule `tevah/fixture-only`: in `tests/e2e/`, `test` and `expect` may not be imported from `@playwright/test` (exempt: `fixtures.ts` and `pseudo-check.ts`) |
 | The pseudo-language markers ⟦ ⟧ ⟪ ⟫ are made by `src/i18n/index.ts` only; numbers are marked only inside a template in `t()` | not exported; ESLint `tevah/no-marker-characters` for `src/` |
 | A literal that names jw.org | ESLint `tevah/no-network`: an error everywhere except `src/content/` and `tests/unit/` (and the rule files) |
+
+## Assets
+
+The asset policy of CONTRIBUTING section 4 and decisions 36 to 38, as `npm run assets` (`tools/asset-check/`) checks it:
+
+- Models, textures and fonts live under `assets/` and nowhere else. An image, model, font or video file anywhere else in the repository fails, except images under `docs/checkpoints/**` (screenshots for the maintainer), which must not reach `dist/`. An audio file fails everywhere. With no `assets/` folder the check passes.
+- `assets/manifest.json` is `{ "files": [ ... ] }`. Each entry has `path` (from the repository root, forward slashes), `kind` (`model`, `texture` or `font`, matching the extension), `title`, `source`, `author`, `licence`, `date` (`YYYY-MM-DD`) and `sha256`, and may have `decision`, `note`, `licencePage` and `conversion`. `licencePage` is the `https` address of the licence page that was read on the day of download: it is required for every entry whose licence is not `own` (an approved other licence too) and forbidden for `own`. `conversion` is a free string telling how an original was converted (for example the `cwebp` command). Unknown keys fail. A generator for the file (`npm run assets:manifest`, `tools/assets/manifest.ts`) arrives with the first assets; until then the file is written by hand.
+- Licences: `CC0-1.0` for a third-party model or texture, `OFL-1.1` for a font, `own` for a file made by this project's scripts (then `source` is a path in the repository that exists). Any other licence passes only with `decision` set to a number in `docs/decisions.md` whose row contains the asset's `path` or its `source` address, so the exception is written down for that asset by name.
+- Licence and credit texts (`OFL*.txt`, `LICENSE*`, `COPYING*`, `*.license.txt`, `CREDITS.md`) may sit beside the assets and need no entry. `.DS_Store` is ignored. Source files (`.blend`, `.blend1`, `.psd`, `.xcf`, `.kra`, `.fbx`, `.obj`) must not be in `assets/` at all: the game loads `.glb`, and sources belong to the scripts in `tools/blender/`. The folders `node_modules`, `.git`, `dist`, `dist-e2e`, `coverage`, `playwright-report`, `test-results`, `.claude` and `tools/out` are skipped at the repository root only.
+- The check fails on: a file under `assets/` with no entry; an entry with no file; a wrong checksum; a missing or empty field; a licence that is not allowed; an audio file; a remote address for an asset (or an embedded `data:` one) in `src/`, `index.html` or a style sheet; an asset in `dist/` (or `dist-e2e/`) that is not in the manifest or differs from it; `assets/` above `ASSET_BUDGET_BYTES` (25 MB, `tools/asset-check/check.ts`).
+- **How assets reach the build:** `vite.config.ts` sets `publicDir: 'assets'`. Vite copies the folder as it is into the root of the build output (`assets/models/tree.glb` becomes `dist/models/tree.glb`) and serves it the same way in `npm run dev`. The build keeps relative paths (`base: './'`): code loads `'./models/tree.glb'`. `assets/manifest.json` is copied too and is harmless.
 
 ## Ports
 
@@ -120,7 +133,7 @@ The gate starts servers: the browser tests use the base port and the base port p
 | `npm run content:sync` | See above; `-- --report` lists every item cleared with `[x]`, with its fingerprints |
 | `npm run test:unit` | Vitest |
 | `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German (ports: see above) |
-| `npm run assets` | Fails if `dist/` holds an image, audio or font file, or if the source refers to a remote or embedded one; the gate runs it after the build |
+| `npm run assets` | The asset check (section "Assets" below); the gate runs it after the build |
 | `npm run campaign` | Headless campaign harness: seeded campaigns with scripted strategies, no browser. Options `--seeds`, `--first-seed`, `--strategy` (repeatable), `--turn-limit`, `--json`, `--markdown`; files go to `tools/out/` (git-ignored). `-- --quick` runs the checks of the gate (under three seconds); the Markdown and JSON also hold a table per five-year band for each strategy |
 | `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept |
 | `npm run gate` | Everything that must pass before a merge (`CLAUDE.md`) |

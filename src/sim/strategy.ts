@@ -1,7 +1,16 @@
 import { changeDesign, endSeason } from './campaign.ts';
 import type { Campaign, EndSeasonResult } from './campaign.ts';
 import { DESIGN_PARAMETERS } from './data/design.ts';
-import { HARVEST_FACTOR, SOWN_MAX, STORES_TARGET } from './data/food.ts';
+import {
+  FOOD_PER_SEASON,
+  HARVEST_FACTOR,
+  LARDER_SPOILAGE,
+  LARDER_SPOILAGE_KEPT,
+  SOWN_MAX,
+  STORES_SPOILAGE,
+  STORES_SPOILAGE_KEPT,
+  STORES_TARGET,
+} from './data/food.ts';
 import { EXPLORE_RADIUS } from './data/map.ts';
 import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
@@ -9,9 +18,7 @@ import {
   REFERENCE_EXPLORE_REACH,
   REFERENCE_EXPLORE_WEIGHTS,
   REFERENCE_FARMERS_PER_FIELD,
-  REFERENCE_HARVEST_MIN,
-  REFERENCE_HARVEST_TARGET,
-  REFERENCE_LARDER_KEEP,
+  REFERENCE_FOOD_MARGIN,
   REFERENCE_MAX_FIELDS,
   REFERENCE_MAX_HARVESTERS,
   REFERENCE_MAX_STORERS,
@@ -25,16 +32,30 @@ import {
 } from './data/strategy.ts';
 import { BASE_WORK, BOIL_FACTOR, COAT_FACTOR, HAUL_BASE, HAUL_DISTANCE, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from './data/work.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
+import { SMITH_PRICE } from './data/tools.ts';
 import { commandedDesign, currentStage, sectionIsSet, setDesign, stageAmount, stageList } from './design.ts';
 import type { SectionValues } from './design.ts';
 import type { DesignOption } from './data/design.ts';
 import { distance, neighbours } from './hex.ts';
-import { MEMBERS } from './ids.ts';
-import type { MemberId, SectionId, SkillId, TaskId } from './ids.ts';
+import { MEMBERS, SEASONS, TOOL_SETS } from './ids.ts';
+import type { MemberId, SectionId, SkillId, TaskId, ToolSet } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { checkOrder } from './orders.ts';
 import type { DesignValues, GameState, Order, SeasonPlan } from './types.ts';
-import { comfortPossible, canFocus, normalizePlan, planFactor, practiceMultiplier, skillFactor, teamFactor, travelFactor, unityFactorOfWord, unityWordOf } from './work.ts';
+import {
+  comfortPossible,
+  canFocus,
+  normalizePlan,
+  planFactor,
+  practiceMultiplier,
+  skillFactor,
+  teamFactor,
+  toolFactor,
+  toolWordOf,
+  travelFactor,
+  unityFactorOfWord,
+  unityWordOf,
+} from './work.ts';
 import { deepFreeze, hasSkill, hexStatus, isProtected, owned, seasonOf } from './world.ts';
 
 /** A design change: parameters of one section. */
@@ -58,18 +79,30 @@ export interface ReferenceOptions {
   readonly avoidThreatened: boolean;
   /** Give orders into protected regions only. */
   readonly protectedOnly: boolean;
-  /** When food is stored for the ark: from the coating on (default), from the start, or only after the last build stage. */
+  /**
+   * When food is stored for the ark: from the coating on (default), from the start (once
+   * `food_drying` is learned), or only after the last build stage. Nothing is stored before.
+   */
   readonly storeFood: 'final_phase' | 'from_start' | 'after_build';
-  /** Farmers per field: one fewer, the same (up to 2 while needed), or one more (always the full team of 3). */
+  /**
+   * Most farmers per field: one fewer (1), the same (2), or one more (3); at harvest 3, 4 or 5.
+   * Members are added only while the field can still take their work.
+   */
   readonly farmers: -1 | 0 | 1;
   /** Choose a skill to learn each season. */
   readonly learnSkills: boolean;
   /** Set each design section as commanded, or to its cheapest options. */
   readonly design: 'commanded' | 'cheapest';
+  /**
+   * Section 22: send a member to a smith when a set of tools is `worn` or `blunt`, a smith can be
+   * reached in a region that is neither `unsafe` nor `threatened`, and the larder can spare the
+   * price (default); or never.
+   */
+  readonly smith: 'when_worn' | 'never';
 }
 
 /** The careful player. */
-export const REFERENCE_DEFAULTS: ReferenceOptions = Object.freeze({
+export const REFERENCE_DEFAULTS: ReferenceOptions = deepFreeze({
   worship: true,
   rest: true,
   warn: 'yearly',
@@ -79,6 +112,7 @@ export const REFERENCE_DEFAULTS: ReferenceOptions = Object.freeze({
   farmers: 0,
   learnSkills: true,
   design: 'commanded',
+  smith: 'when_worn',
 });
 
 /** What the reference strategy does in a season: design changes first, then the plan. */
@@ -133,6 +167,8 @@ class Planner {
   readonly settings: SeasonPlan;
   readonly state: GameState;
   readonly options: ReferenceOptions;
+  /** Food from the larder set aside this season for the smith (storing leaves it in the larder). */
+  reserved = 0;
 
   constructor(state: GameState, settings: SeasonPlan, options: ReferenceOptions) {
     this.state = state;
@@ -162,7 +198,7 @@ class Planner {
     const base =
       practiceMultiplier(points) * unityFactorOfWord(unityWordOf(this.state.unity)) * planFactor(this.state, this.settings, member) * skillFactor(this.state, task);
     if (task === 'haul') return (HAUL_BASE * base) / (1 + HAUL_DISTANCE * d);
-    return BASE_WORK * base * travelFactor(d);
+    return BASE_WORK * base * travelFactor(d) * toolFactor(this.state, task);
   }
 
   /** Practice points of a member in a task's group. */
@@ -185,12 +221,20 @@ class Planner {
           MEMBERS.indexOf(a) - MEMBERS.indexOf(b),
       );
     const picked: MemberId[] = [];
+    const output = (m: MemberId) => factor * this.work(m, task, this.cost(m, order) ?? 0);
     let total = 0;
     for (const m of candidates) {
       if (picked.length >= max || total >= target) break;
-      const d = this.cost(m, order) ?? 0;
       picked.push(m);
-      total = picked.reduce((sum, p) => sum + factor * this.work(p, task, d), 0) * teamFactor(picked.length);
+      total = picked.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length);
+    }
+    // Nobody is sent whose work the target could not take: if the others (with the team factor)
+    // already cover the target, the weakest member would produce nothing and stays free.
+    while (picked.length > 1) {
+      const weakest = picked.reduce((a, b) => (output(b) < output(a) ? b : a));
+      const others = picked.filter((m) => m !== weakest);
+      if (others.reduce((sum, p) => sum + output(p), 0) * teamFactor(picked.length) < target) break;
+      picked.splice(picked.indexOf(weakest), 1);
     }
     for (const m of picked) this.assign(m, order);
     return picked;
@@ -223,41 +267,89 @@ function finalPhase(state: GameState): boolean {
   return stage === null || stageList(state.design).indexOf(stage) >= stageList(state.design).indexOf('coating');
 }
 
+/** Whether the reference strategy stores food for the ark now (the option `storeFood`). */
+function storingPhase(state: GameState, options: ReferenceOptions): boolean {
+  if (options.storeFood === 'from_start') return true;
+  if (options.storeFood === 'after_build') return currentStage(state) === null;
+  return finalPhase(state);
+}
+
+/** The ark stores the reference strategy aims for while it stores food. */
+const STORES_AIM = STORES_TARGET + REFERENCE_STORES_MARGIN;
+
+/**
+ * Section 9: the food the larder must hold right after a harvest so that the household eats until
+ * the next harvest brings food in: four season ends, the larder spoiling after each.
+ */
+function yearNeed(state: GameState): number {
+  const keep = 1 - (hasSkill(state, 'store_keeping') ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
+  let sum = 0;
+  for (let k = 0; k < SEASONS_PER_YEAR; k++) sum += keep ** k;
+  return (FOOD_PER_SEASON * sum) / keep ** (SEASONS_PER_YEAR - 1);
+}
+
+/** Larder and ark stores after `seasons` season ends of eating and spoiling (sections 9 and 16), as the player can work it out. */
+function foodAfter(state: GameState, seasons: number): number {
+  const kept = hasSkill(state, 'store_keeping');
+  let larder = state.stock.larder;
+  let stores = state.stock.stores;
+  for (let k = 0; k < seasons; k++) {
+    const fromLarder = Math.min(FOOD_PER_SEASON, larder);
+    larder -= fromLarder;
+    stores = Math.max(0, stores - (FOOD_PER_SEASON - fromLarder));
+    larder *= 1 - (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
+    stores *= 1 - (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
+  }
+  return larder + stores;
+}
+
+/**
+ * Food planning (section 9). At sowing the household aims for a harvest that feeds it until the
+ * next one with a margin (REFERENCE_FOOD_MARGIN), less the food that will be left when the crop
+ * comes in; while it stores food for the ark, the gap to full ark stores is added. Each field is
+ * reckoned with the crop its own team is expected to give, so a smaller team plans more fields.
+ * No field is given more work than it can take: sowers and tenders stop at the field's room, and
+ * harvesters at its crop. The option `farmers` changes the most farmers per field.
+ */
 function planFood(p: Planner): void {
   const { state, map } = p;
   const season = seasonOf(state.turn);
   const care = hasSkill(state, 'field_care') ? FIELD_CARE_FACTOR : 1;
-  const usable = state.fields.filter((f) => p.cost('shem', { task: 'farm', hex: f.hex }) !== null || season === 'fallow');
+  const usable = state.fields.filter((f) => p.cost('shem', { task: 'farm', hex: f.hex }) !== null);
   const fertility = (hex: number) => map.hexes[hex]?.fertility ?? 0;
   const perField = Math.max(1, REFERENCE_FARMERS_PER_FIELD + p.options.farmers);
   const harvesters = Math.max(1, REFERENCE_MAX_HARVESTERS + p.options.farmers);
-  // With one farmer more, every field gets its full team even when fewer would do.
-  const need = (amount: number) => (p.options.farmers > 0 ? Infinity : amount);
 
   if (season === 'sowing') {
-    const target = finalPhase(state)
-      ? REFERENCE_HARVEST_TARGET + Math.max(0, STORES_TARGET + REFERENCE_STORES_MARGIN - state.stock.stores)
-      : Math.max(REFERENCE_HARVEST_MIN, REFERENCE_HARVEST_TARGET - state.stock.stores / 2);
+    // Two season ends (sowing, growing) pass before the crop comes in.
+    const left = foodAfter(state, 2);
+    const aim = yearNeed(state) * REFERENCE_FOOD_MARGIN + (storingPhase(state, p.options) ? STORES_AIM : 0);
+    const target = aim - left;
     const guarded = (hex: number) => (isProtected(map.hexes[hex]?.region ?? 'home_valley') ? 0 : 1);
     const ranked = [...usable].sort((a, b) => guarded(a.hex) - guarded(b.hex) || fertility(b.hex) - fertility(a.hex) || a.hex - b.hex);
     let expected = 0;
     let fields = 0;
     for (const f of ranked) {
       if (expected >= target || fields >= REFERENCE_MAX_FIELDS) break;
-      const picked = p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, need(SOWN_MAX - f.sown), perField);
+      const room = SOWN_MAX - f.sown;
+      if (room <= 0.5) continue;
+      const order: Order = { task: 'farm', hex: f.hex };
+      const picked = p.team(p.pool(), order, 'farm', 1, room, perField);
       if (picked.length === 0) continue;
-      expected += 2 * SOWN_MAX * fertility(f.hex) * care;
+      const sown = Math.min(room, picked.reduce((sum, m) => sum + p.work(m, 'farm', p.cost(m, order) ?? 0), 0) * teamFactor(picked.length));
+      // The same team tends in the growing season: tended reaches sown.
+      expected += 2 * sown * fertility(f.hex) * care;
       fields++;
     }
   } else if (season === 'growing') {
     for (const f of usable) {
-      if (f.sown - f.tended > 0.5) p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, need(f.sown - f.tended), perField);
+      if (f.sown - f.tended > 0.5) p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', 1, f.sown - f.tended, perField);
     }
   } else if (season === 'harvest') {
     for (const f of usable) {
       if (f.sown <= 0) continue;
       const crop = f.sown * (1 + f.tended / f.sown) * fertility(f.hex) * care;
-      p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', HARVEST_FACTOR, need(crop), harvesters);
+      p.team(p.pool(), { task: 'farm', hex: f.hex }, 'farm', HARVEST_FACTOR, crop, harvesters);
     }
   }
 }
@@ -270,14 +362,69 @@ function expectedHarvest(p: Planner): number {
   return food;
 }
 
+/**
+ * Storing food for the ark: only in the phase the option `storeFood` names (by default from the
+ * coating on), and only up to the ark stores it aims for. The household eats from the ark stores
+ * when the larder is empty, so the whole larder may go in.
+ */
 function planStore(p: Planner): void {
-  if (!hasSkill(p.state, 'food_drying')) return;
-  const when = p.options.storeFood;
-  if (when === 'after_build' && currentStage(p.state) !== null) return;
-  const keep = when === 'from_start' || finalPhase(p.state) ? 0 : REFERENCE_LARDER_KEEP;
-  const storable = p.state.stock.larder + expectedHarvest(p) - keep;
+  if (!hasSkill(p.state, 'food_drying') || !storingPhase(p.state, p.options)) return;
+  const storable = Math.min(p.state.stock.larder + expectedHarvest(p) - p.reserved, STORES_AIM - p.state.stock.stores);
   if (storable < REFERENCE_MIN_BATCH) return;
   p.team(p.pool(), { task: 'store', hex: p.map.home }, 'store', STORE_FACTOR, storable, REFERENCE_MAX_STORERS);
+}
+
+/** Season ends, counting this one, before the next harvest brings food in (sowing 2, growing 1, harvest 4, fallow 3). */
+function seasonsToHarvest(state: GameState): number {
+  const season = SEASONS.indexOf(seasonOf(state.turn));
+  return ((SEASONS.indexOf('harvest') - season + SEASONS.length - 1) % SEASONS.length) + 1;
+}
+
+/** Whether the household eats at every season end until the next harvest brings food in, with `larder` after this season's work and the ark stores (section 9). */
+function lastsToHarvest(state: GameState, larder: number): boolean {
+  const s = { ...state, stock: { ...state.stock, larder } };
+  return foodAfter(s, seasonsToHarvest(state) - 1) >= FOOD_PER_SEASON - 1e-9;
+}
+
+/**
+ * Section 22: a member goes to the nearest smith when a set is `worn` or `blunt`, the smith's
+ * region is `safe` (neither `unsafe` nor `threatened`), and the larder can spare the price: after
+ * paying, the household still eats until the next harvest. Only the sets that are worn or blunt
+ * are named; if the larder can spare one price only, the worse set. The member sent is the one
+ * with the least practice in the timber work the tools serve.
+ */
+function planSmith(p: Planner): void {
+  const { state, map } = p;
+  if (p.options.smith === 'never') return;
+  const due = TOOL_SETS.filter((set) => toolWordOf(state.tools[set]) !== 'sharp').sort(
+    (a, b) => state.tools[a] - state.tools[b] || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b),
+  );
+  if (due.length === 0) return;
+  // Food in the larder when the smith is paid: after this season's harvest (the visit is resolved last).
+  const larder = state.stock.larder + expectedHarvest(p);
+  let sets: ToolSet[] = [];
+  for (let n = due.length; n > 0; n--) {
+    if (larder >= n * SMITH_PRICE && lastsToHarvest(state, larder - n * SMITH_PRICE)) {
+      sets = due.slice(0, n);
+      break;
+    }
+  }
+  if (sets.length === 0) return;
+  const practice = (m: MemberId) => p.practice(m, 'fell') + p.practice(m, 'hew') + p.practice(m, 'join');
+  const members = [...p.free].sort((a, b) => practice(a) - practice(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
+  let best: { member: MemberId; hex: number; cost: number } | null = null;
+  for (const hex of map.smiths) {
+    if (hexStatus(state, hex) !== 'safe') continue;
+    const order: Order = { task: 'visit_smith', hex, sets };
+    for (const member of members) {
+      const cost = p.cost(member, order);
+      if (cost !== null && (!best || cost < best.cost)) best = { member, hex, cost };
+      if (cost !== null) break;
+    }
+  }
+  if (!best) return;
+  p.assign(best.member, { task: 'visit_smith', hex: best.hex, sets });
+  p.reserved = sets.length * SMITH_PRICE;
 }
 
 function planWarn(p: Planner): void {
@@ -428,7 +575,8 @@ function chooseFocus(p: Planner): SkillId | null {
  * The reference strategy: the season of a careful player for a state. Keeps worship with varied
  * formats and rest, never sends anyone into a threatened region, sets every design section as
  * commanded, keeps the household fed, learns skills in a sensible order, fills the ark stores
- * at the end and sends Noah to warn about once a year. Design changes apply before the plan. Pure.
+ * from the coating on, has worn tools repaired at a smith's and sends Noah to warn about once a
+ * year. Design changes apply before the plan. Pure.
  */
 export function referenceTurn(input: GameState, options: Partial<ReferenceOptions> = {}): ReferenceTurn {
   const state = owned(input);
@@ -443,6 +591,7 @@ export function referenceTurn(input: GameState, options: Partial<ReferenceOption
   planWarn(p);
   planExplore(p);
   planFood(p);
+  planSmith(p);
   planStore(p);
 
   const stage = currentStage(s);

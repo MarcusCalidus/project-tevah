@@ -1,6 +1,6 @@
 import { STAGE_DEFS } from './data/stages.ts';
 import { currentStage, sectionIsSet } from './design.ts';
-import { PRACTICE_GROUPS } from './ids.ts';
+import { PRACTICE_GROUPS, TOOL_SETS } from './ids.ts';
 import type {
   HusbandId,
   MemberId,
@@ -11,6 +11,8 @@ import type {
   SeasonId,
   SectionId,
   StageId,
+  ToolCondition,
+  ToolSet,
   UnityWord,
   WorshipFormat,
 } from './ids.ts';
@@ -18,7 +20,7 @@ import { getMap } from './mapgen.ts';
 import { skillStatus, stageStatus, unityWord } from './queries.ts';
 import type { SkillInfo, StageInfo } from './queries.ts';
 import type { DesignValues, FieldState, GameEvent, GameState, Pile, ReportEntry } from './types.ts';
-import { comfortPossible, practiceLevel } from './work.ts';
+import { comfortPossible, practiceLevel, toolWordOf } from './work.ts';
 import { isProtected, seasonOf, yearOf } from './world.ts';
 
 /**
@@ -47,6 +49,8 @@ export interface PlayerView {
   /** Logs standing on each forest hex. */
   readonly timber: readonly { readonly hex: number; readonly logs: number }[];
   readonly stock: GameState['stock'];
+  /** Section 22: each set of tools as its word; the condition's number is not shown. */
+  readonly tools: Readonly<Record<ToolSet, ToolCondition>>;
   readonly design: DesignValues;
   /** Sections whose check has passed; they can no longer be changed. */
   readonly lockedSections: readonly SectionId[];
@@ -57,6 +61,7 @@ export interface PlayerView {
   readonly skills: readonly SkillInfo[];
   /** Family unity as a word; the number is never shown. */
   readonly unity: UnityWord;
+  /** The format of the last worship evening that was held; `none` before the first. */
   readonly lastWorship: WorshipFormat | 'none';
   /** The open disagreement, by the husbands of the two couples. */
   readonly disagreement: { readonly a: HusbandId; readonly b: HusbandId } | null;
@@ -102,6 +107,7 @@ export function playerView(state: GameState): PlayerView {
     fields: state.fields.map((f) => ({ ...f, household: !map.settlementFields.includes(f.hex) })),
     timber: map.forests.map((hex) => ({ hex, logs: state.timber[hex] ?? 0 })),
     stock: { ...state.stock },
+    tools: Object.fromEntries(TOOL_SETS.map((set) => [set, toolWordOf(state.tools[set])])) as Record<ToolSet, ToolCondition>,
     design: { ...state.design },
     lockedSections: [...state.passed],
     designNeeded: designNeeded(state),
