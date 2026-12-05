@@ -1,9 +1,12 @@
 import { STAGE_DEFS } from './data/stages.ts';
+import { TOOL_FULL } from './data/tools.ts';
 import { currentStage, stageAmount } from './design.ts';
 import { HEX_COUNT, neighbours } from './hex.ts';
+import { TOOL_SETS } from './ids.ts';
 import type { MemberId, TaskId, TerrainId } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import type { GameState, Order, OrderCheck } from './types.ts';
+import { orderedSets } from './work.ts';
 import { hasSkill, hexStatus, pathTo, seasonOf } from './world.ts';
 
 /** Section 5: where each task can be given. `null`: any hex (explore). */
@@ -19,6 +22,7 @@ const TASK_TERRAIN: Readonly<Record<Exclude<TaskId, 'stay'>, readonly TerrainId[
   store: ['home'],
   explore: null,
   warn: ['settlement'],
+  visit_smith: ['settlement'],
 };
 
 /**
@@ -36,6 +40,7 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
   const terrains = TASK_TERRAIN[order.task];
   if (terrains && !terrains.includes(h.terrain)) return { ok: false, reason: 'wrong_place' };
   if (order.task === 'haul' && (order.cargo === 'logs') !== (h.terrain === 'forest')) return { ok: false, reason: 'wrong_place' };
+  if (order.task === 'visit_smith' && !map.smiths.includes(hex)) return { ok: false, reason: 'no_smith' };
 
   if (state.explored[hex] !== 1) {
     const touches = neighbours(hex).some((n) => state.explored[n] === 1);
@@ -70,6 +75,10 @@ export function checkOrder(state: GameState, member: MemberId, order: Order): Or
     case 'store':
       if (!hasSkill(state, 'food_drying')) return { ok: false, reason: 'skill_missing' };
       break;
+    case 'visit_smith':
+      // Section 22: the price is not checked here; a set the larder cannot pay for is left as it is.
+      if (orderedSets(order.sets).every((set) => state.tools[set] >= TOOL_FULL)) return { ok: false, reason: 'nothing_to_repair' };
+      break;
     default:
       break;
   }
@@ -84,7 +93,12 @@ export function ordersAt(state: GameState, member: MemberId, hex: number): { rea
   for (const [task, terrains] of Object.entries(TASK_TERRAIN) as [Exclude<TaskId, 'stay'>, readonly TerrainId[] | null][]) {
     if (task === 'explore' || (terrains && !terrains.includes(h.terrain))) continue;
     if (task === 'warn' && member !== 'noah') continue;
-    if (task === 'haul') orders.push({ task, hex, cargo: h.terrain === 'forest' ? 'logs' : 'raw_tar' });
+    if (task === 'visit_smith') {
+      if (!getMap().smiths.includes(hex)) continue;
+      // Every set that is below full condition; both sets (refused as nothing to repair) when none is.
+      const due = TOOL_SETS.filter((set) => state.tools[set] < TOOL_FULL);
+      orders.push({ task, hex, sets: due.length > 0 ? due : [...TOOL_SETS] });
+    } else if (task === 'haul') orders.push({ task, hex, cargo: h.terrain === 'forest' ? 'logs' : 'raw_tar' });
     else orders.push({ task, hex });
   }
   orders.push({ task: 'explore', hex });

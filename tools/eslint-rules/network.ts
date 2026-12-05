@@ -20,6 +20,9 @@ import type { Node, RuleContext } from './ast.ts';
  *
  * Anywhere (option `allowJwLiterals` turns it off): a string or template literal that contains `jw.org` is an
  * error, so that `const u = 'https://wol.jw.org/...'; page.goto(u)` is found without following the variable.
+ * three.js loaders fetch files for the game (`new GLTFLoader().load('./models/a.glb')`, `new TextureLoader().load(...)`,
+ * `loader.setPath(...)`): a relative address, which points into the game's own `assets/`, is fine everywhere; a remote one
+ * is an error like any other. `load`, `loadAsync`, `setPath` and `setResourcePath` are therefore openers.
  * Left open: an address assembled from pieces, the `user@host` trick, `node:http` and `node:net` used with a computed host.
  *
  * One deliberate exception (option `allowLinks`, on for `src/content/`): a link that the player opens. The game
@@ -33,7 +36,7 @@ import type { Node, RuleContext } from './ast.ts';
 const GLOBALS = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport']);
 const PROPERTIES = new Set([...GLOBALS, 'sendBeacon']);
 /** Calls whose arguments may be an address. */
-const OPENERS = new Set(['fetch', 'goto', 'open', 'sendBeacon', 'importScripts', 'Worker', 'SharedWorker', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'WebTransport', 'navigate']);
+const OPENERS = new Set(['load', 'loadAsync', 'setPath', 'setResourcePath', 'fetch', 'goto', 'open', 'sendBeacon', 'importScripts', 'Worker', 'SharedWorker', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'WebTransport', 'navigate']);
 const REQUEST_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'request', 'fetch']);
 const REQUEST_OBJECT = /(?:^|\.)(?:https?|axios|got|request|api|client|fetch|undici|superagent)$/i;
 const PROCESS_CALLS = new Set(['exec', 'execSync', 'execFile', 'execFileSync', 'spawn', 'spawnSync', 'fork']);

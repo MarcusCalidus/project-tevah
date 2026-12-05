@@ -12,21 +12,25 @@ export interface DesignParameterDef {
   readonly commanded: DesignOption;
 }
 
-/** Section 8: every design parameter with its options and its commanded value. */
-export const DESIGN_PARAMETERS: readonly DesignParameterDef[] = [
-  { id: 'hull_material', section: 'hull', options: ['resinous', 'any_wood'], commanded: 'resinous' },
-  { id: 'hull_length', section: 'hull', options: [200, 250, 300, 350], commanded: 300 },
-  { id: 'hull_width', section: 'hull', options: [40, 50, 60], commanded: 50 },
-  { id: 'hull_height', section: 'hull', options: [20, 30, 40], commanded: 30 },
-  { id: 'deck_count', section: 'decks', options: [1, 2, 3, 4], commanded: 3 },
-  { id: 'compartments_layout', section: 'compartments', options: ['compartments', 'open_holds'], commanded: 'compartments' },
-  { id: 'coating_sides', section: 'coating', options: ['inside', 'outside', 'both'], commanded: 'both' },
-  { id: 'window_gap', section: 'window', options: [1, 2, 3], commanded: 1 },
-  { id: 'door_position', section: 'door', options: ['side', 'end', 'top'], commanded: 'side' },
-];
+/** Section 8: every design parameter with its options and its commanded value. Frozen throughout: the public surface exports it. */
+export const DESIGN_PARAMETERS: readonly DesignParameterDef[] = Object.freeze(
+  (
+    [
+      { id: 'hull_material', section: 'hull', options: ['resinous', 'any_wood'], commanded: 'resinous' },
+      { id: 'hull_length', section: 'hull', options: [200, 250, 300, 350], commanded: 300 },
+      { id: 'hull_width', section: 'hull', options: [40, 50, 60], commanded: 50 },
+      { id: 'hull_height', section: 'hull', options: [20, 30, 40], commanded: 30 },
+      { id: 'deck_count', section: 'decks', options: [1, 2, 3, 4], commanded: 3 },
+      { id: 'compartments_layout', section: 'compartments', options: ['compartments', 'open_holds'], commanded: 'compartments' },
+      { id: 'coating_sides', section: 'coating', options: ['inside', 'outside', 'both'], commanded: 'both' },
+      { id: 'window_gap', section: 'window', options: [1, 2, 3], commanded: 1 },
+      { id: 'door_position', section: 'door', options: ['side', 'end', 'top'], commanded: 'side' },
+    ] as const satisfies readonly DesignParameterDef[]
+  ).map((p) => Object.freeze({ ...p, options: Object.freeze([...p.options]) })),
+);
 
 /** Section 8: the length, width and height that give a size factor of 1. */
-export const SIZE_REFERENCE = { length: 300, width: 50, height: 30 } as const;
+export const SIZE_REFERENCE = Object.freeze({ length: 300, width: 50, height: 30 } as const);
 
 /** Section 8: `any_wood` multiplies every timber amount by this. */
 export const ANY_WOOD_FACTOR = 0.85;

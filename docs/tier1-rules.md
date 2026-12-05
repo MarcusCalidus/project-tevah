@@ -34,7 +34,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 | `home` | 1 | The household's dwelling, larder and store |
 | `ark` | 1 | The build site, next to `home` |
 
-- Constraints on the generated map: `home` and `ark` are neighbours, west of the centre. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16. One river crosses the map with two or three fords.
+- Constraints on the generated map: `home` and `ark` are neighbours, west of the centre. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16; one or two of them have a smith, and one or two are tent camps or have tents beside their houses (section 22; decisions 40 and 41). One river crosses the map with two or three fords.
 - Fields next to a settlement belong to that settlement. The household does not farm them: an order to do so is not possible.
 - **Regions.** The map is divided into 9 named regions. The home region contains `home`, `ark` and the nearest fields. One far forest region and the home region are *protected*: they never become unsafe. Every other region has a danger weight of 1, 2 or 3; a region with a settlement has 3.
 - **Fog.** At the start, hexes within 3 steps of `home` are explored. At each season's end, hexes within 2 steps of every family member are explored. Orders can target explored hexes only; `explore` can also target an unexplored hex that touches an explored one.
@@ -64,7 +64,7 @@ Each season the player sets, for the whole household:
 | `prepareTopic` | `ridicule` or `violence`; only with `prepare` | | Section 12 |
 | `rest` | on or off | 6% | Section 12 |
 | `talk` | on or off; only while a disagreement is open | 20% for the four members of the two couples | Section 12 |
-| `comfort` | on or off; only in the two seasons after a death | 10% | Section 12 |
+| `comfort` | on or off; only in the two seasons after a death | 5% | Section 12 |
 | `focusSkill` | one skill that can be learned, or none | | Section 6 |
 
 and gives each member one order (section 5). Design changes (section 8) take effect at once and are not part of the season's resolution.
@@ -73,7 +73,7 @@ and gives each member one order (section 5). Design changes (section 8) take eff
 
 A member's **work** in a season is
 
-`work = 10 × practice × team × unity × plan × travel × skill`
+`work = 10 × practice × team × unity × plan × travel × skill × tools`
 
 - `practice`: the multiplier from section 3.
 - `team`: `1 + 0.1 × (n − 1)`, at most 1.3, where `n` is the number of members with the same task on the same hex.
@@ -81,6 +81,7 @@ A member's **work** in a season is
 - `plan`: 1 minus the costs from section 4.
 - `travel`: for every task except `haul`: `1 − 0.02 × d`, at least 0.5.
 - `skill`: the multiplier of a learned skill, where one applies (section 6).
+- `tools`: the factor from the state of the tools the task uses (section 22).
 
 | Task | Where | Needs | Result |
 | --- | --- | --- | --- |
@@ -95,6 +96,7 @@ A member's **work** in a season is
 | `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into ark stores |
 | `explore` | see section 2 | | Explores all hexes within 4 steps of the target |
 | `warn` | a `settlement` hex | Noah only | Section 13 |
+| `visit_smith` | a `settlement` hex that has a smith | the larder holds the price | Section 22 |
 | `stay` | `home` | | Nothing. The default order |
 
 - A member is on the hex of the order at the season's end. This is the position that the safety check uses (section 11).
@@ -168,14 +170,15 @@ Before a stage can be worked on, the player sets the parameters of its design se
 ## 9. Food
 
 - Two stocks: the **larder** (fresh food) and the **ark stores** (preserved food for the year on board; decision 29).
-- The household starts with 40 food in the larder.
+- The household starts with 60 food in the larder.
 - **Farming.** A `field` hex keeps two values per year, `sown` and `tended`.
   - In `sowing`: `sown` grows by the farmers' `work`, up to 20 per field.
   - In `growing`: `tended` grows by the farmers' `work`, up to the field's `sown`.
   - In `harvest`: the crop is `sown × (1 + tended ÷ sown) × fertility`, times 1.25 with `field_care`. Farmers bring in up to `3 × work` of it. The harvest goes to the larder.
   - At the end of `fallow` both values return to 0. A crop that nobody harvested is lost.
 - **Eating.** At the season's end the household eats 8 food, from the larder first and then from the ark stores. If both together hold less than 8, the season fails with `food_out`.
-- **Spoilage**, after eating: the larder loses 15% per season and the ark stores 4%. With `store_keeping`: 8% and 1.5%.
+- **Spoilage**, after eating: the larder loses 10% per season and the ark stores 4%. With `store_keeping`: 6% and 1.5%.
+- **The forecast** that the player sees counts the food in stock and the crop that the sown and tended fields are expected to give, and says whether the food lasts until the next harvest. It warns when it will not, seasons before the household would run out.
 - **Target.** The ark stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
 
 ## 10. Timber and tar
@@ -199,33 +202,33 @@ Before a stage can be worked on, the player sets the parameters of its design se
 
 ## 12. Family unity
 
-Unity is a value from 0 to 100 that starts at 75. The player never sees the number, only a word:
+Unity is a value from 0 to 100 that starts at 95. The player never sees the number, only a word:
 
 | Value | Word (id) | Work factor |
 | --- | --- | --- |
-| 80 to 100 | `close` | 1.00 |
-| 70 to 79 | `steady` | 1.00 |
-| 55 to 69 | `strained` | 0.93 |
-| 40 to 54 | `tense` | 0.85 |
-| 20 to 39 | `divided` | 0.70 |
-| 1 to 19 | `breaking` | 0.55 |
+| 95 to 100 | `close` | 1.00 |
+| 80 to 94 | `steady` | 0.96 |
+| 65 to 79 | `strained` | 0.90 |
+| 50 to 64 | `tense` | 0.82 |
+| 25 to 49 | `divided` | 0.70 |
+| 1 to 24 | `breaking` | 0.55 |
 
 Unity has no decline of its own. It changes only as follows:
 
 | Cause | Change |
 | --- | --- |
-| Worship evening kept this season | +3, and +2 more if the format differs from last season's |
+| Worship evening kept this season | +1, and +1 more if the format differs from the last evening that was held |
 | Worship neglected | −3 the first season, −5 the second in a row, −7 from the third |
-| Rest days kept | +1 |
-| Rest neglected | −2 the first season, −3 the second in a row, −4 from the third |
+| Rest days kept | 0: rest prevents a loss and adds no gain |
+| Rest neglected | −4 the first season, −5 the second in a row, −6 from the third |
 | Ridicule after a warning visit (section 13) | −3 |
 | Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. Noah's warning visit does not count here; it has its own response (section 13) | −2 |
 | Named violence event | −5 |
 | A region next to the home region becomes `unsafe` | −2 |
 | A disagreement between two couples is open: a seeded chance of 6% per season that one begins | −2 per season while open, from the season it begins |
 | The disagreement is talked through (`talk`) | It ends; +2 |
-| The death of Lamech (section 14) | −10 |
-| `comfort` in one of the two seasons after it | +4 each |
+| The death of Lamech (section 14) | −20 |
+| `comfort` in one of the two seasons after it | +8 each |
 
 - **Prepared.** A worship evening with the format `prepare` and a topic makes the household prepared for that topic for the next 4 seasons. While prepared, a drop from that topic (ridicule or violence) is halved.
 - A halved drop is rounded towards zero: −3 becomes −1, −5 becomes −2, −2 becomes −1. Unity is always a whole number. The drop at Lamech's death is never halved.
@@ -306,6 +309,14 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
 25. The look of the ark's roof and window, and the number and layout of its compartments.
 26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
+27. The houses. They are drawn after houses of ancient Israel: mud walls and flat roofs. The account does not describe the houses of Noah's time.
+28. Tent dwellers and their livestock in the settlements. The account names tent dwellers with livestock before the Flood (Genesis 4:20) and does not describe their camps.
+29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
+30. Unexplored land and exploring.
+31. Fields that belong to a settlement and are not farmed by the household.
+32. Learning skills by practice.
+33. A level of violence that keeps rising through the campaign.
+34. Rest days, and time set aside to comfort one another after a death.
 
 ## 18. Randomness
 
@@ -326,3 +337,26 @@ The simulation holds no text. A season's result is a list of entries, each an id
 Some values of the state are hidden from the player on purpose: the number behind family unity (only its word is shown), the world's violence level, how long a region stays unsafe, how long the household stays prepared, and the season of the last warning visit. The simulation gives the interface a view of the state that does not contain them. The interface and the map renderer work from that view and never from the full state.
 
 The work factor of unity is shown only as its effect in the forecast (what an order is expected to produce), never as a number of its own.
+
+## 22. Tools and the smith
+
+Added on 2026-12-05 by Marco's decision 41. Everything in this section is a game assumption: the account says that tools of copper and iron were forged before the Flood (Genesis 4:22, as recorded in `docs/history-notes.md`) and says nothing of Noah's tools or of any trade.
+
+- The household has two sets of tools: **felling tools** (axes; used by `fell`) and **shaping tools** (adzes and mallets; used by `hew` and `join`). Each set has a condition from 0 to 100 that starts at 100. The player sees it as a word.
+
+| Condition | Word (id) | `tools` factor |
+| --- | --- | --- |
+| 60 to 100 | `sharp` | 1.00 |
+| 30 to 59 | `worn` | 0.90 |
+| 0 to 29 | `blunt` | 0.75 |
+
+- **Wear.** Each member-season of `fell` that produced something lowers the felling tools by 1. Each member-season of `hew` or `join` that produced something lowers the shaping tools by 0.8. Condition never falls below 0, and tools never break: a blunt set still works, slowly.
+- **The smith.** Some settlements have a smith (the map data says which; at least one, at most two). `visit_smith` is an order for any member on such a settlement's hex, if the hex is explored, can be reached and is not in an `unsafe` region. It uses the member's whole season. The order names one or both sets.
+- **The price** is 6 food from the larder for each set, paid when the season is resolved. If the larder does not hold the price for a set at that moment, that set is not repaired and nothing is paid for it. There is no money in the game.
+- **The repair** brings each paid set back to 100.
+- A member at the smith's counts as working near a settlement for ridicule (section 12), and the safety check of section 11 applies as for any order.
+- The household cannot repair its tools itself.
+- **The smith's offer** (decision 46). On the household's first visit to a smith, an event is told once: the smith offers weapons, and the household declines. It has no effect and no choice.
+- **Weapons** (decision 42). The smith's wares include weapons. The interface shows them in the wares list as wares that cannot be chosen, with a line that says the household does not take up weapons. The simulation has no order, state or value for a weapon, and none will be added.
+- The forecast shows what an order is expected to produce with the tools as they are, and names a set that is `worn` or `blunt`.
+- The reference strategy sends a member when a set is `worn`, a smith can be reached in a region that is neither `unsafe` nor `threatened`, and the larder can spare the price.

@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import hidden from './tools/eslint-rules/hidden.ts';
 import fixtureOnly from './tools/eslint-rules/fixture-only.ts';
 import markers from './tools/eslint-rules/markers.ts';
 import canvasText from './tools/eslint-rules/canvas-text.ts';
@@ -55,7 +56,7 @@ export default tseslint.config(
   {
     plugins: {
       tevah: {
-        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, sim },
+        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim },
       },
     },
     rules: {
@@ -79,6 +80,11 @@ export default tseslint.config(
       'tevah/no-canvas-text': 'error',
       'tevah/no-marker-characters': 'error',
     },
+  },
+  {
+    // The interface, the map, the art and the sound work from the player's view, never from the whole state.
+    files: [`src/{ui,render,art,audio}/**/*.${code}`],
+    rules: { 'tevah/hidden': ['error', { root: import.meta.dirname }] },
   },
   {
     // The one file that makes the pseudo-language markers.

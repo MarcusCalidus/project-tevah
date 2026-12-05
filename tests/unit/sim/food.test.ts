@@ -15,8 +15,8 @@ const fieldOf = (state: GameState) => state.fields.find((f) => f.hex === field)!
 const food = (state: GameState, larder: number, stores: number): GameState => patch(state, { stock: { ...state.stock, larder, stores } });
 
 describe('section 9: food', () => {
-  it('starts with 40 food in the larder and empty ark stores', () => {
-    expect(newGame(1).stock.larder).toBe(40);
+  it('starts with 60 food in the larder and empty ark stores', () => {
+    expect(newGame(1).stock.larder).toBe(60);
     expect(newGame(1).stock.stores).toBe(0);
   });
 
@@ -72,19 +72,77 @@ describe('section 9: food', () => {
     expect(resolveSeason(food(quietGame(), 4, 4), plan()).ok).toBe(true);
   });
 
-  it('spoilage after eating: larder 15%, stores 4%; with store_keeping 8% and 1.5%', () => {
+  it('spoilage after eating: larder 10%, stores 4%; with store_keeping 6% and 1.5%', () => {
     const plain = resolveOk(food(quietGame(), 108, 100), plan());
-    expect(plain.state.stock.larder).toBeCloseTo(100 * 0.85, 9);
+    expect(plain.state.stock.larder).toBeCloseTo(100 * 0.9, 9);
     expect(plain.state.stock.stores).toBeCloseTo(100 * 0.96, 9);
     const kept = resolveOk(learn(food(quietGame(), 108, 100), 'field_care', 'food_drying', 'store_keeping'), plan());
-    expect(kept.state.stock.larder).toBeCloseTo(100 * 0.92, 9);
+    expect(kept.state.stock.larder).toBeCloseTo(100 * 0.94, 9);
     expect(kept.state.stock.stores).toBeCloseTo(100 * 0.985, 9);
   });
 
   it('forecast tells how many seasons the food lasts without more harvests', () => {
     expect(forecast(food(quietGame(), 0, 8), plan()).foodSeasons).toBe(1);
     expect(forecast(food(quietGame(), 0, 7), plan()).foodSeasons).toBe(0);
-    expect(forecast(food(quietGame(), 40, 0), plan()).foodSeasons).toBe(3);
+    // 40 → 28.8 → 18.72 → 9.648 → 1.48: four season ends.
+    expect(forecast(food(quietGame(), 40, 0), plan()).foodSeasons).toBe(4);
+    expect(forecast(food(quietGame(), 30, 0), plan()).foodSeasons).toBe(3);
+  });
+});
+
+describe('section 9: the forecast counts the stock and the expected crop', () => {
+  const at = (turn: number, l: number, sown = 0, tended = 0, stores = 0) => food(withField(patch(quietGame(), { turn }), sown, tended), l, stores);
+  /** Season ends that `larder` lasts when `crop` comes in before the eating of season end `cropAt` (larder 10 %). */
+  const lasts = (larder: number, crop: number, cropAt: number) => {
+    let n = 0;
+    for (;;) {
+      if (n + 1 === cropAt) larder += crop;
+      if (larder < 8 - 1e-9) return n;
+      larder = (larder - 8) * 0.9;
+      n++;
+    }
+  };
+
+  it('names the season ends before the next harvest brings food in: sowing 2, growing 1, harvest 4, fallow 3', () => {
+    expect([0, 1, 2, 3, 4].map((t) => forecast(at(t, 50), plan()).seasonsToHarvest)).toEqual([2, 1, 4, 3, 2]);
+  });
+
+  it('expects the crop of the sown and tended fields as they are after this season’s work', () => {
+    expect(forecast(at(1, 50, 20, 20), plan()).expectedCrop).toBeCloseTo(40 * fertility, 9);
+    expect(forecast(at(1, 50, 20, 5), plan()).expectedCrop).toBeCloseTo(25 * fertility, 9);
+    expect(forecast(learn(at(1, 50, 20, 20), 'field_care'), plan()).expectedCrop).toBeCloseTo(50 * fertility, 9);
+    // This season's sowing counts.
+    const sowing = at(0, 50);
+    const sown = forecast(sowing, plan({ shem: farm })).outputs.find((o) => o.member === 'shem')!.amount;
+    expect(forecast(sowing, plan({ shem: farm })).expectedCrop).toBeCloseTo(sown * fertility, 9);
+    expect(forecast(sowing, plan()).expectedCrop).toBe(0);
+    // In harvest and fallow the next harvest is a year away and nothing is sown for it.
+    expect(forecast(at(2, 50, 20, 20), plan()).expectedCrop).toBe(0);
+    expect(forecast(at(3, 50, 20, 20), plan()).expectedCrop).toBe(0);
+  });
+
+  it('says whether the food in stock lasts until the next harvest', () => {
+    expect(forecast(at(1, 8), plan()).foodLastsToHarvest).toBe(true);
+    expect(forecast(at(1, 7.9), plan()).foodLastsToHarvest).toBe(false);
+    // Sowing: two season ends. 17 → 8.1 lasts; 16.8 → 7.92 does not.
+    expect(forecast(at(0, 17), plan()).foodLastsToHarvest).toBe(true);
+    expect(forecast(at(0, 16.8), plan()).foodLastsToHarvest).toBe(false);
+    // The ark stores count: the household eats from them too.
+    expect(forecast(at(0, 0, 0, 0, 17), plan()).foodLastsToHarvest).toBe(true);
+  });
+
+  it('counts the expected crop at the next harvest, so it warns seasons before the household runs out', () => {
+    const growing = at(1, 8, 20, 20);
+    const f = forecast(growing, plan());
+    expect(f.foodSeasons).toBe(1);
+    expect(f.foodSeasonsWithCrop).toBe(lasts(8, 40 * fertility, 2));
+    expect(f.foodSeasonsWithCrop).toBeGreaterThan(f.foodSeasons + 1);
+    // A thin crop: the forecast shows, a year ahead, that the food will not last to the harvest after.
+    const thin = forecast(at(1, 8, 5, 5), plan());
+    expect(thin.foodSeasonsWithCrop).toBe(lasts(8, 10 * fertility, 2));
+    expect(thin.foodSeasonsWithCrop).toBeLessThan(f.foodSeasonsWithCrop);
+    // Without a crop it is the stock alone.
+    expect(forecast(at(3, 30), plan()).foodSeasonsWithCrop).toBe(forecast(at(3, 30), plan()).foodSeasons);
   });
 });
 

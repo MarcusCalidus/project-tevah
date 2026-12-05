@@ -58,6 +58,10 @@ export interface GameMap {
   readonly forests: readonly number[];
   readonly tarpits: readonly number[];
   readonly settlements: readonly number[];
+  /** Section 22: the settlements that have a smith (`visit_smith` is possible only there). */
+  readonly smiths: readonly number[];
+  /** Sections 2 and 22 (decision 40): the settlements that are tent camps or have tents beside their houses. */
+  readonly tents: readonly number[];
   /** Section 2: the regions that never become unsafe. */
   readonly protectedRegions: readonly RegionId[];
   /** Regions that share a border with each region. */
@@ -133,6 +137,8 @@ function generate(seed: number): GameMap {
 
   const costs = () => costField(ark, (i) => TERRAIN_COST[terrain[i] as TerrainId]).cost;
   const keep: { hex: number; min: number; max: number }[] = [];
+  const smiths: number[] = [];
+  const tents: number[] = [];
 
   // Settlements, each with a few fields.
   SETTLEMENT_PLACEMENTS.forEach((placement, k) => {
@@ -152,6 +158,8 @@ function generate(seed: number): GameMap {
     if (s === undefined) return;
     terrain[s] = 'settlement';
     reserved[s] = true;
+    if (placement.smith) smiths.push(s);
+    if (placement.tents) tents.push(s);
     keep.push({ hex: s, min: SETTLEMENT_COST_MIN, max: SETTLEMENT_COST_MAX });
     const around = neighbours(s).filter((n) => terrain[n] === 'plain' && !reserved[n]);
     around.sort((a, b) => draw(seed, k, 'settlement_field', a) - draw(seed, k, 'settlement_field', b));
@@ -265,6 +273,8 @@ function generate(seed: number): GameMap {
     forests: byTerrain('forest'),
     tarpits: byTerrain('tarpit'),
     settlements: byTerrain('settlement'),
+    smiths: smiths.sort((a, b) => a - b),
+    tents: tents.sort((a, b) => a - b),
     protectedRegions: REGIONS.filter((id) => REGION_DEFS[id].protected),
     regionNeighbours,
   };

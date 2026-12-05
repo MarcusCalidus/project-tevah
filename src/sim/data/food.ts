@@ -1,5 +1,5 @@
 /** Section 9: food in the larder at the start. */
-export const START_LARDER = 40;
+export const START_LARDER = 60;
 /** Section 9: food in the ark stores at the start (the rules name none). */
 export const START_STORES = 0;
 /** Section 9: `sown` grows up to this per field. */
@@ -9,11 +9,11 @@ export const HARVEST_FACTOR = 3;
 /** Section 9: the household eats this much at every season's end. */
 export const FOOD_PER_SEASON = 8;
 /** Section 9: share of the larder lost per season. */
-export const LARDER_SPOILAGE = 0.15;
+export const LARDER_SPOILAGE = 0.1;
 /** Section 9: share of the ark stores lost per season. */
 export const STORES_SPOILAGE = 0.04;
 /** Section 9: larder spoilage with `store_keeping`. */
-export const LARDER_SPOILAGE_KEPT = 0.08;
+export const LARDER_SPOILAGE_KEPT = 0.06;
 /** Section 9: ark stores spoilage with `store_keeping`. */
 export const STORES_SPOILAGE_KEPT = 0.015;
 /** Sections 9 and 19: the ark stores are full at this amount. */

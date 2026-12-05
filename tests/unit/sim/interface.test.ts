@@ -11,6 +11,8 @@ const lists = {
   REGION_STATUSES: sim.REGION_STATUSES,
   SEASONS: sim.SEASONS,
   TASKS: sim.TASKS,
+  TOOL_SETS: sim.TOOL_SETS,
+  TOOL_CONDITIONS: sim.TOOL_CONDITIONS,
   PRACTICE_GROUPS: sim.PRACTICE_GROUPS,
   CARGOS: sim.CARGOS,
   RESOURCES: sim.RESOURCES,
@@ -51,11 +53,12 @@ describe('section 20: what the simulation tells the interface', () => {
     expect(sim.VARIANT_COUNT).toBe(3);
   });
 
-  it('emits only listed ids, with parameters that are ids or numbers, over a whole campaign', () => {
+  it('emits only listed ids, with parameters that are ids, numbers or (ever_warned) yes/no, over a whole campaign', () => {
     let campaign = sim.newCampaign(4);
     const reports = new Set<string>();
     const events = new Set<string>();
-    const idParams = new Set(['member', 'task', 'reason', 'cargo', 'stage', 'section', 'skill', 'region', 'word', 'format', 'topic', 'kind', 'couple_a', 'couple_b']);
+    const idParams = new Set(['member', 'task', 'reason', 'cargo', 'stage', 'section', 'skill', 'region', 'word', 'format', 'topic', 'kind', 'couple_a', 'couple_b', 'set', 'condition']);
+    const yesNoParams = new Set(['ever_warned']);
     while (!campaign.current.complete && campaign.current.turn < 300) {
       const result = sim.referenceSeason(campaign);
       expect(result.ok).toBe(true);
@@ -63,7 +66,7 @@ describe('section 20: what the simulation tells the interface', () => {
       campaign = result.campaign;
       for (const entry of [...result.report, ...result.events]) {
         for (const [key, value] of Object.entries(entry.params)) {
-          expect(['string', 'number'].includes(typeof value), `${entry.id}.${key}`).toBe(true);
+          expect(['string', 'number'].includes(typeof value) || (typeof value === 'boolean' && yesNoParams.has(key)), `${entry.id}.${key}`).toBe(true);
           if (typeof value === 'string') {
             expect(idParams.has(key), `${entry.id}.${key}`).toBe(true);
             expect(value).toMatch(ID);
@@ -78,6 +81,8 @@ describe('section 20: what the simulation tells the interface', () => {
     expect(events).toContain('complete');
     expect(events).toContain('lamech_death');
     expect(events).toContain('warn_response');
+    expect(reports).toContain('tools_repaired');
+    expect(reports).toContain('tools_worn');
   });
 
   it('answers the interface’s questions before the season ends', () => {

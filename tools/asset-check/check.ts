@@ -1,22 +1,303 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-/** No image, audio or font file ships with the game (CONTRIBUTING section 4). */
-export const FORBIDDEN_EXTENSIONS: readonly string[] = [
-  // images
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'apng', 'cur', 'jxl', 'psd', 'jfif', 'jp2',
-  // audio and video
-  'mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'mp4', 'webm', 'mov',
-  // fonts
-  'woff', 'woff2', 'ttf', 'otf', 'eot', 'ttc',
-  // manifests that name icons and so pull in image files
-  'webmanifest',
+/**
+ * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
+ *
+ * Models, textures and fonts may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
+ * Audio files, and any asset outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
+ * images are allowed there, and must not reach the build.
+ */
+
+export const ASSETS_DIR = 'assets';
+export const MANIFEST_PATH = 'assets/manifest.json';
+/** The size budget for everything under `assets/` (the manifest itself not counted). One constant. */
+export const ASSET_BUDGET_BYTES = 25 * 1024 * 1024;
+
+export const TEXTURE_EXTENSIONS: readonly string[] = [
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'apng', 'cur', 'jxl', 'psd', 'jfif', 'jp2', 'ktx', 'ktx2', 'basis', 'dds', 'hdr', 'exr', 'tga', 'xcf', 'kra',
 ];
+export const MODEL_EXTENSIONS: readonly string[] = ['glb', 'gltf', 'bin', 'obj', 'mtl', 'fbx', 'stl', 'dae', 'usdz', 'usd', 'usda', 'usdc', '3ds', 'blend', 'blend1', 'ply', 'drc', 'abc', 'vrm'];
+export const FONT_EXTENSIONS: readonly string[] = ['woff', 'woff2', 'ttf', 'otf', 'eot', 'ttc'];
+export const VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'];
+/** Never allowed, anywhere (all sound is synthesized with the Web Audio API). */
+export const AUDIO_EXTENSIONS: readonly string[] = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'wma', 'amr'];
+/** Manifests that name icons and so pull in image files. Never allowed. */
+const ICON_MANIFESTS: readonly string[] = ['webmanifest'];
 
-const EXT = FORBIDDEN_EXTENSIONS.join('|');
+export type AssetKind = 'model' | 'texture' | 'font';
+export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font'];
+
+/** Every extension that counts as an asset file. */
+export const ASSET_EXTENSIONS: readonly string[] = [...TEXTURE_EXTENSIONS, ...MODEL_EXTENSIONS, ...FONT_EXTENSIONS, ...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS, ...ICON_MANIFESTS];
+
+const ext = (file: string): string => extname(file).slice(1).toLowerCase();
+export const isAudio = (file: string): boolean => AUDIO_EXTENSIONS.includes(ext(file));
+export const isAssetFile = (file: string): boolean => ASSET_EXTENSIONS.includes(ext(file));
+const posix = (path: string): string => path.split(sep).join('/');
+
+/** The kind of an asset file by its extension, or undefined (video, icon manifest, audio, unknown). */
+export function kindOfFile(file: string): AssetKind | undefined {
+  const e = ext(file);
+  if (MODEL_EXTENSIONS.includes(e)) return 'model';
+  if (TEXTURE_EXTENSIONS.includes(e)) return 'texture';
+  if (FONT_EXTENSIONS.includes(e)) return 'font';
+  return undefined;
+}
+
+/** Folders, from the repository root only, that are not the repository's own files. `tools/out` is the output of the tools (git-ignored). */
+const SKIP_PATHS = new Set(['node_modules', '.git', 'dist', 'dist-e2e', 'coverage', 'playwright-report', 'test-results', '.claude', 'tools/out']);
+const skipFolder = (root: string) => (path: string): boolean => SKIP_PATHS.has(posix(relative(root, path)));
+
+/** Files that are never looked at: editor litter. */
+const LITTER = new Set(['.DS_Store']);
+
+function walk(dir: string, skip: (path: string) => boolean = () => false): string[] {
+  if (!existsSync(dir)) return [];
+  const found: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      if (!skip(path)) found.push(...walk(path, skip));
+    } else if (!LITTER.has(name)) found.push(path);
+  }
+  return found;
+}
+
+/** Source files of the assets: the game loads `.glb`; sources belong to the scripts in `tools/blender/`. */
+export const SOURCE_FILE_EXTENSIONS: readonly string[] = ['blend', 'blend1', 'psd', 'xcf', 'kra', 'fbx', 'obj'];
+const isSourceFile = (file: string): boolean => SOURCE_FILE_EXTENSIONS.includes(ext(file));
+/** Licence and credit texts that travel with an asset; they need no manifest entry. */
+const LICENCE_FILE = /^(?:OFL[^/]*\.txt|LICEN[CS]E[^/]*|COPYING[^/]*|[^/]*\.licen[cs]e\.txt|CREDITS\.md)$/i;
+const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file));
+
+const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+// ---------------------------------------------------------------- the manifest
+
+const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date', 'sha256'] as const;
+/**
+ * `licencePage`: the address of the licence page read on the day of download (required for every entry whose licence is not `own`,
+ * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
+ */
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion'] as const;
+
+/** An `https` address with a host and no spaces. */
+export function isHttpsAddress(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The decisions in docs/decisions.md: number to the text of its table row (the first cell is the number). */
+export function decisionRows(root: string): Map<number, string> {
+  const file = join(root, 'docs', 'decisions.md');
+  const rows = new Map<number, string>();
+  if (!existsSync(file)) return rows;
+  for (const match of readFileSync(file, 'utf8').matchAll(/^\|\s*(\d+)\s*\|.*$/gm)) rows.set(Number(match[1]), match[0]);
+  return rows;
+}
+
+function decisionOf(entry: Record<string, unknown>): number | undefined {
+  const value = entry.decision;
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  return undefined;
+}
+
+/** Problems with one entry on its own: shape, fields, licence. Checks against the files are done by the caller. */
+function checkEntry(entry: unknown, index: number, root: string, decisions: Map<number, string>): string[] {
+  const where = `entry ${index}`;
+  if (!isObject(entry)) return [`${MANIFEST_PATH}: ${where}: not an object`];
+  const name = typeof entry.path === 'string' && entry.path !== '' ? entry.path : where;
+  const problems: string[] = [];
+  const fail = (text: string) => problems.push(`${MANIFEST_PATH}: ${name}: ${text}`);
+  for (const key of Object.keys(entry)) {
+    if (!(REQUIRED as readonly string[]).includes(key) && !(OPTIONAL as readonly string[]).includes(key)) fail(`unknown key "${key}"`);
+  }
+  for (const key of REQUIRED) {
+    const value = entry[key];
+    if (value === undefined) fail(`missing field "${key}"`);
+    else if (typeof value !== 'string') fail(`field "${key}" is not a string`);
+    else if (value.trim() === '') fail(`field "${key}" is empty`);
+  }
+  if (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.trim() === '')) fail('field "note" is empty or not a string');
+  if (entry.conversion !== undefined && (typeof entry.conversion !== 'string' || entry.conversion.trim() === '')) fail('field "conversion" is empty or not a string');
+  if (entry.decision !== undefined && decisionOf(entry) === undefined) fail('field "decision" is not a decision number');
+  if (typeof entry.kind === 'string' && entry.kind.trim() !== '' && !(KINDS as readonly string[]).includes(entry.kind)) fail(`kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
+  if (typeof entry.date === 'string' && entry.date.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(`date "${entry.date}" is not YYYY-MM-DD`);
+  if (typeof entry.sha256 === 'string' && entry.sha256.trim() !== '' && !/^[0-9a-f]{64}$/.test(entry.sha256)) fail('sha256 is not 64 lower-case hex digits');
+  if (typeof entry.path === 'string' && entry.path.trim() !== '') {
+    const p = entry.path;
+    const parts = p.split('/');
+    if (p.includes('\\') || p.startsWith('/') || parts.includes('..') || parts.includes('.') || !p.startsWith(`${ASSETS_DIR}/`) || p === MANIFEST_PATH) {
+      fail(`path must be a relative path under ${ASSETS_DIR}/ with forward slashes (and not the manifest itself)`);
+    }
+  }
+
+  // The licence.
+  const licence = typeof entry.licence === 'string' ? entry.licence.trim() : '';
+  if (licence === 'own') {
+    if (entry.licencePage !== undefined) fail('field "licencePage" is not allowed with licence "own" (the project\'s own files have no licence page)');
+  } else if (licence !== '') {
+    const page = entry.licencePage;
+    if (page === undefined) fail('missing field "licencePage": a third-party file needs the address of the licence page that was read on the day of download');
+    else if (typeof page !== 'string' || !isHttpsAddress(page.trim())) fail('field "licencePage" is not an https address');
+  }
+  const kind = entry.kind;
+  if (licence !== '' && (kind === 'model' || kind === 'texture' || kind === 'font')) {
+    if (licence === 'own') {
+      const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+      const full = resolve(root, source);
+      const rel = relative(root, full);
+      const inside = source !== '' && !isAbsolute(source) && !/^[a-z][a-z0-9+.-]*:/i.test(source) && !rel.startsWith('..') && rel !== '';
+      if (!inside || !existsSync(full)) fail(`licence "own" needs "source" to be a path inside the repository that exists (got "${source}")`);
+    } else {
+      const standard = kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
+      if (licence !== standard) {
+        const decision = decisionOf(entry);
+        const row = decision === undefined ? undefined : decisions.get(decision);
+        const path = typeof entry.path === 'string' ? entry.path.trim() : '';
+        const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+        if (row === undefined) {
+          fail(`licence "${licence}" is not allowed for a ${kind} (allowed: ${standard}, or "own"); another licence needs "decision" naming a decision in docs/decisions.md`);
+        } else if (!(path !== '' && row.includes(path)) && !(source !== '' && row.includes(source))) {
+          fail(`decision ${decision} does not name this asset: its row in docs/decisions.md must contain the path "${path}" or the source "${source}"`);
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+/** Problems with `assets/` and its manifest. With no `assets/` folder there are none. */
+export function checkManifest(root: string): string[] {
+  const dir = join(root, ASSETS_DIR);
+  if (!existsSync(dir)) return [];
+  const problems: string[] = [];
+  const manifestFile = join(root, MANIFEST_PATH);
+  const files = walk(dir)
+    .map((file) => posix(relative(root, file)))
+    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !isLicenceFile(file));
+
+  let entries: unknown[] = [];
+  if (!existsSync(manifestFile)) {
+    if (files.length > 0) problems.push(`${MANIFEST_PATH} is missing, and ${ASSETS_DIR}/ holds ${files.length} file(s).`);
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    } catch (error) {
+      return [`${MANIFEST_PATH} is not valid JSON: ${(error as Error).message}`];
+    }
+    if (!isObject(parsed) || !Array.isArray(parsed.files)) return [`${MANIFEST_PATH} must be an object with a "files" array.`];
+    for (const key of Object.keys(parsed)) if (key !== 'files') problems.push(`${MANIFEST_PATH}: unknown top-level key "${key}"`);
+    entries = parsed.files;
+  }
+
+  const decisions = decisionRows(root);
+  const listed = new Map<string, Record<string, unknown>>();
+  entries.forEach((entry, index) => {
+    problems.push(...checkEntry(entry, index, root, decisions));
+    if (isObject(entry) && typeof entry.path === 'string') {
+      if (listed.has(entry.path)) problems.push(`${MANIFEST_PATH}: ${entry.path}: listed twice`);
+      listed.set(entry.path, entry);
+    }
+  });
+
+  let total = 0;
+  for (const file of files) {
+    total += statSync(join(root, file)).size;
+    if (isAudio(file)) {
+      problems.push(`${file}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
+      continue;
+    }
+    if (isSourceFile(file)) {
+      problems.push(`${file}: a source file does not ship; the game loads .glb, and sources belong to the scripts in tools/blender/ (not in ${ASSETS_DIR}/).`);
+      continue;
+    }
+    if (kindOfFile(file) === undefined) problems.push(`${file}: not a model, texture or font file (or a licence or credit text); ${ASSETS_DIR}/ holds those only.`);
+    const entry = listed.get(file);
+    if (!entry) {
+      problems.push(`${file}: has no entry in ${MANIFEST_PATH}.`);
+      continue;
+    }
+    const expected = kindOfFile(file);
+    if (expected !== undefined && typeof entry.kind === 'string' && (KINDS as readonly string[]).includes(entry.kind) && entry.kind !== expected) {
+      problems.push(`${file}: listed as "${entry.kind}" but the extension says "${expected}".`);
+    }
+    if (typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/.test(entry.sha256) && entry.sha256 !== sha256(join(root, file))) {
+      problems.push(`${file}: the checksum in ${MANIFEST_PATH} does not match the file.`);
+    }
+  }
+  for (const path of listed.keys()) {
+    if (!existsSync(join(root, path))) problems.push(`${path}: is in ${MANIFEST_PATH} but the file does not exist.`);
+  }
+  if (total > ASSET_BUDGET_BYTES) {
+    problems.push(`${ASSETS_DIR}/ is ${(total / 1048576).toFixed(1)} MB, over the budget of ${(ASSET_BUDGET_BYTES / 1048576).toFixed(0)} MB (ASSET_BUDGET_BYTES in tools/asset-check/check.ts).`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- files outside assets/
+
+/** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); an audio file fails everywhere. */
+export function checkStray(root: string): string[] {
+  const problems: string[] = [];
+  for (const file of walk(root, skipFolder(root))) {
+    if (!isAssetFile(file)) continue;
+    const rel = posix(relative(root, file));
+    if (rel.startsWith(`${ASSETS_DIR}/`)) continue; // judged by checkManifest, audio included
+    else if (isAudio(file)) problems.push(`${rel}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
+    else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') continue;
+    else problems.push(`${rel}: an image, model, font or video file outside ${ASSETS_DIR}/ (only ${ASSETS_DIR}/ may hold one, and docs/checkpoints/ images).`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- the build output
+
+/** Problems in a build output: an asset that is not in the manifest or differs from it, and any audio file. */
+export function checkBuild(distDir: string, root: string = resolve(distDir, '..')): string[] {
+  if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first.`];
+  const manifestFile = join(root, MANIFEST_PATH);
+  const listed = new Map<string, string>();
+  if (existsSync(manifestFile)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
+      if (isObject(parsed) && Array.isArray(parsed.files)) {
+        for (const entry of parsed.files) if (isObject(entry) && typeof entry.path === 'string') listed.set(entry.path, typeof entry.sha256 === 'string' ? entry.sha256 : '');
+      }
+    } catch {
+      // checkManifest reports it
+    }
+  }
+  const problems: string[] = [];
+  const name = basename(distDir);
+  for (const file of walk(distDir)) {
+    if (!isAssetFile(file)) continue;
+    const rel = posix(relative(distDir, file));
+    const manifestPath = `${ASSETS_DIR}/${rel}`;
+    if (isAudio(file)) problems.push(`${name}/${rel}: an audio file in the build output.`);
+    else if (!listed.has(manifestPath)) problems.push(`${name}/${rel}: an asset in the build output that is not in ${MANIFEST_PATH} (assets reach the build from ${ASSETS_DIR}/ only).`);
+    else if (listed.get(manifestPath) !== sha256(file)) problems.push(`${name}/${rel}: differs from the checksum in ${MANIFEST_PATH}.`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- remote references in the source
+
+const EXT = ASSET_EXTENSIONS.join('|');
 
 const SOURCE_PATTERNS: readonly { pattern: RegExp; what: string }[] = [
-  { pattern: new RegExp(`(?:[a-z][a-z0-9+.-]*:)?//[^\\s'"\`)<>]+\\.(?:${EXT})(?![a-z0-9])`, 'gi'), what: 'remote image, audio or font file' },
+  { pattern: new RegExp(`(?:[a-z][a-z0-9+.-]*:)?//[^\\s'"\`)<>]+\\.(?:${EXT})(?![a-z0-9])`, 'gi'), what: 'remote image, model, font or audio file' },
   { pattern: /url\(\s*['"]?(?:https?:)?\/\//gi, what: 'remote url() in a stylesheet' },
   { pattern: /@import\s+(?:url\(\s*)?['"]?(?:https?:)?\/\//gi, what: 'remote @import' },
   { pattern: /<link\b[^>]*\bhref\s*=\s*['"](?:https?:)?\/\//gi, what: 'remote <link>' },
@@ -27,7 +308,7 @@ const SOURCE_PATTERNS: readonly { pattern: RegExp; what: string }[] = [
   },
   { pattern: /<(?:img|audio|video|source|script)\b[^>]*\bsrc\s*=\s*['"](?:https?:)?\/\//gi, what: 'remote src' },
   { pattern: /fonts\.(?:googleapis|gstatic)\.com|use\.typekit\.net|use\.fontawesome\.com/gi, what: 'remote font host' },
-  { pattern: /data:(?:image|audio|video|font|application\/(?:font|x-font|vnd\.ms-fontobject))[^,;]*[;,]/gi, what: 'embedded image, audio or font data' },
+  { pattern: /data:(?:image|audio|video|font|model|application\/(?:font|x-font|vnd\.ms-fontobject))[^,;]*[;,]/gi, what: 'embedded image, model, font or audio data' },
 ];
 
 const ENDS_WITH_ASSET = new RegExp(`\\.(?:${EXT})(?:[?#][^'"\`]*)?$`, 'i');
@@ -37,7 +318,7 @@ const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
 /**
  * A statement that holds a literal with "://" (or starting "//") and a literal that ends in an
  * asset extension builds a remote asset address from parts: `'https://cdn.example/' + 'a.png'`,
- * `['https://x/', 'a.png'].join('')`. A statement is the text between two semicolons.
+ * `['https://x/', 'a.glb'].join('')`. A statement is the text between two semicolons.
  */
 export function joinedRemoteAssets(text: string): { index: number; text: string }[] {
   const found: { index: number; text: string }[] = [];
@@ -57,29 +338,11 @@ export function joinedRemoteAssets(text: string): { index: number; text: string 
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.json']);
 
-function walk(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const found: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) found.push(...walk(path));
-    else found.push(path);
-  }
-  return found;
-}
-
-/** Problems in the build output: any file with a forbidden extension. */
-export function checkBuild(distDir: string): string[] {
-  if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first.`];
-  return walk(distDir)
-    .filter((file) => FORBIDDEN_EXTENSIONS.includes(extname(file).slice(1).toLowerCase()))
-    .map((file) => `Build output contains an image, audio or font file: ${relative(distDir, file)}`);
-}
-
-/** Problems in the source: references to remote or embedded images, audio and fonts. */
+/** Problems in the source: references to remote or embedded assets (in `src/`, `index.html` and the style sheets). */
 export function checkSource(root: string): string[] {
   const problems: string[] = [];
-  const files = [join(root, 'index.html'), ...walk(join(root, 'src'))].filter(
+  const sheets = walk(root, (path) => skipFolder(root)(path) || ['docs', 'tests', 'tools'].includes(posix(relative(root, path)))).filter((file) => extname(file).toLowerCase() === '.css');
+  const files = [...new Set([join(root, 'index.html'), ...walk(join(root, 'src')), ...sheets])].filter(
     (file) => existsSync(file) && SOURCE_EXTENSIONS.has(extname(file).toLowerCase()),
   );
   for (const file of files) {
@@ -97,13 +360,17 @@ export function checkSource(root: string): string[] {
       }
     }
   }
-  const stray = walk(join(root, 'src')).filter((file) => FORBIDDEN_EXTENSIONS.includes(extname(file).slice(1).toLowerCase()));
-  for (const file of stray) problems.push(`Source contains an image, audio or font file: ${relative(root, file)}`);
   return problems;
 }
 
 export function checkAssets(root: string): string[] {
   // The browser tests' own build (dist-e2e) holds the same files; check it too when it exists.
   const e2e = join(root, 'dist-e2e');
-  return [...checkBuild(join(root, 'dist')), ...(existsSync(e2e) ? checkBuild(e2e) : []), ...checkSource(root)];
+  return [
+    ...checkManifest(root),
+    ...checkStray(root),
+    ...checkBuild(join(root, 'dist'), root),
+    ...(existsSync(e2e) ? checkBuild(e2e, root) : []),
+    ...checkSource(root),
+  ];
 }

@@ -1,5 +1,7 @@
+import { referenceTurn } from '../../src/sim/index.ts';
 import { playRun } from './run.ts';
 import { strategyByName } from './strategies.ts';
+import type { Strategy } from './strategies.ts';
 import type { RunRecord } from './types.ts';
 
 export interface QuickCheck {
@@ -24,7 +26,26 @@ function strategy(name: string) {
   return s;
 }
 
-const count = (runs: readonly RunRecord[], kind: 'member_in_danger' | 'design_mismatch'): number => runs.reduce((sum, r) => sum + r.failureCounts[kind], 0);
+/**
+ * Too few farmers: the reference plan with all but one farm order turned into staying at home. The larder runs out
+ * and the season fails with `food_out`. (One farmer fewer per field, `farmers: -1`, no longer starves a household on
+ * the fixed seeds, and neglecting worship or rest ends in `unity_lost` before the larder is empty; hence this
+ * plan edit.) Defined here and not in the list of strategies, so that the reports keep their list.
+ */
+export const FARM_ORDERS_KEPT = 1;
+const tooFewFarmers: Strategy = {
+  name: 'too_few_farmers',
+  description: 'Only one farm order a season, the other farmers stay at home: the larder runs out (a check of the quick mode).',
+  options: {},
+  act(campaign) {
+    const turn = referenceTurn(campaign.current);
+    let farms = 0;
+    const orders = Object.fromEntries(Object.entries(turn.plan.orders).filter(([, order]) => order?.task !== 'farm' || farms++ < FARM_ORDERS_KEPT));
+    return { design: turn.design, plan: { ...turn.plan, orders } };
+  },
+};
+
+const count = (runs: readonly RunRecord[], kind: 'member_in_danger' | 'design_mismatch' | 'food_out'): number => runs.reduce((sum, r) => sum + r.failureCounts[kind], 0);
 
 /** The checks of `--quick`: one result per check. */
 export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
@@ -34,6 +55,7 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
   const careless = play('careless_design');
   const ignore = play('ignore_threat');
   const noWorship = play('no_worship');
+  const neverSmith = play('never_smith');
   const checks: QuickCheck[] = [];
 
   const refRecords = reference.map((r) => r.record);
@@ -74,8 +96,24 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
     detail: `${lost} unity_lost, ${noWorshipRecords.filter((r) => r.completed).length} of ${noWorshipRecords.length} completed`,
   });
 
+  const smithVisits = (r: RunRecord): number => r.bands.reduce((sum, b) => sum + b.memberSeasons.visit_smith, 0);
+  const visits = refRecords.map(smithVisits);
+  const slower = neverSmith.map((r, i) => r.record.completed && refRecords[i] !== undefined && r.record.finishTurn > (refRecords[i] as RunRecord).finishTurn);
+  checks.push({
+    name: 'the reference visits a smith, and never_smith finishes later than the reference',
+    ok: visits.length > 0 && visits.every((v) => v > 0) && slower.every(Boolean),
+    detail: o.seeds.map((seed, i) => `seed ${seed}: ${visits[i]} visits, never_smith turn ${neverSmith[i]?.record.finishTurn} against ${refRecords[i]?.finishTurn}`).join('; '),
+  });
+
+  const farmers = o.seeds.map((seed) => o.play(tooFewFarmers, seed, o.turnLimit).record);
+  checks.push({
+    name: 'too few farmers produce a food_out',
+    ok: count(farmers, 'food_out') > 0,
+    detail: `${count(farmers, 'food_out')} food_out on seeds ${o.seeds.join(', ')}`,
+  });
+
   const all = [...refRecords, ...carelessRecords, ...ignoreRecords];
-  const bad = all.filter((r) => r.stopReason === 'stuck' || r.stopReason === 'turn_limit');
+  const bad = all.filter((r) => r.stopReason === 'stuck' || r.stopReason === 'turn_limit' || r.stopReason === 'refused');
   checks.push({
     name: 'no run is stuck and none reaches the turn limit',
     ok: bad.length === 0,

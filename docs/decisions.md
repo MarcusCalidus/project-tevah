@@ -196,6 +196,75 @@ The policy the lead derives from these answers; Marco can change any point:
 6. **Size.** The first load of the game stays small enough for a phone on mobile data; the lead sets a budget when the first assets are in and reports it.
 7. **Models are reproducible.** The Blender scripts are in the repository under `tools/blender/`, and running them again gives the same files.
 
+## 2026-12-05: houses
+
+Marco looked at the first 3D study. His words: "terrain looks way better. houses look too modern. must look like ancient israelite, levante houses with flat roofs. houses made of mud". He named two pages as references: an article on wol.jw.org (document 1001072003) and *Insight on the Scriptures*, "Everyday Life in Ancient Israel".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 39 | Dwellings | **Flat-roofed mud houses in the manner of ancient Israel and the Levant.** No pitched or gabled roofs. This holds for the household's home and for the settlements. |
+
+Also noted from the same message: the terrain of the 3D study is on the right track.
+
+How the lead handles the references: the two pages are read for facts only, by the `content` agent, and what they establish goes into `docs/history-notes.md` in our own words. No picture from those pages is copied or imitated. Houses of ancient Israel are later than Noah's time, and nothing read so far describes houses before the Flood, so the notes view gets an entry that says the houses are a game assumption drawn after the houses of ancient Israel.
+
+## 2026-12-05: tent dwellers and smiths
+
+Marco proposed two additions to the settlements. His words: "for settlements outside of Noah's dwellings there could also be some tent dwellers (refer to the bible text about the family that dwelled in tents before noah's time). also iron was wrought at that time. maybe Noah can buy /repair his tools with the smiths. They also sell weapons which noah would not touch." The lead named the costs (a new game system that the tier 1 list does not have; weapons are an inference, not stated in what was read so far) and asked three questions with the question tool. He then asked: "also read all information available on wol.jw.org on tubal-cain".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 40 | Tent dwellers in the settlements | **Tents with livestock.** Some settlements are tent camps or have tents beside the mud houses, with sheep, goats or cattle as simple models. | Tents and pens without animals; no tents |
+| 41 | Smiths who work iron | **A light mechanic in tier 1.** The household's tools wear with use and slow the work when worn. A member can take them to a settlement that has a smith for a season, and the household pays in food or timber. | A smithy on the map now and the mechanic later; scenery only |
+| 42 | Weapons at the smith's | **Shown as wares that cannot be chosen.** (The question first came back without an answer; Marco answered it afterwards in his own words: "weapons shown as wares that cannot be chosen".) The smith's wares list shows weapons greyed out, with a line that the household does not take up weapons. | In text only; not mentioned |
+
+Decision 41 adds a system to tier 1, so it changes the scope the kickoff set. It is Marco's change.
+
+What follows, as the lead reads it:
+
+- The passage (Genesis 4:19-22) and everything wol.jw.org has on Tubal-cain is being read by the `content` agent; `docs/history-notes.md` gets what is established and what is not.
+- The game shows a smith in a settlement, not Tubal-cain himself, unless the lookup supports more.
+- That the household traded with the people around it is not stated in anything read so far. It is a game assumption and gets a notes entry, like the tents, the livestock and the smithy.
+- The rule for tools (how they wear, what a repair costs, what a worn tool does) is written by the lead into `docs/tier1-rules.md` and built by the `sim-core` agent, with the balance values.
+- The hard rule stands: no combat, no player-chosen violence. No order to take a weapon will exist.
+- For decision 42: the simulation knows nothing of weapons; they exist only as a line in the interface's wares list and as a few plain models at the smithy. No weapon is drawn with a cross-guard or in any way that makes a cross shape, and none is shown in use. That weapons were made before the Flood is the game's assumption unless the lookup on Tubal-cain finds it stated, and the notes view says which.
+
+## 2026-12-05: what the lookup on Tubal-cain found, and two confirmations
+
+The `content` agent read 43 pages on wol.jw.org and jw.org (`docs/history-notes.md`, sections B7 and C5). Three findings ran against what decisions 40 to 42 had assumed, so the lead put them to Marco:
+
+- **Weapons.** No verse, footnote or current *Insight* article says that weapons were made before the Flood. Genesis 4:22 speaks of tools. Only an *Awake!* article of 1980 raises it, as a Jewish tradition with the article's own inference.
+- **Who and when.** Genesis 4:20-22 places the tent dwellers and Tubal-cain in Cain's line; *Insight* puts Tubal-cain in the fourth millennium B.C.E., which is before Noah's birth, possibly only shortly before (the lead first wrote "well before", which overstated the notes). Nothing says such people lived near Noah.
+- **Trade.** Nothing says Noah traded with anyone. Buying and selling are listed for Lot's day (Luke 17:28), not for Noah's. Paying a smith sits at the edge of the concept's "family only" rule.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 43 | Weapons, with this known | **Shown in the smith's wares list as wares that cannot be chosen, and as a few plain models at the smithy.** This confirms decision 42 and adds the models. The notes view says that scripture speaks of tools and that weapons are the game's assumption. | Wares list only; leave weapons out |
+| 44 | The smith and the tent dwellers, with this known | **Keep both, labelled as assumptions.** Their presence in Noah's time, the wear of tools, the repair and the payment in food are game assumptions, and the notes view says so. | Scenery only, no trade; drop both |
+
+What binds texts and models as a result:
+
+- Nobody in a settlement is named, and nobody is called a descendant of Jabal or Tubal-cain. Tubal-cain may be named in the notes view as the one of whom Genesis 4:22 speaks; he does not appear in the game.
+- No text says or implies that scripture mentions weapons before the Flood, and none ties Lamech's words in Genesis 4:23, 24 to a weapon.
+- The smith repairs tools. He never works on the ark, and no one from outside the household does. The household still builds alone.
+- A weapon model has no cross-guard and no shape that makes a cross, is never shown in use, and stands apart from the tools.
+- The tents' look is an assumption: the sources describe tents of later periods only.
+
+## 2026-12-05: buying and selling; all accounts about Noah; the smith's offer
+
+**A point where Marco and the lookup differ.** The lead had reported that buying and selling are listed for Lot's day, not Noah's. Marco's correction, in his words: "buying and selling were stated by Jesus as being commonplace in Noah's time as was marrying so the people were too busy to take notice of Noah's message and work. Please take all Accounts of the bible about Noah into consideration". The lead had the verses read again, in English and German. What came back: Luke 17:27 (the days of Noah) lists eating, drinking, marrying and being given in marriage; Luke 17:28 (the days of Lot) lists eating, drinking, buying, selling, planting and building, and opens with a linking word ("Likewise"); Matthew 24:38 lists eating, drinking and marrying. These readings came through a tool's summary of each page. **Open until Marco has looked at Luke 17:26-28 himself.** Until then no text says that Jesus named buying and selling for Noah's day. It changes nothing in decision 44: the trade with the smith is a labelled game assumption either way.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 45 | All accounts about Noah | **Every passage of the Bible about Noah is taken into consideration.** The `content` agent reads them all and writes what each states into `docs/history-notes.md`; the lead then checks the rules and the texts against that list. |
+| 46 | The smith's offer | Marco's suggestion: "maybe smith can advertise in dialog that weapons would help when venturing out to the Nephilim". **Taken up as a text at the smith's, with no choice attached.** |
+
+How the lead builds decision 46; Marco sees the text as a content item and can change it:
+
+- On the household's first visit to a smith a text panel tells that the smith offers weapons and says they would help against the dangers out there. The household declines and takes only its tools. It is told, not chosen: there is no option to accept, because the hard rule excludes player-chosen violence.
+- It is the smith's sales talk, a dramatization. The text does not say that he is right, does not describe anything the Nephilim did, and gives the household no sermon in reply.
+- The weapons stay in the wares list, shown and not choosable (decisions 42 and 43).
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

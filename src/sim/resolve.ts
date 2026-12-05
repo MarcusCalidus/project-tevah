@@ -5,6 +5,7 @@ import { EXPLORE_RADIUS, NAMED_EVENT_REGIONS, REGION_DEFS, SEASON_EXPLORED_RADIU
 import { FIELD_CARE_FACTOR, LEARNING_PER_MEMBER, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
+import { SMITH_PRICE, TOOL_DECIMALS, TOOL_FULL, TOOL_OF_TASK, TOOL_WEAR } from './data/tools.ts';
 import {
   COMFORT_GAIN,
   DISAGREEMENT_CHANCE,
@@ -56,13 +57,25 @@ import {
 } from './data/work.ts';
 import { currentStage, sectionMatches, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
 import { distance, hexesWithin } from './hex.ts';
-import { DESIGN_SECTIONS, HUSBANDS, MEMBERS, VARIANT_COUNT, WORSHIP_TOPICS } from './ids.ts';
+import { DESIGN_SECTIONS, HUSBANDS, MEMBERS, TOOL_SETS, VARIANT_COUNT, WORSHIP_TOPICS } from './ids.ts';
 import type { EventId, FailureId, HusbandId, MemberId, PrepareTopic, RegionId, TaskId } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { checkOrder } from './orders.ts';
 import { draw, drawInt } from './random.ts';
 import type { GameEvent, GameState, Order, Params, Pile, ReportEntry, SeasonPlan, SeasonResult } from './types.ts';
-import { normalizePlan, planFactor, practiceMultiplier, skillFactor, teamFactor, travelFactor, unityFactorOf, unityWordOf } from './work.ts';
+import {
+  normalizePlan,
+  orderedSets,
+  planFactor,
+  practiceMultiplier,
+  skillFactor,
+  teamFactor,
+  toolFactor,
+  toolWordOf,
+  travelFactor,
+  unityFactorOf,
+  unityWordOf,
+} from './work.ts';
 import { clone, deepFreeze, hasSkill, owned, seasonOf } from './world.ts';
 import type { Draft } from './world.ts';
 
@@ -81,8 +94,8 @@ export interface EffectiveOrder {
 export interface Output {
   readonly member: MemberId;
   readonly task: TaskId;
-  /** Unit of `amount`: logs, raw_tar, beams, pitch, food, sown, tended, hexes, or none. */
-  readonly unit: 'logs' | 'raw_tar' | 'beams' | 'pitch' | 'food' | 'sown' | 'tended' | 'hexes' | 'none';
+  /** Unit of `amount`: logs, raw_tar, beams, pitch, food, sown, tended, hexes, sets (of tools repaired), or none. */
+  readonly unit: 'logs' | 'raw_tar' | 'beams' | 'pitch' | 'food' | 'sown' | 'tended' | 'hexes' | 'sets' | 'none';
   readonly amount: number;
 }
 
@@ -127,7 +140,15 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
     const points = group ? (memberState(e.member)?.practice[group] ?? 0) : 0;
     return practiceMultiplier(points) * teamFactor(teams.get(teamKey(e)) ?? 1) * unity * planFactor(state, plan, e.member) * skillFactor(state, e.order.task);
   };
-  const work = (e: EffectiveOrder): number => BASE_WORK * common(e) * travelFactor(e.cost);
+  // Section 5: the `tools` factor is that of the tools as they are at the season's start (section 22).
+  const work = (e: EffectiveOrder): number => BASE_WORK * common(e) * travelFactor(e.cost) * toolFactor(state, e.order.task);
+  /** Section 22: one member-season of work that produced something wears the set its task uses. */
+  const wear = (task: TaskId, produced: number) => {
+    const set = TOOL_OF_TASK[task];
+    if (!set || produced <= PRODUCED_MIN) return;
+    const scale = 10 ** TOOL_DECIMALS;
+    s.tools[set] = Math.max(0, Math.round((s.tools[set] - TOOL_WEAR[set]) * scale) / scale);
+  };
 
   const pileAt = (hex: number): Draft<Pile> => {
     let pile = s.piles.find((p) => p.hex === hex);
@@ -177,6 +198,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           pileAt(hex).logs += logs;
           report.push({ id: 'felled', params: { member, hex, logs: r1(logs) } });
           out(member, task, 'logs', logs);
+          wear(task, logs);
           break;
         }
         case 'gather_tar': {
@@ -208,6 +230,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           s.stock.beams += beams;
           report.push({ id: 'hewn', params: { member, beams: r1(beams) } });
           out(member, task, 'beams', beams);
+          wear(task, beams);
           break;
         }
         case 'boil_tar': {
@@ -235,6 +258,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           if (task === 'join') report.push({ id: 'joined', params: { member, stage, beams: r1(n) } });
           else report.push({ id: 'coated', params: { member, pitch: r1(n) } });
           out(member, task, material, n);
+          wear(task, n);
           break;
         }
         case 'farm': {
@@ -273,6 +297,24 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           report.push({ id: 'warned', params: { member, hex } });
           out(member, task, 'none', 0);
           break;
+        case 'visit_smith': {
+          // Section 22: each named set below full condition is repaired if the larder holds its
+          // price now; otherwise it stays as it is and nothing is paid for it.
+          let repaired = 0;
+          for (const set of orderedSets(e.order.sets)) {
+            if (s.tools[set] >= TOOL_FULL) continue;
+            if (s.stock.larder < SMITH_PRICE - 1e-9) {
+              report.push({ id: 'tools_unpaid', params: { member, set, price: SMITH_PRICE } });
+              continue;
+            }
+            s.stock.larder -= SMITH_PRICE;
+            s.tools[set] = TOOL_FULL;
+            report.push({ id: 'tools_repaired', params: { member, set, food: SMITH_PRICE } });
+            repaired++;
+          }
+          out(member, task, 'sets', repaired);
+          break;
+        }
       }
     }
   }
@@ -282,6 +324,10 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
       out(member, 'stay', 'none', 0);
     }
   }
+  for (const set of TOOL_SETS) {
+    const word = toolWordOf(s.tools[set]);
+    if (word !== 'sharp' && word !== toolWordOf(state.tools[set])) report.push({ id: 'tools_worn', params: { set, condition: word } });
+  }
   s.piles = s.piles.filter((p) => p.logs > 1e-9 || p.rawTar > 1e-9).sort((a, b) => a.hex - b.hex);
   return { draft: s, effective, report, outputs, built: builtThisSeason };
 }
@@ -289,10 +335,10 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
 /**
  * Sections 3 and 6: whether a member's season produced something, which is what earns practice
  * and learning points. Every task with a material output counts when that output is above
- * PRODUCED_MIN; `explore`, `warn` and `stay` never count (they teach nothing anyway).
+ * PRODUCED_MIN; `explore`, `warn`, `visit_smith` and `stay` never count (they teach nothing anyway).
  */
 export function producedSomething(output: Output): boolean {
-  if (output.task === 'explore' || output.task === 'warn' || output.task === 'stay') return false;
+  if (output.task === 'explore' || output.task === 'warn' || output.task === 'visit_smith' || output.task === 'stay') return false;
   return output.amount > PRODUCED_MIN;
 }
 
@@ -416,6 +462,12 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
     delta -= drop(NAMED_EVENT_LOSS, 'violence');
   }
 
+  // Section 22 (decision 46): the smith's offer, told once, on the first visit that is carried out. No effect.
+  if (!state.smithOfferTold && effective.some((e) => e.order.task === 'visit_smith')) {
+    events.push({ id: 'smith_offer', params: {} });
+    s.smithOfferTold = true;
+  }
+
   if (state.lamechDeathTurn < 0 && currentStage(s) === 'coating') {
     events.push({ id: 'lamech_death', params: {} });
     s.lamechDeathTurn = turn;
@@ -424,13 +476,14 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
 
   // Step 6: unity.
   if (settings.worship !== 'none') {
+    // Section 12: "different" is judged against the last evening that was held, not last season's setting.
     delta += WORSHIP_GAIN + (settings.worship !== state.lastWorship ? WORSHIP_VARIETY_GAIN : 0);
     s.worshipNeglect = 0;
+    s.lastWorship = settings.worship;
   } else {
     delta -= WORSHIP_NEGLECT[Math.min(state.worshipNeglect, WORSHIP_NEGLECT.length - 1)] ?? 0;
     s.worshipNeglect = state.worshipNeglect + 1;
   }
-  s.lastWorship = settings.worship;
   if (settings.rest) {
     delta += REST_GAIN;
     s.restNeglect = 0;
@@ -544,7 +597,8 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   }
   s.turn = turn + 1;
   if (!s.complete && s.turn % SEASONS_PER_YEAR === 0 && s.turn - 1 - s.lastWarnTurn >= WARN_REMINDER_SEASONS) {
-    events.push({ id: 'warn_reminder', params: {} });
+    // Section 13: the text can differ for a household that has never warned; the season stays hidden.
+    events.push({ id: 'warn_reminder', params: { ever_warned: s.lastWarnTurn >= 0 } });
   }
   s.lastReport = clone(report);
   s.lastEvents = clone(events);

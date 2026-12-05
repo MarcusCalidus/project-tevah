@@ -79,10 +79,10 @@ describe('section 4: the cost of the season plan in work', () => {
     expect(work(state, plan({ shem: order }))).toBeCloseTo(9, 9);
   });
 
-  it('costs 10% for comfort, only in the two seasons after a death', () => {
+  it('costs 5% for comfort, only in the two seasons after a death', () => {
     const later = patch(state, { turn: 10 });
-    expect(work(patch(later, { lamechDeathTurn: 9 }), plan({ shem: order }, { comfort: true }))).toBeCloseTo(8, 9);
-    expect(work(patch(later, { lamechDeathTurn: 8 }), plan({ shem: order }, { comfort: true }))).toBeCloseTo(8, 9);
+    expect(work(patch(later, { lamechDeathTurn: 9 }), plan({ shem: order }, { comfort: true }))).toBeCloseTo(8.5, 9);
+    expect(work(patch(later, { lamechDeathTurn: 8 }), plan({ shem: order }, { comfort: true }))).toBeCloseTo(8.5, 9);
     expect(work(patch(later, { lamechDeathTurn: 7 }), plan({ shem: order }, { comfort: true }))).toBeCloseTo(9, 9);
     expect(work(state, plan({ shem: order }, { comfort: true }))).toBeCloseTo(9, 9);
   });
@@ -128,9 +128,11 @@ describe('section 5: work and the tasks', () => {
   });
 
   it('unity: the work factor of section 12 applies', () => {
-    const state = patch(base(), { unity: 50, stock: { ...base().stock, logs: 100 } });
-    const out = forecast(state, plan({ shem: { task: 'hew', hex: map.ark } })).outputs.find((o) => o.member === 'shem')!;
-    expect(out.amount).toBeCloseTo(10 * 0.85 * PLAN, 9);
+    for (const [unity, factor] of [[100, 1], [95, 1], [94, 0.96], [80, 0.96], [79, 0.9], [65, 0.9], [64, 0.82], [50, 0.82], [49, 0.7], [25, 0.7], [24, 0.55], [1, 0.55]] as const) {
+      const state = patch(base(), { unity, stock: { ...base().stock, logs: 100 } });
+      const out = forecast(state, plan({ shem: { task: 'hew', hex: map.ark } })).outputs.find((o) => o.member === 'shem')!;
+      expect(out.amount, `unity ${unity}`).toBeCloseTo(10 * factor * PLAN, 9);
+    }
   });
 
   it('haul: 30 × … ÷ (1 + 0.25 × d) from the pile to the site, without travel; with log_sledges × 1.4', () => {
