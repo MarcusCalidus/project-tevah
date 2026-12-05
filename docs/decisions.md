@@ -313,6 +313,16 @@ Marco asked whether there were open questions. The lead put the eight that neede
 
 Smaller wording points stay open in `docs/content-check.md` for Marco's check of the texts by hand.
 
+## 2026-12-05: ridicule weighs once per season
+
+The review of step 2c measured what decision 48 does to unity. Each warning visit that met ridicule cost 3, and the worship evening restores 2 a season at most. With two members warning every season, unity was lost completely after 11 to 26 years, with worship and rest kept all the time; with three members, after 6 to 12 years. Before decision 48, with Noah alone, worship could carry it. The lead put this to Marco with the question tool.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 60 | How ridicule weighs when several members warn in one season | **Once per season, however many warn.** If one or more warning visits of a season meet ridicule, unity drops once: by 3, or by 1 when the household is prepared. Sending more members costs their work time, as option C intends, and does not multiply the loss. | Each ridiculed visit costs 1; keep 3 for each visit |
+
+The lead's reading, not Marco's words: each visit still gets its own response as text; ridicule near a settlement where members work (rules section 12) is another cause and keeps its own drop.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

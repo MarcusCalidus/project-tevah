@@ -2,6 +2,37 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Steps 1d, 2b, 2c, 5b and 5c: assets gate, the smith, any member warns, history notes
+
+Five pull requests since step 2, each merged after the local gate, a review by the `reviewer` agent and a green CI run on its head commit.
+
+**Done**
+
+- **Step 1d (pull request 7).** The gate checks assets: every file under `assets/` needs its entry in `assets/manifest.json` with source, author, licence, date and checksum; audio files and remote addresses fail. Lint guards for three.js text, for network calls and for hidden values outside `src/app`.
+- **Step 5b (pull request 6).** Content round 2: the fixes from the review of step 5.
+- **Step 2b (pull request 8).** Tools and the smith (decisions 41 to 46; rules section 22), the first balance values (`docs/balance/2026-12-05-first-pass.md`), and the leftovers of the review of step 2.
+- **Step 5c (pull request 9).** `docs/history-notes.md`: every passage about Noah (section A), the facts behind drawings and events (B, C) and the video (D).
+- **Step 2c (pull request 10).** Any member can warn (decision 48), food is stored only once the compartments are built (51), the household's meal comes before the smith's price, felled forest grows back only to half (54), save format 3 with a migration.
+
+**What went wrong, and what changed because of it**
+
+- A branch with unreviewed retellings of verses was pushed (step 5c). It was deleted from the remote at once, the notes were rewritten and reviewed twice, and `CLAUDE.md` now says: texts and notes about scripture are reviewed before they are pushed.
+- Pull request 7 failed on CI because a unit test measured time. The clock was removed from the test; the harness prints its own run time.
+
+**Test status after step 2c**
+
+`npm run gate` passes: 882 unit tests, the campaign quick check, the asset check, 539 browser tests, about 28 seconds.
+
+**What the harness shows (40 seeds, the careful scripted player)**
+
+Completion in years 33 to 37, median 34.5, no failures. That is below the concept's target of about 45 years. Marco decided to tune the length after real play (decision 53).
+
+**Open from the review of step 2c** (taken up in step 2d)
+
+- With several members warning, unity was lost within years. Settled by decision 60: ridicule weighs once per season.
+- No test covers the migration of saved restore points from format 2 to 3, and none checks that the scripted player keeps the meal back when it sends someone to the smith.
+- The harness describes the `home_only` strategy wrongly: it stops for lack of tar, not of timber.
+
 ## 2026-12-05 · Step 2: simulation core and campaign harness
 
 **What changed**
