@@ -1,0 +1,138 @@
+/**
+ * Overlays over a whole hex: fog over unexplored hexes, and the two states of a region. Each is a
+ * painter for one hex, for the renderer to cache and draw over the terrain and its layers.
+ *
+ * `threatened` and `unsafe` differ in pattern and in lightness, not only in hue, so that a player
+ * who does not tell red from green still tells them apart:
+ *   - threatened: a light amber wash with diagonal stripes, all in one direction, that stop short of
+ *     every edge, and a thin amber rim; the terrain shows clearly between the stripes;
+ *   - unsafe: a dark, solid wash with a heavy dark rim: a region closed off.
+ * The rims are drawn only along the edges given in `edges`, so a region gets one outline round it.
+ * All overlays are still: nothing pulses or flashes, so there is nothing to stop for reduced motion.
+ */
+
+import { edgeCorners, hexOutline, UNIT_CORNERS, worldCentre } from './hex.ts';
+import type { Point } from './hex.ts';
+import { hash2 } from './noise.ts';
+import { NOISE } from './noise.ts';
+import { cssColour, cssRgba, PALETTE } from './palette.ts';
+import type { Rgb } from './palette.ts';
+import { Pen } from './pen.ts';
+import type { Ctx, Detail } from './pen.ts';
+import { TILT } from './hex.ts';
+
+const ALL_EDGES: readonly boolean[] = [true, true, true, true, true, true];
+/** Apothem of the unit hex (centre to edge midpoint, untilted). */
+const APOTHEM = 0.5;
+/** Fog: size of the world cells that each may hold one bank of mist, and the banks' radii. */
+const FOG_CELL = 0.34;
+const FOG_RADIUS = [0.16, 0.3] as const;
+
+function hexPath(ctx: Ctx, cx: number, cy: number, scale: number): void {
+  const pts = hexOutline(cx, cy, scale);
+  ctx.beginPath();
+  ctx.moveTo(pts[0] as number, pts[1] as number);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] as number, pts[i + 1] as number);
+  ctx.closePath();
+}
+
+/**
+ * Fog over the unexplored hex (col, row) centred at (cx, cy): opaque, with soft banks of mist lit
+ * from the upper left. The banks sit on a grid of world cells, so fog over neighbouring hexes joins.
+ */
+export function paintFog(ctx: Ctx, cx: number, cy: number, scale: number, col: number, row: number, detail: Detail): void {
+  ctx.save();
+  hexPath(ctx, cx, cy, scale);
+  ctx.clip();
+  ctx.fillStyle = cssColour(PALETTE.fog.base);
+  ctx.fill();
+  if (detail !== 'planning') {
+    const c = worldCentre(col, row);
+    const i0 = Math.floor((c.x - 0.9) / FOG_CELL);
+    const i1 = Math.floor((c.x + 0.9) / FOG_CELL);
+    const j0 = Math.floor((c.y - 0.9) / FOG_CELL);
+    const j1 = Math.floor((c.y + 0.9) / FOG_CELL);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const wx = (i + hash2(i, j, NOISE.fog)) * FOG_CELL;
+        const wy = (j + hash2(i, j, NOISE.fog + 1)) * FOG_CELL;
+        const r = (FOG_RADIUS[0] + (FOG_RADIUS[1] - FOG_RADIUS[0]) * hash2(i, j, NOISE.fog + 2)) * scale;
+        if (r < 3) continue;
+        const px = cx + (wx - c.x) * scale;
+        const py = cy + (wy - c.y) * scale * TILT;
+        mistBank(ctx, px, py, r);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/** One bank of mist: a shaded underside to the lower right, a lit top to the upper left, both fading out. */
+function mistBank(ctx: Ctx, px: number, py: number, r: number): void {
+  for (const [dx, dy, colour, alpha] of [
+    [0.18, 0.2, PALETTE.fog.shade, 0.45],
+    [-0.08, -0.1, PALETTE.fog.pale, 0.8],
+  ] as const) {
+    ctx.save();
+    ctx.translate(px + dx * r, py + dy * r);
+    ctx.scale(1, TILT * 0.75);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, cssRgba(colour, alpha));
+    g.addColorStop(1, cssRgba(colour, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** A band along the inside of the chosen edges, `t` units deep. */
+function rim(pen: Pen, edges: readonly boolean[], t: number, colour: Rgb, alpha: number): void {
+  const k = 1 - t / APOTHEM;
+  edges.forEach((on, d) => {
+    if (!on) return;
+    const [ia, ib] = edgeCorners(d);
+    const a = UNIT_CORNERS[ia] as Point;
+    const b = UNIT_CORNERS[ib] as Point;
+    pen.fill([a.x, a.y, b.x, b.y, b.x * k, b.y * k, a.x * k, a.y * k], colour, alpha);
+  });
+}
+
+/** Dashes per edge of a threatened rim, and the share of each edge they cover. */
+const DASHES = 2;
+const DASH_SHARE = 0.62;
+
+/**
+ * A `threatened` region on the hex centred at (cx, cy): a light amber wash and a broken amber rim
+ * along the region's outline (`edges`: E, NE, NW, W, SW, SE). The dashes run along the edges and
+ * stop short of every corner, so no line meets or crosses another; no stripes are laid over the
+ * land, where they would cross furrows and trunks.
+ */
+export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES): void {
+  const pen = new Pen(ctx, cx, cy, scale);
+  pen.fill(hexOutline(0, 0, 1), PALETTE.threat.base, 0.24);
+  const t = Math.max(0.045, 3 / scale);
+  const k = 1 - t / APOTHEM;
+  edges.forEach((on, d) => {
+    if (!on) return;
+    const [ia, ib] = edgeCorners(d);
+    const a = UNIT_CORNERS[ia] as Point;
+    const b = UNIT_CORNERS[ib] as Point;
+    const slot = 1 / DASHES;
+    for (let i = 0; i < DASHES; i++) {
+      const s0 = slot * (i + (1 - DASH_SHARE) / 2);
+      const s1 = s0 + slot * DASH_SHARE;
+      const p0 = { x: a.x + (b.x - a.x) * s0, y: a.y + (b.y - a.y) * s0 };
+      const p1 = { x: a.x + (b.x - a.x) * s1, y: a.y + (b.y - a.y) * s1 };
+      pen.fill([p0.x, p0.y, p1.x, p1.y, p1.x * k, p1.y * k, p0.x * k, p0.y * k], PALETTE.threat.base, 0.95);
+    }
+  });
+}
+
+/** An `unsafe` region on the hex centred at (cx, cy): a dark solid wash and a heavy dark rim. */
+export function paintUnsafe(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES): void {
+  const pen = new Pen(ctx, cx, cy, scale);
+  pen.fill(hexOutline(0, 0, 1), PALETTE.unsafe.base, 0.55);
+  rim(pen, edges, Math.max(0.07, 3 / scale), PALETTE.unsafe.deep, 0.92);
+}
