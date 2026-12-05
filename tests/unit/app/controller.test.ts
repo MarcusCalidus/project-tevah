@@ -7,6 +7,7 @@ import {
   memorySaveStore,
   memorySaveStores,
   randomSeed,
+  tokenOf,
 } from '../../../src/app/controller/index.ts';
 import type { Controller, SaveStores } from '../../../src/app/controller/index.ts';
 import {
@@ -30,6 +31,7 @@ import { HIDDEN_PROPERTIES } from '../../../tools/eslint-rules/hidden.ts';
 import { atStage, exploreAll, learn, patch, plan, quietSeed } from '../sim/helpers.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { applyPlan, brokenStore, newController, referenceThroughActions, slowStore, storedCampaign, switchableStore, walk } from './helpers.ts';
+import { pair, storedToken } from './helpers.ts';
 
 const map = getMap();
 const homeField = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
@@ -109,7 +111,12 @@ describe('controller: starting', () => {
     const { controller } = await started();
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
     expect(await controller.dispatch({ type: 'new_campaign', seed: Number.NaN, replace: true })).toEqual({ ok: false, refusal: 'invalid_seed' });
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true })).toEqual({ ok: true });
+    // Without the stored game's token the new game runs in memory and the stored one stays, with a notice.
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true })).toEqual({ ok: true, notice: 'save_conflict' });
+    expect(controller.saving()).toBe('conflict');
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 10, replace: true, token: storedToken(controller) })).toEqual({ ok: true });
+    await controller.flush();
+    expect(controller.saving()).toBe('ok');
   });
 
   it('?fixture= starts from a fixture on a slot of its own: the player`s save is neither read nor written', async () => {
@@ -118,7 +125,7 @@ describe('controller: starting', () => {
     const saved = serializeCampaign(newCampaign(30));
     const campaign = switchableStore(() => false, saved);
     const plan = switchableStore(() => false, null);
-    const controller = await createController({ stores: { campaign, plan }, fixture: 'midgame' });
+    const controller = await createController({ stores: pair(campaign, plan), fixture: 'midgame' });
     expect(controller.view()?.turn).toBe(fixtureCampaign('midgame').current.turn);
     expect(controller.saving()).toBe('ok');
     await controller.dispatch({ type: 'set_rest', on: true });
@@ -183,9 +190,10 @@ describe('controller: a whole campaign through actions', () => {
     // Returning to an earlier year is still possible, and discards the completed state only when the player says so.
     const years = controller.restoreYears()!;
     const last = years[years.length - 1]!;
-    expect(await controller.dispatch({ type: 'return_to_year', year: last })).toEqual({ ok: false, refusal: 'replace_needed' });
+    expect(await controller.dispatch({ type: 'return_to_year', year: last })).toEqual({ ok: false, refusal: 'save_conflict' });
     expect(controller.status()).toEqual({ kind: 'complete' });
-    expect(await controller.dispatch({ type: 'return_to_year', year: last, replace: true })).toEqual({ ok: true });
+    expect(controller.stored()).toMatchObject({ state: 'present', kind: 'ours', turn: parallel.current.turn });
+    expect(await controller.dispatch({ type: 'return_to_year', year: last, token: storedToken(controller) })).toEqual({ ok: true });
     expect(controller.status()).toEqual({ kind: 'playing' });
   });
 });
@@ -263,11 +271,14 @@ describe('controller: determinism and saving', () => {
     await controller.flush();
     expect(await stores.campaign.load()).toBe('{"formatVersion": 3, "current": ');
     expect(await stores.plan.load()).toBe('{"plan":1}');
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 4 })).toEqual({ ok: false, refusal: 'replace_needed' });
-    expect(await controller.dispatch({ type: 'load_save' })).toEqual({ ok: false, refusal: 'save_unreadable' });
+    expect(controller.stored()).toEqual({ state: 'present', token: tokenOf('{"formatVersion": 3, "current": '), kind: 'unreadable' });
+    // Without the token the new game runs in memory and the unreadable text stays.
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 4 })).toEqual({ ok: true, notice: 'save_unreadable' });
+    expect(await controller.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: false, refusal: 'save_unreadable' });
     await controller.flush();
     expect(await stores.campaign.load()).toBe('{"formatVersion": 3, "current": ');
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 4, replace: true })).toEqual({ ok: true });
+    expect(controller.saving()).toBe('conflict');
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 4, replace: true, token: storedToken(controller) })).toEqual({ ok: true });
     await controller.flush();
     expect(await stores.campaign.load()).toBe(serializeCampaign(newCampaign(4)));
   });
@@ -280,8 +291,10 @@ describe('controller: determinism and saving', () => {
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.flush();
     expect(await stores.campaign.load()).toBe(newer);
-    // Deleting is the player's other explicit way out.
-    expect(await controller.dispatch({ type: 'delete_save' })).toEqual({ ok: true });
+    expect(controller.stored()).toMatchObject({ state: 'present', kind: 'newer' });
+    // Deleting is the player's other explicit way out, with the token of what is stored.
+    expect(await controller.dispatch({ type: 'delete_save' })).toEqual({ ok: false, refusal: 'save_conflict' });
+    expect(await controller.dispatch({ type: 'delete_save', token: storedToken(controller) })).toEqual({ ok: true });
     await controller.flush();
     expect(await stores.campaign.load()).toBeNull();
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
@@ -303,7 +316,7 @@ describe('controller: determinism and saving', () => {
   });
 
   it('storage that is not available does not stop play', async () => {
-    const stores = { campaign: brokenStore(), plan: brokenStore() };
+    const stores = pair(brokenStore(), brokenStore());
     const controller = await createController({ stores, seed: 6 });
     expect(controller.saving()).toBe('unavailable');
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
@@ -329,8 +342,10 @@ describe('controller: determinism and saving', () => {
       load: () => inner.load(),
       save: (text: string) => (failing ? Promise.reject(new Error('quota')) : inner.save(text)),
       clear: () => inner.clear(),
+      replace: (expected: string | null, next: string | null) =>
+        failing ? Promise.reject(new Error('quota')) : inner.replace(expected, next),
     };
-    const controller = await newController({ campaign: flaky, plan: memorySaveStore() }, 2);
+    const controller = await newController(pair(flaky, memorySaveStore()), 2);
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');
     const listener = vi.fn();
@@ -349,7 +364,7 @@ describe('controller: determinism and saving', () => {
     const log: string[] = [];
     const campaignStore = slowStore(log, 'campaign');
     const planStore = slowStore(log, 'plan');
-    const controller = await createController({ stores: { campaign: campaignStore, plan: planStore } });
+    const controller = await createController({ stores: pair(campaignStore, planStore) });
     void controller.dispatch({ type: 'new_campaign', seed: 1 });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.dispatch({ type: 'set_worship', format: 'account', topic: null });

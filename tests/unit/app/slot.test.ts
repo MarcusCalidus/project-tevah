@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createController, memorySaveStore, memorySaveStores } from '../../../src/app/controller/index.ts';
+import { createController, memorySaveStore, memorySaveStores, tokenOf } from '../../../src/app/controller/index.ts';
 import type { SaveStore } from '../../../src/app/controller/index.ts';
 import { readPlan, serializePlan } from '../../../src/app/controller/plan.ts';
 import {
@@ -19,6 +19,7 @@ import type { Campaign, SeasonPlan } from '../../../src/sim/index.ts';
 import { exploreAll, patch, plan as simPlan, quietSeed } from '../sim/helpers.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { applyPlan, newController, switchableStore } from './helpers.ts';
+import { pair } from './helpers.ts';
 
 const map = getMap();
 const homeForest = map.forests.find((f) => map.hexes[f]!.region === 'home_valley')!;
@@ -38,22 +39,26 @@ function failingFirst(n: number, initial: string | null): SaveStore & { text: st
 }
 
 describe('a read of the slot that fails is "unknown", never "empty"', () => {
-  it('throws once, then recovers: a new campaign finds the stored one, loads it and needs replace', async () => {
+  it('throws once, then recovers: a new campaign finds the stored one and leaves it; its token is then consent', async () => {
     const campaign = failingFirst(1, SAVED);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
+    expect(controller.stored()).toEqual({ state: 'unknown' });
     expect(controller.saving()).toBe('unavailable');
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
-    expect(controller.status()).toEqual({ kind: 'playing' });
-    expect(controller.view()).toEqual(playerView(newCampaign(30)));
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: true, notice: 'save_conflict' });
+    expect(controller.view()).toEqual(playerView(newCampaign(9)));
+    expect(controller.stored()).toEqual({ state: 'present', token: tokenOf(SAVED), kind: 'readable', turn: 0, year: 1 });
     await controller.flush();
     expect(campaign.text).toBe(SAVED);
+    expect(controller.saving()).toBe('conflict');
+    expect(await controller.dispatch({ type: 'keep_this_game', token: tokenOf(SAVED) })).toEqual({ ok: true });
+    expect(campaign.text).toBe(serializeCampaign(newCampaign(9)));
     expect(controller.saving()).toBe('ok');
   });
 
   it('throws once with ?seed=: no campaign starts and nothing is written', async () => {
     const campaign = failingFirst(1, SAVED);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() }, seed: 5 });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()), seed: 5 });
     await controller.flush();
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
     expect(campaign.text).toBe(SAVED);
@@ -62,7 +67,7 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
   it('while unknown, play goes on in memory; when storage comes back, a save found is kept, not written over', async () => {
     let failing = true;
     const campaign = switchableStore(() => failing, SAVED);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     // No read has succeeded: nothing would be written, so no replace is needed.
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: true });
     await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
@@ -73,11 +78,13 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
     await controller.dispatch({ type: 'set_design', section: 'window', values: { window_gap: 1 } });
     await controller.flush();
     expect(campaign.text).toBe(SAVED);
-    expect(controller.saving()).toBe('unavailable');
+    // Storage works again, but holds another game: a conflict, told once.
+    expect(controller.saving()).toBe('conflict');
+    expect(controller.notice()).toEqual({ id: 'save_conflict', token: tokenOf(SAVED), serial: 1 });
     expect(controller.status()).toEqual({ kind: 'playing' });
-    // The player may replace it explicitly.
+    // The player may replace it explicitly, with its token.
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
-    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true })).toEqual({ ok: true });
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 9, replace: true, token: controller.notice()!.token })).toEqual({ ok: true });
     await controller.flush();
     expect(campaign.text).toBe(serializeCampaign(newCampaign(9)));
     expect(controller.saving()).toBe('ok');
@@ -86,7 +93,7 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
   it('while unknown with an empty slot, the first write reads it first and then saves', async () => {
     let failing = true;
     const campaign = switchableStore(() => failing, null);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     await controller.dispatch({ type: 'new_campaign', seed: 9 });
     failing = false;
     await controller.dispatch({ type: 'set_rest', on: true });
@@ -99,7 +106,7 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
     const campaign = memorySaveStore(SAVED);
     let planFailing = true;
     const planStore = switchableStore(() => planFailing, null);
-    const controller = await createController({ stores: { campaign, plan: planStore } });
+    const controller = await createController({ stores: pair(campaign, planStore) });
     expect(controller.status()).toEqual({ kind: 'playing' });
     expect(controller.plan()).toEqual(emptyPlan());
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
@@ -119,7 +126,7 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
   it('the plan record throws once: the campaign loads, and the plan is saved on the next write', async () => {
     const campaign = memorySaveStore(SAVED);
     const planStore = failingFirst(1, null);
-    const controller = await createController({ stores: { campaign, plan: planStore } });
+    const controller = await createController({ stores: pair(campaign, planStore) });
     expect(controller.status()).toEqual({ kind: 'playing' });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.flush();
@@ -128,7 +135,7 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
   });
 
   it('deleting needs a slot that answers', async () => {
-    const controller = await createController({ stores: { campaign: switchableStore(() => true, SAVED), plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(switchableStore(() => true, SAVED), memorySaveStore()) });
     expect(await controller.dispatch({ type: 'delete_save' })).toEqual({ ok: false, refusal: 'save_unreachable' });
   });
 });
@@ -139,7 +146,7 @@ describe('a listener that throws affects nothing else', () => {
     const campaign = switchableStore(() => failing, null);
     const plan = memorySaveStore();
     const errors: unknown[] = [];
-    const controller = await createController({ stores: { campaign, plan }, onListenerError: (e) => errors.push(e) });
+    const controller = await createController({ stores: pair(campaign, plan), onListenerError: (e) => errors.push(e) });
     let calls = 0;
     controller.subscribe(() => {
       throw new Error('listener');
@@ -196,7 +203,7 @@ describe('load_save while a campaign is held', () => {
   it('a campaign write that failed is retried with the next write of any kind', async () => {
     let failing = false;
     const campaign = switchableStore(() => failing, null);
-    const controller = await newController({ campaign, plan: memorySaveStore() }, 5);
+    const controller = await newController(pair(campaign, memorySaveStore()), 5);
     await controller.flush();
     failing = true;
     await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });

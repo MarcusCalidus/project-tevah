@@ -35,6 +35,8 @@ These are points an agent could not settle. They are not content items. The page
 - 27. **The market** (decision 66) was added to `note.assumption.trade` as one sentence instead of a new entry, because that entry already says that buying and selling in Noah's time is a game assumption and already tells Matthew 24:38, 39 and Luke 17:27, 28. Is one entry for trade and market what you want?
 - 28. **The second reading of Genesis 6:16.** Read again today, the footnote in both languages gives the window for light as the reading of the main text and the sloping roof as another view („möglicherweise auch“), with a one-cubit slope and no "about". `note.account.decks_window_door` no longer says that the verse "can be read in two ways", which made the two equal, and the German no longer shares a run of nine words with the German footnote. `docs/history-notes.md`, B1, still says "about one cubit" for the roof; only the glossary row was corrected.
 - 29. **`note.assumption.prepared`** (decisions 60 and 64) also says that preparing for danger helps in the same way, because the rule halves drops from violence too (`docs/tier1-rules.md`, section 12). It gives no number. Keep that sentence, or name ridicule only?
+- 30. **"As they're often pictured"** (`note.assumption.family_look`, decision 74). That the sons are often pictured with different skin and hair tones is taken from the decision; no publication was looked up for it, and the note gives no reason for the tones and cites no verse. Keep the phrase, or say only that the game shows them so?
+- 31. **The Nephilim's look** (`note.assumption.nephilim_shown`, decisions 75, 76). The note says the figures are drawn taller and broader than other men "after the way" the video pictures them. The video pictures them as huge men (`docs/history-notes.md`, D, point 2, and D2), more than the game draws; "after the way" / „angelehnt an“ is meant to say that the game follows it only in part. The note gives no height and does not use the word giants. It names only the video, not *Insight*, because *Insight* "Nephilim" says that Genesis gives no size. Is that the tone you want?
 
 **To compare with the source** (wordings the review asked you to hold against the page; not reworded, because no run of six words was seen without the page)
 
@@ -120,7 +122,8 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
 - [ ] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
 - [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
-- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:2d562853 · de:f3e2b662
+- [ ] `note.assumption.nephilim_shown` · note · Genesis 6:4 · en:aa3e1646 · de:42b5f33f
+- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:51c5e556 · de:48e31951
 - [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
 - [ ] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
@@ -133,6 +136,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
 - [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
 - [ ] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
+- [ ] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
@@ -414,3 +418,12 @@ Same fetch tool, which returns a small model's summary of the page. Each read as
 - `note.assumption.prepared` (new; decisions 60, 64): no page; `docs/tier1-rules.md`, sections 12 and 13. `note.assumption.unity` says only in general that whatever raises or lowers unity is assumed, so the rule got its own entry (open question 29).
 - `worship.formats`, `note.assumption.family_worship` (decision 71): no page. German „Familienstudierabend“ in `worship.title`, in the title of the note and in its first sentence; no other German line named the evening. The English is unchanged.
 - Decision 67 (the responses name the member): nothing to change.
+
+### 2026-12-05: decisions 74 to 77, `content` agent (seventh pass)
+
+No page was opened. The texts rest on the maintainer's decisions 74 to 77 as the lead passed them on, and on `docs/history-notes.md`, C2 (what the account and *Insight* "Nephilim" say, and what an invented text must never claim) and D (point 2 and D2: how the video pictures the Nephilim, and the market and daily life in its town scenes).
+
+- `note.assumption.family_look` (new; decision 74): a separate entry rather than a longer `note.assumption.clothing`, because it is about the eight only, while the clothing note covers everyone in the game. No verse, no reason for the tones, nothing about peoples or descent (open question 30).
+- `note.assumption.nephilim_shown` (new; decisions 75, 76): Genesis 6:4 in the shared wording of `note.account.violence` and `note.assumption.violence_events`, added to that group in `src/content/shared.ts`; it points to "Violence and the Nephilim" / „Gewalt und die Nephilim“ for the rest. No height, no name, no deed, no word giants or „Riesen“ (open question 31).
+- `note.assumption.settlement_people` (decision 77): two sentences after the first: the people are shown busy with daily life, and nobody turns to the family or listens. The Matthew 24:38, 39 sentence is unchanged.
+- Checked against decisions 75 and 76, unchanged: `event.nephilim_event_1` to `_4` (they speak of violent men making a region unsafe, which the figures on the map show; none says that violence is told only in text), `note.account.violence`, `note.assumption.violence_events`, `note.assumption.unsafe_regions`, and the glossary row for Nephilim.
