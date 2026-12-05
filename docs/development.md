@@ -156,6 +156,20 @@ The gate starts servers: the browser tests use the base port and the base port p
 - `TEVAH_PORT_BASE=<number>` sets it (`TEVAH_E2E_PORT` is the old name and still works).
 - Without it the base comes from the path of the checkout, a number from 4200 to 9190 in steps of 10 (`tools/lib/ports.ts`), so two checkouts normally differ. If two happen to share one, the second run stops with a "port already used" message; set `TEVAH_PORT_BASE` in one of them.
 
+## Browser tests: projects, workers and time limits
+
+Specs by project (Y = runs there; "before" was Y in all eight projects for every spec, except `title.spec` which was not in `phone-portrait`):
+
+| Spec | desktop 1440×900 | tablet 1180×820 | phone-landscape 844×390 | phone-portrait 390×844 | tablet-portrait, desktop-narrow, tablet-slide-over | phone-landscape-slow (CPU ×6) | map-heavy (1440×900) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `map.spec.ts` (camera, input, stillness; first test in en and de) | Y | Y | Y | Y (rotate screen: map hidden) | no (before: yes) | no (before: yes) | no |
+| `map-smoke.spec.ts` (loads, ready, one tap selects) | no | no | no | no | no | Y | no |
+| `map-heavy.spec.ts` (medium-quality shimmer, region rim; serial) | no | no | no | no | no | no | Y (before: desktop only) |
+| `pseudo.spec.ts` (title screen, walk over all fixtures) | Y | Y | Y | Y | no (before: yes) | no (before: yes) | no |
+| `layout`, `rotate`, `title` (not in phone-portrait), `prod`, `pseudo-check` | Y | Y | Y | Y | Y | Y | no |
+
+Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 cores and draws in software) and half the cores locally. Run with `TEVAH_E2E_WORKERS=2` on a loaded machine. `retries` stays 0. Specs that open the 3D map set a time limit of 120 s (the heavy file 400 s, the smoke test 300 s) so that a software renderer cannot run into it; no test asserts on elapsed time. A wait that observes that nothing is drawn stays a wait on purpose.
+
 ## Scripts
 
 | Script | What it does |
