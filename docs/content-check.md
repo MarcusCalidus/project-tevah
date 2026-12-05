@@ -34,7 +34,7 @@ These are points an agent could not settle. They are not content items. The page
 - 21. **„Zimmerwerkzeug“** is the German name of the shaping tools (adzes and mallets), chosen so that it is one word that reads in every case. Alternatives: „Formwerkzeug“, or „Dechsel und Hämmer“, which changes in the dative. Which?
 - 22. **`resource.stores.note`** was added although the name "Ark stores" / „Archenvorrat“ does not mention food, because decision 50 asks the description to say that the stores stand for food and water. Nothing in the interface uses it yet.
 - 23. **The responses name the member who warned.** Each of the six `response.*` lines has `{member}` as the subject of its clause, so that the German name stays in the nominative. The interface has to fill `{member}` with the `member.*` text. Is a name in every response what you want, or should they name nobody?
-- 24. **„Lukas“** was confirmed today on the German book list (one read), and so was „Hesekiel“; `docs/glossary.md` still lists both as "to confirm". The glossary is not the `content` agent's file.
+- 24. **„Lukas“** was confirmed today on the German book list (one read), and so was „Hesekiel“; `docs/glossary.md` now says so. Nothing is open here.
 
 ## Items
 

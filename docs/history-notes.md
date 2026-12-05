@@ -808,7 +808,7 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 
 **What it is.** An animated video on jw.org for families, about 24 minutes, German title „Noah – er wandelte mit Gott“, media item `pub-ivno_x_VIDEO`, page https://www.jw.org/de/bibliothek/videos/#de/mediaitems/VODMoviesAnimated/pub-ivno_x_VIDEO. It is a dramatization: it shows how the publications portray the account, and it is not scripture.
 
-**How it was read.** It has no subtitles. At the maintainer's request its German audio was transcribed on the maintainer's machine on 2026-12-05 with a speech-recognition program; the lead read the transcript, and the video, the audio and the transcript were then deleted. The `content` agent did not see the video or the transcript and wrote this section from the lead's notes. **An automatic transcript mishears words: listen to the passage before a game text relies on any point below.**
+**How it was read.** No subtitle file was found for it (a later copy carried captions on screen: D2). At the maintainer's request its German audio was transcribed on the maintainer's machine on 2026-12-05 with a speech-recognition program; the lead read the transcript, and the video, the audio and the transcript were then deleted. The `content` agent did not see the video or the transcript and wrote this section from the lead's notes. **An automatic transcript mishears words: listen to the passage before a game text relies on any point below.**
 
 **What the video portrays.** Each sentence about the video says by itself that it reports the video: what the video shows, or what its narration says. Sentences that set it beside the verses or *Insight* are marked as a comparison.
 
@@ -845,40 +845,48 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 
 ### D2. What the pictures of the video show
 
-Looked at by the lead on 2026-12-05 at the maintainer's request: one still every fifteen seconds and two denser passes (the town and market; the clearing and the building). The video and the stills were deleted afterwards. Everything below is how the video portrays things, in a mix of painted scenes and scenes played by actors. It is a dramatization. Nothing of its artwork is copied or imitated; the points are facts for our own models.
+Looked at by the lead on 2026-12-05 at the maintainer's request: one still every fifteen seconds, and a denser pass over the town scenes and over the clearing scenes. The video and the stills were then deleted. The video mixes painted scenes with scenes played by actors. Every point below reports how the video pictures a thing. It is a dramatization and no source for a fact about Noah's time. Nothing of its artwork is copied or imitated: the points serve our own models as a comparison only.
 
-**Towns and houses, as the video shows them**
+**The captions.** The copy of the video that was downloaded for the pictures carried German captions on screen, with the sounds described as for viewers who cannot hear. The first reading above found no subtitle file and worked from the automatic transcript. The captions are in simple language and may shorten the narration, and only the captions on the stills were read. On these points they agree with the transcript:
 
-- The video shows towns as dense clusters of pale, box-shaped houses with flat roofs, one to three storeys high, stepping up a slope, with small square openings, outside stairs and roof terraces.
-- The video shows a town wall of large rough stones and a gate with heavy wooden doors.
-- The video shows a market on the open ground before a town: rows of stalls under cloth awnings on poles, goods in baskets and in many clay pots and bowls set on the ground, and a crowd. The caption at this place names marrying, eating, drinking, buying and selling.
-- Rooms in the video have mud-plastered walls, oil lamps in wall niches, large storage jars, woven baskets and mats on the floor.
+- The caption at the video's market scene lists marrying, eating, drinking, buying and selling as what the people wanted from life (point 1).
+- One caption of the video says that Noah and his family have to warn all people of the Flood. The captions after it say that the people laugh and mock and that nobody wants to listen to Noah (point 5).
+- The video's captions call the ark a very large chest, long and narrow with a flat bottom, about 20 m wide and as high as a house of four storeys, and say that it has windows on every side (points 4 and 7).
+- One caption of the video says that Noah surely built near a forest (point 4).
+- The video's captions name Japheth as the first son and Shem as the second (point 3).
+- One caption of the video says that Jehovah helps Noah to bring all the animals into the ark (point 9).
 
-**People and clothing, as the video shows them** (the scenes with Noah's family are played by actors)
+**Towns and houses**
 
-- The men wear a loose tunic to the knee or the calf with short sleeves, in plain earth and plant colours (green, tan, brown, unbleached), tied with a wide cloth sash; a band or a wrapped cloth round the head; a beard; sandals.
-- The women wear a long dress to the ankle and a cloth over head and shoulders.
-- Noah is shown with grey hair and a grey beard, in a green tunic with a tan sash.
+- The video pictures towns as dense clusters of pale box-shaped houses with flat roofs, between one and three storeys high, with small square openings, outside stairs and roof terraces.
+- The video pictures a town wall of large rough stones and a gate with heavy wooden doors.
+- The video pictures a market on open ground before a town: stalls under cloth awnings on poles, goods in baskets and in clay pots and bowls on the ground, and a crowd.
+- In the video's indoor scenes the walls are plastered with mud, oil lamps stand in wall niches, and there are large storage jars, woven baskets and floor mats.
 
-**The work, as the video shows it**
+**People and clothing**
 
-- The ark's outline is scratched into the ground with a stick as a long rectangle.
-- The building place is a wide clearing at the edge of a forest of tall, straight conifers with bare trunks and dark crowns high up. Stumps and brushwood are left on it, and the family is spread over it at work.
-- A man swings a large wooden mallet; axe strokes are heard; a woman works on an axe head at a block beside a house.
+- The video dresses the men of Noah's family in loose tunics with short sleeves that end between the knee and the ankle, in plain earth and plant colours, tied with a wide cloth sash. In the video they wear a band or a wrapped cloth round the head, beards and sandals.
+- The video dresses the women of the family in ankle-length dresses, with a cloth over head and shoulders.
 
-**The ark, as the video's paintings show it**
+**The work**
 
-- A very long dark box of level planks in many courses, with upright ends and a nearly flat roof that overhangs a little.
-- A row of small openings just under the roof along the sides.
-- A long ramp on a timber trestle up to an opening in the side; scaffolding of poles tied with rope; a hoist of poles with a rope.
+- In the video the ark's outline is scratched into the ground with a stick, as a long rectangle.
+- The video's building place is a wide clearing at the edge of a forest of tall straight conifers with bare trunks. In the video stumps and brushwood lie on it, and the family is spread over it at work.
+- In the video a man swings a large wooden mallet, a caption names the sound of axe strokes, and a woman works on an axe head at a block beside a house.
+
+**The ark**
+
+- The video's paintings show the ark as a very long dark box of level planks in many courses, with upright ends and a nearly flat roof that overhangs a little.
+- The video's paintings show a row of small openings just under the roof along the sides.
+- The video's paintings show a long ramp on a timber trestle up to an opening in the side, scaffolding of poles tied with rope, and a hoist of poles with a rope.
 
 **For the game**
 
-- Clothing for the eight family figures can follow this: knee-length tunics with a sash and a head cloth for the men, long dresses with a head covering for the women, in plain colours. It stays a labelled game assumption; the account does not describe it.
-- A settlement can have a market: stalls under cloth awnings, pots and baskets. This fits decision 47.
+- Clothing: the eight figures keep plain long garments (CONTRIBUTING section 4; decision 22), which means tunics to the calf with a sash and a head cloth for the men and ankle-length dresses with a head covering for the women, in plain colours. The video's pictures do not contradict this. It stays a labelled game assumption, because the account does not describe clothing.
+- A settlement can have a market of stalls under cloth awnings, with pots and baskets. This fits decision 47.
 - The building ground as a clearing with stumps at the forest's edge fits the map.
-- The ark as a long box of plank courses with a row of openings under the roof and a ramp to the entrance fits decisions 17 and 19; the row of openings is one of the two readings of Genesis 6:16.
-- **Not to take over:** the paintings brace their scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each is a cross or a T shape under CONTRIBUTING section 3; our scaffolds use upright poles and level rails tied at the ends. The video paints the Nephilim as huge men and shows blows; the game shows neither.
+- The ark as a long box of plank courses, with a row of openings under the roof and a ramp to the entrance, fits decisions 17 and 19. A row of openings is one of the two readings of Genesis 6:16 (B1).
+- **Not to take over:** the video's paintings brace scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each of these is a cross or a T shape under CONTRIBUTING section 3. Our scaffolds use upright poles and level rails tied at the ends. The video pictures the Nephilim as huge men and shows blows, and the game shows neither (point 2).
 
 ## Questions for the maintainer
 
