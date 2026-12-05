@@ -1,0 +1,72 @@
+import type { FailureId, SkillId, StageId, TaskId, UnityWord } from '../../src/sim/index.ts';
+
+/** Stocks the harness watches. Each is empty when below one unit. */
+export const STOCK_KEYS = ['logsPiles', 'logsSite', 'beams', 'rawTarPiles', 'rawTarSite', 'pitch', 'larder', 'stores'] as const;
+export type StockKey = (typeof STOCK_KEYS)[number];
+export type Stocks = Record<StockKey, number>;
+
+/** A failure that happened while playing, and which attempt it ended. */
+export interface FailureRecord {
+  readonly turn: number;
+  readonly kind: FailureId;
+  /** `plan`: the strategy's own plan; `restart`: the reference plan after a restart of the season. */
+  readonly step: 'plan' | 'restart';
+}
+
+/** What one played season contributed. Rolled back when the run returns to an earlier year. */
+export interface SeasonRecord {
+  readonly turn: number;
+  readonly tasks: Record<TaskId, number>;
+  /** Stocks at the end of the season. */
+  readonly stocks: Stocks;
+  readonly unity: UnityWord;
+  readonly regionsThreatened: number;
+  readonly regionsUnsafe: number;
+  /** Largest path cost of a haul order this season (0 without one). */
+  readonly maxHaulCost: number;
+  /** The larder would have lasted less than two seasons (the forecast before the season). */
+  readonly larderShort: boolean;
+  readonly started: readonly StageId[];
+  readonly finished: readonly StageId[];
+  readonly learned: readonly SkillId[];
+}
+
+export interface BandRecord {
+  /** 0 for years 1 to 5. */
+  readonly band: number;
+  readonly firstYear: number;
+  readonly seasons: number;
+  readonly memberSeasons: Record<TaskId, number>;
+  /** Stocks at the end of the band. */
+  readonly stocksEnd: Stocks;
+  /** Seasons in the band whose end left the stock empty. */
+  readonly emptySeasons: Record<StockKey, number>;
+  readonly unityWords: Record<UnityWord, number>;
+  /** Region-seasons: the number of regions threatened (unsafe), summed over the seasons of the band. */
+  readonly regionsThreatened: number;
+  readonly regionsUnsafe: number;
+  readonly maxHaulCost: number;
+  readonly larderShortSeasons: number;
+}
+
+export type StopReason = 'complete' | 'turn_limit' | 'stuck';
+
+export interface RunRecord {
+  readonly strategy: string;
+  readonly seed: number;
+  readonly completed: boolean;
+  readonly stopReason: StopReason;
+  /** When stuck: the failure that could not be corrected and its turn. */
+  readonly stuck: { readonly kind: FailureId; readonly turn: number } | null;
+  /** Turn at the end of the run (the finishing turn when completed). */
+  readonly finishTurn: number;
+  /** Year of the last season played (the finishing year when completed). */
+  readonly finishYear: number;
+  readonly failures: readonly FailureRecord[];
+  readonly failureCounts: Record<FailureId, number>;
+  /** Turn of the season in which each stage first got material and in which it was finished. */
+  readonly stages: Record<string, { readonly started: number | null; readonly finished: number | null }>;
+  readonly skills: readonly { readonly skill: SkillId; readonly turn: number }[];
+  readonly larderShortTurns: readonly number[];
+  readonly bands: readonly BandRecord[];
+}

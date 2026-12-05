@@ -121,7 +121,7 @@ The gate starts servers: the browser tests use the base port and the base port p
 | `npm run test:unit` | Vitest |
 | `npm run test:e2e` | Playwright at 1440×900, 1180×820 and 844×390, in English and German (ports: see above) |
 | `npm run assets` | Fails if `dist/` holds an image, audio or font file, or if the source refers to a remote or embedded one; the gate runs it after the build |
-| `npm run campaign` | Headless campaign harness; `-- --quick` for the gate |
+| `npm run campaign` | Headless campaign harness: seeded campaigns with scripted strategies, no browser. Options `--seeds`, `--first-seed`, `--strategy` (repeatable), `--turn-limit`, `--json`, `--markdown`; files go to `tools/out/` (git-ignored). `-- --quick` runs the checks of the gate (under three seconds); the Markdown and JSON also hold a table per five-year band for each strategy |
 | `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept |
 | `npm run gate` | Everything that must pass before a merge (`CLAUDE.md`) |
 
