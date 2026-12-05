@@ -279,7 +279,7 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 
 - IT "Iron" places Tubal-cain in the fourth millennium B.C.E. g 1973 ("Stone Age") puts him seven generations after Adam. IT "Lamech" says his father's life overlapped Adam's.
 - w 1950 (September 1, "Writing Before the Flood") reasons that he was probably of the time of Enoch the son of Jared, whom it dates to the 34th century B.C.E., or perhaps a century earlier. This is an old article and its dating is its own reasoning.
-- By the dates in C1 and C3 (the Flood in 2370 B.C.E., Noah 600 years old then), Noah was born about 2970 B.C.E., after the fourth millennium. So the publications place Tubal-cain's work well before Noah's birth. **Whether Tubal-cain, Jabal or Jubal was still alive in Noah's day is not stated anywhere read.** That Cain's line lasted until the Flood (IT "Cain") means that people of that line lived in Noah's time; that they were still smiths or tent dwellers then is an inference.
+- By the dates in C1 and C3 (the Flood in 2370 B.C.E., Noah 600 years old then), Noah was born about 2970 B.C.E., after the fourth millennium. So *Insight* places Tubal-cain's work before Noah's birth, possibly only shortly before it: "fourth millennium" ends about thirty years earlier by these dates. That he lived long before Noah rests on the 1950 article's own reasoning alone and is an inference. **Whether Tubal-cain, Jabal or Jubal was still alive in Noah's day is not stated anywhere read.** That Cain's line lasted until the Flood (IT "Cain") means that people of that line lived in Noah's time; that they were still smiths or tent dwellers then is an inference.
 
 **Not known or not stated**
 
