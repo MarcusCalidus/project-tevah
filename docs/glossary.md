@@ -9,7 +9,7 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | English | German | Status | Note |
 | --- | --- | --- | --- |
 | season (a turn) | Jahreszeit | working | The four turns have farming names (decision 21) |
-| household | Hausgemeinschaft | to confirm | |
+| household | Familie (in the game's own texts) | working | The Study Edition has „Hausgemeinschaft“ at Hebräer 11:7; see the table below |
 | build stage | Bauabschnitt | working | |
 | design (of a stage) | Bauplan | working | |
 | restore point | Wiederherstellungspunkt | working | |
@@ -47,7 +47,11 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | Methuselah | Methusalah | confirmed from the Study Edition | Genesis 5:21-27 / 1. Mose 5:21-27 | German is not "Methusalem" |
 | Enoch | Henoch | confirmed from the Study Edition | Genesis 5:21-24 / 1. Mose 5:21-24 | |
 | Nephilim | Nephilim | confirmed from the Study Edition | Genesis 6:4 / 1. Mose 6:4 | Never given to a single person by name (decision 11) |
-| Tubal-cain | | to confirm | Genesis 4:22 | English read only; German not looked up |
+| Tubal-cain | Tubal-Kain | confirmed from the Study Edition | Genesis 4:22 / 1. Mose 4:22 | |
+| Cain, Abel | Kain, Abel | confirmed from the Study Edition | Genesis 4 / 1. Mose 4 | |
+| household | Hausgemeinschaft | confirmed from the Study Edition | Hebrews 11:7 / Hebräer 11:7 | The game's own German texts say „Familie“; open question in `docs/content-check.md` |
+| preacher of righteousness | Prediger der Gerechtigkeit | confirmed from the Study Edition | 2 Peter 2:5 / 2. Petrus 2:5 | |
+| Flood | Sintflut | confirmed from the Study Edition | Genesis 7 / 1. Mose 7 | |
 
 ## Book names in references
 

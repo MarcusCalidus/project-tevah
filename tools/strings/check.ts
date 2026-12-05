@@ -19,9 +19,13 @@ export function loadAllowSame(path = ALLOW_SAME_FILE): AllowSame {
   return { texts: list(parsed.texts), keys: list(parsed.keys) };
 }
 
-/** Nothing visible: empty, white space, or only zero-width characters. */
+/**
+ * A text counts as filled only if it has at least one letter or digit outside its placeholders. White space,
+ * zero-width and other formatting characters, punctuation, symbols and a text that is only `{placeholders}`
+ * show the player nothing that a translator wrote.
+ */
 function isBlank(text: string): boolean {
-  return text.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '') === '';
+  return !/[\p{L}\p{N}]/u.test(text.replace(/\{[a-z0-9_]+\}/g, ''));
 }
 
 const normal = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim();

@@ -2,6 +2,39 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 1c and step 5: checks closed, content merged
+
+**What changed**
+
+- **Step 1c (pull request #3):** the gaps the second review found in the checks are closed. A number or a code-written word beside a translated word now fails the "no text in code" test, also when it is appended as a separate piece or shown later in a panel that was built hidden. Browser specs cannot skip the recorder that watches for late text. Any literal that names jw.org fails lint outside the content index. Skipped tests fail the gate. Two worktrees can run the gate at the same time (ports are derived per checkout).
+- **Step 5 (pull request #4):** the tier 1 content in English and German is merged: 79 items, about 210 texts, every item `needs-check`. A second agent audited every line that tells a verse and rewrote 20 English and 24 German lines. The game does not show these texts yet.
+- **Decisions 30 to 33:** Web Audio with rich, professional-sounding tracks; a rich look with lighting and texture; a later polishing run with Gemini; a painted 2.5D map and a 3D sample to be shown side by side before the map renderer is chosen.
+
+**Reviews**
+
+- Step 1c: three rounds. The last one verified seven named fixes; verdict: merge. Left open on purpose: deliberate evasion of the checks (for example an address assembled from pieces). The checks are meant to catch accidents; review covers the rest.
+- Step 5: no blockers and no breach of a hard rule. Its findings are being fixed in a second content round: texts that did not match the simulation's ids, a reminder that could say something untrue, verses told in more than one wording, two notes that claimed too much, violence events that described particular deeds, and missing notes entries.
+
+**Two slips by the lead, both corrected**
+
+- Pull request #2 was merged a few seconds before CI had reported on its last commit (docs only). Both runs passed. GitHub now refuses a merge into `main` without a green gate.
+- `CONTRIBUTING.md` twice presented the lead's own detailed reading as Marco's decision (saws and rudder; the detail of decisions 30 and 31). It now states the decision and points to `docs/decisions.md` for the reading.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 330 unit tests, 539 browser tests in eight viewport projects, about 25 seconds. `npm run campaign` is still the placeholder on `main`; the real harness is on the simulation branch.
+
+**Checkpoint:** none; nothing on screen changed.
+
+**Open questions for Marco** (none blocks the work)
+
+- The ten content questions in `docs/content-check.md`, "Still open".
+- Confirm the reading that painting pixels into a canvas in code is allowed under "no generated bitmap art" (`docs/decisions.md`, decision 31).
+
+**Next**
+
+Step 2: simulation core and campaign harness (reviewed once; a blocker was fixed; the harness is being adapted). First blocking checkpoint: the map, painted and as a 3D sample.
+
 ## 2026-12-05 · Step 1b: checks hardened, decisions 17 to 29
 
 **What changed**

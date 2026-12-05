@@ -20,6 +20,11 @@ const SOURCE_PATTERNS: readonly { pattern: RegExp; what: string }[] = [
   { pattern: /url\(\s*['"]?(?:https?:)?\/\//gi, what: 'remote url() in a stylesheet' },
   { pattern: /@import\s+(?:url\(\s*)?['"]?(?:https?:)?\/\//gi, what: 'remote @import' },
   { pattern: /<link\b[^>]*\bhref\s*=\s*['"](?:https?:)?\/\//gi, what: 'remote <link>' },
+  // The page asks the browser to fetch something ahead of time: the game makes no request of its own (CONTRIBUTING section 4).
+  {
+    pattern: /<link\b[^>]*\brel\s*=\s*['"]?[^'">]*\b(?:prefetch|preload|preconnect|dns-prefetch|prerender|modulepreload)\b/gi,
+    what: '<link rel="prefetch|preload|preconnect|dns-prefetch|prerender|modulepreload">',
+  },
   { pattern: /<(?:img|audio|video|source|script)\b[^>]*\bsrc\s*=\s*['"](?:https?:)?\/\//gi, what: 'remote src' },
   { pattern: /fonts\.(?:googleapis|gstatic)\.com|use\.typekit\.net|use\.fontawesome\.com/gi, what: 'remote font host' },
   { pattern: /data:(?:image|audio|video|font|application\/(?:font|x-font|vnd\.ms-fontobject))[^,;]*[;,]/gi, what: 'embedded image, audio or font data' },

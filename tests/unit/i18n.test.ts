@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { t as tFunction } from '../../src/i18n/index.ts';
 import { fingerprint } from '../../src/i18n/fingerprint.ts';
+import { CLOSE as MARK_CLOSE, NUM_CLOSE, NUM_OPEN, OPEN as MARK_OPEN } from '../e2e/text-rules.ts';
 import {
-  MARK_CLOSE,
-  MARK_OPEN,
+  formatNumber,
   getLanguage,
   parseLanguage,
   resolveLanguage,
@@ -46,10 +47,94 @@ describe('placeholders', () => {
       mod.setLanguage('en');
       expect(mod.t('ui.rotate_device', { a: 'x', b: 'y', n: 3 })).toBe('y after x, x again, {missing}, 3');
       mod.setLanguage('xx');
-      expect(mod.t('ui.rotate_device', { a: 'x', b: 'y', n: 3 })).toBe('⟦y after x, x again, {missing}, 3⟧');
+      // Only the literal parts of the template are marked. A string that code passed in stays bare, a number is a number.
+      expect(mod.t('ui.rotate_device', { a: 'x', b: 'y', n: 3 })).toBe('y⟦ after ⟧x⟦, ⟧x⟦ again, {missing}, ⟧⟪3⟫');
     } finally {
       lines['ui.rotate_device'] = original as string;
       mod.setLanguage('en');
+    }
+  });
+});
+
+describe('a value filled into a template keeps what it is (step 1c, point 1)', () => {
+  const withTemplate = async (template: string, run: (t: typeof tFunction) => void) => {
+    const mod = await import('../../src/i18n/index.ts');
+    const lines = (await import('../../src/i18n/catalog.ts')).english as Record<string, string>;
+    const original = lines['ui.rotate_device'];
+    lines['ui.rotate_device'] = template;
+    try {
+      mod.setLanguage('xx');
+      run(mod.t);
+    } finally {
+      lines['ui.rotate_device'] = original as string;
+      mod.setLanguage('en');
+    }
+  };
+
+  it('shows a value that came from t() as a marked segment of its own', async () => {
+    await withTemplate('Cost: {what}', (tt) => {
+      expect(tt('ui.rotate_device', { what: tt('ui.not_checked_mark') })).toBe('⟦Cost: ⟧⟦not yet checked⟧');
+    });
+  });
+
+  it('leaves a raw string unmarked, also when the template is only the placeholder', async () => {
+    await withTemplate('{what}', (tt) => {
+      expect(tt('ui.rotate_device', { what: 'Gold' })).toBe('Gold');
+    });
+  });
+
+  it('does not wrap white space between two values', async () => {
+    await withTemplate('{a} {b}', (tt) => {
+      expect(tt('ui.rotate_device', { a: 'x', b: 'y' })).toBe('x y');
+    });
+  });
+});
+
+describe('formatNumber (step 1c, point 2)', () => {
+  beforeEach(() => setLanguage('en'));
+
+  it('uses the language\'s own format', () => {
+    expect(formatNumber(1234567.5)).toBe('1,234,567.5');
+    setLanguage('de');
+    expect(formatNumber(1234567.5)).toBe('1.234.567,5');
+    expect(formatNumber(0.25)).toBe('0,25');
+    expect(formatNumber(-3)).toBe('-3');
+  });
+
+  it('is plain in the pseudo-language: only a number filled into a template inside t() is marked', async () => {
+    setLanguage('xx');
+    expect(formatNumber(1234)).toBe('1,234');
+    const lines = (await import('../../src/i18n/catalog.ts')).english as Record<string, string>;
+    const original = lines['ui.rotate_device'];
+    lines['ui.rotate_device'] = 'Felled {n}';
+    try {
+      expect(t('ui.rotate_device', { n: 1234 })).toBe(`${MARK_OPEN}Felled ${MARK_CLOSE}${NUM_OPEN}1,234${NUM_CLOSE}`);
+    } finally {
+      lines['ui.rotate_device'] = original as string;
+    }
+  });
+
+  it('does not export the markers: code cannot produce them', async () => {
+    const mod = (await import('../../src/i18n/index.ts')) as Record<string, unknown>;
+    for (const name of ['MARK_OPEN', 'MARK_CLOSE', 'NUM_OPEN', 'NUM_CLOSE']) expect(mod[name], name).toBeUndefined();
+  });
+
+  it('is what a numeric template parameter gets', async () => {
+    const lines = (await import('../../src/i18n/catalog.ts')).english as Record<string, string>;
+    const germanLines = (await import('../../src/i18n/catalog.ts')).german as Record<string, string>;
+    const original = lines['ui.rotate_device'];
+    const originalGerman = germanLines['ui.rotate_device'];
+    lines['ui.rotate_device'] = '{n} logs';
+    germanLines['ui.rotate_device'] = '{n} Stämme';
+    try {
+      setLanguage('de');
+      expect(t('ui.rotate_device', { n: 1234.5 })).toBe('1.234,5 Stämme');
+      setLanguage('en');
+      expect(t('ui.rotate_device', { n: 1234.5 })).toBe('1,234.5 logs');
+    } finally {
+      lines['ui.rotate_device'] = original as string;
+      germanLines['ui.rotate_device'] = originalGerman as string;
+      setLanguage('en');
     }
   });
 });

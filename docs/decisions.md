@@ -101,6 +101,55 @@ The `content` agent raised nine questions with its draft. Three were already set
 | 28 | German names of the two states of tar | **„Teer (roh)“ and „Teer (gekocht)“.** English: "Raw tar" and "Prepared tar". | „Rohteer“ and „Kochteer“; „Rohteer“ and „Streichteer“ |
 | 29 | Name of the one-year food store | **"Ark stores" / „Archenvorrat“.** The game does not say "voyage": the ark did not need to travel. This also replaces "voyage stores" in `docs/tier1-rules.md`. | "Food for the ark"; "Voyage stores" |
 
+## 2026-12-05: music and sound
+
+Marco asked whether the music should come from Google Lyria or be generated in code, and which would sound more like a Civilization game. The lead recommended code-generated music: Lyria produces audio files, which the hard rules exclude, and sounding like Civilization's score is what the concept rules out. Marco's answer, in his words: "use web audio. create rich audio tracks that sound professional".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 30 | Music and sound | **Web Audio synthesis only; no generated or recorded audio files.** The tracks are to be rich and to sound professional. |
+
+What the lead takes "rich" and "professional" to mean, as the bar for the `art-audio` agent; Marco judges the result by ear at an audio checkpoint:
+
+- Several distinct instrument voices built from proper synthesis (plucked strings, a frame drum, a reed flute, a soft sustained voice), not bare oscillators.
+- Space and balance: a reverb whose impulse response is generated in code, stereo placement, and a limiter on the output, so that nothing clips on a phone speaker and nothing sounds dry.
+- Composed music: a theme with a melody, a bass line and harmony, in sections that return, with a layer added as each build stage of the ark is finished (the concept's "theme that slowly grows richer").
+- Ambience per terrain and work sounds (axe, adze, mallet) that sit in the same space as the music.
+- It still follows `CONTRIBUTING.md` section 4: silent until the first tap, quiet in Silent Mode on iPhone and iPad, tension never as a held drone, no rain in tier 1.
+
+## 2026-12-05: art direction
+
+Marco asked whether the art would look professional like Civilization VI. The lead answered no: those games are hand-made 3D art, and this game draws everything in code. Marco's answer, in his words: "I know that code generated graphics are very powerful based on the paul game and also demos I saw from claude/gemini generated game code online. I would suggest you do your best in claude to make it look rich (lighting, texture, etc.) and we have another polishing run with Gemini later?"
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 31 | The look of the map | **Rich, with lighting and texture, as far as code-drawn art can go.** This replaces the flat cut-paper look the lead had first given the `art-audio` agent. Everything is still painted in code at run time; no image file is shipped. |
+| 32 | Polishing | **A later polishing run on the art with Gemini.** |
+
+What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; Marco judges the result at the first blocking checkpoint:
+
+- One light for the whole map. The ground has relief and is shaded from that light.
+- Texture from code: grass and soil, furrows, bark and needles, ripples and depth in water, a dull gloss on tar.
+- Terrain flows across hex borders, and the hex grid lies on top as a quiet, clear line.
+- Trees and dwellings stand up, with a lit side, a shadow side and a cast shadow.
+- The flat planning view at the farthest zoom stays flat, as the concept asks.
+- The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
+- Colours stay on the one palette: lighting moves a colour along the palette's own ramps and adds no new hue.
+- **A reading of a hard rule that Marco should confirm:** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The lead reads the second as excluding image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed. The `art-audio` agent's definition was reworded from "no bitmap art of any origin" to say this.
+
+For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
+
+## 2026-12-05: Civilization imagery, and 2.5D or 3D
+
+Marco asked that the art agent do its best to make the map look like Civilization imagery, with a link to a review of Civilization VII, and whether that needs 3D rendering.
+
+- **What the lead did not do:** point the art agent at that game's pictures to imitate them. The concept and the kickoff's hard rule exclude Civilization's art, and the lead does not recreate a specific game's look. What is pursued instead is the richness of the genre, which no game owns: a tilted map with relief and lighting, dense forest, water with depth, haze in the distance, cast shadows; with this game's own palette, shapes, icons and interface.
+- **2.5D or 3D:** the lead set out both routes. Painted relief in PixiJS (the concept's stack) is lighter and under way. True 3D with three.js gets closer to the depth of modern strategy maps but replaces PixiJS for the map and costs more work and more load on phones. Both keep the no-assets rule.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.
