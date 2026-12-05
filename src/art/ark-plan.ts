@@ -10,7 +10,7 @@
  *
  * Cross shapes (CONTRIBUTING section 3). Every drawn line runs along one of three directions: the
  * length, the width or the height of the box. The three are projected so that no two of them are
- * within 20 degrees of a right angle on screen, so wherever two lines meet, they meet at a slant and
+ * within `ARK_MIN_FROM_RIGHT_ANGLE` (20) degrees of a right angle on screen, so wherever two lines meet, they meet at a slant and
  * never as a plus or an upright T. Besides that:
  *  - the partitions of one level stand halfway between those of the level above and below, so that no
  *    line runs on through a deck and makes a plus;
@@ -46,8 +46,12 @@ type Pt = readonly [number, number];
 type V3 = readonly [number, number, number];
 
 /** Screen direction of the length (rising a little to the right), the width (receding to the upper left) and the height. */
-const LENGTH_ANGLE = (22 * Math.PI) / 180;
-const WIDTH_ANGLE = (40 * Math.PI) / 180;
+/** The three directions of the drawing on screen, in degrees (0 = to the right, up is positive, taken modulo 180). */
+export const ARK_AXES = { length: 22, width: 140, height: 90 } as const;
+/** No two of the three directions come nearer than this to a right angle, in degrees. */
+export const ARK_MIN_FROM_RIGHT_ANGLE = 20;
+const LENGTH_ANGLE = (ARK_AXES.length * Math.PI) / 180;
+const WIDTH_ANGLE = ((180 - ARK_AXES.width) * Math.PI) / 180;
 const EX: Pt = [Math.cos(LENGTH_ANGLE), -Math.sin(LENGTH_ANGLE)];
 const EY: Pt = [-Math.cos(WIDTH_ANGLE), -Math.sin(WIDTH_ANGLE)];
 

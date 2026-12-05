@@ -19,7 +19,7 @@ import { createCheckMark } from '../mark.ts';
 import { refusalText } from '../refusal.ts';
 import { label, number } from '../text.ts';
 import type { DesignHost, RefusalId } from './host.ts';
-import { isSet, parametersOf, sectionAmount, withValue } from './stages.ts';
+import { isSet, orderOptions, parametersOf, sectionAmount, withValue } from './stages.ts';
 
 export interface DesignScreenOptions {
   readonly host: DesignHost;
@@ -27,6 +27,12 @@ export interface DesignScreenOptions {
   readonly plan: (design: DesignValues) => string;
   /** Leaves the screen for the map; a "back to the map" button is shown when this is given. */
   readonly onClose?: () => void;
+  /** The label of that button, when "back to the map" is not what it does. */
+  readonly closeLabel?: string;
+  /** The part to open first. */
+  readonly open?: SectionId;
+  /** The controller allows no change now (after a failure): the choices are shown and cannot be pressed, with the reason. */
+  readonly readOnly?: boolean;
 }
 
 export interface DesignScreen {
@@ -94,7 +100,7 @@ function arrowKeys(row: HTMLElement): void {
 
 export function mountDesignScreen(root: HTMLElement, options: DesignScreenOptions): DesignScreen {
   const { host } = options;
-  let open: SectionId | null = null;
+  let open: SectionId | null = options.open ?? null;
   let refusal: RefusalId | null = null;
 
   const view = (): PlayerView | null => host.view();
@@ -143,7 +149,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     const chosen = current.design[def.id] === option;
     button.setAttribute('aria-pressed', String(chosen));
     if (chosen) button.classList.add('is-chosen');
-    if (current.lockedSections.includes(section)) button.setAttribute('aria-disabled', 'true');
+    if (current.lockedSections.includes(section) || options.readOnly === true) button.setAttribute('aria-disabled', 'true');
     button.tabIndex = tabbable ? 0 : -1;
     button.dataset['focus'] = `option:${def.id}:${String(option)}`;
     button.dataset['parameter'] = def.id;
@@ -176,8 +182,9 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     name.textContent = t(designParameterKey(def.id));
     group.setAttribute('aria-labelledby', name.id);
     const row = el('div', 'options');
-    const chosenIndex = def.options.findIndex((o) => current.design[def.id] === o);
-    def.options.forEach((option, index) => row.append(optionButton(section, def, option, current, index === Math.max(0, chosenIndex))));
+    const shown = orderOptions(def.options);
+    const chosenIndex = shown.findIndex((o) => current.design[def.id] === o);
+    shown.forEach((option, index) => row.append(optionButton(section, def, option, current, index === Math.max(0, chosenIndex))));
     arrowKeys(row);
     group.append(name, row);
     return group;
@@ -213,7 +220,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
       const back = el('button', 'btn step-back');
       back.type = 'button';
       back.dataset['focus'] = 'back';
-            back.textContent = t('ui.play.back_to_map');
+            back.textContent = options.closeLabel ?? t('ui.play.back_to_map');
       back.addEventListener('click', () => options.onClose?.());
       nav.prepend(back);
     }
@@ -308,6 +315,11 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     if (current.lockedSections.includes(section)) {
       const note = el('p', 'locked-note');
       label(note, 'ui.refusal.design_section_locked');
+      notices.append(note);
+    }
+    if (options.readOnly === true) {
+      const note = el('p', 'locked-note');
+      label(note, 'ui.controller_refusal.season_failed');
       notices.append(note);
     }
     const status = el('p', 'status');

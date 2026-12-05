@@ -3,8 +3,9 @@ import { t } from '../../i18n/index.ts';
 import { forecastNotes, lineText, memberKey, orderKey, prepareTopicKeys, refusalKey, sectionKey, seasonKey, skillKey, worshipFormatKey } from '../../i18n/keys.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import { MEMBERS, PREPARE_TOPICS, WORSHIP_FORMATS, getMap } from '../../sim/index.ts';
-import type { Output, PlayerView, PrepareTopic, SkillId, WorshipFormat } from '../../sim/index.ts';
+import type { MemberId, Output, PlayerView, PrepareTopic, SkillId, WorshipFormat } from '../../sim/index.ts';
 import { button, h, select } from '../dom.ts';
+import { createCheckMark } from '../mark.ts';
 import type { Ctx } from './ctx.ts';
 import { idleMembers, orderHex, shownAmount, suggestedPlaces } from './logic.ts';
 import { orderText, placeText } from './places.ts';
@@ -39,6 +40,12 @@ function fieldOf(labelText: string, control: HTMLElement): HTMLElement {
   return wrap;
 }
 
+/** Whether the member's order ends in a region that will be unsafe when the season ends. */
+export function endangered(ctx: Ctx, member: MemberId): boolean {
+  const hex = orderHex(ctx.host.plan().orders[member]);
+  return hex !== null && ctx.host.isThreatened(hex) === true;
+}
+
 function memberRows(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui, host } = ctx;
   const plan = host.plan();
@@ -57,6 +64,7 @@ function memberRows(ctx: Ctx, view: PlayerView): HTMLElement {
     row.setAttribute('aria-expanded', String(open));
     row.dataset['member'] = member;
     row.append(h('span', 'member-name', t(memberKey(member))), h('span', 'member-order', order ? orderText(view, order) : t('ui.plan.no_order')));
+    if (endangered(ctx, member)) row.append(h('span', 'order-detail order-warning', t('ui.hex.threatened_note')));
     list.append(row);
     if (!open) continue;
 
@@ -85,6 +93,8 @@ function worshipGroup(ctx: Ctx): HTMLElement {
   const plan = ctx.host.plan();
   const group = h('section', 'group');
   group.append(h('h3', undefined, t('worship.title')));
+  const mark = createCheckMark('worship.formats');
+  if (mark) group.append(mark);
   const formats: readonly (WorshipFormat | 'none')[] = ['none', ...WORSHIP_FORMATS];
   group.append(
     fieldOf(
@@ -198,7 +208,8 @@ export function buildPlanPanel(ctx: Ctx, view: PlayerView): HTMLElement[] {
   const foot = h('div', 'sheet-foot');
   const idle = idleMembers(host.plan()).length;
   if (ui.confirmEnd) {
-    foot.append(h('p', 'foot-text', t('ui.plan.confirm_idle', { count: idle })));
+    if (idle > 0) foot.append(h('p', 'foot-text', t('ui.plan.confirm_idle', { count: idle })));
+    for (const member of MEMBERS) if (endangered(ctx, member)) foot.append(h('p', 'foot-text', t('ui.plan.confirm_danger', { member: t(memberKey(member)) })));
     const row = h('div', 'row');
     row.append(
       button(t('ui.plan.end_anyway'), () => void ctx.act({ type: 'end_season' }), { className: 'btn btn-primary', focus: 'end-season' }),
@@ -211,7 +222,7 @@ export function buildPlanPanel(ctx: Ctx, view: PlayerView): HTMLElement[] {
   } else {
     foot.append(
       button(t('ui.plan.end_season'), () => {
-        if (idle > 0) {
+        if (idle > 0 || MEMBERS.some((member) => endangered(ctx, member))) {
           ui.confirmEnd = true;
           ctx.render();
         } else void ctx.act({ type: 'end_season' });

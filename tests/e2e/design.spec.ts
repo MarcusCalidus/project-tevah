@@ -123,9 +123,9 @@ test('the keyboard reaches every control: the arrow keys move within a group and
   await expect(page.locator(':focus-visible')).toHaveCount(1);
 });
 
-for (const fixture of FIXTURES_SHOWN) {
-  test(`nothing overflows and every target is at least 44 px, in every part, from the ${fixture} fixture`, async ({ page }) => {
-    await open(page, fixture);
+for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
+  test(`nothing overflows and every target is at least 44 px, in every part, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
+    await open(page, fixture, lang);
     if (await turnedAway(page)) return;
     for (const section of SECTIONS) {
       await step(page, section).click();
@@ -173,16 +173,28 @@ test('the commanded option cannot be told apart: every option is built alike, in
       const options = await group.locator('.option').evaluateAll((nodes) =>
         nodes.map((n) => {
           const node = n as HTMLElement;
-          const style = getComputedStyle(node);
           const clone = node.cloneNode(true) as HTMLElement;
           // What may differ: the value, the words and numbers shown, the player's own choice. Nothing else.
           for (const attr of ['data-value', 'data-focus', 'aria-pressed']) clone.removeAttribute(attr);
           for (const span of clone.querySelectorAll('span')) span.textContent = '';
+          // Every computed property of the option and of everything in it, and of their ::before and ::after, except
+          // the sizes that follow the words (a longer label is a wider box).
+          const geometry = new Set(['width', 'height', 'inline-size', 'block-size', 'perspective-origin', 'transform-origin', 'min-width', 'min-height']);
+          const all = (target: Element, pseudo: string | null): string => {
+            const style = getComputedStyle(target, pseudo);
+            const parts: string[] = [];
+            for (let i = 0; i < style.length; i++) {
+              const name = style.item(i);
+              if (!geometry.has(name)) parts.push(`${name}:${style.getPropertyValue(name)}`);
+            }
+            return parts.join(';');
+          };
+          const styles = [node, ...node.querySelectorAll('*')].flatMap((target) => [all(target, null), all(target, '::before'), all(target, '::after')]).join('|');
           return {
             value: node.dataset['value'] ?? '',
             shape: clone.outerHTML,
             pressed: node.getAttribute('aria-pressed'),
-            style: ['color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'fontWeight', 'fontSize', 'opacity', 'height', 'textDecorationLine', 'boxShadow', 'order'].map((p) => `${p}:${(style as unknown as Record<string, string>)[p]}`).join(';'),
+            style: styles,
           };
         }),
       );
@@ -194,6 +206,8 @@ test('the commanded option cannot be told apart: every option is built alike, in
       // Natural order: numbers ascending.
       const numbers = options.map((o) => Number(o.value));
       if (numbers.every((n) => !Number.isNaN(n))) expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+      // Words: by their id in plain alphabetical order, whichever option the commission names.
+      else expect(options.map((o) => o.value)).toEqual(options.map((o) => o.value).sort());
     }
   }
 });

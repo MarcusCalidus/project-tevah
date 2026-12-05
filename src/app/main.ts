@@ -9,6 +9,7 @@ import { arkPlan } from '../art/ark-plan.ts';
 import { paletteCssText } from '../art/palette.ts';
 import { showPreview } from '../ui/preview.ts';
 import { mountShell } from '../ui/shell.ts';
+import { withDesignMismatch } from './forced-failure.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import './style.css';
 
@@ -54,11 +55,12 @@ function saveLanguage(language: Language): void {
 async function start(app: HTMLElement): Promise<void> {
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
-  const controller = await createController({
+  const real = await createController({
     stores,
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture ? { fixture } : {}),
   });
+  const controller = fixture && hooks.failure === 'design_mismatch' ? withDesignMismatch(real) : real;
   if (fixture && hooks.screen !== undefined && hooks.screen !== 'design') {
     // One of the side screens alone, for looking at it and for the browser tests.
     await controller.flush();
@@ -91,6 +93,7 @@ async function start(app: HTMLElement): Promise<void> {
       setLanguage(language);
       saveLanguage(language);
     },
+    ...(fixture ? {} : { titleFirst: true }),
     ...(fixture && hooks.screen === 'design' ? { initialScreen: 'design' as const } : {}),
   });
   document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');

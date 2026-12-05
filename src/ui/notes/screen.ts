@@ -3,7 +3,7 @@
  * explained. Every word of an entry comes from the content files; only the headings and buttons are ours.
  * An entry's first text key is its title, every further key a paragraph (`src/content/items.ts`).
  */
-import { contentItems } from '../../content/index.ts';
+import { contentItems, isChecked } from '../../content/index.ts';
 import type { ContentItem } from '../../content/index.ts';
 import { t } from '../../i18n/index.ts';
 import type { TextKey } from '../../i18n/index.ts';
@@ -18,10 +18,11 @@ export interface NotesDeps {
   readonly open?: string;
 }
 
-type GroupId = 'intro' | 'account' | 'assumption' | 'glossary' | 'independent';
+type GroupId = 'intro' | 'instructions' | 'account' | 'assumption' | 'glossary' | 'independent';
 
 const GROUPS: readonly { readonly id: GroupId; readonly heading: TextKey }[] = [
   { id: 'intro', heading: 'ui.notes.group_intro' },
+  { id: 'instructions', heading: 'ui.notes.group_instructions' },
   { id: 'account', heading: 'ui.notes.group_account' },
   { id: 'assumption', heading: 'ui.notes.group_assumption' },
   { id: 'glossary', heading: 'ui.notes.group_glossary' },
@@ -40,6 +41,8 @@ const isKey = (key: string): key is TextKey => key in english;
 
 function groupOf(item: ContentItem): GroupId | null {
   if (item.id === 'term.glossary') return 'glossary';
+  // The instruction panels, all but the one that belongs to the closing only.
+  if (item.kind === 'instruction' && item.placement !== 'complete') return 'instructions';
   if (item.kind !== 'note') return null;
   if (item.id === 'note.intro') return 'intro';
   if (item.id === 'note.independent') return 'independent';
@@ -84,6 +87,9 @@ export function mountNotes(host: HTMLElement, deps: NotesDeps): Mounted {
     const inGroup = entries.filter((e) => e.group === group.id);
     if (inGroup.length === 0) continue;
     const title = el('h2', undefined, group.heading);
+    // One mark at the head of a group when every entry in it is unchecked; a mark beside a title only when the group is mixed.
+    const allOpen = inGroup.every((e) => !isChecked(e.id));
+    const headMark = allOpen ? markFor(inGroup.map((e) => e.id)) : null;
     const ul = el('ul');
     for (const entry of inGroup) {
       const li = el('li');
@@ -96,9 +102,15 @@ export function mountNotes(host: HTMLElement, deps: NotesDeps): Mounted {
       item.dataset['id'] = entry.id;
       buttons.set(entry.id, item);
       li.append(item);
+      if (!allOpen && !isChecked(entry.id)) {
+        const beside = markFor([entry.id]);
+        if (beside) li.append(beside);
+      }
       ul.append(li);
     }
-    list.append(title, ul);
+    list.append(title);
+    if (headMark) list.append(headMark);
+    list.append(ul);
   }
   arrowKeys(list);
 

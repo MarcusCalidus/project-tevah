@@ -5,7 +5,7 @@ import type { GameEvent, PlayerView, ReportEntry } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { createCheckMark } from '../mark.ts';
 import type { Ctx } from './ctx.ts';
-import { textBlockOf } from './places.ts';
+import { START_INSTRUCTIONS, instructionBlock, textBlockOf } from './places.ts';
 import type { TextBlock } from './places.ts';
 
 /** One text from the content files as a plain panel: title, text, the "not yet checked" mark and the link to wol.jw.org. */
@@ -29,22 +29,44 @@ export function textPanel(block: TextBlock, className = 'text-panel'): HTMLEleme
 export function buildReport(ctx: Ctx, view: PlayerView, commission: boolean): HTMLElement[] {
   const head = h('div', 'sheet-head');
   const entries: readonly ReportEntry[] = commission ? [] : ctx.host.report().entries;
-  const events: readonly GameEvent[] = commission ? view.lastEvents : ctx.host.report().events;
+  // The closing shows "The ark stands"; the report does not show it a second time.
+  const events: readonly GameEvent[] = commission ? view.lastEvents : ctx.host.report().events.filter((event) => event.id !== 'complete');
   head.append(h('h2', 'sheet-title', commission ? t('ui.reportview.before') : t('ui.reportview.title', { season: t(seasonKey(view.season)), year: view.year })));
   const body = h('div', 'sheet-body');
   body.dataset['scroll'] = 'report';
+  // At the start the texts come one at a time: the commission's intro, then the instruction panels.
+  const steps: TextBlock[] = [];
+  if (commission) {
+    for (const event of events) steps.push(textBlockOf(event));
+    for (const id of START_INSTRUCTIONS) {
+      const block = instructionBlock(id);
+      if (block) steps.push(block);
+    }
+  }
+  const step = Math.min(ctx.ui.commissionStep, Math.max(0, steps.length - 1));
+  const last = !commission || step >= steps.length - 1;
   if (entries.length > 0) {
     const list = h('ul', 'facts report-lines');
     for (const entry of entries) list.append(h('li', 'fact', lineText(describeReport(entry))));
     body.append(list);
   }
-  for (const event of events) body.append(textPanel(textBlockOf(event)));
+  if (commission) {
+    const block = steps[step];
+    if (block) body.append(textPanel(block));
+  } else {
+    for (const event of events) body.append(textPanel(textBlockOf(event)));
+  }
   const foot = h('div', 'sheet-foot');
   foot.append(
-    button(t(commission ? 'ui.reportview.begin' : 'ui.reportview.next'), () => {
+    button(t(!commission ? 'ui.reportview.next' : last ? 'ui.reportview.begin' : 'ui.reportview.next_text'), () => {
+      if (commission && !last) {
+        ctx.ui.commissionStep = step + 1;
+        ctx.render();
+        return;
+      }
       if (commission) ctx.ui.commissionOpen = false;
       else ctx.ui.reportOpen = false;
-      ctx.render();
+      ctx.closeOverlay();
     }, { className: 'btn btn-primary', focus: 'report-next' }),
   );
   return [head, body, foot];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arkPlan } from '../../../src/art/ark-plan.ts';
+import { ARK_AXES, ARK_MIN_FROM_RIGHT_ANGLE, arkPlan } from '../../../src/art/ark-plan.ts';
 import type { Segment } from '../../../src/art/ark-plan.ts';
 import { DESIGN_PARAMETERS } from '../../../src/sim/index.ts';
 import type { DesignOption, DesignParameterId, DesignValues } from '../../../src/sim/index.ts';
@@ -20,8 +20,8 @@ const design = (over: Partial<Record<DesignParameterId, DesignOption | null>> = 
 });
 
 const EPS = 1e-6;
-/** How far from a right angle two lines may be before a meeting counts as upright, in degrees. */
-const RIGHT_MARGIN = 15;
+/** How far from a right angle two lines may be before a meeting counts as upright, in degrees: the code's own margin. */
+const RIGHT_MARGIN = ARK_MIN_FROM_RIGHT_ANGLE;
 
 /** Pairs of segments that cross, or whose end touches the inside of the other, at (nearly) a right angle. */
 function rightAngleMeetings(segments: readonly Segment[]): string[] {
@@ -63,10 +63,10 @@ function longest(segments: readonly Segment[], angle: number): number {
   return best;
 }
 
-// The drawing's three directions: the length rises to the right, the width recedes to the upper left, the height is vertical.
-const LENGTH = 22;
-const WIDTH = 140;
-const HEIGHT = 90;
+// The drawing's three directions, from the code: the length rises to the right, the width recedes to the upper left, the height is vertical.
+const LENGTH = ARK_AXES.length;
+const WIDTH = ARK_AXES.width;
+const HEIGHT = ARK_AXES.height;
 
 describe('the schematic of the ark', () => {
   it('never lets two lines cross or meet end to side at a right angle, for every deck count, layout, coating, window and entrance', () => {

@@ -117,15 +117,8 @@ export function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
   } else if (ui.popover === 'saving') {
     const saving = ctx.host.saving();
     box.append(h('h2', 'popover-title', t('ui.bar.saving_title')), h('p', undefined, t(savingKey(saving))));
-    const stored = ctx.host.stored();
-    if (saving === 'conflict' && stored.state === 'present') {
-      const row = h('div', 'row');
-      row.append(
-        button(t('ui.bar.keep_this_game'), () => void ctx.act({ type: 'keep_this_game', token: stored.token }), { focus: 'keep' }),
-        button(t('ui.bar.load_stored'), () => void ctx.act({ type: 'load_save', replace: true }), { focus: 'load' }),
-      );
-      box.append(row);
-    }
+    // The title's flow asks the right question for each state of the stored text; this panel only says so and opens it.
+    if (saving === 'conflict') box.append(button(t('ui.bar.open_menu'), () => ctx.openScreen('menu'), { focus: 'open-menu' }));
   } else {
     box.append(h('h2', 'popover-title', t('ui.bar.more_title')), h('p', 'popover-stage', stageLine(view)));
     const list = h('div', 'stack');

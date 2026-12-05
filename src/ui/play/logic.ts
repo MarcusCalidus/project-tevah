@@ -1,5 +1,5 @@
 /** Plain logic of the play screen, without the DOM: easy to test. */
-import { MEMBERS } from '../../sim/index.ts';
+import { MEMBERS, getMap, hexIndex, neighbours } from '../../sim/index.ts';
 import type { GameEvent, MemberId, Order, SeasonPlan } from '../../sim/index.ts';
 
 /** The hex an order names, or null for an order without one (stay). */
@@ -81,8 +81,8 @@ export function parseHash(hash: string): ScreenName | null {
 /** What the controller's status leaves of the interface's own choice of screen. */
 export function screenFor(status: 'no_campaign' | 'playing' | 'failed' | 'complete', open: ScreenName): ScreenName {
   if (status === 'no_campaign') return open === 'notes' ? 'notes' : 'menu';
-  // After a failure only the failure panel, the menu, the notes and the earlier years are offered.
-  if (status === 'failed') return open === 'menu' || open === 'notes' || open === 'restore' ? open : 'failure';
+  // After a failure only the failure panel, the menu, the notes, the earlier years and (to read) the design are offered.
+  if (status === 'failed') return open === 'menu' || open === 'notes' || open === 'restore' || open === 'design' ? open : 'failure';
   // `failure` is only for a failed season, `complete` only for a finished ark.
   if (open === 'failure') return 'play';
   if (open === 'complete' && status !== 'complete') return 'play';
@@ -92,4 +92,32 @@ export function screenFor(status: 'no_campaign' | 'playing' | 'failed' | 'comple
 /** Rounds a stock for display: the larder may hold a fraction, shown with one decimal at most. */
 export function shownAmount(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+/**
+ * The hex that an arrow key moves the selection to (odd rows are shifted half a hex to the right). Left and right go to
+ * the neighbour in the same row. Up and down go to the row above or below, to the right on one press and to the left on
+ * the next, as the rows of hexes do, so that a run of presses climbs in a straight line; `flip` is that alternation and
+ * is handed back changed. At the edge of the map nothing moves.
+ */
+export function stepHex(from: number, key: ArrowKey, flip: boolean): { readonly hex: number; readonly flip: boolean } {
+  const at = getMap().hexes[from];
+  if (!at) return { hex: from, flip };
+  const odd = at.row % 2 === 1;
+  let col = at.col;
+  let row = at.row;
+  let nextFlip = flip;
+  if (key === 'ArrowLeft') col -= 1;
+  else if (key === 'ArrowRight') col += 1;
+  else {
+    row += key === 'ArrowUp' ? -1 : 1;
+    // The two neighbours in that row: the left one is at col - 1 (even row) or col (odd row), the right one one further.
+    col = flip ? (odd ? col + 1 : col) : odd ? col : col - 1;
+    nextFlip = !flip;
+  }
+  const hex = hexIndex(col, row);
+  const valid = neighbours(from).includes(hex);
+  return valid ? { hex, flip: nextFlip } : { hex: from, flip };
 }

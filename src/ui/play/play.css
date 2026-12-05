@@ -614,3 +614,14 @@
 .aside-screen :is(button, select, input, textarea) {
   font-family: inherit;
 }
+
+.map-view:focus-visible {
+  outline: 3px solid var(--tevah-water-deep);
+  outline-offset: -3px;
+}
+
+/* What the season's end asks may be several lines long; the foot scrolls inside itself, the buttons stay in view. */
+.sheet-foot {
+  max-height: 60%;
+  overflow-y: auto;
+}

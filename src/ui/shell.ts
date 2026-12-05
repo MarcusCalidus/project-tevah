@@ -8,7 +8,7 @@
 
 import type { Controller } from '../app/controller-interface.ts';
 import { getLanguage, t } from '../i18n/index.ts';
-import type { PlayerView } from '../sim/index.ts';
+import type { PlayerView, SectionId } from '../sim/index.ts';
 import { seasonOf } from '../sim/index.ts';
 import { mountDesignScreen } from './design/screen.ts';
 import type { DesignScreen } from './design/screen.ts';
@@ -47,6 +47,8 @@ export interface ShellDeps {
   readonly setLanguage: (language: 'en' | 'de') => void;
   /** The screen to open first, instead of the one `location.hash` names. */
   readonly initialScreen?: ScreenName;
+  /** The game opens on the title, also with a game stored (the test hooks leave this off and open the play screen). */
+  readonly titleFirst?: boolean;
 }
 
 export interface Shell {
@@ -67,7 +69,13 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   const slot = h('div', 'shell-slot');
   app.replaceChildren(slot, rotate);
 
-  let open: ScreenName = deps.initialScreen ?? parseHash(window.location.hash) ?? 'play';
+  let open: ScreenName = deps.initialScreen ?? (deps.titleFirst ? 'menu' : (parseHash(window.location.hash) ?? 'play'));
+  /** The title came first and the player has not yet gone on to the game that was loaded. */
+  let resume = deps.titleFirst === true;
+  /** The part of the design that a failed season did not match: the design screen opens there. */
+  let designAt: SectionId | undefined;
+  /** What had the focus when a side screen was opened, so that it has it again when the screen closes. */
+  let opener: string | undefined;
   /** Where the earlier-years screen goes back to when it is closed without a return. */
   let restoreFrom: ScreenName = 'play';
   let sound = false;
@@ -76,6 +84,11 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
 
   function go(name: ScreenName): void {
     if (name === 'restore' && open !== 'restore') restoreFrom = open;
+    if (open === 'play' && name !== 'play') {
+      const active = document.activeElement;
+      opener = active instanceof HTMLElement ? active.dataset['focus'] : undefined;
+    }
+    if (name !== 'menu' && name !== 'notes') resume = false;
     open = name;
     const hash = name === 'failure' || name === 'complete' || name === 'restore' ? 'play' : name;
     if (window.location.hash !== `#${hash}`) window.history.replaceState(null, '', `#${hash}`);
@@ -102,7 +115,12 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     switch (screen) {
       case 'design':
         document.documentElement.classList.add('design-page');
-        return mountDesignScreen(node, { host: controller, plan: deps.arkSketch, onClose: () => go('play') });
+        return mountDesignScreen(node, {
+          host: controller,
+          plan: deps.arkSketch,
+          onClose: () => go('play'),
+          ...(controller.status().kind === 'failed' ? { readOnly: true, closeLabel: t('ui.notes.back'), ...(designAt ? { open: designAt } : {}) } : {}),
+        });
       case 'notes':
         return mountNotes(node, { onBack: back });
       case 'skills':
@@ -120,6 +138,14 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
           available: controller.available(),
           onRestart: () => void controller.dispatch({ type: 'restart_season' }),
           onReturn: () => go('restore'),
+          ...(failure.id === 'design_mismatch'
+            ? {
+                onDesign: () => {
+                  designAt = failure.params['section'] as SectionId;
+                  go('design');
+                },
+              }
+            : {}),
         });
       }
       case 'complete':
@@ -137,7 +163,8 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       default:
         // The title (no game yet) and the menu (over a game).
         return mountTitle(node, {
-          mode: controller.status().kind === 'no_campaign' ? 'start' : 'menu',
+          mode: controller.status().kind === 'no_campaign' || resume ? 'start' : 'menu',
+          resume: resume && controller.status().kind !== 'no_campaign',
           current: spot,
           stored: () => controller.stored(),
           notice: () => controller.notice(),
@@ -162,7 +189,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
 
   function mountOther(screen: ScreenName, status: ReturnType<Controller['status']>): void {
     const state = screen === 'skills' ? JSON.stringify([controller.skillStatus(), controller.plan().focusSkill]) : screen === 'failure' ? JSON.stringify(controller.report().failure) : '';
-    const key = `${screen}:${getLanguage()}:${status.kind}:${state}`;
+    const key = `${screen}:${getLanguage()}:${status.kind}:${String(resume)}:${state}`;
     if (other && other.key === key) return;
     closeOther();
     const node = h('div', 'shell-side');
@@ -194,7 +221,13 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
         });
         slot.prepend(play.root);
       }
+      const wasActive = !play.root.hidden;
       play.setActive(true);
+      if (!wasActive && opener) {
+        const key = opener;
+        opener = undefined;
+        play.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      }
     } else {
       play?.setActive(false);
       mountOther(screen, status);

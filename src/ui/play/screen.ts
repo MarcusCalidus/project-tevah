@@ -18,6 +18,10 @@ import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHexPanel } from './hex-panel.ts';
 import { buildPlanPanel } from './plan-panel.ts';
 import { buildReport } from './report.ts';
+import { stepHex } from './logic.ts';
+import type { ArrowKey } from './logic.ts';
+import { placeText, regionTexts } from './places.ts';
+import { getMap } from '../../sim/index.ts';
 
 export interface PlayScreenOptions {
   readonly host: Controller;
@@ -50,13 +54,20 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const hexHost = h('aside', 'sheet hex-sheet');
   const popHost = h('div', 'popover-host');
   const bannerHost = h('div', 'banner-host');
+  const live = h('div', 'visually-hidden');
+  live.setAttribute('aria-live', 'polite');
+  live.setAttribute('role', 'status');
   const overlay = h('div', 'overlay');
   const dialog = h('div', 'dialog');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   overlay.append(dialog);
   stage.append(planHost, hexHost, popHost, bannerHost);
-  root.append(mapHost, barHost, stage, overlay);
+  mapHost.tabIndex = 0;
+  mapHost.dataset['focus'] = 'map';
+  mapHost.setAttribute('role', 'group');
+  mapHost.setAttribute('aria-label', t('ui.map.label'));
+  root.append(mapHost, barHost, stage, overlay, live);
 
   const ui: UiState = {
     planOpen: false,
@@ -69,6 +80,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     reportOpen: false,
     commissionOpen: false,
     commissionSeen: false,
+    commissionStep: 0,
+    opener: null,
     confirmEnd: false,
     completeOpen: false,
     notice: null,
@@ -101,6 +114,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     },
     arkSketch: options.arkSketch,
     render,
+    closeOverlay,
     act,
     openHex,
     closeHex,
@@ -110,6 +124,24 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     refusalText: (id: AnyRefusal) => refusalText(id),
     language: options.language,
   };
+
+  /** Notes what has the focus, to give it back when the panel that is opening closes. */
+  function rememberOpener(): void {
+    if (ui.opener !== null) return;
+    const active = document.activeElement;
+    ui.opener = active instanceof HTMLElement && root.contains(active) ? (active.dataset['focus'] ?? null) : null;
+  }
+
+  function restoreFocus(): void {
+    const key = ui.opener;
+    ui.opener = null;
+    if (key) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function closeOverlay(): void {
+    render();
+    restoreFocus();
+  }
 
   async function act(action: Action): Promise<string | null> {
     const result = await host.dispatch(action);
@@ -133,6 +165,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   }
 
   function openHex(hex: number, member?: MemberId): void {
+    if (!ui.hexOpen) rememberOpener();
     ui.hex = hex;
     ui.hexOpen = true;
     ui.notice = null;
@@ -151,6 +184,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     ui.hex = null;
     ui.notice = null;
     render();
+    restoreFocus();
   }
 
   function showOnMap(hex: number): void {
@@ -170,7 +204,37 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     render();
   }
 
-  map.onHexTapped((hex) => openHex(hex));
+  map.onHexTapped((hex) => {
+    // A tap is not a key press: the focus goes back to the map when the panel closes.
+    ui.opener ??= 'map';
+    openHex(hex);
+  });
+
+  // The keyboard reaches any hex: with the map focused, the arrow keys move the selection and Enter or Space opens it.
+  let flip = false;
+  mapHost.addEventListener('keydown', (event) => {
+    if (event.target !== mapHost || event.ctrlKey || event.metaKey || event.altKey) return;
+    const view = viewNow();
+    if (!view || host.status().kind !== 'playing') return;
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key);
+    if (arrow) {
+      event.preventDefault();
+      event.stopPropagation();
+      const from = ui.hex ?? getMap().home;
+      const moved = ui.hex === null ? { hex: from, flip } : stepHex(from, event.key as ArrowKey, flip);
+      flip = moved.flip;
+      ui.hex = moved.hex;
+      ui.hexOpen = false;
+      render();
+      map.moveTo(moved.hex);
+      const region = regionTexts(view, moved.hex);
+      live.textContent = region ? t('ui.hex.announce', { place: placeText(view, moved.hex), state: region.state }) : '';
+    } else if ((event.key === 'Enter' || event.key === ' ') && ui.hex !== null) {
+      event.preventDefault();
+      ui.opener = 'map';
+      openHex(ui.hex);
+    }
+  });
 
   /** Mounts what the overlay shows (the commission or the report); returns false when there is none. */
   function renderOverlay(view: PlayerView): boolean {
@@ -184,7 +248,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       nodes = buildReport(ctx, view, false);
     }
     if (key === '') {
-      mountedKey = '';
+      if (mountedKey !== '') {
+        mountedKey = '';
+        queueMicrotask(restoreFocus);
+      }
       dialog.replaceChildren();
       overlay.hidden = true;
       return false;
@@ -194,6 +261,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     dialog.dataset['kind'] = key.split(':')[0] ?? '';
     redraw(dialog, () => nodes);
     if (key !== mountedKey) {
+      if (mountedKey === '') rememberOpener();
       mountedKey = key;
       queueMicrotask(() => dialog.querySelector<HTMLElement>('.btn-primary')?.focus({ preventScroll: true }));
     }
@@ -237,6 +305,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     if (status === 'playing' && view.turn === 0 && !ui.commissionSeen) {
       ui.commissionSeen = true;
       ui.commissionOpen = true;
+      ui.commissionStep = 0;
     }
     if (status === 'playing' && view.turn !== 0) ui.commissionOpen = false;
     const wide = ctx.wide;

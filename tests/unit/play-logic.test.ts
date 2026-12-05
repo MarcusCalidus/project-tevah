@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { contentIdOfEvent, idleMembers, nextWithoutOrder, orderHex, parseHash, screenFor, shownAmount, suggestedPlaces } from '../../src/ui/play/logic.ts';
+import { contentIdOfEvent, idleMembers, nextWithoutOrder, orderHex, parseHash, screenFor, shownAmount, stepHex, suggestedPlaces } from '../../src/ui/play/logic.ts';
 import { contentItems } from '../../src/content/index.ts';
-import { EVENT_IDS, WORSHIP_FORMATS, emptyPlan } from '../../src/sim/index.ts';
+import { EVENT_IDS, WORSHIP_FORMATS, emptyPlan, getMap, neighbours } from '../../src/sim/index.ts';
 import type { GameEvent, SeasonPlan } from '../../src/sim/index.ts';
 
 const withOrders = (orders: SeasonPlan['orders']): SeasonPlan => ({ ...emptyPlan(), orders });
@@ -65,7 +65,8 @@ describe('screens', () => {
   it('lets the status decide which screen shows', () => {
     expect(screenFor('no_campaign', 'design')).toBe('menu');
     expect(screenFor('playing', 'design')).toBe('design');
-    expect(screenFor('failed', 'design')).toBe('failure');
+    expect(screenFor('failed', 'design')).toBe('design');
+    expect(screenFor('failed', 'skills')).toBe('failure');
     expect(screenFor('failed', 'play')).toBe('failure');
     expect(screenFor('failed', 'menu')).toBe('menu');
     expect(screenFor('failed', 'restore')).toBe('restore');
@@ -79,5 +80,41 @@ describe('screens', () => {
   it('shows an amount with one decimal at most', () => {
     expect(shownAmount(12.34)).toBe(12.3);
     expect(shownAmount(3)).toBe(3);
+  });
+});
+
+describe('the arrow keys on the map', () => {
+  const home = getMap().home;
+  it('go to a neighbour, and never anywhere else', () => {
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const) {
+      for (const flip of [false, true]) {
+        const moved = stepHex(home, key, flip);
+        expect(moved.hex === home || neighbours(home).includes(moved.hex), `${key} ${flip}`).toBe(true);
+      }
+    }
+  });
+
+  it('go left and right along the row, and climb in a straight line when up is pressed again and again', () => {
+    const right = stepHex(home, 'ArrowRight', false).hex;
+    expect(getMap().hexes[right]?.row).toBe(getMap().hexes[home]?.row);
+    expect(stepHex(right, 'ArrowLeft', false).hex).toBe(home);
+    let at = home;
+    let flip = false;
+    const cols: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const moved = stepHex(at, 'ArrowUp', flip);
+      at = moved.hex;
+      flip = moved.flip;
+      cols.push(getMap().hexes[at]?.col ?? -1);
+    }
+    // Two steps up are one whole hex width to the side at most: the path does not drift.
+    expect(Math.abs((cols[3] ?? 0) - (cols[1] ?? 0))).toBeLessThanOrEqual(1);
+    expect(Math.abs((cols[2] ?? 0) - (cols[0] ?? 0))).toBeLessThanOrEqual(1);
+  });
+
+  it('stay at the edge of the map', () => {
+    const corner = getMap().hexes.find((h) => h.col === 0 && h.row === 0)?.index ?? 0;
+    expect(stepHex(corner, 'ArrowLeft', false).hex).toBe(corner);
+    expect(stepHex(corner, 'ArrowUp', false).hex).toBe(corner);
   });
 });

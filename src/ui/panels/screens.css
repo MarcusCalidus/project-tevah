@@ -331,6 +331,22 @@
   vector-effect: non-scaling-stroke;
 }
 
+/*
+ * The rows of the chains are set with different shares, so that the gaps between the cards of one branch never stand
+ * under or over the gaps of another: no four cards meet in a point, at any width (the links sit in the gaps).
+ */
+.skill-branch:nth-child(2) .skill-chain {
+  grid-template-columns: minmax(0, 6fr) 36px minmax(0, 2fr);
+}
+
+.skill-branch:nth-child(3) .skill-chain {
+  grid-template-columns: minmax(0, 2fr) 36px minmax(0, 3fr);
+}
+
+.skill-branch:nth-child(4) .skill-chain {
+  grid-template-columns: minmax(0, 1.5fr) 36px minmax(0, 3fr) 36px minmax(0, 3.5fr);
+}
+
 /* ---- Panels ---- */
 .panel-wrap {
   flex: 1 1 0;
@@ -438,6 +454,18 @@
 
   .skill-chain {
     grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
+  }
+
+  .skill-branch:nth-child(2) .skill-chain {
+    grid-template-columns: minmax(0, 6fr) 64px minmax(0, 2fr);
+  }
+
+  .skill-branch:nth-child(3) .skill-chain {
+    grid-template-columns: minmax(0, 2fr) 64px minmax(0, 3fr);
+  }
+
+  .skill-branch:nth-child(4) .skill-chain {
+    grid-template-columns: minmax(0, 1.5fr) 64px minmax(0, 3fr) 64px minmax(0, 3.5fr);
   }
 
   .skill-card {

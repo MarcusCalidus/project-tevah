@@ -47,7 +47,11 @@ async function openFixture(page: Page, fixture: string, lang = 'en'): Promise<bo
 async function readAndClose(page: Page): Promise<void> {
   const next = page.locator('.dialog .btn-primary');
   await expect(next).toBeVisible();
-  await next.click();
+  // The start is a short sequence of texts: the intro, then the instruction panels.
+  for (let step = 0; step < 12 && (await page.locator('.overlay').isVisible()); step++) {
+    await next.click();
+    await page.waitForTimeout(30);
+  }
   await expect(page.locator('.overlay')).toBeHidden();
 }
 
@@ -338,13 +342,98 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
   await page.waitForTimeout(1500);
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  // The game opens on the title, which offers to continue; at the first season the commission is shown again.
+  await expect(page.locator('.aside-title')).toBeVisible();
+  await expect(page.locator('.prototype-notice')).toBeVisible();
+  await page.locator('[data-role="continue"]').click();
   // The game is back, and the plan with it.
   await expect(page.locator('.play-screen')).toBeVisible();
-  // At the first season the commission is shown again.
   await readAndClose(page);
   await openPlan(page);
   await expect(page.locator('#worship-format')).toHaveValue('3');
   await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
+});
+
+test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {
+  if (!(await openFixture(page, 'start'))) return;
+  const titles: string[] = [];
+  for (let step = 0; step < 6; step++) {
+    const panel = dialog(page, 'commission');
+    titles.push(await panel.locator('.text-title').innerText());
+    await expect(panel.locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/\d+$/);
+    await expect(panel.locator('.check-mark')).toBeVisible();
+    await expectLayout(page, `start text ${step}`);
+    const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
+    await panel.locator('.btn-primary').click();
+    if (last) break;
+  }
+  expect(titles).toEqual([
+    text('event.commission.title'),
+    text('instruction.reason.title'),
+    text('instruction.household.title'),
+    text('instruction.animals.title'),
+    text('instruction.food.title'),
+  ]);
+  await expect(page.locator('.overlay')).toBeHidden();
+});
+
+test('the keyboard reaches any hex: arrows move the selection, the place is announced, Enter opens it, and the focus comes back', async ({ page }) => {
+  if (!(await openFixture(page, 'early'))) return;
+  await map(page).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[aria-live="polite"]')).not.toHaveText('');
+  const first = await page.locator('[aria-live="polite"]').innerText();
+  const selected = await map(page).getAttribute('data-selected');
+  expect(Number(selected)).toBeGreaterThanOrEqual(0);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+  expect(await map(page).getAttribute('data-selected')).not.toBe(selected);
+  expect(first.length).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.hex-sheet')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(map(page)).toBeFocused();
+});
+
+test('after a failed design the screen offers to look at the design, read only, and comes back to the failure', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=design&failure=design_mismatch&quality=low');
+  if ((await turnedAway(page)) || !gated()) return;
+  const failure = page.locator('.aside-failure');
+  await expect(failure).toBeVisible();
+  const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
+  expect(roles.sort()).toEqual(['design', 'restart', 'return']);
+  await failure.locator('[data-role="design"]').click();
+  await expect(page.locator('.design-screen')).toBeVisible();
+  await expect(page.locator('.step[aria-current="step"]')).toHaveAttribute('data-section', 'decks');
+  await expect(page.locator('.locked-note')).toHaveText(text('ui.controller_refusal.season_failed'));
+  for (const option of await page.locator('.option').all()) await expect(option).toHaveAttribute('aria-disabled', 'true');
+  await page.locator('.step-back').click();
+  await expect(failure).toBeVisible();
+});
+
+test('the unity control shows a word and no digit, and no text of the play screen counts warnings, worship evenings or prayers, through ten seasons', async ({ page }) => {
+  test.slow();
+  if (!(await openFixture(page, 'early'))) return;
+  const counted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
+  const scan = async (where: string): Promise<void> => {
+    expect(await page.locator('.bar-unity').innerText(), where).not.toMatch(/\d/);
+    const seen = await page.locator('.play-screen').innerText();
+    expect(seen, where).not.toMatch(counted);
+  };
+  await scan('start');
+  for (let season = 0; season < 10; season++) {
+    if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
+    await openPlan(page);
+    await page.locator('#worship-format').selectOption({ index: 1 + (season % 4) });
+    await scan(`plan ${season}`);
+    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+    if (await page.locator('.plan-sheet .foot-text').first().isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').first().click();
+    await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
+    if (await page.locator('.aside-failure').isVisible()) break;
+    await scan(`report ${season}`);
+    await readAndClose(page);
+  }
 });
 
 test.describe('in the pseudo-language', () => {

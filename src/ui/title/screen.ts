@@ -22,6 +22,11 @@ export type ActionOutcome = { readonly ok: true; readonly notice?: RaisedNoticeI
 export interface TitleDeps {
   /** `start`: the title screen. `menu`: the same, opened over a running game. */
   readonly mode: 'start' | 'menu';
+  /**
+   * `start` mode only: a game was loaded when the page opened and has not been entered yet. "Continue" then goes
+   * to it (`onPlay`) without any action, and "New game" asks before it drops it.
+   */
+  readonly resume?: boolean;
   /** The game being played, with its year and season, or null. */
   current(): Spot | null;
   stored(): Stored;
@@ -181,12 +186,13 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
       actions.append(back);
     }
     const next = continueAction(inputs());
-    if (next && deps.mode === 'start') {
-      const cont = button('aside-button is-main', 'ui.title.continue', () => void send(next, 'play'));
+    const resume = deps.mode === 'start' && deps.resume === true;
+    if ((next || resume) && deps.mode === 'start') {
+      const cont = button('aside-button is-main', 'ui.title.continue', () => (resume || !next ? deps.onPlay() : void send(next, 'play')));
       cont.dataset['role'] = 'continue';
       actions.append(cont);
     }
-    const newGame = button(deps.mode === 'start' && !next ? 'aside-button is-main' : 'aside-button', 'ui.title.new_game', () => {
+    const newGame = button(deps.mode === 'start' && !next && !resume ? 'aside-button is-main' : 'aside-button', 'ui.title.new_game', () => {
       const step = newGameStep(inputs());
       if (step.step === 'go') void send(step.action, 'play');
       else {

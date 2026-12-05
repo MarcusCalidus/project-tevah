@@ -1,0 +1,18 @@
+import type { Controller } from './controller-interface.ts';
+import type { SectionId } from '../sim/index.ts';
+
+/**
+ * Test hook `?fixture=<name>&failure=design_mismatch`: the controller of a fixture, but reporting a season that failed
+ * because a part of the design does not match (the failure is hard to reach by playing: a stage has to be finished first).
+ * What `available()` says is what the real controller says after a failure. Nothing here is used in a game.
+ */
+export function withDesignMismatch(controller: Controller): Controller {
+  const section: SectionId = controller.designNeeded() ?? 'hull';
+  const failure = { id: 'design_mismatch', params: { section } } as const;
+  return {
+    ...controller,
+    status: () => ({ kind: 'failed', failure: 'design_mismatch' }),
+    report: () => ({ entries: [], events: [], failure }),
+    available: () => ['restart_season', 'return_to_year', 'new_campaign', 'load_save', 'delete_save'],
+  };
+}

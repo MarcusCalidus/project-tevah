@@ -14,6 +14,8 @@ export interface FailureDeps {
   readonly available: readonly string[];
   onRestart(): void;
   onReturn(): void;
+  /** Opens the design screen at the failed part (only for a design mismatch). */
+  onDesign?(): void;
 }
 
 export function mountFailure(host: HTMLElement, deps: FailureDeps): Mounted {
@@ -43,6 +45,11 @@ export function mountFailure(host: HTMLElement, deps: FailureDeps): Mounted {
     const restart = button('aside-button is-main', 'ui.failure.restart', deps.onRestart);
     restart.dataset['role'] = 'restart';
     actions.append(restart);
+  }
+  if (deps.failure.id === 'design_mismatch' && deps.onDesign) {
+    const design = button('aside-button', 'ui.failure.look_at_design', deps.onDesign);
+    design.dataset['role'] = 'design';
+    actions.append(design);
   }
   if (deps.available.includes('return_to_year')) {
     const back = button('aside-button', 'ui.failure.return', deps.onReturn);

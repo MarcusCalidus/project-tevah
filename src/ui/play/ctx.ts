@@ -32,6 +32,10 @@ export interface UiState {
   /** The commission at the start of a campaign is waiting to be read (until it is closed). */
   commissionOpen: boolean;
   commissionSeen: boolean;
+  /** Which text of the start sequence is shown: the commission's intro, then the instruction panels. */
+  commissionStep: number;
+  /** The `data-focus` name of what had the focus when a panel opened, so that it has it again when the panel closes. */
+  opener: string | null;
   confirmEnd: boolean;
   completeOpen: boolean;
   /** The text of the last refusal, shown where the player is looking. */
@@ -47,6 +51,8 @@ export interface Ctx {
   readonly wide: boolean;
   readonly arkSketch: (design: PlayerView['design']) => string;
   render(): void;
+  /** Draws again after a panel that had to be read was closed, and gives the focus back to what opened it. */
+  closeOverlay(): void;
   /** Sends an action; a refusal becomes the notice. Returns the refusal's text or null. */
   act(action: Action): Promise<string | null>;
   openHex(hex: number, member?: MemberId): void;

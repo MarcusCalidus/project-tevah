@@ -51,3 +51,17 @@ export function sectionAmount(design: DesignValues, section: SectionId): number 
 export function withValue(design: DesignValues, parameter: DesignParameterId, option: DesignOption): DesignValues {
   return { ...design, [parameter]: option };
 }
+
+/**
+ * The options of a parameter in the order the screen shows them: numbers ascending, words by their id in plain
+ * alphabetical order. The order never depends on which option the commission names (`DESIGN_PARAMETERS` lists
+ * that one first for some parameters).
+ */
+export function orderOptions(options: readonly DesignOption[]): DesignOption[] {
+  return [...options].sort((a, b) => {
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    const x = String(a);
+    const y = String(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+}

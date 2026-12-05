@@ -14,6 +14,8 @@ export interface Hooks {
   /** With a fixture: `design` opens the build-design screen first; one of the side screens (`title`, `menu`, `notes`, `skills`, `failure`, `complete`, `restore`) mounts that piece alone (`src/ui/preview.ts`). */
   readonly screen: 'design' | PreviewName | undefined;
   readonly nosave: boolean;
+  /** `failure=design_mismatch` with a fixture: the play screen opens on a failed season of that kind (`forced-failure.ts`). */
+  readonly failure: 'design_mismatch' | undefined;
 }
 
 export function parseHooks(search: string): Hooks {
@@ -27,5 +29,6 @@ export function parseHooks(search: string): Hooks {
     fixture: fixtureText && /^[a-z0-9_]+$/.test(fixtureText) ? fixtureText : undefined,
     screen: params.get('screen') === 'design' ? 'design' : isPreviewName(params.get('screen')) ? (params.get('screen') as PreviewName) : undefined,
     nosave: params.get('nosave') === '1',
+    failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
   };
 }

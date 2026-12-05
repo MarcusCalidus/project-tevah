@@ -62,6 +62,43 @@ for (const screen of SCREENS) {
   }
 }
 
+// German is longer: nothing overflows, nothing is cut off, every target is 44 px.
+for (const screen of SCREENS) {
+  for (const fixture of ['start', 'late']) {
+    test(`${screen} fits in German, from the ${fixture} fixture`, async ({ page }) => {
+      await openScreen(page, screen, fixture, 'de');
+      if (await turnedAway(page)) return;
+      expect(await layoutProblems(page)).toEqual([]);
+    });
+  }
+}
+
+test('the gaps between the skill cards of different branches never line up, in English and German', async ({ page }) => {
+  for (const lang of ['en', 'de']) {
+    await openScreen(page, 'skills', 'late', lang);
+    if (await turnedAway(page)) return;
+    const gaps = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.skill-branch')].map((branch) => {
+        const cards = [...branch.querySelectorAll<HTMLElement>('.skill-card')].map((card) => card.getBoundingClientRect());
+        // The vertical gaps of the row: from the right edge of one card to the left edge of the next.
+        return cards.slice(1).map((card, i) => ({ from: (cards[i] as DOMRect).right, to: card.left, top: card.top })).filter((gap) => gap.to > gap.from);
+      }),
+    );
+    // Cards that stand in one column (a narrow window) have no vertical gap between them.
+    for (let a = 0; a < gaps.length; a++) {
+      for (let b = a + 1; b < gaps.length; b++) {
+        for (const ga of gaps[a] ?? []) {
+          for (const gb of gaps[b] ?? []) {
+            if (Math.abs(ga.top - gb.top) < 2) continue;
+            const overlap = Math.min(ga.to, gb.to) - Math.max(ga.from, gb.from);
+            expect(overlap, `${lang}: a gap of branch ${a} lies over a gap of branch ${b}`).toBeLessThanOrEqual(0);
+          }
+        }
+      }
+    }
+  }
+});
+
 test.describe('in the pseudo-language', () => {
   test.use({ baseURL: pseudoUrl });
   for (const screen of SCREENS) {
@@ -110,7 +147,10 @@ test('the notes view lists every note of the content index, each with its mark w
   if (await turnedAway(page)) return;
   const notes = contentItems.filter((item) => item.kind === 'note');
   expect(notes.length).toBeGreaterThan(30);
-  const entryIds = [...notes.map((n) => n.id), 'term.glossary'];
+  // The instruction panels have a group of their own (all but the one that belongs to the closing only).
+  const instructions = contentItems.filter((item) => item.kind === 'instruction' && item.placement !== 'complete');
+  expect(instructions.length).toBeGreaterThan(8);
+  const entryIds = [...notes.map((n) => n.id), ...instructions.map((i) => i.id), 'term.glossary'];
   await expect(page.locator('.notes-item')).toHaveCount(entryIds.length);
   for (const id of entryIds) {
     await page.locator(`.notes-item[data-id="${id}"]`).click();
