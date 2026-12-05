@@ -4,6 +4,7 @@ import type { Controller, SaveStores } from '../../../src/app/controller/index.t
 import { changeDesign, newCampaign, playerView, serializeCampaign } from '../../../src/sim/index.ts';
 import type { Campaign } from '../../../src/sim/index.ts';
 import { newController, referenceThroughActions, storedCampaign, switchableStore } from './helpers.ts';
+import { pair } from './helpers.ts';
 
 const OTHER = serializeCampaign(newCampaign(30));
 
@@ -16,7 +17,7 @@ function designed(campaign: Campaign, section: 'door' | 'window'): Campaign {
 /** A controller in each state of the campaign record, with a campaign of seed 5 in memory. */
 async function inState(state: 'ours' | 'foreign' | 'unknown'): Promise<{ controller: Controller; stores: SaveStores; failing: { on: boolean } }> {
   const failing = { on: false };
-  const stores = { campaign: switchableStore(() => failing.on, null), plan: memorySaveStore() };
+  const stores = pair(switchableStore(() => failing.on, null), memorySaveStore());
   if (state === 'unknown') {
     failing.on = true;
     const controller = await createController({ stores });
@@ -88,8 +89,9 @@ describe('two controllers on one store', () => {
     expect(await controller.dispatch({ type: 'keep_this_game' })).toEqual({ ok: false, refusal: 'save_conflict' });
     expect(await stores.campaign.load()).toBe(third);
     expect(controller.saving()).toBe('conflict');
-    // The conflict did not end, so it is not told again.
-    expect(controller.lastNotice()?.serial).toBe(1);
+    // The third game is another text the player had not been told of: the conflict is told again.
+    expect(controller.lastNotice()?.serial).toBe(2);
+    // After that notice, keeping this game is consent to go over the third game.
     expect(await controller.dispatch({ type: 'keep_this_game' })).toEqual({ ok: true });
     expect(await stores.campaign.load()).toBe(serializeCampaign(designed(newCampaign(5), 'door')));
   });
@@ -186,7 +188,7 @@ describe('a save found while the record was unknown', () => {
   it('a second new campaign finds it and is refused; later writes never go over it', async () => {
     let failing = true;
     const campaign = switchableStore(() => failing, OTHER);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: true });
     failing = false;
     // The read finds the stored game while another one is played: it is kept, and the player decides.
@@ -202,7 +204,7 @@ describe('a save found while the record was unknown', () => {
   it('a read that finds the record empty sends the write that was held back', async () => {
     let failing = true;
     const campaign = switchableStore(() => failing, null);
-    const controller = await createController({ stores: { campaign, plan: memorySaveStore() } });
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
     await controller.dispatch({ type: 'new_campaign', seed: 9 });
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');

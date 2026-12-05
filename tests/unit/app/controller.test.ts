@@ -30,6 +30,7 @@ import { HIDDEN_PROPERTIES } from '../../../tools/eslint-rules/hidden.ts';
 import { atStage, exploreAll, learn, patch, plan, quietSeed } from '../sim/helpers.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { applyPlan, brokenStore, newController, referenceThroughActions, slowStore, storedCampaign, switchableStore, walk } from './helpers.ts';
+import { pair } from './helpers.ts';
 
 const map = getMap();
 const homeField = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
@@ -118,7 +119,7 @@ describe('controller: starting', () => {
     const saved = serializeCampaign(newCampaign(30));
     const campaign = switchableStore(() => false, saved);
     const plan = switchableStore(() => false, null);
-    const controller = await createController({ stores: { campaign, plan }, fixture: 'midgame' });
+    const controller = await createController({ stores: pair(campaign, plan), fixture: 'midgame' });
     expect(controller.view()?.turn).toBe(fixtureCampaign('midgame').current.turn);
     expect(controller.saving()).toBe('ok');
     await controller.dispatch({ type: 'set_rest', on: true });
@@ -303,7 +304,7 @@ describe('controller: determinism and saving', () => {
   });
 
   it('storage that is not available does not stop play', async () => {
-    const stores = { campaign: brokenStore(), plan: brokenStore() };
+    const stores = pair(brokenStore(), brokenStore());
     const controller = await createController({ stores, seed: 6 });
     expect(controller.saving()).toBe('unavailable');
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
@@ -332,7 +333,7 @@ describe('controller: determinism and saving', () => {
       replace: (expected: string | null, next: string | null) =>
         failing ? Promise.reject(new Error('quota')) : inner.replace(expected, next),
     };
-    const controller = await newController({ campaign: flaky, plan: memorySaveStore() }, 2);
+    const controller = await newController(pair(flaky, memorySaveStore()), 2);
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');
     const listener = vi.fn();
@@ -351,7 +352,7 @@ describe('controller: determinism and saving', () => {
     const log: string[] = [];
     const campaignStore = slowStore(log, 'campaign');
     const planStore = slowStore(log, 'plan');
-    const controller = await createController({ stores: { campaign: campaignStore, plan: planStore } });
+    const controller = await createController({ stores: pair(campaignStore, planStore) });
     void controller.dispatch({ type: 'new_campaign', seed: 1 });
     await controller.dispatch({ type: 'set_rest', on: true });
     await controller.dispatch({ type: 'set_worship', format: 'account', topic: null });

@@ -102,7 +102,14 @@ export type ControllerRefusal = (typeof CONTROLLER_REFUSALS)[number];
 /** Any refusal: the controller's own, an order's (section 5), a design change's (section 8), the campaign's (section 19). */
 export type Refusal = ControllerRefusal | RefusalReason | DesignRefusal | SeasonRefusal;
 
-export type ActionResult = { readonly ok: true } | { readonly ok: false; readonly refusal: Refusal };
+/**
+ * The result of an action. An action that succeeded may carry a notice it raised: `save_conflict`
+ * when a new game started while the slot was found to hold another game the player had not been
+ * told about (the new game is played in memory and the stored game is kept).
+ */
+export type ActionResult =
+  | { readonly ok: true; readonly notice?: RaisedNotice['id'] }
+  | { readonly ok: false; readonly refusal: Refusal };
 
 /** Why a stored save was not loaded. The stored text is kept until the player replaces or deletes it. */
 export const LOAD_NOTICES = Object.freeze(['save_unreadable', 'save_newer'] as const);

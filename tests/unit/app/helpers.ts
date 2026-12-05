@@ -139,3 +139,21 @@ export function switchableStore(failing: () => boolean, initial: string | null =
   };
   return store;
 }
+
+/**
+ * Two test stores as one slot. The plan write reads the campaign record and then writes the plan:
+ * not one atomic step, which these single-writer tests do not need (`memorySaveStores` and the
+ * IndexedDB store are atomic, and the tests with two writers use them).
+ */
+export function pair(campaign: SaveStore, plan: SaveStore): SaveStores {
+  return {
+    campaign,
+    plan,
+    replacePlan: async (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+      const current = await campaign.load();
+      if (current !== expected) return { outcome: 'changed', current };
+      await (next === null ? plan.clear() : plan.save(next));
+      return { outcome: 'written' };
+    },
+  };
+}

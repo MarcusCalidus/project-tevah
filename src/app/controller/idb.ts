@@ -69,13 +69,22 @@ function failure(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error('indexeddb_failed');
 }
 
+/** How long an open of the database may take before play goes on in memory (milliseconds). */
+export const OPEN_TIMEOUT_MS = 4000;
+
+export interface IndexedDbOptions {
+  /** How long an open may take; after it, the call rejects and the slot's state stays unknown. Default OPEN_TIMEOUT_MS. */
+  readonly openTimeoutMs?: number;
+}
+
 /**
  * Both records of the save slot in one IndexedDB database. Every call rejects when IndexedDB is
- * missing or refuses (private mode, quota, a blocked upgrade); the controller then goes on in
- * memory. A database that was closed under it (another tab upgraded it) is opened again on the
- * next call.
+ * missing or refuses (private mode, quota, a blocked upgrade) or does not answer in time; the
+ * controller then goes on in memory. A database that was closed under it (another tab upgraded it)
+ * is opened again on the next call.
  */
-export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browserFactory()): SaveStores {
+export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browserFactory(), options: IndexedDbOptions = {}): SaveStores {
+  const timeout = options.openTimeoutMs ?? OPEN_TIMEOUT_MS;
   let opening: Promise<IdbDatabaseLike> | null = null;
 
   const open = (): Promise<IdbDatabaseLike> => {
@@ -85,6 +94,16 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
         reject(new Error('indexeddb_missing'));
         return;
       }
+      // Once the promise is settled (blocked, failed, timed out), a connection that still arrives is closed.
+      let settled = false;
+      const timer = setTimeout(() => settle(() => reject(new Error('indexeddb_timeout'))), timeout);
+      const settle = (finish: () => void): boolean => {
+        if (settled) return false;
+        settled = true;
+        clearTimeout(timer);
+        finish();
+        return true;
+      };
       const request = factory.open(SAVE_DATABASE, SAVE_DATABASE_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result as IdbDatabaseLike;
@@ -92,14 +111,17 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
       };
       request.onsuccess = () => {
         const db = request.result as IdbDatabaseLike;
-        db.onversionchange = () => {
-          db.close();
-          opening = null;
-        };
-        resolve(db);
+        const taken = settle(() => {
+          db.onversionchange = () => {
+            db.close();
+            if (opening === attempt) opening = null;
+          };
+          resolve(db);
+        });
+        if (!taken) db.close();
       };
-      request.onerror = () => reject(failure(request.error));
-      request.onblocked = () => reject(new Error('indexeddb_blocked'));
+      request.onerror = () => settle(() => reject(failure(request.error)));
+      request.onblocked = () => settle(() => reject(new Error('indexeddb_blocked')));
     });
     opening = attempt;
     // A failed open is not kept: the next call tries again.
@@ -146,11 +168,12 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
   };
 
   /**
-   * Compare and swap in one `readwrite` transaction: the read, the comparison and the put (or the
-   * delete) are requests of the same transaction, so no other write can come between them. Resolves
-   * once the transaction has completed.
+   * Compare and swap in one `readwrite` transaction: the campaign record is read and compared, and
+   * only then is `target` put (or deleted), as requests of the same transaction, so no other write
+   * can come between them. The result is given only once the transaction has completed; a failed or
+   * aborted transaction stores nothing and rejects.
    */
-  const replace = async (key: string, expected: string | null, next: string | null): Promise<ReplaceResult> => {
+  const swap = async (target: string, expected: string | null, next: string | null, sameIsWritten: boolean): Promise<ReplaceResult> => {
     const db = await open();
     return new Promise<ReplaceResult>((resolve, reject) => {
       const tx = transaction(db, 'readwrite');
@@ -159,15 +182,16 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => reject(failure(tx.error));
       tx.onabort = () => reject(failure(tx.error));
-      const request = store.get(key);
+      const request = store.get(SAVE_KEYS.campaign);
       request.onsuccess = () => {
         const current = textOf(request.result);
-        if (current !== expected) {
+        if (current !== expected && !(sameIsWritten && current === next)) {
           result = { outcome: 'changed', current };
           return;
         }
-        if (next === null) store.delete(key);
-        else store.put(next, key);
+        if (sameIsWritten && current === next) return;
+        if (next === null) store.delete(target);
+        else store.put(next, target);
       };
     });
   };
@@ -176,8 +200,15 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
     load: () => read(key),
     save: (text: string) => write((store) => store.put(text, key)),
     clear: () => write((store) => store.delete(key)),
-    replace: (expected: string | null, next: string | null) => replace(key, expected, next),
+    replace: async (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+      if (key !== SAVE_KEYS.campaign) throw new Error('replace_campaign_only');
+      return swap(SAVE_KEYS.campaign, expected, next, true);
+    },
   });
 
-  return { campaign: record(SAVE_KEYS.campaign), plan: record(SAVE_KEYS.plan) };
+  return {
+    campaign: record(SAVE_KEYS.campaign),
+    plan: record(SAVE_KEYS.plan),
+    replacePlan: (campaign: string | null, plan: string | null) => swap(SAVE_KEYS.plan, campaign, plan, false),
+  };
 }

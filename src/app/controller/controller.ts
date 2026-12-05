@@ -172,15 +172,31 @@ export async function createController(options: ControllerOptions): Promise<Cont
   );
 
   /**
-   * Brings the saving status up to date for the listeners. `save_conflict` is raised once each time
-   * the conflict begins; a state an action passes through on its way is not counted.
+   * The stored text the player has been told about: through the load notice (an unreadable or
+   * newer save) or through `save_conflict`. A `replace`, `delete_save` or `keep_this_game` consents
+   * to writing over or deleting this text only, never to a text the controller has not told of.
    */
-  function noteSaving(): boolean {
+  let announced: string | null | undefined;
+
+  /** Whether the player has been told about what the record holds, so that an explicit action may go over it. */
+  const consented = (): boolean => slot.state() !== 'foreign' || slot.known() === announced;
+
+  /**
+   * Brings the saving status up to date for the listeners. `save_conflict` is raised each time the
+   * slot is found to hold another game the player has not been told about; a state an action passes
+   * through on its way is not counted. Returns whether anything changed, and whether a notice was raised.
+   */
+  function noteSaving(): { changed: boolean; raised: boolean } {
     const saving = slot.saving();
-    if (saving === lastSaving) return false;
-    if (saving === 'conflict') raised = { id: 'save_conflict', serial: (raised?.serial ?? 0) + 1 };
+    let told = false;
+    if (saving === 'conflict' && slot.known() !== announced) {
+      announced = slot.known();
+      raised = { id: 'save_conflict', serial: (raised?.serial ?? 0) + 1 };
+      told = true;
+    }
+    const changed = saving !== lastSaving || told;
     lastSaving = saving;
-    return true;
+    return { changed, raised: told };
   }
 
   let hookSeed: number | undefined = options.seed;
@@ -223,8 +239,10 @@ export async function createController(options: ControllerOptions): Promise<Cont
     if (!loaded.ok) {
       const notice = noticeOf(read.text, loaded.reason);
       slot.setState('foreign');
-      // An unreadable or newer save never replaces a campaign that is held.
+      // An unreadable or newer save never replaces a campaign that is held (the conflict notice tells of it).
       if (model.campaign) return no(notice);
+      // Without a campaign, the load notice tells of it.
+      announced = read.text;
       return no(notice, commit({ ...EMPTY_MODEL, notice }));
     }
     if (!load) {
@@ -299,10 +317,14 @@ export async function createController(options: ControllerOptions): Promise<Cont
         if (typeof seed !== 'number' || !Number.isFinite(seed)) return no('invalid_seed');
         const learned = await learnSlot();
         const changed = learned?.changed ?? false;
+        // A save found and loaded just now was not shown to the player before: `replace` does not cover it.
+        if (learned?.result.ok) return no('replace_needed', changed);
         // Nothing needs replacing while the slot is unknown: nothing is written to it then.
         const occupied = model.campaign !== null || slot.state() === 'foreign';
         if (occupied && action.replace !== true) return no('replace_needed', changed);
-        if (slot.state() === 'foreign') slot.setState('ours');
+        // `replace` goes over the stored text only if the player was told of it. Otherwise the new game
+        // starts in memory, the record stays another game's, and the conflict is told.
+        if (slot.state() === 'foreign' && consented()) slot.setState('ours');
         slot.discard();
         if (action.seed === undefined) hookSeed = undefined;
         return done(play(newCampaign(seed), emptyPlan(), null) || changed);
@@ -319,9 +341,16 @@ export async function createController(options: ControllerOptions): Promise<Cont
       case 'delete_save': {
         if (slot.state() === 'unknown') {
           const read = await slot.read();
+          if (read.kind === 'failed') {
+            slot.settle();
+            return no('save_unreachable');
+          }
+          // A save found just now is shown (loaded, or told of) and is not deleted by this action.
+          if (read.kind === 'text') return no('save_conflict', takeIn(read, !model.campaign).changed);
           slot.settle();
-          if (read.kind === 'failed') return no('save_unreachable');
         }
+        // Only a stored text the player was told of is deleted.
+        if (!consented()) return no('save_conflict');
         if (slot.state() === 'foreign' && model.campaign) {
           // Another game is stored: it is deleted, and the game in memory is kept and saved in its place.
           const held = model.campaign;
@@ -352,6 +381,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
         const held = model.campaign;
         if (!held) return no('no_campaign');
         if (slot.state() !== 'foreign') return no('no_conflict');
+        if (!consented()) return no('save_conflict');
         // The player's word: the game in memory goes over the stored one, compared against the text last read.
         slot.discard();
         slot.setState('ours');
@@ -442,8 +472,10 @@ export async function createController(options: ControllerOptions): Promise<Cont
       } finally {
         inAction = false;
       }
-      const savingChanged = noteSaving();
-      if (outcome.changed || savingChanged) notify();
+      const saving = noteSaving();
+      if (outcome.changed || saving.changed) notify();
+      // A game that started while the slot was found to hold another one: ok, and the conflict is told.
+      if (outcome.result.ok && saving.raised) return { ok: true, notice: 'save_conflict' } as const;
       return outcome.result;
     });
     queue = run.catch(() => undefined);

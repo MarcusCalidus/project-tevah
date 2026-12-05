@@ -161,6 +161,6 @@
   "ui.saving.ok": ["Dein Spiel ist auf diesem Gerät gespeichert.", "89f6b2d8"],
   "ui.saving.unavailable": ["Das Spiel geht weiter, wird aber nicht auf diesem Gerät gespeichert.", "9422e73b"],
   "ui.saving.conflict": ["Auf diesem Gerät ist ein anderer Spielstand gespeichert als der, den du gerade spielst. Entscheide, welcher bleiben soll.", "c8932dfe"],
-  "ui.notice.save_conflict": ["Auf diesem Gerät wurde ein anderer Spielstand gefunden, vielleicht aus einem zweiten Tab. Dein aktuelles Spiel wird erst wieder gespeichert, wenn du entscheidest, welcher bleiben soll.", "32afffbc"],
+  "ui.notice.save_conflict": ["Auf diesem Gerät wurde ein anderer Spielstand gefunden, vielleicht aus einem zweiten Tab. Dein aktuelles Spiel wird nicht gespeichert, bis du entscheidest, welcher bleiben soll.", "32afffbc"],
   "ui.controller_refusal.save_conflict": ["Auf diesem Gerät ist ein anderer Spielstand gespeichert. Entscheide zuerst, welcher bleiben soll.", "ab3ca985"]
 }

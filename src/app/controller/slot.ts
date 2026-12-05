@@ -40,13 +40,17 @@ export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving:
   let running: Promise<void> | null = null;
   let lastWriteFailed = false;
   let saving: SavingStatus = 'unavailable';
+  /** The other game's text while in conflict: a new one found is told like a new conflict. */
+  let conflictText: string | null | undefined;
 
   const update = (): void => {
     let next: SavingStatus = 'ok';
     if (state === 'unknown' || lastWriteFailed) next = 'unavailable';
     else if (state === 'foreign' && hasGame()) next = 'conflict';
-    if (next === saving) return;
+    const text = next === 'conflict' ? known : undefined;
+    if (next === saving && text === conflictText) return;
     saving = next;
+    conflictText = text;
     onSaving();
   };
 
@@ -98,28 +102,45 @@ export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving:
     return false;
   };
 
+  /**
+   * The plan is written in one step with a look at the campaign record: only beside the campaign
+   * text this controller holds as `ours`. Another writer's campaign makes the record `foreign`, as a
+   * campaign write would.
+   */
   const writePlan = async (): Promise<boolean> => {
     const text = waiting.plan;
     if (text === undefined) return true;
+    let result;
     try {
-      await (text === null ? stores.plan.clear() : stores.plan.save(text));
+      result = await stores.replacePlan(known, text);
     } catch {
       lastWriteFailed = true;
       return false;
     }
     lastWriteFailed = false;
-    if (waiting.plan === text) delete waiting.plan;
-    return true;
+    if (result.outcome === 'written') {
+      if (waiting.plan === text) delete waiting.plan;
+      return true;
+    }
+    if (result.current === null) {
+      // Emptied under us (another tab deleted it): no other game is there, so ours is written again first.
+      if (waiting.campaign === undefined && known !== null) waiting.campaign = known;
+      known = null;
+      return true;
+    }
+    known = result.current;
+    state = 'foreign';
+    return false;
   };
 
   const run = async (): Promise<void> => {
     try {
       for (;;) {
-        if (!(await campaignWritable())) break;
         if (waiting.campaign !== undefined) {
-          if (!(await writeCampaign())) break;
+          if (!(await campaignWritable()) || !(await writeCampaign())) break;
         } else if (waiting.plan !== undefined) {
-          if (!(await writePlan())) break;
+          // A plan is written only beside the campaign record this controller holds as its own.
+          if (!(await campaignWritable()) || !(await writePlan())) break;
         } else {
           break;
         }
@@ -142,6 +163,8 @@ export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving:
   return {
     saving: (): SavingStatus => saving,
     state: (): SlotState => state,
+    /** The campaign text last read or written (the other game's while `foreign`). */
+    known: (): string | null => known,
     /**
      * Sets the state after the controller has interpreted a read, or on the player's explicit word.
      * `ours` keeps `known`: a replace the player asked for is still a compare and swap against the
