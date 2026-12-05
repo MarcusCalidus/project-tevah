@@ -2,6 +2,46 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 1b: checks hardened, decisions 17 to 29
+
+**What changed**
+
+- The gaps that the review of step 1 found in the checks are closed, each with a test: the "no text in code" browser test, new lint rules against text on the map canvas and against network calls, the import-layer rule, the string check, the rotate screen, and a local gate that behaves like CI.
+- The test-only language is no longer reachable on the published page.
+- Marco accepted the six proposals from the lookup (decisions 17 to 22) and answered the content questions (decisions 23 to 29). Both sets are carried into `CONTRIBUTING.md`, `docs/tier1-rules.md` and the glossary.
+- The content draft exists on its own branch (79 items, 210 texts, English and German, all `needs-check`). It is not pushed: a second agent is checking every scripture line against the Study Edition first.
+
+**Review** (`reviewer` agent, pull request #2)
+
+No blockers; verdict: merge. Fixed before the merge: the documentation had presented three of the lead's own readings as Marco's decisions (no saw, metal-headed mallets, no rudder), and gave a reason for the season rule that the decision did not contain. Several lines in `docs/history-notes.md` that followed their source's sentence shape were reworded.
+
+Open, and fixed in step 1c before the map and the interface rely on them:
+
+1. Text passed into a translated line as a parameter is hidden from the "no text in code" test.
+2. That test now accepts a number glued to a translated word, which the old test refused. This is a check that got weaker.
+3. The guards on `src/sim`, on the network and on canvas text can each still be passed in a few ways.
+4. Nothing proves that the build the test language runs in equals the published build in every other respect.
+
+**A slip by the lead:** one commit on this branch ("Step 1b review: docs say no more than the decisions") lists the reworded history notes and this progress entry in its message, but a script had stopped before writing them. They are in the commit after it.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 160 unit tests, 331 browser tests in eight viewport projects, about 17 seconds. Run five times in a row without a flaky test. `npm run campaign` is still the labelled placeholder.
+
+**Checkpoint:** none. Nothing on screen changed in the three standard viewports.
+
+**For the real devices** (iPad, Android tablet, iPhone): the "rotate your device" screen should appear only on the iPhone held upright. Not confirmed without the devices: an iPad in Split View or Slide Over, and an Android tablet in split-screen.
+
+**Open questions for Marco** (none blocks the next steps)
+
+- Saws: for now none is drawn or heard. The concept lists a saw among the work sounds.
+- "Entrance" or "door" where the game refers to the commission (working choice: "entrance" / „Eingang“).
+- The German working title „Noahs Arche: Elle um Elle“.
+
+**Next**
+
+Step 1c: the remaining gaps in the checks. Step 2: simulation core (in progress), then the campaign harness. Step 5: content, after its audit.
+
 ## 2026-12-05 · Step 1: repository skeleton
 
 **What changed**
