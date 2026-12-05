@@ -1,4 +1,4 @@
-export type ContentKind = 'instruction' | 'event' | 'response' | 'worship' | 'note';
+export type ContentKind = 'term' | 'instruction' | 'failure' | 'event' | 'response' | 'worship' | 'note';
 
 export interface ContentItem {
   /** Unique id, for example `event.lamech_death`. */
@@ -10,5 +10,588 @@ export interface ContentItem {
   readonly references: readonly string[];
 }
 
-/** Every content item of the game. Empty until the first events and texts exist. */
-export const contentItems: readonly ContentItem[] = [];
+/**
+ * Every content item of the game, with its text keys and references.
+ * Keys are written out in full so that `npm run strings` can find them.
+ * Every item is `needs-check` until the maintainer clears it in `docs/content-check.md`.
+ */
+export const contentItems: readonly ContentItem[] = [
+  // 1. Terms
+  {
+    id: 'term.members',
+    kind: 'term',
+    textKeys: [
+      'member.noah',
+      'member.noah_wife',
+      'member.shem',
+      'member.shem_wife',
+      'member.ham',
+      'member.ham_wife',
+      'member.japheth',
+      'member.japheth_wife',
+      'couple.noah',
+      'couple.shem',
+      'couple.ham',
+      'couple.japheth',
+    ],
+    references: ['Genesis 7:13'],
+  },
+  {
+    id: 'term.seasons',
+    kind: 'term',
+    textKeys: ['season.sowing', 'season.growing', 'season.harvest', 'season.fallow'],
+    references: [],
+  },
+  {
+    id: 'term.stages',
+    kind: 'term',
+    textKeys: [
+      'stage.frame',
+      'stage.deck_1',
+      'stage.deck_2',
+      'stage.deck_3',
+      'stage.deck_4',
+      'stage.compartments',
+      'stage.coating',
+      'stage.window',
+      'stage.door',
+    ],
+    references: ['Genesis 6:14-16'],
+  },
+  {
+    id: 'term.design',
+    kind: 'term',
+    textKeys: [
+      'design.section.hull',
+      'design.section.decks',
+      'design.section.compartments',
+      'design.section.coating',
+      'design.section.window',
+      'design.section.door',
+      'design.hull_material.label',
+      'design.hull_material.option.resinous',
+      'design.hull_material.option.any_wood',
+      'design.hull_length.label',
+      'design.hull_width.label',
+      'design.hull_height.label',
+      'design.deck_count.label',
+      'design.compartments_layout.label',
+      'design.compartments_layout.option.compartments',
+      'design.compartments_layout.option.open_holds',
+      'design.coating_sides.label',
+      'design.coating_sides.option.inside',
+      'design.coating_sides.option.outside',
+      'design.coating_sides.option.both',
+      'design.window_gap.label',
+      'design.door_position.label',
+      'design.door_position.option.side',
+      'design.door_position.option.end',
+      'design.door_position.option.top',
+      'design.unit.cubits',
+      'design.unit.cubit',
+    ],
+    references: ['Genesis 6:14-16'],
+  },
+  {
+    id: 'term.resources',
+    kind: 'term',
+    textKeys: [
+      'resource.logs',
+      'resource.beams',
+      'resource.raw_tar',
+      'resource.pitch',
+      'resource.food',
+      'resource.stores',
+    ],
+    references: ['Genesis 6:14, 21'],
+  },
+  {
+    id: 'term.glossary',
+    kind: 'term',
+    textKeys: ['glossary.cubit', 'glossary.tar', 'glossary.resinous_wood', 'glossary.ark'],
+    references: ['Genesis 6:14, 15'],
+  },
+
+  // 2. Instruction panels
+  {
+    id: 'event.commission',
+    kind: 'event',
+    textKeys: ['event.commission.title', 'event.commission.intro'],
+    references: ['Genesis 6:11, 13-18'],
+  },
+  {
+    id: 'instruction.reason',
+    kind: 'instruction',
+    textKeys: ['instruction.reason.title', 'instruction.reason.body'],
+    references: ['Genesis 6:13, 17'],
+  },
+  {
+    id: 'instruction.hull',
+    kind: 'instruction',
+    textKeys: ['instruction.hull.title', 'instruction.hull.body'],
+    references: ['Genesis 6:14, 15'],
+  },
+  {
+    id: 'instruction.compartments',
+    kind: 'instruction',
+    textKeys: ['instruction.compartments.title', 'instruction.compartments.body'],
+    references: ['Genesis 6:14'],
+  },
+  {
+    id: 'instruction.coating',
+    kind: 'instruction',
+    textKeys: ['instruction.coating.title', 'instruction.coating.body'],
+    references: ['Genesis 6:14'],
+  },
+  {
+    id: 'instruction.decks',
+    kind: 'instruction',
+    textKeys: ['instruction.decks.title', 'instruction.decks.body'],
+    references: ['Genesis 6:16'],
+  },
+  {
+    id: 'instruction.window',
+    kind: 'instruction',
+    textKeys: ['instruction.window.title', 'instruction.window.body'],
+    references: ['Genesis 6:16'],
+  },
+  {
+    id: 'instruction.door',
+    kind: 'instruction',
+    textKeys: ['instruction.door.title', 'instruction.door.body'],
+    references: ['Genesis 6:16'],
+  },
+  {
+    id: 'instruction.household',
+    kind: 'instruction',
+    textKeys: ['instruction.household.title', 'instruction.household.body'],
+    references: ['Genesis 6:18'],
+  },
+  {
+    id: 'instruction.animals',
+    kind: 'instruction',
+    textKeys: ['instruction.animals.title', 'instruction.animals.body'],
+    references: ['Genesis 6:19, 20'],
+  },
+  {
+    id: 'instruction.food',
+    kind: 'instruction',
+    textKeys: ['instruction.food.title', 'instruction.food.body'],
+    references: ['Genesis 6:21'],
+  },
+  {
+    id: 'instruction.did_so',
+    kind: 'instruction',
+    textKeys: ['instruction.did_so.title', 'instruction.did_so.body'],
+    references: ['Genesis 6:22'],
+  },
+
+  // 3. Failures
+  {
+    id: 'failure.headline',
+    kind: 'failure',
+    textKeys: ['failure.headline'],
+    references: ['Genesis 6:22'],
+  },
+  {
+    id: 'failure.food_out',
+    kind: 'failure',
+    textKeys: ['failure.food_out.body'],
+    references: ['Genesis 6:21'],
+  },
+  {
+    id: 'failure.member_in_danger',
+    kind: 'failure',
+    textKeys: ['failure.member_in_danger.body'],
+    references: ['Genesis 6:11', '1 Peter 3:20'],
+  },
+  {
+    id: 'failure.design_mismatch',
+    kind: 'failure',
+    textKeys: ['failure.design_mismatch.body'],
+    references: ['Genesis 6:14-16, 22'],
+  },
+  {
+    id: 'failure.unity_lost',
+    kind: 'failure',
+    textKeys: ['failure.unity_lost.body'],
+    references: [],
+  },
+
+  // 4. Events
+  {
+    id: 'event.nephilim_event_1',
+    kind: 'event',
+    textKeys: ['event.nephilim_event_1.title', 'event.nephilim_event_1.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'event.nephilim_event_2',
+    kind: 'event',
+    textKeys: ['event.nephilim_event_2.title', 'event.nephilim_event_2.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'event.nephilim_event_3',
+    kind: 'event',
+    textKeys: ['event.nephilim_event_3.title', 'event.nephilim_event_3.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'event.nephilim_event_4',
+    kind: 'event',
+    textKeys: ['event.nephilim_event_4.title', 'event.nephilim_event_4.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'event.lamech_death',
+    kind: 'event',
+    textKeys: ['event.lamech_death.title', 'event.lamech_death.body'],
+    references: ['Genesis 5:28-31'],
+  },
+  {
+    id: 'event.warn_reminder',
+    kind: 'event',
+    textKeys: ['event.warn_reminder.body'],
+    references: ['2 Peter 2:5'],
+  },
+  {
+    id: 'event.settlement_ridicule',
+    kind: 'event',
+    textKeys: [
+      'event.settlement_ridicule.0.body',
+      'event.settlement_ridicule.1.body',
+      'event.settlement_ridicule.2.body',
+    ],
+    references: [],
+  },
+  {
+    id: 'event.disagreement',
+    kind: 'event',
+    textKeys: ['event.disagreement.0.body', 'event.disagreement.1.body', 'event.disagreement.2.body'],
+    references: [],
+  },
+  {
+    id: 'event.disagreement_resolved',
+    kind: 'event',
+    textKeys: ['event.disagreement_resolved.body'],
+    references: [],
+  },
+  {
+    id: 'event.complete',
+    kind: 'event',
+    textKeys: ['event.complete.title', 'event.complete.body'],
+    references: ['Genesis 6:22'],
+  },
+
+  // 5. Responses to the warning
+  {
+    id: 'response.ridicule',
+    kind: 'response',
+    textKeys: ['response.ridicule.0', 'response.ridicule.1', 'response.ridicule.2'],
+    references: ['Matthew 24:38, 39', '2 Peter 2:5'],
+  },
+  {
+    id: 'response.indifference',
+    kind: 'response',
+    textKeys: ['response.indifference.0', 'response.indifference.1', 'response.indifference.2'],
+    references: ['Matthew 24:38, 39', '2 Peter 2:5'],
+  },
+
+  // 6. Worship evenings
+  {
+    id: 'worship.formats',
+    kind: 'worship',
+    textKeys: ['worship.format.account', 'worship.format.retell', 'worship.format.prayer', 'worship.format.prepare'],
+    references: [],
+  },
+  {
+    id: 'worship.topic.creation',
+    kind: 'worship',
+    textKeys: ['worship.topic.creation.title', 'worship.topic.creation.body'],
+    references: ['Genesis 1'],
+  },
+  {
+    id: 'worship.topic.garden',
+    kind: 'worship',
+    textKeys: ['worship.topic.garden.title', 'worship.topic.garden.body'],
+    references: ['Genesis 2'],
+  },
+  {
+    id: 'worship.topic.promise',
+    kind: 'worship',
+    textKeys: ['worship.topic.promise.title', 'worship.topic.promise.body'],
+    references: ['Genesis 3:14, 15'],
+  },
+  {
+    id: 'worship.topic.abel',
+    kind: 'worship',
+    textKeys: ['worship.topic.abel.title', 'worship.topic.abel.body'],
+    references: ['Genesis 4:2-10'],
+  },
+  {
+    id: 'worship.topic.enoch',
+    kind: 'worship',
+    textKeys: ['worship.topic.enoch.title', 'worship.topic.enoch.body'],
+    references: ['Genesis 5:21-24', 'Jude 14, 15'],
+  },
+  {
+    id: 'worship.topic.ark_instructions',
+    kind: 'worship',
+    textKeys: ['worship.topic.ark_instructions.title', 'worship.topic.ark_instructions.body'],
+    references: ['Genesis 6:14-22'],
+  },
+  {
+    id: 'worship.prayer',
+    kind: 'worship',
+    textKeys: ['worship.prayer.body'],
+    references: [],
+  },
+  {
+    id: 'worship.prepare.ridicule',
+    kind: 'worship',
+    textKeys: ['worship.prepare.ridicule.body'],
+    references: [],
+  },
+  {
+    id: 'worship.prepare.violence',
+    kind: 'worship',
+    textKeys: ['worship.prepare.violence.body'],
+    references: [],
+  },
+
+  // 7. Notes view
+  {
+    id: 'note.intro',
+    kind: 'note',
+    textKeys: ['note.intro.title', 'note.intro.body'],
+    references: [],
+  },
+  {
+    id: 'note.independent',
+    kind: 'note',
+    textKeys: ['note.independent.title', 'note.independent.body'],
+    references: [],
+  },
+  {
+    id: 'note.account.violence',
+    kind: 'note',
+    textKeys: ['note.account.violence.title', 'note.account.violence.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'note.account.commission',
+    kind: 'note',
+    textKeys: ['note.account.commission.title', 'note.account.commission.body'],
+    references: ['Genesis 6:18'],
+  },
+  // One wording per verse (CONTRIBUTING section 1; decision 26): for Genesis 6:14-21 these entries
+  // show the instruction panels' own texts. The notes view shows the first key as the entry's title
+  // and every further key as a paragraph, in the order listed. An entry's own body key comes last
+  // and holds only what the entry adds (the size in metres, the second reading of the window,
+  // Genesis 7:2, 3).
+  {
+    id: 'note.account.size',
+    kind: 'note',
+    textKeys: ['note.account.size.title', 'instruction.hull.body', 'note.account.size.body'],
+    references: ['Genesis 6:14, 15'],
+  },
+  {
+    id: 'note.account.materials',
+    kind: 'note',
+    textKeys: ['note.account.materials.title', 'instruction.compartments.body', 'instruction.coating.body'],
+    references: ['Genesis 6:14'],
+  },
+  {
+    id: 'note.account.decks_window_door',
+    kind: 'note',
+    textKeys: [
+      'note.account.decks_window_door.title',
+      'instruction.decks.body',
+      'instruction.window.body',
+      'instruction.door.body',
+      'note.account.decks_window_door.body',
+    ],
+    references: ['Genesis 6:16'],
+  },
+  {
+    id: 'note.account.food',
+    kind: 'note',
+    textKeys: ['note.account.food.title', 'instruction.food.body'],
+    references: ['Genesis 6:21'],
+  },
+  {
+    id: 'note.account.animals',
+    kind: 'note',
+    textKeys: ['note.account.animals.title', 'instruction.animals.body', 'note.account.animals.body'],
+    references: ['Genesis 6:19, 20', 'Genesis 7:2, 3'],
+  },
+  {
+    id: 'note.account.preacher',
+    kind: 'note',
+    textKeys: ['note.account.preacher.title', 'note.account.preacher.body'],
+    references: ['2 Peter 2:5', 'Hebrews 11:7'],
+  },
+  {
+    id: 'note.account.eight',
+    kind: 'note',
+    textKeys: ['note.account.eight.title', 'note.account.eight.body'],
+    references: ['1 Peter 3:20', 'Genesis 7:13'],
+  },
+  {
+    id: 'note.assumption.map',
+    kind: 'note',
+    textKeys: ['note.assumption.map.title', 'note.assumption.map.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.seasons',
+    kind: 'note',
+    textKeys: ['note.assumption.seasons.title', 'note.assumption.seasons.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.tasks',
+    kind: 'note',
+    textKeys: ['note.assumption.tasks.title', 'note.assumption.tasks.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.all_work',
+    kind: 'note',
+    textKeys: ['note.assumption.all_work.title', 'note.assumption.all_work.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.skills',
+    kind: 'note',
+    textKeys: ['note.assumption.skills.title', 'note.assumption.skills.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.amounts',
+    kind: 'note',
+    textKeys: ['note.assumption.amounts.title', 'note.assumption.amounts.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.design_options',
+    kind: 'note',
+    textKeys: ['note.assumption.design_options.title', 'note.assumption.design_options.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.forest',
+    kind: 'note',
+    textKeys: ['note.assumption.forest.title', 'note.assumption.forest.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.food',
+    kind: 'note',
+    textKeys: ['note.assumption.food.title', 'note.assumption.food.body'],
+    references: ['Genesis 6:21'],
+  },
+  {
+    id: 'note.assumption.unsafe_regions',
+    kind: 'note',
+    textKeys: ['note.assumption.unsafe_regions.title', 'note.assumption.unsafe_regions.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.violence_events',
+    kind: 'note',
+    textKeys: ['note.assumption.violence_events.title', 'note.assumption.violence_events.body'],
+    references: ['Genesis 6:4, 11-13'],
+  },
+  {
+    id: 'note.assumption.settlement_people',
+    kind: 'note',
+    textKeys: ['note.assumption.settlement_people.title', 'note.assumption.settlement_people.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.warning_shown',
+    kind: 'note',
+    textKeys: ['note.assumption.warning_shown.title', 'note.assumption.warning_shown.body'],
+    references: ['2 Peter 2:5'],
+  },
+  {
+    id: 'note.assumption.warning_reminder',
+    kind: 'note',
+    textKeys: ['note.assumption.warning_reminder.title', 'note.assumption.warning_reminder.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.unity',
+    kind: 'note',
+    textKeys: ['note.assumption.unity.title', 'note.assumption.unity.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.family_worship',
+    kind: 'note',
+    textKeys: ['note.assumption.family_worship.title', 'note.assumption.family_worship.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.accounts_known',
+    kind: 'note',
+    textKeys: ['note.assumption.accounts_known.title', 'note.assumption.accounts_known.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.disagreements',
+    kind: 'note',
+    textKeys: ['note.assumption.disagreements.title', 'note.assumption.disagreements.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.lamech_timing',
+    kind: 'note',
+    textKeys: ['note.assumption.lamech_timing.title', 'note.assumption.lamech_timing.body'],
+    references: ['Genesis 5:31'],
+  },
+  {
+    id: 'note.assumption.restart',
+    kind: 'note',
+    textKeys: ['note.assumption.restart.title', 'note.assumption.restart.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.tar_boiled',
+    kind: 'note',
+    textKeys: ['note.assumption.tar_boiled.title', 'note.assumption.tar_boiled.body'],
+    references: ['Genesis 6:14'],
+  },
+  {
+    id: 'note.assumption.tools',
+    kind: 'note',
+    textKeys: ['note.assumption.tools.title', 'note.assumption.tools.body'],
+    references: ['Genesis 4:22'],
+  },
+  {
+    id: 'note.assumption.clothing',
+    kind: 'note',
+    textKeys: ['note.assumption.clothing.title', 'note.assumption.clothing.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.tree',
+    kind: 'note',
+    textKeys: ['note.assumption.tree.title', 'note.assumption.tree.body'],
+    references: ['Genesis 6:14'],
+  },
+  {
+    id: 'note.assumption.roof_window',
+    kind: 'note',
+    textKeys: ['note.assumption.roof_window.title', 'note.assumption.roof_window.body'],
+    references: ['Genesis 6:16'],
+  },
+  {
+    id: 'note.assumption.building_time',
+    kind: 'note',
+    textKeys: ['note.assumption.building_time.title', 'note.assumption.building_time.body'],
+    references: [],
+  },
+];
