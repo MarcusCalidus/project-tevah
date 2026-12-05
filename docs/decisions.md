@@ -196,6 +196,18 @@ The policy the lead derives from these answers; Marco can change any point:
 6. **Size.** The first load of the game stays small enough for a phone on mobile data; the lead sets a budget when the first assets are in and reports it.
 7. **Models are reproducible.** The Blender scripts are in the repository under `tools/blender/`, and running them again gives the same files.
 
+## 2026-12-05: houses
+
+Marco looked at the first 3D study. His words: "terrain looks way better. houses look too modern. must look like ancient israelite, levante houses with flat roofs. houses made of mud". He named two pages as references: an article on wol.jw.org (document 1001072003) and *Insight on the Scriptures*, "Everyday Life in Ancient Israel".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 39 | Dwellings | **Flat-roofed mud houses in the manner of ancient Israel and the Levant.** No pitched or gabled roofs. This holds for the household's home and for the settlements. |
+
+Also noted from the same message: the terrain of the 3D study is on the right track.
+
+How the lead handles the references: the two pages are read for facts only, by the `content` agent, and what they establish goes into `docs/history-notes.md` in our own words. No picture from those pages is copied or imitated. Houses of ancient Israel are later than Noah's time, and nothing read so far describes houses before the Flood, so the notes view gets an entry that says the houses are a game assumption drawn after the houses of ancient Israel.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
