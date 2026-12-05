@@ -10,6 +10,10 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | --- | --- | --- | --- |
 | U1 | Pull request 22 (sound) fails CI. The lead's mistake: in the audio worktree it committed with `git add -A` while Marco's music session was in the middle of an edit, so commit 73a9a86, whose message speaks only of a test, also holds that session's half-done changes to five audio files, and the snapshot has a type error | Not merged. Nothing was rewritten: the branch belongs to the music session's work. Files not yet committed were left alone, as decided. The music session got a note with the review's findings and this point. From here on the lead commits in a worktree it shares only by naming the files | Pull request 22; commit 73a9a86 |
 | U2 | The saves' invariant test times out on a machine busy with several agents | Split into 16 chunks of 25 seeds with the totals checked at the end; nothing else changed | `tests/unit/app/saves-invariant.test.ts` |
+| U3 | The gate failed three times on the map branch with the family's figures on the same problem: browser tests time out. Two causes: the machine (10 cores) is shared by up to seven agents and its load average is above 50; and on CI one map test needs more than its 30 seconds with software rendering (pull request 18 fails CI on it) | That line of work stopped, as CLAUDE.md asks. The agents were told to run only their own browser tests; the lead runs the full gate once per branch when the machine is quiet. The test set-up is being changed: longer time limits for the map's tests, fewer workers, the map's tests at the three gate sizes. No assertion is removed | `playwright.config.ts`, `tests/e2e/map.spec.ts` on `step/03b-figures-on-map` |
+| U4 | Working men of the settlements and the Nephilim wear knee-length tunics, while decision 22 says people wear plain long garments. They were on the page Marco approved with "figures approved with dress and faces", but the question was never put to him | Kept as built: the family wears long garments, working men of the settlements and the Nephilim short ones. Needs Marco's word | `tools/blender/models_figures.py` on `step/03-figures`; the figures page |
+| U5 | At the closest zoom a person is about 20 pixels tall, too small for the scene with the family home that Marco asked for | The camera may come about three times closer, so that a person is about 60 to 80 pixels tall on a desktop screen. The concept asks that the closest zoom shows single build steps | `src/render/camera.ts` on `step/03b-figures-on-map` |
+| U6 | One Nephilim figure is 2.27 m tall; decision 76 says 2.1 to 2.2 m | Being corrected to at most 2.2 m | `tools/blender/models_figures.py` |
 
 ## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
 
@@ -23,7 +27,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 - Step 3 (pull request 18, to be superseded by `step/03b-figures-on-map`): the map in 3D. The review found one blocker, a path crossing a region rim at a right angle; it is being fixed with the figures.
 - Step 2f (pull request 21): the map makes room for an ark at the people's scale (decision 79).
 - Step 6 (pull request 22): the sound, from the maintainer's own session.
-- The family, the people of the settlements and the Nephilim as figures (`step/03-figures`), approved by Marco (decision 83).
+- The family, the people of the settlements and the Nephilim as figures (`step/03-figures`). The family's figures are approved (decision 83); the others were on the same page.
 - The ark as a kit of build stages (`step/03c-ark-kit`).
 - The build-design screen (`step/04f-design-screen`), blocking checkpoint 4.
 
