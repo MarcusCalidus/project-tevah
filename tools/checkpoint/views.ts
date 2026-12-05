@@ -3,8 +3,9 @@ import type { FixtureName, GameMap, PlayerView } from '../../src/sim/index.ts';
 
 /**
  * The pictures of the map checkpoint (`npm run checkpoint -- map --fixture <name>`): for every
- * viewport the whole map in the planning view, a middle zoom round home and a close view of home and
- * the building ground; and once, at the desktop size, a middle zoom of a settlement with tents and a
+ * viewport the whole map in the planning view, a middle zoom round home, a close view of home and
+ * the building ground, and the home scene at the closest zoom (`homeShots`; the step `home` shoots
+ * only that); and once, at the desktop size, a middle zoom of a settlement with tents and a
  * smithy, of a forest edge, and of a threatened region beside an unsafe one. Hexes are found in the
  * fixture's own map and state, so the pictures follow the map when it changes.
  *
@@ -22,7 +23,7 @@ export interface MapShot {
 }
 
 /** Zoom of each view (0 closest, 1 the planning view). */
-export const ZOOM = { planning: 1, middle: 0.45, close: 0.1, settlement: 0.08, forest: 0.32, regions: 0.5 } as const;
+export const ZOOM = { planning: 1, middle: 0.45, close: 0.1, home: 0.04, settlement: 0.08, forest: 0.32, regions: 0.5 } as const;
 
 /** Hexes one step away (axial directions, as the map's own neighbours). */
 function neighbours(map: GameMap, index: number): number[] {
@@ -122,6 +123,16 @@ export function regionsHex(map: GameMap, view: PlayerView): number | null {
   return best;
 }
 
+/**
+ * The home scene: the closest zoom on the home hex, with the building ground beside it, at every
+ * viewport. The family is shown as the view says: at work (a fixture in mid-game) or together in the
+ * evening (a new campaign, art/family.ts eveningShown).
+ */
+export function homeShots(fixture: FixtureName): MapShot[] {
+  const map = getMap();
+  return [{ name: 'home', query: `fixture=${fixture}&still=1&quality=high&hex=${map.home}&zoom=${ZOOM.home}`, everyViewport: true }];
+}
+
 /** Every picture of the map checkpoint for a fixture. */
 export function mapShots(fixture: FixtureName): MapShot[] {
   const map = getMap();
@@ -131,6 +142,7 @@ export function mapShots(fixture: FixtureName): MapShot[] {
     { name: 'planning', query: q(map.home, ZOOM.planning), everyViewport: true },
     { name: 'middle', query: q(map.home, ZOOM.middle), everyViewport: true },
     { name: 'close', query: q(map.home, ZOOM.close), everyViewport: true },
+    ...homeShots(fixture),
   ];
   const settlement = settlementHex(map, view);
   if (settlement !== null) shots.push({ name: 'settlement', query: q(settlement, ZOOM.settlement), everyViewport: false });

@@ -54,8 +54,13 @@ export interface DeviceFacts {
 }
 
 /** The cautious guess. */
+/** Whether the browser draws with a software renderer (no graphics chip): it can afford no animation of the family. */
+export function softwareRenderer(f: DeviceFacts): boolean {
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(f.renderer);
+}
+
 export function guessQuality(f: DeviceFacts): QualityName {
-  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(f.renderer)) return 'low';
+  if (softwareRenderer(f)) return 'low';
   if (f.maxTexture > 0 && f.maxTexture < 4096) return 'low';
   if (f.coarsePointer && f.shortSide < 600) return 'low';
   if (f.memory > 0 && f.memory <= 3) return 'low';

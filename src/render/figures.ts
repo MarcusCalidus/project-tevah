@@ -1,0 +1,447 @@
+/**
+ * The family on the map: the eight figures of the model set (`figure_<member>.glb`, with
+ * `figure_<member>_lod1.glb` for distance), each a skinned mesh on the shared skeleton, posed by the
+ * movements of `figure_moves.glb` through one AnimationMixer per figure (the clips are shared by
+ * all eight), with the props of `figure_props.glb` in the hand or on the shoulder where a movement
+ * uses them. Where each one stands and what it does comes from the art (art/family.ts), from the
+ * player's view only.
+ *
+ * Rules kept here:
+ * - A figure is posed before it is ever drawn: it is added to the scene only after its movement has
+ *   been applied once, so the rest pose never shows.
+ * - Still pictures and reduced motion: every figure holds one calm frame of its movement
+ *   (`CALM_AT`), chosen so that no tool is level or upright and no legs cross. Nothing moves.
+ * - A prop is a child of the hand's or the shoulder's joint: a tool is only ever in a hand.
+ * - Every figure is drawn at its own real size and with the same light: none larger or brighter.
+ * - The low-detail figure is shown far out (the trees' distance) and at the low quality level.
+ *
+ * Animation is the one thing that needs frames: `tick` says whether a figure in view is moving, and
+ * the map draws frames only then (index.ts), at a capped rate.
+ */
+
+import { AnimationMixer, BufferAttribute, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { AnimationAction, AnimationClip, BufferGeometry, Camera, Material, Object3D } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { familyLayout, MOVES } from '../art/family.ts';
+import type { FigurePlace, Move, Phase } from '../art/family.ts';
+import type { Point } from '../art/hex.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { Catalog } from './catalog.ts';
+import { shownHex } from './explored.ts';
+import type { HeightGrid } from './heights.ts';
+import type { Quality } from './quality.ts';
+import { patchObject } from './shaders.ts';
+
+/** Metres to world units: a hex is 20 m across. */
+const M = 1 / 20;
+
+/**
+ * The calm frame of each movement, as a share of its length: for a still picture and for reduced
+ * motion. Chosen by looking at the movements: the axe and the adze at a slant between the strokes,
+ * (the fellers and hewers stand side-on to the view), the walking legs apart and not crossed, the
+ * seated figures at rest.
+ */
+export const CALM_AT: Readonly<Record<Move, number>> = {
+  stand: 0.25,
+  walk: 0.25,
+  carry: 0.25,
+  fell: 0,
+  hew: 0.06,
+  stoop: 0.3,
+  sit_a: 0.2,
+  sit_b: 0.2,
+};
+
+/** Walking speed in metres per second, if the moves file does not say. */
+const WALK_SPEED: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44 };
+
+interface Body {
+  readonly root: Object3D;
+  readonly mixer: AnimationMixer;
+  action: AnimationAction | null;
+  prop: Object3D | null;
+}
+
+interface Figure {
+  place: FigurePlace;
+  readonly group: Group;
+  readonly near: Body;
+  readonly far: Body | null;
+  showing: 'near' | 'far';
+  /** Distance walked along the route, ping-ponging. */
+  walked: number;
+}
+
+interface Loaded {
+  readonly figures: Map<string, { near: Object3D; far: Object3D | null }>;
+  readonly clips: Map<string, AnimationClip>;
+  readonly props: Map<string, Object3D>;
+  /** For each movement that uses a prop: the joint and the prop's name. */
+  readonly propOf: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly walkSpeed: Readonly<Record<string, number>>;
+  readonly materials: Material[];
+}
+
+export class Figures {
+  readonly group = new Group();
+  private readonly map: GameMap;
+  private readonly heights: HeightGrid;
+  private quality: Quality;
+  private loaded: Loaded | null = null;
+  private readonly figures = new Map<string, Figure>();
+  private view: PlayerView | null = null;
+  private phase: Phase = 'auto';
+  private still = false;
+  private nearAt: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
+  private readonly frustum = new Frustum();
+  private readonly m = new Matrix4();
+  private readonly v = new Vector3();
+
+  constructor(map: GameMap, heights: HeightGrid, quality: Quality) {
+    this.map = map;
+    this.heights = heights;
+    this.quality = quality;
+    this.group.name = 'figures';
+  }
+
+  /** How many figures stand on the map now. */
+  get count(): number {
+    return this.figures.size;
+  }
+
+  /** Loads the figures, the movements and the props the manifest lists. Without them the map has no figures. */
+  async load(catalog: Catalog): Promise<void> {
+    const url = (name: string): string | undefined => catalog.models.get(name);
+    const movesUrl = url('figure_moves');
+    if (!movesUrl) return;
+    const loader = new GLTFLoader();
+    const materials = new Map<string, Material>();
+    const prepare = (root: Object3D): void => {
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const list = Array.isArray(o.material) ? (o.material as Material[]) : [o.material as Material];
+        const shared = list.map((mat) => {
+          const key = mat.name || mat.uuid;
+          let s = materials.get(key);
+          if (!s) {
+            s = mat;
+            (s as MeshStandardMaterial).vertexColors = true;
+            patchObject(s, 'figure');
+            materials.set(key, s);
+          } else if (s !== mat) mat.dispose();
+          return s;
+        });
+        o.material = Array.isArray(o.material) ? shared : (shared[0] as Material);
+        o.castShadow = this.quality.shadowMap > 0;
+        o.receiveShadow = true;
+        // A skinned figure is culled by a sphere that holds it in every movement (metres, its own frame).
+        if (o instanceof SkinnedMesh) o.boundingSphere = new Sphere(new Vector3(0, 0.85, 0), 1.6);
+      });
+    };
+    // One material for every figure: the colours are in the vertices, so the skin, garments, hair and
+    // leather of a figure can be one mesh, one draw (the files' parts differ only a little in roughness).
+    const body = new MeshStandardMaterial({ name: 'figure', vertexColors: true, roughness: 0.86, metalness: 0, side: DoubleSide });
+    patchObject(body, 'figure');
+    materials.set('figure', body);
+    const merge = (root: Object3D): void => {
+      const parts: SkinnedMesh[] = [];
+      root.traverse((o) => {
+        if (o instanceof SkinnedMesh) parts.push(o);
+      });
+      const first = parts[0];
+      if (!first || !first.parent) return;
+      const geometry = parts.length > 1 ? mergeGeometries(parts.map((m) => m.geometry as BufferGeometry), false) : (first.geometry as BufferGeometry);
+      if (!geometry) return;
+      const mesh = new SkinnedMesh(geometry, body);
+      mesh.name = 'figure-body';
+      mesh.position.copy(first.position);
+      mesh.quaternion.copy(first.quaternion);
+      mesh.scale.copy(first.scale);
+      first.parent.add(mesh);
+      mesh.bind(first.skeleton, first.bindMatrix);
+      for (const m of parts) {
+        m.removeFromParent();
+        if (m.geometry !== geometry) m.geometry.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose();
+      }
+    };
+    const moves = await loader.loadAsync(movesUrl);
+    type Extras = { props?: Record<string, Record<string, string>>; walkSpeed?: Record<string, number> };
+    const extras: Extras = (moves.parser.json as { extras?: Extras }).extras ?? (moves.scene.userData as Extras) ?? {};
+    const clips = new Map(moves.animations.map((a) => [a.name, a]));
+    const props = new Map<string, Object3D>();
+    const propsUrl = url('figure_props');
+    if (propsUrl) {
+      const p = await loader.loadAsync(propsUrl);
+      prepare(p.scene);
+      for (const name of ['prop_axe', 'prop_adze', 'prop_sack']) {
+        const node = p.scene.getObjectByName(name);
+        if (node) props.set(name, onePiece(node, body));
+      }
+    }
+    const figures = new Map<string, { near: Object3D; far: Object3D | null }>();
+    await Promise.all(
+      [...catalog.models.keys()]
+        .filter((n) => /^figure_[a-z_]+$/.test(n) && !n.endsWith('_lod1') && n !== 'figure_moves' && n !== 'figure_props')
+        .map(async (name) => {
+          try {
+            const near = (await loader.loadAsync(url(name) as string)).scene;
+            merge(near);
+            prepare(near);
+            const lodUrl = url(`${name}_lod1`);
+            let far: Object3D | null = null;
+            if (lodUrl) {
+              try {
+                far = (await loader.loadAsync(lodUrl)).scene;
+                merge(far);
+                prepare(far);
+              } catch {
+                far = null;
+              }
+            }
+            figures.set(name.slice('figure_'.length), { near, far });
+          } catch {
+            // That member is not shown.
+          }
+        }),
+    );
+    this.loaded = { figures, clips, props, propOf: extras.props ?? {}, walkSpeed: { ...WALK_SPEED, ...(extras.walkSpeed ?? {}) }, materials: [...materials.values()] };
+    if (this.view) this.update(this.view);
+  }
+
+  /** No animation at all (still pictures, reduced motion): every figure holds its calm frame. */
+  setStill(still: boolean): void {
+    if (still === this.still) return;
+    this.still = still;
+    for (const f of this.figures.values()) this.pose(f, true);
+  }
+
+  /** Day's work, the evening, or the rule of art/family.ts. */
+  setPhase(phase: Phase): void {
+    this.phase = phase;
+    if (this.view) this.update(this.view);
+  }
+
+  /** Places the family as the view says; a figure whose place and movement are unchanged keeps its motion. */
+  update(view: PlayerView): void {
+    this.view = view;
+    const loaded = this.loaded;
+    if (!loaded) return;
+    // The same gate as for everything that stands on the land: nobody is drawn on an unexplored hex.
+    const places = familyLayout(this.map, view, this.phase).filter((p) => shownHex(this.map, view, p.hex));
+    const seen = new Set<string>();
+    for (const place of places) {
+      const parts = loaded.figures.get(place.member);
+      if (!parts) continue;
+      seen.add(place.member);
+      let f = this.figures.get(place.member);
+      if (f && f.place.move === place.move && f.place.x === place.x && f.place.y === place.y && f.place.rotation === place.rotation) continue;
+      if (!f) {
+        f = this.make(place, parts.near, parts.far);
+        this.figures.set(place.member, f);
+      } else {
+        f.place = place;
+        f.walked = 0;
+        this.setMove(f.near, place.move);
+        if (f.far) this.setMove(f.far, place.move);
+      }
+      this.pose(f, true);
+      if (!f.group.parent) this.group.add(f.group);
+    }
+    for (const [member, f] of this.figures) {
+      if (seen.has(member)) continue;
+      this.group.remove(f.group);
+      this.figures.delete(member);
+    }
+  }
+
+  private body(source: Object3D, move: Move): Body {
+    const root = cloneSkinned(source);
+    const mixer = new AnimationMixer(root);
+    const b: Body = { root, mixer, action: null, prop: null };
+    this.setMove(b, move);
+    return b;
+  }
+
+  /** Plays a movement on a body, with the prop it uses in the joint it hangs from. */
+  private setMove(b: Body, move: Move): void {
+    const loaded = this.loaded as Loaded;
+    b.action?.stop();
+    if (b.prop) {
+      b.prop.removeFromParent();
+      b.prop = null;
+    }
+    const clip = loaded.clips.get(move) ?? loaded.clips.get('stand');
+    b.action = clip ? b.mixer.clipAction(clip) : null;
+    b.action?.play();
+    for (const [joint, prop] of Object.entries(loaded.propOf[move] ?? {})) {
+      const node = loaded.props.get(prop);
+      const at = b.root.getObjectByName(joint);
+      if (!node || !at) continue;
+      // Modelled in the frame of the joint it hangs from: its own transform in the file stays.
+      const p = node.clone();
+      at.add(p);
+      b.prop = p;
+    }
+  }
+
+  private make(place: FigurePlace, near: Object3D, far: Object3D | null): Figure {
+    const group = new Group();
+    group.name = `figure-${place.member}`;
+    group.scale.setScalar(M);
+    const f: Figure = { place, group, near: this.body(near, place.move), far: far ? this.body(far, place.move) : null, showing: 'near', walked: 0 };
+    group.add(f.near.root);
+    if (f.far) group.add(f.far.root);
+    this.choose(f);
+    return f;
+  }
+
+  /** Where in its movement a figure is: its own phase, or the calm frame. */
+  private pose(f: Figure, reset: boolean): void {
+    for (const b of [f.near, f.far]) {
+      if (!b?.action) continue;
+      const d = b.action.getClip().duration;
+      if (this.still) b.action.time = CALM_AT[f.place.move] * d;
+      else if (reset) b.action.time = f.place.phase * d;
+      b.mixer.update(0);
+    }
+    this.placeOnRoute(f);
+  }
+
+  /** Puts the figure on the land: at its place, or walking along its route. */
+  private placeOnRoute(f: Figure): void {
+    const p = f.place;
+    let x = p.x;
+    let y = p.y;
+    let rot = p.rotation;
+    const route = p.route;
+    if (route && route.length >= 2 && !this.still) {
+      const lengths: number[] = [];
+      let total = 0;
+      for (let i = 1; i < route.length; i++) {
+        const l = Math.hypot((route[i] as Point).x - (route[i - 1] as Point).x, (route[i] as Point).y - (route[i - 1] as Point).y);
+        lengths.push(l);
+        total += l;
+      }
+      if (total > 0) {
+        const t = f.walked % (2 * total);
+        const back = t > total;
+        let s = back ? 2 * total - t : t;
+        let i = 0;
+        while (i < lengths.length - 1 && s > (lengths[i] as number)) s -= lengths[i++] as number;
+        const a = route[i] as Point;
+        const b = route[i + 1] as Point;
+        const k = s / ((lengths[i] as number) || 1);
+        x = a.x + (b.x - a.x) * k;
+        y = a.y + (b.y - a.y) * k;
+        rot = back ? Math.atan2(a.x - b.x, a.y - b.y) : Math.atan2(b.x - a.x, b.y - a.y);
+      }
+    }
+    f.group.position.set(x, this.heights.at(x, y), y);
+    f.group.rotation.set(0, rot, 0);
+  }
+
+  /** Close figures in full detail, far ones (and all at the low level) in low detail. */
+  setNear(x: number, z: number, radius: number): void {
+    this.nearAt = { x, z, r: radius };
+    for (const f of this.figures.values()) this.choose(f);
+  }
+
+  private choose(f: Figure): void {
+    const n = this.nearAt;
+    const near = !f.far || (this.quality.treeDetail !== 'coarse' && n.r > 0 && Math.hypot(f.place.x - n.x, f.place.y - n.z) < n.r);
+    f.showing = near ? 'near' : 'far';
+    f.near.root.visible = near;
+    if (f.far) f.far.root.visible = !near;
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q;
+    for (const f of this.figures.values()) {
+      f.group.traverse((o) => {
+        if (o instanceof SkinnedMesh || o instanceof Mesh) o.castShadow = q.shadowMap > 0;
+      });
+      this.choose(f);
+    }
+  }
+
+  /**
+   * Advances every figure in view by `dt` seconds when `animate` is true. Returns whether a figure in
+   * view moves (then the map needs another frame).
+   */
+  tick(dt: number, camera: Camera, animate: boolean): boolean {
+    if (!animate || this.still || this.figures.size === 0 || !this.group.visible) return false;
+    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.m);
+    const loaded = this.loaded as Loaded;
+    let moving = false;
+    for (const f of this.figures.values()) {
+      this.v.copy(f.group.position);
+      if (!this.frustum.containsPoint(this.v)) continue;
+      moving = true;
+      const b = f.showing === 'near' ? f.near : (f.far ?? f.near);
+      b.mixer.update(dt);
+      if (f.place.route) {
+        f.walked += dt * ((loaded.walkSpeed[f.place.move] ?? 0.5) * M);
+        this.placeOnRoute(f);
+      }
+    }
+    return moving;
+  }
+
+  /** The figure files' triangles, for the numbers. */
+  stats(): { figures: number } {
+    return { figures: this.figures.size };
+  }
+
+  dispose(): void {
+    for (const f of this.figures.values()) {
+      f.near.mixer.stopAllAction();
+      f.far?.mixer.stopAllAction();
+    }
+    this.figures.clear();
+    if (this.loaded) {
+      for (const m of this.loaded.materials) m.dispose();
+      for (const { near, far } of this.loaded.figures.values()) {
+        for (const root of [near, far]) root?.traverse((o) => (o as Mesh).geometry?.dispose());
+      }
+    }
+    this.group.clear();
+  }
+}
+
+/** The movements a figure can play (for tests). */
+export const FIGURE_MOVES = MOVES;
+
+/**
+ * A prop as one mesh in the figures' material (its colours are in its vertices): one draw instead
+ * of one per material. Keeps the prop node's own transform (the frame of the joint it hangs from).
+ */
+function onePiece(node: Object3D, material: Material): Object3D {
+  node.updateMatrixWorld(true);
+  const inverse = new Matrix4().copy(node.matrixWorld).invert();
+  const parts: BufferGeometry[] = [];
+  node.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const g = (o.geometry as BufferGeometry).clone();
+    g.applyMatrix4(new Matrix4().multiplyMatrices(inverse, o.matrixWorld));
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
+    if (!g.getAttribute('color')) {
+      const n = g.getAttribute('position').count;
+      g.setAttribute('color', new BufferAttribute(new Float32Array(n * 4).fill(1), 4));
+    }
+    parts.push(g.index ? g.toNonIndexed() : g);
+  });
+  const merged = parts.length > 0 ? mergeGeometries(parts, false) : null;
+  if (!merged) return node;
+  const mesh = new Mesh(merged, material);
+  mesh.name = node.name;
+  mesh.position.copy(node.position);
+  mesh.quaternion.copy(node.quaternion);
+  mesh.scale.copy(node.scale);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}

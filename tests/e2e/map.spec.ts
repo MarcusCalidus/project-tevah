@@ -144,13 +144,124 @@ test('the keys + and - zoom and the arrow keys pan, at once for reduced motion',
 });
 
 test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
+  // It waits for the whole map, its model set and the family to load: more than one page's time.
+  test.slow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (!(await openMap(page, testInfo))) return;
-  // Let the first pictures settle (the sharp ground is painted in after the first frame).
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 25_000 });
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 25_000 });
+  // Let the first pictures settle (the sharp ground is painted in after the first frame; the model
+  // set and the family load meanwhile, slowly on the throttled phone).
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
   await page.waitForTimeout(300);
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1200);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+/** Opens a fixture page with its own query (quality, still, hex, zoom), as openMap does. */
+async function openFixture(page: Page, testInfo: TestInfo, query: string): Promise<boolean> {
+  test.slow();
+  await openGame(page, query);
+  if (testInfo.project.metadata['rotateScreen'] === true) return false;
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  return true;
+}
+
+test('the family stands on the map, and a still picture holds still', async ({ page }, testInfo) => {
+  if (!['desktop', 'tablet', 'phone-landscape'].includes(testInfo.project.name)) return;
+  if (!(await openFixture(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0'))) return;
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+test('the water’s shimmer draws frames only while explored water is in view', async ({ page }, testInfo) => {
+  // Medium quality has the shimmer; one size is enough for the rule.
+  if (testInfo.project.name !== 'desktop') return;
+  const settle = async (): Promise<number> => {
+    await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
+    await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
+    await page.waitForTimeout(800);
+    return Number(await data(page, 'frames'));
+  };
+  // Medium quality paints a finer ground: in a software renderer that takes a while.
+  test.setTimeout(400_000);
+  // No water and nobody of the family in view: no frames.
+  if (!(await openFixture(page, testInfo, 'fixture=midgame&quality=medium&hex=50&zoom=0.4'))) return;
+  let frames = await settle();
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+  // Explored water in view: frames, never more than the shimmer's capped rate (about 11 a second;
+  // a software renderer draws fewer).
+  // (Here the test does not wait for the ground to be painted: in a software renderer each shimmer
+  // frame is slow, and the painting, which also asks for a frame now and then, takes minutes.)
+  await openGame(page, 'fixture=midgame&quality=medium&hex=354&zoom=0.4');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
+  frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(3000);
+  const drawn = Number(await data(page, 'frames')) - frames;
+  expect(drawn).toBeGreaterThan(0);
+  // The shimmer's 11 frames a second and the painting's few: never an unbounded loop.
+  expect(drawn).toBeLessThanOrEqual(45);
+});
+
+test('a region’s rim is left out where a path or the river crosses it', async ({ page }, testInfo) => {
+  if (testInfo.project.name !== 'desktop') return;
+  if (!(await openFixture(page, testInfo, 'fixture=midgame&quality=low&still=1'))) return;
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
+  const result = await page.evaluate(() => {
+    const view = (window as unknown as { __tevahMap: { probeOverlay(x: number, z: number): number; rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[] } }).__tevahMap;
+    // The rim is a band just inside the hex's edge: probe a little way in from the edge.
+    const inward = (x: number, y: number, cx: number, cy: number): { x: number; y: number } => {
+      const d = Math.hypot(cx - x, cy - y) || 1;
+      return { x: x + ((cx - x) / d) * 0.025, y: y + ((cy - y) / d) * 0.025 };
+    };
+    return view.rimCrossings().map((c) => {
+      // On the same rim a little way along it, away from the crossing.
+      const far = Math.hypot(c.ax - c.x, c.ay - c.y) > Math.hypot(c.bx - c.x, c.by - c.y) ? { x: c.ax, y: c.ay } : { x: c.bx, y: c.by };
+      const at = inward(c.x, c.y, c.cx, c.cy);
+      const rim = inward(c.x + (far.x - c.x) * 0.55, c.y + (far.y - c.y) * 0.55, c.cx, c.cy);
+      return { unsafe: c.unsafe, river: c.river, at: view.probeOverlay(at.x, at.y), rim: view.probeOverlay(rim.x, rim.y) };
+    });
+  });
+  expect(result.length).toBeGreaterThan(0);
+  for (const r of result) {
+    if (!r.unsafe) continue;
+    // The unsafe wash is 0.55 opaque, its rim about 0.95: at the crossing only the wash is left. Along
+    // a path's crossing the rim goes on a little way off (the river's gap is wider than that).
+    expect(r.at).toBeLessThan(0.75);
+    if (!r.river) expect(r.rim).toBeGreaterThan(0.85);
+  }
+});
+
+test('two fingers pinching away from the middle keep the land between them in place', async ({ page }, testInfo) => {
+  if (!testInfo.project.use.hasTouch) return;
+  if (!(await openMap(page, testInfo))) return;
+  const c = await centre(page);
+  const box = await map(page).boundingBox();
+  const w = box?.width ?? 800;
+  const h = box?.height ?? 600;
+  const p = { x: c.x + w * 0.2, y: c.y + h * 0.1 };
+  const s = Math.min(70, w * 0.12);
+  await page.touchscreen.tap(p.x, p.y);
+  await expect(map(page)).not.toHaveAttribute('data-selected', '');
+  const hex = await data(page, 'selected');
+  const before = Number(await data(page, 'zoom'));
+  await touch(page, [
+    [
+      { x: p.x - s * 0.25, y: p.y },
+      { x: p.x - s, y: p.y },
+    ],
+    [
+      { x: p.x + s * 0.25, y: p.y },
+      { x: p.x + s, y: p.y },
+    ],
+  ]);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(before);
+  await page.touchscreen.tap(p.x, p.y);
+  await expect(map(page)).toHaveAttribute('data-selected', hex);
 });

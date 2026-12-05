@@ -103,6 +103,10 @@ const CUT_RISE = 0.05;
 /** Worn paths: half width of the trodden middle and of the worn edge; how much they sink. */
 const PATH_HALF = 0.007;
 const PATH_EDGE = 0.022;
+/** The full width of a worn path, its soft edges included (world units). */
+export const PATH_WIDTH = 2 * (PATH_HALF + PATH_EDGE);
+/** How far the river's bank reaches beyond its water on each side (world units). */
+export const RIVER_BANK = BANK;
 const PATH_SINK = 0.005;
 /** Tar seep: centre offset from the hex centre (below and right, away from a figure's head), radii, hollow. */
 export const SEEP = { x: 0.06, y: 0.15, rx: 0.27, ry: 0.15, depth: 0.035 } as const;
