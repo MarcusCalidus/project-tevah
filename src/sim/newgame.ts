@@ -11,14 +11,20 @@ import { getMap } from './mapgen.ts';
 import type { GameState } from './types.ts';
 import { deepFreeze } from './world.ts';
 
+/** Section 2: the hexes explored at the start: within START_EXPLORED_RADIUS steps of `home`, and the ark's footprint. */
+export function startExplored(): ReadonlySet<number> {
+  const map = getMap();
+  return new Set([...hexesWithin(map.home, START_EXPLORED_RADIUS), ...map.arkFootprint]);
+}
+
 /**
  * A new game at turn 0 (sowing of year 1). The map is the same for every seed; the seed drives
  * the events. The commission is in `lastEvents`.
  */
 export function newGame(seed: number): GameState {
   const map = getMap();
-  const explored = new Array<number>(HEX_COUNT).fill(0);
-  for (const h of hexesWithin(map.home, START_EXPLORED_RADIUS)) explored[h] = 1;
+  const start = startExplored();
+  const explored = Array.from({ length: HEX_COUNT }, (_, i) => (start.has(i) ? 1 : 0));
   const zeros = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
   return deepFreeze({
     seed: Math.floor(Math.abs(seed)) >>> 0,

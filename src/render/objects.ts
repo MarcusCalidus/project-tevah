@@ -18,11 +18,13 @@ import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
-import { fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import type { Point } from '../art/hex.ts';
+import { arkOutline, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint } from './coords.ts';
+import { shownAt, shownHex } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
@@ -133,8 +135,17 @@ export class ObjectLayer {
     return id;
   }
 
-  /** Adds an instance of every part of a model with one transform; returns what was placed. */
+  /** The view the layer was last brought in line with (exploration). */
+  private view: PlayerView | null = null;
+
+  /**
+   * Adds an instance of every part of a model with one transform; returns what was placed. The one
+   * gate for everything placed: nothing stands on a hex that is not shown (explored.ts), whatever
+   * placed it and whichever hex it was placed for.
+   */
   private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }): Placed[] {
+    const e = matrix.elements;
+    if (!shownAt(this.map, this.view, e[12] as number, e[14] as number)) return [];
     const list = this.owners.get(owner) ?? [];
     const placedNow: Placed[] = [];
     model.parts.forEach((part, i) => {
@@ -223,7 +234,6 @@ export class ObjectLayer {
     }
     if (this.library.fromFile('fence')) for (const f of home.fences) this.fence(owner, f);
     this.site(owner);
-    this.fordStones(owner);
   }
 
   /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
@@ -325,19 +335,6 @@ export class ObjectLayer {
 
   private site(owner: string): void {
     const s = siteLayout(this.map);
-    const pegsLine = this.library.get('pegsLine', 0);
-    if (pegsLine) {
-      // The model file's line: a cord between stakes that lean away from it, along each long side.
-      for (const l of s.lines) {
-        const len = Math.hypot(l.to.x - l.from.x, l.to.y - l.from.y);
-        const x = (l.from.x + l.to.x) / 2;
-        const z = (l.from.y + l.to.y) / 2;
-        const yaw = Math.atan2(-(l.to.y - l.from.y), l.to.x - l.from.x);
-        this.add(owner, pegsLine, this.compose(x, this.heights.at(x, z), z, yaw, len / pegsLine.size.x, M, M), null);
-      }
-    } else {
-      this.standInLines(owner, s);
-    }
     for (const t of s.trestles) {
       const model = this.library.get('trestle', 0);
       if (!model) continue;
@@ -368,6 +365,7 @@ export class ObjectLayer {
       });
     }
     this.logs(owner, s.logs.x, s.logs.y, s.logs.count, s.logs.rotation, 0.11);
+    this.logs(owner, s.logsNorth.x, s.logsNorth.y, s.logsNorth.count, s.logsNorth.rotation, 0.11);
     // The model set's planks, tar pot and tools, where it has them.
     if (this.library.fromFile('plankStack')) this.real(owner, 'plankStack', 0, s.planks.x, s.planks.y, -s.planks.rotation, 0.9);
     if (this.library.fromFile('tarPot')) this.real(owner, 'tarPot', 0, s.tarPot.x, s.tarPot.y, -s.tarPot.rotation, 0.95, 0.004);
@@ -378,7 +376,22 @@ export class ObjectLayer {
     }
   }
 
-  private standInLines(owner: string, s: ReturnType<typeof siteLayout>): void {
+  /** The ark's outline on the building ground, as the view's design sets it (rebuilt when the design's size changes). */
+  private outline(view: PlayerView): void {
+    const length = typeof view.design.hull_length === 'number' ? view.design.hull_length : null;
+    const width = typeof view.design.hull_width === 'number' ? view.design.hull_width : null;
+    const key = `${length}x${width}`;
+    if (this.outlineKey === key) return;
+    this.outlineKey = key;
+    this.clearOwner('ark-outline');
+    const o = arkOutline(this.map, length, width);
+    if (o) this.standInLines('ark-outline', o);
+  }
+
+  private outlineKey = '';
+
+  /** Pegs leaning away from their lines, and a cord from peg top to peg top (stand-in shapes: the lines are longer than any piece of the model set). */
+  private standInLines(owner: string, s: { lines: readonly { from: Point; to: Point }[]; pegs: readonly { x: number; y: number; leanToward: number; height: number }[] }): void {
     const pegTop = new Map<string, Vector3>();
     const peg = this.library.get('peg', 0);
     const line = this.library.get('line', 0);
@@ -403,9 +416,12 @@ export class ObjectLayer {
     }
   }
 
-  private fordStones(owner: string): void {
+  /** The stones across the ford of hex `index` (fords in the order of the map's hexes, as riverCourse lists them). */
+  private fordStones(owner: string, index: number): void {
     const course = riverCourse(this.map);
+    const which = this.map.hexes.filter((h) => h.terrain === 'ford').findIndex((h) => h.index === index);
     for (const [f, ford] of course.fords.entries()) {
+      if (f !== which) continue;
       let best: { x: number; y: number; width: number } | null = null;
       let dir = { x: 1, z: 0 };
       let bd = Infinity;
@@ -445,11 +461,13 @@ export class ObjectLayer {
 
   /** Brings trees, stumps, settlements and piles in line with a view; only hexes whose look changed are rebuilt. */
   update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
+    this.view = view;
+    this.outline(view);
     const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
     const piles = new Map(view.piles.map((p) => [p.hex, p]));
     this.looks = looks;
     for (const hex of this.map.hexes) {
-      const explored = (view.explored[hex.index] ?? 0) > 0 || hex.index === this.map.home || hex.index === this.map.ark;
+      const explored = shownHex(this.map, view, hex.index);
       let key = explored ? 'e' : 'u';
       const level = hex.terrain === 'forest' ? timberLevel((timber.get(hex.index) ?? hex.fullTimber) / (hex.fullTimber || 1)) : 0;
       if (hex.terrain === 'forest') key += `:t${level}`;
@@ -465,6 +483,7 @@ export class ObjectLayer {
       if (hex.terrain === 'settlement') this.settlement(owner, hex.index);
       if (hex.terrain === 'field') this.field(owner, hex.index, this.looks.get(hex.index) ?? 'bare');
       if (hex.terrain === 'tarpit') this.seep(owner, hex.index);
+      if (hex.terrain === 'ford') this.fordStones(owner, hex.index);
       if (hex.terrain === 'hill') this.rocks(owner, hex.index);
       this.scatter(owner, hex.index);
       if (pile) this.pile(owner, hex.index, pile.logs, pile.rawTar);
@@ -489,6 +508,7 @@ export class ObjectLayer {
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
     if (this.library.fromFile('tent')) for (const t of s.tents) this.thing(owner, 'tent', Math.floor(t.variation * 31), t, 0.004);
+    if (this.library.fromFile('stall')) for (const t of s.stalls) this.thing(owner, 'stall', Math.floor(t.variation * 37), t, 0.004);
     if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
     if (this.library.fromFile('animal')) for (const a of s.animals) this.thing(owner, 'animal', this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next()), a);
   }
@@ -750,6 +770,18 @@ export class ObjectLayer {
       this.nearAt = { x: 0, z: 0, r: -1 };
       this.update(view, this.looks);
     }
+  }
+
+  /** Where every instance stands (scene x, z), for tests. */
+  positions(): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    for (const list of this.owners.values()) {
+      for (const p of list) {
+        p.mesh.getMatrixAt(p.id, this.m);
+        out.push({ x: this.m.elements[12] as number, z: this.m.elements[14] as number });
+      }
+    }
+    return out;
   }
 
   /** Numbers for the report. */

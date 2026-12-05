@@ -1,7 +1,10 @@
 # Blender model scripts
 
 Every model in `assets/models/` is built by the Python scripts in this folder, run by Blender 5.3
-without its window. Nothing is modelled by hand, and nothing in `assets/models/` comes from a pack.
+without its window. Nothing is modelled by hand. The one third-party source is the CC0 base body
+under the family figures (decision 61): "Human Basemeshes" by pistachio,
+https://opengameart.org/content/human-basemeshes, kept as data in `base/human_basemeshes.json`
+(written from the downloaded .blend by `figures_base.py -- --extract`).
 
 ## Commands
 
@@ -27,10 +30,21 @@ Run them from the repository root.
 | `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
 | `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
 | `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
-| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen. |
+| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
 | `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
-| `build.py`, `preview.py` | The two entry points. |
+| `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
+| `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
+| `figures_moves.py` | The eight looping moves (stand, walk, carry, fell, hew, stoop, sit_a, sit_b), solved with forward and two-bone IK, written as `figure_moves.glb`. |
+| `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
+| `glb_io.py` | A small glTF reader: the preview skins the figures from the files as the game will. |
+| `models_ark.py` | The ark as a kit of bays: every build step a node (frame, decks, compartments or open holds, tar outside and inside, light gap and roof, the three entrances). |
+| `models_ark_lod.py` | The kit in low detail (same nodes) and the far stand-ins. |
+| `ark_build.py` | Bakes the shade into the kit, sets the node origins, writes `ark_bay_mid`, `ark_bay_end`, their `_lod1` files and `ark_far`, checks the ark's budget. **Its docstring is the renderer's contract: which node shows when, and with which transform for each design.** |
+| `ark_textures.py` | Paints `assets/textures/wood_adzed/`: fresh timber with adze scoops, grain along V, eleven tiles to a bay (1.0114 m a tile). |
+| `models_ark_gear.py` | The building ground's gear: staging sections with ramps, a notched climbing pole, beam and plank stacks, a tar pot with a stirring pole, chips, a log being hewn on trestles. |
+| `preview_ark.py` | `preview.py -- --ark [a,b,c,d,e,f]`: the ark's sheets in `tools/out/models/ark/` (complete ark with people for scale; every build step; three other designs; a close view with gear; silhouettes against a level horizon; low detail and far stand-ins). |
+| `build.py`, `preview.py` | The two entry points. `preview.py -- --figures` renders the family's sheets into `tools/out/models/figures/`. |
 
 ## Scale, axes, origin
 
@@ -45,7 +59,7 @@ Run them from the repository root.
 - One mesh per file, one glTF primitive per material.
 - **COLOR_0** (vertex colour, linear): the palette colour of the part, with **ambient occlusion baked in** (creases, contact with the ground, interiors). No sun is baked: the light comes from the game. The AO is computed by ray casting in `tevah_lib.bake_ao` with a fixed ray set, so it is deterministic.
 - **TEXCOORD_0** in metres: one UV unit is one metre of surface. Exception: foliage cards (`needle_card`, `cypress_card`) map the whole card picture, 0 to 1.
-- **Materials by name** (`MATERIALS` in `tevah_lib.py`), with roughness and metalness factors; no images are embedded. A material whose name has a folder under `assets/textures/` uses that texture set: `bark_conifer`, `wood_hewn` (also for `wood_end`), `mud_wall`, `rock`, `soil`, `grass`, `earth_trodden`, `thatch`. The others are plain: `needles`, `shrub`, `tar`, `tar_raw`, `pottery`, `iron`, `cord`, `ash`, `cloth`, `wool`, `hide`, `horn`, and `coals` (a steady emissive glow, never animated here).
+- **Materials by name** (`MATERIALS` in `tevah_lib.py`), with roughness and metalness factors; no images are embedded. A material whose name has a folder under `assets/textures/` uses that texture set: `bark_conifer`, `wood_hewn` (also for `wood_end`), `mud_wall`, `rock`, `soil`, `grass`, `earth_trodden`, `thatch`, `wood_adzed` (the ark's timber, tile 1.0114 m), `garment` (a woven-cloth set painted by `figures_build.py`, tile 0.1 m; the family's clothing, drawn double-sided). The others are plain: `needles`, `shrub`, `tar`, `tar_raw`, `tar_coat` (the ark's coat, a dull sheen), `void` (the dark of an opening), `pottery`, `iron`, `cord`, `ash`, `cloth`, `wool`, `hide`, `horn`, and `coals` (a steady emissive glow, never animated here).
 - **Foliage cards** (`needle_card` uses `needle_cards/needle_twig.png`, `cypress_card` uses `needle_cards/cypress_sprig.png`): the picture is grey-scale detail with an alpha mask. The renderer draws these two materials double-sided (the files say so: `doubleSided`) with an alpha test at 0.5; every other material is single-sided. Cards sit on a dark core mass, so a tree never shows through.
 - **How we suggest the game combines them** (and how `preview.py` does it): base colour = COLOR_0 x (texture luminance / mean luminance of the texture), so that the photo gives detail and the palette keeps the hue; plus the set's normal map (OpenGL convention) and roughness map; texture tile sizes in metres are in `TILE_METRES` in `preview.py`.
 
@@ -54,6 +68,7 @@ Run them from the repository root.
 - No model above 20,000 triangles.
 - A tree has 300 to 1,500 triangles; its low-detail version (`<name>_lod1`, for distance) at most 150, with the same outline and tones.
 - All of `assets/` stays under 25 MB.
+- The ark (`ark_build.py`): the commanded ark complete at full detail, without gear, at most 70,000 triangles; in low detail at most 7,000; all ark files together under 4 MB.
 
 The build fails when one of these is broken. `tools/out/models/build-report.json` lists every model's triangles, bytes and size.
 
@@ -69,5 +84,7 @@ Every random choice comes from `random.Random` seeded by the model's name (`rng_
 - Foliage cards are never set as pairs crossing at right angles (plus signs from above): they fan along each bough or hug the cypress column at uneven angles.
 - No band round a bundle: sheaves are bound with their own straw, logs and stacks have no ties or stakes.
 - Spears lie along a bench, side by side, never crossing each other or a level edge; blades have no guard.
-- No temple, altar, idol, image, banner or symbol; no roof parapet; no lattice in windows; doors in plain openings.
+- No temple, altar, idol, image, banner or symbol; no parapet (a low lip of earth at the roof's edge holds the earth, after `docs/history-notes.md` B6); no lattice in windows; doorways with a wooden lintel on two jambs, a door of upright planks with nothing laid across them.
+- Low-detail buildings (`<name>_lod1`) are the full model reduced by edge collapse in `build.py` (`DECIMATE` in the module). Budgets: the home group 6,000 triangles (low detail under 900), a settlement house 1,800 (under 300).
 - No snow, frost or bare winter tree; no saw.
+- The ark: a long box with a flat bottom and square corners, no keel, bow, stern, rudder, sail, mast or deck house. Its walls never stand as an open grid: the uprights rise with the planking, the plate comes last. Floors and the roof are laid half a bay at a time, beams with their planks, so no row of bare beams between two walls (a ladder seen from above) is ever shown. Plank joints sit over an upright or a beam, stop at their own course, and never line up with the joints of the two courses below. Partitions are staggered across the passage. Entrance leaves are pivot-hung, planks one way, nothing across them; ramps are earth banks with planks along the slope. The staging has poles only at the ends of its bearers, one brace a side rising the way its ramps rise, no ladder and no lifting gear.

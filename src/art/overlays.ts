@@ -148,9 +148,10 @@ const DASH_SHARE = 0.62;
  * stop short of every corner, so no line meets or crosses another; no stripes are laid over the
  * land, where they would cross furrows and trunks.
  */
-export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES): void {
+export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
-  pen.fill(hexOutline(0, 0, 1), PALETTE.threat.base, 0.24);
+  if (part !== 'rim') pen.fill(hexOutline(0, 0, 1), PALETTE.threat.base, 0.24);
+  if (part === 'wash') return;
   const t = Math.max(0.045, 3 / scale);
   const k = 1 - t / APOTHEM;
   edges.forEach((on, d) => {
@@ -170,8 +171,15 @@ export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number,
 }
 
 /** An `unsafe` region on the hex centred at (cx, cy): a dark solid wash and a heavy dark rim. */
-export function paintUnsafe(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES): void {
+export function paintUnsafe(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
-  pen.fill(hexOutline(0, 0, 1), PALETTE.unsafe.base, 0.55);
-  rim(pen, edges, Math.max(0.07, 3 / scale), PALETTE.unsafe.deep, 0.92);
+  if (part !== 'rim') pen.fill(hexOutline(0, 0, 1), PALETTE.unsafe.base, 0.55);
+  if (part !== 'wash') rim(pen, edges, Math.max(0.07, 3 / scale), PALETTE.unsafe.deep, 0.92);
 }
+
+/**
+ * Which part of a region's overlay to paint: both, the wash only, or the rim only. The map paints
+ * the rims apart so that it can leave them out where a path or the river crosses them (a path across
+ * a rim would make a cross).
+ */
+export type OverlayPart = 'all' | 'wash' | 'rim';

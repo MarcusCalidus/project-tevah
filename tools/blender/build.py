@@ -9,7 +9,9 @@ Run (from the repository root):
 Budget (enforced here, the run fails when it is broken):
   - no model above 20,000 triangles;
   - a tree between 300 and 1,500 triangles; its low-detail version (`<name>_lod1`) at most 150;
-  - all of assets/ under 25 MB.
+  - all of assets/ under 25 MB;
+  - a family figure at most 2,200 triangles, its low-detail version at most 300, all figure files
+    together under 2.5 MB (tools/blender/figures_build.py).
 
 The run also writes each model's entry into assets/manifest.json (path, kind, description, source,
 author, licence, date); the checksum is left to the manifest script.
@@ -34,6 +36,9 @@ import models_props  # noqa: E402
 import models_nature  # noqa: E402
 import models_camp  # noqa: E402
 import textures  # noqa: E402
+import figures_build  # noqa: E402
+import ark_build  # noqa: E402
+import models_ark_gear  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "models")
@@ -44,6 +49,8 @@ MAX_TRIS = 20000
 TREE_TRIS = (300, 1500)
 LOD_TRIS = 150
 MAX_ASSETS_BYTES = 25 * 1024 * 1024
+# buildings (the lead's budget, 2026-12-05): the home group, a settlement house, their low-detail versions
+BUILDING_TRIS = {"home": 6000, "home_lod": 900, "house": 1800, "house_lod": 300}
 
 # (module, AO ray length in metres)
 SOURCES = [
@@ -53,6 +60,7 @@ SOURCES = [
     (models_props, 0.8),
     (models_nature, 1.5),
     (models_camp, 1.0),
+    (models_ark_gear, 1.0),
 ]
 
 
@@ -139,6 +147,18 @@ def main():
         if cat == "tree_lod" and tris > LOD_TRIS:
             problems.append(f"{name}: {tris} triangles, a low-detail tree may have at most {LOD_TRIS}")
         obj = b.to_object(name, getattr(mod, "SHARP_ANGLE", 48.0))
+        target = getattr(mod, "DECIMATE", {}).get(name)
+        if target:
+            dm = obj.modifiers.new("lod", "DECIMATE")
+            dm.decimate_type = "COLLAPSE"
+            dm.ratio = min(1.0, target / max(1, tris))
+            dg = bpy.context.evaluated_depsgraph_get()
+            me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+            obj.modifiers.remove(dm)
+            obj.data = me
+            tris = sum(len(pl.vertices) - 2 for pl in me.polygons)
+        if cat in BUILDING_TRIS and tris > BUILDING_TRIS[cat]:
+            problems.append(f"{name}: {tris} triangles, a {cat} may have at most {BUILDING_TRIS[cat]}")
         T.bake_ao(obj, max_dist=ao)
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)
@@ -155,6 +175,18 @@ def main():
             "author": "Project Tevah (own Blender script)",
             "licence": "own",
         })
+    # the family: skinned figures, their moves and props (tools/blender/figures_build.py)
+    if not only or any(n.startswith("figure") for n in only):
+        f_entries, f_report, f_problems = figures_build.build(OUT, only)
+        entries.extend(f_entries)
+        report.extend(f_report)
+        problems.extend(f_problems)
+    # the ark: a kit of bays with a node per build step, its low detail and far stand-ins, and the
+    # timber texture (tools/blender/ark_build.py)
+    a_entries, a_report, a_problems = ark_build.build(ROOT, OUT, only)
+    entries.extend(a_entries)
+    report.extend(a_report)
+    problems.extend(a_problems)
     total = assets_size()
     print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
     if total > MAX_ASSETS_BYTES:

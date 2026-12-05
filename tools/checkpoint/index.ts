@@ -7,7 +7,7 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { mapShots } from './views.ts';
+import { homeShots, mapShots } from './views.ts';
 import type { MapShot } from './views.ts';
 
 /**
@@ -28,8 +28,11 @@ import type { MapShot } from './views.ts';
  * screen per viewport it shoots the map's views of views.ts, at the high quality level and still: per
  * viewport the planning view, a middle zoom round home and a close view of home and the building ground,
  * and at the desktop size a settlement with tents and a smithy, a forest edge, and a threatened region
- * beside an unsafe one. The map holds no words, so these are shot in English only; the upright phone is
- * shot in both languages as always.
+ * beside an unsafe one, and the home scene at the closest zoom. The map holds no words, so these are shot
+ * in English only; the upright phone is shot in both languages as always.
+ *
+ * The home scene alone: `--home` with a fixture (the step `home` implies it): the closest zoom on the
+ * home hex and the building ground beside it, with the family as the fixture's view places it.
  */
 
 const PHONE_UPRIGHT = { name: 'phone-portrait', width: 390, height: 844, touch: true } as const;
@@ -51,6 +54,7 @@ let step: string | undefined;
 let fixture: string | undefined;
 let label: string | undefined;
 let mapViews = false;
+let homeView = false;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -65,6 +69,8 @@ for (let i = 0; i < args.length; i++) {
     if (label === undefined || !/^[a-z0-9][a-z0-9_-]*$/i.test(label)) fail('--name needs a label of letters, digits, "-" and "_".');
   } else if (arg === '--map') {
     mapViews = true;
+  } else if (arg === '--home') {
+    homeView = true;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -77,9 +83,10 @@ if (!step || !/^[a-z0-9][a-z0-9_-]*$/i.test(step)) {
   fail('usage: npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "<page query string>"]...  (step: letters, digits, "-", "_")');
 }
 if (step === 'map') mapViews = true;
-if (mapViews && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map (and the step "map") needs --fixture with a known fixture.');
-if (mapViews && queries.length > 0) fail('--map shoots its own views; leave out --query.');
-const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : null;
+if (step === 'home') homeView = true;
+if ((mapViews || homeView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map and --home (and the steps "map" and "home") need --fixture with a known fixture.');
+if ((mapViews || homeView) && queries.length > 0) fail('--map and --home shoot their own views; leave out --query.');
+const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : homeView ? homeShots(fixture as FixtureName) : null;
 if (queries.length === 0) queries.push('');
 if (fixture !== undefined) {
   for (let i = 0; i < queries.length; i++) queries[i] = [queries[i], `fixture=${fixture}`].filter(Boolean).join('&');

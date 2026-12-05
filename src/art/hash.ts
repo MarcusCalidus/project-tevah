@@ -64,4 +64,6 @@ export const SALT = {
   site: 10,
   scatter: 11,
   fieldEdge: 12,
+  family: 13,
+  people: 14,
 } as const;

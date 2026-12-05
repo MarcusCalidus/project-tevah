@@ -438,7 +438,7 @@ describe('the reference strategy’s options', () => {
     };
   };
 
-  it('defaults give the 40 recorded campaigns (baseline regenerated in round 2d: storers leave the smith’s price and the meal in the larder)', () => {
+  it('defaults give the 40 recorded campaigns (baseline regenerated in round 2f: the map makes room for the ark footprint, decision 79)', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }

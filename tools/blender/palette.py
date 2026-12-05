@@ -43,9 +43,9 @@ PALETTE = {
     "straw": "#d3b45e",
     "straw_dark": "#a98a3d",
     "cord": "#bfa577",
-    # cloth of the tents (dark woven hair) and the animals
-    "tent_cloth": "#2e2724",
-    "tent_cloth_light": "#4a3f37",
+    # cloth of the tents (dark woven goat hair, brown-grey) and the animals
+    "tent_cloth": "#544638",
+    "tent_cloth_light": "#6c5c4b",
     "wool": "#d9cfb8",
     "wool_shade": "#b8ab90",
     "goat_hair": "#3a2e26",
@@ -72,6 +72,47 @@ PALETTE = {
     # metal tool heads (plain iron)
     "iron": "#4d4b48",
     "iron_edge": "#6f6c67",
+    # people (decision of 2026-12-05, a game assumption): natural skin tones, varied within the family as
+    # the sons are traditionally pictured (Ham dark, Shem olive, Japheth lighter, Noah and his wife a
+    # middle tone); the wives vary too, not matched to their husbands. Tone only, one face for all.
+    "skin_middle": "#9c6a48",
+    "skin_olive": "#a07850",
+    "skin_deep": "#5e3b27",
+    "skin_light": "#c39274",
+    "skin_tan": "#b07f5c",
+    "skin_warm": "#86573a",
+    # hair and beards
+    "hair_black": "#1f1915",
+    "hair_dark": "#2f241c",
+    "hair_brown": "#4a3424",
+    "hair_auburn": "#7a4226",
+    "hair_grey": "#a39d93",
+    "hair_grey_dark": "#6d665d",
+    # garments: plain woven cloth in earth, plant and unbleached tones (no bright dye, no pattern)
+    "cloth_undyed": "#c9bb9b",
+    "cloth_flax": "#b5a684",
+    "cloth_ochre": "#ad8a4c",
+    "cloth_olive": "#76744a",
+    "cloth_sage": "#8e8f6c",
+    "cloth_brown": "#6f5239",
+    "cloth_brown_light": "#8f7254",
+    "cloth_earth": "#8a6646",
+    "cloth_madder": "#8e5139",
+    "cloth_madder_light": "#a26a50",
+    "cloth_dark": "#4a3a2e",
+    "cloth_inner": "#3a3029",
+    # the people of the settlements: the same plain cloth, a little duller than the family's; a few
+    # better-off people with a dyed sash
+    "cloth_dun": "#958972",
+    "cloth_ash": "#86807a",
+    "cloth_moss": "#6b6a50",
+    "cloth_rust_dull": "#7c5a4c",
+    "cloth_bark": "#5c4b3c",
+    "cloth_sand": "#a39578",
+    "cloth_dye_red": "#86412f",
+    "cloth_dye_ochre": "#9c7a3e",
+    "leather": "#674a33",
+    "sandal": "#4d3724",
     # sky (not used on models; the sky texture lights the scene)
     "sky": "#8ec3e6",
 }

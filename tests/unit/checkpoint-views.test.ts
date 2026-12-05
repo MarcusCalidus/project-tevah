@@ -6,9 +6,9 @@ describe('the map checkpoint’s views', () => {
   const map = getMap();
   const view = playerView(fixtureState('midgame'));
 
-  it('shoots planning, middle and close in every viewport, and settlement, forest edge and regions once', () => {
+  it('shoots planning, middle, close and home in every viewport, and settlement, forest edge and regions once', () => {
     const shots = mapShots('midgame');
-    expect(shots.filter((s) => s.everyViewport).map((s) => s.name)).toEqual(['planning', 'middle', 'close']);
+    expect(shots.filter((s) => s.everyViewport).map((s) => s.name)).toEqual(['planning', 'middle', 'close', 'home']);
     expect(shots.filter((s) => !s.everyViewport).map((s) => s.name)).toEqual(['settlement', 'forest-edge', 'regions']);
     for (const s of shots) expect(s.query).toMatch(/^fixture=midgame&still=1&quality=high&hex=\d+&zoom=(0|1|0?\.\d{1,4})$/);
   });
@@ -21,5 +21,17 @@ describe('the map checkpoint’s views', () => {
     const r = regionsHex(map, view);
     expect(r).not.toBeNull();
     expect(view.explored[r as number]).toBeGreaterThan(0);
+  });
+});
+
+describe('the home step’s views', () => {
+  it('shoots the home at the closest zoom in every viewport, and the market and the Nephilim once where the view has them', async () => {
+    const { homeShots } = await import('../../tools/checkpoint/views.ts');
+    expect(homeShots('start').map((s) => s.name)).toEqual(['home']);
+    const mid = homeShots('midgame');
+    expect(mid.map((s) => s.name)).toEqual(['home', 'market', 'nephilim']);
+    expect(mid[0]?.everyViewport).toBe(true);
+    expect(mid[0]?.query).toMatch(/hex=\d+&zoom=0&toward=\d+$/);
+    for (const s of mid.slice(1)) expect(s.everyViewport).toBe(false);
   });
 });

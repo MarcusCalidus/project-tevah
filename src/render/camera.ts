@@ -30,8 +30,26 @@ const PITCH_FAR = MathUtils.degToRad(90);
 /** Zoom (0 closest, 1 farthest) where the tilt starts to rise to straight down, and where the planning view is complete. */
 export const PLAN_START = 0.8;
 export const PLAN_FULL = 0.96;
-/** At the closest zoom one hex width spans this share of the view's shorter side. */
+/**
+ * Where the old closest zoom was: one hex width spans this share of the view's shorter side. The
+ * zooms above it keep their tilt and their meaning; below it the camera comes on to the people's
+ * scale (CLOSE_*).
+ */
 const CLOSE_SHARE = 0.72;
+/**
+ * The closest zoom: a person (1.7 m) at the view's middle stands this share of the view's shorter
+ * side tall, but never less than CLOSE_PERSON_MIN CSS pixels nor more than CLOSE_PERSON_MAX
+ * (about 67 px at 1440 × 900, 45 px on a phone held sideways), at a lower tilt so that doors and
+ * yards show, not only roofs.
+ */
+const CLOSE_PERSON_SHARE = 0.075;
+const CLOSE_PERSON_MIN = 45;
+const CLOSE_PERSON_MAX = 80;
+const PITCH_CLOSE = MathUtils.degToRad(26);
+/** The share of the zoom range (from 0) that the stretch below the old closest zoom takes. */
+export const ZOOM_CLOSE = 0.15;
+/** A person's height, world units (1.7 m; a hex is 20 m). */
+const PERSON = 1.7 / 20;
 /** At the farthest zoom the map fills this share of the view. */
 const FAR_ROOM = 0.97;
 
@@ -45,6 +63,8 @@ export class CameraRig {
   private width = 1;
   private height = 1;
   private dMin = 1.5;
+  /** The old closest distance (one hex filling CLOSE_SHARE of the view): where the people's stretch begins. */
+  private dRef = 3;
   private dMax = 40;
   private readonly bounds: Rect;
   /** Height of the point the camera looks at, at a ground position: a smoothed relief, so that the camera rides over hills. */
@@ -64,23 +84,36 @@ export class CameraRig {
     return { width: this.width, height: this.height };
   }
 
-  /** 0 at the closest zoom, 1 at the farthest. */
+  /**
+   * 0 at the closest zoom, 1 at the farthest. The first ZOOM_CLOSE of the range runs from the
+   * people's scale up to the hex-filling distance (dRef); the rest is the zoom as it was.
+   */
   zoomOf(dist: number): number {
-    return Math.min(1, Math.max(0, Math.log(dist / this.dMin) / Math.log(this.dMax / this.dMin)));
+    if (dist >= this.dRef) return Math.min(1, ZOOM_CLOSE + (1 - ZOOM_CLOSE) * Math.log(dist / this.dRef) / Math.log(this.dMax / this.dRef));
+    return Math.max(0, (ZOOM_CLOSE * Math.log(dist / this.dMin)) / Math.log(this.dRef / this.dMin));
   }
 
   distOf(zoom: number): number {
-    return this.dMin * Math.pow(this.dMax / this.dMin, Math.min(1, Math.max(0, zoom)));
+    const z = Math.min(1, Math.max(0, zoom));
+    if (z >= ZOOM_CLOSE) return this.dRef * Math.pow(this.dMax / this.dRef, (z - ZOOM_CLOSE) / (1 - ZOOM_CLOSE));
+    return this.dMin * Math.pow(this.dRef / this.dMin, z / ZOOM_CLOSE);
   }
 
-  /** The tilt above the ground at a distance, radians. */
+  /** The zoom of the range above the people's stretch (0 at the old closest, 1 at the farthest). */
+  private upper(dist: number): number {
+    return Math.max(0, (this.zoomOf(dist) - ZOOM_CLOSE) / (1 - ZOOM_CLOSE));
+  }
+
+  /** The tilt above the ground at a distance, radians: lower still on the people's stretch. */
   pitchOf(dist: number): number {
-    return pitchAtZoom(this.zoomOf(dist));
+    const z = this.zoomOf(dist);
+    if (z >= ZOOM_CLOSE) return pitchAtZoom(this.upper(dist));
+    return PITCH_CLOSE + (PITCH_NEAR - PITCH_CLOSE) * smoothstep(0, 1, z / ZOOM_CLOSE);
   }
 
   /** How far the flat planning view has taken over (0 none, 1 complete) at a distance. */
   planningOf(dist: number): number {
-    return smoothstep(PLAN_START + (PLAN_FULL - PLAN_START) * 0.45, PLAN_FULL, this.zoomOf(dist));
+    return smoothstep(PLAN_START + (PLAN_FULL - PLAN_START) * 0.45, PLAN_FULL, this.upper(dist));
   }
 
   /** Puts a camera where the state says. */
@@ -118,8 +151,31 @@ export class CameraRig {
     const roomY = CLOSE_SHARE * (short / this.height);
     const hex = [new Vector3(cx - 0.5, 0, cz), new Vector3(cx + 0.5, 0, cz)];
     const hexY = [new Vector3(cx, 0, cz - 0.577), new Vector3(cx, 0, cz + 0.577)];
-    this.dMin = Math.max(this.search(hex, cx, cz, PITCH_NEAR, room, 'x'), this.search(hexY, cx, cz, PITCH_NEAR, roomY, 'y'));
-    this.dMin = Math.min(this.dMin, this.dMax / 4);
+    this.dRef = Math.max(this.search(hex, cx, cz, PITCH_NEAR, room, 'x'), this.search(hexY, cx, cz, PITCH_NEAR, roomY, 'y'));
+    this.dRef = Math.min(this.dRef, this.dMax / 4);
+    // Closest: a person at the middle stands CLOSE_PERSON_* tall on screen.
+    const want = Math.min(CLOSE_PERSON_MAX, Math.max(CLOSE_PERSON_MIN, CLOSE_PERSON_SHARE * short));
+    this.dMin = Math.min(this.dRef * 0.9, this.personDistance(cx, cz, want));
+  }
+
+  /** The distance at the closest tilt at which a person at (cx, cz) stands `px` CSS pixels tall. */
+  private personDistance(cx: number, cz: number, px: number): number {
+    const a = new Vector3();
+    const b = new Vector3();
+    let lo = 0.05;
+    let hi = 400;
+    for (let i = 0; i < 50; i++) {
+      const mid = (lo + hi) / 2;
+      this.probe.position.set(cx, mid * Math.sin(PITCH_CLOSE), cz + mid * Math.cos(PITCH_CLOSE));
+      this.probe.rotation.set(-PITCH_CLOSE, 0, 0, 'YXZ');
+      this.probe.updateMatrixWorld(true);
+      a.set(cx, 0, cz).project(this.probe);
+      b.set(cx, PERSON, cz).project(this.probe);
+      const tall = ((b.y - a.y) / 2) * this.height;
+      if (tall > px) lo = mid;
+      else hi = mid;
+    }
+    return lo;
   }
 
   /** The least distance at which every point fits within `room` (in NDC, 1 = the edge) at a fixed pitch. */

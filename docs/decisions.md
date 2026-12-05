@@ -395,6 +395,41 @@ The lead showed Marco the map in 3D at desktop, tablet and phone size as a priva
 
 Still open from the same evening: the faces of the family figures (accept as they are, look for a better free head, or leave them to the polishing run) and whether the tones are right.
 
+## 2026-12-05: the ark's size on the map, faces, textures, clothing
+
+After the map's approval the lead put three questions to Marco with the question tool. A fourth point came from him unasked.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 79 | How big the ark is on the map, where a hex is drawn 20 m across and houses and people stand at their real size | **True to the people's scale, about seven hexes:** about 134 m long and 13 m high for the commanded design, as high as four house storeys. The map round the home is rearranged for it, and the rules' map data changes. | Three hexes at about half scale (the lead's recommendation); one hex, symbolic |
+| 80 | The family's faces, still simple close up after three passes | **Look for a better free head model.** A CC0 head with real facial shapes, fitted to the figures; the licence has to be clear. | Accept them for the map; leave them to the polishing run |
+| 81 | Whether free library textures may be the surface of man-made things (plaster on mud walls, reed, hewn wood) | **Yes, as a surface on our own models.** Shapes and period details stay ours and are checked as facts. This settles the lead's reading of decision 37. | Only for nature |
+| 82 | Clothing | Marco, unasked: **"clothing texture shall be more detailed (it was more detailed in Paul of Tarsus)".** | |
+
+The lead's reading, not Marco's words: for decision 79 the ark is built from the design the player has set, so its footprint has to hold the largest design on offer (350 by 60 cubits, about 156 by 27 m), with building ground beside it; the ark hex of the rules stays the place where the work is ordered. For decision 82, "more detailed" means cloth that shows its weave, folds, seams, hems and wear, and layered dress (an outer garment over a tunic, a sash with a knot), at the level of the figures in Marco's Paul of Tarsus project; nothing of that project's first-century dress (fringes, cases, Roman dress) is taken over, and the plain long garments of decision 22 stay.
+
+## 2026-12-05: blocking checkpoint 2, part one: the figures
+
+The lead showed Marco the figures three times on a private page: the first pass; then the tones, the sitting group and the heads; then the new head (decision 80), the detailed dress (decision 82), round arms and hands, the people of the settlements, the smith and the Nephilim.
+
+| # | Matter | Marco's words | What follows |
+| --- | --- | --- | --- |
+| 83 | The figures | "figures approved with dress and faces" | **The family's figures, their dress and their faces are approved.** The people of the settlements and the Nephilim figures, built with the same body, head and dress, were on the same page. The figures go onto the map. The second part of checkpoint 2, the ark's build stages, is still to come. |
+
+Named on that page as still to correct, and not part of what was approved: two tools at the smithy that lean almost upright, and a stray stone on an awning.
+
+## 2026-12-05: the night without the maintainer
+
+Marco: "for the rest of the night you will work unattended. ask open questions now. go with best guess if a blocker arises, record for review". The lead put three questions to him with the question tool; he chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 84 | The blocking checkpoints that come up while he sleeps (the build-design screen, the ark's build stages, the first full interface layout) | **Go on by the lead's own verdict.** The lead judges each, fixes what it finds, goes on with dependent work, and puts every checkpoint on a page for the morning. Each is recorded as not yet approved, and anything Marco rejects is redone. | Stop at each checkpoint |
+| 85 | What should be furthest along in the morning | **A campaign that can be played in the browser:** the interface with the map and orders, the season plan, reports and events, the worship evening, the design screen, the notes view, save and load. Plain where it has to be, playable from the commission onwards, in English and German. | The best-looking scene; both evenly |
+| 86 | The audio worktree, which his own session is still editing | **Merge what is committed and leave the rest to his session.** The review's findings go to that session as a note. | The lead takes over the audio; leave audio alone |
+
+What the lead decides alone in this time is listed in `docs/progress.md` under "Taken unattended, for Marco's review".
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

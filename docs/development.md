@@ -4,7 +4,7 @@ How the code of Project Tevah is laid out, what may import what, and which scrip
 
 ## Toolchain
 
-Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. three.js (MIT) draws the map in 3D (decision 35); it is used by `src/render` only. The model set, textures and sky in `assets/` are served as Vite's public folder and loaded from relative addresses (`./models/…`); `src/render/assets.ts` reads `assets/manifest.json` to know what exists. A model `<name>_lod1` in the manifest is the low-detail version of `<name>`: the renderer shows it far out and at the low quality level, and without one it shows a tree without its foliage cards far out. Until the model set takes its colours from `src/art/palette.ts`, `src/render/recolour.ts` brings the needles' colours to the palette's tones when the set loads (cypress a dark warm green, pine a duller grey-green). On the 3D map the hex borders are drawn by the ground's shader after the light, 1.25 CSS px wide at every zoom, darker than light ground and lighter than dark ground; unexplored land lies under a flat, unlit mist with a feathered edge (`src/render/shaders.ts`). PixiJS is no longer used. Every dependency has a permissive license.
+Node 26 and npm (decided 2026-12-05). TypeScript in strict mode, Vite for the build, Vitest for unit tests, Playwright for browser tests, ESLint for lint. three.js (MIT) draws the map in 3D (decision 35); it is used by `src/render` only. The model set, textures and sky in `assets/` are served as Vite's public folder and loaded from relative addresses (`./models/…`); `src/render/assets.ts` reads `assets/manifest.json` to know what exists. A model `<name>_lod1` in the manifest is the low-detail version of `<name>`: the renderer shows it far out and at the low quality level, and without one it shows a tree without its foliage cards far out. Until the model set takes its colours from `src/art/palette.ts`, `src/render/recolour.ts` brings the needles' colours to the palette's tones when the set loads (cypress a dark warm green, pine a duller grey-green). The family's figures (`figure_<member>.glb`, their `_lod1`, the movements of `figure_moves.glb` and the props of `figure_props.glb`) are placed by `src/art/family.ts` from the `PlayerView` only (each member's hex and the last season's report; the evening is shown when all eight are at home and the report gives none of them work) and drawn by `src/render/figures.ts`; the map draws frames for them only while one in view moves and motion is allowed, at most 30 a second (20 at the low level; none on a software renderer, where they hold their calm frames), and for the water's shimmer only while explored water is in view. The village people (`villager_*`, `villager_moves.glb`) and the Nephilim (`nephilim_*`) are placed by `src/art/people.ts`: at each settlement the smith, sellers and buyers at the market stalls, two talking, one eating, one with a jar, a herder where there are tents; the Nephilim two or three per threatened or unsafe region, never on or beside a settlement and never within two steps of a family member. The ark's footprint is one levelled building ground (`src/art/ground.ts` `buildingGround`) with the work set out along the ark's row and the ark's outline in pegs and lines once the view's design sets a length and width; `src/render/ark.ts` is the seam for the ark's kit of models. Nothing of an unexplored hex is drawn (`src/render/explored.ts`). Region rims are left out where a worn path or the river crosses them. On the 3D map the hex borders are drawn by the ground's shader after the light, 1.25 CSS px wide at every zoom, darker than light ground and lighter than dark ground; unexplored land lies under a flat, unlit mist with a feathered edge (`src/render/shaders.ts`). PixiJS is no longer used. Every dependency has a permissive license.
 
 ## Layout
 
@@ -125,11 +125,11 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
 | `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |
-| `hex=<index>`, `zoom=<0 to 1>` | With `fixture`: where the map's camera starts (home and a middle zoom by default; 1 is the planning view) |
+| `hex=<index>`, `zoom=<0 to 1>` | With `fixture`: where the map's camera starts (home and a middle zoom by default; 0 is the people's scale, a person about 67 px tall at 1440 × 900; 0.15 is where one hex fills most of the view; 1 is the planning view); `toward=<index>` starts the camera part of the way from `hex` towards that hex |
 
 Test hooks never cost a player a save.
 
-The map's container (`.map-view`) carries data attributes for browser tests: `data-map-ready`, `data-painted`, `data-assets` (the model set, textures and sky are loaded, or failed and the stand-ins stay), `data-selected`, `data-zoom`, `data-centre-hex`, `data-quality`, `data-frames`. `src/render/index.ts` describes them and the map's interface.
+The map's container (`.map-view`) carries data attributes for browser tests: `data-map-ready`, `data-painted`, `data-assets` (the model set, textures and sky are loaded, or failed and the stand-ins stay), `data-figures` (how many of the family's figures stand on the map), `data-selected`, `data-zoom`, `data-centre-hex`, `data-quality`, `data-frames`. `src/render/index.ts` describes them and the map's interface.
 
 ## Checks that guard the rules
 
@@ -170,6 +170,20 @@ The gate starts servers: the browser tests use the base port and the base port p
 - `TEVAH_PORT_BASE=<number>` sets it (`TEVAH_E2E_PORT` is the old name and still works).
 - Without it the base comes from the path of the checkout, a number from 4200 to 9190 in steps of 10 (`tools/lib/ports.ts`), so two checkouts normally differ. If two happen to share one, the second run stops with a "port already used" message; set `TEVAH_PORT_BASE` in one of them.
 
+## Browser tests: projects, workers and time limits
+
+Specs by project (Y = runs there; "before" was Y in all eight projects for every spec, except `title.spec` which was not in `phone-portrait`):
+
+| Spec | desktop 1440×900 | tablet 1180×820 | phone-landscape 844×390 | phone-portrait 390×844 | tablet-portrait, desktop-narrow, tablet-slide-over | phone-landscape-slow (CPU ×6) | map-heavy (1440×900) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `map.spec.ts` (camera, input, stillness; first test in en and de) | Y | Y | Y | Y (rotate screen: map hidden) | no (before: yes) | no (before: yes) | no |
+| `map-smoke.spec.ts` (loads, ready, one tap selects) | no | no | no | no | no | Y | no |
+| `map-heavy.spec.ts` (medium-quality shimmer, region rim; serial) | no | no | no | no | no | no | Y (before: desktop only) |
+| `pseudo.spec.ts` (title screen, walk over all fixtures) | Y | Y | Y | Y | no (before: yes) | no (before: yes) | no |
+| `layout`, `rotate`, `title` (not in phone-portrait), `prod`, `pseudo-check` | Y | Y | Y | Y | Y | Y | no |
+
+Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 cores and draws in software) and half the cores locally. Run with `TEVAH_E2E_WORKERS=2` on a loaded machine. `retries` stays 0. Specs that open the 3D map set a time limit of 120 s (the heavy file 400 s, the smoke test 300 s) so that a software renderer cannot run into it; no test asserts on elapsed time. A wait that observes that nothing is drawn stays a wait on purpose.
+
 ## Scripts
 
 | Script | What it does |
@@ -187,7 +201,7 @@ The gate starts servers: the browser tests use the base port and the base port p
 | `npm run assets:doc` | Writes `docs/assets.md` (every third-party asset with links to its page and licence) from `assets/manifest.json`; `npm run assets:manifest` does it too; `npm run assets` fails when the page is out of date |
 | `npm run assets` | The asset check (section "Assets" below); the gate runs it after the build |
 | `npm run campaign` | Headless campaign harness: seeded campaigns with scripted strategies, no browser. Options `--seeds`, `--first-seed`, `--strategy` (repeatable), `--turn-limit`, `--json`, `--markdown`; files go to `tools/out/` (git-ignored). `-- --quick` runs the checks of the gate (under three seconds); the Markdown and JSON also hold a table per five-year band for each strategy |
-| `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept. On a fixture page it waits until the map reports `data-painted` and `data-assets`. `--map` with a fixture (the step `map` implies it, so `npm run checkpoint -- map --fixture midgame`) shoots the map checkpoint instead (`tools/checkpoint/views.ts`): per viewport the planning view, a middle zoom round home and a close view of home and the building ground, and at the desktop size a settlement with tents and a smithy, a forest edge, and a threatened region beside an unsafe one; still, at the high quality level, English only (the map holds no words) |
+| `npm run checkpoint -- <step>` | Screenshots in three viewports and the upright phone into `docs/checkpoints/<date>-<step>/`; `--fixture <name>` and `--name <label>` add another screen to the same folder; an existing `README.md` is kept. On a fixture page it waits until the map reports `data-painted` and `data-assets`. `--map` with a fixture (the step `map` implies it, so `npm run checkpoint -- map --fixture midgame`) shoots the map checkpoint instead (`tools/checkpoint/views.ts`): per viewport the planning view, a middle zoom round home, a close view of home and the building ground and the home scene at the closest zoom (`--home`, or the step `home`, shoots only that: `npm run checkpoint -- home --fixture start`), and at the desktop size a settlement with tents and a smithy, a forest edge, and a threatened region beside an unsafe one; still, at the high quality level, English only (the map holds no words) |
 | `npm run gate` | Everything that must pass before a merge (`CLAUDE.md`) |
 
 ## Publishing

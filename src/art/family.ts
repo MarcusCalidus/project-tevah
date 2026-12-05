@@ -1,0 +1,431 @@
+/**
+ * Where the eight members of the household stand on the map and which movement each one plays, from
+ * the player's view only (`PlayerView`: each member's hex, and the last season's report). Pure: the
+ * same view gives the same places. Nothing is drawn here; the renderer (src/render/figures.ts) puts
+ * the family's figures where this says.
+ *
+ * What a member does comes from the view. The view gives each member's hex (`members[].position`)
+ * but not the order for the season; the report of the last season names what each member did
+ * (`felled`, `hauled`, `sown`, …, with `member` among its parameters). That is the work shown. A
+ * member with nothing in the report stands at their hex (at home: in the yard).
+ *
+ * The evening (`phase` 'evening', or 'auto' by the rule in `eveningShown`) seats everyone who is at
+ * home in a loose group in the yard, south of the house, alternating the two ways of sitting.
+ *
+ * Rules kept here (CONTRIBUTING sections 3 and 4): nobody stands on a field's rows, in a house, in the
+ * river or on another figure; a member at work on the building ground stands at the end of a trestle,
+ * never in front of or behind its level beam (a body across a level beam makes a cross).
+ */
+
+import type { GameMap, MemberId, PlayerView } from '../sim/index.ts';
+import { features } from './features.ts';
+import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
+import { hashInts, SALT, Variation } from './hash.ts';
+import { worldCentre } from './hex.ts';
+import type { Point } from './hex.ts';
+import { villageLayout } from './people.ts';
+import { homeLayout, settlementLayout, siteLayout, standAt, timberLevel } from './placement.ts';
+
+/** The movements of the figures' file (tools/blender/figures_moves.py). */
+export const MOVES = ['stand', 'walk', 'carry', 'fell', 'hew', 'stoop', 'sit_a', 'sit_b'] as const;
+export type Move = (typeof MOVES)[number];
+
+/** What a member is shown doing: a task of the game, read from the report, or the evening. */
+export type Doing = 'fell' | 'haul' | 'hew' | 'join' | 'gather_tar' | 'boil_tar' | 'coat' | 'farm' | 'store' | 'explore' | 'warn' | 'visit_smith' | 'stay' | 'evening';
+
+export interface FigurePlace {
+  readonly member: MemberId;
+  readonly hex: number;
+  readonly doing: Doing;
+  readonly move: Move;
+  /** Where the figure stands (world units), and which way it faces: it looks along (sin rotation, cos rotation) in (x, y), so 0 is south. */
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  /** For `walk` and `carry`: the stretch it walks to and fro along (two or more points); null otherwise. */
+  readonly route: readonly Point[] | null;
+  /** 0–1, for the renderer: where in its movement the figure starts, so the family does not move in step. */
+  readonly phase: number;
+}
+
+export type Phase = 'day' | 'evening' | 'auto';
+
+/** The report's work entries, by what they show. */
+const DOING_OF: Readonly<Record<string, Doing>> = {
+  felled: 'fell',
+  hauled: 'haul',
+  hewn: 'hew',
+  joined: 'join',
+  gathered_tar: 'gather_tar',
+  boiled_tar: 'boil_tar',
+  coated: 'coat',
+  sown: 'farm',
+  tended: 'farm',
+  harvested: 'farm',
+  stored: 'store',
+  explored: 'explore',
+  warned: 'warn',
+  tools_repaired: 'visit_smith',
+  tools_unpaid: 'visit_smith',
+  stayed: 'stay',
+};
+
+/** The movement that fits what a member does. */
+export const MOVE_OF: Readonly<Record<Doing, Move>> = {
+  fell: 'fell',
+  hew: 'hew',
+  join: 'hew',
+  haul: 'carry',
+  store: 'carry',
+  farm: 'stoop',
+  gather_tar: 'stoop',
+  boil_tar: 'stoop',
+  coat: 'stoop',
+  explore: 'stand',
+  warn: 'stand',
+  visit_smith: 'stand',
+  stay: 'stand',
+  evening: 'sit_a',
+};
+
+/**
+ * The rule for the evening, until the interface switches it with the phases of a season: the
+ * family's evening is shown when all eight are at home and the last season's report gives none of
+ * them work (a new campaign, or a season of rest). Otherwise the day's work is shown.
+ */
+export function eveningShown(map: GameMap, view: PlayerView): boolean {
+  if (view.members.length === 0 || !view.members.every((m) => m.position === map.home)) return false;
+  return !view.lastReport.some((r) => typeof r.params['member'] === 'string' && DOING_OF[r.id] !== undefined && DOING_OF[r.id] !== 'stay');
+}
+
+/** What each member did according to the report (the last entry that names them). */
+function doings(view: PlayerView): Map<string, Doing> {
+  const out = new Map<string, Doing>();
+  for (const r of view.lastReport) {
+    const m = r.params['member'];
+    const d = DOING_OF[r.id];
+    if (typeof m === 'string' && d) out.set(m, d);
+  }
+  return out;
+}
+
+/** Least distance between two figures, and from a figure to a building's footprint edge (world units; a hex is 20 m). */
+const APART = 0.045;
+/** Half the length of the stretch a carrying member walks. */
+const ROUTE_HALF = 0.14;
+
+interface Block {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
+/** Everything a figure must keep clear of on a hex: houses, tents, the smithy, the pen, the site's furniture. */
+function blocks(map: GameMap, hex: number): Block[] {
+  const h = map.hexes[hex];
+  if (!h) return [];
+  const out: Block[] = [];
+  if (hex === map.home) {
+    for (const b of homeLayout(map).buildings) out.push({ x: b.x, y: b.y, r: Math.max(b.width, b.depth) * 0.75 });
+  }
+  if (hex === map.ark) {
+    const s = siteLayout(map);
+    for (const t of s.trestles) out.push({ x: t.x, y: t.y, r: t.length * 0.55 });
+    out.push({ x: s.beams.x, y: s.beams.y, r: 0.12 }, { x: s.logs.x, y: s.logs.y, r: 0.1 }, { x: s.logsNorth.x, y: s.logsNorth.y, r: 0.1 }, { x: s.planks.x, y: s.planks.y, r: 0.11 }, { x: s.tarPot.x, y: s.tarPot.y, r: 0.04 });
+    for (const t of s.tools) out.push({ x: t.x, y: t.y, r: 0.04 });
+  }
+  if (h.terrain === 'settlement') {
+    // The village people stand where they stand whoever comes: the family keeps clear of them.
+    for (const p of villageLayout(map, hex)) out.push({ x: p.x, y: p.y, r: 0.045 });
+    const s = settlementLayout(map, hex);
+    for (const t of s.clusters) out.push({ x: t.x, y: t.y - 0.14 * t.scale, r: 0.3 * t.scale });
+    for (const t of s.dwellings) out.push({ x: t.x, y: t.y, r: 0.2 * t.scale });
+    for (const t of s.tents) out.push({ x: t.x, y: t.y, r: 0.2 * t.scale });
+    for (const t of [s.smithy, s.wares, s.pen]) if (t) out.push({ x: t.x, y: t.y, r: 0.22 * t.scale });
+  }
+  return out;
+}
+
+/** Where the family stands and what it does, for a view. */
+export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'auto'): FigurePlace[] {
+  const evening = phase === 'evening' || (phase === 'auto' && eveningShown(map, view));
+  const did = doings(view);
+  const model = groundModel(map);
+  const sample = newSample();
+  const placed: Point[] = [];
+  const out: FigurePlace[] = [];
+  // Members at home in the evening sit in a ring; seats are handed out in the members' order.
+  const atHome = evening ? view.members.filter((m) => m.position === map.home) : [];
+  const homeHex = map.hexes[map.home];
+  const hc = homeHex ? worldCentre(homeHex.col, homeHex.row) : { x: 0, y: 0 };
+  const ring = { x: hc.x + 0.07, y: hc.y + 0.36, r: 0.075 };
+
+  view.members.forEach((m, mi) => {
+    const hex = m.position;
+    const h = map.hexes[hex];
+    if (!h) return;
+    const c = worldCentre(h.col, h.row);
+    const v = new Variation(hashInts(mi, hex, SALT.family));
+    const phaseOf = v.next();
+    const block = blocks(map, hex);
+    const onSite = hex === map.ark || (map.arkFootprint ?? []).includes(hex);
+    const ground = buildingGround(map);
+    const clear = (x: number, y: number, keep = APART): boolean => {
+      // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground.
+      if (onSite && ground) {
+        if (x < ground.x0 || x > ground.x1 || y < ground.y0 || y > ground.y1) return false;
+      } else if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
+      sampleGround(model, x, y, 64, sample);
+      if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
+      if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
+      return !placed.some((p) => Math.hypot(x - p.x, y - p.y) < keep);
+    };
+    const put = (doing: Doing, move: Move, x: number, y: number, rotation: number, route: readonly Point[] | null = null): void => {
+      placed.push({ x, y });
+      out.push({ member: m.id, hex, doing, move, x, y, rotation, route, phase: phaseOf });
+    };
+    const face = (x: number, y: number, tx: number, ty: number): number => Math.atan2(tx - x, ty - y);
+    /** A clear spot on a ring round (cx, cy), by the member's hash; the first that is clear. */
+    const around = (cx: number, cy: number, r0: number, r1: number, south = false): Point | null => {
+      for (let k = 0; k < 32; k++) {
+        const a = south ? v.range(0.25, Math.PI - 0.25) : v.range(0, Math.PI * 2);
+        const r = v.range(r0, r1);
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (clear(x, y)) return { x, y };
+      }
+      return null;
+    };
+    /** The first clear spot on a fine grid over the hex, by the member's hash (when no ring had one). */
+    const anywhere = (): Point => {
+      const n = 13;
+      const start = Math.floor(v.next() * n * n);
+      for (let k = 0; k < n * n; k++) {
+        const i = (start + k) % (n * n);
+        const x = c.x + ((i % n) / (n - 1) - 0.5) * 0.8;
+        const y = c.y + (Math.floor(i / n) / (n - 1) - 0.5) * 0.8;
+        if (clear(x, y)) return { x, y };
+      }
+      return { x: c.x, y: c.y };
+    };
+    const standAround = (doing: Doing, cx: number, cy: number, r0: number, r1: number): void => {
+      const p = around(cx, cy, r0, r1, true) ?? around(c.x, c.y, 0.1, 0.42) ?? anywhere();
+      // Walking needs a route; without one the member stands.
+      const move = MOVE_OF[doing] === 'carry' || MOVE_OF[doing] === 'walk' ? 'stand' : MOVE_OF[doing];
+      put(doing, move, p.x, p.y, face(p.x, p.y, cx, cy));
+    };
+
+    if (evening && hex === map.home) {
+      const seat = atHome.findIndex((a) => a.id === m.id);
+      const n = Math.max(1, atHome.length);
+      const a = (seat / n) * Math.PI * 2 + 0.35;
+      const r = ring.r * (0.9 + 0.2 * v.next());
+      const x = ring.x + Math.cos(a) * r * 1.15;
+      const y = ring.y + Math.sin(a) * r * 0.85;
+      put('evening', seat % 2 === 0 ? 'sit_a' : 'sit_b', x, y, face(x, y, ring.x, ring.y));
+      return;
+    }
+
+    const doing = did.get(m.id) ?? 'stay';
+    switch (doing) {
+      case 'fell': {
+        // Beside a standing tree, side-on to the view, so the swing is seen from the side.
+        const logs = view.timber.find((t) => t.hex === hex)?.logs ?? 0;
+        const trees = h.terrain === 'forest' ? standAt(map, hex, timberLevel(logs / (h.fullTimber || 1))).trees : [];
+        const order = trees.map((t, i) => ({ t, k: hashInts(i, mi, SALT.family) })).sort((a, b) => a.k - b.k);
+        for (const { t } of order) {
+          for (const side of [1, -1]) {
+            const x = t.x + side * 0.035;
+            const y = t.y + 0.006;
+            // Clear of every other trunk, not only of the one being felled.
+            if (!clear(x, y) || trees.some((o) => o !== t && Math.hypot(o.x - x, o.y - y) < 0.03)) continue;
+            put('fell', 'fell', x, y, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+            return;
+          }
+        }
+        standAround('fell', c.x, c.y, 0.15, 0.35);
+        return;
+      }
+      case 'hew':
+      case 'join': {
+        if (hex === map.ark) {
+          // At one end of a trestle, looking along its beam: never in front of or behind it.
+          const s = siteLayout(map);
+          const ends = s.trestles.flatMap((t) => [1, -1].map((side) => ({ x: t.x + side * (t.length / 2 + 0.05), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 })));
+          const start = Math.floor(v.next() * ends.length);
+          for (let k = 0; k < ends.length; k++) {
+            const e = ends[(start + k) % ends.length] as { x: number; y: number; rotation: number };
+            if (!placed.some((p) => Math.hypot(e.x - p.x, e.y - p.y) < APART)) {
+              put(doing, 'hew', e.x, e.y, e.rotation);
+              return;
+            }
+          }
+        }
+        standAround(doing, c.x, c.y, 0.15, 0.35);
+        return;
+      }
+      case 'boil_tar': {
+        if (hex === map.ark) {
+          const pot = siteLayout(map).tarPot;
+          for (const dx of [0.05, -0.05]) {
+            if (!placed.some((p) => Math.hypot(pot.x + dx - p.x, pot.y - p.y) < APART)) {
+              put('boil_tar', 'stoop', pot.x + dx, pot.y + 0.01, dx > 0 ? -Math.PI / 2 : Math.PI / 2);
+              return;
+            }
+          }
+        }
+        standAround('boil_tar', c.x, c.y, 0.15, 0.35);
+        return;
+      }
+      case 'coat': {
+        if (hex === map.ark) {
+          const s = siteLayout(map);
+          const p = around(s.ground.x, s.ground.y - 0.05, 0.05, 0.16) ?? { x: s.ground.x + 0.12, y: s.ground.y };
+          put('coat', 'stoop', p.x, p.y, v.range(-0.4, 0.4) + Math.PI / 2);
+          return;
+        }
+        standAround('coat', c.x, c.y, 0.15, 0.35);
+        return;
+      }
+      case 'farm': {
+        // On the plot's edge, facing in: never on its rows.
+        const plot = features(map).plots[hex];
+        if (plot) {
+          for (let k = 0; k < 24; k++) {
+            const a = v.range(0, Math.PI * 2);
+            let lo = 0;
+            let hi = 0.5;
+            for (let i = 0; i < 20; i++) {
+              const mid = (lo + hi) / 2;
+              if (plotDistance(Math.cos(a) * mid, Math.sin(a) * mid, plot) < FIELD_EDGE + 0.06) lo = mid;
+              else hi = mid;
+            }
+            const x = c.x + Math.cos(a) * lo;
+            const y = c.y + Math.sin(a) * lo;
+            if (!clear(x, y)) continue;
+            put('farm', 'stoop', x, y, face(x, y, c.x, c.y));
+            return;
+          }
+        }
+        standAround('farm', c.x, c.y, 0.38, 0.44);
+        return;
+      }
+      case 'gather_tar': {
+        if (h.terrain === 'tarpit') {
+          const sx = c.x + SEEP.x;
+          const sy = c.y + SEEP.y;
+          for (let k = 0; k < 24; k++) {
+            const a = v.range(0, Math.PI * 2);
+            const x = sx + Math.cos(a) * SEEP.rx * 1.25;
+            const y = sy + Math.sin(a) * SEEP.ry * 1.35;
+            if (!clear(x, y)) continue;
+            put('gather_tar', 'stoop', x, y, face(x, y, sx, sy));
+            return;
+          }
+        }
+        standAround('gather_tar', c.x, c.y, 0.15, 0.35);
+        return;
+      }
+      case 'haul':
+      case 'store': {
+        // Along a worn path through the hex if there is one, else a short straight walk on clear ground;
+        // every step of it clear of plots, water, tar and houses.
+        const walkable = (r: readonly Point[] | null): r is Point[] => {
+          if (!r || r.length < 2) return false;
+          for (let i = 0; i + 1 < r.length; i++) {
+            const a = r[i] as Point;
+            const b = r[i + 1] as Point;
+            const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.03));
+            for (let k = 0; k <= n; k++) if (!clear(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n, 0)) return false;
+          }
+          return true;
+        };
+        // Each carrier on a stretch of their own (two on one stretch would walk through each other).
+        const own = (r: Point[] | null): r is Point[] => {
+          if (!walkable(r)) return false;
+          const a = r[0] as Point;
+          const b = r[r.length - 1] as Point;
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          return !out.some((o) => o.route && Math.hypot((o.route[0] as Point).x + (o.route[o.route.length - 1] as Point).x - 2 * mid.x, (o.route[0] as Point).y + (o.route[o.route.length - 1] as Point).y - 2 * mid.y) < 2 * APART * 2) && !placed.some((p) => Math.hypot(p.x - mid.x, p.y - mid.y) < APART);
+        };
+        let route: Point[] | null = null;
+        for (let k = 0; k < 6 && !own(route); k++) route = pathStretch(map, hex, v.next());
+        for (let k = 0; k < 24 && !own(route); k++) {
+          const a = v.range(0, Math.PI);
+          const ox = c.x + v.range(-0.25, 0.25);
+          const oy = c.y + v.range(-0.25, 0.25);
+          route = [
+            { x: ox - Math.cos(a) * ROUTE_HALF, y: oy - Math.sin(a) * ROUTE_HALF },
+            { x: ox + Math.cos(a) * ROUTE_HALF, y: oy + Math.sin(a) * ROUTE_HALF },
+          ];
+        }
+        if (!route || !own(route)) {
+          standAround(doing, c.x, c.y, 0.12, 0.35);
+          return;
+        }
+        const first = route[0] as Point;
+        const last = route[route.length - 1] as Point;
+        const mid = { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 };
+        put(doing, 'carry', mid.x, mid.y, face(first.x, first.y, last.x, last.y), route);
+        return;
+      }
+      case 'warn':
+      case 'visit_smith':
+      case 'explore': {
+        // At the place: by the yard of a settlement, or about the hex explored.
+        standAround(doing, c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
+        return;
+      }
+      default: {
+        // At home: in the yard, south of the house; elsewhere about the hex.
+        if (hex === map.home) standAround('stay', c.x, c.y + 0.12, 0.12, 0.26);
+        else standAround('stay', c.x, c.y, 0.12, 0.3);
+      }
+    }
+  });
+  return out;
+}
+
+/** A stretch of a worn path inside a hex, about 2 × ROUTE_HALF long, chosen by `pick`; null if no path crosses it. */
+function pathStretch(map: GameMap, hex: number, pick: number): Point[] | null {
+  const h = map.hexes[hex];
+  if (!h) return null;
+  const c = worldCentre(h.col, h.row);
+  const f = features(map);
+  const runs: Point[][] = [];
+  for (const ci of f.pathNear[hex] ?? []) {
+    const curve = f.paths[ci];
+    if (!curve) continue;
+    let run: Point[] = [];
+    for (let i = 0; i < curve.xs.length; i++) {
+      const p = { x: curve.xs[i] as number, y: curve.ys[i] as number };
+      const inside = hexDistance(p.x - c.x, p.y - c.y) < 0.42 && Math.hypot(p.x - c.x, p.y - c.y) > 0.08;
+      if (inside) run.push(p);
+      else if (run.length > 0) {
+        runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length > 0) runs.push(run);
+  }
+  const usable = runs.filter((r) => length(r) > ROUTE_HALF * 1.2);
+  if (usable.length === 0) return null;
+  const run = usable[Math.floor(pick * usable.length) % usable.length] as Point[];
+  // The middle of the run, ROUTE_HALF either way.
+  const total = length(run);
+  const from = Math.max(0, total / 2 - ROUTE_HALF);
+  const to = Math.min(total, total / 2 + ROUTE_HALF);
+  const out: Point[] = [];
+  let s = 0;
+  for (let i = 0; i < run.length; i++) {
+    if (i > 0) s += Math.hypot((run[i] as Point).x - (run[i - 1] as Point).x, (run[i] as Point).y - (run[i - 1] as Point).y);
+    if (s >= from && s <= to) out.push(run[i] as Point);
+  }
+  return out.length >= 2 ? out : null;
+}
+
+function length(run: readonly Point[]): number {
+  let s = 0;
+  for (let i = 1; i < run.length; i++) s += Math.hypot((run[i] as Point).x - (run[i - 1] as Point).x, (run[i] as Point).y - (run[i - 1] as Point).y);
+  return s;
+}

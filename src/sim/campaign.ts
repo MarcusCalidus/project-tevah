@@ -8,11 +8,12 @@ import { invalidStateField } from './validate.ts';
 import { clone, deepFreeze, owned } from './world.ts';
 import { newGame } from './newgame.ts';
 import { resolveSeason } from './resolve.ts';
+import { reseat } from './reseat.ts';
 import type { Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './types.ts';
 import { yearOf } from './world.ts';
 
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 
 /**
  * A campaign: plain data. `current` is the state the player works on (design changes go here),
@@ -136,10 +137,19 @@ function addTools(state: unknown): unknown {
  *   warned. In format 2 only Noah could warn: each `warn_response` in `lastEvents` gets
  *   `member: 'noah'`. `lastWarnTurn` (now the last visit by anyone) keeps its value: in format 2
  *   every visit was Noah's.
+ * - 3 to 4: decision 79 gave the ark a footprint of 24 hexes, and the map round the home was
+ *   rearranged. Every state, the restore points included, is re-seated on today's map (`reseat`
+ *   in reseat.ts says how). What a migrated campaign loses: the standing timber on hexes that are
+ *   no longer forest (new forest hexes start full instead); the crops of old fields that are gone,
+ *   beyond the number of new household fields that take them over; and the place where members
+ *   stood if that is now water or building ground (they stand at home). Piles that no longer lie on
+ *   fitting terrain are moved, not lost. Reports and events of the last season keep the hex indices
+ *   they named.
  */
 export const MIGRATIONS: Readonly<Record<number, (data: Record<string, unknown>) => Record<string, unknown>>> = deepFreeze({
   1: (data: Record<string, unknown>) => eachState(clone(data), addTools),
   2: (data: Record<string, unknown>) => eachState(clone(data), nameWarner),
+  3: (data: Record<string, unknown>) => eachState(clone(data), reseat),
 });
 
 /** A campaign record with `change` applied to each of its states (anything that is not a list of states is left for the checks). */

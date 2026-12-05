@@ -22,7 +22,8 @@ import { applyPlan, newController, switchableStore } from './helpers.ts';
 import { pair } from './helpers.ts';
 
 const map = getMap();
-const homeForest = map.forests.find((f) => map.hexes[f]!.region === 'home_valley')!;
+// Picked by their properties, so that a change of the map's layout does not move them out from under the tests.
+const homeForest = map.forests.find((f) => map.hexes[f]!.region === map.hexes[map.home]!.region && newGame(1).explored[f] === 1)!;
 const SAVED = serializeCampaign(newCampaign(30));
 
 /** The campaign with a design change, as the controller would write it. */

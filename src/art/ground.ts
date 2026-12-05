@@ -93,16 +93,13 @@ const FURROW_SPACING = 0.055;
 const FURROW_MIN_PX = 5;
 /** Yard of a settlement or home: radius of its trodden patch. */
 export const YARD_RADIUS = { settlement: 0.36, home: 0.43 } as const;
-/** Building ground: half its length and half its depth, the offset of its middle, its height, the cut at its uphill (north) edge. */
-export const SITE_HALF_LENGTH = 0.44;
-export const SITE_HALF_DEPTH = 0.19;
-export const SITE_CENTRE_Y = 0.03;
-const SITE_RAISE = 0.01;
-const CUT_WIDTH = 0.05;
-const CUT_RISE = 0.05;
 /** Worn paths: half width of the trodden middle and of the worn edge; how much they sink. */
 const PATH_HALF = 0.007;
 const PATH_EDGE = 0.022;
+/** The full width of a worn path, its soft edges included (world units). */
+export const PATH_WIDTH = 2 * (PATH_HALF + PATH_EDGE);
+/** How far the river's bank reaches beyond its water on each side (world units). */
+export const RIVER_BANK = BANK;
 const PATH_SINK = 0.005;
 /** Tar seep: centre offset from the hex centre (below and right, away from a figure's head), radii, hollow. */
 export const SEEP = { x: 0.06, y: 0.15, rx: 0.27, ry: 0.15, depth: 0.035 } as const;
@@ -279,7 +276,7 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
       break;
     }
     case 'ark':
-      h = siteHeight(lx, ly, h);
+      h = groundHeight(map, wx, wy, h);
       break;
     case 'tarpit': {
       const seep = seepAt(lx, ly, wx, wy);
@@ -293,7 +290,9 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
   const paths = f.pathNear[own] ?? [];
   if (paths.length > 0) {
     nearest(f.paths, paths, wx, wy, near);
-    h -= PATH_SINK * smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d);
+    // Paths are not worn into the levelled building ground.
+    const level = terrain === 'ark' ? groundLevelShare(map, wx, wy) : 0;
+    h -= PATH_SINK * smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d) * (1 - level);
   }
 
   const river = f.riverNear[own] ?? [];
@@ -311,21 +310,78 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
 }
 
 /**
- * The building ground: level, the land rising behind it to the north, cut back square along its
- * back edge. Everything it adds fades out before the hex's edges, so the land joins its neighbours.
+ * The building ground (decision 79): the whole of the ark's footprint is one levelled, trodden
+ * ground, not a little site per hex. It is a rectangle that lies inside every footprint hex's row,
+ * at least BUILDING_FEATHER from the footprint's outline, so the land eases back to its own height
+ * before it meets a hex that is not footprint and the land stays continuous.
  */
-function siteHeight(lx: number, ly: number, h: number): number {
-  const sy = ly - SITE_CENTRE_Y;
-  const ex = Math.abs(lx) - SITE_HALF_LENGTH;
-  const ey = Math.abs(sy) - SITE_HALF_DEPTH;
-  const fade = smoothstep(0.5, 0.42, hexDistance(lx, ly));
-  if (ex < 0 && ey < 0) return SITE_RAISE * fade + h * (1 - fade);
-  const out = Math.hypot(Math.max(0, ex), Math.max(0, ey));
-  const blend = smoothstep(0, 0.14, out);
-  // North of the ground the cut rises over CUT_WIDTH; elsewhere the land runs down to the ground.
-  const rise = sy < 0 ? CUT_RISE * smoothstep(0, CUT_WIDTH, -sy - SITE_HALF_DEPTH) * smoothstep(0.12, 0, Math.max(0, ex)) : 0;
-  const level = SITE_RAISE + rise;
-  return h * Math.max(blend, 1 - fade) + level * fade * (1 - blend * 0.5);
+export interface BuildingGround {
+  /** World rectangle: x west to east, y north to south. */
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+  /** The middle of the ark's row (world y), and the east end next to home (world x). */
+  readonly rowY: number;
+  readonly eastX: number;
+}
+
+/** How far the levelled ground eases back into the land round it (world units). */
+const BUILDING_FEATHER = 0.14;
+/** How high the levelled ground lies (world units). */
+const BUILDING_LEVEL = 0.01;
+
+const grounds = new WeakMap<GameMap, BuildingGround | null>();
+
+/** The building ground of a map's ark footprint, or null if the map has none. */
+export function buildingGround(map: GameMap): BuildingGround | null {
+  const hit = grounds.get(map);
+  if (hit !== undefined) return hit;
+  const hexes = (map.arkFootprint ?? []).map((i) => map.hexes[i]).filter((h): h is NonNullable<typeof h> => h !== undefined);
+  let out: BuildingGround | null = null;
+  if (hexes.length > 0) {
+    const rows = [...new Set(hexes.map((h) => h.row))].sort((a, b) => a - b);
+    let x0 = -Infinity;
+    let x1 = Infinity;
+    for (const r of rows) {
+      const xs = hexes.filter((h) => h.row === r).map((h) => worldCentre(h.col, h.row).x);
+      x0 = Math.max(x0, Math.min(...xs) - 0.5);
+      x1 = Math.min(x1, Math.max(...xs) + 0.5);
+    }
+    const top = worldCentre(0, rows[0] as number).y - HEX_SIDE_HALF;
+    const bottom = worldCentre(0, rows[rows.length - 1] as number).y + HEX_SIDE_HALF;
+    const ark = map.hexes[map.ark];
+    const rowY = ark ? worldCentre(ark.col, ark.row).y : (top + bottom) / 2;
+    out = { x0: x0 + BUILDING_FEATHER, x1: x1 - BUILDING_FEATHER, y0: top + BUILDING_FEATHER, y1: bottom - BUILDING_FEATHER, rowY, eastX: x1 - BUILDING_FEATHER - 0.02 };
+  }
+  grounds.set(map, out);
+  return out;
+}
+
+/** Half the height of a hex's flat side (from the middle of a row to where the hex's sides end), world units. */
+const HEX_SIDE_HALF = 0.2887;
+
+/** How far a point lies outside the building ground's rectangle (0 inside). */
+function outsideGround(g: BuildingGround, wx: number, wy: number): number {
+  return Math.hypot(Math.max(0, g.x0 - wx, wx - g.x1), Math.max(0, g.y0 - wy, wy - g.y1));
+}
+
+/** Signed distance to the building ground's edge: negative inside, positive outside. */
+function groundEdge(g: BuildingGround, wx: number, wy: number): number {
+  const out = outsideGround(g, wx, wy);
+  return out > 0 ? out : -Math.min(wx - g.x0, g.x1 - wx, wy - g.y0, g.y1 - wy);
+}
+
+/** How much of the building ground's level holds at a point: 1 on the ground, easing to 0 round it. */
+function groundLevelShare(map: GameMap, wx: number, wy: number): number {
+  const g = buildingGround(map);
+  return g ? smoothstep(BUILDING_FEATHER, 0, outsideGround(g, wx, wy)) : 0;
+}
+
+/** The land on a footprint hex: level on the building ground, easing back to its own height round it. */
+function groundHeight(map: GameMap, wx: number, wy: number, h: number): number {
+  const k = groundLevelShare(map, wx, wy);
+  return h * (1 - k) + BUILDING_LEVEL * k;
 }
 
 // ----- What lies at a point -----
@@ -425,13 +481,13 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       break;
     }
     case 'ark': {
-      const sy = ly - SITE_CENTRE_Y;
-      const ex = Math.abs(lx) - SITE_HALF_LENGTH;
-      const ey = Math.abs(sy) - SITE_HALF_DEPTH;
-      if (ex < 0 && ey < 0) s.mat = MAT.site;
-      else if (sy < 0 && ex < 0 && -sy - SITE_HALF_DEPTH < CUT_WIDTH) {
-        s.mat = MAT.cut;
-        s.aux = (-sy - SITE_HALF_DEPTH) / CUT_WIDTH;
+      // The building ground: trodden earth over the whole footprint, with a ragged edge where it
+      // meets the grass; the grass round it worn.
+      const g = buildingGround(model.map);
+      if (g) {
+        const d = groundEdge(g, wx, wy) - fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.05;
+        if (d < 0.03) s.mat = MAT.site;
+        else s.wear = Math.max(s.wear, smoothstep(0.14, 0.03, d) * 0.8);
       }
       break;
     }
@@ -455,7 +511,7 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
     if (paths.length > 0) {
       nearest(f.paths, paths, wx, wy, near);
       const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * 0.012;
-      s.wear = smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d + wobble);
+      s.wear = Math.max(s.wear, smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d + wobble));
     }
   }
 
@@ -852,9 +908,11 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
     case 'home':
       if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
       break;
-    case 'ark':
-      if (Math.abs(lx) < SITE_HALF_LENGTH && Math.abs(ly - SITE_CENTRE_Y) < SITE_HALF_DEPTH) s.mat = MAT.site;
+    case 'ark': {
+      const g = buildingGround(model.map);
+      if (g && outsideGround(g, wx, wy) < 0.03) s.mat = MAT.site;
       break;
+    }
     case 'tarpit':
       if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
       break;

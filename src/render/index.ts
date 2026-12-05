@@ -20,6 +20,7 @@
  *                               whether it is in view: for the DOM interface to anchor its labels.
  *                               No word is ever drawn in the scene.
  *   view.setQuality(name)       'low' | 'medium' | 'high'; view.quality is the current one.
+ *   view.setPhase(phase)        'day' | 'evening' | 'auto': what the family's figures show (art/family.ts).
  *   view.onHexTapped(fn)        fn(hex) after a short tap or click on the map (never after a drag).
  *   view.onCameraChanged(fn)    fn({ x, z, zoom, planning }) after the camera moved.
  *   view.stats()                triangles, draw calls, memory: numbers for tuning.
@@ -37,7 +38,7 @@
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
@@ -55,19 +56,25 @@ import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
 import type { ModelKind } from './models.ts';
 import { ObjectLayer } from './objects.ts';
-import { Overlay } from './overlay.ts';
+import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
 import { groundHit, pickHex } from './pick.ts';
 import { Planning } from './planning.ts';
 import { deviceFacts } from './device.ts';
-import { guessQuality, isQualityName, QUALITIES } from './quality.ts';
+import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
 import { patchObject, shared } from './shaders.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
+import { Figures } from './figures.ts';
+import { ArkLayer } from './ark.ts';
+import { shownAt } from './explored.ts';
+import { riverCourse } from '../art/placement.ts';
+import type { Phase } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
 
 export type { QualityName } from './quality.ts';
+export type { Phase } from '../art/family.ts';
 export { QUALITY_NAMES } from './quality.ts';
 export type { ModelKind } from './models.ts';
 export { MODEL_KINDS } from './models.ts';
@@ -82,7 +89,7 @@ export interface MapOptions {
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
-  readonly start?: { readonly hex?: number; readonly zoom?: number };
+  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
 }
 
 export interface CameraInfo {
@@ -112,6 +119,12 @@ export interface MapView {
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
   screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
   setQuality(name: QualityName): void;
+  /** What the family is shown doing: the day's work, the evening, or 'auto' (art/family.ts eveningShown). */
+  setPhase(phase: Phase): void;
+  /** For tests: the opacity (0 to 1) of the region overlay's picture at a ground point (scene x, z). */
+  probeOverlay(x: number, z: number): number;
+  /** For tests: where a worn path or the river crosses a region's rim (world x, y), with the rim's edge. */
+  rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[];
   readonly quality: QualityName;
   onHexTapped(fn: (hex: number) => void): () => void;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
@@ -140,6 +153,13 @@ const SHADOW_PROBES: readonly (readonly [number, number])[] = [
 ];
 /** How far the sun's shadow camera stands from the point the view looks at, world units. */
 const SUN_DISTANCE = 40;
+/** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
+const START_ZOOM = 0.53;
+const FAR_TREES_FROM = 0.68;
+const SMALL_SHADOWS_UNTIL = 0.62;
+/** Frames a second while a figure moves: on most devices, and at the low level. */
+const FIGURE_FPS = 30;
+const FIGURE_FPS_LOW = 20;
 /** Least time between two frames that only show freshly painted ground, milliseconds. */
 const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
@@ -160,7 +180,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   canvas.style.touchAction = 'none';
   container.append(canvas);
   const probeGl = canvas.getContext('webgl2', { antialias: false });
-  const guessed = guessQuality(deviceFacts(probeGl));
+  const facts = deviceFacts(probeGl);
+  const guessed = guessQuality(facts);
+  // Without a graphics chip every frame costs the processor dearly: the family holds its calm frames there.
+  const figuresMove = !softwareRenderer(facts);
   probeGl?.getExtension('WEBGL_lose_context')?.loseContext();
   // A context once asked for cannot change its options: use a fresh canvas for the renderer.
   canvas.remove();
@@ -255,6 +278,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const objects = new ObjectLayer(map, library, heights, quality);
   objects.buildStatic();
   ground.add(objects.group);
+  const ark = new ArkLayer(map);
+  ground.add(ark.group);
+  const figures = new Figures(map, heights, quality);
+  figures.setStill(still);
+  ground.add(figures.group);
   scene.add(ground);
   const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
   planning.paint(30);
@@ -269,6 +297,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const rig = new CameraRig(rect, (x, z) => level.at(x, z));
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
+  // Part of the way towards another hex, to frame two places at once (home and the building ground).
+  if (options.start?.toward !== undefined && map.hexes[options.start.toward]) {
+    const t = hexCentre(map, options.start.toward);
+    startAt.x += (t.x - startAt.x) * 0.6;
+    startAt.z += (t.z - startAt.z) * 0.6;
+  }
   let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
   let goal: CameraState | null = null;
   let lastCam = '';
@@ -287,7 +321,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     invalidate();
   };
   resize();
-  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? 0.45) });
+  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? START_ZOOM) });
 
   const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
   const planningAmount = (): number => rig.planningOf(cam.dist);
@@ -324,7 +358,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- Shimmer and frames -----
   let shimmerTimer = 0;
-  const shimmerWanted = (): boolean => quality.shimmer && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
+  // The shimmer is drawn only while explored water is in view (and the page is shown and motion allowed).
+  const waterPoints = riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  const viewFrustum = new Frustum();
+  const viewMatrix = new Matrix4();
+  let waterInView = false;
+  const findWater = (): void => {
+    viewMatrix.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
+    viewFrustum.setFromProjectionMatrix(viewMatrix);
+    waterInView = waterPoints.some((p) => viewFrustum.containsPoint(p) && shownAt(map, lastView, p.x, p.z));
+  };
+  const shimmerWanted = (): boolean => quality.shimmer && waterInView && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
   const shimmer = (): void => {
     shimmerTimer = 0;
     if (disposed || !shimmerWanted()) return;
@@ -412,6 +456,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     }
     if (marks.step(dt, reduced())) moving = true;
     rig.place(cam);
+    findWater();
     const zoom = rig.zoomOf(cam.dist);
     const plan = planningAmount();
     shared.uZoom.value = zoom;
@@ -427,8 +472,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (sun.castShadow) fitShadow();
     // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
     // (in the haze) and at the far zooms, where a tree is a few pixels.
-    objectsRef.current.setNear(cam.x, cam.z, zoom < 0.62 ? Math.max(1.2, cam.dist * 1.8) : -1);
-    objectsRef.current.setShadowDetail(zoom < 0.55);
+    objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
+    // The family: posed and, where motion is allowed and the map is in view, moving.
+    figures.setStill(reduced() || !figuresMove);
+    figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
+    const animating = figures.tick(dt, rig.camera, allowMotion);
     terrain.setFocus(cam.x, cam.z, zoom);
     if (still && queue.busy) queue.flush();
     renderer.render(scene, rig.camera);
@@ -444,8 +494,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       for (const fn of moved) fn(info);
     }
     if (moving) invalidate();
-    else startShimmer();
+    else {
+      startShimmer();
+      if (animating) nextFigureFrame();
+    }
   }
+
+  // The figures' frames: only while one in view moves, at most FIGURE_FPS a second (fewer at the low level).
+  let figureTimer = 0;
+  const nextFigureFrame = (): void => {
+    if (figureTimer || disposed) return;
+    figureTimer = window.setTimeout(() => {
+      figureTimer = 0;
+      invalidate();
+    }, 1000 / (quality.name === 'low' ? FIGURE_FPS_LOW : FIGURE_FPS));
+  };
 
   const ro = new ResizeObserver(() => resize());
   ro.observe(container);
@@ -463,6 +526,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
     const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
+    const figuresDone = figures.load(catalog).then(() => {
+      if (lastView) figures.update(lastView);
+      container.dataset['figures'] = String(figures.count);
+      invalidate();
+    });
     const [models, layers, skyEnv] = await Promise.all([
       loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
@@ -495,6 +563,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       ground.add(fresh.group);
       objectsRef.current = fresh;
     }
+    await figuresDone.catch(() => undefined);
     invalidate();
   };
   const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
@@ -529,6 +598,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       crops.set(looks, exploredOf(view), quality.groundScale);
       planning.setFields(looks, changed);
       objectsRef.current.update(view, looks);
+      figures.update(view);
+      ark.update(view);
+      container.dataset['figures'] = String(figures.count);
       if (still) queue.flush();
       invalidate();
     },
@@ -572,11 +644,22 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       renderer.setSize(width, height, false);
       shared.uPixelRatio.value = renderer.getPixelRatio();
       terrain.setQuality(quality);
+      figures.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
       overlay.setScale(quality.name === 'low' ? 48 : 72);
 
       startShimmer();
+      invalidate();
+    },
+    probeOverlay(x: number, z: number): number {
+      return overlay.alphaAt(x, z);
+    },
+    rimCrossings() {
+      return lastView ? rimCrossings(map, Overlay.looksOf(map, lastView)) : [];
+    },
+    setPhase(phase: Phase): void {
+      figures.setPhase(phase);
       invalidate();
     },
     get quality(): QualityName {
@@ -613,6 +696,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     dispose(): void {
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      if (figureTimer) window.clearTimeout(figureTimer);
+      figures.dispose();
+      ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
       queue.stop();
       ro.disconnect();

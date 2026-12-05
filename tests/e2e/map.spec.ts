@@ -1,26 +1,15 @@
-import type { Page, TestInfo } from '@playwright/test';
-import { expect, openGame, test } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+import { expect, languages, test } from './fixtures.ts';
+import { data, map, openFixture, openMap } from './map-helpers.ts';
+
+// A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
 
 /**
  * The map (src/render) on the fixture page. The renderer exposes what a test needs as data attributes on
  * its container (`.map-view`): data-map-ready, data-selected, data-zoom, data-centre-hex, data-frames.
  * Pixels are never read.
  */
-
-const map = (page: Page) => page.locator('.map-view');
-
-async function openMap(page: Page, testInfo: TestInfo, query = ''): Promise<boolean> {
-  // The map's mount and its model set take several times longer on the throttled phone: give the test the time.
-  if (testInfo.project.name === 'phone-landscape-slow') test.slow();
-  await openGame(page, `fixture=early&quality=low${query}`);
-  if (testInfo.project.metadata['rotateScreen'] === true) return false;
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  return true;
-}
-
-async function data(page: Page, name: string): Promise<string> {
-  return (await map(page).getAttribute(`data-${name}`)) ?? '';
-}
 
 async function centre(page: Page): Promise<{ x: number; y: number }> {
   const box = await map(page).boundingBox();
@@ -48,8 +37,9 @@ async function touch(page: Page, paths: { x: number; y: number }[][], steps = 6)
   await session.detach();
 }
 
-test('the page with a fixture shows the map full-screen, and the page itself does not scroll', async ({ page }, testInfo) => {
-  const shown = await openMap(page, testInfo);
+for (const lang of languages) {
+  test(`the page with a fixture shows the map full-screen, and the page itself does not scroll, in ${lang}`, async ({ page }, testInfo) => {
+  const shown = await openMap(page, testInfo, '', lang);
   if (!shown) {
     await expect(map(page)).toBeHidden();
     return;
@@ -60,7 +50,8 @@ test('the page with a fixture shows the map full-screen, and the page itself doe
   await expect(page.locator('.map-view canvas')).toBeVisible();
   expect(await data(page, 'selected')).toBe('');
   await pageNotZoomedOrScrolled(page);
-});
+  });
+}
 
 test('a tap or click selects the hex under it and does not move the map', async ({ page }, testInfo) => {
   if (!(await openMap(page, testInfo))) return;
@@ -76,7 +67,8 @@ test('a tap or click selects the hex under it and does not move the map', async 
 });
 
 test('a drag moves the map and selects nothing', async ({ page }, testInfo) => {
-  if (!(await openMap(page, testInfo, '&zoom=0.3'))) return;
+  // A middle zoom (the closest zooms are the people's scale, where a drag of 160 px stays inside one hex).
+  if (!(await openMap(page, testInfo, '&zoom=0.4'))) return;
   const c = await centre(page);
   const before = await data(page, 'centre-hex');
   if (testInfo.project.use.hasTouch) {
@@ -146,11 +138,52 @@ test('the keys + and - zoom and the arrow keys pan, at once for reduced motion',
 test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (!(await openMap(page, testInfo))) return;
-  // Let the first pictures settle (the sharp ground is painted in after the first frame).
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 25_000 });
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 25_000 });
+  // Let the first pictures settle (the sharp ground is painted in after the first frame; the model
+  // set and the family load meanwhile, slowly on the throttled phone).
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
   await page.waitForTimeout(300);
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1200);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+test('the family stands on the map, and a still picture holds still', async ({ page }, testInfo) => {
+  if (!['desktop', 'tablet', 'phone-landscape'].includes(testInfo.project.name)) return;
+  if (!(await openFixture(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0'))) return;
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+test('two fingers pinching away from the middle keep the land between them in place', async ({ page }, testInfo) => {
+  if (!testInfo.project.use.hasTouch) return;
+  if (!(await openMap(page, testInfo))) return;
+  const c = await centre(page);
+  const box = await map(page).boundingBox();
+  const w = box?.width ?? 800;
+  const h = box?.height ?? 600;
+  const p = { x: c.x + w * 0.2, y: c.y + h * 0.1 };
+  const s = Math.min(70, w * 0.12);
+  await page.touchscreen.tap(p.x, p.y);
+  await expect(map(page)).not.toHaveAttribute('data-selected', '');
+  const hex = await data(page, 'selected');
+  const before = Number(await data(page, 'zoom'));
+  await touch(page, [
+    [
+      { x: p.x - s * 0.25, y: p.y },
+      { x: p.x - s, y: p.y },
+    ],
+    [
+      { x: p.x + s * 0.25, y: p.y },
+      { x: p.x + s, y: p.y },
+    ],
+  ]);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(before);
+  await page.touchscreen.tap(p.x, p.y);
+  await expect(map(page)).toHaveAttribute('data-selected', hex);
 });
