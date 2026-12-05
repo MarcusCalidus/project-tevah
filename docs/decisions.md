@@ -101,6 +101,22 @@ The `content` agent raised nine questions with its draft. Three were already set
 | 28 | German names of the two states of tar | **„Teer (roh)“ and „Teer (gekocht)“.** English: "Raw tar" and "Prepared tar". | „Rohteer“ and „Kochteer“; „Rohteer“ and „Streichteer“ |
 | 29 | Name of the one-year food store | **"Ark stores" / „Archenvorrat“.** The game does not say "voyage": the ark did not need to travel. This also replaces "voyage stores" in `docs/tier1-rules.md`. | "Food for the ark"; "Voyage stores" |
 
+## 2026-12-05: music and sound
+
+Marco asked whether the music should come from Google Lyria or be generated in code, and which would sound more like a Civilization game. The lead recommended code-generated music: Lyria produces audio files, which the hard rules exclude, and sounding like Civilization's score is what the concept rules out. Marco's answer, in his words: "use web audio. create rich audio tracks that sound professional".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 30 | Music and sound | **Web Audio synthesis only; no generated or recorded audio files.** The tracks are to be rich and to sound professional. |
+
+What the lead takes "rich" and "professional" to mean, as the bar for the `art-audio` agent; Marco judges the result by ear at an audio checkpoint:
+
+- Several distinct instrument voices built from proper synthesis (plucked strings, a frame drum, a reed flute, a soft sustained voice), not bare oscillators.
+- Space and balance: a reverb whose impulse response is generated in code, stereo placement, and a limiter on the output, so that nothing clips on a phone speaker and nothing sounds dry.
+- Composed music: a theme with a melody, a bass line and harmony, in sections that return, with a layer added as each build stage of the ark is finished (the concept's "theme that slowly grows richer").
+- Ambience per terrain and work sounds (axe, adze, mallet) that sit in the same space as the music.
+- It still follows `CONTRIBUTING.md` section 4: silent until the first tap, quiet in Silent Mode on iPhone and iPad, tension never as a held drone, no rain in tier 1.
+
 ## 2026-12-05: findings that change the kickoff's assumptions
 
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.

@@ -100,6 +100,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 - Nothing flashes. Any brightening comes up and fades over at least four tenths of a second. Animations and camera easing stop for a player whose device asks for reduced motion.
 - **Camera:** the map zooms with the mouse wheel, a trackpad pinch and two fingers, centred on the cursor or between the fingers, and moves under one finger or the mouse. A short tap selects and does not move the map. The interface does not scale with the map, and the page itself is never zoomed.
 - **Devices:** desktop and tablet come first. A phone held sideways gets a layout of its own. Held upright, a phone asks to be turned. Every button and every selectable hex is at least 44 CSS pixels on a touch screen, or selection goes to the nearest hex. Hover is never the only way to see something.
+- **Music and sound are synthesized with the Web Audio API and are meant to sound rich and professional** (decided 2026-12-05): distinct instrument voices, a reverb generated in code, stereo placement, a limiter on the output, and composed music that gains a layer with each finished build stage. No generated or recorded audio file is used.
 - **Sound** is silent until the player's first tap, click or key press. On iPhone and iPad the game stays quiet in Silent Mode; never work around it (no HTML audio element, no `playback` audio session). Tension is never a held drone and is no louder than the rest. Rain belongs to a later phase.
 
 ## 5. Code

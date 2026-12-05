@@ -35,6 +35,8 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 
 ## Rules for the sound
 
+- **The bar (decision 30, 2026-12-05):** the maintainer wants rich audio tracks that sound professional. That means distinct instrument voices built with real synthesis technique (for example plucked strings by a delay-line model, a frame drum from filtered noise and tuned resonances, a reed flute with breath noise and vibrato), a reverb whose impulse response you generate in code, stereo placement, a limiter on the output, and music that is composed: melody, bass and harmony in sections that return, with a layer added for each finished build stage of the ark. Bare oscillators with an envelope do not meet the bar. Test on small speakers: nothing may clip, and the melody must carry without bass.
+
 - Web Audio synthesis only. No audio file, no HTML audio element, no audio session set to `playback`.
 - Silent until the player's first tap, click or key press.
 - Tension is never a held drone and is never louder than the rest.
