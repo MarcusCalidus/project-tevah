@@ -12,13 +12,13 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 
 **Established**
 
-- **Shape.** According to *Insight*, the ark was not built like a ship. It was a long box: straight sides, a level bottom, and corners that were probably square. It did not have to travel or be steered, only to float and keep the water out, so it had no use for a curved hull or a pointed front. The Hebrew word is *tevah*; the Study Edition's footnote on Genesis 6:14 explains "ark" as a large vessel, literally a chest.
+- **Shape.** According to *Insight*, the ark was not built like a ship. It was a long box: straight sides, a level bottom, and corners that were probably square. Its job was to float and stay dry inside. Nobody had to sail or steer it, so a hull with curves and a sharp front end would have served no purpose. The Hebrew word is *tevah*; the Study Edition's footnote on Genesis 6:14 explains "ark" as a large vessel, literally a chest.
 - **Keel, bow and stern.** The article does not use the word "keel" (English) or "Kiel" (German), nor stern or rudder. A keel is not addressed, and the shape it describes (flat bottom, no sharp bow) gives no reason for one.
 - **Size.** 300 × 50 × 30 cubits (Genesis 6:15). The Study Edition's footnote gives a cubit of about 44.5 cm. With that cubit *Insight* gives about 133.5 × 22.3 × 13.4 m, a gross volume of about 40,000 m³ and a length six times the width. It mentions that a longer cubit is possible too. *Insight* "Deluge" also gives about 40,000 m³.
 - **Decks.** Two inner floors made three decks, with a floor space of about 8,900 m² in all (*Insight* "Ark"). The verse names a lower, a second and a third deck (Genesis 6:16).
 - **Compartments.** The verse has them (Genesis 6:14). The *Insight* article does not describe them. Their number, size and layout are not stated anywhere read.
-- **Window.** The Hebrew word is *tsohar* (German Study Edition: *zóhar*). The Study Edition's footnote on Genesis 6:16, in both languages, gives two readings: an opening for light, or a roof sloping about one cubit. *Insight* says scholars differ: some connect the word with light, others with a roof. It names two possibilities for the one cubit: an opening about a cubit high running round all four sides just under the roof (it estimates about 140 m² of opening), or a gabled roof whose ridge stands a cubit above the walls. Neither is stated as certain.
-- **Roof.** *Insight* leaves the roof open: flat or slightly sloped; it reports one scholar's view of a gabled roof with a gentle pitch that lets rain run off.
+- **Window.** The Hebrew word is *tsohar* (German Study Edition: *zóhar*). The Study Edition's footnote on Genesis 6:16, in both languages, gives two readings: an opening for light, or a roof sloping about one cubit. *Insight* says scholars differ: some connect the word with light, others with a roof. It names two possibilities for the one cubit: a gap for light, one cubit tall, along the top of the walls on every side (the article works out roughly 140 m² for it), or a roof whose middle line lies one cubit higher than its edges. Neither is stated as certain.
+- **Roof.** *Insight* leaves the roof open: flat or slightly sloped; it mentions one scholar who pictures a slightly pitched roof from which water drains.
 - **Door.** A door in the side, for loading and unloading (*Insight* "Ark"; Genesis 6:16, where the Study Edition says "entrance", German "Eingang"; Genesis 7:16 says "door", German "Tür").
 
 **Not known or not stated:** the number and layout of the compartments, the roof's exact form, how the window was made, where on the side the door was, how the decks were reached, the construction method, and the exact length of the cubit used.
@@ -38,7 +38,7 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 
 **Established**
 
-- **Wood.** The verse names resinous wood (German: harzhaltiges Holz) (Genesis 6:14). *Insight* "Resinous Tree" says the Hebrew word is *gopher*, that the tree cannot be identified with certainty, that some link the name to the Hebrew word for tar because the words sound alike, and that many scholars favour the cypress for its durability and resistance to decay. *Insight* "Ark" also mentions cypress as a suggestion.
+- **Wood.** The verse names resinous wood (German: harzhaltiges Holz) (Genesis 6:14). *Insight* "Resinous Tree" says the Hebrew word is *gopher*, that the tree cannot be identified with certainty, that some link the name to the Hebrew word for tar because the words sound alike, and that the cypress is the tree most often suggested, because its wood lasts and does not rot easily. *Insight* "Ark" also mentions cypress as a suggestion.
 - **Tar.** The verse says the ark was to be covered with tar inside and outside (Genesis 6:14). The footnote in both languages gives "pitch" / "Pech" as another rendering. *Insight* "Bitumen" describes bitumen as a dark mineral substance, asphalt, that occurs naturally; it gives the Hebrew word at Genesis 6:14 as *kopher*, tied to its use as a coating for woodwork, and says its waterproofing made it useful even before the Flood. It mentions bitumen pits in the Dead Sea region (Genesis 14:10) and its use as mortar at Babel (Genesis 11:3).
 
 **Not known or not stated:** which tree it was; how the tar was gathered, prepared or applied (no page read says it was heated or boiled); how thick the coating was. *Insight* "Bitumen" refers to a separate article "Pitch", which was not read.
@@ -59,7 +59,7 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 
 ### B4. Clothing
 
-**Established:** *Insight* "Dress" says the first coverings were of fig leaves, sewn by Adam and Eve, and that God then made them long garments of skin (Genesis 3:7, 21). It describes later Hebrew dress (an inner garment, a tunic, a large outer mantle, a girdle, wool and linen), which belongs to a much later time.
+**Established:** *Insight* "Dress" says the first coverings were of fig leaves, sewn by Adam and Eve, and that they were then given clothing made from skins (Genesis 3:7, 21). It describes later Hebrew dress (an inner garment, a tunic, a large outer mantle, a girdle, wool and linen), which belongs to a much later time.
 
 **Not stated:** the article says nothing about how people dressed in Noah's time or before the Flood. Its only Noah-related detail is after the Flood. **The sources read are silent on clothing before the Flood.**
 
@@ -90,9 +90,9 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 **Established**
 
 - **When.** *Insight* "Noah" says the instructions for the ark came when Noah's three sons were grown and married (Genesis 6:13-18). It dates Japheth's birth about 20 years after God set the 120-year limit of Genesis 6:3, and Shem about two years later. It does not give Noah's age at the commission.
-- **How long.** *Insight* "Noah" reasons from those dates that only some 40 or 50 years likely remained before the Flood when the instructions came. It presents this as likely, not certain. *Insight* "Deluge" says the building took years and gives perhaps 50 years. Neither gives the building time as a figure from scripture.
+- **How long.** *Insight* "Noah" reasons from those dates that the Flood was likely 40 to 50 years away when the instructions came. It presents this as likely, not certain. *Insight* "Deluge" says the building took years and gives perhaps 50 years. Neither gives the building time as a figure from scripture.
 - **Who helped.** *Insight* "Noah" says Noah's family helped him: his wife, his sons and their wives. It mentions no one else.
-- **Preaching.** Noah is called a preacher of righteousness (2 Peter 2:5); by faith he built the ark to save his household (Hebrews 11:7). *Insight* "Noah" says the people did not believe the warning and went on with eating and drinking, paying no attention, until the Flood came (Matthew 24:38, 39; Luke 17:27). Neither article says how Noah preached.
+- **Preaching.** Noah is called a preacher of righteousness (2 Peter 2:5); by faith he built the ark to save his household (Hebrews 11:7). *Insight* "Noah" says the people did not believe the warning. They carried on with everyday life and took no notice until the Flood was upon them (Matthew 24:38, 39; Luke 17:27). Neither article says how Noah preached.
 - **The Flood.** Noah was 600 years old when the Flood began, in the second month on the 17th day (Genesis 7:6, 11). *Insight* "Deluge" dates it to 2370 B.C.E.
 
 **Not stated:** Noah's age at the commission, the exact building time, where the ark was built, the methods, and how the preaching was done.
@@ -103,8 +103,8 @@ Facts that the art and the texts of Project Tevah depend on, looked up by the `c
 
 **Established**
 
-- Genesis 6:1-4: angels, here called sons of the true God, took women as wives. The sons born to them are described as mighty and famous. The passage says that the Nephilim lived in that time. The Study Edition's footnotes explain the sons of the true God as angels and the name Nephilim as probably meaning those who make others fall.
-- Genesis 6:11-13: the earth had gone to ruin, and violence filled it.
+- Genesis 6:1-4: angels, here called sons of the true God, took women as wives. The sons born to them are described as mighty and famous. The passage says that the Nephilim lived in that time. The Study Edition's footnotes say that the sons of the true God are angels, and that the name Nephilim probably has to do with causing others to fall.
+- Genesis 6:11-13: violence was everywhere, and in God's eyes the earth was ruined.
 - *Insight* "Nephilim": the fathers were angels who took human form; the Nephilim were violent men who oppressed others and made life on earth worse. The article describes no single deed. Genesis 6 does not give their size; some translations call them giants, and the article treats the giants of Numbers 13:33 as part of the spies' frightening report, not as the same people. The Nephilim did not survive the Flood; their fathers are now held under restraint and can no longer take human form. The summary also reported that the article says they apparently had no children (check this on the page before using it).
 - *Insight* "Noah" describes the violence and the corruption of that time without the word Nephilim.
 
@@ -154,6 +154,8 @@ Opened on 2026-12-05 unless noted.
 The wol.jw.org address of an *Insight* article appears to use the same document number in both languages (seen for "Ark" / „Arche“). The English wol.jw.org addresses of the other articles were not looked up.
 
 ## Questions for the maintainer
+
+**Answered on 2026-12-05** (`docs/decisions.md`, decisions 17 to 22): questions 1, 2, 3, 4, 5 and 7, and question 6 as far as axes and adzes go. Still open: saws (question 6) and "entrance" or "door" (question 8). The questions are kept below as they were asked.
 
 1. **First stage name.** *Insight* "Ark" describes a flat-bottomed, chest-like vessel and does not mention a keel. May the stage be called "hull frame" / „Rumpfrahmen“ (or another neutral name) instead of "keel and frame"?
 2. **Season names.** Farming names (sowing, growing, harvest, a fourth) and no cold, snow or falling rain, as recommended in B5? Or another choice?

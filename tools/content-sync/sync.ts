@@ -40,6 +40,36 @@ function formatItem(id: string, item: ParsedItem): string {
   return `- [${item.checked ? 'x' : ' '}] \`${id}\` · ${item.kind} · ${item.references} · en:${item.en} · de:${item.de}`;
 }
 
+/** A line that looks like a checklist line, however it is indented or bulleted. */
+const LOOSE_ITEM = /^\s*[-*+]\s*\[[ xX]?\]/;
+
+/** Trailing white space is not a change. */
+const withoutTrailingSpace = (text: string): string =>
+  text
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n');
+
+/** Reads the lines of the "## Items" section: the checklist lines by id, and everything else. */
+function readItems(section: readonly string[], problems: string[]): { existing: Map<string, ParsedItem>; other: string[] } {
+  const existing = new Map<string, ParsedItem>();
+  const other: string[] = [];
+  for (const raw of section) {
+    const line = raw.trimEnd();
+    if (line.startsWith('- [')) {
+      const parsed = parseItem(line);
+      if (!parsed) problems.push(`Cannot read the checklist line: ${line}`);
+      else if (existing.has(parsed.id)) problems.push(`Item "${parsed.id}" is listed twice.`);
+      else existing.set(parsed.id, parsed.item);
+    } else if (LOOSE_ITEM.test(line)) {
+      problems.push(`A checklist line must start with "- [ ]" or "- [x]" at the beginning of the line, with no indent and no other bullet: ${line}`);
+    } else if (line.trim() !== '' && line.trim() !== PLACEHOLDER) {
+      other.push(raw);
+    }
+  }
+  return { existing, other };
+}
+
 /** Computes the new checklist and status from the content index and the translation files. Writes nothing. */
 export function computeSync(root: string, items: readonly ContentItem[]): SyncResult {
   const problems: string[] = [];
@@ -56,18 +86,7 @@ export function computeSync(root: string, items: readonly ContentItem[]): SyncRe
   let end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   if (end < 0) end = lines.length;
 
-  const existing = new Map<string, ParsedItem>();
-  const other: string[] = [];
-  for (const line of lines.slice(start + 1, end)) {
-    if (line.startsWith('- [')) {
-      const parsed = parseItem(line);
-      if (!parsed) problems.push(`Cannot read the checklist line: ${line}`);
-      else if (existing.has(parsed.id)) problems.push(`Item "${parsed.id}" is listed twice.`);
-      else existing.set(parsed.id, parsed.item);
-    } else if (line.trim() !== '' && line.trim() !== PLACEHOLDER) {
-      other.push(line);
-    }
-  }
+  const { existing, other } = readItems(lines.slice(start + 1, end), problems);
 
   const catalog = loadCatalog(root);
   problems.push(...catalog.problems);
@@ -116,7 +135,26 @@ export function computeSync(root: string, items: readonly ContentItem[]): SyncRe
   const rebuilt = [...lines.slice(0, start + 1), '', ...body, '', ...lines.slice(end)];
   const checklist = rebuilt.join('\n');
   const status = `${JSON.stringify({ checked: checkedIds.sort() }, null, 2)}\n`;
-  return { problems, checklist, status, changed: checklist !== original || status !== originalStatus };
+  return { problems, checklist, status, changed: withoutTrailingSpace(checklist) !== withoutTrailingSpace(original) || status !== originalStatus };
+}
+
+/**
+ * Every item whose line in docs/content-check.md is `[x]`, with its fingerprints, exactly as the file has them.
+ * A reviewer compares this output with the one of the previous commit to see what was cleared.
+ */
+export function clearedItems(root: string): { problems: string[]; lines: string[] } {
+  const problems: string[] = [];
+  const path = join(root, 'docs', 'content-check.md');
+  const lines = (existsSync(path) ? readFileSync(path, 'utf8') : '').split('\n');
+  const start = lines.findIndex((line) => line.trim() === '## Items');
+  if (start < 0) return { problems: ['docs/content-check.md has no "## Items" section.'], lines: [] };
+  let end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  if (end < 0) end = lines.length;
+  const { existing } = readItems(lines.slice(start + 1, end), problems);
+  const cleared = [...existing]
+    .filter(([, item]) => item.checked)
+    .map(([id, item]) => `${id} · ${item.kind} · ${item.references} · en:${item.en} · de:${item.de}`);
+  return { problems, lines: cleared };
 }
 
 export function writeSync(root: string, result: SyncResult): void {

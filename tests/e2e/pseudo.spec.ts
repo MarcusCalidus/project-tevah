@@ -1,51 +1,30 @@
-import { expect, openGame, test } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test } from './fixtures.ts';
 
 /**
- * "No text in code": in the pseudo-language every looked-up string is wrapped in the markers,
- * so any visible text on the page without them was written in code. The check walks the whole
- * page, so screens added later are covered without changing it.
+ * "No text in code". These specs run against the pseudo-language build (see tests/e2e/ports.ts).
+ * The check itself is `expectOnlyTranslatedText` (tests/e2e/pseudo-check.ts), which looks at the
+ * page as it is at that moment.
+ *
+ * A screen added later is NOT covered automatically. A state that appears after a click, a panel, a dialog,
+ * a report, is not on the page when the page is opened. Every spec that opens such a state must call
+ * `expectOnlyTranslatedText(page, '<name of the state>')` once it is open, with the page in `lang=xx`
+ * (open it with `openGame(page, 'lang=xx&...')`). States that a `fixture=` opens straight away are covered by
+ * the walk over all fixtures below.
  */
-test('every visible text is wrapped in the pseudo-language markers', async ({ page }) => {
+test.use({ baseURL: pseudoUrl });
+
+test('every visible text on the title screen is a translated string', async ({ page }) => {
   await openGame(page, 'lang=xx');
+  await expectOnlyTranslatedText(page, 'title screen');
+});
 
-  const unwrapped = await page.evaluate(() => {
-    const open = '⟦';
-    const close = '⟧';
-    const wrapped = (s: string) => s.startsWith(open) && s.endsWith(close);
-    const isVisible = (el: Element): boolean => {
-      for (let node: Element | null = el; node; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-      }
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    };
-    const bad: string[] = [];
-    let seen = 0;
-
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const value = (node.textContent ?? '').trim();
-      const parent = node.parentElement;
-      if (!value || !parent || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(parent.tagName)) continue;
-      if (!isVisible(parent)) continue;
-      seen++;
-      if (!wrapped(value)) bad.push(`text: ${value}`);
-    }
-    for (const el of document.body.querySelectorAll('*')) {
-      if (!isVisible(el)) continue;
-      for (const attr of ['aria-label', 'title', 'alt', 'placeholder']) {
-        const value = el.getAttribute(attr);
-        if (value) {
-          seen++;
-          if (!wrapped(value)) bad.push(`${attr}: ${value}`);
-        }
-      }
-    }
-    if (!wrapped(document.title)) bad.push(`document title: ${document.title}`);
-    return { bad, seen };
-  });
-
-  expect(unwrapped.seen, 'the page should show some text').toBeGreaterThan(0);
-  expect(unwrapped.bad).toEqual([]);
+test('every fixture the page knows shows only translated text', async ({ page }) => {
+  await openGame(page, 'lang=xx');
+  const names = await page.evaluate(() => (document.documentElement.dataset['fixtures'] ?? '').split(',').filter(Boolean));
+  // With no fixtures yet this walks nothing and passes; the list lives in KNOWN_FIXTURES in src/app/main.ts.
+  for (const name of names) {
+    await openGame(page, `lang=xx&fixture=${name}`);
+    await expectOnlyTranslatedText(page, `fixture ${name}`);
+  }
+  expect(names.every((name) => /^[a-z0-9_]+$/.test(name))).toBe(true);
 });

@@ -20,6 +20,8 @@ export const test = base.extend<Options>({
 });
 
 export { expect };
+export { expectOnlyTranslatedText } from './pseudo-check.ts';
+export { deployedUrl, pseudoUrl } from './ports.ts';
 
 export type Lang = 'en' | 'de';
 export const languages: readonly Lang[] = ['en', 'de'];

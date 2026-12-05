@@ -39,7 +39,7 @@ The content entries in `src/lang/en/` and `src/lang/de/`, the content index in `
 - **Persons named in scripture** appear only where the account places them.
 - **Whatever scripture does not state is labelled.** Every notes view entry says plainly that it is a game assumption. Practices of family worship are presented as lasting principles, not as Noah's recorded practice.
 - **Nobody in the household lies.** No joke without the maintainer's approval; write none.
-- **Seasons:** do not describe cold, snow or frost. What the seasons before the Flood were like is an open point; name it in `docs/content-check.md`.
+- **Seasons:** the four turns have farming names (decided 2026-12-05). No text mentions cold, snow, frost or falling rain.
 - **Language:** today's language for players under 30. English dialogue and interface text contract ("don't", "it's"); narration of the account keeps full forms. German speech uses the Perfekt, narration the Präteritum; „ and “ for quotation marks; "du" inside the family. A period word such as "cubit" stays and is explained once in a few words.
 - If a period word, a name or a fact is uncertain, say so in `docs/content-check.md`. Uncertainty you report is useful; uncertainty you hide is a defect.
 

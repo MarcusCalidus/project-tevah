@@ -18,7 +18,7 @@ describe('asset check', () => {
     expect(checkBuild(`${root}/dist`)).toEqual([]);
   });
 
-  it.each(['a.png', 'x/a.svg', 'a.mp3', 'a.woff2', 'favicon.ico', 'a.ttf', 'A.JPG'])('fails on %s in the build', (name) => {
+  it.each(['a.png', 'x/a.svg', 'a.mp3', 'a.woff2', 'favicon.ico', 'a.ttf', 'A.JPG', 'a.jxl', 'a.psd', 'a.avif', 'a.heic', 'x.ico', 'site.webmanifest'])('fails on %s in the build', (name) => {
     const root = repo({ 'dist/index.html': '', [`dist/${name}`]: 'x' });
     expect(checkBuild(`${root}/dist`)).toHaveLength(1);
   });
@@ -57,5 +57,23 @@ describe('asset check', () => {
     expect(problems).toContain('remote <link>');
     expect(problems).toContain('remote src');
     expect(problems).toContain('Source contains an image');
+  });
+
+  it.each([
+    ["const u = 'https://cdn.example.com/' + 'pic.png';"],
+    ["const u = ['https://cdn.example.com', 'pic.jxl'].join('/');"],
+    ["const u = `https://cdn.example.com/${name}` + '.webmanifest';"],
+    ["const u = 'https:' + '//cdn.example.com/' + 'a.avif';"],
+    ["const u = 'ftp://example.com/a.heic';"],
+    ["const u = 'https://example.com/a.psd?x=1';"],
+    ["const u = 'https://example.com/' +\n  'dir/' +\n  'a.ico';"],
+  ])('fails on a remote asset address, also one built from parts: %s', (content) => {
+    const root = repo({ 'src/app/a.ts': content });
+    expect(checkSource(root).length).toBeGreaterThan(0);
+  });
+
+  it('does not mistake a page link next to a local name for an asset address', () => {
+    const root = repo({ 'src/app/a.ts': "const link = 'https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6';\nconst name = 'ui.png_note';" });
+    expect(checkSource(root)).toEqual([]);
   });
 });
