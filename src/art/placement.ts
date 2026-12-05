@@ -15,7 +15,7 @@
 import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
-import { FIELD_EDGE, groundModel, heightAt, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, SITE_CENTRE_Y, SITE_HALF_DEPTH, SITE_HALF_LENGTH, WOOD_FLOOR } from './ground.ts';
+import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 
@@ -283,7 +283,20 @@ export interface SettlementLayout {
   readonly animals: (ThingPlace & { readonly grazing: boolean })[];
   /** Some settlements close their front with wattle fences instead of low walls (model set). */
   readonly fences: FencePlace[];
+  /** One or two market stalls on open ground in the yard, their fronts to the south (model set). */
+  readonly stalls: ThingPlace[];
 }
+
+/** Where a market stall may stand (offsets from the hex's middle), clear of the middle where a figure stands. */
+const STALL_SPOTS: readonly Point[] = [
+  { x: 0.15, y: 0.13 },
+  { x: -0.15, y: 0.15 },
+  { x: 0.0, y: 0.18 },
+  { x: 0.2, y: 0.33 },
+  { x: -0.08, y: 0.43 },
+  { x: 0.38, y: -0.2 },
+  { x: -0.4, y: -0.24 },
+];
 
 /**
  * A settlement. With the model set: a cluster of houses standing roof to roof at the back of the
@@ -294,7 +307,7 @@ export interface SettlementLayout {
  * two runs (or, at some settlements, a wattle fence along the same line), except where the pen stands.
  */
 export function settlementLayout(map: GameMap, index: number): SettlementLayout {
-  const empty: SettlementLayout = { buildings: [], walls: [], clusters: [], dwellings: [], smithy: null, wares: null, tents: [], pen: null, animals: [], fences: [] };
+  const empty: SettlementLayout = { buildings: [], walls: [], clusters: [], dwellings: [], smithy: null, wares: null, tents: [], pen: null, animals: [], fences: [], stalls: [] };
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'settlement') return empty;
   const c = worldCentre(hex.col, hex.row);
@@ -348,28 +361,44 @@ export function settlementLayout(map: GameMap, index: number): SettlementLayout 
   // Half the settlements without tents fence their front with wattle instead (where the model set has fences).
   const fenced = !tented && m.next() < 0.5;
   const fences: FencePlace[] = fenced ? walls.map((w) => ({ points: w.points, gap: -1 })) : [];
-  return { buildings, walls, clusters, dwellings, smithy, wares, tents, pen, animals, fences };
+  // Market stalls: on the first clear spots (by the settlement's hash) away from every other piece.
+  // Rough radii of the pieces at their scale (world units), and a stall's own (about 2.5 by 2 m).
+  const pieces = [
+    ...clusters.map((t) => ({ x: t.x, y: t.y - 0.14 * t.scale, r: 0.3 * t.scale })),
+    ...dwellings.map((t) => ({ x: t.x, y: t.y, r: 0.15 })),
+    ...tents.map((t) => ({ x: t.x, y: t.y, r: 0.17 })),
+    ...(smithy ? [{ x: smithy.x, y: smithy.y, r: 0.17 }] : []),
+    ...(wares ? [{ x: wares.x, y: wares.y, r: 0.1 }] : []),
+    ...(pen ? [{ x: pen.x, y: pen.y, r: 0.16 }] : []),
+    { x: c.x, y: c.y, r: 0.06 },
+  ];
+  const stalls: ThingPlace[] = [];
+  const wanted = m.int(1, 2);
+  for (const spot of STALL_SPOTS.map((p) => ({ p, k: m.next() })).sort((a, b) => a.k - b.k)) {
+    if (stalls.length >= wanted) break;
+    const x = c.x + spot.p.x;
+    const y = c.y + spot.p.y;
+    if (pieces.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + 0.08) || stalls.some((q) => Math.hypot(q.x - x, q.y - y) < 0.2)) continue;
+    stalls.push({ x, y, rotation: m.range(-0.12, 0.12), scale: 1, variation: m.next() });
+  }
+  return { buildings, walls, clusters, dwellings, smithy, wares, tents, pen, animals, fences, stalls };
 }
 
 // ----- The building ground -----
 
 export interface SiteLayout {
-  /** The levelled ground: middle, half length east-west, half depth north-south. */
+  /** The levelled ground (ground.ts buildingGround): middle, half length east-west, half depth north-south. */
   readonly ground: { x: number; y: number; halfLength: number; halfDepth: number };
-  /**
-   * Lines set out along the two long sides only, each from one peg to another. Each peg leans
-   * outwards, away from its line, so a line never meets a peg square.
-   */
-  readonly lines: readonly { from: Point; to: Point }[];
-  readonly pegs: readonly { x: number; y: number; leanToward: number; height: number }[];
   /** Trestles: a short beam with its legs at its very ends, splayed outwards. */
   readonly trestles: readonly { x: number; y: number; length: number; height: number; rotation: number }[];
   /** Squared beams stacked staggered (never two by two). */
   readonly beams: { x: number; y: number; count: number; length: number; size: number; rotation: number };
+  /** Piles of logs, one on each side of the ark's row. */
   readonly logs: { x: number; y: number; count: number; rotation: number };
+  readonly logsNorth: { x: number; y: number; count: number; rotation: number };
   /** Planks stacked flat on bearers. */
   readonly planks: { x: number; y: number; rotation: number };
-  /** The pot for boiling tar on its hearth stones, at the ground's west end, away from the timber. */
+  /** The pot for boiling tar on its hearth stones, west of the timber. */
   readonly tarPot: { x: number; y: number; rotation: number };
   /**
    * The tools, each as the model set lays it: the axe driven into a block, the adze and the mallet
@@ -379,42 +408,63 @@ export interface SiteLayout {
   readonly tools: readonly { kind: 'axe' | 'adze' | 'mallet'; x: number; y: number; rotation: number }[];
 }
 
-/** The building ground next to home, with the work set out on it. No ark and no people. */
+/** One cubit in world units (0.445 m; a hex is 20 m). */
+export const CUBIT = 0.445 / 20;
+/** The width of the ark the work is set out round before a design is chosen (cubits, the commanded design). */
+const NOMINAL_WIDTH = 50;
+
+/**
+ * The work set out on the building ground (decision 79: the whole footprint is one ground), along
+ * the ark's row, south of where the ark's side will stand: trestles at the east end next to home,
+ * then the beams, the planks, a pile of logs and the tar pot further west, and a second pile of
+ * logs north of the row. No ark and no people.
+ */
 export function siteLayout(map: GameMap): SiteLayout {
+  const g = buildingGround(map);
   const hex = map.hexes[map.ark];
   const c = hex ? worldCentre(hex.col, hex.row) : { x: 0, y: 0 };
-  const y0 = c.y + SITE_CENTRE_Y;
-  const back = y0 - SITE_HALF_DEPTH + 0.06;
-  const front = y0 + SITE_HALF_DEPTH - 0.06;
-  const x0 = c.x - SITE_HALF_LENGTH + 0.05;
-  const x1 = c.x + SITE_HALF_LENGTH - 0.05;
-  // Each line runs only part of the way, so no stack stands across it.
-  const lines = [
-    { from: { x: c.x - 0.06, y: back }, to: { x: x1, y: back } },
-    { from: { x: x0, y: front }, to: { x: c.x + 0.07, y: front } },
-  ];
+  const ground = g ? { x: (g.x0 + g.x1) / 2, y: (g.y0 + g.y1) / 2, halfLength: (g.x1 - g.x0) / 2, halfDepth: (g.y1 - g.y0) / 2 } : { x: c.x, y: c.y, halfLength: 0.4, halfDepth: 0.2 };
+  const east = g ? g.eastX : c.x + 0.4;
+  const row = g ? g.rowY : c.y;
+  const south = row + (NOMINAL_WIDTH * CUBIT) / 2 + 0.13;
+  const north = row - (NOMINAL_WIDTH * CUBIT) / 2 - 0.13;
+  return {
+    ground,
+    trestles: [
+      { x: east - 0.17, y: south, length: 0.14, height: 0.05, rotation: 0 },
+      { x: east - 0.44, y: south + 0.02, length: 0.14, height: 0.05, rotation: 0.05 },
+    ],
+    beams: { x: east - 0.8, y: south + 0.03, count: 3, length: 0.2, size: 0.026, rotation: 0 },
+    planks: { x: east - 1.18, y: south + 0.02, rotation: 0.04 },
+    logs: { x: east - 1.65, y: south + 0.03, count: 4, rotation: 0.3 },
+    logsNorth: { x: east - 1.0, y: north - 0.02, count: 5, rotation: -0.25 },
+    tarPot: { x: east - 2.3, y: south + 0.02, rotation: 0.3 },
+    tools: [
+      { kind: 'axe', x: east - 0.3, y: south + 0.13, rotation: 0.1 },
+      { kind: 'adze', x: east - 0.6, y: south + 0.12, rotation: -0.08 },
+      { kind: 'mallet', x: east - 0.98, y: south + 0.14, rotation: 0.05 },
+    ],
+  };
+}
+
+/**
+ * The ark's outline as the view's design sets it, with pegs and lines: a line along each long side,
+ * from the east end at the ark hex westwards, each from one peg to the other, every peg leaning
+ * outwards away from its line (so a line never meets a peg square). Null when the design has no
+ * length or width yet.
+ */
+export function arkOutline(map: GameMap, lengthCubits: number | null, widthCubits: number | null): { lines: { from: Point; to: Point }[]; pegs: { x: number; y: number; leanToward: number; height: number }[] } | null {
+  const g = buildingGround(map);
+  if (!g || !lengthCubits || !widthCubits) return null;
+  const x1 = g.eastX - 0.06;
+  const x0 = Math.max(g.x0 + 0.02, x1 - lengthCubits * CUBIT);
+  const half = (widthCubits * CUBIT) / 2;
+  const lines = [-1, 1].map((side) => ({ from: { x: x0, y: g.rowY + side * half }, to: { x: x1, y: g.rowY + side * half } }));
   const pegs = lines.flatMap((l) => [
     { x: l.from.x, y: l.from.y, leanToward: Math.PI / 2, height: 0.05 },
     { x: l.to.x, y: l.to.y, leanToward: -Math.PI / 2, height: 0.05 },
   ]);
-  return {
-    ground: { x: c.x, y: y0, halfLength: SITE_HALF_LENGTH, halfDepth: SITE_HALF_DEPTH },
-    lines,
-    pegs,
-    trestles: [
-      { x: c.x - 0.2, y: y0 + 0.01, length: 0.14, height: 0.05, rotation: 0 },
-      { x: c.x + 0.03, y: y0 + 0.02, length: 0.14, height: 0.05, rotation: 0.05 },
-    ],
-    beams: { x: c.x + 0.27, y: front + 0.02, count: 3, length: 0.2, size: 0.026, rotation: 0 },
-    logs: { x: c.x - 0.3, y: back + 0.03, count: 4, rotation: 0.3 },
-    planks: { x: c.x + 0.25, y: y0 - 0.05, rotation: 0.04 },
-    tarPot: { x: c.x - 0.37, y: front - 0.01, rotation: 0.3 },
-    tools: [
-      { kind: 'axe', x: c.x - 0.11, y: y0 + 0.11, rotation: 0.1 },
-      { kind: 'adze', x: c.x + 0.12, y: y0 + 0.1, rotation: -0.08 },
-      { kind: 'mallet', x: c.x + 0.09, y: y0 - 0.07, rotation: 0.05 },
-    ],
-  };
+  return { lines, pegs };
 }
 
 // ----- Field edges -----

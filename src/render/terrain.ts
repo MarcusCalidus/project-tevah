@@ -91,7 +91,7 @@ interface Tile {
 }
 
 /** Zoom from which the land is drawn with a quarter of its triangles. */
-const COARSE_FROM = 0.55;
+const COARSE_FROM = 0.62;
 
 /**
  * Triangles over an nx by nz grid of vertices, using every `stride`th vertex (and always the last
@@ -335,7 +335,7 @@ export class Terrain {
       for (const t of this.tiles) t.mesh.geometry.setIndex(coarse ? t.coarseIndex : t.fine);
     }
     if (!this.quality.closeDetail) return;
-    if (zoom > 0.32) return;
+    if (zoom > 0.42) return;
     const d = this.detail;
     const inner = 0.9;
     const covered = (r: Rect | null): boolean => r !== null && x > r.x0 + inner && x < r.x1 - inner && z > r.z0 + inner && z < r.z1 - inner;
@@ -441,7 +441,9 @@ export class Terrain {
         const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
         const z = rect.z0 + ((j + 0.5) / h) * (rect.z1 - rect.z0);
         sampleGround(model, x, z, MASK_SCALE * 4, s);
-        data[j * w + i] = s.mat === MAT.bed || s.wear > 0.35 ? 0 : 255;
+        // No grid over the river bed, a worn path, or the building ground (one place for orders, where
+        // the ark's outline would cross the hex edges).
+        data[j * w + i] = s.mat === MAT.bed || s.mat === MAT.site || s.wear > 0.35 ? 0 : 255;
         let soil = 0;
         let trodden = 0;
         let sand = 0;

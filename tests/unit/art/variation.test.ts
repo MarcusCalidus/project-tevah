@@ -3,7 +3,7 @@ import { colourOf, FIELD_EDGE, groundModel, heightAt, hexDistance, MAT, newSampl
 import { hashInts, Variation } from '../../../src/art/hash.ts';
 import { hexAtWorld, pixelToWorld, worldCentre } from '../../../src/art/hex.ts';
 import { fbm, hash2, valueNoise } from '../../../src/art/noise.ts';
-import { homeLayout, pileLayout, riverCourse, settlementLayout, siteLayout, standAt, TIMBER_LEVELS, timberLevel } from '../../../src/art/placement.ts';
+import { arkOutline, CUBIT, homeLayout, pileLayout, riverCourse, settlementLayout, siteLayout, standAt, TIMBER_LEVELS, timberLevel } from '../../../src/art/placement.ts';
 import { riverLinks } from '../../../src/art/water.ts';
 import { getMap } from '../../../src/sim/index.ts';
 
@@ -126,12 +126,16 @@ describe('placement', () => {
     expect(homeLayout(map)).toEqual(homeLayout(map));
     expect(homeLayout(map).buildings.map((b) => b.role).sort()).toEqual(['dwelling', 'store']);
     for (const s of map.settlements) expect(settlementLayout(map, s).buildings.length).toBeGreaterThanOrEqual(4);
-    const site = siteLayout(map);
-    // Every line ends at a peg, and no peg stands under the middle of a line.
-    for (const l of site.lines) {
-      const ends = site.pegs.filter((p) => (p.x === l.from.x && p.y === l.from.y) || (p.x === l.to.x && p.y === l.to.y));
+    expect(siteLayout(map)).toEqual(siteLayout(map));
+    // The ark's outline: every line ends at a peg, and no peg stands under the middle of a line.
+    const outline = arkOutline(map, 300, 50);
+    expect(outline).not.toBeNull();
+    for (const l of outline?.lines ?? []) {
+      const ends = (outline?.pegs ?? []).filter((p) => (p.x === l.from.x && p.y === l.from.y) || (p.x === l.to.x && p.y === l.to.y));
       expect(ends).toHaveLength(2);
+      expect(Math.abs(l.to.x - l.from.x)).toBeCloseTo(300 * CUBIT, 5);
     }
+    expect(arkOutline(map, null, null)).toBeNull();
     expect(pileLayout(map, map.home, 12, 0).logs?.count).toBe(3);
   });
 });

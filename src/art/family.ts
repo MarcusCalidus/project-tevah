@@ -19,10 +19,11 @@
 
 import type { GameMap, MemberId, PlayerView } from '../sim/index.ts';
 import { features } from './features.ts';
-import { FIELD_EDGE, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
+import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
+import { villageLayout } from './people.ts';
 import { homeLayout, settlementLayout, siteLayout, standAt, timberLevel } from './placement.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
@@ -130,10 +131,12 @@ function blocks(map: GameMap, hex: number): Block[] {
   if (hex === map.ark) {
     const s = siteLayout(map);
     for (const t of s.trestles) out.push({ x: t.x, y: t.y, r: t.length * 0.55 });
-    out.push({ x: s.beams.x, y: s.beams.y, r: 0.12 }, { x: s.logs.x, y: s.logs.y, r: 0.1 }, { x: s.planks.x, y: s.planks.y, r: 0.11 }, { x: s.tarPot.x, y: s.tarPot.y, r: 0.04 });
+    out.push({ x: s.beams.x, y: s.beams.y, r: 0.12 }, { x: s.logs.x, y: s.logs.y, r: 0.1 }, { x: s.logsNorth.x, y: s.logsNorth.y, r: 0.1 }, { x: s.planks.x, y: s.planks.y, r: 0.11 }, { x: s.tarPot.x, y: s.tarPot.y, r: 0.04 });
     for (const t of s.tools) out.push({ x: t.x, y: t.y, r: 0.04 });
   }
   if (h.terrain === 'settlement') {
+    // The village people stand where they stand whoever comes: the family keeps clear of them.
+    for (const p of villageLayout(map, hex)) out.push({ x: p.x, y: p.y, r: 0.045 });
     const s = settlementLayout(map, hex);
     for (const t of s.clusters) out.push({ x: t.x, y: t.y - 0.14 * t.scale, r: 0.3 * t.scale });
     for (const t of s.dwellings) out.push({ x: t.x, y: t.y, r: 0.2 * t.scale });
@@ -165,8 +168,13 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
     const v = new Variation(hashInts(mi, hex, SALT.family));
     const phaseOf = v.next();
     const block = blocks(map, hex);
+    const onSite = hex === map.ark || (map.arkFootprint ?? []).includes(hex);
+    const ground = buildingGround(map);
     const clear = (x: number, y: number, keep = APART): boolean => {
-      if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
+      // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground.
+      if (onSite && ground) {
+        if (x < ground.x0 || x > ground.x1 || y < ground.y0 || y > ground.y1) return false;
+      } else if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
       sampleGround(model, x, y, 64, sample);
       if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
       if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
@@ -243,7 +251,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
         if (hex === map.ark) {
           // At one end of a trestle, looking along its beam: never in front of or behind it.
           const s = siteLayout(map);
-          const ends = s.trestles.flatMap((t) => [1, -1].map((side) => ({ x: t.x + side * (t.length / 2 + 0.03), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 })));
+          const ends = s.trestles.flatMap((t) => [1, -1].map((side) => ({ x: t.x + side * (t.length / 2 + 0.05), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 })));
           const start = Math.floor(v.next() * ends.length);
           for (let k = 0; k < ends.length; k++) {
             const e = ends[(start + k) % ends.length] as { x: number; y: number; rotation: number };
@@ -332,8 +340,17 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
           }
           return true;
         };
-        let route: Point[] | null = pathStretch(map, hex, v.next());
-        for (let k = 0; k < 24 && !walkable(route); k++) {
+        // Each carrier on a stretch of their own (two on one stretch would walk through each other).
+        const own = (r: Point[] | null): r is Point[] => {
+          if (!walkable(r)) return false;
+          const a = r[0] as Point;
+          const b = r[r.length - 1] as Point;
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          return !out.some((o) => o.route && Math.hypot((o.route[0] as Point).x + (o.route[o.route.length - 1] as Point).x - 2 * mid.x, (o.route[0] as Point).y + (o.route[o.route.length - 1] as Point).y - 2 * mid.y) < 2 * APART * 2) && !placed.some((p) => Math.hypot(p.x - mid.x, p.y - mid.y) < APART);
+        };
+        let route: Point[] | null = null;
+        for (let k = 0; k < 6 && !own(route); k++) route = pathStretch(map, hex, v.next());
+        for (let k = 0; k < 24 && !own(route); k++) {
           const a = v.range(0, Math.PI);
           const ox = c.x + v.range(-0.25, 0.25);
           const oy = c.y + v.range(-0.25, 0.25);
@@ -342,7 +359,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
             { x: ox + Math.cos(a) * ROUTE_HALF, y: oy + Math.sin(a) * ROUTE_HALF },
           ];
         }
-        if (!walkable(route)) {
+        if (!route || !own(route)) {
           standAround(doing, c.x, c.y, 0.12, 0.35);
           return;
         }

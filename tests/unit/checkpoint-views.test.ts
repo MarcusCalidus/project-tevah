@@ -23,3 +23,15 @@ describe('the map checkpoint’s views', () => {
     expect(view.explored[r as number]).toBeGreaterThan(0);
   });
 });
+
+describe('the home step’s views', () => {
+  it('shoots the home at the closest zoom in every viewport, and the market and the Nephilim once where the view has them', async () => {
+    const { homeShots } = await import('../../tools/checkpoint/views.ts');
+    expect(homeShots('start').map((s) => s.name)).toEqual(['home']);
+    const mid = homeShots('midgame');
+    expect(mid.map((s) => s.name)).toEqual(['home', 'market', 'nephilim']);
+    expect(mid[0]?.everyViewport).toBe(true);
+    expect(mid[0]?.query).toMatch(/hex=\d+&zoom=0&toward=\d+$/);
+    for (const s of mid.slice(1)) expect(s.everyViewport).toBe(false);
+  });
+});

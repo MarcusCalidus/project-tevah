@@ -67,6 +67,7 @@ import { patchObject, shared } from './shaders.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
+import { ArkLayer } from './ark.ts';
 import { shownAt } from './explored.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { Phase } from '../art/family.ts';
@@ -88,7 +89,7 @@ export interface MapOptions {
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
-  readonly start?: { readonly hex?: number; readonly zoom?: number };
+  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
 }
 
 export interface CameraInfo {
@@ -152,6 +153,10 @@ const SHADOW_PROBES: readonly (readonly [number, number])[] = [
 ];
 /** How far the sun's shadow camera stands from the point the view looks at, world units. */
 const SUN_DISTANCE = 40;
+/** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
+const START_ZOOM = 0.53;
+const FAR_TREES_FROM = 0.68;
+const SMALL_SHADOWS_UNTIL = 0.62;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -273,6 +278,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const objects = new ObjectLayer(map, library, heights, quality);
   objects.buildStatic();
   ground.add(objects.group);
+  const ark = new ArkLayer(map);
+  ground.add(ark.group);
   const figures = new Figures(map, heights, quality);
   figures.setStill(still);
   ground.add(figures.group);
@@ -290,6 +297,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const rig = new CameraRig(rect, (x, z) => level.at(x, z));
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
+  // Part of the way towards another hex, to frame two places at once (home and the building ground).
+  if (options.start?.toward !== undefined && map.hexes[options.start.toward]) {
+    const t = hexCentre(map, options.start.toward);
+    startAt.x += (t.x - startAt.x) * 0.6;
+    startAt.z += (t.z - startAt.z) * 0.6;
+  }
   let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
   let goal: CameraState | null = null;
   let lastCam = '';
@@ -308,7 +321,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     invalidate();
   };
   resize();
-  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? 0.45) });
+  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? START_ZOOM) });
 
   const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
   const planningAmount = (): number => rig.planningOf(cam.dist);
@@ -459,11 +472,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (sun.castShadow) fitShadow();
     // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
     // (in the haze) and at the far zooms, where a tree is a few pixels.
-    objectsRef.current.setNear(cam.x, cam.z, zoom < 0.62 ? Math.max(1.2, cam.dist * 1.8) : -1);
-    objectsRef.current.setShadowDetail(zoom < 0.55);
+    objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
-    figures.setNear(cam.x, cam.z, zoom < 0.62 ? Math.max(1.2, cam.dist * 1.8) : -1);
+    figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
     const animating = figures.tick(dt, rig.camera, allowMotion);
     terrain.setFocus(cam.x, cam.z, zoom);
@@ -586,6 +599,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       planning.setFields(looks, changed);
       objectsRef.current.update(view, looks);
       figures.update(view);
+      ark.update(view);
       container.dataset['figures'] = String(figures.count);
       if (still) queue.flush();
       invalidate();
@@ -684,6 +698,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
+      ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
       queue.stop();
       ro.disconnect();

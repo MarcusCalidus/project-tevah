@@ -67,7 +67,8 @@ test('a tap or click selects the hex under it and does not move the map', async 
 });
 
 test('a drag moves the map and selects nothing', async ({ page }, testInfo) => {
-  if (!(await openMap(page, testInfo, '&zoom=0.3'))) return;
+  // A middle zoom (the closest zooms are the people's scale, where a drag of 160 px stays inside one hex).
+  if (!(await openMap(page, testInfo, '&zoom=0.4'))) return;
   const c = await centre(page);
   const before = await data(page, 'centre-hex');
   if (testInfo.project.use.hasTouch) {

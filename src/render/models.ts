@@ -68,6 +68,7 @@ export const MODEL_KINDS = [
   'toolAxe',
   'toolAdze',
   'toolMallet',
+  'stall',
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
@@ -106,6 +107,7 @@ export const FILE_KINDS: readonly (readonly [RegExp, ModelKind])[] = [
   [/^tool_axe$/, 'toolAxe'],
   [/^tool_adze$/, 'toolAdze'],
   [/^tool_mallet$/, 'toolMallet'],
+  [/^market_stall_[a-z]$/, 'stall'],
 ];
 
 /** The suffix of a model's low-detail version in the manifest: `conifer_pine_a_lod1` for `conifer_pine_a`. */

@@ -25,7 +25,9 @@ import type { AnimationAction, AnimationClip, BufferGeometry, Camera, Material, 
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { familyLayout, MOVES } from '../art/family.ts';
-import type { FigurePlace, Move, Phase } from '../art/family.ts';
+import type { Move, Phase } from '../art/family.ts';
+import { nephilimOf, villagersOf } from '../art/people.ts';
+import type { PersonPlace } from '../art/people.ts';
 import type { Point } from '../art/hex.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
@@ -43,7 +45,7 @@ const M = 1 / 20;
  * (the fellers and hewers stand side-on to the view), the walking legs apart and not crossed, the
  * seated figures at rest.
  */
-export const CALM_AT: Readonly<Record<Move, number>> = {
+export const CALM_AT: Readonly<Record<Move | VillageMove, number>> = {
   stand: 0.25,
   walk: 0.25,
   carry: 0.25,
@@ -52,7 +54,31 @@ export const CALM_AT: Readonly<Record<Move, number>> = {
   stoop: 0.3,
   sit_a: 0.2,
   sit_b: 0.2,
+  smith: 0,
+  talk_a: 0.3,
+  talk_b: 0.6,
+  eat: 0.3,
+  sell: 0.25,
+  browse: 0.25,
+  carry_jar: 0.25,
+  herd: 0,
+  stand_heavy: 0.25,
+  walk_heavy: 0.25,
 };
+
+/** The village people's and the Nephilim's movements (villager_moves.glb). */
+type VillageMove = 'smith' | 'talk_a' | 'talk_b' | 'eat' | 'sell' | 'browse' | 'carry_jar' | 'herd' | 'stand_heavy' | 'walk_heavy';
+
+/** Everyone drawn for a view: nobody on a hex that is not explored (explored.ts), family, village people and Nephilim alike. */
+export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
+  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex));
+}
+
+/** Everyone on the map for a view: the family (art/family.ts), the village people and the Nephilim (art/people.ts). */
+export function peopleOf(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
+  const family: PersonPlace[] = familyLayout(map, view, phase).map((p) => ({ key: p.member, body: `figure_${p.member}`, hex: p.hex, move: p.move, x: p.x, y: p.y, rotation: p.rotation, route: p.route, phase: p.phase }));
+  return [...family, ...villagersOf(map), ...nephilimOf(map, view)];
+}
 
 /** Walking speed in metres per second, if the moves file does not say. */
 const WALK_SPEED: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44 };
@@ -65,11 +91,12 @@ interface Body {
 }
 
 interface Figure {
-  place: FigurePlace;
+  place: PersonPlace;
   readonly group: Group;
   readonly near: Body;
   readonly far: Body | null;
   showing: 'near' | 'far';
+  chosen?: boolean;
   /** Distance walked along the route, ping-ponging. */
   walked: number;
 }
@@ -114,8 +141,7 @@ export class Figures {
   /** Loads the figures, the movements and the props the manifest lists. Without them the map has no figures. */
   async load(catalog: Catalog): Promise<void> {
     const url = (name: string): string | undefined => catalog.models.get(name);
-    const movesUrl = url('figure_moves');
-    if (!movesUrl) return;
+    if (!url('figure_moves')) return;
     const loader = new GLTFLoader();
     const materials = new Map<string, Material>();
     const prepare = (root: Object3D): void => {
@@ -167,24 +193,31 @@ export class Figures {
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose();
       }
     };
-    const moves = await loader.loadAsync(movesUrl);
+    // The family's movements and the village people's (one skeleton for all), with their props and walking speeds.
     type Extras = { props?: Record<string, Record<string, string>>; walkSpeed?: Record<string, number> };
-    const extras: Extras = (moves.parser.json as { extras?: Extras }).extras ?? (moves.scene.userData as Extras) ?? {};
-    const clips = new Map(moves.animations.map((a) => [a.name, a]));
+    const clips = new Map<string, AnimationClip>();
+    const propOf: Record<string, Record<string, string>> = {};
+    const walkSpeed: Record<string, number> = { ...WALK_SPEED };
+    for (const name of ['figure_moves', 'villager_moves']) {
+      const u = url(name);
+      if (!u) continue;
+      const moves = await loader.loadAsync(u);
+      const extras: Extras = (moves.parser.json as { extras?: Extras }).extras ?? (moves.scene.userData as Extras) ?? {};
+      for (const a of moves.animations) clips.set(a.name, a);
+      Object.assign(propOf, extras.props ?? {});
+      Object.assign(walkSpeed, extras.walkSpeed ?? {});
+    }
     const props = new Map<string, Object3D>();
     const propsUrl = url('figure_props');
     if (propsUrl) {
       const p = await loader.loadAsync(propsUrl);
       prepare(p.scene);
-      for (const name of ['prop_axe', 'prop_adze', 'prop_sack']) {
-        const node = p.scene.getObjectByName(name);
-        if (node) props.set(name, onePiece(node, body));
-      }
+      for (const node of [...p.scene.children]) if (node.name.startsWith('prop_')) props.set(node.name, onePiece(node, body));
     }
     const figures = new Map<string, { near: Object3D; far: Object3D | null }>();
     await Promise.all(
       [...catalog.models.keys()]
-        .filter((n) => /^figure_[a-z_]+$/.test(n) && !n.endsWith('_lod1') && n !== 'figure_moves' && n !== 'figure_props')
+        .filter((n) => /^(figure|villager|nephilim)_[a-z_]+$/.test(n) && !n.endsWith('_lod1') && !n.endsWith('_moves') && !n.endsWith('_props'))
         .map(async (name) => {
           try {
             const near = (await loader.loadAsync(url(name) as string)).scene;
@@ -201,13 +234,13 @@ export class Figures {
                 far = null;
               }
             }
-            figures.set(name.slice('figure_'.length), { near, far });
+            figures.set(name, { near, far });
           } catch {
             // That member is not shown.
           }
         }),
     );
-    this.loaded = { figures, clips, props, propOf: extras.props ?? {}, walkSpeed: { ...WALK_SPEED, ...(extras.walkSpeed ?? {}) }, materials: [...materials.values()] };
+    this.loaded = { figures, clips, props, propOf, walkSpeed, materials: [...materials.values()] };
     if (this.view) this.update(this.view);
   }
 
@@ -230,17 +263,17 @@ export class Figures {
     const loaded = this.loaded;
     if (!loaded) return;
     // The same gate as for everything that stands on the land: nobody is drawn on an unexplored hex.
-    const places = familyLayout(this.map, view, this.phase).filter((p) => shownHex(this.map, view, p.hex));
+    const places = shownPeople(this.map, view, this.phase);
     const seen = new Set<string>();
     for (const place of places) {
-      const parts = loaded.figures.get(place.member);
+      const parts = loaded.figures.get(place.body);
       if (!parts) continue;
-      seen.add(place.member);
-      let f = this.figures.get(place.member);
+      seen.add(place.key);
+      let f = this.figures.get(place.key);
       if (f && f.place.move === place.move && f.place.x === place.x && f.place.y === place.y && f.place.rotation === place.rotation) continue;
       if (!f) {
         f = this.make(place, parts.near, parts.far);
-        this.figures.set(place.member, f);
+        this.figures.set(place.key, f);
       } else {
         f.place = place;
         f.walked = 0;
@@ -257,7 +290,7 @@ export class Figures {
     }
   }
 
-  private body(source: Object3D, move: Move): Body {
+  private body(source: Object3D, move: string): Body {
     const root = cloneSkinned(source);
     const mixer = new AnimationMixer(root);
     const b: Body = { root, mixer, action: null, prop: null };
@@ -266,7 +299,7 @@ export class Figures {
   }
 
   /** Plays a movement on a body, with the prop it uses in the joint it hangs from. */
-  private setMove(b: Body, move: Move): void {
+  private setMove(b: Body, move: string): void {
     const loaded = this.loaded as Loaded;
     b.action?.stop();
     if (b.prop) {
@@ -287,9 +320,9 @@ export class Figures {
     }
   }
 
-  private make(place: FigurePlace, near: Object3D, far: Object3D | null): Figure {
+  private make(place: PersonPlace, near: Object3D, far: Object3D | null): Figure {
     const group = new Group();
-    group.name = `figure-${place.member}`;
+    group.name = `person-${place.key}`;
     group.scale.setScalar(M);
     const f: Figure = { place, group, near: this.body(near, place.move), far: far ? this.body(far, place.move) : null, showing: 'near', walked: 0 };
     group.add(f.near.root);
@@ -303,7 +336,7 @@ export class Figures {
     for (const b of [f.near, f.far]) {
       if (!b?.action) continue;
       const d = b.action.getClip().duration;
-      if (this.still) b.action.time = CALM_AT[f.place.move] * d;
+      if (this.still) b.action.time = (CALM_AT[f.place.move as Move] ?? 0.25) * d;
       else if (reset) b.action.time = f.place.phase * d;
       b.mixer.update(0);
     }
@@ -352,17 +385,26 @@ export class Figures {
   private choose(f: Figure): void {
     const n = this.nearAt;
     const near = !f.far || (this.quality.treeDetail !== 'coarse' && n.r > 0 && Math.hypot(f.place.x - n.x, f.place.y - n.z) < n.r);
+    if (near === (f.showing === 'near') && f.chosen) return;
+    f.chosen = true;
     f.showing = near ? 'near' : 'far';
     f.near.root.visible = near;
     if (f.far) f.far.root.visible = !near;
+    // Far figures and every prop throw no shadow of their own: a pixel or two, and a draw each.
+    const cast = this.quality.shadowMap > 0;
+    f.near.root.traverse((o) => {
+      if (o instanceof SkinnedMesh) o.castShadow = cast && near;
+      else if (o instanceof Mesh) o.castShadow = false;
+    });
+    f.far?.root.traverse((o) => {
+      if (o instanceof Mesh) o.castShadow = false;
+    });
   }
 
   setQuality(q: Quality): void {
     this.quality = q;
     for (const f of this.figures.values()) {
-      f.group.traverse((o) => {
-        if (o instanceof SkinnedMesh || o instanceof Mesh) o.castShadow = q.shadowMap > 0;
-      });
+      f.chosen = false;
       this.choose(f);
     }
   }
@@ -441,7 +483,7 @@ function onePiece(node: Object3D, material: Material): Object3D {
   mesh.position.copy(node.position);
   mesh.quaternion.copy(node.quaternion);
   mesh.scale.copy(node.scale);
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
 }

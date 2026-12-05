@@ -117,7 +117,7 @@ function drawPlaces(ctx: Ctx, map: GameMap, view: PlayerView, scale: number, rec
   for (const b of home.buildings) box(b, b.role === 'store' ? PALETTE.store.shade : PALETTE.household.base);
   for (const s of map.settlements) for (const b of settlementLayout(map, s).buildings) box(b, PALETTE.roof.shade);
   const site = siteLayout(map);
-  for (const p of site.pegs) dot(p.x, p.y, 0.01, PALETTE.bark.deep);
+  for (const t of site.trestles) dot(t.x, t.y, 0.01, PALETTE.bark.deep);
 }
 
 /** All pictures of the real map, with the trees of `view` (the tool passes the `midgame` fixture's PlayerView). */
@@ -164,7 +164,7 @@ export function sheetPictures(): Picture[] {
 function oneHex(terrain: TerrainId): GameMap {
   const hexes: MapHex[] = [{ index: 0, col: 0, row: 0, q: 0, r: 0, terrain, region: 'home_valley' as RegionId, fertility: 1, fullTimber: 0 }];
   const fields = terrain === 'field' ? [0] : [];
-  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields, householdFields: fields, settlementFields: [], forests: [], tarpits: [], settlements: [], smiths: [], tents: [], protectedRegions: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
+  return { cols: 1, rows: 1, hexes, home: 0, ark: 0, fields, householdFields: fields, settlementFields: [], forests: [], tarpits: [], settlements: [], smiths: [], tents: [], arkFootprint: [], arkRow: [], protectedRegions: [], regionNeighbours: {} as GameMap['regionNeighbours'] };
 }
 
 function fieldsSection(): OffscreenCanvas {

@@ -122,6 +122,7 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   toolAxe: 0,
   toolAdze: 0,
   toolMallet: 0,
+  stall: 0,
 };
 
 /** Where the doorway sits along the front for each house variant; the last variant has it at the back. */

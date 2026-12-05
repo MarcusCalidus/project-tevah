@@ -18,7 +18,8 @@ import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
-import { fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import type { Point } from '../art/hex.ts';
+import { arkOutline, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -334,19 +335,6 @@ export class ObjectLayer {
 
   private site(owner: string): void {
     const s = siteLayout(this.map);
-    const pegsLine = this.library.get('pegsLine', 0);
-    if (pegsLine) {
-      // The model file's line: a cord between stakes that lean away from it, along each long side.
-      for (const l of s.lines) {
-        const len = Math.hypot(l.to.x - l.from.x, l.to.y - l.from.y);
-        const x = (l.from.x + l.to.x) / 2;
-        const z = (l.from.y + l.to.y) / 2;
-        const yaw = Math.atan2(-(l.to.y - l.from.y), l.to.x - l.from.x);
-        this.add(owner, pegsLine, this.compose(x, this.heights.at(x, z), z, yaw, len / pegsLine.size.x, M, M), null);
-      }
-    } else {
-      this.standInLines(owner, s);
-    }
     for (const t of s.trestles) {
       const model = this.library.get('trestle', 0);
       if (!model) continue;
@@ -377,6 +365,7 @@ export class ObjectLayer {
       });
     }
     this.logs(owner, s.logs.x, s.logs.y, s.logs.count, s.logs.rotation, 0.11);
+    this.logs(owner, s.logsNorth.x, s.logsNorth.y, s.logsNorth.count, s.logsNorth.rotation, 0.11);
     // The model set's planks, tar pot and tools, where it has them.
     if (this.library.fromFile('plankStack')) this.real(owner, 'plankStack', 0, s.planks.x, s.planks.y, -s.planks.rotation, 0.9);
     if (this.library.fromFile('tarPot')) this.real(owner, 'tarPot', 0, s.tarPot.x, s.tarPot.y, -s.tarPot.rotation, 0.95, 0.004);
@@ -387,7 +376,22 @@ export class ObjectLayer {
     }
   }
 
-  private standInLines(owner: string, s: ReturnType<typeof siteLayout>): void {
+  /** The ark's outline on the building ground, as the view's design sets it (rebuilt when the design's size changes). */
+  private outline(view: PlayerView): void {
+    const length = typeof view.design.hull_length === 'number' ? view.design.hull_length : null;
+    const width = typeof view.design.hull_width === 'number' ? view.design.hull_width : null;
+    const key = `${length}x${width}`;
+    if (this.outlineKey === key) return;
+    this.outlineKey = key;
+    this.clearOwner('ark-outline');
+    const o = arkOutline(this.map, length, width);
+    if (o) this.standInLines('ark-outline', o);
+  }
+
+  private outlineKey = '';
+
+  /** Pegs leaning away from their lines, and a cord from peg top to peg top (stand-in shapes: the lines are longer than any piece of the model set). */
+  private standInLines(owner: string, s: { lines: readonly { from: Point; to: Point }[]; pegs: readonly { x: number; y: number; leanToward: number; height: number }[] }): void {
     const pegTop = new Map<string, Vector3>();
     const peg = this.library.get('peg', 0);
     const line = this.library.get('line', 0);
@@ -458,6 +462,7 @@ export class ObjectLayer {
   /** Brings trees, stumps, settlements and piles in line with a view; only hexes whose look changed are rebuilt. */
   update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
     this.view = view;
+    this.outline(view);
     const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
     const piles = new Map(view.piles.map((p) => [p.hex, p]));
     this.looks = looks;
@@ -503,6 +508,7 @@ export class ObjectLayer {
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
     if (this.library.fromFile('tent')) for (const t of s.tents) this.thing(owner, 'tent', Math.floor(t.variation * 31), t, 0.004);
+    if (this.library.fromFile('stall')) for (const t of s.stalls) this.thing(owner, 'stall', Math.floor(t.variation * 37), t, 0.004);
     if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
     if (this.library.fromFile('animal')) for (const a of s.animals) this.thing(owner, 'animal', this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next()), a);
   }
