@@ -746,7 +746,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "7b047aa10fb8694e4b58335e77c5f1f6ae90b317c8546ce8b3b872fbd3f6baf8"
+      "sha256": "76fb67f909bd3eb2bd922eae627255ae99c262f7c33a199ebefbdd0cd4005e99"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -756,7 +756,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "3438719ca6e93f8395175139f9cdeecf75af5bcf168f98581dbeec27c8db4a2c"
+      "sha256": "3a610ff3be9394032cea6fa9e62d17c6da5afef6e519b9fac69093eddef9be07"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -776,7 +776,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "054c61275e113ea1618b897f35e532aa268f7d3abd3211b90b939cf8f21caac7"
+      "sha256": "494382122cbebc24c48abdcf911be1b74c3bcedc2c4fa2a31e4d08fe8e82b30f"
     },
     {
       "path": "assets/models/market_stall_b.glb",
@@ -786,7 +786,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "d349c6b45c46d2bb5e1cf63000f3544cd02889ca9c1ee90ab31cdca24438f503"
+      "sha256": "1f6820251b04ecf17d44f409f200b758390ffb7385036e390c794e861ccda5fc"
     },
     {
       "path": "assets/models/market_stall_c.glb",
@@ -796,7 +796,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "4d65b35e8b5fb3571e924b1c023dfc8af2a68d8bdac688904b37d2b244e02608"
+      "sha256": "ae832741aaff1445cad8ca86754e17b4223013a4c984cb76c15249bbbab9fe4b"
     },
     {
       "path": "assets/models/nephilim_a.glb",
@@ -1024,7 +1024,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "7956e2ce5d255db08a24f44a4be7f29186c029bacddcd577b138d401be13a482"
+      "sha256": "3a9cf2c92c021b6dffaf98f69f6efc8c26c07daea02ab0b3247ef0d37d2d5d60"
     },
     {
       "path": "assets/models/store_home.glb",

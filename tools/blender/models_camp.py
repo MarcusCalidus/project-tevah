@@ -354,7 +354,7 @@ def awning(b, w, d, h_front, h_back, tone, seed, cell=0.25):
             z = h_front + (h_back - h_front) * v
             # the cloth sags between its four tied corners, most in the middle
             su, sv = 4 * u * (1 - u), 4 * v * (1 - v)
-            z -= 0.16 * su * sv + 0.05 * (su + sv) * 0.5
+            z -= 0.1 * su * sv + 0.04 * (su + sv) * 0.5
             z += 0.012 * n3(Vector((x, y, 0)), 2.0, seed)
             c = col_mix(col_scale(base, 0.82), base, 0.5 + 0.5 * n3(Vector((x * 3, y * 3, 0)), 1.0, seed + 1))
             top.append(b.v((x, y, z), c))
@@ -383,7 +383,8 @@ def pot(b, c, kind, seed):
 def stall(name, w, d, tone, goods_board, goods_ground):
     rng = rng_for(name)
     b = Builder()
-    hf, hb = rng.uniform(1.9, 2.05), rng.uniform(1.7, 1.8)
+    # high enough that a seller stands under it without touching the cloth
+    hf, hb = rng.uniform(2.1, 2.2), rng.uniform(1.98, 2.05)
     for sx in (-1, 1):
         for sy in (-1, 1):
             pole(b, Vector((sx * w / 2, sy * d / 2, 0.0)), hf if sy < 0 else hb, rng.random() * 5)

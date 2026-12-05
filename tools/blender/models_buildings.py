@@ -520,8 +520,8 @@ def home_courtyard():
     # firewood against the right yard wall, near the oven
     firewood(b, rng, 3.0, -2.6, 0.0, 0.9, 37.0)
     # the household's tools lean at a slant against the front wall of the left room
-    lean_tool(b, "axe", (-0.45, 0.18, 0.0), 1, 0.8, 38)
-    lean_tool(b, "adze", (0.15, 0.26, 0.0), 1, 0.62, 39)
+    lean_tool(b, "axe", (-0.6, 0.3, 0.0), 1, 0.8, 38)
+    lean_tool(b, "adze", (0.25, 0.36, 0.0), 1, 0.62, 39)
     return b
 
 
@@ -685,8 +685,10 @@ def lean_tool(b, kind, foot, lean_to_y, length, seed):
 
     fn = axe if kind == "axe" else adze
     tool = fn(length)
-    ang = math.radians(62)
-    m = Matrix.Translation(Vector(foot)) @ Matrix.Rotation(-(math.pi / 2 - ang), 4, "X")
+    # a clear slant seen from every side: leaning 22 degrees back onto the wall and 40 degrees
+    # along it, so the handle never stands upright with its head across the top
+    side = math.radians(40)  # both the same way: two tools never cross
+    m = Matrix.Translation(Vector(foot)) @ Matrix.Rotation(side, 4, "Y") @ Matrix.Rotation(-math.radians(22), 4, "X")
     b.merge(tool, m)
 
 
@@ -743,8 +745,8 @@ def smithy():
     # a low wall at the front right; finished tools lean on its face, below its top
     wy = y0 - 1.3
     block(b, (1.2, wy, -0.05), (2.7, wy + 0.4, 1.0), wall_col(67.0), radius=0.12, amp=0.03, seed=67.0, cell=0.5)
-    lean_tool(b, "axe", (1.55, wy - 0.42, 0.0), 1, 0.85, 65)
-    lean_tool(b, "adze", (2.15, wy - 0.34, 0.0), 1, 0.7, 66)
+    lean_tool(b, "axe", (1.45, wy - 0.3, 0.0), 1, 0.85, 65)
+    lean_tool(b, "adze", (2.45, wy - 0.26, 0.0), 1, 0.7, 66)
     return b
 
 
