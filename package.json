@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "preview:e2e": "vite preview --outDir dist-e2e",
     "lint": "eslint .",
-    "typecheck": "tsc -p src/sim/tsconfig.json && tsc -p tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tests/e2e/tsconfig.json",
+    "typecheck": "tsc -p src/sim/tsconfig.json && tsc -p tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tests/e2e/tsconfig.json && tsc -p tools/spike-3d/tsconfig.json",
     "strings": "node tools/strings/index.ts",
     "content:sync": "node tools/content-sync/index.ts",
     "assets": "node tools/asset-check/index.ts",
@@ -21,6 +21,9 @@
     "test:e2e": "playwright test",
     "campaign": "node tools/campaign/index.ts",
     "checkpoint": "node tools/checkpoint/index.ts",
+    "spike:3d": "vite tools/spike-3d",
+    "spike:3d:shoot": "node tools/spike-3d/shoot.ts",
+    "spike:3d:check": "node tools/spike-3d/interact.ts",
     "gate": "npm run lint && npm run typecheck && npm run strings && npm run content:sync -- --check && npm run test:unit && npm run campaign -- --quick && npm run build && npm run assets && npm run test:e2e",
     "art:sheet": "node tools/art-sheet/index.ts"
   },
@@ -28,6 +31,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
     "eslint": "^10.16.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
@@ -35,6 +39,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "pixi.js": "^8.23.0"
+    "three": "^0.187.0"
   }
 }
