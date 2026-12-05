@@ -11,3 +11,15 @@ import type { RAISED_NOTICES } from './controller/index.ts';
 /** The notices the controller raises while a game is played, from its own list. */
 export type RaisedNoticeId = (typeof RAISED_NOTICES)[number];
 export { RAISED_NOTICES as RAISED_NOTICE_IDS } from './controller/index.ts';
+
+/** The controller's own types, for the interface to name what it is handed (never the controller itself). */
+export type {
+  Action,
+  ActionResult,
+  ActionType,
+  Controller,
+  ControllerStatus,
+  RaisedNotice,
+  Refusal,
+  SeasonReport,
+} from './controller/index.ts';

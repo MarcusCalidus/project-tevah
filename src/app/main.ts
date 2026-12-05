@@ -1,12 +1,14 @@
-import { getLanguage, resolveLanguage, setLanguage, t } from '../i18n/index.ts';
+import { resolveLanguage, setLanguage } from '../i18n/index.ts';
 import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
-import { isFixture, parseMapHooks, showFixtureMap } from './map-page.ts';
+import { isFixture, parseMapHooks } from './map-page.ts';
+import { mountMap } from '../render/index.ts';
+import type { MapView } from '../render/index.ts';
 import { FIXTURES } from '../sim/index.ts';
 import { arkPlan } from '../art/ark-plan.ts';
 import { paletteCssText } from '../art/palette.ts';
-import { showDesignScreen } from '../ui/shell.ts';
-import { createController, memorySaveStores } from './controller/index.ts';
+import { mountShell } from '../ui/shell.ts';
+import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import './style.css';
 
 /**
@@ -43,82 +45,44 @@ function saveLanguage(language: Language): void {
   }
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function languageButton(app: HTMLElement, language: 'en' | 'de'): HTMLButtonElement {
-  const button = el('button', undefined, t(language === 'en' ? 'ui.language_name_en' : 'ui.language_name_de'));
-  button.type = 'button';
-  button.lang = language;
-  button.setAttribute('aria-pressed', String(getLanguage() === language));
-  button.addEventListener('click', () => {
-    setLanguage(language);
-    saveLanguage(language);
-    render(app);
+/**
+ * The game: the controller (IndexedDB, or memory with `?nosave=1`, or a prepared campaign with `?fixture=`),
+ * and the shell of the interface, which is handed the map, the palette and the ark sketch. `?screen=design`
+ * opens the design screen first; `still=1`, `quality=`, `hex=` and `zoom=` go to the map.
+ */
+async function start(app: HTMLElement): Promise<void> {
+  const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
+  const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
+  const controller = await createController({
+    stores,
+    ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
+    ...(fixture ? { fixture } : {}),
   });
-  return button;
-}
-
-function render(app: HTMLElement): void {
-  document.title = t('ui.game_title');
-  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
-
-  const title = el('main', 'screen title-screen');
-  title.append(el('h1', undefined, t('ui.game_title')), el('p', 'notice', t('ui.prototype_notice')));
-
-  const switcher = el('div', 'language-switch');
-  switcher.setAttribute('role', 'group');
-  switcher.setAttribute('aria-label', t('ui.language_switch'));
-  switcher.append(el('span', undefined, t('ui.language_switch')));
-  switcher.append(languageButton(app, 'en'), languageButton(app, 'de'));
-  title.append(switcher);
-
-  const rotate = el('div', 'screen rotate-screen', t('ui.rotate_device'));
-  rotate.setAttribute('role', 'status');
-
-  app.replaceChildren(title, rotate);
+  const mapHooks = parseMapHooks(window.location.search);
+  const shell = mountShell(app, {
+    controller,
+    mountMap: (container) => {
+      const view: MapView = mountMap(container, {
+        quality: mapHooks.quality ?? 'auto',
+        still: mapHooks.still,
+        start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
+      });
+      // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).
+      (window as unknown as { __tevahMap?: MapView }).__tevahMap = view;
+      return view;
+    },
+    paletteCss: paletteCssText(),
+    arkSketch: (design) => arkPlan(design).svg,
+    newSeed: randomSeed,
+    setLanguage: (language) => {
+      setLanguage(language);
+      saveLanguage(language);
+    },
+    ...(fixture && hooks.screen === 'design' ? { initialScreen: 'design' as const } : {}),
+  });
   document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
   document.documentElement.dataset['ready'] = '1';
-}
-
-/** With `?fixture=<name>`: the map of that prepared state, full-screen (until the DOM interface exists). */
-function renderFixture(app: HTMLElement, name: string): void {
-  document.title = t('ui.game_title');
-  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
-  document.documentElement.classList.add('map-page');
-  const screen = el('main', 'screen map-screen');
-  const host = el('div', 'map-view');
-  screen.append(host);
-  const rotate = el('div', 'screen rotate-screen', t('ui.rotate_device'));
-  rotate.setAttribute('role', 'status');
-  app.replaceChildren(screen, rotate);
-  document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
-  if (isFixture(name)) showFixtureMap(host, name, parseMapHooks(window.location.search));
-  document.documentElement.dataset['ready'] = '1';
-}
-
-/** The palette as custom properties (--tevah-<name>[-<tone>]), the only source of colour for the style sheets. */
-function installPalette(): void {
-  const style = document.createElement('style');
-  style.textContent = paletteCssText();
-  document.head.append(style);
-}
-
-/** With `?fixture=<name>&screen=design`: the build-design screen of that prepared state, full-window. */
-async function renderDesign(app: HTMLElement, name: string): Promise<void> {
-  if (!isFixture(name)) return;
-  const controller = await createController({ stores: memorySaveStores(), fixture: name });
-  document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
-  showDesignScreen(app, { host: controller, plan: (design) => arkPlan(design).svg });
-  document.documentElement.dataset['ready'] = '1';
+  void shell;
 }
 
 const app = document.getElementById('app');
@@ -126,9 +90,5 @@ if (app) {
   setLanguage(
     hooks.lang ?? resolveLanguage({ saved: readSavedLanguage(), browser: window.navigator.languages }),
   );
-  installPalette();
-  if (hooks.fixture !== undefined && KNOWN_FIXTURES.includes(hooks.fixture)) {
-    if (hooks.screen === 'design') void renderDesign(app, hooks.fixture);
-    else renderFixture(app, hooks.fixture);
-  } else render(app);
+  void start(app);
 }

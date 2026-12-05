@@ -728,7 +728,7 @@ export function forecastNotes(forecast: ForecastNotesInput): readonly Line[] {
     notes.push(
       line(stage.material === 'beams' ? 'ui.forecast.stage_needs.beams' : 'ui.forecast.stage_needs.pitch', {
         stage: name(stageKey(stage.stage)),
-        remaining: stage.remaining,
+        remaining: Math.round(stage.remaining * 10) / 10,
       }),
     );
   } else {

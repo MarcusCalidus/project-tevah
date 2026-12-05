@@ -25,6 +25,8 @@ export interface DesignScreenOptions {
   readonly host: DesignHost;
   /** The sketch of the ark for the design values, as SVG text (`arkPlan` in `src/art`). */
   readonly plan: (design: DesignValues) => string;
+  /** Leaves the screen for the map; a "back to the map" button is shown when this is given. */
+  readonly onClose?: () => void;
 }
 
 export interface DesignScreen {
@@ -207,6 +209,14 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
       });
       nav.append(button);
     });
+    if (options.onClose) {
+      const back = el('button', 'btn step-back');
+      back.type = 'button';
+      back.dataset['focus'] = 'back';
+            back.textContent = t('ui.play.back_to_map');
+      back.addEventListener('click', () => options.onClose?.());
+      nav.prepend(back);
+    }
     arrowKeys(nav);
     return nav;
   }

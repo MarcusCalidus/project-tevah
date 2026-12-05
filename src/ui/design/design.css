@@ -48,6 +48,8 @@ html.design-page body {
 
 /* The six parts: one column, so the gaps between the buttons never meet the gaps of another column. */
 .stepper {
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

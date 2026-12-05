@@ -84,7 +84,8 @@ body {
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {
   .title-screen,
   .map-screen,
-  .design-screen {
+  .design-screen,
+  .game-screen {
     display: none;
   }
 
