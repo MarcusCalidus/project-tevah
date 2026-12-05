@@ -18,7 +18,7 @@ import type { Campaign, FailureId, GameState, ReferenceTurn, SectionId, StageId,
 import { recoveryAction } from './strategies.ts';
 import type { Strategy } from './strategies.ts';
 import { emptyTasks, toBands } from './stats.ts';
-import type { FailureRecord, RunRecord, SeasonRecord, Stocks } from './types.ts';
+import type { FailureRecord, RefusalRecord, RunRecord, SeasonRecord, Stocks } from './types.ts';
 
 export const DEFAULT_TURN_LIMIT = 400;
 
@@ -38,6 +38,11 @@ interface NotPlayed {
   readonly ok: false;
   readonly kind: FailureId;
   readonly section: SectionId | undefined;
+}
+/** The simulation refused the season without a failure: the campaign is complete. Recorded as what it is. */
+interface Refused {
+  readonly ok: false;
+  readonly refusal: 'campaign_complete';
 }
 
 function stocksOf(state: GameState): Stocks {
@@ -62,7 +67,7 @@ function stageSets(state: GameState): { started: StageId[]; finished: StageId[] 
 }
 
 /** Plays one season: the design changes, then the plan. Records the season when it resolves. */
-export function playAction(campaign: Campaign, action: ReferenceTurn): Played | NotPlayed {
+export function playAction(campaign: Campaign, action: ReferenceTurn): Played | NotPlayed | Refused {
   let c = campaign;
   for (const change of action.design) {
     const result = changeDesign(c, change.section, change.values);
@@ -77,7 +82,7 @@ export function playAction(campaign: Campaign, action: ReferenceTurn): Played | 
       const section = result.failure.params.section;
       return { ok: false, kind: result.failure.id, section: typeof section === 'string' ? (section as SectionId) : undefined };
     }
-    return { ok: false, kind: 'unity_lost', section: undefined };
+    return { ok: false, refusal: result.refusal };
   }
   const after = result.campaign.current;
   const refused = new Set(result.report.filter((r) => r.id === 'order_refused').map((r) => r.params.member));
@@ -123,6 +128,7 @@ export function playRun(strategy: Strategy, seed: number, turnLimit: number = DE
   let campaign = newCampaign(seed);
   let seasons: SeasonRecord[] = [];
   const failures: FailureRecord[] = [];
+  const refusals: RefusalRecord[] = [];
   let correctedUntil = -1;
   let returnedAt = -1;
   let stuck: RunRecord['stuck'] = null;
@@ -137,10 +143,18 @@ export function playRun(strategy: Strategy, seed: number, turnLimit: number = DE
     const turn = campaign.current.turn;
     const corrected = turn <= correctedUntil;
     let played = playAction(campaign, corrected ? recoveryAction(campaign, null) : strategy.act(campaign));
+    if (!played.ok && 'refusal' in played) {
+      refusals.push({ turn, reason: played.refusal });
+      break;
+    }
     if (!played.ok) {
       failures.push({ turn, kind: played.kind, step: 'plan' });
       const restarted = restartSeason(campaign);
       played = playAction(restarted, recoveryAction(restarted, played));
+      if (!played.ok && 'refusal' in played) {
+        refusals.push({ turn, reason: played.refusal });
+        break;
+      }
       if (!played.ok) {
         failures.push({ turn, kind: played.kind, step: 'restart' });
         if (returnedAt === turn) {
@@ -176,11 +190,12 @@ export function playRun(strategy: Strategy, seed: number, turnLimit: number = DE
     strategy: strategy.name,
     seed,
     completed,
-    stopReason: completed ? 'complete' : stuck ? 'stuck' : 'turn_limit',
+    stopReason: completed ? 'complete' : refusals.length > 0 ? 'refused' : stuck ? 'stuck' : 'turn_limit',
     stuck,
     finishTurn,
     finishYear: yearOf(Math.max(0, finishTurn - 1)),
     failures,
+    refusals,
     failureCounts,
     stages,
     skills: seasons.flatMap((s) => s.learned.map((skill) => ({ skill, turn: s.turn }))),

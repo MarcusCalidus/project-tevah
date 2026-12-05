@@ -85,9 +85,9 @@ describe('campaign report', () => {
 describe('quick checks', () => {
   it('all pass on the real simulation', () => {
     const checks = quickChecks();
-    expect(checks).toHaveLength(6);
+    expect(checks).toHaveLength(7);
     expect(checks.filter((c) => !c.ok)).toEqual([]);
-    expect(formatChecks(checks).split('\n')).toHaveLength(6);
+    expect(formatChecks(checks).split('\n')).toHaveLength(7);
   });
 
   it('fail when the reference fails or runs too long', () => {
