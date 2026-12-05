@@ -34,7 +34,7 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 | --- | --- | --- |
 | `src/sim` | nothing outside `src/sim` | DOM, three.js, `Date`, timers, `Math.random`, any text |
 | `src/content` | `src/sim` (ids only) | prose; that lives in `src/lang` |
-| `src/i18n` | `src/lang`, `src/content` | |
+| `src/i18n` | `src/lang`, `src/content`, `src/sim` (ids and types, for the key helpers in `keys.ts`) | |
 | `src/art`, `src/audio` | `src/sim` (types and ids), three.js | the DOM interface |
 | `src/render` | `src/sim`, `src/art`, `src/i18n`, three.js | `src/ui` |
 | `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, three.js |
@@ -49,7 +49,35 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 - **Ending a season** calls the pure function `resolveSeason(state, plan)` in `src/sim`. It returns either the next state with a list of report entries, or a failure with its reason. On a failure the controller keeps the state it had.
 - **Report entries, events and failures are ids with parameters**, never sentences. The interface looks them up through `t(key, params)`.
 - **The renderer** reports what the player pointed at (a hex was tapped). It never carries out an order itself.
-- **Saving:** after every season the controller writes the campaign to IndexedDB as versioned JSON, together with the restore points (one per in-game year). Options (language, sound) are stored separately.
+- **The season plan** is cleared after every resolved season and after a return to a year, and kept on a restart of the season. The plan of the last resolved season stays readable through `lastPlan()`, so that a screen can offer it again; the controller never applies it by itself.
+- **A failure is not saved.** After a reload the failed season is played again with the plan that was saved.
+- **A completed campaign** allows a return to an earlier year only when the action carries the token of the stored completed game, because the return writes over it; restarting the season is refused with `campaign_complete`.
+- **Saving:** the controller writes the campaign to IndexedDB as versioned JSON (`serializeCampaign`, restore points included, one per in-game year) after every resolved season, after a design change, a restart and a return to a year. The plan in the making is written at once, to a record of its own, after every change. Options (language, sound) are stored separately.
+
+### The save slot
+
+**A stored text T is replaced or deleted only if this controller wrote T itself or loaded T as the game it plays, or the player's action carried T's token, which the controller hands out only through `stored()` and its notices.** `tests/unit/app/saves-invariant.test.ts` checks this on seeded runs of two tabs and a failing store.
+
+- **`stored()`** says what the controller knows to be in the campaign record: `{ state: 'unknown' }` (no read has succeeded, or the last one failed), `{ state: 'empty' }`, or `{ state: 'present', token, kind, turn?, year? }`. `kind` is `ours` (the game being played), `readable` (another game; `turn` and `year` say where it stands), `unreadable` or `newer`. `token` is a short fingerprint of exactly that text.
+- **Consent is a token.** `new_campaign`, `delete_save`, `keep_this_game` and `return_to_year` from a completed campaign carry the token of the stored text they replace. The write is a compare and swap against exactly the text the token names. No token, or one that does not match what is stored at that moment: nothing is written or deleted, and `stored()` and the notice now show what was found, so that the player can be told and consent with its token.
+- **`replace`** is about the game being played, not about stored text: `new_campaign` and `load_save` drop the game being played only with `replace: true`, otherwise they are refused with `replace_needed`.
+- **The controller's own writes** (a season, a design change, a restart, a return to a year, the plan) need no token. Each is a compare and swap against the text this controller last wrote or loaded; a record that already holds the very text being written counts as written. A plan is written in one step with a look at the campaign record, and only beside the controller's own campaign text (or an empty record). In IndexedDB each write is one `readwrite` transaction, and `written` is reported only when it has completed; a failed or aborted one stores nothing and the write waits for a retry. If another writer got there first, nothing is written and the stored text is shown as another game's.
+- **A read that fails** leaves the record `unknown`: play goes on in memory, nothing is written, and the controller reads again before its next write. **Every storage operation has a time limit**: a read, a compare and swap, a plan write or a delete that does not answer within `storageTimeoutMs` (a controller option, default 4 seconds, `STORAGE_TIMEOUT_MS`) counts as failed, the record becomes `unknown`, `saving()` says `unavailable`, and the action returns (`new_campaign` with the game in memory; `load_save`, `delete_save` and `keep_this_game` with `save_unreachable`), so the queue goes on. Whether a timed-out write landed is not known: the next operation reads first, and finds either the text the write tried to store or the text from before it, each recognised as what it was. A write that answers after its limit makes the record `unknown` again, and the game being played is saved again (reading first). IndexedDB has its own limit on an open and on each transaction (`indexedDbSaveStores(factory, { timeoutMs })`, default 4 seconds): a transaction that runs out is aborted, and may still commit.
+- **`saving()`** is `ok`, `unavailable` (the record is unknown, or a write did not get through) or `conflict` (a game is played and another text is stored).
+- **`notice()`** always matches `stored()`: `save_conflict` while a game is played and another readable game is stored; `save_unreadable` or `save_newer` while such a text is stored. With no game being played, a readable stored game is no conflict: `stored()` shows it and `load_save` plays it. Each notice carries the token of the text it speaks of, and a new `serial` whenever it speaks of another text.
+
+What each action does to the stored text:
+
+| Action | Record empty | Holds the game being played (`ours`) | Holds another text |
+| --- | --- | --- | --- |
+| `new_campaign` (`replace` while a game is played) | The new game is played and saved | With its token: the new game is saved over it. Without: the new game is played in memory, the stored one stays and becomes another game, and the result carries `save_conflict` | With its token: the new game is saved over it. Without: the new game is played in memory and the result carries the notice |
+| `load_save` (`replace` while a game is played) | Refused: `no_save` | Played again from the stored text | Readable: played (nothing is written). Unreadable or newer: refused (`save_unreadable`, `save_newer`), nothing changes |
+| `delete_save` | Refused: `no_save` | With its token: deleted, and the game ends. Without: refused, `save_conflict` | With its token: deleted; a game being played stays and is saved in its place. Without: refused, `save_conflict` |
+| `keep_this_game` | Refused: `no_conflict` | Refused: `no_conflict` | With its token: the game being played is saved over it. Without: refused, `save_conflict` |
+| `return_to_year` from a completed campaign | The earlier year is played and saved | With its token: the earlier year is saved over the completed game. Without: refused, `save_conflict` | With its token: saved over it. Without: refused, `save_conflict` |
+| A season, a design change, a restart, the plan | Saved | Saved over it | Not saved: `saving()` is `conflict` |
+
+While the record is `unknown`, `new_campaign`, `load_save` and `delete_save` read it first (`load_save` and `delete_save` are refused with `save_unreachable` if that fails), `keep_this_game` is refused with `no_conflict`, and the controller's own writes read it before they write. A new game is then played in memory, and it is saved once a later read finds the record empty or the player consents with a token.
 
 ## Text
 
@@ -78,9 +106,11 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | Parameter | Effect |
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
-| `seed=<number>` | Starts a new campaign with that seed |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim` |
+| `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
+| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save |
 | `nosave=1` | Does not read or write IndexedDB |
+
+Test hooks never cost a player a save.
 
 ## Checks that guard the rules
 
@@ -93,7 +123,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | The link that the player opens (`<a href>` to wol.jw.org, built by `chapterAddress` or listed in the content index) is the one allowed address | `src/content/` only |
 | No text on the canvas or in the 3D scene, also through a computed member (`ctx[k]`, `THREE[k]`): no `fillText`, no `TextGeometry`, `FontLoader`, `CSS2DRenderer`, `CSS3DRenderer`, `CSS2DObject`, `CSS3DObject` or sprite text. Labels on the map are DOM elements that the interface positions | ESLint `tevah/no-canvas-text` (off in `src/render/label.ts` only); the lists of three.js and PixiJS text classes are in `tools/eslint-rules/canvas-text.ts`, and `tests/unit/canvas-text-list.test.ts` checks them against the packages once `three` or `pixi.js` is installed |
 | three.js loaders may load a relative address (into `assets/`), never a remote one | ESLint `tevah/no-network`: `load`, `loadAsync`, `setPath` and `setResourcePath` are checked like `fetch` |
-| Hidden values stay hidden: `src/ui`, `src/render`, `src/art` and `src/audio` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
+| Hidden values stay hidden: `src/ui`, `src/render`, `src/art`, `src/audio` and `src/i18n` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |

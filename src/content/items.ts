@@ -8,6 +8,12 @@ export interface ContentItem {
   readonly textKeys: readonly string[];
   /** Scripture references, written in the form of the English Study Edition. */
   readonly references: readonly string[];
+  /**
+   * Where the item is shown, when that is not where its kind puts it. Without this field an
+   * instruction panel is shown with the commission at the start. `complete`: shown only once the
+   * ark is complete, as the closing text of tier 1, after `event.complete` (decision 68).
+   */
+  readonly placement?: 'complete';
 }
 
 /**
@@ -229,11 +235,14 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['instruction.food.title', 'instruction.food.body'],
     references: ['Genesis 6:21'],
   },
+  // Decision 68: not among the instruction panels at the start. It closes tier 1, after
+  // `event.complete`, and is the only text that tells Genesis 6:22 (one wording, one key).
   {
     id: 'instruction.did_so',
     kind: 'instruction',
     textKeys: ['instruction.did_so.title', 'instruction.did_so.body'],
     references: ['Genesis 6:22'],
+    placement: 'complete',
   },
 
   // 3. Failures
@@ -333,11 +342,12 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['event.disagreement_resolved.title', 'event.disagreement_resolved.body'],
     references: [],
   },
+  // Decision 68: Genesis 6:22 is told by `instruction.did_so`, the panel shown right after this one.
   {
     id: 'event.complete',
     kind: 'event',
     textKeys: ['event.complete.title', 'event.complete.body'],
-    references: ['Genesis 6:22'],
+    references: [],
   },
   // Decision 46: told once, on the first visit to a smith. A dramatization; it cites no verse.
   {
@@ -600,6 +610,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.violence_events.title', 'note.assumption.violence_events.body'],
     references: ['Genesis 6:4, 11'],
   },
+  // Decisions 75 and 76; docs/history-notes.md, C2 and D (point 2, D2). Genesis 6:4 in its shared wording.
+  {
+    id: 'note.assumption.nephilim_shown',
+    kind: 'note',
+    textKeys: ['note.assumption.nephilim_shown.title', 'note.assumption.nephilim_shown.body'],
+    references: ['Genesis 6:4'],
+  },
   {
     id: 'note.assumption.settlement_people',
     kind: 'note',
@@ -634,6 +651,13 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.assumption.family_worship',
     kind: 'note',
     textKeys: ['note.assumption.family_worship.title', 'note.assumption.family_worship.body'],
+    references: [],
+  },
+  // Decisions 60 and 64; docs/tier1-rules.md, sections 12 and 13.
+  {
+    id: 'note.assumption.prepared',
+    kind: 'note',
+    textKeys: ['note.assumption.prepared.title', 'note.assumption.prepared.body'],
     references: [],
   },
   {
@@ -671,6 +695,13 @@ export const contentItems: readonly ContentItem[] = [
     kind: 'note',
     textKeys: ['note.assumption.tools.title', 'note.assumption.tools.body'],
     references: ['Genesis 4:22'],
+  },
+  // Decision 74. No verse and no reason for the tones are given (beyond tier 1 and the decision).
+  {
+    id: 'note.assumption.family_look',
+    kind: 'note',
+    textKeys: ['note.assumption.family_look.title', 'note.assumption.family_look.body'],
+    references: [],
   },
   {
     id: 'note.assumption.clothing',

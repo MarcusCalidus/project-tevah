@@ -83,7 +83,8 @@ export default tseslint.config(
   },
   {
     // The interface, the map, the art and the sound work from the player's view, never from the whole state.
-    files: [`src/{ui,render,art,audio}/**/*.${code}`],
+    // The translation layer imports the simulation's id types for its key tables and is held to the same rule.
+    files: [`src/{ui,render,art,audio,i18n}/**/*.${code}`],
     rules: { 'tevah/hidden': ['error', { root: import.meta.dirname }] },
   },
   {

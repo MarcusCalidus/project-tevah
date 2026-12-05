@@ -432,15 +432,18 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
   // Section 13 (decision 48): any member may warn; each visit has its own response. The draws use
   // the member's fixed position in MEMBERS as index (section 18), so they do not depend on how many
   // members warn or in which order the plan lists them. Noah's index is 0.
+  let ridiculed = false;
   for (const warner of effective.filter((e) => e.order.task === 'warn')) {
     const index = MEMBERS.indexOf(warner.member);
     const kind = draw(seed, turn, 'warn_kind', index) < WARN_RIDICULE_CHANCE ? 'ridicule' : 'indifference';
     const variant = drawInt(seed, turn, 'warn_variant', index, 0, VARIANT_COUNT - 1);
     events.push({ id: 'warn_response', params: { kind, variant, hex: warner.position, member: warner.member } });
-    // Section 12: each response of ridicule lowers unity; the halving when prepared applies to each.
-    if (kind === 'ridicule') delta -= drop(WARN_RIDICULE_LOSS, 'ridicule');
+    if (kind === 'ridicule') ridiculed = true;
     s.lastWarnTurn = turn;
   }
+  // Section 12 (decision 60): ridicule after warning weighs once in a season, however many of the
+  // season's visits met it; halved once when the household is prepared for ridicule.
+  if (ridiculed) delta -= drop(WARN_RIDICULE_LOSS, 'ridicule');
 
   // Section 12: a member who warns has the response above and does not count here as well.
   const nearSettlement = effective.some(

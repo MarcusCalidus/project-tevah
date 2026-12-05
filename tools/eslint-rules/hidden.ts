@@ -72,7 +72,8 @@ const rule = {
     const options = (context.options[0] ?? {}) as Options;
     const root = options.root ?? resolve(import.meta.dirname, '..', '..');
     const layer = layerOf(context.filename, root);
-    if (layer !== 'ui' && layer !== 'render' && layer !== 'art' && layer !== 'audio') return {};
+    // src/i18n may import the simulation's id types (for the key tables), so it is held to the same rule.
+    if (layer !== 'ui' && layer !== 'render' && layer !== 'art' && layer !== 'audio' && layer !== 'i18n') return {};
 
     const namespaces = new Set<string>();
     const holder = (node: Node, name: string) => context.report({ node, messageId: 'holder', data: { name } });
