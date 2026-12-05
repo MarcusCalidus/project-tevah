@@ -311,7 +311,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
 27. The houses. They are drawn after houses of ancient Israel: mud walls and flat roofs. The account does not describe the houses of Noah's time.
 28. Tent dwellers and their livestock in the settlements. The account names tent dwellers with livestock before the Flood (Genesis 4:20) and does not describe their camps.
-29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
+29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That people bought and sold in Noah's time is the game's assumption (decision 47): what Jesus said of Noah's day names eating, drinking and marrying, and buying and selling are named for Lot's day. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
 30. Unexplored land and exploring.
 31. Fields that belong to a settlement and are not farmed by the household.
 32. Learning skills by practice.

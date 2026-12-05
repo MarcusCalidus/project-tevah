@@ -265,6 +265,20 @@ How the lead builds decision 46; Marco sees the text as a content item and can c
 - It is the smith's sales talk, a dramatization. The text does not say that he is right, does not describe anything the Nephilim did, and gives the household no sermon in reply.
 - The weapons stay in the wares list, shown and not choosable (decisions 42 and 43).
 
+## 2026-12-05: buying and selling are assumed
+
+After the reading of Luke 17:26-28 was settled (above), Marco decided, in his words: "Let's then just assume there was selling and buying. also this can be seen or inferred from one image on https://wol.jw.org/en/wol/d/r1/lp-e/1102013272?q=noah&p=par".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 47 | Buying and selling in Noah's time | **The game assumes it.** It is a labelled game assumption and the basis of the trade with the smith. |
+
+How it is said in the game:
+
+- The notes view says that the game assumes people bought and sold in Noah's time, and that Jesus' words about Noah's day name eating, drinking and marrying (Matthew 24:38; Luke 17:27), while buying and selling are named for Lot's day (Luke 17:28).
+- No text says that scripture or Jesus states buying and selling for Noah's day.
+- Marco's reference is an illustration. The lookup tool cannot see pictures, so that observation is recorded as Marco's own and was not verified by an agent. The page's text is read for facts; nothing of its artwork is copied or imitated.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
