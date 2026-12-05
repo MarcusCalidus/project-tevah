@@ -408,6 +408,16 @@ After the map's approval the lead put three questions to Marco with the question
 
 The lead's reading, not Marco's words: for decision 79 the ark is built from the design the player has set, so its footprint has to hold the largest design on offer (350 by 60 cubits, about 156 by 27 m), with building ground beside it; the ark hex of the rules stays the place where the work is ordered. For decision 82, "more detailed" means cloth that shows its weave, folds, seams, hems and wear, and layered dress (an outer garment over a tunic, a sash with a knot), at the level of the figures in Marco's Paul of Tarsus project; nothing of that project's first-century dress (fringes, cases, Roman dress) is taken over, and the plain long garments of decision 22 stay.
 
+## 2026-12-05: blocking checkpoint 2, part one: the figures
+
+The lead showed Marco the figures three times on a private page: the first pass; then the tones, the sitting group and the heads; then the new head (decision 80), the detailed dress (decision 82), round arms and hands, the people of the settlements, the smith and the Nephilim.
+
+| # | Matter | Marco's words | What follows |
+| --- | --- | --- | --- |
+| 83 | The figures | "figures approved with dress and faces" | **The family's figures, their dress and their faces are approved.** The people of the settlements and the Nephilim figures, built with the same body, head and dress, were on the same page. The figures go onto the map. The second part of checkpoint 2, the ark's build stages, is still to come. |
+
+Named on that page as still to correct, and not part of what was approved: two tools at the smithy that lean almost upright, and a stray stone on an awning.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
