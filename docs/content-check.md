@@ -10,38 +10,22 @@ Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerp
 
 ## Open questions for Marco
 
-These are points an agent could not settle. They are not content items. Each is explained, with the pages that were read, in `docs/history-notes.md` under "Questions for the maintainer".
+These are points an agent could not settle. They are not content items. The pages that were read are named in `docs/history-notes.md` and under "Looked up" below.
 
-**Settled on 2026-12-05** (`docs/decisions.md`, decisions 17 to 22): the first stage is the "hull frame" / „Rumpfrahmen“ and the ark has no keel; the German failure message is „Noch nicht genau so, wie Gott es gesagt hat“; the window's wording fits both readings of Genesis 6:16; the game says that 40 or 50 years likely remained; the turns have farming names and no cold, snow or falling rain is shown; tools, boiled tar and clothing are labelled game assumptions.
+**Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, "likely 40 to 50 years away", farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“).
 
 **Still open**
 
 1. **"Entrance" and "door".** Genesis 6:16 has "entrance" / „Eingang“ and Genesis 7:16 has "door" / „Tür“. Working choice: "entrance" / „Eingang“ where the game refers to the commission.
-2. **Saws.** The lead reads decision 22 as: no saw is drawn or heard, because nothing that was read mentions saws. Say so if you want the saw from the concept's list of work sounds kept.
+2. **Saws.** For now no saw is drawn or heard, because nothing that was read mentions saws. Say so if you want the saw from the concept's list of work sounds kept.
 3. **The German working title** „Noahs Arche: Elle um Elle“.
-
-Added by the `content` agent on 2026-12-05, with the tier 1 texts. Details are under "Looked up" below.
-
-9. **Seasons before the Flood.** Settled by decision 21: farming names; no text mentions cold, snow, frost or falling rain.
-10. **Genesis 6:19, "bring".** Settled by decision 23: `instruction.animals` now tells both verbs, bring (6:19) and go in (6:20), in each language from its own page.
-11. **One wording per verse.** Settled by decision 26: the notes entries for Genesis 6:14-21 list the instruction keys and keep a key of their own only for what they add.
-12. **German deck names.** Settled by decision 27: by position, as drafted.
-13. **Window label.** Settled by decision 19: the label now says the window and cubits only ("Window for light, in cubits" / „Lichtöffnung in Ellen“).
-14. **Resource names.** Settled by decisions 28 and 29: „Teer (roh)“ / „Teer (gekocht)“; "Ark stores" / „Archenvorrat“.
-15. **`failure.member_in_danger`.** Settled by decision 24: the line states what 1 Peter 3:20 says, then the game rule.
-16. **`event.lamech_death`.** Settled by decision 25: the age stays.
-17. **Singular cubit.** Accepted: `design.unit.cubit` stays.
-
-Added by the `content` agent on 2026-12-05, after the paraphrase audit:
-
-18. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
-19. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
-20. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
-21. **Same wording, separate keys.** 2 Peter 2:5 ("describes Noah as a preacher of righteousness") stands in `event.warn_reminder`, `note.account.preacher` and `note.assumption.warning_shown`; Genesis 6:11 ("the earth was full of violence") in four lines; 1 Peter 3:20 ("eight people came safely through the water in the ark") in two. The wording is now the same in each place, but the keys are not one key. Is that enough, or should these lines be built from a shared key?
-22. **`response.ridicule`** cites Matthew 24:38, 39, which says the people took no note; ridicule is not in those verses. Keep the reference, or cite 2 Peter 2:5 only?
-23. **"Household" in German.** `docs/glossary.md` lists Hausgemeinschaft (to confirm); the German texts say „Familie“ everywhere except where Hebräer 11:7 has „Hausgemeinschaft“. Keep? (The glossary also still lists Tubal-cain's German name as "to confirm"; 1. Mose 4:22 has „Tubal-Kain“, seen today. The `content` agent does not edit the glossary.)
-24. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering (the English footnote was not asked about). Keep, or add a few words?
-25. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
+4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
+5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
+6. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
+7. **`response.ridicule`** cites Matthew 24:38, 39, which says the people took no note; ridicule is not in those verses. Keep the reference, or cite 2 Peter 2:5 only?
+8. **"Household" in German.** The German texts say „Familie“ everywhere except where Hebräer 11:7 has „Hausgemeinschaft“. Keep?
+9. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering. Keep, or add a few words?
+10. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
 
 ## Items
 

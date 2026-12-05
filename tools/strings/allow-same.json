@@ -1,4 +1,11 @@
 {
-  "texts": ["English", "Deutsch"],
+  "texts": [
+    "English",
+    "Deutsch",
+    "Noah",
+    "Ham",
+    "Decks",
+    "Abel"
+  ],
   "keys": []
 }
