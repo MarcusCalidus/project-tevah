@@ -1,6 +1,156 @@
 {
   "files": [
     {
+      "path": "assets/models/ark_bay_end.glb",
+      "kind": "model",
+      "title": "The ark: an end bay closing the box with its end wall, every build step a node",
+      "source": "tools/blender/models_ark.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "848d3162dc529bf8729b8c9744da5a5ce45364f0d7baf1d0ce51ff4e7a24d229"
+    },
+    {
+      "path": "assets/models/ark_bay_end_lod1.glb",
+      "kind": "model",
+      "title": "The ark: an end bay in low detail, the same nodes",
+      "source": "tools/blender/models_ark_lod.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "7a53fb84acf7723b04ba031fbd53e1662ff20557397178dde4059a32c5c2b656"
+    },
+    {
+      "path": "assets/models/ark_bay_mid.glb",
+      "kind": "model",
+      "title": "The ark: a middle bay (25 cubits of its length), every build step a node (frame, decks, compartments, coat of tar, light gap and roof, entrances)",
+      "source": "tools/blender/models_ark.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "1f57fe362f24407632c0d3a884f6c171fa6c5104b1471115161acb6b02a19f51"
+    },
+    {
+      "path": "assets/models/ark_bay_mid_lod1.glb",
+      "kind": "model",
+      "title": "The ark: a middle bay in low detail, the same nodes",
+      "source": "tools/blender/models_ark_lod.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "ea09c22d778478c8d5c2282e36ed58e403d3f0246afaf24d91daafcbf34c49a4"
+    },
+    {
+      "path": "assets/models/ark_beam_stack.glb",
+      "kind": "model",
+      "title": "Long hewn beams stacked on two bearers, ends showing",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "1255b7cf5df9a5eed777c6c0efed61a961cdae893aac227414b2a544877d21bf"
+    },
+    {
+      "path": "assets/models/ark_chips.glb",
+      "kind": "model",
+      "title": "A heap of chips from hewing",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "889a164125c8581107cd40b5d3bf9357562a6c558953f5989b544ad5907e89b7"
+    },
+    {
+      "path": "assets/models/ark_climb_pole.glb",
+      "kind": "model",
+      "title": "A notched climbing pole leaning at a slant",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "b3f197be33ad4819a79f48b248e25993052f937bceaf562708253019ad1f7a5a"
+    },
+    {
+      "path": "assets/models/ark_far.glb",
+      "kind": "model",
+      "title": "The ark: far stand-ins for the whole box, one node per state (shell, floor, coat, roof)",
+      "source": "tools/blender/models_ark_lod.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "d5224a8004192f5cc9ceb7b944292a63d00d39261ebd8975b146e8613014aa11"
+    },
+    {
+      "path": "assets/models/ark_hewing.glb",
+      "kind": "model",
+      "title": "A log on two trestles, half hewn square, chips beneath",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "baeed3b06f054104f8adf8cc033fa29d7dc69592a714d5e03ce220fb528f65a8"
+    },
+    {
+      "path": "assets/models/ark_plank_stack.glb",
+      "kind": "model",
+      "title": "Long planks stacked flat on two bearers",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "6e318042178cbccc2ac3dc4c0cbf498679f359cc564e8aab3b4e03a82879e4fc"
+    },
+    {
+      "path": "assets/models/ark_scaffold_1.glb",
+      "kind": "model",
+      "title": "Staging beside the ark: a platform on four corner poles 2.8 m up, a ramp of planks to it from the ground",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "6ffd25b7ad229635cc47bc79ee6eac4fc4682fe9a5df9e31fb4b3733ced5b468"
+    },
+    {
+      "path": "assets/models/ark_scaffold_2.glb",
+      "kind": "model",
+      "title": "Staging beside the ark: a platform 5.6 m up, a ramp to it from the level below, one brace a side",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "5af40194e5704460294cd3836fb6f3d7d4cecc38197df095eb0400dcd40a9912"
+    },
+    {
+      "path": "assets/models/ark_scaffold_3.glb",
+      "kind": "model",
+      "title": "Staging beside the ark: a platform 8.4 m up, a ramp to it from the level below, one brace a side",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "88fa18c0046b471c8fc9e4986e0b8774be574f40fb92f386f9a4209f0872cbdd"
+    },
+    {
+      "path": "assets/models/ark_scaffold_4.glb",
+      "kind": "model",
+      "title": "Staging beside the ark: a platform 11.2 m up, a ramp to it from the level below, one brace a side",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "c77124eeeca1888fb7000cc785f6532b636366c3dc9cce3e321920f5c567f822"
+    },
+    {
+      "path": "assets/models/ark_tar_pot.glb",
+      "kind": "model",
+      "title": "A pot of tar over a fire pit with a stirring pole leaning in it",
+      "source": "tools/blender/models_ark_gear.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "f6cb5cd12e674d2f37a57468de4cf84dbe208bfd87dfe6b8f4121e9f7d726c67"
+    },
+    {
       "path": "assets/models/beam_stack.glb",
       "kind": "model",
       "title": "Building ground: hewn beams stacked on bearers",
@@ -1841,6 +1991,36 @@
       "date": "2026-12-05",
       "conversion": "cwebp -q 75 -metadata none from reed_roof_04_rough_1k.jpg (original not kept in the repository)",
       "sha256": "a95edabf0215faa3b31b8e483312927ab9526226e0e128eec365608f0944fd74"
+    },
+    {
+      "path": "assets/textures/wood_adzed/wood_adzed_color.webp",
+      "kind": "texture",
+      "title": "Fresh timber worked with an adze, grain along V, 1.0114 m per tile: colour detail (grey, multiplied onto the palette colour), 512 px",
+      "source": "tools/blender/ark_textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "df7a6b535fe933ae5bcc86b773f07c956d8c1ad08c2c177e38ef26e01a582632"
+    },
+    {
+      "path": "assets/textures/wood_adzed/wood_adzed_normal.webp",
+      "kind": "texture",
+      "title": "Fresh timber worked with an adze, grain along V, 1.0114 m per tile: normal map, OpenGL convention, 512 px",
+      "source": "tools/blender/ark_textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "e16c082784e58e0a10049a6f9123268003fa8a0401af933f767cb3b9d7841e33"
+    },
+    {
+      "path": "assets/textures/wood_adzed/wood_adzed_rough.webp",
+      "kind": "texture",
+      "title": "Fresh timber worked with an adze, grain along V, 1.0114 m per tile: roughness map, 512 px",
+      "source": "tools/blender/ark_textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-05",
+      "sha256": "3987aba2a928f5f10c175dcbe13e3df11a5aa287dc4b7db42512837e68c88d6a"
     },
     {
       "path": "assets/textures/wood_hewn/wood_hewn_color.webp",
