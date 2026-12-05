@@ -65,8 +65,14 @@ describe('screens', () => {
   it('lets the status decide which screen shows', () => {
     expect(screenFor('no_campaign', 'design')).toBe('menu');
     expect(screenFor('playing', 'design')).toBe('design');
-    expect(screenFor('failed', 'design')).toBe('play');
+    expect(screenFor('failed', 'design')).toBe('failure');
+    expect(screenFor('failed', 'play')).toBe('failure');
     expect(screenFor('failed', 'menu')).toBe('menu');
+    expect(screenFor('failed', 'restore')).toBe('restore');
+    expect(screenFor('playing', 'failure')).toBe('play');
+    expect(screenFor('playing', 'complete')).toBe('play');
+    expect(screenFor('complete', 'complete')).toBe('complete');
+    expect(screenFor('no_campaign', 'notes')).toBe('notes');
     expect(screenFor('complete', 'notes')).toBe('notes');
   });
 

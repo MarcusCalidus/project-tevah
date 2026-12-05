@@ -17,9 +17,8 @@ function cell(name: string, value: HTMLElement | string, className = 'cell'): HT
 }
 
 function openYears(ctx: Ctx): void {
-  ctx.ui.restoreOpen = true;
   ctx.ui.popover = null;
-  ctx.render();
+  ctx.openScreen('restore');
 }
 
 /** The line about the stage under way and how far it is. */

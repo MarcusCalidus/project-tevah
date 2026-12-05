@@ -1,45 +1,35 @@
 /**
  * The shell of the interface: the page around the screens. It chooses which screen shows from the controller's
  * status and from one piece of interface state (the screen that is open, reflected in `location.hash` as
- * `#play`, `#design`, `#notes`, `#skills` or `#menu`), keeps the play screen (and so the map) alive while another
- * screen covers it, and holds the registry of the screens that another part of the interface supplies
- * (`./slots.ts`). The title screen, notes, skills and the three panels are stand-ins until the real ones are put
- * into `SLOTS`.
+ * `#play`, `#design`, `#notes`, `#skills` or `#menu`), and keeps the play screen (and so the map) alive while
+ * another screen covers it. The screens of the title, the menu, the notes, the skills and the panels for a failure,
+ * the finished ark and a return to an earlier year are mounted here with `deps` made from the controller.
  */
+
 import type { Controller } from '../app/controller-interface.ts';
 import { getLanguage, t } from '../i18n/index.ts';
-import type { Language } from '../i18n/index.ts';
 import type { PlayerView } from '../sim/index.ts';
-import { loadNoticeKey, raisedNoticeKey } from './controller-keys.ts';
+import { seasonOf } from '../sim/index.ts';
 import { mountDesignScreen } from './design/screen.ts';
 import type { DesignScreen } from './design/screen.ts';
 import { h } from './dom.ts';
+import { mountNotes } from './notes/screen.ts';
+import { mountComplete } from './panels/complete.ts';
+import { mountFailure } from './panels/failure.ts';
+import { mountRestore } from './panels/restore.ts';
+import type { Mounted } from './panels/base.ts';
 import type { MapPort } from './play/ctx.ts';
 import { parseHash, screenFor } from './play/logic.ts';
 import type { ScreenName } from './play/logic.ts';
 import { mountPlayScreen } from './play/screen.ts';
 import type { PlayScreen } from './play/screen.ts';
-import { refusalText } from './refusal.ts';
-import type { Mounted, Slots } from './slots.ts';
-import { completeStandin, failureStandin, restoreStandin } from './standins/panels.ts';
-import { notesStandin } from './standins/notes.ts';
-import { skillsStandin } from './standins/skills.ts';
-import { titleStandin } from './standins/title.ts';
+import { mountSkills } from './skills/screen.ts';
+import { mountTitle } from './title/screen.ts';
 import './design/design.css';
 import './play/play.css';
 
 export type { MapPort } from './play/ctx.ts';
 export type { ScreenName } from './play/logic.ts';
-
-/** The registry: swap a stand-in for the real screen here (or pass `slots` to `mountShell`). */
-export const SLOTS: Slots = {
-  title: titleStandin,
-  notes: notesStandin,
-  skills: skillsStandin,
-  failure: failureStandin,
-  complete: completeStandin,
-  restore: restoreStandin,
-};
 
 export interface ShellDeps {
   readonly controller: Controller;
@@ -57,7 +47,6 @@ export interface ShellDeps {
   readonly setLanguage: (language: 'en' | 'de') => void;
   /** The screen to open first, instead of the one `location.hash` names. */
   readonly initialScreen?: ScreenName;
-  readonly slots?: Partial<Slots>;
 }
 
 export interface Shell {
@@ -68,7 +57,6 @@ export interface Shell {
 
 export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   const { controller } = deps;
-  const slots: Slots = { ...SLOTS, ...deps.slots };
   const palette = document.createElement('style');
   palette.textContent = deps.paletteCss;
   document.head.append(palette);
@@ -80,16 +68,22 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   app.replaceChildren(slot, rotate);
 
   let open: ScreenName = deps.initialScreen ?? parseHash(window.location.hash) ?? 'play';
+  /** Where the earlier-years screen goes back to when it is closed without a return. */
+  let restoreFrom: ScreenName = 'play';
+  let sound = false;
   let play: PlayScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen } | null = null;
 
-  const language = (): Language => getLanguage();
-
   function go(name: ScreenName): void {
+    if (name === 'restore' && open !== 'restore') restoreFrom = open;
     open = name;
-    if (window.location.hash !== `#${name}`) window.history.replaceState(null, '', `#${name}`);
+    const hash = name === 'failure' || name === 'complete' || name === 'restore' ? 'play' : name;
+    if (window.location.hash !== `#${hash}`) window.history.replaceState(null, '', `#${hash}`);
     render();
   }
+
+  /** Back from a side screen: to the game, or to the title while there is none. */
+  const back = (): void => go(controller.status().kind === 'no_campaign' ? 'menu' : 'play');
 
   function closeOther(): void {
     if (!other) return;
@@ -99,76 +93,90 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     other = null;
   }
 
-  function titleDeps(status: ReturnType<Controller['status']>): Parameters<Slots['title']>[1] {
-    const stored = controller.stored();
-    const raised = controller.notice();
-    const notice = status.kind === 'no_campaign' && status.notice ? t(loadNoticeKey(status.notice)) : raised ? t(raisedNoticeKey(raised.id)) : null;
-    const playing = status.kind !== 'no_campaign';
-    return {
-      hasGame: playing,
-      canLoad: stored.state === 'present',
-      notice,
-      language: language(),
-      onLanguage: (next) => {
-        deps.setLanguage(next);
-        refresh();
-      },
-      onNewGame: async () => {
-        const result = await controller.dispatch({
-          type: 'new_campaign',
-          seed: deps.newSeed(),
-          replace: playing,
-          token: stored.state === 'present' ? stored.token : undefined,
+  const spot = (): { year: number; season: PlayerView['season'] } | null => {
+    const view = controller.view();
+    return view ? { year: view.year, season: seasonOf(view.turn) } : null;
+  };
+
+  function mountSide(screen: ScreenName, node: HTMLElement): Mounted | DesignScreen {
+    switch (screen) {
+      case 'design':
+        document.documentElement.classList.add('design-page');
+        return mountDesignScreen(node, { host: controller, plan: deps.arkSketch, onClose: () => go('play') });
+      case 'notes':
+        return mountNotes(node, { onBack: back });
+      case 'skills':
+        return mountSkills(node, {
+          skills: controller.skillStatus() ?? [],
+          focus: controller.plan().focusSkill,
+          onFocus: (skill) => void controller.dispatch({ type: 'set_focus', skill }),
+          onBack: () => go('play'),
         });
-        if (!result.ok) return refusalText(result.refusal);
-        go('play');
-        return null;
-      },
-      onContinue: () => go('play'),
-      onLoad: async () => {
-        const result = await controller.dispatch({ type: 'load_save', replace: playing });
-        if (!result.ok) return refusalText(result.refusal);
-        go('play');
-        return null;
-      },
-    };
+      case 'failure': {
+        const failure = controller.report().failure;
+        if (!failure) return mountNotes(node, { onBack: back });
+        return mountFailure(node, {
+          failure,
+          available: controller.available(),
+          onRestart: () => void controller.dispatch({ type: 'restart_season' }),
+          onReturn: () => go('restore'),
+        });
+      }
+      case 'complete':
+        return mountComplete(node, { onTitle: () => go('menu') });
+      case 'restore': {
+        const stored = controller.stored();
+        return mountRestore(node, {
+          years: controller.restoreYears() ?? [],
+          token: controller.view()?.complete && stored.state === 'present' ? stored.token : undefined,
+          onRestore: (year, token) => controller.dispatch({ type: 'return_to_year', year, token }),
+          onCancel: () => go(restoreFrom === 'restore' ? 'play' : restoreFrom),
+          onDone: () => go('play'),
+        });
+      }
+      default:
+        // The title (no game yet) and the menu (over a game).
+        return mountTitle(node, {
+          mode: controller.status().kind === 'no_campaign' ? 'start' : 'menu',
+          current: spot,
+          stored: () => controller.stored(),
+          notice: () => controller.notice(),
+          saving: () => controller.saving(),
+          subscribe: (listener) => controller.subscribe(listener),
+          sound,
+          onSound: (on) => {
+            sound = on;
+          },
+          onLanguage: (language) => {
+            deps.setLanguage(language);
+            refresh();
+          },
+          dispatch: (action) => controller.dispatch(action.type === 'new_campaign' ? { ...action, seed: deps.newSeed() } : action),
+          onPlay: () => go('play'),
+          onBack: () => go('play'),
+          onRestore: () => go('restore'),
+          onNotes: () => go('notes'),
+        });
+    }
   }
 
   function mountOther(screen: ScreenName, status: ReturnType<Controller['status']>): void {
-    const skills = controller.skillStatus() ?? [];
-    const focus = controller.plan().focusSkill;
-    const key = `${screen}:${language()}:${screen === 'skills' ? JSON.stringify([skills, focus]) : screen === 'menu' ? JSON.stringify([status, controller.stored(), controller.notice()]) : ''}`;
+    const state = screen === 'skills' ? JSON.stringify([controller.skillStatus(), controller.plan().focusSkill]) : screen === 'failure' ? JSON.stringify(controller.report().failure) : '';
+    const key = `${screen}:${getLanguage()}:${status.kind}:${state}`;
     if (other && other.key === key) return;
     closeOther();
-    const node = h('main', `screen game-screen ${screen === 'design' ? 'design-screen' : 'standin-screen'}${screen === 'menu' ? ' title-screen' : ''}`);
+    const node = h('div', 'shell-side');
     node.dataset['screen'] = screen;
+    if (screen === 'design') node.className = 'screen game-screen design-screen';
     slot.append(node);
-    let mounted: Mounted | DesignScreen;
-    if (screen === 'design') {
-      document.documentElement.classList.add('design-page');
-      mounted = mountDesignScreen(node, { host: controller, plan: deps.arkSketch, onClose: () => go('play') });
-    } else if (screen === 'notes') {
-      mounted = slots.notes(node, { onClose: () => go('play') });
-    } else if (screen === 'skills') {
-      mounted = slots.skills(node, {
-        skills,
-        focus,
-        onFocus: async (skill) => {
-          const result = await controller.dispatch({ type: 'set_focus', skill });
-          return result.ok ? null : refusalText(result.refusal);
-        },
-        onClose: () => go('play'),
-      });
-    } else {
-      mounted = slots.title(node, titleDeps(status));
-    }
-    other = { key, node, mounted };
+    other = { key, node, mounted: mountSide(screen, node) };
   }
 
   function render(): void {
     document.title = t('ui.game_title');
     document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
     const status = controller.status();
+    if (open === 'failure' && status.kind !== 'failed') open = 'play';
     const screen = screenFor(status.kind, open);
     if (status.kind === 'no_campaign' && play) {
       play.dispose();
@@ -179,7 +187,6 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       if (!play) {
         play = mountPlayScreen({
           host: controller,
-          slots,
           mountMap: deps.mountMap,
           arkSketch: deps.arkSketch,
           openScreen: go,

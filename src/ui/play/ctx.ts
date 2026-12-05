@@ -2,7 +2,6 @@
 import type { Action, Controller } from '../../app/controller-interface.ts';
 import type { MemberId, PlayerView } from '../../sim/index.ts';
 import type { AnyRefusal } from '../refusal.ts';
-import type { Slots } from '../slots.ts';
 
 /** The map, as far as the interface needs it. `src/render`'s `MapView` fits it; the interface never imports the renderer. */
 export interface MapPort {
@@ -35,7 +34,6 @@ export interface UiState {
   commissionSeen: boolean;
   confirmEnd: boolean;
   completeOpen: boolean;
-  restoreOpen: boolean;
   /** The text of the last refusal, shown where the player is looking. */
   notice: string | null;
 }
@@ -47,7 +45,6 @@ export interface Ctx {
   readonly compact: boolean;
   /** The plan stands beside the map all the time. */
   readonly wide: boolean;
-  readonly slots: Slots;
   readonly arkSketch: (design: PlayerView['design']) => string;
   render(): void;
   /** Sends an action; a refusal becomes the notice. Returns the refusal's text or null. */
@@ -56,7 +53,7 @@ export interface Ctx {
   closeHex(): void;
   showOnMap(hex: number): void;
   startPicking(member: MemberId): void;
-  openScreen(name: 'design' | 'notes' | 'skills' | 'menu'): void;
+  openScreen(name: 'design' | 'notes' | 'skills' | 'menu' | 'restore'): void;
   refusalText(id: AnyRefusal): string;
   language(): 'en' | 'de' | 'xx';
 }

@@ -7,6 +7,7 @@ import type { MapView } from '../render/index.ts';
 import { FIXTURES } from '../sim/index.ts';
 import { arkPlan } from '../art/ark-plan.ts';
 import { paletteCssText } from '../art/palette.ts';
+import { showPreview } from '../ui/preview.ts';
 import { mountShell } from '../ui/shell.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import './style.css';
@@ -58,6 +59,18 @@ async function start(app: HTMLElement): Promise<void> {
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture ? { fixture } : {}),
   });
+  if (fixture && hooks.screen !== undefined && hooks.screen !== 'design') {
+    // One of the side screens alone, for looking at it and for the browser tests.
+    await controller.flush();
+    document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');
+    document.documentElement.classList.add('map-page');
+    const palette = document.createElement('style');
+    palette.textContent = paletteCssText();
+    document.head.append(palette);
+    showPreview(app, hooks.screen, controller);
+    document.documentElement.dataset['ready'] = '1';
+    return;
+  }
   const mapHooks = parseMapHooks(window.location.search);
   const shell = mountShell(app, {
     controller,

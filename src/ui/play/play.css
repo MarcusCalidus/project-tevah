@@ -600,3 +600,17 @@
     margin-left: auto;
   }
 }
+
+/* Texts that tell or cite the Bible are never hyphenated automatically: a reference must not break inside a name or a number. */
+.text-panel,
+.text-panel :is(h3, p),
+.aside-panel p,
+.notes-entry p,
+.report-lines li {
+  hyphens: manual;
+}
+
+/* Every screen of the shell, the side screens too, takes the page's own font stack. */
+.aside-screen :is(button, select, input, textarea) {
+  font-family: inherit;
+}

@@ -107,7 +107,7 @@ async function expectLayout(page: Page, where: string): Promise<void> {
   expect(problems, where).toEqual([]);
 }
 
-test('a new game: the stand-in title, the commission, and the map', async ({ page }) => {
+test('a new game: the title, the commission, and the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
   if ((await turnedAway(page)) || !gated()) return;
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('ui.game_title'));
@@ -184,8 +184,9 @@ test('eight seasons on with "same as last season"', async ({ page }) => {
     await page.locator('.plan-sheet .btn[data-focus="same-as-last"]').click({ force: true });
     await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
     if (await page.locator('.plan-sheet .foot-text').isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-    await expect(page.locator('.overlay')).toBeVisible();
-    if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
+    // The report, or the failure screen.
+    await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
+    if (await page.locator('.aside-failure').isVisible()) break;
     await readAndClose(page);
   }
   await expect(page.locator('.play-screen')).toHaveAttribute('data-status', /playing|failed|complete/);
@@ -232,25 +233,54 @@ test('a failure offers only to start the season again or to go back', async ({ p
     await readAndClose(page);
   }
   await expect(page.locator('.play-screen')).toHaveAttribute('data-status', 'failed');
-  await expect(dialog(page, 'failure')).toBeVisible();
-  await expect(dialog(page, 'failure')).toContainText(text('failure.headline'));
+  const failure = page.locator('.aside-failure');
+  await expect(failure).toBeVisible();
+  await expect(failure).toContainText(text('failure.headline'));
   await expect(page.locator('.plan-sheet')).toBeHidden();
   await expect(page.locator('.hex-sheet')).toBeHidden();
-  const buttons = await dialog(page, 'failure').locator('button').allInnerTexts();
-  expect(buttons.length).toBeGreaterThan(0);
-  expect(buttons.length).toBeLessThanOrEqual(2);
+  // Only what the controller allows: start the season again, or go back to an earlier year.
+  const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
+  expect(roles.length).toBeGreaterThan(0);
+  for (const role of roles) expect(['restart', 'return']).toContain(role);
   await expectLayout(page, 'failure');
-  await dialog(page, 'failure').locator('.btn-primary').click();
+  await failure.locator('[data-role="restart"]').click();
   await expect(page.locator('.play-screen')).toHaveAttribute('data-status', 'playing');
+  await expect(page.locator('.play-screen')).toBeVisible();
 });
 
-test('the finished ark shows the closing texts', async ({ page }) => {
-  if (!(await openFixture(page, 'complete'))) return;
-  await expect(dialog(page, 'complete')).toBeVisible();
-  await expect(dialog(page, 'complete')).toContainText(text('instruction.did_so.body'));
+test('the finished ark shows its two closing texts in order, then the menu', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=complete&quality=low');
+  if ((await turnedAway(page)) || !gated()) return;
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title'));
   await expectLayout(page, 'complete');
-  await dialog(page, 'complete').locator('.btn-primary').click();
-  await expect(page.locator('.overlay')).toBeHidden();
+  await page.locator('[data-role="next"]').click();
+  await expect(page.locator('#complete-title')).toHaveText(text('instruction.did_so.title'));
+  await expect(page.locator('.aside-complete')).toContainText(text('instruction.did_so.body'));
+  await page.locator('[data-role="title"]').click();
+  await expect(page.locator('.aside-title')).toBeVisible();
+  await expect(page.locator('[data-role="restore"]')).toBeVisible();
+  await page.locator('[data-role="back"]').click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect(page.locator('.aside-screen')).toHaveCount(0);
+});
+
+test('the menu over a running game, and the way to an earlier year with its question', async ({ page }) => {
+  if (!(await openFixture(page, 'midgame'))) return;
+  const more = page.locator('.bar-actions .btn', { hasText: text('ui.bar.more') });
+  if ((await more.count()) > 0) await more.click();
+  await page.locator('.bar-actions .btn, .popover .btn', { hasText: text('ui.bar.menu') }).first().click();
+  await expect(page.locator('.aside-title')).toBeVisible();
+  await expect(page.locator('[data-role="new_game"]')).toBeVisible();
+  await page.locator('[data-role="restore"]').click();
+  await expect(page.locator('.aside-restore')).toBeVisible();
+  await page.locator('.year-button').first().click();
+  await expect(page.locator('.restore-warning')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.aside-title')).toBeVisible();
+  await page.locator('[data-role="back"]').click();
+  await expect(page.locator('.play-screen')).toBeVisible();
 });
 
 for (const fixture of ['start', 'midgame', 'late']) {
@@ -346,7 +376,8 @@ test.describe('in the pseudo-language', () => {
   });
 
   test('the finished ark and a failure show only translated text', async ({ page }) => {
-    if (!(await openFixture(page, 'complete', 'xx'))) return;
+    await openGame(page, 'lang=xx&fixture=complete&quality=low');
+    if ((await turnedAway(page)) || !gated()) return;
     await expectOnlyTranslatedText(page, 'complete');
   });
 });

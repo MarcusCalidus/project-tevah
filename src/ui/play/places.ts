@@ -4,7 +4,6 @@ import { getLanguage, t } from '../../i18n/index.ts';
 import { describeEvent, lineText, orderKey, regionNameKey, regionStateHintKey, regionStateKey, terrainKey } from '../../i18n/keys.ts';
 import { getMap } from '../../sim/index.ts';
 import type { GameEvent, Order, PlayerView } from '../../sim/index.ts';
-import type { TextBlock } from '../slots.ts';
 import { contentIdOfEvent } from './logic.ts';
 
 export function isExplored(view: PlayerView, hex: number): boolean {
@@ -36,6 +35,14 @@ export function regionTexts(view: PlayerView, hex: number): { readonly name: str
   if (!isExplored(view, hex)) return { name: t('ui.region_state.unexplored'), state: t(regionStateKey('unexplored')), hint: t(regionStateHintKey('unexplored')) };
   const status = view.regions.find((region) => region.id === mapHex.region)?.status ?? 'safe';
   return { name: t(regionNameKey(mapHex.region)), state: t(regionStateKey(status)), hint: t(regionStateHintKey(status)) };
+}
+
+/** A text from the content files, as it is looked up: title, text, content id (for the mark) and the passage's address. */
+export interface TextBlock {
+  readonly title: string;
+  readonly body: string;
+  readonly contentId: string | null;
+  readonly link: string | undefined;
 }
 
 /** An event, or the commission, as a text with its address and the content id of its mark. */

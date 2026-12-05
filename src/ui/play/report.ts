@@ -4,9 +4,9 @@ import { describeReport, lineText, seasonKey } from '../../i18n/keys.ts';
 import type { GameEvent, PlayerView, ReportEntry } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { createCheckMark } from '../mark.ts';
-import type { TextBlock } from '../slots.ts';
 import type { Ctx } from './ctx.ts';
 import { textBlockOf } from './places.ts';
+import type { TextBlock } from './places.ts';
 
 /** One text from the content files as a plain panel: title, text, the "not yet checked" mark and the link to wol.jw.org. */
 export function textPanel(block: TextBlock, className = 'text-panel'): HTMLElement {

@@ -1,13 +1,18 @@
 import { parseLanguage } from '../i18n/index.ts';
 import type { Language } from '../i18n/index.ts';
 
+/** The side screens that `?screen=` can mount alone (the same names as `PREVIEW_SCREENS` in `src/ui/preview.ts`). */
+export const PREVIEW_NAMES = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+export type PreviewName = (typeof PREVIEW_NAMES)[number];
+const isPreviewName = (name: string | null): name is PreviewName => (PREVIEW_NAMES as readonly string[]).includes(name ?? '');
+
 /** The test hooks of the page (`docs/development.md`, "Test hooks in the page"). */
 export interface Hooks {
   readonly lang: Language | undefined;
   readonly seed: number | undefined;
   readonly fixture: string | undefined;
-  /** `screen=design` with a fixture: the build-design screen instead of the map. */
-  readonly screen: 'design' | undefined;
+  /** With a fixture: `design` opens the build-design screen first; one of the side screens (`title`, `menu`, `notes`, `skills`, `failure`, `complete`, `restore`) mounts that piece alone (`src/ui/preview.ts`). */
+  readonly screen: 'design' | PreviewName | undefined;
   readonly nosave: boolean;
 }
 
@@ -20,7 +25,7 @@ export function parseHooks(search: string): Hooks {
     lang: parseLanguage(params.get('lang')),
     seed,
     fixture: fixtureText && /^[a-z0-9_]+$/.test(fixtureText) ? fixtureText : undefined,
-    screen: params.get('screen') === 'design' ? 'design' : undefined,
+    screen: params.get('screen') === 'design' ? 'design' : isPreviewName(params.get('screen')) ? (params.get('screen') as PreviewName) : undefined,
     nosave: params.get('nosave') === '1',
   };
 }

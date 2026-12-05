@@ -20,7 +20,7 @@ src/
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
   audio/                  Web Audio synthesis
   render/                 the three.js map: terrain, objects (model library), water, overlays, camera, picking, planning view
-  ui/                     DOM panels, the three layouts, the notes view; design/ is the build-design screen (its sketch of the ark is src/art/ark-plan.ts, handed in by src/app because ui may not import art)
+  ui/                     the DOM interface (see "The interface" below): shell.ts, play/ (the play screen), design/, title/, notes/, skills/, panels/ (failure, complete, restore), preview.ts
   app/                    main entry, the controller, saving to IndexedDB
 tools/                    campaign harness, string check, content status sync, checkpoint script
 tests/unit/               Vitest
@@ -99,6 +99,15 @@ While the record is `unknown`, `new_campaign`, `load_save` and `delete_save` rea
   The two codes are the fingerprints of the current English and German text. The maintainer clears an item by changing `[ ]` to `[x]`.
 - `npm run content:sync` compares that file with the content index and the translation files. It adds missing items as unchecked, sets an item back to unchecked when its text has changed since it was cleared, and writes the status that the build uses to show the "not yet checked" mark. With `--check` it changes nothing and fails if the file is out of date; the gate runs it that way.
 
+## The interface
+
+`src/app/main.ts` builds the controller (IndexedDB stores, memory with `?nosave=1`, or a fixture) and hands `mountShell` (`src/ui/shell.ts`) the controller, `mountMap` (the interface never imports `src/render`), the palette's CSS text, the ark sketch function, `newSeed`, `setLanguage` and an optional `onFirstGesture` (sound will hang on it).
+
+- **The shell** chooses the screen from the controller's status and one piece of interface state, the open screen, reflected in `location.hash` (`#play`, `#design`, `#notes`, `#skills`, `#menu`). `screenFor` in `src/ui/play/logic.ts` holds the rule: no game shows the title; after a failure only the failure panel, the menu, the notes and the earlier years; the closing only once the ark is complete. The play screen (and with it the map) stays alive and hidden while another screen covers it. The title (mode `start` without a game, `menu` over one), notes, skills, failure, complete and restore are mounted with `deps` made from the controller; the title gets `stored()`, `notice()` and `saving()` straight from it and redraws on `subscribe`, and the shell adds the seed to a new game.
+- **The play screen** (`src/ui/play/`): the map under a bar (season, amounts, unity word, stage, buttons), the plan (a sheet, docked beside the map from 1100 x 600), the hex panel, and a panel that must be read (the commission at turn 0, the report of a season). It holds only `UiState` (what is open, who is chosen); orders and settings go to the controller as actions. `compact` (narrow or low window: one line of bar, one sheet at a time, a "more" control) and `wide` follow two media queries.
+- **Ordering** works hex first (tap a hex, pick the member, pick an order) and member first (the plan's member row: "choose on the map", or a place from the suggested list, so that nothing depends on hitting a small hex).
+- **The test hooks** `screen=<side screen>` mount one piece alone (`src/ui/preview.ts`); `tests/e2e/screens.spec.ts` uses them.
+
 ## Test hooks in the page
 
 The page accepts these query parameters, for the browser tests and the checkpoint script:
@@ -107,8 +116,9 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | --- | --- |
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
 | `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
-| `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save. Without `screen`, and until the DOM interface exists, the page shows that state's map full-screen; tapping a hex selects it |
+| `fixture=<name>` | Starts from a prepared state (for example `start`, `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save. Without `screen`, the page shows the play screen on that state |
 | `screen=design` | With `fixture`: the build-design screen of that state (`src/ui/design/`, full-window) instead of the map. The fixtures `start` (nothing set), `design` (a stage waits for its design), `midgame` (hull locked) and `late` (coating under way) give four states. The page sets `data-ready="1"` once the screen is drawn |
+| `screen=title\|menu\|notes\|skills\|failure\|complete\|restore` | With `fixture`: that side screen alone, through `src/ui/preview.ts` (the real pieces with example `deps` made from the fixture's controller). `data-ready="1"` once it is drawn |
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
 | `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |

@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { contentItems, isChecked } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, test } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, pseudoUrl, test } from './fixtures.ts';
 import { openScreen } from './screens-harness.ts';
 
 /**
  * The side screens (title, menu, notes, skills and the three panels), mounted by `src/ui/preview.ts` from a fixture, at the
- * sizes of the gate, in English and in the pseudo-language. `screens-harness.ts` serves them on a page of their own.
+ * sizes of the gate, in English and in the pseudo-language. They are opened through the page's `?fixture=&screen=` hook.
  */
 const FIXTURES = ['start', 'midgame', 'late', 'complete'] as const;
 const SCREENS = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
@@ -62,14 +62,17 @@ for (const screen of SCREENS) {
   }
 }
 
-for (const screen of SCREENS) {
-  test(`${screen} shows only translated text, in the pseudo-language`, async ({ page }) => {
-    await openScreen(page, screen, 'late', 'xx');
-    if (await turnedAway(page)) return;
-    await expectOnlyTranslatedText(page, screen);
-    expect(await layoutProblems(page)).toEqual([]);
-  });
-}
+test.describe('in the pseudo-language', () => {
+  test.use({ baseURL: pseudoUrl });
+  for (const screen of SCREENS) {
+    test(`${screen} shows only translated text`, async ({ page }) => {
+      await openScreen(page, screen, 'late', 'xx');
+      if (await turnedAway(page)) return;
+      await expectOnlyTranslatedText(page, screen);
+      expect(await layoutProblems(page)).toEqual([]);
+    });
+  }
+});
 
 test('the title shows the prototype notice, the stored game and the links; a new game asks first and then starts', async ({ page }) => {
   await openScreen(page, 'title', 'start');

@@ -1,35 +1,31 @@
 /**
  * The play screen: the map fills the window, and the interface lies over it. A bar on top, the plan (a sheet,
- * or beside the map on a wide window), the hex panel, a panel for what must be read, and the slots for the
- * screens of the other part of the interface (failure, complete, restore).
+ * or beside the map on a wide window), the hex panel and a panel for what must be read. The failure, the closing
+ * and the return to an earlier year are screens of the shell.
  *
  * It keeps only what the interface itself needs (`UiState`): what is open and who is chosen. The game is read from
  * the controller after every change, and orders go back to it as actions.
  */
 import type { Action, Controller } from '../../app/controller-interface.ts';
 import { t } from '../../i18n/index.ts';
-import { describeFailure, lineText, memberKey } from '../../i18n/keys.ts';
-import { contentItems } from '../../content/index.ts';
+import { memberKey } from '../../i18n/keys.ts';
 import type { MemberId, PlayerView } from '../../sim/index.ts';
 import { button, h, redraw } from '../dom.ts';
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
-import type { CompleteDeps, FailureDeps, Mounted, RestoreDeps, Slots, TextBlock } from '../slots.ts';
 import { buildBar, buildPopover } from './bar.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHexPanel } from './hex-panel.ts';
-import { linkOf, textBlockOf } from './places.ts';
 import { buildPlanPanel } from './plan-panel.ts';
 import { buildReport } from './report.ts';
 
 export interface PlayScreenOptions {
   readonly host: Controller;
-  readonly slots: Slots;
   /** Mounts the map into the element and hands back its port. */
   readonly mountMap: (container: HTMLElement) => MapPort;
   readonly arkSketch: (design: PlayerView['design']) => string;
   /** Opens one of the other screens of the shell. */
-  readonly openScreen: (name: 'design' | 'notes' | 'skills' | 'menu') => void;
+  readonly openScreen: (name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete') => void;
   readonly language: () => 'en' | 'de' | 'xx';
 }
 
@@ -45,7 +41,7 @@ const COMPACT = '(max-width: 959px), (max-height: 500px)';
 const WIDE = '(min-width: 1100px) and (min-height: 600px)';
 
 export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
-  const { host, slots } = options;
+  const { host } = options;
   const root = h('main', 'screen map-screen play-screen');
   const mapHost = h('div', 'map-view');
   const barHost = h('div', 'bar-host');
@@ -75,7 +71,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     commissionSeen: false,
     confirmEnd: false,
     completeOpen: false,
-    restoreOpen: false,
     notice: null,
   };
 
@@ -87,7 +82,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let lastViewKey = '';
   let lastSelection: number | null | undefined;
   let lastPathKey = '';
-  let mounted: Mounted | null = null;
   let mountedKey = '';
 
   const map = options.mountMap(mapHost);
@@ -105,7 +99,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     get wide() {
       return wideQuery.matches;
     },
-    slots,
     arkSketch: options.arkSketch,
     render,
     act,
@@ -179,102 +172,18 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   map.onHexTapped((hex) => openHex(hex));
 
-  // ------------------------------------------------------------ The slots
-
-  function failureDeps(): FailureDeps | null {
-    const failure = host.report().failure;
-    if (!failure) return null;
-    const [headline, ...lines] = describeFailure(failure);
-    const available = host.available();
-    return {
-      headline: headline ? lineText(headline) : '',
-      lines: lines.map(lineText),
-      contentIds: ['failure.headline', `failure.${failure.id}`],
-      canRestart: available.includes('restart_season'),
-      canReturn: available.includes('return_to_year') && (host.restoreYears() ?? []).length > 0,
-      onRestart: () => act({ type: 'restart_season' }),
-      onReturn: () => {
-        ui.restoreOpen = true;
-        render();
-      },
-    };
-  }
-
-  function completeDeps(): CompleteDeps {
-    const texts: TextBlock[] = [textBlockOf({ id: 'complete', params: {} })];
-    for (const item of contentItems) {
-      if (item.placement !== 'complete') continue;
-      const [title, body] = item.textKeys;
-      if (title === 'instruction.did_so.title' && body === 'instruction.did_so.body') {
-        texts.push({ title: t(title), body: t(body), contentId: item.id, link: linkOf(item.id) });
-      }
-    }
-    return {
-      texts,
-      canReturn: host.available().includes('return_to_year') && (host.restoreYears() ?? []).length > 0,
-      onReturn: () => {
-        ui.restoreOpen = true;
-        render();
-      },
-      onClose: () => {
-        ui.completeOpen = false;
-        render();
-      },
-    };
-  }
-
-  function restoreDeps(): RestoreDeps {
-    return {
-      years: host.restoreYears() ?? [],
-      onReturn: async (year) => {
-        const stored = host.stored();
-        const answer = await act({ type: 'return_to_year', year, token: stored.state === 'present' ? stored.token : undefined });
-        if (answer === null) {
-          ui.restoreOpen = false;
-          ui.reportOpen = false;
-          ui.completeOpen = false;
-          ui.hexOpen = false;
-          ui.hex = null;
-          render();
-        }
-        return answer;
-      },
-      onClose: () => {
-        ui.restoreOpen = false;
-        render();
-      },
-    };
-  }
-
-  /** Mounts what the overlay shows; returns false when there is none. */
-  function renderOverlay(view: PlayerView, status: string): boolean {
+  /** Mounts what the overlay shows (the commission or the report); returns false when there is none. */
+  function renderOverlay(view: PlayerView): boolean {
     let key = '';
-    let build: (() => Mounted) | null = null;
-    let mine: HTMLElement[] | null = null;
-    if (ui.restoreOpen) {
-      const deps = restoreDeps();
-      key = `restore:${deps.years.join(',')}`;
-      build = () => slots.restore(dialog, deps);
-    } else if (status === 'failed') {
-      const deps = failureDeps();
-      if (deps) {
-        key = `failure:${deps.headline}:${deps.lines.join('|')}:${String(deps.canRestart)}:${String(deps.canReturn)}`;
-        build = () => slots.failure(dialog, deps);
-      }
-    } else if (ui.commissionOpen) {
+    let nodes: HTMLElement[] = [];
+    if (ui.commissionOpen) {
       key = 'commission';
-      mine = buildReport(ctx, view, true);
+      nodes = buildReport(ctx, view, true);
     } else if (ui.reportOpen) {
       key = `report:${view.turn}`;
-      mine = buildReport(ctx, view, false);
-    } else if (status === 'complete' && ui.completeOpen) {
-      const deps = completeDeps();
-      key = `complete:${deps.texts.map((text) => text.title).join('|')}:${String(deps.canReturn)}`;
-      build = () => slots.complete(dialog, deps);
+      nodes = buildReport(ctx, view, false);
     }
     if (key === '') {
-      mounted?.dispose();
-      mounted = null;
       mountedKey = '';
       dialog.replaceChildren();
       overlay.hidden = true;
@@ -283,24 +192,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     overlay.hidden = false;
     dialog.setAttribute('aria-label', t('ui.play.dialog'));
     dialog.dataset['kind'] = key.split(':')[0] ?? '';
-    if (mine) {
-      if (key !== mountedKey) {
-        mounted?.dispose();
-        mounted = null;
-      }
-      const nodes = mine;
-      redraw(dialog, () => nodes);
-    } else if (build && key !== mountedKey) {
-      mounted?.dispose();
-      dialog.replaceChildren();
-      mounted = build();
-    }
+    redraw(dialog, () => nodes);
     if (key !== mountedKey) {
       mountedKey = key;
-      queueMicrotask(() => {
-        const first = dialog.querySelector<HTMLElement>('.btn-primary') ?? dialog.querySelector<HTMLElement>('button, a[href], select');
-        first?.focus({ preventScroll: true });
-      });
+      queueMicrotask(() => dialog.querySelector<HTMLElement>('.btn-primary')?.focus({ preventScroll: true }));
     }
     return true;
   }
@@ -379,9 +274,14 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       return [banner];
     });
 
-    const covered = renderOverlay(view, status);
+    const covered = renderOverlay(view);
     root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
     syncMap(view);
+    // The finished ark: the report is read first, then the closing screen.
+    if (status === 'complete' && ui.completeOpen && !covered) {
+      ui.completeOpen = false;
+      queueMicrotask(() => options.openScreen('complete'));
+    }
   }
 
   // ------------------------------------------------------------ Keys
@@ -407,11 +307,9 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       return;
     }
     if (event.key !== 'Escape') return;
-    if (ui.restoreOpen) ui.restoreOpen = false;
-    else if (host.status().kind === 'failed') return;
+    if (host.status().kind === 'failed') return;
     else if (ui.commissionOpen) ui.commissionOpen = false;
     else if (ui.reportOpen) ui.reportOpen = false;
-    else if (ui.completeOpen) ui.completeOpen = false;
     else if (ui.popover) ui.popover = null;
     else if (ui.picking) ui.picking = null;
     else if (ui.hexOpen) {
@@ -443,7 +341,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       document.removeEventListener('keydown', onKey);
       compactQuery.removeEventListener('change', onQuery);
       wideQuery.removeEventListener('change', onQuery);
-      mounted?.dispose();
       map.dispose();
       root.remove();
     },
