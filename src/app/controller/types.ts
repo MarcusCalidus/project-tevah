@@ -47,8 +47,14 @@ export type Action =
   | { readonly type: 'return_to_year'; readonly year: number; readonly replace?: boolean }
   /** Reads the save slot again. While a campaign is held, `replace` must be true. */
   | { readonly type: 'load_save'; readonly replace?: boolean }
-  /** Empties the save slot; the controller then holds no campaign. */
-  | { readonly type: 'delete_save' };
+  /**
+   * Deletes the stored game. While the slot holds the game being played, the campaign ends. While
+   * it holds another game (`saving()` is `conflict`), only the stored game is deleted, and the game
+   * in memory is kept and saved in its place.
+   */
+  | { readonly type: 'delete_save' }
+  /** While `saving()` is `conflict`: the game in memory is saved over the other game in the slot. */
+  | { readonly type: 'keep_this_game' };
 
 export type ActionType = Action['type'];
 
@@ -68,6 +74,7 @@ export const ACTION_TYPES: readonly ActionType[] = Object.freeze([
   'return_to_year',
   'load_save',
   'delete_save',
+  'keep_this_game',
 ] as const);
 
 /** Why the controller refuses an action, besides the simulation's own refusal ids. */
@@ -87,6 +94,8 @@ export const CONTROLLER_REFUSALS = Object.freeze([
   'save_unreachable',
   'save_unreadable',
   'save_newer',
+  'save_conflict',
+  'no_conflict',
 ] as const);
 export type ControllerRefusal = (typeof CONTROLLER_REFUSALS)[number];
 
@@ -107,9 +116,22 @@ export type ControllerStatus =
 
 export const STATUS_KINDS = Object.freeze(['no_campaign', 'playing', 'failed', 'complete'] as const);
 
-/** Whether the save slot can be written. `unavailable`: play goes on in memory. */
-export type SavingStatus = 'ok' | 'unavailable';
-export const SAVING_STATUSES = Object.freeze(['ok', 'unavailable'] as const);
+/**
+ * Whether the game is being saved. `unavailable`: storage does not answer (private mode, quota), and
+ * play goes on in memory. `conflict`: storage works, but it holds another game than the one being
+ * played (an older save found later, an unreadable one, or what another tab wrote); nothing is
+ * written until the player chooses `keep_this_game`, `load_save`, `new_campaign` or `delete_save`.
+ */
+export const SAVING_STATUSES = Object.freeze(['ok', 'unavailable', 'conflict'] as const);
+export type SavingStatus = (typeof SAVING_STATUSES)[number];
+
+/** Notices raised once, when something happens that the player should hear of. */
+export const RAISED_NOTICES = Object.freeze(['save_conflict'] as const);
+/** A raised notice; `serial` grows by one each time a notice is raised, so a screen can tell a new one. */
+export interface RaisedNotice {
+  readonly id: (typeof RAISED_NOTICES)[number];
+  readonly serial: number;
+}
 
 /** The last resolved season: report entries and events, or the failure (then without entries). */
 export interface SeasonReport {
@@ -131,6 +153,8 @@ export interface Controller {
   report(): SeasonReport;
   status(): ControllerStatus;
   saving(): SavingStatus;
+  /** The last notice raised (`save_conflict` when the conflict begins), or null. */
+  lastNotice(): RaisedNotice | null;
   /** The action types that can be dispatched now (for example only restart and return after a failure). */
   available(): readonly ActionType[];
   /**

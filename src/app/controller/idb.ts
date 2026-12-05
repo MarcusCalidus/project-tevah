@@ -1,4 +1,4 @@
-import type { SaveStore, SaveStores } from './store.ts';
+import type { ReplaceResult, SaveStore, SaveStores } from './store.ts';
 
 /*
  * The save slot on IndexedDB, written without a library. The few parts of the IndexedDB API that
@@ -119,12 +119,15 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
     }
   };
 
+  /** A stored value as text; anything that is not text reads as no save. */
+  const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
   const read = async (key: string): Promise<string | null> => {
     const db = await open();
     return new Promise<string | null>((resolve, reject) => {
       const tx = transaction(db, 'readonly');
       const request = tx.objectStore(SAVE_OBJECT_STORE).get(key);
-      request.onsuccess = () => resolve(typeof request.result === 'string' ? request.result : null);
+      request.onsuccess = () => resolve(textOf(request.result));
       request.onerror = () => reject(failure(request.error));
       tx.onabort = () => reject(failure(tx.error));
     });
@@ -142,10 +145,38 @@ export function indexedDbSaveStores(factory: IdbFactoryLike | undefined = browse
     });
   };
 
+  /**
+   * Compare and swap in one `readwrite` transaction: the read, the comparison and the put (or the
+   * delete) are requests of the same transaction, so no other write can come between them. Resolves
+   * once the transaction has completed.
+   */
+  const replace = async (key: string, expected: string | null, next: string | null): Promise<ReplaceResult> => {
+    const db = await open();
+    return new Promise<ReplaceResult>((resolve, reject) => {
+      const tx = transaction(db, 'readwrite');
+      const store = tx.objectStore(SAVE_OBJECT_STORE);
+      let result: ReplaceResult = { outcome: 'written' };
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(failure(tx.error));
+      tx.onabort = () => reject(failure(tx.error));
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const current = textOf(request.result);
+        if (current !== expected) {
+          result = { outcome: 'changed', current };
+          return;
+        }
+        if (next === null) store.delete(key);
+        else store.put(next, key);
+      };
+    });
+  };
+
   const record = (key: string): SaveStore => ({
     load: () => read(key),
     save: (text: string) => write((store) => store.put(text, key)),
     clear: () => write((store) => store.delete(key)),
+    replace: (expected: string | null, next: string | null) => replace(key, expected, next),
   });
 
   return { campaign: record(SAVE_KEYS.campaign), plan: record(SAVE_KEYS.plan) };

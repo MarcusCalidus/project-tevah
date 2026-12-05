@@ -329,6 +329,8 @@ describe('controller: determinism and saving', () => {
       load: () => inner.load(),
       save: (text: string) => (failing ? Promise.reject(new Error('quota')) : inner.save(text)),
       clear: () => inner.clear(),
+      replace: (expected: string | null, next: string | null) =>
+        failing ? Promise.reject(new Error('quota')) : inner.replace(expected, next),
     };
     const controller = await newController({ campaign: flaky, plan: memorySaveStore() }, 2);
     await controller.flush();

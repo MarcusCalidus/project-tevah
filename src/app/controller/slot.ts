@@ -4,11 +4,11 @@ import type { SavingStatus } from './types.ts';
 /**
  * What the controller knows about the campaign record of the save slot:
  * - `unknown`: no read of it has succeeded yet. Nothing is written to it.
- * - `ours`: a read succeeded and found it empty, or found the campaign the controller holds, or
- *   the player said to replace what it found. Writes go to it.
- * - `foreign`: a read succeeded and found a text that is not the controller's to overwrite (an
- *   unreadable or newer save, or a stored campaign while another one is played in memory).
- *   Nothing is written to it until the player replaces or deletes it.
+ * - `ours`: it holds `known`, the text this controller last read or wrote (null: empty), and that
+ *   text is the controller's to replace. Every write is a compare and swap against `known`.
+ * - `foreign`: it holds `known`, a text that is not the controller's to overwrite: an unreadable or
+ *   newer save, a save found while another game is played in memory, or what another tab wrote.
+ *   Nothing is written to it until the player decides.
  */
 export type SlotState = 'unknown' | 'ours' | 'foreign';
 
@@ -18,88 +18,108 @@ export type SlotRead =
   | { readonly kind: 'empty' }
   | { readonly kind: 'text'; readonly text: string; readonly plan: string | null };
 
-type RecordName = 'campaign' | 'plan';
+/** How many times a write tries again when it finds the record emptied under it (another tab deleted it). */
+const EMPTIED_RETRIES = 2;
 
 /**
  * The save slot as the controller uses it: reads, and one write at a time. Only the latest text of
- * each record is waiting to be written; a write that fails stays waiting and is tried again with
- * the next write of any kind, and when the slot is read successfully again. So a slow write is
- * never overtaken, the last state wins, and the stored campaign does not stay older than the one
- * in memory while writes succeed.
+ * each record waits to be written. A campaign write is a compare and swap: when another writer has
+ * changed the record, nothing is written and the record becomes `foreign`. A write that fails stays
+ * waiting and is tried again with the next write of any kind, and after a read that finds the
+ * record as this controller left it (or empty): `read` learns the record's state, and the
+ * controller's `settle` or `setState('ours')` that follows every read sends what waits. The plan
+ * record follows the campaign record: it is written only while that is `ours` and has no write
+ * waiting.
+ *
+ * `hasGame` tells whether a campaign is being played; `onSaving` is called when `saving()` changes.
  */
-export function createSlot(stores: SaveStores, onSaving: () => void) {
-  let campaignState: SlotState = 'unknown';
-  /** Whether a read of the plan record has succeeded (its record may then be written). */
-  let planRead = false;
+export function createSlot(stores: SaveStores, hasGame: () => boolean, onSaving: () => void) {
+  let state: SlotState = 'unknown';
+  let known: string | null = null;
   const waiting: { campaign?: string | null; plan?: string | null } = {};
   let running: Promise<void> | null = null;
   let lastWriteFailed = false;
-  /** The plan record waits for a read of it that succeeds. */
-  let planBlocked = false;
   let saving: SavingStatus = 'unavailable';
 
   const update = (): void => {
-    const blocked =
-      campaignState === 'unknown' ||
-      lastWriteFailed ||
-      planBlocked ||
-      (campaignState === 'foreign' && (waiting.campaign !== undefined || waiting.plan !== undefined));
-    const next: SavingStatus = blocked ? 'unavailable' : 'ok';
+    let next: SavingStatus = 'ok';
+    if (state === 'unknown' || lastWriteFailed) next = 'unavailable';
+    else if (state === 'foreign' && hasGame()) next = 'conflict';
     if (next === saving) return;
     saving = next;
     onSaving();
   };
 
+  /** What a successful read of the campaign record means for its state. */
+  const learn = (text: string | null): void => {
+    if (text === null) state = 'ours';
+    else if (!(state === 'ours' && text === known)) state = 'foreign';
+    known = text;
+  };
+
   /** Before the campaign record is written: a record whose state is unknown is read first. */
   const campaignWritable = async (): Promise<boolean> => {
-    if (campaignState === 'unknown') {
+    if (state === 'unknown') {
       try {
-        const text = await stores.campaign.load();
-        // A text found now is not the campaign played in memory: it is kept.
-        campaignState = text === null ? 'ours' : 'foreign';
+        learn(await stores.campaign.load());
+        lastWriteFailed = false;
       } catch {
+        lastWriteFailed = true;
         return false;
       }
     }
-    return campaignState === 'ours';
+    return state === 'ours';
   };
 
-  const planWritable = async (): Promise<boolean> => {
-    if (!(await campaignWritable())) return false;
-    if (!planRead) {
+  const writeCampaign = async (): Promise<boolean> => {
+    for (let attempt = 0; attempt <= EMPTIED_RETRIES; attempt++) {
+      const text = waiting.campaign;
+      if (text === undefined) return true;
+      let result;
       try {
-        await stores.plan.load();
-        planRead = true;
+        result = await stores.campaign.replace(known, text);
       } catch {
+        lastWriteFailed = true;
         return false;
       }
+      lastWriteFailed = false;
+      if (result.outcome === 'written') {
+        known = text;
+        if (waiting.campaign === text) delete waiting.campaign;
+        return true;
+      }
+      known = result.current;
+      // Emptied under us: no other game is there, so the write is tried against the empty record.
+      if (result.current === null) continue;
+      state = 'foreign';
+      return false;
     }
-    return true;
+    state = 'foreign';
+    return false;
   };
 
-  /** Writes one waiting record. False if it could not be written (it then stays waiting). */
-  const writeOne = async (record: RecordName): Promise<boolean> => {
-    const text = waiting[record];
+  const writePlan = async (): Promise<boolean> => {
+    const text = waiting.plan;
     if (text === undefined) return true;
     try {
-      await (text === null ? stores[record].clear() : stores[record].save(text));
+      await (text === null ? stores.plan.clear() : stores.plan.save(text));
     } catch {
       lastWriteFailed = true;
       return false;
     }
     lastWriteFailed = false;
-    if (waiting[record] === text) delete waiting[record];
+    if (waiting.plan === text) delete waiting.plan;
     return true;
   };
 
   const run = async (): Promise<void> => {
     try {
       for (;;) {
+        if (!(await campaignWritable())) break;
         if (waiting.campaign !== undefined) {
-          if (!(await campaignWritable()) || !(await writeOne('campaign'))) break;
+          if (!(await writeCampaign())) break;
         } else if (waiting.plan !== undefined) {
-          planBlocked = !(await planWritable());
-          if (planBlocked || !(await writeOne('plan'))) break;
+          if (!(await writePlan())) break;
         } else {
           break;
         }
@@ -121,33 +141,44 @@ export function createSlot(stores: SaveStores, onSaving: () => void) {
 
   return {
     saving: (): SavingStatus => saving,
-    state: (): SlotState => campaignState,
-    /** Sets what is known about the campaign record (after a read the controller has interpreted, or the player's explicit replace). */
-    setState(state: SlotState): void {
-      campaignState = state;
+    state: (): SlotState => state,
+    /**
+     * Sets the state after the controller has interpreted a read, or on the player's explicit word.
+     * `ours` keeps `known`: a replace the player asked for is still a compare and swap against the
+     * text that was last read, so that a third writer is noticed.
+     */
+    setState(next: SlotState): void {
+      state = next;
+      update();
+      if (next === 'ours') kick();
+    },
+    /** After a read: the saving status is brought up to date and waiting writes go out if the record is ours. */
+    settle(): void {
       update();
       if (state === 'ours') kick();
     },
-    /** The player deletes the slot: the plan record may be cleared too. */
-    allowPlan(): void {
-      planRead = true;
-    },
-    /** Reads both records. A failed read of the plan record alone is reported as no plan. */
+    /** Tells the slot that the game in memory may have started or ended (it changes `conflict`). */
+    refresh: update,
+    /**
+     * Reads both records, after any running write. Updates what is known about the campaign record
+     * but starts nothing: the controller interprets the read and then calls `settle` or `setState`.
+     */
     async read(): Promise<SlotRead> {
       await flush();
       let text: string | null;
       try {
         text = await stores.campaign.load();
       } catch {
-        update();
         return { kind: 'failed' };
       }
+      // Storage answers: whether a write is still held back is decided when it is tried again (settle).
+      lastWriteFailed = false;
+      learn(text);
       let plan: string | null = null;
       try {
         plan = await stores.plan.load();
-        planRead = true;
       } catch {
-        // The plan record is read again before it is written.
+        // No plan: the season is planned again.
       }
       return text === null ? { kind: 'empty' } : { kind: 'text', text, plan };
     },
@@ -163,9 +194,10 @@ export function createSlot(stores: SaveStores, onSaving: () => void) {
       delete waiting.campaign;
       delete waiting.plan;
       lastWriteFailed = false;
-      planBlocked = false;
       update();
     },
+    /** Whether the last write failed (storage did not answer). */
+    failed: (): boolean => lastWriteFailed,
     /** Resolves once no write is running. */
     flush,
   };

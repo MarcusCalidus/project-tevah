@@ -11,7 +11,16 @@ export interface SaveStore {
   save(text: string): Promise<void>;
   /** Removes the stored text. */
   clear(): Promise<void>;
+  /**
+   * Compare and swap, as one atomic step: if the stored text is `expected` (null: there is none),
+   * it becomes `next` (null: it is removed) and the result is `written`. Otherwise nothing is
+   * written and the result is `changed`, with the text found. Rejects like `save`.
+   */
+  replace(expected: string | null, next: string | null): Promise<ReplaceResult>;
 }
+
+/** The outcome of `SaveStore.replace`. */
+export type ReplaceResult = { readonly outcome: 'written' } | { readonly outcome: 'changed'; readonly current: string | null };
 
 /** The two records of the one save slot: the campaign, and the plan of the season being planned. */
 export interface SaveStores {
@@ -31,6 +40,12 @@ export function memorySaveStore(initial: string | null = null): SaveStore {
     clear: () => {
       text = null;
       return Promise.resolve();
+    },
+    // The comparison and the change happen in one synchronous step: nothing can come between them.
+    replace: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+      if (text !== expected) return Promise.resolve({ outcome: 'changed', current: text });
+      text = next;
+      return Promise.resolve({ outcome: 'written' });
     },
   };
 }

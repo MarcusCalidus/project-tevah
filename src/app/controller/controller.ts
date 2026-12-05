@@ -34,7 +34,7 @@ import type { SlotRead } from './slot.ts';
 import { memorySaveStores } from './store.ts';
 import type { SaveStores } from './store.ts';
 import { ACTION_TYPES } from './types.ts';
-import type { Action, ActionResult, ActionType, Controller, ControllerStatus, LoadNotice, Refusal, SeasonReport } from './types.ts';
+import type { Action, ActionResult, ActionType, Controller, ControllerStatus, LoadNotice, RaisedNotice, Refusal, SavingStatus, SeasonReport } from './types.ts';
 
 export interface ControllerOptions {
   /** Where the save slot lives: IndexedDB in the game, memory in the tests and with `?nosave=1`. */
@@ -154,16 +154,35 @@ export async function createController(options: ControllerOptions): Promise<Cont
   };
 
   let inAction = false;
-  let savingChanged = false;
+  let model: Model = EMPTY_MODEL;
+  /** The last notice raised, with a number that grows each time one is raised. */
+  let raised: RaisedNotice | null = null;
   // `?fixture=` never touches the player's save.
   const stores = options.fixture !== undefined ? memorySaveStores() : options.stores;
-  const slot = createSlot(stores, () => {
-    // A change of the saving status during an action is told with the action's notice.
-    if (inAction) savingChanged = true;
-    else notify();
-  });
+  let lastSaving: SavingStatus = 'unavailable';
+  const slot = createSlot(
+    stores,
+    () => model.campaign !== null,
+    () => {
+      // A change of the saving status during an action is told once the action is done.
+      if (inAction) return;
+      noteSaving();
+      notify();
+    },
+  );
 
-  let model: Model = EMPTY_MODEL;
+  /**
+   * Brings the saving status up to date for the listeners. `save_conflict` is raised once each time
+   * the conflict begins; a state an action passes through on its way is not counted.
+   */
+  function noteSaving(): boolean {
+    const saving = slot.saving();
+    if (saving === lastSaving) return false;
+    if (saving === 'conflict') raised = { id: 'save_conflict', serial: (raised?.serial ?? 0) + 1 };
+    lastSaving = saving;
+    return true;
+  }
+
   let hookSeed: number | undefined = options.seed;
   let viewCache: { campaign: Campaign; view: PlayerView } | null = null;
 
@@ -171,6 +190,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
   const commit = (next: Model, writes: { campaign?: string | null; plan?: string | null } = {}): boolean => {
     const changed = differs(model, next);
     model = { ...next, plan: deepFreeze(next.plan) };
+    slot.refresh();
     if (writes.campaign !== undefined || writes.plan !== undefined) slot.schedule(writes);
     return changed;
   };
@@ -194,6 +214,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
    */
   const takeIn = (read: Exclude<SlotRead, { kind: 'failed' }>, load: boolean): Outcome => {
     if (read.kind === 'empty') {
+      // No other game is there: a campaign in memory is saved now.
       slot.setState('ours');
       if (model.campaign) return no('no_save');
       return no('no_save', commit({ ...EMPTY_MODEL }));
@@ -207,13 +228,24 @@ export async function createController(options: ControllerOptions): Promise<Cont
       return no(notice, commit({ ...EMPTY_MODEL, notice }));
     }
     if (!load) {
+      // A save found while another game is played: it is kept, and the player decides (conflict).
       slot.setState('foreign');
       return no('replace_needed');
     }
     // The slot already holds this campaign: nothing is written until it changes.
     slot.discard();
-    const changed = commit({ ...EMPTY_MODEL, campaign: loaded.campaign, plan: readPlan(read.plan, loaded.campaign) });
     slot.setState('ours');
+    return done(commit({ ...EMPTY_MODEL, campaign: loaded.campaign, plan: readPlan(read.plan, loaded.campaign) }));
+  };
+
+  /**
+   * Waits for the writes of an action that needs their outcome: ok, `save_conflict` when another
+   * writer changed the record first, `save_unreachable` when storage did not answer.
+   */
+  const outcomeOfWrites = async (changed: boolean): Promise<Outcome> => {
+    await slot.flush();
+    if (slot.state() === 'foreign') return no('save_conflict', changed);
+    if (slot.failed() || slot.state() === 'unknown') return no('save_unreachable', changed);
     return done(changed);
   };
 
@@ -221,26 +253,39 @@ export async function createController(options: ControllerOptions): Promise<Cont
   const learnSlot = async (): Promise<Outcome | null> => {
     if (slot.state() !== 'unknown') return null;
     const read = await slot.read();
-    if (read.kind === 'failed') return null;
+    if (read.kind === 'failed') {
+      slot.settle();
+      return null;
+    }
     return takeIn(read, !model.campaign);
   };
 
+  /** Whether the slot holds another game than the one being played (`saving()` is `conflict`). */
+  const inConflict = (): boolean => model.campaign !== null && slot.state() === 'foreign';
+
   const available = (): readonly ActionType[] => {
     const status = statusOf(model);
+    let list: readonly ActionType[];
     switch (status.kind) {
       case 'no_campaign':
         return SLOT_ACTIONS;
       case 'failed':
-        return FAILED_ACTIONS;
+        list = FAILED_ACTIONS;
+        break;
       case 'complete':
-        return COMPLETE_ACTIONS;
+        list = COMPLETE_ACTIONS;
+        break;
       case 'playing':
-        return ACTION_TYPES;
+        list = ACTION_TYPES.filter((type) => type !== 'keep_this_game');
+        break;
     }
+    // Keeping this game is offered only while the slot holds another one.
+    return inConflict() ? [...list, 'keep_this_game'] : list;
   };
 
   const apply = async (action: Action): Promise<Outcome> => {
     if (!ACTION_TYPES.includes(action.type)) return no('invalid_setting');
+    if (action.type === 'keep_this_game' && model.campaign && !inConflict()) return no('no_conflict');
     if (!available().includes(action.type)) {
       const status = statusOf(model);
       if (status.kind === 'no_campaign') return no('no_campaign');
@@ -265,18 +310,53 @@ export async function createController(options: ControllerOptions): Promise<Cont
       case 'load_save': {
         if (model.campaign && action.replace !== true) return no('replace_needed');
         const read = await slot.read();
-        if (read.kind === 'failed') return no('save_unreachable');
+        if (read.kind === 'failed') {
+          slot.settle();
+          return no('save_unreachable');
+        }
         return takeIn(read, true);
       }
       case 'delete_save': {
         if (slot.state() === 'unknown') {
           const read = await slot.read();
+          slot.settle();
           if (read.kind === 'failed') return no('save_unreachable');
         }
+        if (slot.state() === 'foreign' && model.campaign) {
+          // Another game is stored: it is deleted, and the game in memory is kept and saved in its place.
+          const held = model.campaign;
+          const plan = model.plan;
+          slot.discard();
+          slot.setState('ours');
+          slot.schedule({ campaign: null });
+          await slot.flush();
+          if (slot.state() !== 'ours' || slot.failed()) return outcomeOfWrites(false);
+          slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, plan) });
+          return outcomeOfWrites(false);
+        }
+        // The stored game is deleted and the campaign ends (a text kept as unreadable is deleted too).
         slot.discard();
-        slot.allowPlan();
         slot.setState('ours');
-        return done(commit({ ...EMPTY_MODEL }, { campaign: null, plan: null }));
+        slot.schedule({ campaign: null, plan: null });
+        const result = await outcomeOfWrites(false);
+        if (!result.result.ok) {
+          // Not deleted: a game in memory stays, and waits to be saved again.
+          const held = model.campaign;
+          slot.discard();
+          if (held) slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
+          return result;
+        }
+        return done(commit({ ...EMPTY_MODEL }));
+      }
+      case 'keep_this_game': {
+        const held = model.campaign;
+        if (!held) return no('no_campaign');
+        if (slot.state() !== 'foreign') return no('no_conflict');
+        // The player's word: the game in memory goes over the stored one, compared against the text last read.
+        slot.discard();
+        slot.setState('ours');
+        slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
+        return outcomeOfWrites(false);
       }
     }
 
@@ -356,13 +436,13 @@ export async function createController(options: ControllerOptions): Promise<Cont
   const dispatch = (action: Action): Promise<ActionResult> => {
     const run = queue.then(async () => {
       inAction = true;
-      savingChanged = false;
       let outcome: Outcome;
       try {
         outcome = await apply(action);
       } finally {
         inAction = false;
       }
+      const savingChanged = noteSaving();
       if (outcome.changed || savingChanged) notify();
       return outcome.result;
     });
@@ -376,6 +456,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
   try {
     const read = await slot.read();
     if (read.kind !== 'failed') takeIn(read, true);
+    else slot.settle();
     const start = options.fixture !== undefined ? fixtureCampaign(options.fixture) : options.campaign;
     if (start) {
       if (slot.state() === 'foreign') slot.setState('ours');
@@ -385,6 +466,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
   } finally {
     inAction = false;
   }
+  noteSaving();
 
   const held = (): Campaign | null => model.campaign;
 
@@ -405,6 +487,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
     },
     status: () => deepFreeze(statusOf(model)),
     saving: () => slot.saving(),
+    lastNotice: () => raised,
     available,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);

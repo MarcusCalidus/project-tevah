@@ -54,6 +54,19 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 - **A completed campaign** allows a return to an earlier year only when the action says `replace: true`, because the return discards the completed state; restarting the season is refused with `campaign_complete`.
 - **Saving:** the controller writes the campaign to IndexedDB as versioned JSON (`serializeCampaign`, restore points included, one per in-game year) after every resolved season, after a design change, a restart and a return to a year. The plan in the making is written at once, to a record of its own, after every change. Options (language, sound) are stored separately.
 - **The save slot is never written over by accident.** A read of the slot that fails leaves its state unknown, not empty: play goes on in memory, nothing is written to it, and `saving()` says `unavailable` until a read succeeds (the controller tries again before the next write and on `load_save`). A stored text that cannot be read, or one of a newer format, is kept until the player replaces or deletes it. Loading a save, or starting a new campaign, while a campaign is held or stored needs `replace: true`.
+- **Every write of the campaign is a compare and swap** (`SaveStore.replace(expected, next)`, one `readwrite` transaction in IndexedDB): it writes only if the record still holds the text this controller last read or wrote. If another tab wrote in between, nothing is written and the record is another game's. The plan record follows: it is written only while the campaign record is the controller's own.
+- **`saving()`** is `ok`, `unavailable` (storage does not answer, or the record's state is unknown) or `conflict` (storage works, but it holds another game than the one being played). The notice `save_conflict` is raised once each time a conflict begins (`lastNotice()`).
+
+What each action does to the save slot, by the state of its campaign record while a campaign is played (`unknown`: no read has succeeded; `ours`: it holds the game being played; `foreign`: it holds another game, and `saving()` is `conflict`). Every write in the table is a compare and swap; when another writer got there first, the action is refused with `save_conflict` and the record is `foreign`.
+
+| Action | `unknown` | `ours` | `foreign` |
+| --- | --- | --- | --- |
+| `new_campaign` with `replace` | The new game is played in memory; it is written once a read finds the record empty | The new game replaces the stored one | The new game replaces both the game in memory and the stored one |
+| `load_save` with `replace` | The record is read; if storage does not answer, refused with `save_unreachable` | The stored game is taken; the one in memory is dropped | The stored game is taken; the one in memory is dropped. An unreadable or newer text is refused (`save_unreadable`, `save_newer`) and nothing changes |
+| `delete_save` | The record is read first; refused with `save_unreachable` if storage does not answer | The stored game is deleted and the campaign ends | The stored game is deleted; the game in memory is kept and saved in its place |
+| `keep_this_game` | Refused: `no_conflict` | Refused: `no_conflict` | The game in memory is written over the stored one |
+
+Without `replace`, `new_campaign` and `load_save` are refused with `replace_needed` while a campaign is played. With no campaign in memory, `new_campaign` needs `replace` only when the record holds a save (`foreign`); `delete_save` deletes the stored text; `keep_this_game` is refused with `no_campaign`.
 
 ## Text
 
@@ -84,9 +97,9 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `lang=en`, `lang=de`, `lang=xx` | Starts in that language (`xx` is the pseudo-language; it works only in `npm run dev` and in the browser tests' own build, never in the published build) |
 | `seed=<number>` | The seed of the next new campaign the player starts. It never starts or replaces a campaign by itself, stored or held, readable or not |
 | `fixture=<name>` | Starts from a prepared state (for example `midgame`, `design`, `complete`) built by pure functions in `src/sim`. It runs on a save slot in memory and neither reads nor writes the player's save |
+| `nosave=1` | Does not read or write IndexedDB |
 
 Test hooks never cost a player a save.
-| `nosave=1` | Does not read or write IndexedDB |
 
 ## Checks that guard the rules
 

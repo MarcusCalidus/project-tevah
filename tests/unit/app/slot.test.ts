@@ -73,7 +73,9 @@ describe('a read of the slot that fails is "unknown", never "empty"', () => {
     await controller.dispatch({ type: 'set_design', section: 'window', values: { window_gap: 1 } });
     await controller.flush();
     expect(campaign.text).toBe(SAVED);
-    expect(controller.saving()).toBe('unavailable');
+    // Storage works again, but holds another game: a conflict, told once.
+    expect(controller.saving()).toBe('conflict');
+    expect(controller.lastNotice()).toEqual({ id: 'save_conflict', serial: 1 });
     expect(controller.status()).toEqual({ kind: 'playing' });
     // The player may replace it explicitly.
     expect(await controller.dispatch({ type: 'new_campaign', seed: 9 })).toEqual({ ok: false, refusal: 'replace_needed' });
