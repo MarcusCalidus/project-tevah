@@ -27,7 +27,7 @@ You build the map renderer and camera of Project Tevah. The lead agent gives you
 - **Page zoom:** pinching on the canvas zooms the map and never the page. The DOM interface does not scale with the map.
 - **Performance:** static terrain is drawn once into cached textures and redrawn only when the zoom level class changes. When nothing moves, the frame rate drops (render on demand).
 - **Reduced motion:** camera easing is switched off when the device asks for reduced motion.
-- **No assets:** no image, font or audio file. Everything is drawn in code. No bitmap art, generated or otherwise.
+- **Assets:** the map is true 3D with three.js (decision 35). Models, textures and fonts ship with the game from `assets/` and are listed in `assets/manifest.json`; nothing is loaded from another server. No audio file. No picture from an image generator. You load what the art agent provides; you do not download assets yourself.
 - **Nothing from Civilization:** no name, icon, layout, colour scheme, font or art.
 - **No cross shapes:** the selection mark is a hex outline. The end of a path is a small hollow diamond. No "+" or "x" shaped marker, cursor or highlight on the map. Routes drawn on the map do not cross each other at right angles.
 - **No text in code:** any label on the map comes from the translation files through `src/i18n`.

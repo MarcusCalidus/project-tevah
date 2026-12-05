@@ -169,6 +169,33 @@ What follows from decision 35, as the lead reads it:
 - **Costs the lead named before the decision:** every object needs a shape built in code (the eight family members and the ark's eight stages are the large items); more load on phones and tablets, to be measured on Marco's iPad, Android tablet and iPhone; organic shapes, people above all, come out stylized.
 - **Hard rules that 3D makes harder to keep:** cross shapes can appear from any camera angle (posts and beams, fences, the ark's frame), a conifer must never be a stack of cones, and a round thing must not sit behind a head from the camera's usual angles. The reviewer checks screenshots from several angles.
 
+## 2026-12-05: models, textures and fonts are allowed
+
+After deciding for 3D, Marco said: "model files are not banned. Which other rules restrict well designed graphics?" The lead listed the rules that cap the look (no image files, no font files, "people drawn simply", the phone requirement, the one palette) and asked three questions with the question tool. These answers change the kickoff's hard rule "Procedural art and Web Audio sound only. No image, audio or font assets from outside, and no generated bitmap art".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 36 | Where 3D models come from | **Our own Blender scripts, plus free model packs where they fit.** Blender 5.3 is installed on Marco's Mac and is run by script. | Our scripts only; models supplied by a person; code-built at run time only |
+| 37 | Texture images | **Allowed: textures our own scripts produce, and photographed surface textures from free libraries.** | Only our own; no texture files |
+| 38 | Fonts | **Open-licensed fonts may be bundled with the game.** The lead proposes candidates at the interface checkpoint. | System fonts only |
+
+What stays as it was:
+
+- **Sound:** Web Audio synthesis only, no audio files (decision 30).
+- **No picture from an image generator** (the part of the old rule that these answers do not touch).
+- **Nothing from Civilization or any other game, and nothing from jw.org.**
+- **No request to a server while the game runs:** every asset ships with the game.
+
+The policy the lead derives from these answers; Marco can change any point:
+
+1. **Licences.** A third-party model or texture is used only under CC0 (public domain dedication). A font is used only under the SIL Open Font License. Anything else needs Marco's yes first. The licence is read on the source's own page on the day of download, not assumed.
+2. **A record for every file.** All assets live in `assets/`, and `assets/manifest.json` lists each one with what it is, where it came from, its author, its licence, the date and a checksum. Files our own scripts made name the script. The gate fails on an asset that is not in the manifest, on a licence that is not allowed, and on any audio file.
+3. **What packs are used for.** Things of nature: rock, soil, grass, bark, plants, sky. Man-made things of the time (dwellings, tools, clothing, the ark) are built by our own scripts, because their period details have to be checked and a pack's cannot be taken on trust.
+4. **The content rules apply to every asset,** ours or not: no cross shape from any angle, no conifer that is a stack of cones, no symbol, idol or temple, no snow or frost, nothing that belongs to a later age.
+5. **One look.** A pack asset is used only if it fits the palette and the style of our own models, or is retextured until it does.
+6. **Size.** The first load of the game stays small enough for a phone on mobile data; the lead sets a budget when the first assets are in and reports it.
+7. **Models are reproducible.** The Blender scripts are in the repository under `tools/blender/`, and running them again gives the same files.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
