@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { hexesWithin, neighbours } from '../../../src/sim/hex.ts';
-import { MEMBERS, REFUSAL_REASONS, REGIONS } from '../../../src/sim/ids.ts';
+import { MEMBERS, REFUSAL_REASONS, REGIONS, SKILLS, TASKS } from '../../../src/sim/ids.ts';
 import type { RegionId } from '../../../src/sim/ids.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { checkOrder, normalizeOrder, ordersAt } from '../../../src/sim/orders.ts';
-import type { GameState } from '../../../src/sim/types.ts';
+import type { GameState, Order } from '../../../src/sim/types.ts';
 import { pathTo } from '../../../src/sim/world.ts';
 import { atStage, exploreAll, learn, map, patch, plan, quietGame, resolveOk } from './helpers.ts';
 
@@ -180,6 +180,35 @@ describe('section 5: which orders are possible', () => {
     expect(offered.map((o) => o.order.task).sort()).toEqual(['boil_tar', 'coat', 'hew', 'join', 'store']);
     for (const o of offered) expect(o.order).toEqual({ task: o.order.task, hex: o.order.task === 'store' ? map.home : map.ark });
     for (const hex of ground) expect(ordersAt(ready, 'shem', hex)).toEqual(offered);
+  });
+
+  it('decision 79: no order on any footprint hex leaves a member on the footprint but on the ark hex', () => {
+    const frame = patch(learn(atStage(exploreAll(newGame(2)), 'frame'), ...SKILLS), { stock: { ...newGame(2).stock, logs: 80, beams: 80, rawTar: 30, larder: 200 } });
+    const coating = patch(learn(atStage(exploreAll(newGame(2)), 'coating'), ...SKILLS), { stock: { ...newGame(2).stock, rawTar: 30, pitch: 30, larder: 200 } });
+    const worn = (s: GameState) => patch(s, { tools: { felling: 50, shaping: 50 } });
+    const orders = (hex: number): Order[] =>
+      TASKS.map((task): Order => {
+        if (task === 'stay') return { task };
+        if (task === 'haul') return { task, hex, cargo: 'logs' };
+        if (task === 'visit_smith') return { task, hex, sets: ['felling', 'shaping'] };
+        return { task, hex };
+      });
+    let atSite = 0;
+    for (const state of [worn(frame), worn(coating)]) {
+      for (const hex of map.arkFootprint) {
+        for (const order of orders(hex)) {
+          const r = resolveOk(state, plan({ shem: order }));
+          const position = r.state.members.find((m) => m.id === 'shem')!.position;
+          const label = `${order.task} at ${hex}`;
+          expect(position === map.ark || !map.arkFootprint.includes(position), label).toBe(true);
+          if (order.task === 'explore') expect(checkOrder(state, 'shem', order), label).toEqual({ ok: false, reason: 'wrong_place' });
+          if (position === map.ark) atSite++;
+        }
+      }
+    }
+    // hew, join and boil_tar in the frame stage; hew, coat and boil_tar in the coating stage: on all 24 hexes.
+    expect(atSite).toBe(24 * 6);
+    expect(checkOrder(frame, 'shem', { task: 'explore', hex: map.ark })).toEqual({ ok: false, reason: 'wrong_place' });
   });
 
   it('decision 79: the same plan given on the ark hex or on other footprint hexes resolves to byte-identical states', () => {

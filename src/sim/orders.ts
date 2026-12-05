@@ -69,6 +69,9 @@ export function checkOrder(state: GameState, member: MemberId, given: Order): Or
   const terrains = TASK_TERRAIN[order.task];
   if (terrains && !terrains.includes(h.terrain)) return { ok: false, reason: 'wrong_place' };
   if (SITE_TASKS.includes(order.task) && hex !== map.ark) return { ok: false, reason: 'wrong_place' };
+  // Section 2 (decision 79): the footprint is explored from the start and is one place for orders;
+  // `explore` there would leave a member on building ground.
+  if (order.task === 'explore' && map.arkFootprint.includes(hex)) return { ok: false, reason: 'wrong_place' };
   if (order.task === 'haul' && (order.cargo === 'logs') !== (h.terrain === 'forest')) return { ok: false, reason: 'wrong_place' };
   if (order.task === 'visit_smith' && !map.smiths.includes(hex)) return { ok: false, reason: 'no_smith' };
 

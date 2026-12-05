@@ -187,7 +187,7 @@ describe('section 2: map', () => {
     expect(need).toBe(1730);
     // Decision 54: each hex can be felled once from full and then gives at most its regrowth, which
     // never takes it above half (tested in food.test.ts). The full amounts alone cover the ark,
-    // without counting any regrowth (today 2170 logs on 34 hexes against 1730 beams).
+    // without counting any regrowth (today 1915 logs on 32 hexes against 1730 beams).
     expect(timber).toBeGreaterThanOrEqual(need);
   });
 
