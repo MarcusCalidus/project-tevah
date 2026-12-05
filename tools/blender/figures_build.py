@@ -33,11 +33,12 @@ import models_props
 import tevah_lib as T
 from palette import linear
 
-FIGURE_TRIS = 2200
+FIGURE_TRIS = 2600
 LOD_TRIS = 300
 FIGURE_BYTES = int(4.5 * 1024 * 1024)
 
 SRC = figures_base.SOURCE
+HEAD_NOTE = "; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body"
 CONVERSION = (
     "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the "
     "figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed "
@@ -58,8 +59,8 @@ def entry(name, title, own=False):
         "author": SRC["author"] + "; clothing, hair and conversion: Project Tevah",
         "licence": SRC["licence"],
         "licencePage": SRC["licencePage"],
-        "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-        "conversion": CONVERSION + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
+        "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+        "conversion": CONVERSION + HEAD_NOTE + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
     }
 
 
@@ -168,56 +169,114 @@ def check_file(path, name):
     return out
 
 
-def paint_cloth(root):
-    """A small tiling woven-cloth texture set for the material `garment` (assets/textures/garment/):
-    a plain weave of 16 threads a tile (the tile is 0.1 m; see preview.TILE_METRES), grey detail for
-    the colour (the palette's hue stays in the vertex colours), an OpenGL normal map and a roughness
-    map. Painted here with a fixed random seed, saved as lossless WebP."""
+def paint_garment_atlas(root):
+    """The shared garment atlas (decision 82), 512 px, laid out as models_figures.ATLAS: the long
+    garment (and the coat, which shares its layout), the sleeves, the sash, the veil and the head
+    wraps. Grey detail only (the hue is in the vertex colours): the weave as a fine grain, an uneven
+    dye, folds painted as shade that follow the cut (straight down from the sash, the cloth gathered
+    above it, drawn diagonally under the arms, at the elbows), side seams that run from the hem to the
+    shoulder and stop above the hem's band, a hem with a turned edge and a stitched line, a neck
+    opening with a stitched edge, folds round a veil and turns of a wrapped cloth, a plain band along
+    a veil's front edges. Nothing crosses at a right angle; no pattern, emblem or ornament. Saved as
+    WebP with its normal map and roughness."""
     import numpy as np
+    import models_figures as F
 
-    size, threads = 128, 16
-    cell = size // threads
-    rng = np.random.default_rng(61)
-    warp_tone = rng.normal(0.0, 0.05, threads)
-    weft_tone = rng.normal(0.0, 0.05, threads)
+    size = 512
+    rng = np.random.default_rng(82)
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float64)
-    i, j = (xx // cell).astype(int), (yy // cell).astype(int)
-    fx, fy = (xx % cell + 0.5) / cell, (yy % cell + 0.5) / cell
-    over = (i + j) % 2 == 0  # the warp thread lies on top here
-    warp_h = np.sin(np.pi * fx) * (0.6 + 0.4 * np.sin(np.pi * fy))
-    weft_h = np.sin(np.pi * fy) * (0.6 + 0.4 * np.sin(np.pi * fx))
-    h = np.where(over, warp_h, weft_h)
-    tone = np.where(over, warp_tone[i], weft_tone[j])
-    lum = np.clip(0.5 + 0.06 * (h - 0.5) + 0.5 * tone, 0.0, 1.0)
+    U, V = (xx + 0.5) / size, (yy + 0.5) / size  # V = 0 at the bottom of the atlas
+
+    def value_noise(cells, seed):
+        g = np.random.default_rng(seed).random((cells + 1, cells + 1))
+        x, y = U * cells, V * cells
+        i, j = np.floor(x).astype(int) % cells, np.floor(y).astype(int) % cells
+        fx, fy = x - np.floor(x), y - np.floor(y)
+        fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+        a, b2, c, d = g[j, i], g[j, i + 1], g[j + 1, i], g[j + 1, i + 1]
+        return (a * (1 - fx) + b2 * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+    h = np.zeros((size, size))  # height field for the folds (shade follows it)
+    lum = 0.5 + 0.045 * (value_noise(6, 1) - 0.5) * 2 + 0.02 * (value_noise(24, 2) - 0.5) * 2  # dye
+    grain = rng.normal(0.0, 1.0, (size, size))
+    grain = 0.5 * grain + 0.25 * (np.roll(grain, 1, axis=1) + np.roll(grain, -1, axis=1))  # threads run across
+    lum += 0.025 * grain
+
+    def region(name):
+        u0, v0, u1, v1 = F.ATLAS[name]
+        m = (U >= u0) & (U < u1) & (V >= v0) & (V < v1)
+        return m, (U - u0) / (u1 - u0), (V - v0) / (v1 - v0)
+
+    def line(x, at, w):
+        return np.exp(-(((x - at) / w) ** 2))
+
+    # the long garment
+    m, u, v = region("tunic")
+    sash, arm = F.TUNIC_V["sash"], F.TUNIC_V["armpit"]
+    below = np.clip(1.0 - v / sash, 0.0, 1.0)
+    folds = (np.sin(2 * np.pi * (u * 7 + 0.13 * np.sin(2 * np.pi * u * 2))) * 0.5 + np.sin(2 * np.pi * (u * 13 + 0.3)) * 0.3
+             + np.sin(2 * np.pi * (u * 19 + 0.7 + 0.2 * v)) * 0.2)
+    h += m * folds * (0.35 + 0.65 * below ** 0.8) * (v < sash + 0.02)
+    gather = line(v, sash + 0.045, 0.02) * (0.6 + 0.4 * np.sin(2 * np.pi * u * 23))
+    h += m * -0.6 * gather
+    for side in (0.0, 0.5, 1.0):
+        du = np.abs(u - side)
+        diag = line(v - (arm - 0.02) + 1.2 * du, 0.0, 0.012) * (du < 0.09)
+        h += m * -0.8 * diag
+        seam = line(du, 0.0, 0.0035) * (v > 0.06)
+        lum -= m * 0.07 * seam
+    hem_band = (v < 0.045)
+    lum -= m * 0.05 * hem_band
+    lum -= m * 0.06 * line(v, 0.045, 0.004)
+    stitch = (np.floor(xx / 4) % 2 == 0)
+    lum -= m * 0.05 * line(v, 0.06, 0.003) * stitch
+    lum -= m * 0.06 * (v > 0.985)
+    lum -= m * 0.05 * line(v, 0.972, 0.003) * stitch
+    # the sleeves: a few folds at the elbow and a turned edge at the open end
+    m, u, v = region("sleeve")
+    h += m * 0.7 * np.sin(2 * np.pi * (u * 5 + v * 1.5)) * line(v, 0.72, 0.12)
+    lum -= m * 0.05 * (v > 0.93)
+    lum -= m * 0.05 * line(v, 0.9, 0.01) * stitch
+    # the sash: soft folds along its length, darker at its edges
+    m, u, v = region("sash")
+    h += m * 0.5 * np.sin(2 * np.pi * v * 3 + 0.5 * np.sin(2 * np.pi * u * 4))
+    lum -= m * 0.06 * ((v < 0.12) | (v > 0.88))
+    # the veil: folds falling from the crown, a plain band along its front edges
+    m, u, v = region("veil")
+    h += m * 0.8 * np.sin(2 * np.pi * (u * 9 + 0.15 * np.sin(2 * np.pi * v))) * (0.4 + 0.6 * (1 - v))
+    lum -= m * 0.07 * ((u < 0.05) | (u > 0.95))
+    # the wraps and bands: turns of the cloth, at a slant
+    m, u, v = region("wrap")
+    h += m * 0.8 * np.sin(2 * np.pi * (v * 6 + u * 1.0))
+    # shade from the folds' height, and the normal map from its slope
+    lum = lum + 0.06 * h
+    lum = np.clip(lum, 0.0, 1.0)
     gx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * 0.5
     gy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * 0.5
-    k = 0.6
-    n = np.stack([-gx * k, -gy * k, np.ones_like(h)], axis=-1)
+    n = np.stack([-gx * 1.4 - 0.02 * grain, -gy * 1.4, np.ones_like(h)], axis=-1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    rough = np.clip(0.95 - 0.08 * h, 0.0, 1.0)
+    rough = np.clip(0.93 - 0.04 * h + 0.02 * grain, 0.0, 1.0)
     out_dir = os.path.join(root, "assets", "textures", "garment")
     os.makedirs(out_dir, exist_ok=True)
     entries = []
     for kind, rgb, title in (
-        ("color", np.stack([lum] * 3, axis=-1), "grey detail of a plain weave (the hue comes from the model's vertex colours)"),
-        ("normal", n * 0.5 + 0.5, "normal map (OpenGL) of a plain weave"),
-        ("rough", np.stack([rough] * 3, axis=-1), "roughness of a plain weave"),
+        ("color", np.stack([lum] * 3, axis=-1), "grey detail: weave, dye, painted folds, seams, hems, stitched edges (the hue comes from the vertex colours)"),
+        ("normal", n * 0.5 + 0.5, "normal map (OpenGL) of the folds and the weave"),
+        ("rough", np.stack([rough] * 3, axis=-1), "roughness"),
     ):
         img = bpy.data.images.new(f"garment_{kind}", size, size, alpha=False, float_buffer=False)
         if kind != "color":
             img.colorspace_settings.name = "Non-Color"
-        px = np.concatenate([rgb, np.ones((size, size, 1))], axis=-1)[::-1].astype(np.float32)
+        px = np.concatenate([rgb, np.ones((size, size, 1))], axis=-1).astype(np.float32)
         img.pixels = px.ravel()
         path = os.path.join(out_dir, f"garment_{kind}.webp")
-        img.filepath_raw = path
-        img.file_format = "WEBP"
         sc = bpy.context.scene
         sc.render.image_settings.file_format = "WEBP"
-        sc.render.image_settings.quality = 100
+        sc.render.image_settings.quality = 88
         sc.render.image_settings.color_mode = "RGB"
         img.save_render(path, scene=sc)
         bpy.data.images.remove(img)
-        entries.append({"path": f"assets/textures/garment/garment_{kind}.webp", "kind": "texture", "title": f"Woven cloth for the family's garments: {title}", "source": "tools/blender/figures_build.py", "author": "Project Tevah (own Blender script)", "licence": "own"})
+        entries.append({"path": f"assets/textures/garment/garment_{kind}.webp", "kind": "texture", "title": f"Garment atlas for the figures, 512 px: {title}", "source": "tools/blender/figures_build.py", "author": "Project Tevah (own Blender script)", "licence": "own"})
     return entries
 
 
@@ -228,7 +287,7 @@ def build(out_dir, only=None):
     names = [g for g in groups if not only or g[0] in only or "figures" in only]
     if not only or "figures" in only:
         T.reset_scene()
-        entries.extend(paint_cloth(os.path.dirname(os.path.dirname(out_dir))))
+        entries.extend(paint_garment_atlas(os.path.dirname(os.path.dirname(out_dir))))
     total = 0
     for fname, n, group in names:
         T.reset_scene()

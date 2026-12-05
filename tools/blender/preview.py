@@ -83,7 +83,7 @@ TILE_METRES = {
     "grass": 2.0,
     "earth_trodden": 2.0,
     "thatch": 1.5,
-    "garment": 0.1,
+    "garment": 1.0,
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
 CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
@@ -891,6 +891,28 @@ def render_village():
     print("village done", out_dir)
 
 
+def render_garments():
+    """Four garments close, front and back, about 900 px a figure."""
+    out_dir = os.path.join(OUT, "figures")
+    os.makedirs(out_dir, exist_ok=True)
+    names = ["figure_noah", "figure_shem_wife", "villager_smith", "villager_man_b"]
+    parts = []
+    for turn, tag in ((0.0, "front"), (math.pi, "back")):
+        sc = reset()
+        ground(40, Vector((0, 0, 0)))
+        for k, n in enumerate(names):
+            figure_objects(n, "stand", 0.0, at=(k * 3.0, 0.0), turn=turn)
+        for k in range(len(names)):
+            co = ortho_view(sc, (k * 3.0, 0.0, 0.95), 10, 0, 2.1)
+            p = os.path.join(out_dir, f"_g_{tag}_{k}.png")
+            render(sc, p, (700, 900))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    compose(parts[:4], os.path.join(out_dir, "_g0.png"))
+    compose(parts[4:], os.path.join(out_dir, "_g1.png"))
+    stack([os.path.join(out_dir, "_g0.png"), os.path.join(out_dir, "_g1.png")], os.path.join(out_dir, "g_garments_close.png"))
+
+
 def render_figures():
     _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
@@ -971,6 +993,7 @@ def render_figures():
         stack(rows, os.path.join(out_dir, f"c_move_{move}.png"))
         print("move sheet", move)
     render_portraits(out_dir, names)
+    render_garments()
     # (f) the eight sitting together in a loose group beside a house, at the game's closest tilt
     sc = reset()
     ground(200, Vector((0, 0, 0)))
@@ -1022,6 +1045,9 @@ def main():
         return
     if "--home" in argv:
         render_home()
+        return
+    if "--garments" in argv:
+        render_garments()
         return
     if "--portraits" in argv:
         out_dir = os.path.join(OUT, "figures")

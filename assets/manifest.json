@@ -498,10 +498,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "db70c28e95ead17c177cb10d18f39441cf0a1d49bc5ef5db0fede80ec957615b"
+      "sha256": "cc285226b6c27588469f4c7354ef94976af2bb16b657224b638acef0230f7dd7"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -511,10 +511,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "7072ca3f255dd5c94dbb25100b47caff375cb60e705d5e6af81c3b81fc564ed3"
+      "sha256": "235841c2ca44e70bb5468b726128c423c79d5abe70ee14f687aea700a75df32c"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -524,10 +524,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "e019e91937c0ef4aaea6c56ac7fc1556be4854dd8df7db930582cfb93c62ffa9"
+      "sha256": "d1d6a3b25524e5536b7059a2e40f4717138520dc1a20aedf7ccb95d31237a03b"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -537,10 +537,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "48e1776156cd81213f81bd7d9b0115439dff451ae543e61f0b086b4920aaa55e"
+      "sha256": "755ea55462b7eba83517a684990dcfe8b21cc4b0a5692bceb3564307ae10bb93"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -550,10 +550,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "121cb587eb4b98ec0d33fe74df316134c8cadee724b07536459d83b62605c03f"
+      "sha256": "64c3e16f3590a28e5d003520368861f0cb9c034ef6cb902e87aeec139eeb2891"
     },
     {
       "path": "assets/models/figure_japheth_lod1.glb",
@@ -563,10 +563,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "6c0b3d72af6a7196eff239ce73e81453e7b9da101e5183c0d85bc248d32f26f2"
+      "sha256": "7f137148113b1785df43df09797ce9afed44a914d5449306536c25eee4e2ccf7"
     },
     {
       "path": "assets/models/figure_japheth_wife.glb",
@@ -576,10 +576,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "474b654797e09f9e004651b2f265c4d3cc07a4bbb329e67631a4e060b4a12cb7"
+      "sha256": "eaba2d951b87fbc2c8b93a33a0d92d70ed22a9f0c1fdd9749f6f6458af80fa3f"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -589,10 +589,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "d6d281835d0a1c64395bc7cbb070dae4d086acdc1745540d731d938131f00e06"
+      "sha256": "135cdc41bd590a02244187292f0c3400bbaee2cd7e5c25ca25ccc6df30233a12"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -612,10 +612,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "adb3f02feeef4e9f99382b5d711746e0cf27af4deb0257fb7cdb7ad2567419b2"
+      "sha256": "497090a647fa9dd6c3a26783a78004eba0dc394e1dc766cd34f0905a1bdb48e9"
     },
     {
       "path": "assets/models/figure_noah_lod1.glb",
@@ -625,10 +625,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "a379336c0c3b6bf43667173b03d3e7bd429f9b00b25d487a15c0a8ef10b9df45"
+      "sha256": "043acbe5ad8fd6b863c3ddf406f78625ade668682fe1c0413ca17c546952f330"
     },
     {
       "path": "assets/models/figure_noah_wife.glb",
@@ -638,10 +638,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "04f9c67fbbde38bf5a44d0b65235b76a9060ad7326e871bde7912a4b55c29d72"
+      "sha256": "27d6b199030e748b53d96653d8e868b0e120a000bc84ba20ca68a3d4d04c9567"
     },
     {
       "path": "assets/models/figure_noah_wife_lod1.glb",
@@ -651,10 +651,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "b702a6d0cca1ba4f80c23b44dcec612aafde64b16775816162b450963ae4ba13"
+      "sha256": "2331938fe7cfff256cccd82e22d6db1d33cfec637d207534d2ff341b9ca8ccbe"
     },
     {
       "path": "assets/models/figure_props.glb",
@@ -674,10 +674,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "4ab9c558a83d2ed917986f90bf5e1a786a64c3247be3352a99739f514ae2d56f"
+      "sha256": "80c4cc24e73cd50ebd9072cc0239562ccf3a4018f54f2df939f43f4ea26892b1"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -687,10 +687,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "6bcaa4cf7f4978967a030e813ac865b4158c01fa18d9e3801a43291b90ae9108"
+      "sha256": "9432c1d81cbb6e96d2fef4309f3c8cd5b38fe200074e1aca53aa874027e0263d"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -700,10 +700,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "ccca8c1755c1a6e2c8624ce57ed0e339842e402d2a3198ea2a7313f7e49d94f2"
+      "sha256": "285c08fea25cf9ddea056fbe5c963bb210dcfcceec1566a69a5e579c11e1a3cf"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -713,10 +713,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "b7a143f81450f20f0b5b42272775aae45bbf07ba3c22019fc55d81d1eeef3853"
+      "sha256": "5c77da2abe170ee4b5551588d8d584cfe17b5bd00625a14c2eec24ba8227526d"
     },
     {
       "path": "assets/models/goat_grazing.glb",
@@ -806,10 +806,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "9cc5f4f2eab31006dc554eac41daef0ad0b312155a89649da292224f49626cb5"
+      "sha256": "cbdadac114a98ce98e1b10142d09a877724a644d43bccbfc743d277953856a3f"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -819,10 +819,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "45fb7164b2658af6750bcfe7bdaa1ab1d876e857aa10aaad6fe0e1b4d8ef4b47"
+      "sha256": "11cfcf145c133a17820e7fbb3c38ed044edc05928da6cf2e0588d68dde137dba"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -832,10 +832,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "cf0399d0b453ec1b5cd3d02b9f37d0c59a370e704a4b5044e44169928f4587cb"
+      "sha256": "e7cca38d8ee63171c772a29b2f1d4d6a7a46ac966b800537aa9f094fa027e33a"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -845,10 +845,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "cd8db0f5035b2015ca6e20e0f11db46cf2e05c5e5764747201ef8df12e55e675"
+      "sha256": "69dec46e692d157868c89f080acaf6dcde403638e2f2d3c37119632aa92347da"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -858,10 +858,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "7e9c65bbf681c281f2985261353add7a17e86a044fb051b4959e37f3897eb8cd"
+      "sha256": "0685112f3acbdca39c4c719e5ad3f8787860dfcfe73cfe702fae2470f5dec42d"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -871,10 +871,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "34446d009f99e8a65b06b96f276474bcd06709b02180f7a354e598b3d9beb499"
+      "sha256": "5a1bb547f2e7368abdde2e230b73194a7915382ec4972356c57f8416ee6a97a0"
     },
     {
       "path": "assets/models/pegs_line.glb",
@@ -1164,10 +1164,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "1e6be2a0c66eabcf073add31cc9ce35f176a94c0b700fba2f6472998ad4e0ffd"
+      "sha256": "41a38b7945627ea2217a761e11779b55051fd01f8b850bc6ad88716874124533"
     },
     {
       "path": "assets/models/villager_herder_lod1.glb",
@@ -1177,10 +1177,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "4337fdc3d6c28834454ad6b67e275017dd846bac12d875f758c0b5a299ccdcd6"
+      "sha256": "93944e9a5471eae84239bbb12d0a95d545bf21807849fcd8c18c8f65938dcadd"
     },
     {
       "path": "assets/models/villager_man_a.glb",
@@ -1190,10 +1190,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "846312ffd6f175eae6f49ce4296d57c5e33baa1b4435c87db13a9651b57daaf4"
+      "sha256": "f4e35383dc6aa7f302c6ef3a5ffd81dcb1553b430ec5655c25dd5ad66e881247"
     },
     {
       "path": "assets/models/villager_man_a_lod1.glb",
@@ -1203,10 +1203,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "c43412cfed87f0963ec2090783a9305ecaab2cf4eda681947c5c7ba0a5d2c710"
+      "sha256": "6c8895284bd607bb9c3eb4117fe98ca62c34287232fc2d9c7fcce4ff234195a9"
     },
     {
       "path": "assets/models/villager_man_b.glb",
@@ -1216,10 +1216,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "dac041bf348ffe986b6589a2ba141db5244eb78ec8644dadfd3843cedaf0842c"
+      "sha256": "577b6bab83b2454470378122a081d6920a8f2dba01bb520aafed96d296734e04"
     },
     {
       "path": "assets/models/villager_man_b_lod1.glb",
@@ -1229,10 +1229,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "44058a035913c4f0759b6f0dc150dea61830fa62d0437ad3139a2885b3aac40e"
+      "sha256": "547627a646e08b44be9275d918df3a23f7c69eb74fb40326b1116016432882cc"
     },
     {
       "path": "assets/models/villager_man_c.glb",
@@ -1242,10 +1242,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "cf3c28902ca4a2fb408db657f5a8e3e95d4bb900620274624d542c3e3997336b"
+      "sha256": "d6f12e3e32c8c904f0ccad4137de64cb61db2082685c21b9f4f56492b5a5286f"
     },
     {
       "path": "assets/models/villager_man_c_lod1.glb",
@@ -1255,10 +1255,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "d0c1b37b9021fdea1fd5059384264bf7d35969b76bc7c5c9bb034b76465faf3e"
+      "sha256": "0d54aa4668e143a5c5deac3a39b2f32a1c402bc093ed2fd61e624ea8d165d2d0"
     },
     {
       "path": "assets/models/villager_man_d.glb",
@@ -1268,10 +1268,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "9884503f64cbf0b768b3087af74344591035b300845c25f6899f13f9f9aeb58d"
+      "sha256": "a700516135bf0b34100c2a77488123363f881577d03363a354c02eab575cc3ab"
     },
     {
       "path": "assets/models/villager_man_d_lod1.glb",
@@ -1281,10 +1281,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "af8a3a596892d1693df91562d6999307f523e2306df2534c2388711d5941044c"
+      "sha256": "b9f719c15dd1cae0fb29df014c0505c1f66816b05447ce73ab9ca4f5dcdb0073"
     },
     {
       "path": "assets/models/villager_moves.glb",
@@ -1304,10 +1304,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "a0b28900811143c40737d9fdb458e4a1bfeeeab7d2e9db07e48c6e259d43183d"
+      "sha256": "328f5e2d0c564c5aceec7f7e0233eb724cda5c8f59128949c7e01b4f02b61b7a"
     },
     {
       "path": "assets/models/villager_smith_lod1.glb",
@@ -1317,10 +1317,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "c76a4967213449430a1f3c180cc363fe7c93dd3ab57533875a7822adc3194bbf"
+      "sha256": "e9562e8dbf8a057a7ba4301019784b5111cce9c5c685b5eb19307a288c1b9e6d"
     },
     {
       "path": "assets/models/villager_woman_a.glb",
@@ -1330,10 +1330,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "840dd2f629eeaefd1ca303f3eea3bbb6d150e40c793182df42588fab1671aa2d"
+      "sha256": "bfc46ded3f68718739230cfc7b9723e18032444a2b76478bffea8d2967fe80ab"
     },
     {
       "path": "assets/models/villager_woman_a_lod1.glb",
@@ -1343,10 +1343,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "185e54ec3c3a5fa2aba34469aadeebd8199f9b9e494783844ca3fd97fb90095e"
+      "sha256": "f66b6b62453dce47b6ec3268285843c4763f06f10f63e996e79cb714b318602b"
     },
     {
       "path": "assets/models/villager_woman_b.glb",
@@ -1356,10 +1356,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "fdeae124f6d601ba88e3d4bebde79d123e7732dbac37aefb512f7d2518bdd165"
+      "sha256": "69720f58de0e7d393183900c6e360638f3412bfae36a2b17f7fdb30c4fe35d6b"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -1369,10 +1369,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "f967a54cf5432fac272271491ed19ee6dc106813c40c7f40e14542cae287a653"
+      "sha256": "ba8d12f4cd3c5f5f4e7ca7b57f93918c2eb27c2de3a958b8bd1fbc669a72bc2b"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -1382,10 +1382,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "9639047294e30298567d38d8ba03b7ae5de0f3b432a25075e595c51a643f548b"
+      "sha256": "b372f6bb478a41c5a141d2c26415c07ad4b69205647cc5e040f5c02d97751c5a"
     },
     {
       "path": "assets/models/villager_woman_c_lod1.glb",
@@ -1395,10 +1395,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "8abf67cc4e718412d2e09d9c884558549c0b6c017485e68cacea9661c2ff1327"
+      "sha256": "bb79fa1b349d1901813190cbdb01dd52d3092e3b70b55d359164374b07901747"
     },
     {
       "path": "assets/models/villager_woman_d.glb",
@@ -1408,10 +1408,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "date": "2026-12-05",
-      "sha256": "12d72bf174c09c7e5bd8261586ae059f9a3daeabaf84b3b79935bacd116fcb44"
+      "sha256": "e630b6faf0a735cd775378ff2c762a999434b8ada30624ae0e8977f45b8dd67e"
     },
     {
       "path": "assets/models/villager_woman_d_lod1.glb",
@@ -1421,10 +1421,10 @@
       "author": "pistachio (OpenGameArt); clothing, hair and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
-      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0).",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours, then reduced by edge collapse to at most 300 triangles",
+      "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "date": "2026-12-05",
-      "sha256": "991bc2454f67cd10ddcbb3648d8f0a824520a3197ce89fa9eb90b3950df49502"
+      "sha256": "30e48a501ee27ba550911f6cc0a9cf04c2c44d9176b11fa02f6c808446486f65"
     },
     {
       "path": "assets/models/wall_end.glb",
@@ -1531,32 +1531,32 @@
     {
       "path": "assets/textures/garment/garment_color.webp",
       "kind": "texture",
-      "title": "Woven cloth for the family's garments: grey detail of a plain weave (the hue comes from the model's vertex colours)",
+      "title": "Garment atlas for the figures, 512 px: grey detail: weave, dye, painted folds, seams, hems, stitched edges (the hue comes from the vertex colours)",
       "source": "tools/blender/figures_build.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "2355e853766e1c9f3007b77f1fe4d6e08d913c8d112687991f9a13a38933d0c7"
+      "sha256": "3ecda14df66f30a89b81cbecf93409ecb70e81b08f814c6f018ce921b0ee1acc"
     },
     {
       "path": "assets/textures/garment/garment_normal.webp",
       "kind": "texture",
-      "title": "Woven cloth for the family's garments: normal map (OpenGL) of a plain weave",
+      "title": "Garment atlas for the figures, 512 px: normal map (OpenGL) of the folds and the weave",
       "source": "tools/blender/figures_build.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "a0ea97f62649308ed3568af032dbe817434fab1475046e3d402403c3bc069931"
+      "sha256": "687c4c4d4d8f0aba80b5d8389e00b2336abef9addc3d7fa857785d38a39ee682"
     },
     {
       "path": "assets/textures/garment/garment_rough.webp",
       "kind": "texture",
-      "title": "Woven cloth for the family's garments: roughness of a plain weave",
+      "title": "Garment atlas for the figures, 512 px: roughness",
       "source": "tools/blender/figures_build.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-05",
-      "sha256": "1c96683ef9038bcdbc5c43e8a88f98c399287fcf69688f23b10bc098429b5297"
+      "sha256": "9ecf5d68e57ef481ee62777dcd6524d0f9e18a0a9de7708b3c3d903f2dd62e20"
     },
     {
       "path": "assets/textures/grass/grass_color.webp",

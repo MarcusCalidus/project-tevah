@@ -14,6 +14,11 @@ Run once, after downloading and unpacking the .zip to a folder outside the repos
     blender --background --factory-startup --disable-autoexec --python tools/blender/figures_base.py -- --extract "/path/Human Basemeshes.blend"
 
 The .blend is read with Blender's library loader as data only (its scripts are never run).
+
+The heads (decision 80): "2 Human Head Basemeshes" by the same author, CC0 as its own page states
+(https://opengameart.org/content/2-human-head-basemeshes, read 2026-12-05), two .obj files read with
+Blender's OBJ importer and kept as `base/human_heads.json` (positions and faces only):
+    blender --background --factory-startup --python tools/blender/figures_base.py -- --extract-heads male.obj female.obj
 """
 
 import json
@@ -32,6 +37,18 @@ SOURCE = {
     "licencePage": "https://opengameart.org/content/human-basemeshes",
     "date": "2026-12-05",
     "download": "https://opengameart.org/sites/default/files/Human%20Basemeshes.zip",
+}
+
+
+HEADS_JSON = os.path.join(HERE, "base", "human_heads.json")
+HEAD_SOURCE = {
+    "title": "2 Human Head Basemeshes (male and female)",
+    "source": "https://opengameart.org/content/2-human-head-basemeshes",
+    "author": "pistachio (OpenGameArt)",
+    "licence": "CC0-1.0",
+    "licencePage": "https://opengameart.org/content/2-human-head-basemeshes",
+    "date": "2026-12-05",
+    "download": "https://opengameart.org/sites/default/files/human_head_basemesh_male.obj and ..._female.obj",
 }
 
 
@@ -78,6 +95,31 @@ def extract(blend_path):
     print("wrote", BASE_JSON)
 
 
+def extract_heads(male_obj, female_obj):
+    """The head base meshes (by the same author as the bodies, in the same space as the bodies'
+    heads): vertex positions and faces, read with Blender's OBJ importer."""
+    import bpy
+
+    out = {"source": HEAD_SOURCE, "heads": {}}
+    for key, path in (("male", male_obj), ("female", female_obj)):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.obj_import(filepath=path)
+        ob = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+        mw = ob.matrix_world
+        verts = [[r5(c) for c in (mw @ v.co)] for v in ob.data.vertices]
+        faces = [list(p.vertices) for p in ob.data.polygons]
+        out["heads"][key] = {"verts": verts, "faces": faces}
+    with open(HEADS_JSON, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, separators=(",", ":"))
+        fh.write("\n")
+    print("wrote", HEADS_JSON)
+
+
+def load_heads():
+    with open(HEADS_JSON, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def load():
     with open(BASE_JSON, encoding="utf-8") as fh:
         return json.load(fh)
@@ -87,3 +129,6 @@ if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     if "--extract" in argv:
         extract(argv[argv.index("--extract") + 1])
+    if "--extract-heads" in argv:
+        i = argv.index("--extract-heads")
+        extract_heads(argv[i + 1], argv[i + 2])
