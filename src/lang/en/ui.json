@@ -163,6 +163,7 @@
   "ui.controller_refusal.no_restore_point": "There's no restore point for that year.",
   "ui.controller_refusal.no_save": "There's no saved game on this device.",
   "ui.controller_refusal.save_unreadable": "The saved game can't be read. It's still stored, and nothing has been deleted.",
+  "ui.controller_refusal.save_unreachable": "The saved game can't be reached right now. Nothing has been deleted. Try again in a moment.",
   "ui.controller_refusal.save_newer": "There's a saved game from a newer version of the game. Update the game to open it; nothing has been deleted.",
   "ui.notice.save_unreadable": "The saved game on this device can't be read. It's still stored, so you can delete it or play a new game, which replaces it.",
   "ui.notice.save_newer": "There's a saved game from a newer version of the game. Update the game to open it; nothing has been deleted.",

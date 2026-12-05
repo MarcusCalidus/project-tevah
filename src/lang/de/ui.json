@@ -151,6 +151,7 @@
   "ui.controller_refusal.no_restore_point": ["Für dieses Jahr gibt es keinen Wiederherstellungspunkt.", "dca2b9cb"],
   "ui.controller_refusal.no_save": ["Auf diesem Gerät gibt es keinen gespeicherten Spielstand.", "d403ea86"],
   "ui.controller_refusal.save_unreadable": ["Der Spielstand kann nicht gelesen werden. Er ist noch gespeichert, und nichts wurde gelöscht.", "ea4af308"],
+  "ui.controller_refusal.save_unreachable": ["Der Spielstand ist gerade nicht erreichbar. Nichts wurde gelöscht. Versuch es gleich noch einmal.", "7e1b776e"],
   "ui.controller_refusal.save_newer": ["Es gibt einen Spielstand aus einer neueren Version des Spiels. Aktualisiere das Spiel, um ihn zu öffnen; nichts wurde gelöscht.", "10a7d708"],
   "ui.notice.save_unreadable": ["Der Spielstand auf diesem Gerät kann nicht gelesen werden. Er ist noch gespeichert, du kannst ihn also löschen oder ein neues Spiel spielen, das ihn ersetzt.", "555585a6"],
   "ui.notice.save_newer": ["Es gibt einen Spielstand aus einer neueren Version des Spiels. Aktualisiere das Spiel, um ihn zu öffnen; nichts wurde gelöscht.", "10a7d708"],

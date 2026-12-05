@@ -19,6 +19,7 @@ const REFUSAL_KEYS: Readonly<Record<ControllerRefusal, TextKey>> = {
   no_restore_point: 'ui.controller_refusal.no_restore_point',
   no_save: 'ui.controller_refusal.no_save',
   save_unreadable: 'ui.controller_refusal.save_unreadable',
+  save_unreachable: 'ui.controller_refusal.save_unreachable',
   save_newer: 'ui.controller_refusal.save_newer',
 };
 export const controllerRefusalKey = (id: ControllerRefusal): TextKey => REFUSAL_KEYS[id];
