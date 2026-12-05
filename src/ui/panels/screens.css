@@ -1,0 +1,461 @@
+/*
+ * The side screens: title and menu, notes, skills, and the panels for a failed season, the finished ark and a return
+ * to an earlier year. Colours come from the custom properties made from src/art/palette.ts; there is no colour literal
+ * here. No transitions and no animation, so no reduced-motion variant is needed.
+ * Phone first (844 x 390 landscape): two columns where the screen has two things to show, and every panel scrolls
+ * inside itself. A narrow window (720 px or less) gets one column.
+ */
+.aside-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--tevah-sky-light);
+  color: var(--tevah-ink);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  overflow: hidden;
+}
+
+.aside-screen :is(h1, h2, h3, p, ul, ol) {
+  margin: 0;
+}
+
+.aside-screen :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+.aside-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.aside-head h1 {
+  font-size: 1.125rem;
+}
+
+.aside-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.aside-panel {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--tevah-parchment);
+  border: 2px solid var(--tevah-ink);
+  border-radius: 6px;
+}
+
+.aside-panel > * + * {
+  margin-top: 8px;
+}
+
+.aside-panel h1,
+.aside-panel h2 {
+  font-size: 1.125rem;
+}
+
+.aside-notice {
+  padding: 4px 8px;
+  border-left: 4px solid var(--tevah-ink);
+  background: var(--tevah-parchment-pale);
+}
+
+.aside-button {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--tevah-ink);
+  background: var(--tevah-parchment-pale);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.aside-button.is-main {
+  color: var(--tevah-parchment-pale);
+  background: var(--tevah-ink);
+  border-color: var(--tevah-ink);
+}
+
+.aside-button[aria-pressed='true'] {
+  background: var(--tevah-parchment);
+  border-color: var(--tevah-ink);
+  box-shadow: inset 0 -4px 0 var(--tevah-ink);
+}
+
+/* Buttons stand in one column with a clear gap, or in one row that wraps: never two columns of rows that line up. */
+.aside-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aside-actions.is-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.aside-actions.is-row > * {
+  flex: 1 1 12rem;
+}
+
+.aside-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  color: var(--tevah-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.aside-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.check-mark {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--tevah-ink-light);
+  border-radius: 3px;
+  font-size: 0.75rem;
+}
+
+:is(.aside-button, .aside-link, .notes-item, .skill-focus, .year-button):focus-visible {
+  outline: 3px solid var(--tevah-water-deep);
+  outline-offset: 2px;
+}
+
+/* ---- Title and menu ---- */
+.aside-title .aside-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+
+.title-intro,
+.title-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title-intro h1 {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.title-intro .menu-heading {
+  font-size: 1rem;
+}
+
+.title-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.title-options .language-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.conflict-games > li + li {
+  margin-top: 4px;
+}
+
+/* ---- Notes ---- */
+.aside-notes .notes-layout {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.6fr);
+  gap: 10px;
+}
+
+.notes-list,
+.notes-entry {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notes-list h2 {
+  margin: 8px 0 4px;
+  font-size: 0.8125rem;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.notes-list h2:first-child {
+  margin-top: 0;
+}
+
+.notes-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notes-item {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--tevah-ink);
+  background: var(--tevah-parchment-light);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.notes-item[aria-current='true'] {
+  background: var(--tevah-parchment-pale);
+  border-color: var(--tevah-ink);
+  box-shadow: inset 0 -4px 0 var(--tevah-ink);
+}
+
+.notes-entry-back {
+  display: none;
+}
+
+.notes-entry .aside-panel p + p {
+  margin-top: 6px;
+}
+
+/* ---- Skills ---- */
+.skills-branches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skill-branch h2 {
+  font-size: 0.8125rem;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.skill-chain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 36px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.skill-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--tevah-parchment-light);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+}
+
+.skill-card[data-state='learned'] {
+  background: var(--tevah-parchment);
+  border-color: var(--tevah-ink);
+}
+
+.skill-card.is-focus {
+  border-color: var(--tevah-ink);
+  box-shadow: inset 0 -4px 0 var(--tevah-ink);
+}
+
+.skill-card h3 {
+  font-size: 0.9375rem;
+}
+
+.skill-state {
+  font-weight: 700;
+}
+
+.skill-focus {
+  margin-top: auto;
+}
+
+.skill-link {
+  position: relative;
+  min-width: 0;
+}
+
+.skill-link svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.skill-link line {
+  stroke: var(--tevah-ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---- Panels ---- */
+.panel-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+}
+
+.panel-wrap > .aside-panel {
+  margin: auto;
+  width: min(100%, 44rem);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.year-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.year-button {
+  box-sizing: border-box;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--tevah-ink);
+  background: var(--tevah-parchment-pale);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .aside-title .aside-body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .aside-notes .notes-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aside-notes[data-view='list'] .notes-entry,
+  .aside-notes[data-view='entry'] .notes-list {
+    display: none;
+  }
+
+  .notes-entry-back {
+    display: inline-flex;
+  }
+
+  .skill-chain {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .skill-link {
+    display: none;
+  }
+}
+
+@media (min-width: 960px) and (min-height: 600px) {
+  .aside-screen {
+    gap: 14px;
+    padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    font-size: 1.0625rem;
+  }
+
+  .aside-head h1 {
+    font-size: 1.5rem;
+  }
+
+  .aside-panel {
+    padding: 16px 20px;
+  }
+
+  .aside-panel h1,
+  .aside-panel h2 {
+    font-size: 1.375rem;
+  }
+
+  .aside-button {
+    min-height: 52px;
+  }
+
+  .title-intro h1 {
+    font-size: 2.25rem;
+  }
+
+  .aside-title .aside-body {
+    gap: 24px;
+    max-width: 70rem;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .skill-chain {
+    grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
+  }
+
+  .skill-card {
+    padding: 10px 12px;
+  }
+
+  .skill-card h3 {
+    font-size: 1.0625rem;
+  }
+
+  .notes-layout {
+    gap: 20px;
+  }
+}
+
+/* A phone held upright shows only the request to turn it (the shell's rule for the other screens, repeated here). */
+@media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {
+  .aside-screen {
+    display: none;
+  }
+}
