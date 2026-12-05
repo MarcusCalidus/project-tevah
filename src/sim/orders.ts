@@ -1,0 +1,92 @@
+import { STAGE_DEFS } from './data/stages.ts';
+import { currentStage, stageAmount } from './design.ts';
+import { HEX_COUNT, neighbours } from './hex.ts';
+import type { MemberId, TaskId, TerrainId } from './ids.ts';
+import { getMap } from './mapgen.ts';
+import type { GameState, Order, OrderCheck } from './types.ts';
+import { hasSkill, hexStatus, pathTo, seasonOf } from './world.ts';
+
+/** Section 5: where each task can be given. `null`: any hex (explore). */
+const TASK_TERRAIN: Readonly<Record<Exclude<TaskId, 'stay'>, readonly TerrainId[] | null>> = {
+  fell: ['forest'],
+  haul: ['forest', 'tarpit'],
+  hew: ['ark'],
+  join: ['ark'],
+  gather_tar: ['tarpit'],
+  boil_tar: ['ark'],
+  coat: ['ark'],
+  farm: ['field'],
+  store: ['home'],
+  explore: null,
+  warn: ['settlement'],
+};
+
+/**
+ * Section 5: whether a member can be given an order now, and if not, why. The checks run in a
+ * fixed order so that the reason is the first that applies. Pure and cheap.
+ */
+export function checkOrder(state: GameState, member: MemberId, order: Order): OrderCheck {
+  if (order.task === 'stay') return { ok: true, cost: 0 };
+  const map = getMap();
+  const hex = order.hex;
+  const h = Number.isInteger(hex) && hex >= 0 && hex < HEX_COUNT ? map.hexes[hex] : undefined;
+  if (!h) return { ok: false, reason: 'wrong_place' };
+  if (order.task === 'warn' && member !== 'noah') return { ok: false, reason: 'noah_only' };
+
+  const terrains = TASK_TERRAIN[order.task];
+  if (terrains && !terrains.includes(h.terrain)) return { ok: false, reason: 'wrong_place' };
+  if (order.task === 'haul' && (order.cargo === 'logs') !== (h.terrain === 'forest')) return { ok: false, reason: 'wrong_place' };
+
+  if (state.explored[hex] !== 1) {
+    const touches = neighbours(hex).some((n) => state.explored[n] === 1);
+    if (order.task !== 'explore' || !touches) return { ok: false, reason: 'unexplored' };
+  }
+  if (hexStatus(state, hex) === 'unsafe') return { ok: false, reason: 'region_unsafe' };
+  const path = pathTo(state, hex);
+  if (!path) return { ok: false, reason: 'path_blocked' };
+
+  switch (order.task) {
+    case 'farm':
+      if (seasonOf(state.turn) === 'fallow') return { ok: false, reason: 'wrong_season' };
+      break;
+    case 'join': {
+      const stage = currentStage(state);
+      if (!stage || STAGE_DEFS[stage].material !== 'beams') return { ok: false, reason: 'wrong_stage' };
+      if (stageAmount(state.design, stage) === null) return { ok: false, reason: 'design_not_set' };
+      if (!hasSkill(state, 'carpentry') || !hasSkill(state, STAGE_DEFS[stage].skill)) return { ok: false, reason: 'skill_missing' };
+      break;
+    }
+    case 'coat': {
+      const stage = currentStage(state);
+      if (stage !== 'coating') return { ok: false, reason: 'wrong_stage' };
+      if (stageAmount(state.design, stage) === null) return { ok: false, reason: 'design_not_set' };
+      if (!hasSkill(state, 'hull_coating')) return { ok: false, reason: 'skill_missing' };
+      break;
+    }
+    case 'boil_tar':
+      if (!hasSkill(state, 'tar_boiling')) return { ok: false, reason: 'skill_missing' };
+      break;
+    case 'store':
+      if (!hasSkill(state, 'food_drying')) return { ok: false, reason: 'skill_missing' };
+      break;
+    default:
+      break;
+  }
+  return { ok: true, cost: path.cost };
+}
+
+/** The orders that make sense on a hex (by its terrain), each with its check. */
+export function ordersAt(state: GameState, member: MemberId, hex: number): { readonly order: Order; readonly check: OrderCheck }[] {
+  const h = getMap().hexes[hex];
+  if (!h) return [];
+  const orders: Order[] = [];
+  for (const [task, terrains] of Object.entries(TASK_TERRAIN) as [Exclude<TaskId, 'stay'>, readonly TerrainId[] | null][]) {
+    if (task === 'explore' || (terrains && !terrains.includes(h.terrain))) continue;
+    if (task === 'warn' && member !== 'noah') continue;
+    if (task === 'haul') orders.push({ task, hex, cargo: h.terrain === 'forest' ? 'logs' : 'raw_tar' });
+    else orders.push({ task, hex });
+  }
+  orders.push({ task: 'explore', hex });
+  if (hex === getMap().home) orders.push({ task: 'stay' });
+  return orders.map((order) => ({ order, check: checkOrder(state, member, order) }));
+}
