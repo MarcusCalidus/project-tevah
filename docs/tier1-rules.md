@@ -35,6 +35,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 | `ark` | 1 | The build site, next to `home` |
 
 - Constraints on the generated map: `home` and `ark` are neighbours, west of the centre. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16. One river crosses the map with two or three fords.
+- Fields next to a settlement belong to that settlement. The household does not farm them: an order to do so is not possible.
 - **Regions.** The map is divided into 9 named regions. The home region contains `home`, `ark` and the nearest fields. One far forest region and the home region are *protected*: they never become unsafe. Every other region has a danger weight of 1, 2 or 3; a region with a settlement has 3.
 - **Fog.** At the start, hexes within 3 steps of `home` are explored. At each season's end, hexes within 2 steps of every family member are explored. Orders can target explored hexes only; `explore` can also target an unexplored hex that touches an explored one.
 - **Path cost** between two hexes is the cheapest sum of entry costs over explored hexes. Hexes in an `unsafe` region are blocked. The path cost from the site to a hex is called `d` below.
@@ -62,7 +63,7 @@ Each season the player sets, for the whole household:
 | `worship` | `none`, or one format: `account`, `retell`, `prayer`, `prepare` | 4% | Section 12 |
 | `prepareTopic` | `ridicule` or `violence`; only with `prepare` | | Section 12 |
 | `rest` | on or off | 6% | Section 12 |
-| `talk` | on or off; only while a disagreement is open | 20% for the two members concerned | Section 12 |
+| `talk` | on or off; only while a disagreement is open | 20% for the four members of the two couples | Section 12 |
 | `comfort` | on or off; only in the two seasons after a death | 10% | Section 12 |
 | `focusSkill` | one skill that can be learned, or none | | Section 6 |
 
@@ -99,6 +100,7 @@ A member's **work** in a season is
 - A member is on the hex of the order at the season's end. This is the position that the safety check uses (section 11).
 - An order that is not possible (unexplored target, blocked path, missing skill, farming in `fallow`) is treated as `stay`. The interface does not let the player give one.
 - Work started in one task can be used by another in the same season: logs felled this season can be hauled, hewn and joined this season. Tasks are resolved in the order of section 16.
+- The stage that is current when the season starts is the only stage worked on in that season. If it is finished before every member's work is used, the rest of that work builds nothing, and the beams or the tar stay in stock. So a member joins or coats only with the skill and the material of that stage, and no stage is ever started in the season in which the one before it was finished.
 
 ## 6. Know-how: ten skills
 
@@ -137,7 +139,7 @@ The ark is built in this fixed order. Each stage needs one skill and one materia
 | 8 | `door` | `joinery` | beams | 50 | door |
 
 - The number of deck stages follows the design: a design with 2 decks has 2 deck stages, one with 4 has 4. Every deck above the second needs `scaffolding`.
-- A stage is finished when the material built into it reaches its amount.
+- A stage is finished when the material built into it reaches its amount. Amounts are rounded to whole units.
 - The concept calls stage 1 "keel and frame". The lookup of 2026-12-05 found that *Insight on the Scriptures*, "Ark", describes a chest-like vessel with a flat bottom and does not mention a keel (`docs/history-notes.md`, B1). The id stays `frame`. The name shown to the player is "hull frame", German „Rumpfrahmen“ (decision 17).
 - Stage 8 builds what Genesis 6:16 calls the entrance in the side (German „Eingang“). Genesis 7:16 has "door" (German „Tür“). The id stays `door`; the name shown follows the commission.
 
@@ -191,6 +193,7 @@ Before a stage can be worked on, the player sets the parameters of its design se
 - An `unsafe` region stays so for 2 to 5 seasons (drawn from the seed and not shown), then is `safe` again.
 - **The safety check.** After the changes above, if any member's position lies in an `unsafe` region, the season fails with `member_in_danger`. The player can always avoid this, because `threatened` is announced a season ahead; the interface warns before it accepts an order into a `threatened` region.
 - **Named events.** When the level first reaches 18, 30, 42 and 54, a named event is told in a text panel with its reference (Genesis 6:4, 11-13). Each one makes one region, chosen in the map data, `unsafe` for 8 to 12 seasons, after one season as `threatened` like any other. Family unity drops by 5.
+- If the region of a named event is already `threatened` or `unsafe` when the event comes, it is `unsafe` at once, for 8 to 12 seasons from then.
 - When a region next to the home region becomes `unsafe`, unity drops by 2.
 - Nobody in the household fights, and no order exists that does. The only answer to danger is to stay away.
 
@@ -216,22 +219,24 @@ Unity has no decline of its own. It changes only as follows:
 | Rest days kept | +1 |
 | Rest neglected | −2 the first season, −3 the second in a row, −4 from the third |
 | Ridicule after a warning visit (section 13) | −3 |
-| Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement | −2 |
+| Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. Noah's warning visit does not count here; it has its own response (section 13) | −2 |
 | Named violence event | −5 |
 | A region next to the home region becomes `unsafe` | −2 |
-| A disagreement between two couples is open: a seeded chance of 6% per season that one begins | −2 per season while open |
+| A disagreement between two couples is open: a seeded chance of 6% per season that one begins | −2 per season while open, from the season it begins |
 | The disagreement is talked through (`talk`) | It ends; +2 |
 | The death of Lamech (section 14) | −10 |
 | `comfort` in one of the two seasons after it | +4 each |
 
 - **Prepared.** A worship evening with the format `prepare` and a topic makes the household prepared for that topic for the next 4 seasons. While prepared, a drop from that topic (ridicule or violence) is halved.
+- A halved drop is rounded towards zero: −3 becomes −1, −5 becomes −2, −2 becomes −1. Unity is always a whole number. The drop at Lamech's death is never halved.
+- The format `prepare` needs a topic. Without one the evening counts as a worship evening and prepares for nothing.
 - If unity reaches 0, the season fails with `unity_lost`.
 - The worship evening's content is a text panel chosen from the season's format: an account from before Noah's time (Genesis 1 to 5), Enoch's warning (Jude 14, 15), or the instructions for the ark. Which accounts Noah knew is a game assumption, and the notes view says so.
 
 ## 13. The warning (option C)
 
 - `warn` is an order for Noah on an explored `settlement` hex that is not in an `unsafe` region. It uses his whole season.
-- The response is told as text and is one of two kinds, drawn from the seed: `ridicule` or `indifference` (the concept cites Matthew 24:38, 39). Nobody converts.
+- The response is told as text and is one of two kinds, drawn from the seed with even odds: `ridicule` or `indifference` (the concept cites Matthew 24:38, 39). Nobody converts.
 - Ridicule lowers unity as in section 12. Indifference changes nothing.
 - The game keeps no count of warning visits and shows none. It remembers only the season of the last visit. If a year begins and Noah has not warned for four seasons or more, a reminder panel is shown (the concept cites 2 Peter 2:5). The reminder has no effect, and neglect never fails the game.
 
@@ -251,6 +256,7 @@ Unity has no decline of its own. It changes only as follows:
 | `unity_lost` | Unity reaches 0 | Yes |
 
 - A failed season changes nothing: the game returns to the state at the start of that season and shows the message "not yet as commanded" with the reason.
+- Design changes that the player made during the failed season are kept, so that a design can be corrected after `design_mismatch`. Restarting the season by hand discards them.
 - The same plan gives the same result again, so the player has to change the plan (section 18).
 - At the start of every year the game keeps a restore point. The player can return to the start of any earlier year. Returning discards the later restore points.
 - Not failures: ridicule, indifference, a blocked route, slow progress, a neglected warning.
@@ -314,3 +320,9 @@ When, at a season's end, every design section has passed its check and the ark s
 ## 20. What the simulation tells the interface
 
 The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
+
+## 21. What the player may see
+
+Some values of the state are hidden from the player on purpose: the number behind family unity (only its word is shown), the world's violence level, how long a region stays unsafe, how long the household stays prepared, and the season of the last warning visit. The simulation gives the interface a view of the state that does not contain them. The interface and the map renderer work from that view and never from the full state.
+
+The work factor of unity is shown only as its effect in the forecast (what an order is expected to produce), never as a number of its own.
