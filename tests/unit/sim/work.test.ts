@@ -189,7 +189,8 @@ describe('section 5: work and the tasks', () => {
   });
 
   it('store: turns 1.5 × work food from the larder into ark stores', () => {
-    const state = learn(base(), 'field_care', 'food_drying');
+    // Section 9 (decision 51): storing needs the compartments built.
+    const state = learn(atStage(base(), 'coating'), 'field_care', 'food_drying');
     const result = resolveOk(state, plan({ shem: { task: 'store', hex: map.home } }));
     const stored = 1.5 * 10 * PLAN * (1 - 0.02 * 1);
     expect(params(result, 'stored', 'shem').food).toBeCloseTo(Math.round(stored * 10) / 10, 9);

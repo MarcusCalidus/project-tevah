@@ -2,7 +2,7 @@
   "1": {
     "turn": 149,
     "plans": "9f4e9aef06465ca0",
-    "state": "246bca0dc9d329ec"
+    "state": "6569fa4aba3d9589"
   },
   "2": {
     "turn": 151,
@@ -37,7 +37,7 @@
   "8": {
     "turn": 149,
     "plans": "870f2ea9b91ff019",
-    "state": "4117e6196e3baaed"
+    "state": "cfc4e676b33f276a"
   },
   "9": {
     "turn": 152,
@@ -100,9 +100,9 @@
     "state": "19fbd8e3870a8a19"
   },
   "21": {
-    "turn": 147,
-    "plans": "d93bdd4f0584f629",
-    "state": "56814d9b151b53bb"
+    "turn": 146,
+    "plans": "4d0e4a17130be197",
+    "state": "c2452c0c68e5211f"
   },
   "22": {
     "turn": 151,
@@ -111,8 +111,8 @@
   },
   "23": {
     "turn": 148,
-    "plans": "0bf3516e1322d08f",
-    "state": "078ff631e1911f32"
+    "plans": "e021f7f07fe7e034",
+    "state": "36f3726bb0daf7b2"
   },
   "24": {
     "turn": 156,
@@ -122,7 +122,7 @@
   "25": {
     "turn": 146,
     "plans": "d0940424d4ba0fdb",
-    "state": "eb05e89ce9cc8b8d"
+    "state": "b3f1a1ac4eee3d05"
   },
   "26": {
     "turn": 144,
@@ -147,7 +147,7 @@
   "30": {
     "turn": 145,
     "plans": "a17e7ff40c51c2cd",
-    "state": "42b8c59fff368cf6"
+    "state": "a2bea1344450ef10"
   },
   "31": {
     "turn": 150,
@@ -175,9 +175,9 @@
     "state": "98c490b5b9092fd1"
   },
   "36": {
-    "turn": 150,
-    "plans": "c756e4236081718f",
-    "state": "9d09838cae53c79b"
+    "turn": 152,
+    "plans": "183c91b9923b6111",
+    "state": "30604a5c21256d8d"
   },
   "37": {
     "turn": 150,
@@ -186,17 +186,17 @@
   },
   "38": {
     "turn": 143,
-    "plans": "f9c3661e28fade6b",
+    "plans": "88cfd64bcc3fbfef",
     "state": "d78c3e815a859b8a"
   },
   "39": {
-    "turn": 152,
-    "plans": "3f0edb38192598a9",
-    "state": "9b036094039d8f12"
+    "turn": 147,
+    "plans": "4ae9ec1e047944ff",
+    "state": "a684472e0b795ff0"
   },
   "40": {
     "turn": 148,
-    "plans": "c462299161978e67",
+    "plans": "37e84cf38d0a71b6",
     "state": "803e69486293417f"
   }
 }

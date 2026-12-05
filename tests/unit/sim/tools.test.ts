@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import { NAMED_EVENT_REGIONS, REGION_DEFS, SETTLEMENT_PLACEMENTS } from '../../../src/sim/data/map.ts';
+import { TASK_ORDER } from '../../../src/sim/data/work.ts';
 import type { RegionId, ToolSet } from '../../../src/sim/ids.ts';
 import { draw } from '../../../src/sim/random.ts';
 import type { GameState, Order } from '../../../src/sim/types.ts';
@@ -220,38 +221,105 @@ describe('section 22: the price and the repair', () => {
     expect(r.state.stock.stores).toBe(0);
   });
 
-  it('a visit with too little food repairs nothing and pays nothing', () => {
-    const state = larder(tools(game(), 40, 40), 5.9, 100);
-    const r = resolveOk(state, plan({ shem: visit(['felling', 'shaping']) }));
-    expect(r.state.tools).toEqual({ felling: 40, shaping: 40 });
-    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'shem', set: 'felling', price: 6 } });
-    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'shem', set: 'shaping', price: 6 } });
-    expect(r.report.some((e) => e.id === 'tools_repaired')).toBe(false);
+  it('the order is possible only if the larder holds one price beyond this season’s meal when it is given (section 5)', () => {
+    const at = (food: number, stores = 0) => sim.checkOrder(larder(tools(game(), 40, 40), food, stores), 'shem', visit(['felling', 'shaping']));
+    expect(at(14)).toEqual({ ok: true, cost: cost(game(), smith) });
+    expect(at(13.9)).toEqual({ ok: false, reason: 'price_not_spare' });
     // The ark stores do not pay: only the larder does.
+    expect(at(5.9, 100)).toEqual({ ok: false, reason: 'price_not_spare' });
+    expect(sim.REFUSAL_REASONS).toContain('price_not_spare');
+    // Nothing to repair is checked first.
+    expect(sim.checkOrder(larder(game(), 0), 'shem', visit(['felling']))).toEqual({ ok: false, reason: 'nothing_to_repair' });
+  });
+
+  it('a visit refused for its price becomes stay: nothing is repaired or paid, and the offer is not told', () => {
+    const state = larder(tools(game(), 40, 40), 13, 100);
+    const r = resolveOk(state, plan({ shem: visit(['felling', 'shaping']) }));
+    expect(r.report).toContainEqual({ id: 'order_refused', params: { member: 'shem', task: 'visit_smith', reason: 'price_not_spare' } });
+    expect(r.state.tools).toEqual({ felling: 40, shaping: 40 });
     expect(r.state.stock).toEqual(resolveOk(state, plan()).state.stock);
-    // The member still went (the order was possible) and is at the smith's.
-    expect(r.state.members.find((m) => m.id === 'shem')!.position).toBe(smith);
+    expect(r.state.members.find((m) => m.id === 'shem')!.position).toBe(map.home);
+    expect(r.state.smithOfferTold).toBe(false);
   });
 
-  it('if the larder holds the price for one set only, that set is repaired and paid; the other is not', () => {
-    const r = resolveOk(larder(tools(game(), 40, 40), 10, 100), plan({ shem: visit(['felling', 'shaping']) }));
-    expect(r.state.tools).toEqual({ felling: 100, shaping: 40 });
-    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'shem', set: 'shaping', price: 6 } });
+  it('the meal comes first: with 14 food, empty ark stores and both sets ordered, one set is repaired and the household eats (the reviewer’s case)', () => {
+    const state = larder(tools(game(), 40, 20), 14, 0);
+    const r = sim.resolveSeason(state, plan({ shem: visit(['felling', 'shaping']) }));
+    if (!r.ok) throw new Error(`failed: ${JSON.stringify(r.failure)}`);
+    expect(r.state.tools).toEqual({ felling: 40, shaping: 100 });
+    expect(r.report).toContainEqual({ id: 'tools_repaired', params: { member: 'shem', set: 'shaping', food: 6 } });
+    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'shem', set: 'felling', price: 6 } });
+    expect(r.report).toContainEqual({ id: 'food_eaten', params: { larder: 8, stores: 0 } });
+    expect(r.state.stock.larder).toBe(0);
   });
 
-  it('the price is checked when the season is resolved: this season’s harvest can pay it', () => {
-    const harvest = patch(larder(tools(game(quietSeed(2)), 40, 100), 0, 50), {
+  it('a visit to the smith never causes food_out by itself', () => {
+    for (let food = 14; food <= 30; food += 0.5) {
+      for (const stores of [0, 3]) {
+        const state = larder(tools(game(), 10, 10), food, stores);
+        expect(sim.resolveSeason(state, plan({ shem: visit(['felling', 'shaping']), ham: visit(['shaping', 'felling']) })).ok, `${food} + ${stores}`).toBe(true);
+      }
+    }
+  });
+
+  it('when the larder covers one set only, the set in the worse condition is repaired; on a tie, the felling tools', () => {
+    const one = (felling: number, shaping: number, sets: readonly ToolSet[]) =>
+      resolveOk(larder(tools(game(), felling, shaping), 14, 100), plan({ shem: visit(sets) })).state.tools;
+    expect(one(40, 20, ['felling', 'shaping'])).toEqual({ felling: 40, shaping: 100 });
+    expect(one(40, 20, ['shaping', 'felling'])).toEqual({ felling: 40, shaping: 100 });
+    expect(one(20, 40, ['shaping', 'felling'])).toEqual({ felling: 100, shaping: 40 });
+    // Both are worn: the number decides, not the word.
+    expect(one(55, 45, ['felling', 'shaping'])).toEqual({ felling: 55, shaping: 100 });
+    expect(one(40, 40, ['shaping', 'felling'])).toEqual({ felling: 100, shaping: 40 });
+    // With both prices beyond the meal, both are repaired.
+    expect(resolveOk(larder(tools(game(), 40, 20), 20), plan({ shem: visit(['felling', 'shaping']) })).state.tools).toEqual({ felling: 100, shaping: 100 });
+  });
+
+  it('the price is checked again when the season is resolved: this season’s harvest can pay it', () => {
+    const harvest = patch(larder(tools(game(quietSeed(2)), 40, 30), 14, 50), {
       turn: 2,
       fields: game().fields.map((f) => (f.hex === field ? { ...f, sown: 20, tended: 20 } : f)),
     });
-    const r = resolveOk(harvest, plan({ shem: { task: 'farm', hex: field }, ham: { task: 'farm', hex: field }, japheth: visit(['felling']) }));
-    expect(r.state.tools.felling).toBe(100);
+    const farm = { task: 'farm', hex: field } as const;
+    expect(resolveOk(harvest, plan({ japheth: visit(['felling', 'shaping']) })).state.tools).toEqual({ felling: 40, shaping: 100 });
+    const r = resolveOk(harvest, plan({ shem: farm, ham: farm, japheth: visit(['felling', 'shaping']) }));
+    expect(r.state.tools).toEqual({ felling: 100, shaping: 100 });
+  });
+
+  it('the price is checked again when the season is resolved: food stored this season is no longer in the larder', () => {
+    const state = larder(tools(learn(atStage(game(), 'coating'), 'food_drying'), 40, 40), 14, 0);
+    const r = resolveOk(state, plan({ ham: { task: 'store', hex: map.home }, shem: visit(['felling']) }));
+    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'shem', set: 'felling', price: 6 } });
+    expect(r.state.tools.felling).toBe(40);
+    // The member still went (the order was possible) and is at the smith's; the offer is told.
+    expect(r.state.members.find((m) => m.id === 'shem')!.position).toBe(smith);
+    expect(r.events).toContainEqual({ id: 'smith_offer', params: {} });
+  });
+
+  it('two members each check the price when given, and pay in turn at resolution', () => {
+    const r = resolveOk(larder(tools(game(), 40, 40), 14), plan({ shem: visit(['felling']), ham: visit(['shaping']) }));
+    expect(r.state.tools).toEqual({ felling: 100, shaping: 40 });
+    expect(r.report).toContainEqual({ id: 'tools_unpaid', params: { member: 'ham', set: 'shaping', price: 6 } });
   });
 
   it('two members cannot pay twice for the same set', () => {
     const r = resolveOk(larder(tools(game(), 40, 100), 40), plan({ shem: visit(['felling']), ham: visit(['felling']) }));
     expect(r.report.filter((e) => e.id === 'tools_repaired')).toHaveLength(1);
     expect(r.state.tools.felling).toBe(100);
+  });
+
+  it('section 16: visit_smith resolves last in step 2, and the season’s tools factor is the one at its start', () => {
+    expect(TASK_ORDER).toEqual(['explore', 'fell', 'gather_tar', 'haul', 'hew', 'boil_tar', 'join', 'coat', 'farm', 'store', 'warn', 'visit_smith']);
+    // A repair this season does not speed up this season's felling: it is done at the worn tools' pace.
+    const worn = larder(tools(game(), 45, 100), 40);
+    const repaired = resolveOk(worn, plan({ shem: fell, ham: visit(['felling']) }));
+    const alone = resolveOk(worn, plan({ shem: fell }));
+    expect(repaired.state.tools.felling).toBe(100);
+    expect(repaired.report.find((e) => e.id === 'felled')!.params.logs).toBe(alone.report.find((e) => e.id === 'felled')!.params.logs);
+    expect(alone.report.find((e) => e.id === 'felled')!.params.logs).toBeCloseTo(out(game(), fell) * 0.9, 1);
+    // The report lists the repair after every other piece of work.
+    const ids = repaired.report.map((e) => e.id);
+    expect(ids.indexOf('tools_repaired')).toBeGreaterThan(ids.indexOf('felled'));
   });
 
   it('a set worn and repaired in the same season ends at 100', () => {
@@ -323,8 +391,11 @@ describe('section 22: the smith’s offer (decision 46)', () => {
     expect(sim.EVENT_IDS).toContain('smith_offer');
   });
 
-  it('is told also when the visit cannot be paid: the visit was carried out', () => {
-    const r = resolveOk(larder(tools(game(), 50, 50), 2, 100), plan({ shem: visit(['felling']) }));
+  it('is told also when the visit cannot be paid at resolution: the visit was carried out', () => {
+    // Possible when given (14 food), but food stored this season leaves too little to pay.
+    const state = larder(tools(learn(atStage(game(), 'coating'), 'food_drying'), 50, 50), 14, 0);
+    const r = resolveOk(state, plan({ ham: { task: 'store', hex: map.home }, shem: visit(['felling']) }));
+    expect(r.report.some((e) => e.id === 'tools_repaired')).toBe(false);
     expect(offers(r)).toHaveLength(1);
   });
 
@@ -360,8 +431,9 @@ describe('section 22: no weapon', () => {
     const ids = [...sim.TASKS, ...sim.REPORT_IDS, ...sim.EVENT_IDS, ...sim.REFUSAL_REASONS, ...sim.TOOL_SETS, ...sim.TOOL_CONDITIONS, ...sim.RESOURCES];
     for (const id of ids) expect(id).not.toMatch(/(^|_)(weapons?|swords?|spears?|blades?|bows?|arrows?|fight|attack|kill|combat|armou?r|arms)(_|$)/);
     // The only order at a smith's repairs the two sets of tools.
-    expect(sim.ordersAt(tools(game(), 50, 50), 'shem', smith).map((o) => o.order.task).sort()).toEqual(['explore', 'visit_smith']);
-    expect(sim.ordersAt(tools(game(), 50, 50), 'shem', noSmith).map((o) => o.order.task)).toEqual(['explore']);
+    // The only order at a smith's besides exploring and warning (decision 48: any member warns).
+    expect(sim.ordersAt(tools(game(), 50, 50), 'shem', smith).map((o) => o.order.task).sort()).toEqual(['explore', 'visit_smith', 'warn']);
+    expect(sim.ordersAt(tools(game(), 50, 50), 'shem', noSmith).map((o) => o.order.task).sort()).toEqual(['explore', 'warn']);
   });
 });
 
@@ -384,7 +456,7 @@ describe('section 22: the forecast', () => {
   });
 
   it('shows the repair a visit is expected to make, in sets', () => {
-    const f = sim.forecast(larder(tools(game(), 45, 10), 10), plan({ shem: visit(['felling', 'shaping']) }));
+    const f = sim.forecast(larder(tools(game(), 45, 10), 14), plan({ shem: visit(['felling', 'shaping']) }));
     expect(f.outputs.find((o) => o.member === 'shem')).toEqual({ member: 'shem', task: 'visit_smith', unit: 'sets', amount: 1 });
   });
 });
