@@ -34,7 +34,7 @@ docs/                     concept, decisions, rules, progress, checkpoints, bala
 | --- | --- | --- |
 | `src/sim` | nothing outside `src/sim` | DOM, three.js, `Date`, timers, `Math.random`, any text |
 | `src/content` | `src/sim` (ids only) | prose; that lives in `src/lang` |
-| `src/i18n` | `src/lang`, `src/content` | |
+| `src/i18n` | `src/lang`, `src/content`, `src/sim` (ids and types, for the key helpers in `keys.ts`) | |
 | `src/art`, `src/audio` | `src/sim` (types and ids), three.js | the DOM interface |
 | `src/render` | `src/sim`, `src/art`, `src/i18n`, three.js | `src/ui` |
 | `src/ui` | `src/sim` (types and pure forecast functions), `src/i18n`, `src/content`, the controller's interface | `src/render` internals, three.js |

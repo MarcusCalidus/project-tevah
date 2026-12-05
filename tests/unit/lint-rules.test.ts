@@ -15,6 +15,7 @@ describe('layer rule (docs/development.md, "What may import what")', () => {
     ok('src/content/a.ts', '../sim/index.ts');
     ok('src/i18n/a.ts', '../lang/en/ui.json');
     ok('src/i18n/a.ts', '../content/index.ts');
+    ok('src/i18n/a.ts', '../sim/index.ts');
     ok('src/art/a.ts', 'pixi.js');
     ok('src/render/a.ts', '../art/index.ts');
     ok('src/render/a.ts', '../i18n/index.ts');
@@ -33,7 +34,7 @@ describe('layer rule (docs/development.md, "What may import what")', () => {
     bad('src/sim/a.ts', 'pixi.js');
     bad('src/sim/a.ts', 'node:fs');
     bad('src/content/a.ts', '../i18n/index.ts');
-    bad('src/i18n/a.ts', '../sim/index.ts');
+    bad('src/i18n/a.ts', '../ui/index.ts');
     bad('src/art/a.ts', '../ui/index.ts');
     bad('src/audio/a.ts', '../render/index.ts');
     bad('src/render/a.ts', '../ui/index.ts');
