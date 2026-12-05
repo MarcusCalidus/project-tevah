@@ -40,8 +40,14 @@ function formatItem(id: string, item: ParsedItem): string {
   return `- [${item.checked ? 'x' : ' '}] \`${id}\` · ${item.kind} · ${item.references} · en:${item.en} · de:${item.de}`;
 }
 
-/** A line that looks like a checklist line, however it is indented or bulleted. */
-const LOOSE_ITEM = /^\s*[-*+]\s*\[[ xX]?\]/;
+/**
+ * A line that looks like a checklist line, however it is written: indented, in a blockquote, behind an
+ * invisible character, with another bullet (also an en dash or a bullet sign) or as a numbered list item,
+ * or with no bullet at all.
+ */
+const LOOSE_ITEM = /^(?:>\s*)*\s*(?:(?:[-*+•‣◦–—−]|\d+[.)])\s*)?\[[ xX]?\]/;
+/** Characters that show nothing: formatting characters, control characters, fillers and variation selectors. */
+const INVISIBLE = /\p{Cf}|\p{Cc}|\p{Variation_Selector}|\u034f|\u115f|\u1160|\u17b4|\u17b5|\u3164|\uffa0/gu;
 
 /** Trailing white space is not a change. */
 const withoutTrailingSpace = (text: string): string =>
@@ -61,8 +67,8 @@ function readItems(section: readonly string[], problems: string[]): { existing: 
       if (!parsed) problems.push(`Cannot read the checklist line: ${line}`);
       else if (existing.has(parsed.id)) problems.push(`Item "${parsed.id}" is listed twice.`);
       else existing.set(parsed.id, parsed.item);
-    } else if (LOOSE_ITEM.test(line)) {
-      problems.push(`A checklist line must start with "- [ ]" or "- [x]" at the beginning of the line, with no indent and no other bullet: ${line}`);
+    } else if (LOOSE_ITEM.test(line.replace(INVISIBLE, ''))) {
+      problems.push(`A checklist line must start with "- [ ]" or "- [x]" at the beginning of the line, with no indent, no quote mark, no invisible character and no other bullet or number: ${line}`);
     } else if (line.trim() !== '' && line.trim() !== PLACEHOLDER) {
       other.push(raw);
     }

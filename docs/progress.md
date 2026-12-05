@@ -2,6 +2,90 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 2: simulation core and campaign harness
+
+**What changed**
+
+- **The simulation core** (`src/sim/`) implements `docs/tier1-rules.md`: seeded randomness, the fixed map, orders and work, the ten skills, the eight build stages and the design check, food, violence, family unity, the warning, Lamech's death, the four failures, season restart and yearly restore points. It has no DOM, no clock and no `Math.random`, and its state is plain data.
+- **A view for the interface and the map** that does not contain the hidden values at all: the number behind family unity, the violence level, how long a region stays unsafe. Showing unity as a number is therefore not possible, not merely forbidden.
+- **A reference strategy** (a careful player) and six prepared game states for screenshots and tests.
+- **The campaign harness** (`npm run campaign`) plays seeded campaigns with 17 scripted strategies and reports finishing years, failures and where labour goes. Its quick mode is now a real part of the gate and replaces the placeholder.
+
+**Rule changes made while building, for Marco's review** (`docs/tier1-rules.md`; none touches theology, a failure condition, a hard rule or scope)
+
+1. Scaffolding can also be practised by hewing. With joining alone, a household that reached the third deck without the skill could never learn it.
+2. Work that produces nothing teaches nothing.
+3. The four named violence events come at about years 6, 14, 23 and 32, so that a campaign of about 40 years sees all four.
+4. Only the stage that is current when a season starts is worked on in that season. Leftover work builds nothing.
+5. Fields next to a settlement belong to it. The household does not farm them.
+6. Talking a disagreement through costs time for all four members of the two couples.
+7. A warning visit does not also count as "working near a settlement" for ridicule.
+8. A halved drop in unity is rounded towards zero, and Lamech's death is never halved.
+9. Design changes made during a failed season are kept, so that a design can be corrected.
+10. New section 21: what the player may see.
+
+**Review** (`reviewer` agent)
+
+One blocker, fixed: when a stage finished mid-season, the next member's work went into the following stage without its skill, and in one case with the wrong material. The review also broke twelve rules on purpose that the tests did not notice; each of those now turns a test red. It confirmed: failures change nothing, every random draw depends only on seed, turn, purpose and index, states survive a JSON round trip, and no hard rule is broken.
+
+**What the harness shows before any balancing** (20 seeds per strategy; median finishing year)
+
+| Strategy | Completed | Median year | Note |
+| --- | --- | --- | --- |
+| Careful player (reference) | 20 of 20 | 41 | Range 39 to 43, no failures |
+| Never rests | 20 of 20 | 39 | Faster than the careful player: skipping rest costs nothing |
+| Never warns | 20 of 20 | 39 | Two years faster; always warning: year 46 |
+| Never holds a worship evening | 12 of 20 | 65.5 | 8 runs end stuck on lost unity |
+| One farmer fewer | 20 of 20 | 36 | Faster: the careful player farms more than needed |
+| One farmer more | 20 of 20 | 58 | Much slower |
+| Always the same worship format, or never "prepare" | 20 of 20 | 41 | No effect at all |
+| Stays in the protected regions | 0 of 20 | | Tar lies outside them, so the coating cannot be built |
+
+These are findings for the balance pass, not yet decisions. Two of them run against the concept: rest that can be skipped for free, and worship formats that make no difference.
+
+**Test status**
+
+`npm run gate` passes on the branch: 584 unit tests, the campaign quick check (six checks, about one second), and 539 browser tests; about 30 seconds.
+
+**Checkpoint:** none; nothing on screen changed.
+
+**Next**
+
+Balance pass on the harness. The map, painted and as a 3D sample, for the first blocking checkpoint.
+
+## 2026-12-05 · Step 1c and step 5: checks closed, content merged
+
+**What changed**
+
+- **Step 1c (pull request #3):** the gaps the second review found in the checks are closed. A number or a code-written word beside a translated word now fails the "no text in code" test, also when it is appended as a separate piece or shown later in a panel that was built hidden. Browser specs cannot skip the recorder that watches for late text. Any literal that names jw.org fails lint outside the content index. Skipped tests fail the gate. Two worktrees can run the gate at the same time (ports are derived per checkout).
+- **Step 5 (pull request #4):** the tier 1 content in English and German is merged: 79 items, about 210 texts, every item `needs-check`. A second agent audited every line that tells a verse and rewrote 20 English and 24 German lines. The game does not show these texts yet.
+- **Decisions 30 to 33:** Web Audio with rich, professional-sounding tracks; a rich look with lighting and texture; a later polishing run with Gemini; a painted 2.5D map and a 3D sample to be shown side by side before the map renderer is chosen.
+
+**Reviews**
+
+- Step 1c: three rounds. The last one verified seven named fixes; verdict: merge. Left open on purpose: deliberate evasion of the checks (for example an address assembled from pieces). The checks are meant to catch accidents; review covers the rest.
+- Step 5: no blockers and no breach of a hard rule. Its findings are being fixed in a second content round: texts that did not match the simulation's ids, a reminder that could say something untrue, verses told in more than one wording, two notes that claimed too much, violence events that described particular deeds, and missing notes entries.
+
+**Two slips by the lead, both corrected**
+
+- Pull request #2 was merged a few seconds before CI had reported on its last commit (docs only). Both runs passed. GitHub now refuses a merge into `main` without a green gate.
+- `CONTRIBUTING.md` twice presented the lead's own detailed reading as Marco's decision (saws and rudder; the detail of decisions 30 and 31). It now states the decision and points to `docs/decisions.md` for the reading.
+
+**Test status**
+
+`npm run gate` passes locally and in CI: 330 unit tests, 539 browser tests in eight viewport projects, about 25 seconds. `npm run campaign` is still the placeholder on `main`; the real harness is on the simulation branch.
+
+**Checkpoint:** none; nothing on screen changed.
+
+**Open questions for Marco** (none blocks the work)
+
+- The ten content questions in `docs/content-check.md`, "Still open".
+- Confirm the reading that painting pixels into a canvas in code is allowed under "no generated bitmap art" (`docs/decisions.md`, decision 31).
+
+**Next**
+
+Step 2: simulation core and campaign harness (reviewed once; a blocker was fixed; the harness is being adapted). First blocking checkpoint: the map, painted and as a 3D sample.
+
 ## 2026-12-05 · Step 1b: checks hardened, decisions 17 to 29
 
 **What changed**

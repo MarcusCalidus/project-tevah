@@ -21,8 +21,9 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 ## Rules for the art
 
 - **One palette**, defined once in `src/art/palette.ts` (earth, forest, tar black, sky) and used by every drawing function. No colour literal anywhere else.
-- **Drawn in code only.** No image file, no font file, no bitmap art of any origin. Shapes are redrawn sharply at every zoom level.
+- **Drawn in code only.** No image file, no font file, no bitmap art that is shipped or embedded. What you paint into a canvas at run time is code-drawn and is allowed. Everything is repainted sharply for each zoom class.
 - **Our own look.** Bright, saturated terrain with clear tile borders is a generic convention and is fine. Nothing is taken from Civilization or any other game: no icon, colour scheme, frame, font or figure.
+- **Rich, not flat (decision 31, 2026-12-05).** The maintainer wants lighting and texture: one light for everything, ground with relief shaded from that light, texture painted in code, terrain that flows across hex borders, things that stand up with a lit side, a shadow side and a cast shadow. Painting into offscreen canvases in code is allowed (gradients, per-pixel shading, noise from a hash); the renderer caches the result as textures. Lighting moves a colour along the palette's ramps and adds no new hue. The planning view stays flat. A second assistant polishes the art later, so keep painters readable.
 - **People** are drawn simply, in clothing of the period, with no halo and no glow. Clothing and tools are facts to check, not to guess: if the lead has not given you a checked description, draw the plainest version and list it under "To check" in your report.
 - **Jehovah is never depicted.** No figure, no light beam, no ray, no glowing cloud.
 - **No temple, altar, idol or image of a god** in a settlement.
@@ -34,6 +35,8 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 - **Nothing flashes.** Any brightening comes up and fades over at least 0.4 seconds. Animations stop when the device asks for reduced motion.
 
 ## Rules for the sound
+
+- **The bar (decision 30, 2026-12-05):** the maintainer wants rich audio tracks that sound professional. That means distinct instrument voices built with real synthesis technique (for example plucked strings by a delay-line model, a frame drum from filtered noise and tuned resonances, a reed flute with breath noise and vibrato), a reverb whose impulse response you generate in code, stereo placement, a limiter on the output, and music that is composed: melody, bass and harmony in sections that return, with a layer added for each finished build stage of the ark. Bare oscillators with an envelope do not meet the bar. Test on small speakers: nothing may clip, and the melody must carry without bass.
 
 - Web Audio synthesis only. No audio file, no HTML audio element, no audio session set to `playback`.
 - Silent until the player's first tap, click or key press.

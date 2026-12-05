@@ -85,6 +85,11 @@ export function checkImport(specifier: string, file: string, root: string): Viol
   const from = layerOf(file, root);
   if (from === 'other' || from === 'unknown') return undefined;
 
+  if (specifier.startsWith('/')) {
+    // Vite reads "/src/x.ts" as a path from the project root; an absolute file path is used as it is.
+    const target = specifier.startsWith(`${root}/`) || specifier.startsWith(`${root}${sep}`) ? specifier : resolve(root, `.${specifier}`);
+    return checkTarget(from, specifier, target, root);
+  }
   if (!specifier.startsWith('.')) {
     const allowed = from === 'app' ? undefined : (PACKAGES[from] ?? []);
     if (allowed && !allowed.some((p) => (p.endsWith(':') ? specifier.startsWith(p) : specifier === p || specifier.startsWith(`${p}/`)))) {
@@ -198,6 +203,28 @@ const rule = {
         // typescript-eslint renamed `argument` to `source`; read the new name first to avoid its warning.
         const source = (node.source ?? node.argument) as Node | undefined;
         checkDynamic(node, source?.type === 'TSLiteralType' ? source.literal : source, 'import()');
+      },
+      NewExpression(node: Node) {
+        const callee = node.callee as Node;
+        if (callee.type !== 'Identifier') return;
+        const first = node.arguments[0] as Node | undefined;
+        /** A path in a string that has no scheme: Vite reads it relative to the file, like an import. */
+        const asImport = (value: string): string => (/^(?:\.|\/)/.test(value) ? value : `./${value}`);
+        const withScheme = (value: string): boolean => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(value);
+        if (callee.name === 'URL') {
+          // new URL('../x', import.meta.url) is an import to Vite.
+          const base = node.arguments[1] as Node | undefined;
+          const isBase = base?.type === 'MemberExpression' && base.object?.type === 'MetaProperty' && propertyName(base) === 'url';
+          if (!isBase) return;
+          const value = staticString(first);
+          if (value === undefined) unchecked(node, 'new URL(..., import.meta.url)');
+          else if (!withScheme(value)) flag(node, checkImport(asImport(value), file, root));
+        } else if (callee.name === 'Worker' || callee.name === 'SharedWorker') {
+          if (first?.type === 'NewExpression') return; // new Worker(new URL(...)): the URL is checked on its own
+          const value = staticString(first);
+          if (value === undefined) unchecked(node, `new ${callee.name as string}()`);
+          else if (!withScheme(value)) flag(node, checkImport(asImport(value), file, root));
+        }
       },
       CallExpression(node: Node) {
         const callee = node.callee as Node;

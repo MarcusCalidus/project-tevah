@@ -3,12 +3,27 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { installRecorder } from './recorder.ts';
+import type { Recorder } from './recorder.ts';
+
 export interface Options {
   /** CPU slow-down factor for the whole project; 1 means none. */
   cpuThrottle: number;
 }
 
-export const test = base.extend<Options>({
+export const test = base.extend<Options & { recorder: Recorder }>({
+  /**
+   * Records every text and attribute change on the page and, when the test is over, fails it if text that was
+   * written in code showed up in `lang=xx` at any moment (tests/e2e/recorder.ts). It is automatic: a spec cannot forget it.
+   */
+  recorder: [
+    async ({ page }, use) => {
+      const recorder = await installRecorder(page);
+      await use(recorder);
+      expect(await recorder.problems(), 'text that appeared on the page and was written in code').toEqual([]);
+    },
+    { auto: true },
+  ],
   cpuThrottle: [1, { option: true }],
   page: async ({ page, cpuThrottle }, use) => {
     if (cpuThrottle > 1) {

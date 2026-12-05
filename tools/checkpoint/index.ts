@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
+import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
 
 /**
  * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]...
@@ -80,7 +81,11 @@ const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
 if (build.status !== 0) fail('the build failed.');
 
 mkdirSync(outDir, { recursive: true });
-const server = await preview({ preview: { host: '127.0.0.1', port: 4180, strictPort: false, open: false } });
+// TEVAH_CHECKPOINT_PORT is for the unit test of this script, which must not meet the browser tests or another checkout.
+const fixedPort = process.env['TEVAH_CHECKPOINT_PORT'];
+const server = await preview({
+  preview: { host: '127.0.0.1', port: Number(fixedPort ?? portBase() + PORT_OFFSETS.checkpoint), strictPort: fixedPort !== undefined, open: false },
+});
 const baseUrl = server.resolvedUrls?.local[0] ?? fail('the preview server did not start.');
 const browser = await chromium.launch();
 const files: string[] = [];
