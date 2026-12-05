@@ -216,7 +216,7 @@ Marco proposed two additions to the settlements. His words: "for settlements out
 | --- | --- | --- | --- |
 | 40 | Tent dwellers in the settlements | **Tents with livestock.** Some settlements are tent camps or have tents beside the mud houses, with sheep, goats or cattle as simple models. | Tents and pens without animals; no tents |
 | 41 | Smiths who work iron | **A light mechanic in tier 1.** The household's tools wear with use and slow the work when worn. A member can take them to a settlement that has a smith for a season, and the household pays in food or timber. | A smithy on the map now and the mechanic later; scenery only |
-| | Weapons at the smith's | **Not answered** (the third question came back without an answer). Until Marco decides, the lead's default is the cautious one: no weapon is modelled and none can be chosen; whether a text mentions them at all waits for the lookup on Tubal-cain. | |
+| 42 | Weapons at the smith's | **Shown as wares that cannot be chosen.** (The question first came back without an answer; Marco answered it afterwards in his own words: "weapons shown as wares that cannot be chosen".) The smith's wares list shows weapons greyed out, with a line that the household does not take up weapons. | In text only; not mentioned |
 
 Decision 41 adds a system to tier 1, so it changes the scope the kickoff set. It is Marco's change.
 
@@ -227,6 +227,7 @@ What follows, as the lead reads it:
 - That the household traded with the people around it is not stated in anything read so far. It is a game assumption and gets a notes entry, like the tents, the livestock and the smithy.
 - The rule for tools (how they wear, what a repair costs, what a worn tool does) is written by the lead into `docs/tier1-rules.md` and built by the `sim-core` agent, with the balance values.
 - The hard rule stands: no combat, no player-chosen violence. No order to take a weapon will exist.
+- For decision 42: the simulation knows nothing of weapons; they exist only as a line in the interface's wares list and as a few plain models at the smithy. No weapon is drawn with a cross-guard or in any way that makes a cross shape, and none is shown in use. That weapons were made before the Flood is the game's assumption unless the lookup on Tubal-cain finds it stated, and the notes view says which.
 
 ## 2026-12-05: painting into a canvas
 

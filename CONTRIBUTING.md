@@ -52,7 +52,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 
 ## 2. The game's rules and story
 
-- **The household never fights.** There is no combat, no weapon to use, and no order that harms anyone. Danger is answered by staying away. No problem is solved by violence, by deceit or by a miracle used as a shortcut.
+- **The household never fights.** There is no combat, no weapon to use, and no order that harms anyone. Weapons appear in one place only: among a smith's wares, where they are shown and cannot be chosen (decided 2026-12-05). They are never drawn in use, and never with a cross-guard or in another shape that makes a cross. Danger is answered by staying away. No problem is solved by violence, by deceit or by a miracle used as a shortcut.
 - **Nobody is converted.** The warning is an action that costs Noah's time. People answer with ridicule or indifference. There is no counter, no target and no reward for it, and neglecting it brings a reminder, never a failure.
 - **The outcome is fixed.** A failure restarts the season with the message "Not yet as commanded", in German „Noch nicht genau so, wie Gott es gesagt hat“ (decided 2026-12-05). The game never shows a flood without the ark, a household of another size, or any other history.
 - **Family only.** Every unit is one of the eight. There are no hired workers, recruits or extra units.

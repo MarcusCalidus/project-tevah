@@ -311,7 +311,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
 27. The houses. They are drawn after houses of ancient Israel: mud walls and flat roofs. The account does not describe the houses of Noah's time.
 28. Tent dwellers and their livestock in the settlements. The account names tent dwellers with livestock before the Flood (Genesis 4:20) and does not describe their camps.
-29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented.
+29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
 30. Unexplored land and exploring.
 31. Fields that belong to a settlement and are not farmed by the household.
 32. Learning skills by practice.
@@ -356,6 +356,6 @@ Added on 2026-12-05 by Marco's decision 41. Everything in this section is a game
 - **The repair** brings each paid set back to 100.
 - A member at the smith's counts as working near a settlement for ridicule (section 12), and the safety check of section 11 applies as for any order.
 - The household cannot repair its tools itself.
-- The smith also makes other things. No order to take or use a weapon exists, and none will be added.
+- **Weapons** (decision 42). The smith's wares include weapons. The interface shows them in the wares list as wares that cannot be chosen, with a line that says the household does not take up weapons. The simulation has no order, state or value for a weapon, and none will be added.
 - The forecast shows what an order is expected to produce with the tools as they are, and names a set that is `worn` or `blunt`.
 - The reference strategy sends a member when a set is `worn`, a smith can be reached in a region that is neither `unsafe` nor `threatened`, and the larder can spare the price.
