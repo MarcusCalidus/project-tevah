@@ -126,7 +126,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
 - [ ] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
 - [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
-- [ ] `note.assumption.prepared` · note · - · en:55d68131 · de:d6efbdc8
+- [ ] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
 - [ ] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
 - [ ] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
 - [ ] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
@@ -136,7 +136,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:d327690c · de:05b82878
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
