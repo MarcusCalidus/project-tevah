@@ -75,7 +75,7 @@ After the lookup of terms and history (`docs/history-notes.md`) the lead listed 
 | 17 | The ark's shape and the first stage's name | **No keel.** The first build stage is called "hull frame", German „Rumpfrahmen“. The ark is drawn as a long box with a flat bottom and square corners, with no keel and no pointed bow. This replaces "keel and frame" in the concept. |
 | 18 | German failure message | **„Noch nicht genau so, wie Gott es gesagt hat“.** The English stays "Not yet as commanded". |
 | 19 | The window on the design screen | **The parameter stays, and its wording fits both readings of Genesis 6:16**: it speaks of the window and one cubit and does not say "below the top". The notes view says that the verse can be read in two ways. |
-| 20 | Building time | **The game says that the Flood was likely 40 to 50 years away when the instructions came**, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
+| 20 | Building time | **Replaced by decision 49.** At the time: the game says that the Flood was likely 40 to 50 years away when the instructions came, not that the building took 40 to 50 years. The balance target of about 45 years stays. |
 | 21 | Seasons | **Farming names for the four turns** (sowing, growing, harvest, and a fourth). **No cold, snow, frost or falling rain is shown.** |
 | 22 | Tools, tar, clothing | **All three are labelled game assumptions in the notes view.** Metal-headed axes and adzes are drawn plainly. Boiling the tar stays in the game. People wear plain long garments. |
 
@@ -252,7 +252,7 @@ What binds texts and models as a result:
 
 ## 2026-12-05: buying and selling; all accounts about Noah; the smith's offer
 
-**A point where Marco and the lookup differ.** The lead had reported that buying and selling are listed for Lot's day, not Noah's. Marco's correction, in his words: "buying and selling were stated by Jesus as being commonplace in Noah's time as was marrying so the people were too busy to take notice of Noah's message and work. Please take all Accounts of the bible about Noah into consideration". The lead had the verses read again, in English and German. What came back: Luke 17:27 (the days of Noah) lists eating, drinking, marrying and being given in marriage; Luke 17:28 (the days of Lot) lists eating, drinking, buying, selling, planting and building, and opens with a linking word ("Likewise"); Matthew 24:38 lists eating, drinking and marrying. These readings came through a tool's summary of each page. **Open until Marco has looked at Luke 17:26-28 himself.** Until then no text says that Jesus named buying and selling for Noah's day. It changes nothing in decision 44: the trade with the smith is a labelled game assumption either way.
+**A point where Marco and the lookup differ.** The lead had reported that buying and selling are listed for Lot's day, not Noah's. Marco's correction, in his words: "buying and selling were stated by Jesus as being commonplace in Noah's time as was marrying so the people were too busy to take notice of Noah's message and work. Please take all Accounts of the bible about Noah into consideration". The lead had the verses read again, in English and German. What came back: Luke 17:27 (the days of Noah) lists eating, drinking, marrying and being given in marriage; Luke 17:28 (the days of Lot) lists eating, drinking, buying, selling, planting and building, and opens with a linking word ("Likewise"); Matthew 24:38 lists eating, drinking and marrying. These readings came through a tool's summary of each page. **Marco then looked at the passage himself** and pasted Luke 17:26, 27 from another translation into the session: verse 27 there names eating, drinking, marrying and being given in marriage, with no buying or selling, which agrees with the lookup. His paste ended before verse 28; that verse is confirmed by the lookup of all passages about Noah (decision 45). So: texts about the people of Noah's day name eating, drinking and marrying and that they took no note (Matthew 24:38, 39; Luke 17:26, 27), and no text says that Jesus named buying and selling for Noah's day. It changes nothing in decision 44: the trade with the smith is a labelled game assumption either way.
 
 | # | Topic | Decided |
 | --- | --- | --- |
@@ -264,6 +264,37 @@ How the lead builds decision 46; Marco sees the text as a content item and can c
 - On the household's first visit to a smith a text panel tells that the smith offers weapons and says they would help against the dangers out there. The household declines and takes only its tools. It is told, not chosen: there is no option to accept, because the hard rule excludes player-chosen violence.
 - It is the smith's sales talk, a dramatization. The text does not say that he is right, does not describe anything the Nephilim did, and gives the household no sermon in reply.
 - The weapons stay in the wares list, shown and not choosable (decisions 42 and 43).
+
+## 2026-12-05: buying and selling are assumed
+
+After the reading of Luke 17:26-28 was settled (above), Marco decided, in his words: "Let's then just assume there was selling and buying. also this can be seen or inferred from one image on https://wol.jw.org/en/wol/d/r1/lp-e/1102013272?q=noah&p=par".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 47 | Buying and selling in Noah's time | **The game assumes it.** It is a labelled game assumption and the basis of the trade with the smith. |
+
+How it is said in the game:
+
+- The notes view says that the game assumes people bought and sold in Noah's time, and that Jesus' words about Noah's day name eating, drinking and marrying (Matthew 24:38; Luke 17:27), while buying and selling are named for Lot's day (Luke 17:28).
+- No text says that scripture or Jesus states buying and selling for Noah's day.
+- Marco's reference is an illustration. The lookup tool cannot see pictures, so that observation is recorded as Marco's own and was not verified by an agent. The page's text is read for facts; nothing of its artwork is copied or imitated.
+- **A second reference, checked.** Marco then named the animated video "Noah – He Walked With God" on jw.org (German: „Noah – er wandelte mit Gott“) and asked for its audio to be checked. It has no subtitles. The lead downloaded the German video once, transcribed its audio on Marco's machine with a speech-recognition program (whisper.cpp, installed for this), read the transcript and deleted the video, the audio and the transcript afterwards. **Result: the narration does say it.** Describing the people of that violent world, it says that they married, ate and drank, that they bought and sold, and that they gave no thought to God. So decision 47 has a publication behind it: the notes view may name this video as portraying buying and selling in Noah's day. The verses themselves (Matthew 24:38; Luke 17:27) still name eating, drinking and marrying, and the game does not say otherwise. An automatic transcript can mishear; the other things the video says are being written into `docs/history-notes.md` with that caution.
+
+## 2026-12-05: four rule decisions after reading every passage about Noah
+
+The `content` agent read every passage of the Bible about Noah (21 passages, in English and German) and three publications beside them, and the lead wrote up what the video "Noah – He Walked With God" portrays. The balance report had left one rule question open. The lead asked four questions with the question tool; Marco chose the recommended option each time.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 48 | Who can warn | **Any family member.** Each uses their own season. The texts still call Noah the preacher of righteousness (2 Peter 2:5). The yearly reminder appears when nobody from the household has warned for a year. The rest of option C stands: no counter, no target, nobody converts. This replaces "only Noah" in the concept's option C. | Only Noah |
+| 49 | How the building time is worded | **"Perhaps 40 to 50 years."** The notes view says that no verse gives the time and that the publications speak of perhaps 40 to 50 years of building. **This replaces decision 20.** | Keep decision 20 |
+| 50 | Water | **No new resource.** The ark stores stay one resource; their description and the notes view say that they stand for food and water, as a game assumption. | Water as its own provision; leave water out |
+| 51 | When food can be stored in the ark | **Only once the compartments are built.** Before that there is nowhere to put it. The household may still eat from the ark stores when the larder is empty. | Ark stores set aside and never eaten; leave it as it is |
+
+Findings from the same reading that need no decision, only correction:
+
+- **Ridicule is in no verse.** Matthew 24:38, 39 supports that people took no note. That they mocked comes from the publications and the video. The rules and texts cite the verses for indifference only and label ridicule as an assumption.
+- **Genesis 7:2, 3** (seven of each clean animal) was said seven days before the Flood, not with the commission. The notes view says when.
 
 ## 2026-12-05: painting into a canvas
 

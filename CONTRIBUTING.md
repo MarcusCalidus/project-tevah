@@ -30,7 +30,7 @@ These rules were adapted from the Paul of Tarsus project on 2026-12-05. `docs/ru
 - Watch for details that are easy to get wrong. The concept in `docs/` names the ones that shape this game:
   - The animals come to Noah (Genesis 6:20). Nobody catches, hunts or collects them.
   - Eight persons survived (1 Peter 3:20). Nobody else is saved, nobody converts, and the game never shows another course of history.
-  - How long the building took is not stated in a verse. The publications reason that the Flood was likely 40 to 50 years away when the instructions came. The game says it that way, with "likely", and never says that the building took 40 to 50 years (decided 2026-12-05).
+  - How long the building took is not stated in a verse. The publications speak of perhaps 40 to 50 years, and the game says it that way, with "perhaps" (decided 2026-12-05).
   - Noah learned the time only seven days before (Genesis 7:4). The game has no countdown and no deadline.
 - Use jw.org and wol.jw.org to check facts only. Do not copy their artwork, photographs, maps or publication text into the game.
 
@@ -53,7 +53,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 ## 2. The game's rules and story
 
 - **The household never fights.** There is no combat, no weapon to use, and no order that harms anyone. Weapons appear in one place only: among a smith's wares, in the wares list and as a few plain models at the smithy, where they are shown and cannot be chosen (decided 2026-12-05). Scripture speaks of tools (Genesis 4:22); that weapons were made is the game's assumption, and the notes view says so. They are never drawn in use, and never with a cross-guard or in another shape that makes a cross. Danger is answered by staying away. No problem is solved by violence, by deceit or by a miracle used as a shortcut.
-- **Nobody is converted.** The warning is an action that costs Noah's time. People answer with ridicule or indifference. There is no counter, no target and no reward for it, and neglecting it brings a reminder, never a failure.
+- **Nobody is converted.** The warning is an action that costs a family member's time; any member of the household can warn (decided 2026-12-05). People answer with ridicule or indifference. There is no counter, no target and no reward for it, and neglecting it brings a reminder, never a failure.
 - **The outcome is fixed.** A failure restarts the season with the message "Not yet as commanded", in German „Noch nicht genau so, wie Gott es gesagt hat“ (decided 2026-12-05). The game never shows a flood without the ark, a household of another size, or any other history.
 - **Family only.** Every unit is one of the eight. There are no hired workers, recruits or extra units. The one dealing with people outside is the smith who repairs the household's tools for food (decided 2026-12-05); he never works on the ark, and nobody from outside the household does.
 - **Jehovah is not depicted** and is given no invented words. His instructions appear as a text panel that paraphrases the verse, with its reference.

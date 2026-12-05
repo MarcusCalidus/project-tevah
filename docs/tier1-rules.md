@@ -13,7 +13,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 
 - One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are farming names, and the game shows no cold, snow, frost or falling rain (decision 21). The names are content (`needs-check`).
 - The campaign starts in the `sowing` season of year 1, right after the commission.
-- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that the Flood was likely 40 to 50 years away when the instructions came, not that the building took that long (decision 20).
+- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player. The game's texts say that no verse gives the building time and that the publications speak of perhaps 40 to 50 years (decision 49).
 
 ## 2. Map
 
@@ -44,7 +44,7 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 
 Eight members, all adults from the start, with these ids: `noah`, `noah_wife`, `shem`, `shem_wife`, `ham`, `ham_wife`, `japheth`, `japheth_wife`. The game shows role names only (decision 11).
 
-- Every member can do every task except `warn`, which only Noah does.
+- Every member can do every task, the warning included (decision 48).
 - **Practice.** A member gains one practice point in a task group for each season worked in it, if the work produced something. A season of hewing with no logs at the site teaches nothing. The groups are `fell`, `haul`, `hew`, `join`, `tar` (gathering, boiling, coating), `farm`, `store`. Practice gives a level, shown in words:
 
 | Level | Practice points | Work multiplier |
@@ -93,10 +93,10 @@ A member's **work** in a season is
 | `boil_tar` | `ark` | `tar_boiling` | Turns `0.8 × work` raw tar at the site into pitch |
 | `coat` | `ark` | `hull_coating`, current stage is the coating | Applies `0.6 × work` pitch to the coating stage |
 | `farm` | a `field` hex | not in `fallow` | Section 9 |
-| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into ark stores |
+| `store` | `home` | `food_drying`; the compartments stage is finished (section 9) | Turns `1.5 × work` food from the larder into ark stores |
 | `explore` | see section 2 | | Explores all hexes within 4 steps of the target |
-| `warn` | a `settlement` hex | Noah only | Section 13 |
-| `visit_smith` | a `settlement` hex that has a smith | the larder holds the price | Section 22 |
+| `warn` | a `settlement` hex | | Section 13 |
+| `visit_smith` | a `settlement` hex that has a smith | at least one named set is below 100, and the larder holds its price beyond this season's meal | Section 22 |
 | `stay` | `home` | | Nothing. The default order |
 
 - A member is on the hex of the order at the season's end. This is the position that the safety check uses (section 11).
@@ -179,7 +179,8 @@ Before a stage can be worked on, the player sets the parameters of its design se
 - **Eating.** At the season's end the household eats 8 food, from the larder first and then from the ark stores. If both together hold less than 8, the season fails with `food_out`.
 - **Spoilage**, after eating: the larder loses 10% per season and the ark stores 4%. With `store_keeping`: 6% and 1.5%.
 - **The forecast** that the player sees counts the food in stock and the crop that the sown and tended fields are expected to give, and says whether the food lasts until the next harvest. It warns when it will not, seasons before the household would run out.
-- **Target.** The ark stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
+- **Target.** The ark stores are full at 240. This stands for one year of food and water for the household and the animals (Genesis 6:21 for the food; that the stores stand for water too is a game assumption, decision 50).
+- **Storing waits for the compartments** (decision 51). Food can be put into the ark only once the compartments stage is finished: before that there is nowhere to put it. So filling the ark stores is work of the last years, and spoilage makes its timing matter. The household may eat from the ark stores when the larder is empty.
 
 ## 10. Timber and tar
 
@@ -221,7 +222,7 @@ Unity has no decline of its own. It changes only as follows:
 | Worship neglected | −3 the first season, −5 the second in a row, −7 from the third |
 | Rest days kept | 0: rest prevents a loss and adds no gain |
 | Rest neglected | −4 the first season, −5 the second in a row, −6 from the third |
-| Ridicule after a warning visit (section 13) | −3 |
+| Ridicule after a warning visit (section 13) | −3. That people mocked is not in a verse; it is a game assumption taken from how the publications portray the response |
 | Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement. Noah's warning visit does not count here; it has its own response (section 13) | −2 |
 | Named violence event | −5 |
 | A region next to the home region becomes `unsafe` | −2 |
@@ -230,6 +231,7 @@ Unity has no decline of its own. It changes only as follows:
 | The death of Lamech (section 14) | −20 |
 | `comfort` in one of the two seasons after it | +8 each |
 
+- The first worship evening of a campaign counts as a different format.
 - **Prepared.** A worship evening with the format `prepare` and a topic makes the household prepared for that topic for the next 4 seasons. While prepared, a drop from that topic (ridicule or violence) is halved.
 - A halved drop is rounded towards zero: −3 becomes −1, −5 becomes −2, −2 becomes −1. Unity is always a whole number. The drop at Lamech's death is never halved.
 - The format `prepare` needs a topic. Without one the evening counts as a worship evening and prepares for nothing.
@@ -238,10 +240,10 @@ Unity has no decline of its own. It changes only as follows:
 
 ## 13. The warning (option C)
 
-- `warn` is an order for Noah on an explored `settlement` hex that is not in an `unsafe` region. It uses his whole season.
+- `warn` is an order for any member of the household (decision 48) on an explored `settlement` hex that is not in an `unsafe` region. It uses that member's whole season. More than one member may warn in a season, at the same settlement or at different ones; each visit has its own response.
 - The response is told as text and is one of two kinds, drawn from the seed with even odds: `ridicule` or `indifference` (the concept cites Matthew 24:38, 39). Nobody converts.
 - Ridicule lowers unity as in section 12. Indifference changes nothing.
-- The game keeps no count of warning visits and shows none. It remembers only the season of the last visit. If a year begins and Noah has not warned for four seasons or more, a reminder panel is shown (the concept cites 2 Peter 2:5). The reminder has no effect, and neglect never fails the game.
+- The game keeps no count of warning visits and shows none. It remembers only the season of the last visit by anyone of the household. If a year begins and nobody has warned for four seasons or more, a reminder panel is shown (the concept cites 2 Peter 2:5). The reminder has no effect, and neglect never fails the game.
 
 ## 14. The death of Lamech
 
@@ -267,7 +269,7 @@ Unity has no decline of its own. It changes only as follows:
 ## 16. Order of one season's resolution
 
 1. Orders that are not possible become `stay`.
-2. Work is done in this order: `explore`, `fell`, `gather_tar`, `haul`, `hew`, `boil_tar`, `join`, `coat`, `farm`, `store`, `warn`.
+2. Work is done in this order: `explore`, `fell`, `gather_tar`, `haul`, `hew`, `boil_tar`, `join`, `coat`, `farm`, `store`, `warn`, `visit_smith`. The `tools` factor of a season is the one the tools have at its start.
 3. Stages that are finished are closed; a finished design section is checked (`design_mismatch`).
 4. Practice and learning points are added.
 5. Events: the warning's response, ridicule near a settlement, a new disagreement, a named violence event, Lamech's death.
@@ -295,7 +297,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 10. The regions that become unsafe, when, and for how long.
 11. The named events about the violence of that time: the account says the earth was full of violence and that the Nephilim lived then (Genesis 6:4, 11-13); the single events are invented.
 12. The people of the settlements and everything they say.
-13. That only Noah's visits are shown as warning. The account calls Noah a preacher of righteousness (2 Peter 2:5) and does not describe how he preached.
+13. How the warning is shown. The account calls Noah a preacher of righteousness (2 Peter 2:5) and does not describe how he preached. That members of his family warned with him follows how the publications portray it. That people mocked is not in a verse either: what Jesus said of that time is that they took no note (Matthew 24:38, 39).
 14. The reminder when no warning visit was made for a year.
 15. Family unity as a value, and everything that raises or lowers it.
 16. The family worship evening, its formats and its topics. They are practices recommended to families today; the account does not record them of Noah's household.
@@ -308,10 +310,10 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 23. The clothing of the people.
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
 25. The look of the ark's roof and window, and the number and layout of its compartments.
-26. How long the building took. The publications reason that the Flood was likely 40 to 50 years away when the instructions came; no verse gives the figure.
+26. How long the building took. No verse gives the time. The publications speak of perhaps 40 to 50 years.
 27. The houses. They are drawn after houses of ancient Israel: mud walls and flat roofs. The account does not describe the houses of Noah's time.
 28. Tent dwellers and their livestock in the settlements. The account names tent dwellers with livestock before the Flood (Genesis 4:20) and does not describe their camps.
-29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
+29. The smith, the wear of tools, and that the household has its tools repaired for food. The account says that tools of copper and iron were forged (Genesis 4:22); the trade is invented. That people bought and sold in Noah's time is the game's assumption (decision 47): what Jesus said of Noah's day names eating, drinking and marrying, and buying and selling are named for Lot's day. That the smith also makes weapons is the game's assumption unless the sources are found to state it.
 30. Unexplored land and exploring.
 31. Fields that belong to a settlement and are not farmed by the household.
 32. Learning skills by practice.
@@ -352,11 +354,12 @@ Added on 2026-12-05 by Marco's decision 41. Everything in this section is a game
 
 - **Wear.** Each member-season of `fell` that produced something lowers the felling tools by 1. Each member-season of `hew` or `join` that produced something lowers the shaping tools by 0.8. Condition never falls below 0, and tools never break: a blunt set still works, slowly.
 - **The smith.** Some settlements have a smith (the map data says which; at least one, at most two). `visit_smith` is an order for any member on such a settlement's hex, if the hex is explored, can be reached and is not in an `unsafe` region. It uses the member's whole season. The order names one or both sets.
-- **The price** is 6 food from the larder for each set, paid when the season is resolved. If the larder does not hold the price for a set at that moment, that set is not repaired and nothing is paid for it. There is no money in the game.
+- **The price** is 6 food from the larder for each set, paid when the season is resolved. The household's meal comes first: a set is repaired only if the larder holds its price beyond what the household eats this season. If it does not, that set is not repaired and nothing is paid for it. When the larder covers one set only, the set in the worse condition is repaired. A set that is already at 100 is not paid for. There is no money in the game.
 - **The repair** brings each paid set back to 100.
 - A member at the smith's counts as working near a settlement for ridicule (section 12), and the safety check of section 11 applies as for any order.
 - The household cannot repair its tools itself.
 - **The smith's offer** (decision 46). On the household's first visit to a smith, an event is told once: the smith offers weapons, and the household declines. It has no effect and no choice.
 - **Weapons** (decision 42). The smith's wares include weapons. The interface shows them in the wares list as wares that cannot be chosen, with a line that says the household does not take up weapons. The simulation has no order, state or value for a weapon, and none will be added.
 - The forecast shows what an order is expected to produce with the tools as they are, and names a set that is `worn` or `blunt`.
+- The reference strategy decides from the words the player sees (`sharp`, `worn`, `blunt`), never from the number behind them.
 - The reference strategy sends a member when a set is `worn`, a smith can be reached in a region that is neither `unsafe` nor `threatened`, and the larder can spare the price.
