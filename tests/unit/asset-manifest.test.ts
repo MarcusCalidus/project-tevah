@@ -37,7 +37,7 @@ function entry(path: string, content: string, change: Record<string, unknown> = 
   return base as Entry;
 }
 
-const DECISIONS = '# Decisions\n\n| # | Topic | Decided |\n| --- | --- | --- |\n| 36 | Models | yes |\n| 37 | Textures | yes |\n';
+const DECISIONS = '# Decisions\n\n| # | Topic | Decided |\n| --- | --- | --- |\n| 36 | Models | yes: assets/a.glb |\n| 37 | Textures | yes: https://example.org/thing |\n| 38 | Fonts | general |\n';
 
 /** A repository with the files, and a manifest (an array of entries, or a raw text). */
 function repo(files: Record<string, string>, manifest?: unknown, extra: Record<string, string> = {}): string {
@@ -109,6 +109,23 @@ describe('asset manifest check (decisions 36 to 38)', () => {
     expect(problems(repo(file, withFiles([entry('assets/a.glb', 'x', { path: 'assets/../a.glb' })])))).toContain('path must be');
   });
 
+  it.each(['OFL.txt', 'OFL-1.1.txt', 'LICENSE', 'LICENSE.md', 'LICENCE.txt', 'fonts/Foo.license.txt', 'CREDITS.md', 'COPYING'])('lets the licence text %s travel with the assets without an entry', (name) => {
+    expect(problems(repo({ [`assets/${name}`]: 'text' }, withFiles([])))).toBe('');
+  });
+
+  it.each(['notes.txt', 'README.md', 'a.json', 'CREDITS.txt', 'OFL.md'])('still fails on %s in assets/', (name) => {
+    expect(problems(repo({ [`assets/${name}`]: 'text' }, withFiles([])))).toContain('not a model, texture or font');
+  });
+
+  it.each(['a.blend', 'a.blend1', 'a.psd', 'a.xcf', 'a.kra', 'a.fbx', 'a.obj', 'sub/A.OBJ'])('fails on the source file %s in assets/, even when it is on record', (name) => {
+    const path = `assets/${name}`;
+    const root = repo({ [path]: 'x' }, withFiles([entry(path, 'x')]));
+    const found = checkManifest(root);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('source file does not ship');
+    expect(found[0]).toContain('tools/blender');
+  });
+
   it('fails when the kind does not fit the extension, and on a file that is no model, texture or font', () => {
     expect(problems(repo({ 'assets/a.glb': 'x' }, withFiles([entry('assets/a.glb', 'x', { kind: 'font', licence: 'OFL-1.1' })])))).toContain('extension says "model"');
     expect(problems(repo({ 'assets/readme.txt': 'x' }, withFiles([entry('assets/readme.txt', 'x')])))).toContain('not a model, texture or font');
@@ -138,6 +155,11 @@ describe('asset manifest check (decisions 36 to 38)', () => {
       expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36 })).toBe('');
       expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: '37' })).toBe('');
       expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 99 })).toContain('not allowed');
+      // the row must name this asset by path or by source address
+      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 38 })).toContain('does not name this asset');
+      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36, source: 'https://other.example/x' })).toBe('');
+      expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 36 })).toContain('does not name this asset');
+      expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 37 })).toBe('');
       expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 3 })).toContain('not allowed');
     });
 
@@ -179,8 +201,23 @@ describe('asset check: where files may be', () => {
     expect(`${checkStray(root).join('\n')}\n${problems(root)}`).toContain('audio');
   });
 
-  it('does not look inside node_modules, .git or the build folders', () => {
-    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x' }))).toEqual([]);
+  it('does not look inside node_modules, .git or the build folders at the root', () => {
+    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x', 'tools/out/a.png': 'x' }))).toEqual([]);
+  });
+
+  it.each(['src/out/a.mp3', 'src/dist/a.png', 'tools/node_modules/a.png', 'src/.git/a.glb', 'docs/coverage/a.woff2', 'tools/out2/a.png'])('does not skip a folder of that name deeper down: %s', (path) => {
+    expect(checkStray(repo({ [path]: 'x' })).length).toBe(1);
+  });
+
+  it('ignores .DS_Store everywhere', () => {
+    const root = repo({ '.DS_Store': 'x', 'src/.DS_Store': 'x', 'assets/.DS_Store': 'x' }, withFiles([]));
+    expect(checkStray(root)).toEqual([]);
+    expect(checkManifest(root)).toEqual([]);
+  });
+
+  it('reports an audio file inside assets/ once', () => {
+    const root = repo({ 'assets/a.mp3': 'x' }, withFiles([]));
+    expect(checkAssets(root).filter((p) => p.includes('a.mp3'))).toHaveLength(1);
   });
 });
 

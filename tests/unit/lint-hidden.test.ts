@@ -15,8 +15,8 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     for (const name of HOLDERS) expect(new RegExp(`\\b${name}\\b`).test(index), name).toBe(true);
   });
 
-  it('lists the five hidden properties and the names the maintainer named', () => {
-    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['lastWarnTurn', 'preparedUntil', 'safeAfter', 'unity', 'violence']);
+  it('lists the three properties of the full state and the names the maintainer named', () => {
+    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['lastWarnTurn', 'preparedUntil', 'safeAfter']);
     for (const name of ['GameState', 'Campaign', 'resolveSeason', 'endSeason', 'newGame', 'newCampaign', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
   });
 
@@ -65,6 +65,28 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     expect((await hiddenIn('src/ui/probe.ts', `export type A = { ${name}: number }['${name}'];`)).length).toBe(1);
   });
 
+  it('allows what PlayerView has: the unity word and prepared.violence', async () => {
+    const code = [
+      `import type { PlayerView } from ${SIM};`,
+      'export const a = (v: PlayerView) => [v.unity, v.prepared.violence, v.prepared.ridicule];',
+      'export const b = ({ unity }: PlayerView) => unity;',
+    ].join('\n');
+    for (const path of LAYERS) expect(await hiddenIn(path, code), path).toEqual([]);
+  });
+
+  it('PlayerView really has unity and prepared.violence, and the full state really has the three hidden names', () => {
+    const view = readFileSync('src/sim/view.ts', 'utf8');
+    expect(view).toMatch(/readonly unity: UnityWord/);
+    expect(view).toMatch(/prepared: Readonly<Record<PrepareTopic, boolean>>/);
+    const types = readFileSync('src/sim/types.ts', 'utf8');
+    for (const name of HIDDEN_PROPERTIES) expect(types, name).toMatch(new RegExp(`\\b${name}\\b`));
+  });
+
+  it('still forbids the full state, which is the way to the unity number and the violence level', async () => {
+    const code = `import type { GameState } from ${SIM};\nexport const a = (s: GameState) => [s.unity, s.violence];`;
+    expect((await hiddenIn('src/ui/probe.ts', code)).length).toBeGreaterThan(0);
+  });
+
   it('does not mind other names, a string, or an own key', async () => {
     const code = "export const a = (s: { unityWord: string; violent: boolean }) => [s.unityWord, s.violent, 'unity', { unity: 1 }];";
     expect(await hiddenIn('src/ui/probe.ts', code)).toEqual([]);
@@ -78,7 +100,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
   });
 
   it('is in force on the real configuration for every file in those folders', async () => {
-    const messages = await lintAs('src/art/deep/probe.ts', 'export const a = (s: { violence: number }) => s.violence;');
+    const messages = await lintAs('src/art/deep/probe.ts', 'export const a = (s: { safeAfter: number }) => s.safeAfter;');
     expect(only(messages, 'tevah/hidden')).toHaveLength(1);
   });
 });

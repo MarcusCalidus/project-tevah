@@ -156,7 +156,11 @@ export default {
       },
       ImportExpression(node: Node) {
         const value = staticString(node.source);
-        if (value === undefined || isPixi(value)) context.report({ node, messageId: 'dynamic' });
+        if (value === undefined) context.report({ node, messageId: 'dynamic' });
+        // A lazy import of three.js and its add-ons is fine (a loader may load late) unless it is a text module or package.
+        else if (isThree(value)) {
+          if (isPixiTextPackage(value)) reportPixi(node, value);
+        } else if (isPixi(value)) context.report({ node, messageId: 'dynamic' });
       },
       MemberExpression(node: Node) {
         const name = propertyName(node);

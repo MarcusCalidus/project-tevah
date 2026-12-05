@@ -43,8 +43,12 @@ export const HOLDERS: readonly string[] = [
   'referenceTurn',
 ];
 
-/** Properties of the full state that the player may not see. */
-export const HIDDEN_PROPERTIES: readonly string[] = ['unity', 'violence', 'safeAfter', 'preparedUntil', 'lastWarnTurn'];
+/**
+ * Properties that exist only on the full state. `unity` and `violence` are not here: PlayerView has `unity` (the word)
+ * and `prepared.violence` (yes or no), which the interface shows. The unity number and the violence level are reached
+ * through the full state only, and the imports above keep that type out of these layers.
+ */
+export const HIDDEN_PROPERTIES: readonly string[] = ['safeAfter', 'preparedUntil', 'lastWarnTurn'];
 
 const HOLDER_SET = new Set(HOLDERS);
 const HIDDEN_SET = new Set(HIDDEN_PROPERTIES);
@@ -60,7 +64,7 @@ const rule = {
     schema: [{ type: 'object', properties: { root: { type: 'string' } }, additionalProperties: false }],
     messages: {
       holder: '"{{ name }}" holds or advances the whole state, hidden values included. The interface and the map work from PlayerView (playerView(state)); only src/app holds the campaign.',
-      hidden: 'Do not read "{{ name }}": it is a hidden value of the full state (docs/tier1-rules.md section 21). Work from PlayerView.',
+      hidden: 'Do not read "{{ name }}": it exists on the full state only (docs/tier1-rules.md section 21). Work from PlayerView.',
       wholeSim: 'Do not re-export the whole simulation ("export *"): it includes the state and the campaign. Name what you export.',
     },
   },

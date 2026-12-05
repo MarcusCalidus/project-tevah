@@ -28,7 +28,8 @@ describe('no text in the 3D scene (decision 35)', () => {
     "import Text from 'troika-three-text';\nexport const a = Text;",
     "import SpriteText from 'three-spritetext';\nexport const a = SpriteText;",
     "import { loadFont } from 'three/addons/loaders/FontLoader';\nexport const a = loadFont;",
-    "export const a = () => import('three');",
+    "export const a = () => import('troika-three-text');",
+    "export const a = (n: string) => import(n);",
     "export const a = () => import('three/addons/renderers/CSS2DRenderer.js');",
   ])('fails %s', async (code) => {
     expect((await canvas(code)).length).toBeGreaterThan(0);
@@ -40,6 +41,10 @@ describe('no text in the 3D scene (decision 35)', () => {
       expect((await canvas(code, path)).length, path).toBeGreaterThan(0);
     }
     expect(await canvas(code, 'src/render/label.ts')).toEqual([]);
+  });
+
+  it('allows a lazy import of three.js and of add-ons that are not text', async () => {
+    expect(await canvas("export const a = () => import('three');\nexport const b = () => import('three/addons/loaders/GLTFLoader.js');\nexport const c = () => import(`three/addons/loaders/DRACOLoader.js`);")).toEqual([]);
   });
 
   it('still refuses the PixiJS classes', async () => {
