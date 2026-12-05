@@ -22,20 +22,26 @@ These are points an agent could not settle. They are not content items. The page
 4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
 5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
 6. **Jude 14, 15.** The main text puts Jehovah's coming in the past tense. Both lines speak of "Jehovah's coming" / „vom Kommen Jehovas“ so as to set no tense. Acceptable?
-7. **`response.ridicule`** cites Matthew 24:38, 39, which says the people took no note; ridicule is not in those verses. Keep the reference, or cite 2 Peter 2:5 only?
+7. **`response.ridicule`** cited Matthew 24:38, 39, which says the people took no note; ridicule is not in those verses. Until you decide, the ridicule lines cite 2 Peter 2:5 only, and the indifference lines keep Matthew 24:38, 39 (changed 2026-12-05). Keep it so, or restore Matthew for ridicule?
 8. **"Household" in German.** The German texts say „Familie“ everywhere except where Hebräer 11:7 has „Hausgemeinschaft“. Keep?
 9. **"Holy myriads" / „heilige Myriaden“** is the verse's term and rare for young players; the German footnote gives „Zehntausende“ as another rendering. Keep, or add a few words?
 10. **Inches and feet** are left out of the German `glossary.cubit` and `note.account.size`. Acceptable?
+11. **Region names.** The nine regions are named by the land only: Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands; German Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland. Is „Oberlauf“ / „Unterlauf“ clear enough on a map without „des Flusses“?
+12. **The violence events and Genesis 6:4.** The four events now cite Genesis 6:11 only and say nothing about the Nephilim, although their ids say `nephilim_event`. Each begins with the same sentence on 6:11, so the verse has one wording. Is the repetition acceptable, or should the verse stand once beside the panel instead?
+13. **Enoch's age when God took him.** `worship.topic.enoch` says that God took Enoch when he was 365. The verses give 365 as his whole lifespan and then say that God took him; the age at that moment is an inference. Keep, or say only that he lived 365 years?
+14. **German covenant verb.** 1. Mose 6:18 has the present tense. `instruction.household` says „dass er mit ihm einen Bund schließt“ (indicative in reported speech). The Konjunktiv I „schließe“ is more formal. Which?
+15. **The worship evening's title.** "Family worship" / „Gemeinsame Anbetung“ (`worship.title`). Is there a German term families know better? It was not looked up.
 
 ## Items
 
 - [ ] `term.members` · term · Genesis 7:13 · en:39ed4de2 · de:7dfe8156
 - [ ] `term.seasons` · term · - · en:086b87db · de:1e96325c
 - [ ] `term.stages` · term · Genesis 6:14-16 · en:944cdccf · de:55edd589
-- [ ] `term.design` · term · Genesis 6:14-16 · en:369364d1 · de:8f8fc634
+- [ ] `term.design` · term · Genesis 6:14-16 · en:ef774c6a · de:8f8fc634
 - [ ] `term.resources` · term · Genesis 6:14, 21 · en:591fed81 · de:4dae6ada
-- [ ] `term.glossary` · term · Genesis 6:14, 15 · en:c03e40ca · de:a30a0a04
-- [ ] `event.commission` · event · Genesis 6:11, 13-18 · en:91c59fe2 · de:7f959818
+- [ ] `term.glossary` · term · Genesis 6:14, 15 · en:c03e40ca · de:ce40ae5d
+- [ ] `term.regions` · term · - · en:be47531d · de:ff3ad410
+- [ ] `event.commission` · event · Genesis 6:11; Genesis 6:13-18 · en:424ee209 · de:46269fd3
 - [ ] `instruction.reason` · instruction · Genesis 6:13, 17 · en:37f389cd · de:36aebd72
 - [ ] `instruction.hull` · instruction · Genesis 6:14, 15 · en:0c140b5f · de:90a0506d
 - [ ] `instruction.compartments` · instruction · Genesis 6:14 · en:d781b60a · de:52001c30
@@ -43,73 +49,78 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `instruction.decks` · instruction · Genesis 6:16 · en:c3ff22b8 · de:c2676bea
 - [ ] `instruction.window` · instruction · Genesis 6:16 · en:1fd62d84 · de:98d78160
 - [ ] `instruction.door` · instruction · Genesis 6:16 · en:ac3e86e6 · de:418176ca
-- [ ] `instruction.household` · instruction · Genesis 6:18 · en:76ef607d · de:0f2247fe
+- [ ] `instruction.household` · instruction · Genesis 6:18 · en:0455a84f · de:83fb20a3
 - [ ] `instruction.animals` · instruction · Genesis 6:19, 20 · en:e2a3c053 · de:6be84ecc
 - [ ] `instruction.food` · instruction · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
 - [ ] `instruction.did_so` · instruction · Genesis 6:22 · en:f6bd0e95 · de:bb275cb9
 - [ ] `failure.headline` · failure · Genesis 6:22 · en:611752bc · de:41df5df6
 - [ ] `failure.food_out` · failure · Genesis 6:21 · en:05ad0e11 · de:036bacaa
-- [ ] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:411ec398 · de:84591011
+- [ ] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:4da7af92
 - [ ] `failure.design_mismatch` · failure · Genesis 6:14-16, 22 · en:a5248e70 · de:0d018e42
 - [ ] `failure.unity_lost` · failure · - · en:f2e34b9f · de:5b6e77e7
-- [ ] `event.nephilim_event_1` · event · Genesis 6:4, 11-13 · en:4032cc03 · de:2aa256c9
-- [ ] `event.nephilim_event_2` · event · Genesis 6:4, 11-13 · en:82f45d96 · de:ecc98b1d
-- [ ] `event.nephilim_event_3` · event · Genesis 6:4, 11-13 · en:b8695b99 · de:e3e051e2
-- [ ] `event.nephilim_event_4` · event · Genesis 6:4, 11-13 · en:47062f98 · de:66de8c44
+- [ ] `event.nephilim_event_1` · event · Genesis 6:11 · en:68e12b7a · de:6e1a7867
+- [ ] `event.nephilim_event_2` · event · Genesis 6:11 · en:620ae291 · de:70f79fbb
+- [ ] `event.nephilim_event_3` · event · Genesis 6:11 · en:d676776a · de:ecd18471
+- [ ] `event.nephilim_event_4` · event · Genesis 6:11 · en:72fde77a · de:636218fc
 - [ ] `event.lamech_death` · event · Genesis 5:28-31 · en:75ad29b6 · de:c0ea1654
-- [ ] `event.warn_reminder` · event · 2 Peter 2:5 · en:23209a6c · de:22acd6b0
-- [ ] `event.settlement_ridicule` · event · - · en:29e723dc · de:ff0fed8d
-- [ ] `event.disagreement` · event · - · en:65b8b8c7 · de:04e5075d
-- [ ] `event.disagreement_resolved` · event · - · en:9e120a5b · de:1e4ff3b8
-- [ ] `event.complete` · event · Genesis 6:22 · en:b10b74ed · de:c2593647
-- [ ] `response.ridicule` · response · Matthew 24:38, 39; 2 Peter 2:5 · en:b3262730 · de:044f3325
+- [ ] `event.warn_reminder` · event · 2 Peter 2:5 · en:5b6d1683 · de:5dea363a
+- [ ] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
+- [ ] `event.disagreement` · event · - · en:aeb1fb59 · de:37757527
+- [ ] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
+- [ ] `event.complete` · event · Genesis 6:22 · en:8b339a9c · de:8c5ced42
+- [ ] `response.ridicule` · response · 2 Peter 2:5 · en:b3262730 · de:044f3325
 - [ ] `response.indifference` · response · Matthew 24:38, 39; 2 Peter 2:5 · en:5a4327fb · de:d3473eaf
-- [ ] `worship.formats` · worship · - · en:56b80379 · de:17e301e3
+- [ ] `worship.formats` · worship · - · en:80725ff5 · de:69fde632
 - [ ] `worship.topic.creation` · worship · Genesis 1 · en:39858a38 · de:b6aa7a19
 - [ ] `worship.topic.garden` · worship · Genesis 2 · en:6065614c · de:17adae4d
-- [ ] `worship.topic.promise` · worship · Genesis 3:14, 15 · en:fe3a6a7b · de:c219b9d3
-- [ ] `worship.topic.abel` · worship · Genesis 4:2-10 · en:41522d86 · de:b7706d53
-- [ ] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:d053553c · de:3b027830
-- [ ] `worship.topic.ark_instructions` · worship · Genesis 6:14-22 · en:5773e5e7 · de:69099ef9
+- [ ] `worship.topic.promise` · worship · Genesis 3:14, 15 · en:899027cf · de:68f3e6c4
+- [ ] `worship.topic.abel` · worship · Genesis 4:2-10 · en:eb45d1d7 · de:05806f17
+- [ ] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:c6c19b9c · de:55d7ce01
+- [ ] `worship.topic.ark_instructions` · worship · Genesis 6:14-22 · en:5773e5e7 · de:37da406a
 - [ ] `worship.prayer` · worship · - · en:f633ea86 · de:8c42551c
 - [ ] `worship.prepare.ridicule` · worship · - · en:c1b4e348 · de:bbe9f25d
 - [ ] `worship.prepare.violence` · worship · - · en:af72ea4e · de:a6cc1b59
 - [ ] `note.intro` · note · - · en:5fdb0559 · de:d41929fb
 - [ ] `note.independent` · note · - · en:e1ab6891 · de:05ad721b
-- [ ] `note.account.violence` · note · Genesis 6:4, 11-13 · en:80005ed2 · de:bedb153f
-- [ ] `note.account.commission` · note · Genesis 6:18 · en:8757c7e3 · de:312a2acc
+- [ ] `note.account.violence` · note · Genesis 6:4, 11, 12 · en:3461dbcf · de:849c28f8
+- [ ] `note.account.commission` · note · Genesis 6:18 · en:398f0d77 · de:499f42b4
 - [ ] `note.account.size` · note · Genesis 6:14, 15 · en:c1e307a6 · de:9dc3b376
 - [ ] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
 - [ ] `note.account.decks_window_door` · note · Genesis 6:16 · en:a9c741d7 · de:95c84770
 - [ ] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
 - [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:2, 3 · en:a851d891 · de:ce07a1b5
-- [ ] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:dc4fdd27 · de:3df9fc41
-- [ ] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:a854ec7e · de:01f37d92
-- [ ] `note.assumption.map` · note · - · en:49a88ccf · de:ba26e1c6
-- [ ] `note.assumption.seasons` · note · - · en:b62cd30b · de:2ea71d2c
+- [ ] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
+- [ ] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
+- [ ] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
+- [ ] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
+- [ ] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
+- [ ] `note.assumption.seasons` · note · - · en:dd6d787f · de:4f661328
 - [ ] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
-- [ ] `note.assumption.all_work` · note · - · en:5ec38dbb · de:df0644aa
-- [ ] `note.assumption.skills` · note · - · en:dd68712d · de:99001e9f
+- [ ] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
+- [ ] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
+- [ ] `note.assumption.practice` · note · - · en:cc549b3c · de:8a76c2ae
 - [ ] `note.assumption.amounts` · note · - · en:ddecd414 · de:8f1b30db
-- [ ] `note.assumption.design_options` · note · - · en:907b1306 · de:e02af617
+- [ ] `note.assumption.design_options` · note · - · en:907b1306 · de:877f4627
 - [ ] `note.assumption.forest` · note · - · en:2df9803c · de:8e42230c
-- [ ] `note.assumption.food` · note · Genesis 6:21 · en:e3910490 · de:59d5e5c5
-- [ ] `note.assumption.unsafe_regions` · note · - · en:f9c1cf40 · de:67298cb4
-- [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11-13 · en:ea68d130 · de:443edb99
+- [ ] `note.assumption.food` · note · Genesis 6:21 · en:0fa5b0ff · de:303432a3
+- [ ] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
+- [ ] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
+- [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
 - [ ] `note.assumption.settlement_people` · note · - · en:445e2c8b · de:b98b2f8b
-- [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:14e8e894 · de:740e91de
-- [ ] `note.assumption.warning_reminder` · note · - · en:a9b76b7d · de:f5091297
+- [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d191c24f · de:b502c15a
+- [ ] `note.assumption.warning_reminder` · note · - · en:ac0fd290 · de:98901edc
 - [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
-- [ ] `note.assumption.family_worship` · note · - · en:550e3335 · de:68e59f8f
+- [ ] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
+- [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:f150893f
 - [ ] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
 - [ ] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
 - [ ] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
 - [ ] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
 - [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
-- [ ] `note.assumption.tools` · note · Genesis 4:22 · en:37e6672a · de:ed428d34
-- [ ] `note.assumption.clothing` · note · - · en:39abf537 · de:569e3420
+- [ ] `note.assumption.tools` · note · Genesis 4:22 · en:74eeb910 · de:8eb0924f
+- [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:8ca3c769 · de:512c09a6
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:915d0201 · de:9c1d17bb
 - [ ] `note.assumption.building_time` · note · - · en:6ec6df3c · de:fe3ecd21
 
 ## Looked up
@@ -143,8 +154,8 @@ Each page was opened with a fetch tool that returns a small model's summary, not
 **Per item**
 
 - `term.members`: G7e, G7d (names in 7:13; German Sem, Ham, Japhet). Wives by role only (decision 11).
-- `term.seasons`: no page; farming names as recommended in `docs/history-notes.md`, B5. See open question 9.
-- `term.stages`, `term.design`: G6e, G6d (14-16). Doubts: open questions 12 and 13.
+- `term.seasons`: no page; farming names as recommended in `docs/history-notes.md`, B5. Settled by decision 21 (old open question 9).
+- `term.stages`, `term.design`: G6e, G6d (14-16). The doubts raised here were settled on 2026-12-05: the window's label by decision 19, the German deck names by decision 27, and the singular "1 cubit" as a technical matter (`design.unit.cubit`).
 - `term.resources`: G6e, G6d (14, 21), I-Bit. *Insight* says bitumen in liquid form is called pitch; raw and prepared tar as two game states are an assumption (`note.assumption.tar_boiled`).
 - `term.glossary`: G6e, G6d (footnotes on 14 and 15: the ark as a chest-like vessel, tar or pitch, a cubit of 44.5 cm); I-Res (tree not identified for certain); I-Bit (black or brownish, natural, waterproof). The German glossary lines rest on the German verse and footnotes; the German *Insight* articles were not opened (see "Not looked up").
 - `event.commission`: G6e, G6d (11, 13-18); I-Noah for the sons being grown and married.
@@ -152,10 +163,10 @@ Each page was opened with a fetch tool that returns a small model's summary, not
 - `instruction.hull`, `.compartments`, `.coating`: G6e, G6d (14, 15).
 - `instruction.decks`, `.window`, `.door`: G6e, G6d (16). English window: one cubit from the top; German: one Elle below the roof (Dach). The German verb for making the entrance was not seen.
 - `instruction.household`: G6e, G6d (18). The German verb for the covenant was not seen; „einen Bund schließen“ is my wording. Please check.
-- `instruction.animals`: G6e, G6d (19, 20). See open question 10.
+- `instruction.animals`: G6e, G6d (19, 20). Settled by decision 23 (old open question 10).
 - `instruction.food`: G6e, G6d (21).
 - `instruction.did_so`: G6e, G6d (22). English: God had commanded; German: God had said (gesagt). Each language follows its own verse.
-- `failure.headline`: G6e, G6d (22). German uses the first proposal of the glossary; open question 3 stands.
+- `failure.headline`: G6e, G6d (22). German uses the first proposal of the glossary, accepted by decision 18.
 - `failure.food_out`: G6e, G6d (21). `failure.member_in_danger`: G6e, G6d (11), 1Pe3e, 1Pe3d. `failure.design_mismatch`: G6e, G6d (14-16, 22). `failure.unity_lost`: no page; says it is a game assumption.
 - `event.nephilim_event_1` to `_4`: G6e, G6d (4, 11-13), checked against the list in `docs/history-notes.md`, C2: no name, no size, no children, no survivor, no fight, nobody listens, nothing about their fathers, no gore. The bodies speak of violent men, not of the Nephilim, because nothing read ties a single deed to them.
 - `event.lamech_death`: G5e, G5d (28-31). English main text comfort (footnote relief); German main text Erleichterung (footnote Trost). Jehovah is named in 5:29 in both. That the household grieved is dramatization.
@@ -211,7 +222,7 @@ An audit of the drafted texts against CONTRIBUTING section 1, "The Bible text", 
 
 Addresses follow the pattern in `docs/history-notes.md`, C4: `https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/<book>/<chapter>` and `https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/<book>/<chapter>`.
 
-**Where the tool's answer was unreliable:** AHeb11e first read (it found only study notes and no verse; a second read further down the page found the verse); AMt24e first read (same); A7d (it said the German list put the wife after the sons, which the sentence did not do); A3d (the number of the offspring: see open question 19); A6e (it said in one read that verse 19 has "bring" and in the next that verse 19 does not name Noah as the one who brings).
+**Where the tool's answer was unreliable:** AHeb11e first read (it found only study notes and no verse; a second read further down the page found the verse); AMt24e first read (same); A7d (it said the German list put the wife after the sons, which the sentence did not do); A3d (the number of the offspring: see open question 5); A6e (it said in one read that verse 19 has "bring" and in the next that verse 19 does not name Noah as the one who brings).
 
 **Per item: what changed and why** (lines not named here were read in both languages and left as they were)
 
@@ -231,16 +242,72 @@ Addresses follow the pattern in `docs/history-notes.md`, C4: `https://wol.jw.org
 - `event.warn_reminder`, `note.assumption.warning_shown`: "describes Noah as" instead of a form that shared five words with 2 Peter 2:5 (A2Pe2e, A2Pe2d).
 - `event.complete`: "ark stores" / „Archenvorrat“ (decision 29); German last sentence reworded, it read like translated English.
 - `worship.topic.creation`: opening sentence no longer shares six words with 1:1; German closing sentence no longer shares seven words with 1:31 (A1e, A1d).
-- `worship.topic.garden`: rewritten outcome first; adds the warning that eating from the tree meant death, whose absence changed the meaning; German no longer shares six words with 2:7 (A2e, A2d). The tree's name stays: open question 18.
-- `worship.topic.promise`: rewritten; Jehovah God is again the one who makes them enemies; heel before head (A3e, A3d). Open question 19.
+- `worship.topic.garden`: rewritten outcome first; adds the warning that eating from the tree meant death, whose absence changed the meaning; German no longer shares six words with 2:7 (A2e, A2d). The tree's name stays: open question 4.
+- `worship.topic.promise`: rewritten; Jehovah God is again the one who makes them enemies; heel before head (A3e, A3d). Open question 5.
 - `worship.topic.abel`: rewritten; 4:7 is now a question, as in both verses, and the German uses the verse's term for getting sin under control; a five-word run removed (A4e, A4d).
-- `worship.topic.enoch`: rewritten; Jude 14, 15 no longer shares a run of five words, and no tense is set for the coming (A5e, A5d, AJude-e, AJude-d). Open question 20.
+- `worship.topic.enoch`: rewritten; Jude 14, 15 no longer shares a run of five words, and no tense is set for the coming (A5e, A5d, AJude-e, AJude-d). Open question 6.
 - `worship.topic.ark_instructions`: German last sentence reworded; „Tafeln des Bauplans“ was unclear.
-- `note.account.violence`: rewritten in both languages with the same opening as the other lines on 6:11; German no longer shares six words with 6:4 (A6e, A6d). Open question 18.
+- `note.account.violence`: rewritten in both languages with the same opening as the other lines on 6:11; German no longer shares six words with 6:4 (A6e, A6d). Open question 4.
 - `note.account.materials`, `.size`, `.decks_window_door`, `.food`, `.animals`: now list the instruction keys (decision 26). Own keys kept only for the size in metres, the second reading of the window (both languages name both readings, decision 19) and Genesis 7:2, 3, rewritten with "take" as both verses have it (A7e, A7d). `note.account.materials.body` and `note.account.food.body` removed in both languages.
 - `note.account.preacher`: rewritten in both languages; the draft followed 2 Peter 2:5 and Hebrews 11:7 clause by clause. English keeps "divine warning", German keeps „Ehrfurcht vor Gott“ and „Hausgemeinschaft“, as each verse has (AHeb11e, AHeb11d, A2Pe2e, A2Pe2d).
 - `note.account.eight`: rewritten in both languages; the draft shared five words with 1 Peter 3:20 (A1Pe3e, A1Pe3d, A7e, A7d).
 - `note.assumption.lamech_timing`: reworded in both languages to read in one pass.
 - `note.assumption.tools`, `note.assumption.clothing`: name axes, adzes and mallets, and plain long clothing (decision 22); 4:22 told with Tubal-cain / Tubal-Kain as the maker (A4e, A4d).
 - `note.assumption.roof_window`: the two readings moved to `note.account.decks_window_door`, so that the footnote has one wording.
-- `response.ridicule`, `response.indifference`: no run of five words (AMt24e, AMt24d). Open question 22.
+- `response.ridicule`, `response.indifference`: no run of five words (AMt24e, AMt24d). Open question 7.
+
+### 2026-12-05: review fixes, `content` agent (third pass)
+
+Fixes after a review against the rules and the simulation (`src/sim/ids.ts`, `docs/tier1-rules.md` sections 11 to 14, 17 and 21 of the simulation branch). Same fetch tool and the same kind of question as in the second pass: for each candidate sentence, which of its own words form a run of five or more with the verse, whether it keeps the verse's clauses in order, and whether it says more or less; plus single terms where named. No verse text was asked for or recorded. 16 reads in all.
+
+**Pages**
+
+| Code | Page | Language | Reads | What was asked |
+| --- | --- | --- | --- | --- |
+| R6e / R6d | Genesis 6 | en / de | 1 / 1 | 6:4, 6:11, 6:12 (God or the true God), 6:13-16 (verb for making the ark), 6:18 (tense of the covenant verb) |
+| R3e / R3d | Genesis 3 | en / de | 1 / 1 | 3:14, 15; German verbs for head and heel, number of the offspring |
+| R4e / R4d | Genesis 4 | en / de | 1 / 1 | 4:2-10; whether 4:22 names tools and Tubal-cain as their maker; German word for Abel's work |
+| R5e / R5d | Genesis 5 | en / de | 1 / 1 | 5:21-24; German verbs for walking with God and for being taken |
+| RJude-e / RJude-d | Jude | en / de | 1 / 1 | 14, 15 |
+| R2Pe2e / R2Pe2d | 2 Peter 2 | en / de | 1 / 1 | 2:5; God or Jehovah; German Flut or Sintflut |
+| RHeb11e / RHeb11d | Hebrews 11 | en / de | 2 / 1 | 11:7 (the English verse is in the second part of the page) |
+| R1Pe3e / R1Pe3d | 1 Peter 3 | en / de | 1 / 1 | 3:20 |
+
+**Per item: what changed and why**
+
+- `term.resources`: `resource.food` renamed `resource.larder`, the simulation's id; text unchanged.
+- `term.design`: "In the top" is now "On top".
+- `term.glossary`: German `glossary.ark` says „schwimmender Kasten“; „Schiff“ went against *Insight* "Ark" (not built like a ship).
+- `term.regions` (new): names and "in …" phrases of the nine regions, invented and plain; no page.
+- `event.commission`: the sons being grown is left out (it came from *Insight*, not the cited verses); 6:11 in the shared wording; "make" as in 6:14 (R6e); German „sagte ihm“, not „erklärte“, and „bauen“ as in 1. Mose 6:14 (R6d).
+- `instruction.household`: rewritten from another angle, the others as subject (R6e, R6d). German present-tense covenant verb: open question 14.
+- `failure.member_in_danger`: shared wordings of Genesis 6:11 and 1 Peter 3:20 as sentences of their own, then the game rule (decision 24).
+- `event.nephilim_event_1` to `_4`: no deeds of the violent any more; each told through what the household notices or does (an unused road, word from travelers, a region the family agrees to avoid, danger spreading while the work goes on); each opens with the shared 6:11 sentence; Genesis 6:4 removed; `{region_in}` only, which reads in every region in both languages. Titles renamed. Open question 12.
+- `event.warn_reminder`: title added; `body` says a year or more; `first.body` for a household that has not yet warned; 2 Peter 2:5 in the shared wording.
+- `event.settlement_ridicule`, `event.disagreement`, `event.disagreement_resolved`: titles added. Disagreements use `{couple_a}` and `{couple_b}`; in German both stand in the nominative only, so „Sem und seine Frau“ reads in every case; `disagreement.1` now in one tense.
+- `event.complete`: 6:22 in the wording of `instruction.did_so`; German „voll“.
+- `response.ridicule`: Matthew 24:38, 39 removed from its references (open question 7).
+- `worship.formats`: `worship.title` added.
+- `worship.topic.promise`: outcome first; "strike his heel" no longer shares five words with 3:15 (R3e); German „verwunden“ as in the verse, number of the offspring as in the verse (R3d). Reference stays 3:14, 15, because 3:14 names Jehovah God as the speaker (R3e).
+- `worship.topic.abel`: outcome first; "looked with favor" as in 4:4, 5; "master it" no longer shares five words with 4:7 (R4e); German „Schafhirte“ and „an der Tür“, which no longer shares five words with 1. Mose 4:7 (R4d).
+- `worship.topic.enoch`: two short sentences that tell less; German no longer shares eight words with 1. Mose 5:22 and drops „wegen allem“ (R5e, R5d, RJude-e, RJude-d). Open question 13.
+- `worship.topic.ark_instructions`: German last sentence says what the English says, without an instruction to the player.
+- `note.account.violence`: 6:12 says God, not the true God (R6e, R6d), and now has its own reference; German no longer shares six words with 1. Mose 6:4; the Nephilim sentence is the shared wording of 6:4.
+- `note.account.commission`: shows `instruction.household.body` (Genesis 6:18 has one wording) and adds only the inference and *Insight*.
+- `note.account.preacher`: rewritten from another angle, purpose first for Hebrews 11:7; German no longer shares two runs of six words with Hebräer 11:7 (RHeb11d); „Flut“ as in 2. Petrus 2:5 (R2Pe2d); "divine warning" / „göttliche Warnung“ as each verse has it.
+- `note.account.eight`: 1 Peter 3:20 in the shared wording; "only" and "came" removed (R1Pe3e); "while the ark was being" and „während die Arche gebaut wurde“ removed (R1Pe3e, R1Pe3d).
+- `note.assumption.map`: says the region names are invented descriptions of the land.
+- `note.assumption.seasons`, `note.assumption.clothing`: narrowed to Noah's time (`docs/history-notes.md`, B4, B5); German „eingeteilt“.
+- `note.assumption.skills`: names log sledges and food drying as assumptions; no page.
+- `note.assumption.all_work`, `.unsafe_regions`, `.warning_shown`, `.warning_reminder`: now say plainly that they are game assumptions; „Besuch zum Warnen“ removed.
+- `note.assumption.violence_events`: shared wordings of 6:11 and 6:4; German title and body without „Ereignisse über Gewalt“.
+- `note.assumption.food`: no longer retells Genesis 6:21 in other words than `instruction.food`.
+- `note.assumption.family_worship`: rewritten in both languages; the ending no longer dangles.
+- `note.assumption.tools`: Genesis 4:22 does name tools and Tubal-cain as the one who forged them (R4e, R4d); rewritten without the verse's run of words.
+- `note.assumption.roof_window`: German without the chain of „und wie“; both say "not in detail", because 6:16 does say something about the window.
+- `note.assumption.design_options`: German no longer adds „Gott“.
+- New, no page: `note.assumption.exploring`, `.settlement_fields`, `.practice`, `.violence_rising`, `.rest_comfort` (`docs/tier1-rules.md`, sections 2, 3, 4, 11 and 12 of the simulation branch).
+
+**One wording per verse.** The groups are listed in `src/content/shared.ts`; `tests/unit/shared-wording.test.ts` fails when a sentence of a group differs between its texts, or when a text tells a grouped verse without being listed.
+
+**Not looked up today:** *Insight* (all articles); Genesis 7 and Matthew 24 (lines unchanged). `worship.title` and the German region names were not compared with any publication.

@@ -100,7 +100,7 @@ export const contentItems: readonly ContentItem[] = [
       'resource.beams',
       'resource.raw_tar',
       'resource.pitch',
-      'resource.food',
+      'resource.larder',
       'resource.stores',
     ],
     references: ['Genesis 6:14, 21'],
@@ -111,13 +111,40 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['glossary.cubit', 'glossary.tar', 'glossary.resinous_wood', 'glossary.ark'],
     references: ['Genesis 6:14, 15'],
   },
+  // The names of the nine regions are invented descriptions of the land (`note.assumption.map`).
+  // `.name` is the label on the map; `.in` completes a sentence such as "violent men were seen …".
+  {
+    id: 'term.regions',
+    kind: 'term',
+    textKeys: [
+      'region.home_valley.name',
+      'region.home_valley.in',
+      'region.western_woods.name',
+      'region.western_woods.in',
+      'region.northern_hills.name',
+      'region.northern_hills.in',
+      'region.southern_hills.name',
+      'region.southern_hills.in',
+      'region.upper_river.name',
+      'region.upper_river.in',
+      'region.lower_river.name',
+      'region.lower_river.in',
+      'region.river_bend.name',
+      'region.river_bend.in',
+      'region.eastern_plain.name',
+      'region.eastern_plain.in',
+      'region.far_uplands.name',
+      'region.far_uplands.in',
+    ],
+    references: [],
+  },
 
   // 2. Instruction panels
   {
     id: 'event.commission',
     kind: 'event',
     textKeys: ['event.commission.title', 'event.commission.intro'],
-    references: ['Genesis 6:11, 13-18'],
+    references: ['Genesis 6:11', 'Genesis 6:13-18'],
   },
   {
     id: 'instruction.reason',
@@ -223,25 +250,25 @@ export const contentItems: readonly ContentItem[] = [
     id: 'event.nephilim_event_1',
     kind: 'event',
     textKeys: ['event.nephilim_event_1.title', 'event.nephilim_event_1.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:11'],
   },
   {
     id: 'event.nephilim_event_2',
     kind: 'event',
     textKeys: ['event.nephilim_event_2.title', 'event.nephilim_event_2.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:11'],
   },
   {
     id: 'event.nephilim_event_3',
     kind: 'event',
     textKeys: ['event.nephilim_event_3.title', 'event.nephilim_event_3.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:11'],
   },
   {
     id: 'event.nephilim_event_4',
     kind: 'event',
     textKeys: ['event.nephilim_event_4.title', 'event.nephilim_event_4.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:11'],
   },
   {
     id: 'event.lamech_death',
@@ -252,13 +279,14 @@ export const contentItems: readonly ContentItem[] = [
   {
     id: 'event.warn_reminder',
     kind: 'event',
-    textKeys: ['event.warn_reminder.body'],
+    textKeys: ['event.warn_reminder.title', 'event.warn_reminder.body', 'event.warn_reminder.first.body'],
     references: ['2 Peter 2:5'],
   },
   {
     id: 'event.settlement_ridicule',
     kind: 'event',
     textKeys: [
+      'event.settlement_ridicule.title',
       'event.settlement_ridicule.0.body',
       'event.settlement_ridicule.1.body',
       'event.settlement_ridicule.2.body',
@@ -268,13 +296,18 @@ export const contentItems: readonly ContentItem[] = [
   {
     id: 'event.disagreement',
     kind: 'event',
-    textKeys: ['event.disagreement.0.body', 'event.disagreement.1.body', 'event.disagreement.2.body'],
+    textKeys: [
+      'event.disagreement.title',
+      'event.disagreement.0.body',
+      'event.disagreement.1.body',
+      'event.disagreement.2.body',
+    ],
     references: [],
   },
   {
     id: 'event.disagreement_resolved',
     kind: 'event',
-    textKeys: ['event.disagreement_resolved.body'],
+    textKeys: ['event.disagreement_resolved.title', 'event.disagreement_resolved.body'],
     references: [],
   },
   {
@@ -289,7 +322,8 @@ export const contentItems: readonly ContentItem[] = [
     id: 'response.ridicule',
     kind: 'response',
     textKeys: ['response.ridicule.0', 'response.ridicule.1', 'response.ridicule.2'],
-    references: ['Matthew 24:38, 39', '2 Peter 2:5'],
+    // Matthew 24:38, 39 does not speak of ridicule; open question 7 in docs/content-check.md.
+    references: ['2 Peter 2:5'],
   },
   {
     id: 'response.indifference',
@@ -302,7 +336,13 @@ export const contentItems: readonly ContentItem[] = [
   {
     id: 'worship.formats',
     kind: 'worship',
-    textKeys: ['worship.format.account', 'worship.format.retell', 'worship.format.prayer', 'worship.format.prepare'],
+    textKeys: [
+      'worship.title',
+      'worship.format.account',
+      'worship.format.retell',
+      'worship.format.prayer',
+      'worship.format.prepare',
+    ],
     references: [],
   },
   {
@@ -377,12 +417,13 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.account.violence',
     kind: 'note',
     textKeys: ['note.account.violence.title', 'note.account.violence.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:4, 11, 12'],
   },
   {
     id: 'note.account.commission',
     kind: 'note',
-    textKeys: ['note.account.commission.title', 'note.account.commission.body'],
+    // Shows the panel's own text for Genesis 6:18, then what the entry adds (one wording per verse).
+    textKeys: ['note.account.commission.title', 'instruction.household.body', 'note.account.commission.body'],
     references: ['Genesis 6:18'],
   },
   // One wording per verse (CONTRIBUTING section 1; decision 26): for Genesis 6:14-21 these entries
@@ -445,6 +486,18 @@ export const contentItems: readonly ContentItem[] = [
     references: [],
   },
   {
+    id: 'note.assumption.exploring',
+    kind: 'note',
+    textKeys: ['note.assumption.exploring.title', 'note.assumption.exploring.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.settlement_fields',
+    kind: 'note',
+    textKeys: ['note.assumption.settlement_fields.title', 'note.assumption.settlement_fields.body'],
+    references: [],
+  },
+  {
     id: 'note.assumption.seasons',
     kind: 'note',
     textKeys: ['note.assumption.seasons.title', 'note.assumption.seasons.body'],
@@ -466,6 +519,12 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.assumption.skills',
     kind: 'note',
     textKeys: ['note.assumption.skills.title', 'note.assumption.skills.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.practice',
+    kind: 'note',
+    textKeys: ['note.assumption.practice.title', 'note.assumption.practice.body'],
     references: [],
   },
   {
@@ -499,10 +558,16 @@ export const contentItems: readonly ContentItem[] = [
     references: [],
   },
   {
+    id: 'note.assumption.violence_rising',
+    kind: 'note',
+    textKeys: ['note.assumption.violence_rising.title', 'note.assumption.violence_rising.body'],
+    references: [],
+  },
+  {
     id: 'note.assumption.violence_events',
     kind: 'note',
     textKeys: ['note.assumption.violence_events.title', 'note.assumption.violence_events.body'],
-    references: ['Genesis 6:4, 11-13'],
+    references: ['Genesis 6:4, 11'],
   },
   {
     id: 'note.assumption.settlement_people',
@@ -526,6 +591,12 @@ export const contentItems: readonly ContentItem[] = [
     id: 'note.assumption.unity',
     kind: 'note',
     textKeys: ['note.assumption.unity.title', 'note.assumption.unity.body'],
+    references: [],
+  },
+  {
+    id: 'note.assumption.rest_comfort',
+    kind: 'note',
+    textKeys: ['note.assumption.rest_comfort.title', 'note.assumption.rest_comfort.body'],
     references: [],
   },
   {
