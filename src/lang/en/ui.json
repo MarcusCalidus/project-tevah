@@ -150,5 +150,25 @@
   "ui.forecast.stage_complete": "{stage}: all the material is in place.",
   "ui.forecast.all_stages_done": "Every stage is built.",
   "ui.forecast.years_left": "At this pace, years the building still takes: about {years}.",
-  "ui.forecast.years_unknown": "It's too early to tell how long the building will take."
+  "ui.forecast.years_unknown": "It's too early to tell how long the building will take.",
+  "ui.forecast.several_warn_unprepared": "Several of you are going to warn the people this season. They'll likely mock you, and that wears on the family. An evening spent preparing for ridicule helps everyone bear it.",
+
+  "ui.controller_refusal.no_campaign": "There's no game running. Start a new game or open a saved one.",
+  "ui.controller_refusal.season_failed": "This season didn't work out as commanded. Start it again, or go back to an earlier year.",
+  "ui.controller_refusal.replace_needed": "There's already a saved game. Starting a new one would replace it, so confirm that first.",
+  "ui.controller_refusal.internal": "Something went wrong, and nothing was changed.",
+  "ui.controller_refusal.talk_not_possible": "Nobody has a disagreement to talk through right now.",
+  "ui.controller_refusal.comfort_not_possible": "There's nobody to comfort right now. That's only possible in the two seasons after a death.",
+  "ui.controller_refusal.skill_not_focusable": "That skill can't be the focus yet. Learn the skill before it first.",
+  "ui.controller_refusal.no_restore_point": "There's no restore point for that year.",
+  "ui.controller_refusal.no_save": "There's no saved game on this device.",
+  "ui.controller_refusal.save_unreadable": "The saved game can't be read. It's still stored, and nothing has been deleted.",
+  "ui.controller_refusal.save_newer": "There's a saved game from a newer version of the game. Update the game to open it; nothing has been deleted.",
+  "ui.notice.save_unreadable": "The saved game on this device can't be read. It's still stored, so you can delete it or play a new game, which replaces it.",
+  "ui.notice.save_newer": "There's a saved game from a newer version of the game. Update the game to open it; nothing has been deleted.",
+  "ui.status.no_campaign": "No game running",
+  "ui.status.playing": "Playing",
+  "ui.status.complete": "The ark stands",
+  "ui.saving.ok": "Your game is saved on this device.",
+  "ui.saving.unavailable": "The game goes on, but it isn't being saved on this device."
 }

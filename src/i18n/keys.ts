@@ -676,6 +676,16 @@ export type ForecastNotesInput = Pick<
 >;
 
 /**
+ * Forecast notes that the simulation names by id (decision 64). `several_warn_unprepared` has no parameters.
+ * The simulation does not send it yet; the key is here so that the line is ready.
+ */
+export type ForecastNoteId = 'several_warn_unprepared';
+const FORECAST_NOTE_KEYS: Readonly<Record<ForecastNoteId, TextKey>> = {
+  several_warn_unprepared: 'ui.forecast.several_warn_unprepared',
+};
+export const forecastNoteKey = (id: ForecastNoteId): TextKey => FORECAST_NOTE_KEYS[id];
+
+/**
  * The notes under a forecast: the food, worn tools, what the current stage still needs and how long the
  * building takes at this pace. A refused order is not here; its reason comes from `refusalKey`.
  */

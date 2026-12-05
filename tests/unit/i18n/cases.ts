@@ -6,6 +6,8 @@ import { setLanguage } from '../../../src/i18n/index.ts';
 import type { TextKey } from '../../../src/i18n/index.ts';
 import * as keys from '../../../src/i18n/keys.ts';
 import type { EventParams, Line, ReportParams } from '../../../src/i18n/keys.ts';
+import * as controller from '../../../src/app/controller/index.ts';
+import { controllerRefusalKey, loadNoticeKey, savingKey, statusKey } from '../../../src/ui/controller-keys.ts';
 import * as sim from '../../../src/sim/index.ts';
 import type { EventId, ReportId } from '../../../src/sim/index.ts';
 
@@ -70,6 +72,12 @@ export function keyCases(): Case[] {
   for (const id of sim.DESIGN_REFUSALS) out.push(plain(`design refusal ${id}`, keys.designRefusalKey(id)));
   for (const id of sim.SEASON_REFUSALS) out.push(plain(`season refusal ${id}`, keys.seasonRefusalKey(id)));
   for (const id of sim.LOAD_REFUSALS) out.push(plain(`load refusal ${id}`, keys.loadRefusalKey(id)));
+  for (const id of controller.CONTROLLER_REFUSALS) out.push(plain(`controller refusal ${id}`, controllerRefusalKey(id)));
+  for (const id of controller.LOAD_NOTICES) out.push(plain(`load notice ${id}`, loadNoticeKey(id)));
+  for (const id of controller.STATUS_KINDS) out.push(plain(`status ${id}`, statusKey(id)));
+  for (const id of controller.SAVING_STATUSES) out.push(plain(`saving ${id}`, savingKey(id)));
+  // Waiting for the simulation: it does not send this forecast note yet (decision 64). Tests the key only.
+  out.push(plain('forecast note several_warn_unprepared (waiting for the simulation)', keys.forecastNoteKey('several_warn_unprepared')));
   for (const kind of sim.WARN_RESPONSE_KINDS) {
     for (let variant = 0; variant < sim.VARIANT_COUNT; variant++) {
       // A response takes the member who warned.
