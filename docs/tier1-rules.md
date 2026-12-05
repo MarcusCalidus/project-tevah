@@ -1,0 +1,306 @@
+# Tier 1 rules
+
+Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.md`: the lead writes the detailed rules, builds on them at once, and Marco corrects them when he reviews.
+
+**How to read this file**
+
+- The concept in `docs/` fixes the systems. This file fills in what the concept leaves open: lists, formulas and numbers.
+- Everything here that scripture does not state is a **game assumption** and gets an entry in the in-game notes view (section 17).
+- **Every number is provisional.** Numbers live in `src/sim/data/` and are tuned by the balance pass. A change to a number is the lead's to make. A change to a rule (a sentence in this file) comes to Marco first if it touches theology, a failure condition, a hard rule or scope.
+- Statements about what scripture says are taken from the concept's tables, with the concept's references. Nothing here was written from memory of a verse, and the wording of every reference is checked by the `content` agent on wol.jw.org and then by Marco.
+
+## 1. Time
+
+- One turn is one season. A year has four turns, in this order: `sowing`, `growing`, `harvest`, `fallow`. These are internal ids; the names shown to the player are content (`needs-check`).
+- The campaign starts in the `sowing` season of year 1, right after the commission.
+- There is no deadline. The target for balance is about 45 years (180 turns) for a careful player.
+
+## 2. Map
+
+- One map, the same in every game: generated from a fixed map seed and checked by tests against the constraints below.
+- Pointy-top hexes in a rectangle of 24 columns by 16 rows, stored in axial coordinates.
+- Terrain and movement cost per hex entered:
+
+| Terrain | Cost | Notes |
+| --- | --- | --- |
+| `plain` | 1 | |
+| `field` | 1 | Fertile ground that can be farmed. Fertility 0.8 to 1.2, fixed per hex |
+| `forest` | 2 | Resinous wood. Holds timber (40 to 90 logs at full growth) |
+| `hill` | 3 | |
+| `water` | blocked | River or lake. A river reaches the map edge or a lake |
+| `ford` | 2 | The only places where a river can be crossed |
+| `tarpit` | 1 | Does not run out |
+| `settlement` | 1 | People of the world of that time. Target of the warning |
+| `home` | 1 | The household's dwelling, larder and store |
+| `ark` | 1 | The build site, next to `home` |
+
+- Constraints on the generated map: `home` and `ark` are neighbours, west of the centre. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16. One river crosses the map with two or three fords.
+- **Regions.** The map is divided into 9 named regions. The home region contains `home`, `ark` and the nearest fields. One far forest region and the home region are *protected*: they never become unsafe. Every other region has a danger weight of 1, 2 or 3; a region with a settlement has 3.
+- **Fog.** At the start, hexes within 3 steps of `home` are explored. At each season's end, hexes within 2 steps of every family member are explored. Orders can target explored hexes only; `explore` can also target an unexplored hex that touches an explored one.
+- **Path cost** between two hexes is the cheapest sum of entry costs over explored hexes. Hexes in an `unsafe` region are blocked. The path cost from the site to a hex is called `d` below.
+
+## 3. The household
+
+Eight members, all adults from the start, with these ids: `noah`, `noah_wife`, `shem`, `shem_wife`, `ham`, `ham_wife`, `japheth`, `japheth_wife`. The game shows role names only (decision 11).
+
+- Every member can do every task except `warn`, which only Noah does.
+- **Practice.** A member gains one practice point in a task group for each season worked in it. The groups are `fell`, `haul`, `hew`, `join`, `tar` (gathering, boiling, coating), `farm`, `store`. Practice gives a level, shown in words:
+
+| Level | Practice points | Work multiplier |
+| --- | --- | --- |
+| 0 | 0 | 1.00 |
+| 1 | 4 | 1.15 |
+| 2 | 12 | 1.30 |
+| 3 | 28 | 1.45 |
+
+## 4. The season plan
+
+Each season the player sets, for the whole household:
+
+| Setting | Values | Cost in work | Effect |
+| --- | --- | --- | --- |
+| `worship` | `none`, or one format: `account`, `retell`, `prayer`, `prepare` | 4% | Section 12 |
+| `prepareTopic` | `ridicule` or `violence`; only with `prepare` | | Section 12 |
+| `rest` | on or off | 6% | Section 12 |
+| `talk` | on or off; only while a disagreement is open | 20% for the two members concerned | Section 12 |
+| `comfort` | on or off; only in the two seasons after a death | 10% | Section 12 |
+| `focusSkill` | one skill that can be learned, or none | | Section 6 |
+
+and gives each member one order (section 5). Design changes (section 8) take effect at once and are not part of the season's resolution.
+
+## 5. Orders
+
+A member's **work** in a season is
+
+`work = 10 × practice × team × unity × plan × travel × skill`
+
+- `practice`: the multiplier from section 3.
+- `team`: `1 + 0.1 × (n − 1)`, at most 1.3, where `n` is the number of members with the same task on the same hex.
+- `unity`: the factor from section 12.
+- `plan`: 1 minus the costs from section 4.
+- `travel`: for every task except `haul`: `1 − 0.02 × d`, at least 0.5.
+- `skill`: the multiplier of a learned skill, where one applies (section 6).
+
+| Task | Where | Needs | Result |
+| --- | --- | --- | --- |
+| `fell` | a `forest` hex | | `work` logs, limited by the hex's timber, added to the pile on that hex |
+| `haul` | a hex with a pile | | Brings `30 × practice × team × unity × plan × skill ÷ (1 + 0.25 × d)` units from that pile to the site. The order names the cargo: logs or raw tar |
+| `hew` | `ark` | | Turns `work` logs at the site into the same number of beams |
+| `join` | `ark` | the current stage's skill | Builds `0.8 × work` beams into the current timber stage |
+| `gather_tar` | a `tarpit` hex | | `0.6 × work` raw tar, added to the pile on that hex |
+| `boil_tar` | `ark` | `tar_boiling` | Turns `0.8 × work` raw tar at the site into pitch |
+| `coat` | `ark` | `hull_coating`, current stage is the coating | Applies `0.6 × work` pitch to the coating stage |
+| `farm` | a `field` hex | not in `fallow` | Section 9 |
+| `store` | `home` | `food_drying` | Turns `1.5 × work` food from the larder into voyage stores |
+| `explore` | see section 2 | | Explores all hexes within 4 steps of the target |
+| `warn` | a `settlement` hex | Noah only | Section 13 |
+| `stay` | `home` | | Nothing. The default order |
+
+- A member is on the hex of the order at the season's end. This is the position that the safety check uses (section 11).
+- An order that is not possible (unexplored target, blocked path, missing skill, farming in `fallow`) is treated as `stay`. The interface does not let the player give one.
+- Work started in one task can be used by another in the same season: logs felled this season can be hauled, hewn and joined this season. Tasks are resolved in the order of section 16.
+
+## 6. Know-how: ten skills
+
+The household learns one skill at a time, the `focusSkill`. In each season it gains one learning point for every member whose task is one of the skill's practice tasks. A skill is learned when its points reach its cost, and its earlier skill must be learned first.
+
+| Skill | Earlier skill | Practice tasks | Cost | Effect |
+| --- | --- | --- | --- | --- |
+| `carpentry` | | `hew` | 6 | Allows the frame stage and the `join` task |
+| `joinery` | `carpentry` | `hew`, `join` | 14 | Allows the deck stages, the compartments and the door. `join` × 1.2 |
+| `scaffolding` | `joinery` | `join` | 18 | Allows the third deck and the window. `join` × 1.15 on top |
+| `felling_craft` | | `fell` | 8 | `fell` × 1.25 |
+| `log_sledges` | `felling_craft` | `haul` | 12 | `haul` × 1.4 |
+| `tar_boiling` | | `gather_tar` | 8 | Allows `boil_tar` |
+| `hull_coating` | `tar_boiling` | `boil_tar`, `coat` | 12 | Allows the coating stage. `coat` × 1.25 |
+| `field_care` | | `farm` | 8 | Crop × 1.25 |
+| `food_drying` | `field_care` | `farm` | 10 | Allows `store` |
+| `store_keeping` | `food_drying` | `store` | 12 | Less spoilage (section 9) |
+
+The tree has four branches (building, timber, tar, food) and is drawn left to right. There are no eras.
+
+## 7. Build stages
+
+The ark is built in this fixed order. Each stage needs one skill and one material. The amounts are for the commanded design; a different design changes them (section 8).
+
+| # | Stage | Skill | Material | Amount | Design section |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `frame` | `carpentry` | beams | 600 | hull |
+| 2 | `deck_1` | `joinery` | beams | 230 | decks |
+| 3 | `deck_2` | `joinery` | beams | 230 | decks |
+| 4 | `deck_3` | `scaffolding` | beams | 230 | decks |
+| 5 | `compartments` | `joinery` | beams | 360 | compartments |
+| 6 | `coating` | `hull_coating` | pitch | 400 | coating |
+| 7 | `window` | `scaffolding` | beams | 30 | window |
+| 8 | `door` | `joinery` | beams | 50 | door |
+
+- The number of deck stages follows the design: a design with 2 decks has 2 deck stages, one with 4 has 4. Every deck above the second needs `scaffolding`.
+- A stage is finished when the material built into it reaches its amount.
+- Open point: the concept calls stage 1 "keel and frame". The id here is `frame`; the name shown to the player waits for the check of the ark's shape (`docs/rules-extract.md`, O3).
+
+## 8. The design step
+
+Before a stage can be worked on, the player sets the parameters of its design section on the build-design screen. The screen shows the commission as a text panel with its reference and a link to Genesis 6 on wol.jw.org, next to the parameters.
+
+| Section | Parameter | Options | As commanded | Reference | Effect of the option on cost |
+| --- | --- | --- | --- | --- | --- |
+| hull | `hull_material` | `resinous`, `any_wood` | `resinous` | Genesis 6:14 | `any_wood`: all timber amounts × 0.85 |
+| hull | `hull_length` (cubits) | 200, 250, 300, 350 | 300 | Genesis 6:15 | see below |
+| hull | `hull_width` (cubits) | 40, 50, 60 | 50 | Genesis 6:15 | see below |
+| hull | `hull_height` (cubits) | 20, 30, 40 | 30 | Genesis 6:15 | see below |
+| decks | `deck_count` | 1, 2, 3, 4 | 3 | Genesis 6:16 | One deck stage per deck |
+| compartments | `compartments_layout` | `compartments`, `open_holds` | `compartments` | Genesis 6:14 | `open_holds`: amount × 0.4 |
+| coating | `coating_sides` | `inside`, `outside`, `both` | `both` | Genesis 6:14 | One side only: amount × 0.5 |
+| window | `window_gap` (cubits below the top) | 1, 2, 3 | 1 | Genesis 6:16 | none |
+| door | `door_position` | `side`, `end`, `top` | `side` | Genesis 6:16 | none |
+
+- The size factor is the mean of `length ÷ 300`, `width ÷ 50` and `height ÷ 30`. It multiplies every timber amount and the pitch amount.
+- The point of the cost effects: a smaller or simpler ark is cheaper, so the player is tempted to cut corners. The check below is what stops that. The lesson is the concept's: obedience in detail, not speed.
+- **The check.** When the last stage of a design section is finished, the section is compared with the commanded values. If any parameter differs, the season fails with `design_mismatch` (section 15). The message names the section, not the parameter, and opens the design screen with the commission panel.
+- A section can be changed until its check has passed. After that it is locked. Changing a section whose stage is under way recalculates the amount; material already built in is kept up to the new amount, and any excess is lost.
+
+## 9. Food
+
+- Two stocks: the **larder** (fresh food) and the **voyage stores** (preserved food for the year on board).
+- The household starts with 40 food in the larder.
+- **Farming.** A `field` hex keeps two values per year, `sown` and `tended`.
+  - In `sowing`: `sown` grows by the farmers' `work`, up to 20 per field.
+  - In `growing`: `tended` grows by the farmers' `work`, up to the field's `sown`.
+  - In `harvest`: the crop is `sown × (1 + tended ÷ sown) × fertility`, times 1.25 with `field_care`. Farmers bring in up to `3 × work` of it. The harvest goes to the larder.
+  - At the end of `fallow` both values return to 0. A crop that nobody harvested is lost.
+- **Eating.** At the season's end the household eats 8 food, from the larder first and then from the voyage stores. If both together hold less than 8, the season fails with `food_out`.
+- **Spoilage**, after eating: the larder loses 15% per season and the voyage stores 4%. With `store_keeping`: 8% and 1.5%.
+- **Target.** The voyage stores are full at 240. This stands for one year for the household and the animals (the concept's table, Genesis 6:21).
+
+## 10. Timber and tar
+
+- A `forest` hex loses the logs that are felled on it. It grows back by 1.5% of its full amount per season.
+- Logs, raw tar, beams and pitch do not spoil.
+- A pile on a hex in an `unsafe` region cannot be reached until the region is safe again.
+
+## 11. Violence
+
+- The world's violence level starts at 10 and rises by 0.35 per season, up to 80. It never falls.
+- A region is `safe`, `threatened` or `unsafe`. Protected regions are always `safe`.
+- At the season's end, each `safe` region becomes `threatened` with a chance of `level ÷ 100 × weight × 0.12`.
+- A `threatened` region is shown to the player for one whole season. It can still be entered and crossed during that season. **At that season's end it always becomes `unsafe`.**
+- An `unsafe` region stays so for 2 to 5 seasons (drawn from the seed and not shown), then is `safe` again.
+- **The safety check.** After the changes above, if any member's position lies in an `unsafe` region, the season fails with `member_in_danger`. The player can always avoid this, because `threatened` is announced a season ahead; the interface warns before it accepts an order into a `threatened` region.
+- **Named events.** When the level first reaches 20, 35, 50 and 65, a named event is told in a text panel with its reference (Genesis 6:4, 11-13). Each one makes one region, chosen in the map data, `unsafe` for 8 to 12 seasons, after one season as `threatened` like any other. Family unity drops by 5.
+- When a region next to the home region becomes `unsafe`, unity drops by 2.
+- Nobody in the household fights, and no order exists that does. The only answer to danger is to stay away.
+
+## 12. Family unity
+
+Unity is a value from 0 to 100 that starts at 75. The player never sees the number, only a word:
+
+| Value | Word (id) | Work factor |
+| --- | --- | --- |
+| 80 to 100 | `close` | 1.00 |
+| 70 to 79 | `steady` | 1.00 |
+| 55 to 69 | `strained` | 0.93 |
+| 40 to 54 | `tense` | 0.85 |
+| 20 to 39 | `divided` | 0.70 |
+| 1 to 19 | `breaking` | 0.55 |
+
+Unity has no decline of its own. It changes only as follows:
+
+| Cause | Change |
+| --- | --- |
+| Worship evening kept this season | +3, and +2 more if the format differs from last season's |
+| Worship neglected | −3 the first season, −5 the second in a row, −7 from the third |
+| Rest days kept | +1 |
+| Rest neglected | −2 the first season, −3 the second in a row, −4 from the third |
+| Ridicule after a warning visit (section 13) | −3 |
+| Ridicule near a settlement: a seeded chance of `level ÷ 100 × 0.3` per season if any member works within 2 steps of a settlement | −2 |
+| Named violence event | −5 |
+| A region next to the home region becomes `unsafe` | −2 |
+| A disagreement between two couples is open: a seeded chance of 6% per season that one begins | −2 per season while open |
+| The disagreement is talked through (`talk`) | It ends; +2 |
+| The death of Lamech (section 14) | −10 |
+| `comfort` in one of the two seasons after it | +4 each |
+
+- **Prepared.** A worship evening with the format `prepare` and a topic makes the household prepared for that topic for the next 4 seasons. While prepared, a drop from that topic (ridicule or violence) is halved.
+- If unity reaches 0, the season fails with `unity_lost`.
+- The worship evening's content is a text panel chosen from the season's format: an account from before Noah's time (Genesis 1 to 5), Enoch's warning (Jude 14, 15), or the instructions for the ark. Which accounts Noah knew is a game assumption, and the notes view says so.
+
+## 13. The warning (option C)
+
+- `warn` is an order for Noah on an explored `settlement` hex that is not in an `unsafe` region. It uses his whole season.
+- The response is told as text and is one of two kinds, drawn from the seed: `ridicule` or `indifference` (the concept cites Matthew 24:38, 39). Nobody converts.
+- Ridicule lowers unity as in section 12. Indifference changes nothing.
+- The game keeps no count of warning visits and shows none. It remembers only the season of the last visit. If a year begins and Noah has not warned for four seasons or more, a reminder panel is shown (the concept cites 2 Peter 2:5). The reminder has no effect, and neglect never fails the game.
+
+## 14. The death of Lamech
+
+- When the coating stage becomes the current stage, Lamech's death is told in a text panel at the end of that season (the concept cites Genesis 5:28-31).
+- The text names no number of years before the Flood. The notes view says that the timing in the game is an assumption (decision 10).
+- Methuselah's death is not part of tier 1.
+
+## 15. Failure
+
+| Id | Condition | From the concept |
+| --- | --- | --- |
+| `food_out` | Larder and voyage stores together hold less than the household eats | Yes |
+| `member_in_danger` | A member ends the season in an `unsafe` region | Yes |
+| `design_mismatch` | A finished design section differs from the commanded design | Yes |
+| `unity_lost` | Unity reaches 0 | Yes |
+
+- A failed season changes nothing: the game returns to the state at the start of that season and shows the message "not yet as commanded" with the reason.
+- The same plan gives the same result again, so the player has to change the plan (section 18).
+- At the start of every year the game keeps a restore point. The player can return to the start of any earlier year. Returning discards the later restore points.
+- Not failures: ridicule, indifference, a blocked route, slow progress, a neglected warning.
+
+## 16. Order of one season's resolution
+
+1. Orders that are not possible become `stay`.
+2. Work is done in this order: `explore`, `fell`, `gather_tar`, `haul`, `hew`, `boil_tar`, `join`, `coat`, `farm`, `store`, `warn`.
+3. Stages that are finished are closed; a finished design section is checked (`design_mismatch`).
+4. Practice and learning points are added.
+5. Events: the warning's response, ridicule near a settlement, a new disagreement, a named violence event, Lamech's death.
+6. Unity changes (`unity_lost`).
+7. The household eats (`food_out`); food spoils; in `fallow` the fields are cleared.
+8. Regions change; the safety check runs (`member_in_danger`); the violence level rises.
+9. Fog lifts round the members; forests grow.
+10. Completion is checked (section 19). The turn number rises. If a new year begins, a restore point is kept.
+
+A failure at any step ends the resolution, and nothing of it is kept.
+
+## 17. Game assumptions for the notes view
+
+Each line below becomes one entry in the notes view, written by the `content` agent and marked as a game assumption. The list grows whenever a rule is added.
+
+1. The map, its regions and its places are invented. The account does not say where the ark was built.
+2. Dividing the year into four turns, and their names.
+3. The tools, tasks and working methods, and how much one person does in a season.
+4. That every member of the household does every kind of work.
+5. The ten skills and their order.
+6. The amounts of timber and tar, and splitting the building into eight stages.
+7. The options on the design screen other than the commanded ones.
+8. That forests thin out near the site and grow back slowly.
+9. How food is grown, how fast it spoils, and the size of the store.
+10. The regions that become unsafe, when, and for how long.
+11. The named events about the violence of that time: the account says the earth was full of violence and that the Nephilim lived then (Genesis 6:4, 11-13); the single events are invented.
+12. The people of the settlements and everything they say.
+13. That only Noah's visits are shown as warning. The account calls Noah a preacher of righteousness (2 Peter 2:5) and does not describe how he preached.
+14. The reminder when no warning visit was made for a year.
+15. Family unity as a value, and everything that raises or lowers it.
+16. The family worship evening, its formats and its topics. They are practices recommended to families today; the account does not record them of Noah's household.
+17. Which earlier accounts Noah's household knew.
+18. Disagreements between the couples.
+19. The moment at which Lamech's death is told.
+20. Restarting a season and returning to an earlier year. These are aids for the player; the account has one course of events.
+
+## 18. Randomness
+
+- The simulation never calls `Math.random` and never reads the clock.
+- Every random draw is a pure function of the campaign seed, the turn number, a fixed tag for the purpose and an index: for example `(seed, turn, "region_threat", regionIndex)`. A draw does not depend on how many draws came before it.
+- So the world's events for a season are fixed by the seed and the state at the season's start. Changing an unrelated order does not change them.
+
+## 19. The end of tier 1
+
+When, at a season's end, every design section has passed its check and the voyage stores hold at least 240, the campaign is `complete` (decision 9). A closing text panel says that the ark stands as commanded and that the next phase follows in a later version. No further season can be played.
+
+## 20. What the simulation tells the interface
+
+The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "report.felled", params: { member: "shem", logs: 12 } }`. The interface looks the id up in the translation files. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.

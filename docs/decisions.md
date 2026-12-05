@@ -1,0 +1,80 @@
+# Decisions
+
+Every decision Marco has taken for Project Tevah, with its date. Newest section at the bottom. A decision here outranks `docs/rules-extract.md` and is outranked only by the kickoff's hard rules and by a later decision in this file.
+
+## 2026-12-05: kickoff questions
+
+Asked by the lead agent with the question tool, in four rounds. The chosen answer is given first; the options that were not chosen are listed so that the choice can be revisited.
+
+### Git and remote
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 1 | Remote repository and who creates it | **`MarcusCalidus/project-tevah` on GitHub, private; the lead may create it.** | Public; Marco creates it; local only |
+| 2 | Branch, commit and push policy | **One branch per work step (`step/NN-name`), small commits, one pull request per step. The lead merges into `main` when the gate passes (lint, type check, tests, campaign harness, browser tests) and the `reviewer` agent has reviewed the step. The lead may push branches and `main`.** Default branch: `main`. | Marco merges; local merges without push; commits straight to `main` |
+
+Note on answer 1: the repository already existed when the lead looked (private, empty, no branches, no Pages). The lead uses it as `origin` and created nothing.
+
+### Autonomy and budget
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 3 | Detailed rules the concept leaves open (skill list, stage costs and design parameters, map layout, event list, all numbers) | **The lead writes `docs/tier1-rules.md` and continues at once. Every value lives in data files. Marco reviews when he can and the lead applies corrections. Anything that touches theology, the failure conditions, the hard rules or scope still comes to Marco first.** | Wait for approval of the spec; ask per system |
+| 4 | Unattended time and spend | **Up to about 8 hours per run (overnight). Work that depends on a blocking checkpoint stops there; simulation, tests and content continue.** No spend cap was given. The lead cannot read exact spend inside the session and limits wall-clock time and the number of subagent runs. | About 3 hours; about 1 hour |
+
+### Hosting, license, toolchain, devices
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 5 | Hosting and when it publishes | **GitHub Pages; every push to `main` deploys.** | Manual deploy only; no hosting yet |
+| 6 | License | **Same model as Paul of Tarsus: source visible, all rights reserved. The lead adapts the Paul LICENSE text with this game's name.** | No license file yet; MIT |
+| 7 | Toolchain | **Node 26 and npm.** Planned tools: TypeScript, Vite, Vitest, Playwright, ESLint, PixiJS, a viewport library checked against the PixiJS version. | bun; pnpm |
+| 8 | Real test devices | **iPad (Safari), Android tablet, iPhone.** No low-end Android phone. | |
+
+Consequences the lead draws from answers 1, 2 and 5 together:
+
+- Every merge the lead makes is published. The gate therefore has to pass before a merge, not after.
+- GitHub Pages on a private repository needs a paid GitHub plan. The lead could not read the account's plan. If enabling Pages fails for that reason, the lead stops and reports instead of making the repository public.
+- The concept asks for regular tests on a real low-end phone. None is available, so the browser tests add a run with CPU throttling as a stand-in. This is weaker than a real device and is listed as an open point in `docs/progress.md`.
+
+### Open points in the concept
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 9 | Where tier 1 ends | **When every build stage has passed its design check and the one-year voyage food store is full. A closing text panel says the ark stands as commanded and that the next phase follows in a later version.** The seven-day phase and the door scene stay in tier 2. | Build stages complete only |
+| 10 | Deaths of Lamech and Methuselah | **Tied to build progress, with no interval stated. Lamech's death is told when a late build stage begins (the lead proposes the coating). Methuselah's death belongs to the final year and waits for tier 2. The text names no number of years, and the notes view says the timing in the game is an assumption.** | Fixed campaign years; not in tier 1 |
+| 11 | Names of people the account does not name | **Role names only: "Noah's wife", "Shem's wife", "Ham's wife", "Japheth's wife". Nephilim events have titles; no individual Nephilim or settlement dweller is given a name.** "Named Nephilim events" in the kickoff means events with their own titles. | Invented names for the wives; invented names for wives and event figures |
+| 12 | May the `content` agent read wol.jw.org | **Yes: single pages, read-only, in English and German, to look up a verse or a historical detail before paraphrasing it. Nothing is saved, nothing is downloaded in bulk, no script fetches from the site. `docs/content-check.md` records which page was read for each item. Every item stays `needs-check` until Marco has checked it by hand.** | No web access for agents |
+
+Also settled with question 9: the concept's tier table lists the warning system and family unity under tier 2, and the kickoff lists both under tier 1. The kickoff holds.
+
+### Interface, scope extras, reporting
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 13 | How the published build shows texts that are still `needs-check` | **A prototype notice on the title screen (unfinished, content not yet checked) and a small "not yet checked" mark on every text panel that is still `needs-check`. The mark goes away per item when Marco clears it in `docs/content-check.md`.** | Title notice only; hold content back; publish as it is |
+| 14 | Do "+" and "×" on buttons count as cross shapes | **No. Text glyphs are letters: "+", "−" and "×" as characters on buttons are allowed. Drawn markers, cursors and highlights on the map still avoid cross shapes.** | Avoid them in the interface too |
+| 15 | Save export code and installable offline app | **Neither in tier 1.** Tier 1 has automatic saves after every turn and yearly restore points in IndexedDB. Both extras are listed for a later tier. | Export code in tier 1; both in tier 1 |
+| 16 | How checkpoints are shown | **One private page per checkpoint with desktop, tablet and landscape phone side by side and the short notes; the lead gives the link. The files are also in `docs/checkpoints/` and listed in `docs/progress.md`.** | Open the files locally; paths only |
+
+## 2026-12-05: findings that change the kickoff's assumptions
+
+- **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.
+- **Subagents can start other subagents by default** in this version, up to three layers deep. The kickoff assumed they cannot. To keep all hand-offs with the lead, no agent definition lists the Agent tool.
+
+## 2026-12-05: defaults the lead took without asking
+
+These follow from the concept, the kickoff or the Paul project and did not seem to need a question. Marco can overrule any of them.
+
+| Topic | Default | Why |
+| --- | --- | --- |
+| Source language of the strings | English is written first; German is the translation and records the fingerprint of the English line it was made from | Same as paul-of-tarsus (CONTRIBUTING section 8) |
+| Scripture paraphrases in German | Written by the `content` agent from the German Study Edition, not translated from English by the `translator` agent | CONTRIBUTING section 8 |
+| `.claude/` in git | `.claude/agents/` and `.claude/settings.json` are committed; `.claude/settings.local.json` is ignored | The agent definitions are part of how this project is built. Paul ignores all of `.claude/` |
+| Review by Gemini 4 Carbon | The lead cannot call Gemini. It puts the design document, each balance report and the test plan in `docs/review/` for Marco to take there | The concept names Gemini as independent reviewer |
+| Jokes | None in tier 1 | Paul's rule: every joke needs Marco's approval |
+| Worship evening on screen | The family together and a text panel. No altar, no rite | CONTRIBUTING section 3 |
+| Site address | The build uses relative paths, so it works under `…github.io/project-tevah/` and under a custom domain | No domain was named |
+| Fonts | System font stacks only | Hard rule: no font assets from outside |
+| Names of the four season turns | Internal ids are `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are content and stay `needs-check` | What the account says about seasons before the Flood has to be checked before the game calls a turn "winter" |
+| Map | The map is the same in every game (fixed map seed). The seed for events differs per campaign | "One map" in the tier 1 list; seeded events in the concept |
