@@ -208,6 +208,26 @@ Also noted from the same message: the terrain of the 3D study is on the right tr
 
 How the lead handles the references: the two pages are read for facts only, by the `content` agent, and what they establish goes into `docs/history-notes.md` in our own words. No picture from those pages is copied or imitated. Houses of ancient Israel are later than Noah's time, and nothing read so far describes houses before the Flood, so the notes view gets an entry that says the houses are a game assumption drawn after the houses of ancient Israel.
 
+## 2026-12-05: tent dwellers and smiths
+
+Marco proposed two additions to the settlements. His words: "for settlements outside of Noah's dwellings there could also be some tent dwellers (refer to the bible text about the family that dwelled in tents before noah's time). also iron was wrought at that time. maybe Noah can buy /repair his tools with the smiths. They also sell weapons which noah would not touch." The lead named the costs (a new game system that the tier 1 list does not have; weapons are an inference, not stated in what was read so far) and asked three questions with the question tool. He then asked: "also read all information available on wol.jw.org on tubal-cain".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 40 | Tent dwellers in the settlements | **Tents with livestock.** Some settlements are tent camps or have tents beside the mud houses, with sheep, goats or cattle as simple models. | Tents and pens without animals; no tents |
+| 41 | Smiths who work iron | **A light mechanic in tier 1.** The household's tools wear with use and slow the work when worn. A member can take them to a settlement that has a smith for a season, and the household pays in food or timber. | A smithy on the map now and the mechanic later; scenery only |
+| | Weapons at the smith's | **Not answered** (the third question came back without an answer). Until Marco decides, the lead's default is the cautious one: no weapon is modelled and none can be chosen; whether a text mentions them at all waits for the lookup on Tubal-cain. | |
+
+Decision 41 adds a system to tier 1, so it changes the scope the kickoff set. It is Marco's change.
+
+What follows, as the lead reads it:
+
+- The passage (Genesis 4:19-22) and everything wol.jw.org has on Tubal-cain is being read by the `content` agent; `docs/history-notes.md` gets what is established and what is not.
+- The game shows a smith in a settlement, not Tubal-cain himself, unless the lookup supports more.
+- That the household traded with the people around it is not stated in anything read so far. It is a game assumption and gets a notes entry, like the tents, the livestock and the smithy.
+- The rule for tools (how they wear, what a repair costs, what a worn tool does) is written by the lead into `docs/tier1-rules.md` and built by the `sim-core` agent, with the balance values.
+- The hard rule stands: no combat, no player-chosen violence. No order to take a weapon will exist.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
