@@ -385,6 +385,16 @@ The lead told him what the rules and the notes said until then (the violence is 
 
 The lead's reading, not Marco's words: for decision 74, tone and colour only, on one shared face model, never caricature; the texts of the game still give the Nephilim no height and do not call them giants (history notes C2), and the picture is labelled as a game assumption; village people stand on the same base body as the family (decision 61) and have no names (CONTRIBUTING section 2). For the map: a Nephilim figure is never drawn within two hexes of a family member, so that the note "never close to the family" (`note.assumption.nephilim_shown`) stays true even when a member crosses a threatened region; the figures are a display of the region's state and change no rule.
 
+## 2026-12-05: blocking checkpoint 1, the 3D map
+
+The lead showed Marco the map in 3D at desktop, tablet and phone size as a private page (the pictures are in `docs/checkpoints/2026-12-05-map/`), with his own verdict and the planning view's white fog named as not for approval.
+
+| # | Matter | Marco's words | What follows |
+| --- | --- | --- | --- |
+| 78 | The look of the map | "texture of ground and the whole map look just fine. Buildings on it a bit rough though. may be because of just rendering ground? I would like to see a scene with the family home if that is possible at this stage." | **The ground and the map as a whole are approved.** Work that depends on this look may go on. The buildings get a detail pass, the home first. The family is put onto the real map, and Marco is shown the home at the closest zoom with the family there. |
+
+Still open from the same evening: the faces of the family figures (accept as they are, look for a better free head, or leave them to the polishing run) and whether the tones are right.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

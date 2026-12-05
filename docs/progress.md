@@ -2,6 +2,33 @@
 
 Newest entry at the top. Each entry: date, step, what changed, test status, open questions.
 
+## 2026-12-05 · Step 3: the map in 3D; blocking checkpoint 1 approved for ground and map
+
+**Done**
+
+- The renderer on three.js: camera (wheel, pinch, drag, tap selects), terrain with relief, ground from CC0 texture sets blended by what lies there and by slope, a lower sun with soft shadows, fields with furrows and rows as geometry, forest with two conifer habits and low-detail trees far out, settlements with dwellings, smithy, tents, a pen and animals, the building ground with tools, hex borders, region rims, mist over unexplored land, the flat planning view.
+- Models by our own Blender scripts (three passes), `docs/assets.md` with a link to every third-party source.
+- The checkpoint tool takes map views for a fixture: `npm run checkpoint -- map --fixture midgame`.
+
+**Checkpoint 1** (pictures: `docs/checkpoints/2026-12-05-map/midgame-{planning,middle,close}-{desktop,tablet,phone-landscape}-en.png`, and `midgame-{settlement,forest-edge,regions}-desktop-en.png`)
+
+- Shown to Marco as a private page on 2026-12-05. His answer (decision 78): the ground and the whole map look fine; the buildings are a bit rough; he wants to see a scene with the family home.
+- Not for approval and being corrected: the planning view's unexplored land (a white surface that read as snow).
+
+**Test status**
+
+`npm run gate` passes on `step/03-render`: 1,034 unit tests, the campaign quick check, the asset check, 595 browser tests.
+
+**Next**
+
+- A detail pass on the buildings, the home first.
+- The family on the map (figures loaded by the renderer), and the home scene for Marco.
+- Review of the branch by the `reviewer` agent, then the merge.
+
+**Open for Marco**
+
+- The family's faces and tones (page shown the same evening).
+
 ## 2026-12-05 · Steps 2d and 5d: ridicule once per season; texts for the smith, trade and the family's warning
 
 **Done**
