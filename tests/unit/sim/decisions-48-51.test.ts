@@ -342,7 +342,7 @@ describe('saving: the new fields of section 22 and unknown fields', () => {
       if (!r.ok) throw new Error('failed');
       c = r.campaign;
     }
-    expect(sim.FORMAT_VERSION).toBe(3);
+    expect(sim.FORMAT_VERSION).toBe(4);
     const old = JSON.parse(sim.serializeCampaign(c)) as Json;
     old.formatVersion = 2;
     let stripped = 0;
@@ -358,10 +358,10 @@ describe('saving: the new fields of section 22 and unknown fields', () => {
     const v2 = JSON.stringify(old);
     const loaded = sim.deserializeCampaign(v2);
     if (!loaded.ok) throw new Error(JSON.stringify(loaded));
-    expect(loaded.campaign.formatVersion).toBe(3);
+    expect(loaded.campaign.formatVersion).toBe(sim.FORMAT_VERSION);
     expect(loaded.campaign).toEqual(c);
     expect(JSON.stringify(old)).toBe(v2);
-    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2']);
+    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2', '3']);
     // A format-1 save still loads through both migrations.
     const v1 = JSON.parse(v2) as Json;
     v1.formatVersion = 1;

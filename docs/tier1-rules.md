@@ -32,12 +32,15 @@ Written 2026-12-05 by the lead agent, under Marco's answer 3 in `docs/decisions.
 | `tarpit` | 1 | Does not run out |
 | `settlement` | 1 | People of the world of that time. Target of the warning |
 | `home` | 1 | The household's dwelling, larder and store |
-| `ark` | 1 | The build site, next to `home` |
+| `ark` | 1 | The ark's footprint: the ark and its building ground, 24 hexes (see below). The build site is its hex next to `home` |
 
-- Constraints on the generated map: `home` and `ark` are neighbours, west of the centre. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16; one or two of them have a smith, and one or two are tent camps or have tents beside their houses (section 22; decisions 40 and 41). One river crosses the map with two or three fords.
+- **The ark's footprint** (decision 79). A hex on the map is 20 m across, and the ark stands at the people's scale, as houses and people do. It stands on a row of 8 hexes from west to east, long enough for the largest design on offer (350 by 60 cubits, about 156 by 27 m). The rows above and below that row, in the same 8 columns, are its building ground, because the ark is wider than one row. These 24 hexes have terrain `ark`, belong to the home region and are explored from the start. Nothing else lies on them: no field, forest, hill, water, ford, tar pit or settlement, and no river runs through them. The footprint lies at least two hexes from every edge of the map.
+- **The build site** is the end of the ark's row next to `home`, called the `ark` hex. Path costs `d` are measured from it.
+- **The footprint is one place for orders** (the lead's reading of decision 79). An order at the site given on any hex of the footprint is the same order on the `ark` hex: the same work, the same path cost, and members with the same task on different footprint hexes are one team. At the season's end they stand on the `ark` hex. `store` given on the footprint is the same order on `home`. `explore` is not offered there: the footprint is explored from the start.
+- Constraints on the generated map: `home` and the `ark` hex are neighbours, west of the centre, and `home` is not on the footprint. At least 6 `field` hexes lie within 3 steps of `home`. Forest lies in three belts by path cost from the site: near (cost 3 to 6, about 8 hexes), middle (7 to 12, about 20 hexes) and far (13 to 20, about 40 hexes). Two groups of tar pits lie at path cost of about 8 and about 14. Three settlements lie at path cost 9 to 16; one or two of them have a smith, and one or two are tent camps or have tents beside their houses (section 22; decisions 40 and 41). One river crosses the map with two or three fords.
 - Fields next to a settlement belong to that settlement. The household does not farm them: an order to do so is not possible.
-- **Regions.** The map is divided into 9 named regions. The home region contains `home`, `ark` and the nearest fields. One far forest region and the home region are *protected*: they never become unsafe. Every other region has a danger weight of 1, 2 or 3; a region with a settlement has 3.
-- **Fog.** At the start, hexes within 3 steps of `home` are explored. At each season's end, hexes within 2 steps of every family member are explored. Orders can target explored hexes only; `explore` can also target an unexplored hex that touches an explored one.
+- **Regions.** The map is divided into 9 named regions. The home region contains `home`, the whole footprint and the nearest fields. One far forest region and the home region are *protected*: they never become unsafe. Every other region has a danger weight of 1, 2 or 3; a region with a settlement has 3.
+- **Fog.** At the start, hexes within 3 steps of `home` and the hexes of the ark's footprint are explored. At each season's end, hexes within 2 steps of every family member are explored. Orders can target explored hexes only; `explore` can also target an unexplored hex that touches an explored one.
 - **Path cost** between two hexes is the cheapest sum of entry costs over explored hexes. Hexes in an `unsafe` region are blocked. The path cost from the site to a hex is called `d` below.
 
 ## 3. The household
@@ -99,6 +102,7 @@ A member's **work** in a season is
 | `visit_smith` | a `settlement` hex that has a smith | at least one named set is below 100, and the larder holds its price beyond this season's meal | Section 22 |
 | `stay` | `home` | | Nothing. The default order |
 
+- `ark` in the table above is the build site. The whole footprint is one place for orders (section 2): `hew`, `join`, `boil_tar` and `coat` may be given on any of its hexes and count as given on the `ark` hex; `store` given there counts as given on `home`.
 - A member is on the hex of the order at the season's end. This is the position that the safety check uses (section 11).
 - An order that is not possible (unexplored target, blocked path, missing skill, farming in `fallow`) is treated as `stay`. The interface does not let the player give one.
 - Work started in one task can be used by another in the same season: logs felled this season can be hauled, hewn and joined this season. Tasks are resolved in the order of section 16.
@@ -321,6 +325,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 32. Learning skills by practice.
 33. A level of violence that keeps rising through the campaign.
 34. Rest days, and time set aside to comfort one another after a death.
+35. The building site: that the ark was built on open ground beside the household's home, with room to work along both its long sides. The account gives the ark's size (Genesis 6:15) and does not describe where or how the site was laid out.
 
 ## 18. Randomness
 

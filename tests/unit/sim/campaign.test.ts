@@ -22,7 +22,7 @@ import { atStage, deepFreeze, exploreAll, learn, map, patch, plan, quietSeed } f
 
 const homeField = map.fields.find((f) => map.hexes[f]!.region === 'home_valley')!;
 const homeForest = map.forests.find((f) => map.hexes[f]!.region === 'home_valley')!;
-const hillsForest = map.forests.find((f) => map.hexes[f]!.region === 'northern_hills')!;
+const hillsForest = map.forests.find((f) => map.hexes[f]!.region === 'southern_hills')!;
 
 /** For each failure: a state, a plan that fails with it, and a changed plan that passes. */
 function cases(): Record<FailureId, { state: GameState; fails: SeasonPlan; passes: SeasonPlan }> {
@@ -33,7 +33,7 @@ function cases(): Record<FailureId, { state: GameState; fails: SeasonPlan; passe
     fields: base.fields.map((f) => (f.hex === homeField ? { ...f, sown: 20, tended: 20 } : f)),
   });
   const farm = { task: 'farm', hex: homeField } as const;
-  const danger = patch(base, { regions: base.regions.map((r) => (r.id === 'northern_hills' ? { ...r, status: 'threatened' } : r)) });
+  const danger = patch(base, { regions: base.regions.map((r) => (r.id === 'southern_hills' ? { ...r, status: 'threatened' } : r)) });
   const frame = learn(atStage(base, 'frame'), 'carpentry');
   const mismatch = patch(frame, {
     design: { ...frame.design, hull_length: 250 },
@@ -153,7 +153,7 @@ describe('saving: versioned JSON with a place for migrations', () => {
       const result = referenceSeason(campaign);
       if (result.ok) campaign = result.campaign;
     }
-    expect(FORMAT_VERSION).toBe(3);
+    expect(FORMAT_VERSION).toBe(4);
     const old = JSON.parse(serializeCampaign(campaign)) as Record<string, unknown> & { current: Record<string, unknown>; seasonStart: Record<string, unknown>; restorePoints: Record<string, unknown>[] };
     old.formatVersion = 1;
     for (const s of [old.current, old.seasonStart, ...old.restorePoints]) {

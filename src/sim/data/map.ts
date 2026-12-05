@@ -22,10 +22,16 @@ export const TERRAIN_COST: Readonly<Record<TerrainId, number | null>> = {
   ark: 1,
 };
 
-/** Section 2: `home` and `ark` are neighbours, west of the centre (column, row). */
-export const HOME_CELL = { col: 9, row: 8 } as const;
-/** Section 2: the build site. Path costs `d` are measured from here. */
-export const ARK_CELL = { col: 10, row: 8 } as const;
+/** Section 2: `home` (column, row): next to the `ark` hex, west of the centre. */
+export const HOME_CELL = { col: 11, row: 8 } as const;
+/**
+ * Section 2 (decision 79): the ark's row, `length` hexes from `firstCol` eastwards in `row`. The ark
+ * stands on it at the people's scale (the largest design, 350 by 60 cubits, is about 156 by 27 m;
+ * a hex is 20 m across). The rows above and below, in the same columns, are its building ground.
+ * The end of the row next to `home` is the `ark` hex, the build site from which path costs `d` are
+ * measured.
+ */
+export const ARK_ROW = { row: 8, firstCol: 3, length: 8 } as const;
 
 /** Section 2: hexes within this many steps of `home` are explored at the start. */
 export const START_EXPLORED_RADIUS = 3;
@@ -137,7 +143,7 @@ export const RIVER = {
 } as const;
 
 export interface RegionDef {
-  /** Map generation: every hex belongs to the region with the nearest centre (column, row). */
+  /** Map generation: every hex belongs to the region with the nearest centre (column, row); the ark's footprint belongs to the home region. */
   readonly centre: { readonly col: number; readonly row: number };
   /** Section 2: danger weight 1 to 3 (0 for a protected region). A region with a settlement has 3. */
   readonly weight: number;
@@ -147,12 +153,16 @@ export interface RegionDef {
   readonly hills: number;
 }
 
-/** Section 2: the nine regions. `home_valley` and the far forest region `western_woods` are protected. */
+/**
+ * Section 2: the nine regions. `home_valley` and the far forest region `western_woods` are protected.
+ * Round 2f (decision 79) moved the centres of the two hill regions two columns east, so that the
+ * western woods reach round the west end of the ark's footprint into the far corners.
+ */
 export const REGION_DEFS: Readonly<Record<RegionId, RegionDef>> = {
   home_valley: { centre: { col: 10, row: 8 }, weight: 0, protected: true, hills: 0 },
   western_woods: { centre: { col: 2, row: 8 }, weight: 0, protected: true, hills: 0.35 },
-  northern_hills: { centre: { col: 6, row: 1 }, weight: 1, protected: false, hills: 0.35 },
-  southern_hills: { centre: { col: 6, row: 15 }, weight: 1, protected: false, hills: 0.35 },
+  northern_hills: { centre: { col: 8, row: 1 }, weight: 1, protected: false, hills: 0.35 },
+  southern_hills: { centre: { col: 8, row: 15 }, weight: 1, protected: false, hills: 0.35 },
   upper_river: { centre: { col: 15, row: 2 }, weight: 2, protected: false, hills: 0.1 },
   lower_river: { centre: { col: 15, row: 13 }, weight: 2, protected: false, hills: 0.1 },
   river_bend: { centre: { col: 16, row: 8 }, weight: 3, protected: false, hills: 0.05 },

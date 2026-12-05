@@ -51,7 +51,11 @@ export type { Output } from './resolve.ts';
 export { emptyPlan } from './api.ts';
 
 // The map (section 2).
-/** getMap(): the one fixed map (terrain, regions, fertility, full timber, axial coordinates, the settlements with a smith or tents). Not part of the state. */
+/**
+ * getMap(): the one fixed map (terrain, regions, fertility, full timber, axial coordinates, the settlements with a smith or tents,
+ * and the ark's footprint: `arkFootprint`, its 24 hexes, and `arkRow`, the 8 hexes the ark stands on from west to east;
+ * `ark` is the build site at the row's end next to `home`). Not part of the state; it holds no hidden value.
+ */
 export { getMap } from './mapgen.ts';
 export type { GameMap, MapHex } from './mapgen.ts';
 /** Hex helpers: hexIndex(col, row), neighbours(index), distance(a, b), hexesWithin(centre, radius). */

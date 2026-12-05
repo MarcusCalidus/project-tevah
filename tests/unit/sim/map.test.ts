@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ARK_ROW,
   FERTILITY_MAX,
   FERTILITY_MIN,
   FIELD_MIN_NEAR_HOME,
@@ -27,6 +28,7 @@ import type { RegionId } from '../../../src/sim/ids.ts';
 import { generateMap, getMap } from '../../../src/sim/mapgen.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { costField } from '../../../src/sim/paths.ts';
+import * as sim from '../../../src/sim/index.ts';
 import { map } from './helpers.ts';
 
 const free = costField(map.ark, (i) => TERRAIN_COST[map.hexes[i]!.terrain]);
@@ -189,10 +191,83 @@ describe('section 2: map', () => {
     expect(timber).toBeGreaterThanOrEqual(need);
   });
 
-  it('section 2 fog: hexes within 3 steps of home are explored at the start, and no others', () => {
+  it('section 2 fog: hexes within 3 steps of home and the ark footprint are explored at the start, and no others', () => {
     const state = newGame(1);
-    const near = new Set(hexesWithin(map.home, START_EXPLORED_RADIUS));
+    const near = new Set([...hexesWithin(map.home, START_EXPLORED_RADIUS), ...map.arkFootprint]);
     state.explored.forEach((e, i) => expect(e).toBe(near.has(i) ? 1 : 0));
     expect(axialR(map.home)).toBe(map.hexes[map.home]!.row);
+    // The footprint reaches beyond the radius round home: its far end is explored only because it is footprint.
+    expect(distance(map.home, map.arkRow[0]!)).toBeGreaterThan(START_EXPLORED_RADIUS);
+  });
+});
+
+describe('section 2 (decision 79): the ark footprint', () => {
+  const at = (i: number) => map.hexes[i]!;
+
+  it('is a row of 8 hexes from west to east, with the rows above and below in the same columns: 24 hexes', () => {
+    expect(map.arkRow).toHaveLength(ARK_ROW.length);
+    expect(ARK_ROW.length).toBe(8);
+    const row = at(map.arkRow[0]!).row;
+    map.arkRow.forEach((h, k) => {
+      expect(at(h).row).toBe(row);
+      expect(at(h).col).toBe(at(map.arkRow[0]!).col + k);
+      if (k > 0) expect(distance(h, map.arkRow[k - 1]!)).toBe(1);
+    });
+    const expected = [row - 1, row, row + 1].flatMap((r) => map.arkRow.map((h) => at(h).col + r * MAP_COLS)).sort((a, b) => a - b);
+    expect(map.arkFootprint).toEqual(expected);
+    expect(map.arkFootprint).toHaveLength(24);
+    expect(new Set(map.arkFootprint).size).toBe(24);
+  });
+
+  it('lies east to west and at least two hexes from every edge of the map', () => {
+    const cols = map.arkFootprint.map((h) => at(h).col);
+    const rows = map.arkFootprint.map((h) => at(h).row);
+    expect(Math.max(...cols) - Math.min(...cols) + 1).toBe(8);
+    expect(Math.max(...rows) - Math.min(...rows) + 1).toBe(3);
+    expect(Math.min(...cols)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...cols)).toBeLessThanOrEqual(MAP_COLS - 3);
+    expect(Math.min(...rows)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...rows)).toBeLessThanOrEqual(MAP_ROWS - 3);
+  });
+
+  it('has the build site at the end of its row next to home; home is not on it', () => {
+    expect(map.arkRow).toContain(map.ark);
+    expect([map.arkRow[0], map.arkRow[map.arkRow.length - 1]]).toContain(map.ark);
+    expect(distance(map.home, map.ark)).toBe(1);
+    const otherEnd = map.ark === map.arkRow[0] ? map.arkRow[map.arkRow.length - 1]! : map.arkRow[0]!;
+    expect(distance(map.home, otherEnd)).toBeGreaterThan(distance(map.home, map.ark));
+    expect(map.arkFootprint).not.toContain(map.home);
+  });
+
+  it('is reserved: every footprint hex is terrain ark (cost 1) in the home region, and no other hex is', () => {
+    const home = at(map.home).region;
+    for (const h of map.hexes) {
+      const inside = map.arkFootprint.includes(h.index);
+      expect(h.terrain === 'ark', `hex ${h.index}`).toBe(inside);
+      if (!inside) continue;
+      expect(h.region).toBe(home);
+      expect(h.fertility).toBe(0);
+      expect(h.fullTimber).toBe(0);
+    }
+    expect(TERRAIN_COST.ark).toBe(1);
+    for (const list of [map.fields, map.forests, map.tarpits, map.settlements]) {
+      expect(list.filter((h) => map.arkFootprint.includes(h))).toEqual([]);
+    }
+    expect(map.arkFootprint.every((h) => cost(h) <= ARK_ROW.length)).toBe(true);
+  });
+
+  it('lies whole in the home region, and every region is one connected piece', () => {
+    for (const r of REGIONS) {
+      const hexes = map.hexes.filter((h) => h.region === r).map((h) => h.index);
+      expect(groups(hexes), r).toHaveLength(1);
+    }
+  });
+
+  it('is given to the interface and the renderer through getMap, frozen', () => {
+    const shown = sim.getMap();
+    expect(shown.arkFootprint).toEqual(map.arkFootprint);
+    expect(shown.arkRow).toEqual(map.arkRow);
+    expect(Object.isFrozen(shown.arkFootprint)).toBe(true);
+    expect(Object.isFrozen(shown.arkRow)).toBe(true);
   });
 });

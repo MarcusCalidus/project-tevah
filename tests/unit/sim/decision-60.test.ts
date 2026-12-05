@@ -134,8 +134,14 @@ describe('decision 60: ridicule after warning weighs once a season', () => {
           }
           // `unity_word` reports a change of the word, which follows the unity number.
           const words = (report: readonly ReportEntry[]) => report.filter((e) => e.id !== 'unity_word');
-          const { unity: u, lastReport, ...rest } = r.state;
-          hash.update(JSON.stringify({ report: words(r.report), events: r.events, state: rest, lastReport: words(lastReport) }));
+          // Round 2f (decision 79) rearranged the map: the state is compared without what depends on
+          // it (standing timber, the list of fields, the index of `home`).
+          const { unity: u, lastReport, ...all } = r.state;
+          const rest: Partial<typeof all> = { ...all };
+          delete rest.timber;
+          delete rest.fields;
+          const members = all.members.map((m) => ({ ...m, position: m.position === map.home ? 'home' : m.position }));
+          hash.update(JSON.stringify({ report: words(r.report), events: r.events, state: { ...rest, members }, lastReport: words(lastReport) }));
           // Before decision 60 each ridicule cost 3; now the season's first one does.
           const n = r.events.filter((e) => e.id === 'warn_response' && e.params.kind === 'ridicule').length;
           unity.push(u - Math.max(0, n - 1) * 3);
@@ -211,5 +217,9 @@ describe('decision 60: the probe of the review', () => {
   }, 60_000);
 });
 
-/** Digests recorded with the code before decision 60 (commit e34d283), see the test above. */
-const BEFORE_DECISION_60 = { digest: '66ef2415992d96fb', unity: 'ed9ef179bcfe9c0a' };
+/**
+ * Digests recorded with the code before decision 60 (commit e34d283), see the test above. The first
+ * was recorded again in round 2f, with that commit's code and the map-free comparison above (it was
+ * '66ef2415992d96fb' with the whole state).
+ */
+const BEFORE_DECISION_60 = { digest: 'ad960f24b9d2edb6', unity: 'ed9ef179bcfe9c0a' };
