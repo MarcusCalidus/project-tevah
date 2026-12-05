@@ -371,14 +371,14 @@ Only three points bear on the game. The rest of the chapter (the birds, the date
 
 ### What the game should change
 
-1. **Trade in Noah's day (decision 47).** Rules section 17, item 29, now names decision 47 but still says "the trade is invented" beside it, and the notes view has no entry for the smith yet. Add an entry that says, as a game assumption, that people bought and sold in Noah's time; that Jesus compared the days of Noah and of Lot (Luke 17:26-30); that **verse 27, on Noah's day, names eating, drinking and marrying, while verse 28, on Lot's day, names buying and selling**; and that the video portrays buying and selling in Noah's day (section D). The entry cites Luke 17:28 for trade and never Luke 17:27.
-2. **Ridicule is not in the verses.** Rules section 13 still says that the concept cites Matthew 24:38, 39 for "ridicule or indifference"; the verses support indifference only. Cite Matthew 24:39 for indifference, and say in `note.assumption.settlement_people` (or a new entry) that mockery is the game's assumption, following how the publications portray the response (*Imitate Their Faith*, chapter 2). Never cite 2 Peter 3:3 for it.
-3. **`note.account.animals.body`** (both languages) tells Genesis 7:2, 3 without its time. Add that Jehovah said this seven days before the Flood (Genesis 7:1-4), so that it does not read as part of the commission.
+1. **Trade in Noah's day (decision 47).** Rules section 17, item 29, now names decision 47 but still says "the trade is invented" beside it, and the notes view has no entry for the smith yet. Add an entry that says, as a game assumption, that people bought and sold in Noah's time; that Jesus compared the days of Noah and of Lot (Luke 17:26-30); that **verse 27, on Noah's day, names eating, drinking and marrying, while verse 28, on Lot's day, names buying and selling**; and that the video portrays buying and selling in Noah's day (section D). The entry cites Luke 17:28 for trade and never Luke 17:27. **Done** for the text in content round 3 (`note.assumption.trade`); the wording of rules section 17, item 29, is the lead's.
+2. **Ridicule is not in the verses.** Rules section 13 still says that the concept cites Matthew 24:38, 39 for "ridicule or indifference"; the verses support indifference only. Cite Matthew 24:39 for indifference, and say in `note.assumption.settlement_people` (or a new entry) that mockery is the game's assumption, following how the publications portray the response (*Imitate Their Faith*, chapter 2). Never cite 2 Peter 3:3 for it. **Done** for the texts in content round 3 (`response.*` without a verse for ridicule, `note.assumption.settlement_people`); rules section 13 is the lead's.
+3. **`note.account.animals.body`** (both languages) tells Genesis 7:2, 3 without its time. Add that Jehovah said this seven days before the Flood (Genesis 7:1-4), so that it does not read as part of the commission. **Done** in content round 3.
 4. **`instruction.household.body`** (both languages): optionally follow the verse's order (his sons, his wife, his sons' wives; Genesis 6:18). The meaning is already right.
 5. **The title of `instruction.did_so`** ("Just so", both languages) reads like an outcome before any work is done. Either give the panel a title that marks it as the account's own close of the commission, or show it only at the end, where `event.complete.body` already tells Genesis 6:22. The maintainer decides.
-6. **Who warns (decision 48).** `note.assumption.warning_shown.body` still says that only Noah's visits are shown as warning, and `note.assumption.warning_reminder.body` that the reminder comes when Noah has not warned. Reword both for any member of the household, keep Noah as the preacher of righteousness (2 Peter 2:5), and say that the family's warning with him follows how the publications portray it (rules section 17, item 13).
-7. **Building time (decision 49).** `note.assumption.building_time.body` still gives *Insight*'s reading (40 or 50 years likely remained). Reword it: no verse gives the time; the publications speak of perhaps 40 to 50 years of building.
-8. **Ark stores (decisions 50 and 51).** `note.assumption.food.body` should say that the ark stores stand for food and water as a game assumption (Genesis 6:21 names food only), and that food can be stored in the ark only once the compartments are built, which is a game rule. If the ark stores get a description in the interface, it says the same.
+6. **Who warns (decision 48).** `note.assumption.warning_shown.body` still says that only Noah's visits are shown as warning, and `note.assumption.warning_reminder.body` that the reminder comes when Noah has not warned. Reword both for any member of the household, keep Noah as the preacher of righteousness (2 Peter 2:5), and say that the family's warning with him follows how the publications portray it (rules section 17, item 13). **Done** in content round 3, with `event.warn_reminder` too.
+7. **Building time (decision 49).** `note.assumption.building_time.body` still gives *Insight*'s reading (40 or 50 years likely remained). Reword it: no verse gives the time; the publications speak of perhaps 40 to 50 years of building. **Done** in content round 3 (it names *Imitate Their Faith*).
+8. **Ark stores (decisions 50 and 51).** `note.assumption.food.body` should say that the ark stores stand for food and water as a game assumption (Genesis 6:21 names food only), and that food can be stored in the ark only once the compartments are built, which is a game rule. If the ark stores get a description in the interface, it says the same. **Done** in content round 3, as two new entries (`note.assumption.stores_water`, `note.assumption.storing_late`) and `resource.stores.note`.
 9. **Two doubtful readings** to check on the page before any text relies on them: Genesis 7:16 (whether "male and female" refers to the animals, A7) and the study note on Hebrews 11:7 about rain (A17). No game text cites either today.
 10. **C1 of these notes** says *Insight* "Noah" ties Matthew 24:38, 39 to everyday life; today's two readings tie it to heavy drinking. Settle it on the page before a text cites *Insight* for it.
 
@@ -808,7 +808,7 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 
 **What it is.** An animated video on jw.org for families, about 24 minutes, German title „Noah – er wandelte mit Gott“, media item `pub-ivno_x_VIDEO`, page https://www.jw.org/de/bibliothek/videos/#de/mediaitems/VODMoviesAnimated/pub-ivno_x_VIDEO. It is a dramatization: it shows how the publications portray the account, and it is not scripture.
 
-**How it was read.** It has no subtitles. At the maintainer's request its German audio was transcribed on the maintainer's machine on 2026-12-05 with a speech-recognition program; the lead read the transcript, and the video, the audio and the transcript were then deleted. The `content` agent did not see the video or the transcript and wrote this section from the lead's notes. **An automatic transcript mishears words: listen to the passage before a game text relies on any point below.**
+**How it was read.** No subtitle file was found for it (a later copy carried captions on screen: D2). At the maintainer's request its German audio was transcribed on the maintainer's machine on 2026-12-05 with a speech-recognition program; the lead read the transcript, and the video, the audio and the transcript were then deleted. The `content` agent did not see the video or the transcript and wrote this section from the lead's notes. **An automatic transcript mishears words: listen to the passage before a game text relies on any point below.**
 
 **What the video portrays.** Each sentence about the video says by itself that it reports the video: what the video shows, or what its narration says. Sentences that set it beside the verses or *Insight* are marked as a comparison.
 
@@ -827,21 +827,66 @@ Asked for by the maintainer: smiths in the settlements, where the household's wo
 
 | Point | The game today | Agrees or differs |
 | --- | --- | --- |
-| 1 Buying and selling | Decision 47; the smith takes food for repairs (rules section 22) | Agrees with the video; the verses name trade only for Lot's day (Luke 17:28). Change item 1 of section A |
+| 1 Buying and selling | Decision 47; the smith takes food for repairs (rules section 22) | Agrees with the video; the verses name trade only for Lot's day (Luke 17:28). Done: `note.assumption.trade` |
 | 2 Nephilim as giants who beat people | Events say only that violent men made a region unsafe (`event.nephilim_event_*`) | The game says less than the video, which keeps it within scripture and *Insight*. No change |
 | 3 Birth order, the sons' help | Shem, Ham, Japheth in the account's order; all eight work (rules section 3) | Agrees; the game names no birth order |
 | 4 Chest shape, flat bottom, square sides | Decision 17; the ark drawn as a box | Agrees |
 | 4 Size in rounded metres | Design screen in cubits; `note.account.size.body` gives 133.5 × 22.3 × 13.4 m | Agrees; the video rounds. No change |
 | 4 Cleared base near a forest | Near forest belt at path cost 3 to 6 from the site (rules section 2) | Fits the map |
 | 4 Built by eight, with God's help | Family only; no miracle as a shortcut (CONTRIBUTING section 2) | Agrees; the game shows no help from God as an effect |
-| 5 The family warns | Any member may warn (decision 48; rules sections 3, 13, 17 item 13) | Agrees. The notes view texts still say only Noah: change item 6 of section A |
-| 5 Called fools, time wasted, no attention | `event.settlement_ridicule.*`, `response.*` | Agrees with the video's portrayal; ridicule is not in a verse (change item 2 of section A) |
-| 6 More than 40 years | "Perhaps 40 to 50 years" (decision 49, replacing decision 20); balance target about 45 years | Compatible. The notes view text still to change: change item 7 of section A |
+| 5 The family warns | Any member may warn (decision 48; rules sections 3, 13, 17 item 13) | Agrees. Done: the notes view texts now speak of any member (change item 6 of section A) |
+| 5 Called fools, time wasted, no attention | `event.settlement_ridicule.*`, `response.*` | Agrees with the video's portrayal; ridicule is not in a verse. Done: labelled as a game assumption (change item 2 of section A) |
+| 6 More than 40 years | "Perhaps 40 to 50 years" (decision 49, replacing decision 20); balance target about 45 years | Compatible. Done: `note.assumption.building_time` (change item 7 of section A) |
 | 7 Window openings all round | `window_gap` worded for both readings (decision 19); `instruction.window.body` follows Genesis 6:16 | Agrees; the video shows the first reading of B1 (a light gap round the top) |
 | 7 Door in the side | Stage `door`, shown as "Entrance" | Agrees |
-| 8 Food and water | The ark stores stand for food and water, as a game assumption (decision 50; rules section 9) | Agrees with the video. Genesis 6:21 names food only, so water is labelled as an assumption: change item 8 of section A |
+| 8 Food and water | The ark stores stand for food and water, as a game assumption (decision 50; rules section 9) | Agrees with the video. Genesis 6:21 names food only, so water is labelled as an assumption. Done: `note.assumption.stores_water` (change item 8 of section A) |
 | 9 The family led the animals in | No animal phase in tier 1; decision 23 | A tier 2 matter. Leading them in is the video's portrayal; Genesis 7:9, 15, 16 say that they went in to Noah, and CONTRIBUTING section 1 says that nobody catches, hunts or collects them. Whether members may be shown leading them is a question for the maintainer (section A, question 1) |
 | 10 Jehovah shut the door; "just so" | Failure message (decision 18); `instruction.did_so` | Agrees; the door is tier 2 |
+
+### D2. What the pictures of the video show
+
+Looked at by the lead on 2026-12-05 at the maintainer's request: one still every fifteen seconds, and a denser pass over the town scenes and over the clearing scenes. The video and the stills were then deleted. The video mixes painted scenes with scenes played by actors. Every point below reports how the video pictures a thing. It is a dramatization and no source for a fact about Noah's time. Nothing of its artwork is copied or imitated: the points serve our own models as a comparison only.
+
+**The captions.** The copy of the video that was downloaded for the pictures carried German captions on screen, with the sounds described as for viewers who cannot hear. The first reading above found no subtitle file and worked from the automatic transcript. The captions are in simple language and may shorten the narration, and only the captions on the stills were read. On these points they agree with the transcript:
+
+- The caption at the video's market scene names buying and selling among the things the people were after, beside marrying, eating and drinking (point 1).
+- One caption of the video makes the warning a task of Noah together with his family. The captions that follow it tell of laughter and mockery, and of nobody listening (point 5).
+- The video's captions describe the ark as a very large chest that is long and narrow with a flat bottom. They give its width as about 20 m, compare its height with a house of four storeys, and speak of windows on every side (points 4 and 7).
+- One caption of the video supposes that the ark was built near a forest (point 4).
+- The video's captions call Japheth the first son and Shem the second (point 3).
+- One caption of the video credits Jehovah with helping Noah to get the animals into the ark (point 9).
+
+**Towns and houses**
+
+- The video pictures towns as dense clusters of pale box-shaped houses with flat roofs, between one and three storeys high, with small square openings, outside stairs and roof terraces.
+- The video pictures a town wall of large rough stones and a gate with heavy wooden doors.
+- The video pictures a market on open ground before a town: stalls under cloth awnings on poles, goods in baskets and in clay pots and bowls on the ground, and a crowd.
+- In the video's indoor scenes the walls are plastered with mud, oil lamps stand in wall niches, and there are large storage jars, woven baskets and floor mats.
+
+**People and clothing**
+
+- The video dresses the men of Noah's family in loose tunics with short sleeves that end between the knee and the ankle, in plain earth and plant colours, tied with a wide cloth sash. In the video they wear a band or a wrapped cloth round the head, beards and sandals.
+- The video dresses the women of the family in ankle-length dresses, with a cloth over head and shoulders.
+
+**The work**
+
+- In the video the ark's outline is scratched into the ground with a stick, as a long rectangle.
+- The video's building place is a wide clearing at the edge of a forest of tall straight conifers with bare trunks. In the video stumps and brushwood lie on it, and the family is spread over it at work.
+- In the video a man swings a large wooden mallet, a caption names the sound of axe strokes, and a woman works on an axe head at a block beside a house.
+
+**The ark**
+
+- The video's paintings show the ark as a very long dark box of level planks in many courses, with upright ends and a nearly flat roof that overhangs a little.
+- The video's paintings show a row of small openings just under the roof along the sides.
+- The video's paintings show a long ramp on a timber trestle up to an opening in the side, scaffolding of poles tied with rope, and a hoist of poles with a rope.
+
+**For the game**
+
+- Clothing: the eight figures keep plain long garments (CONTRIBUTING section 4; decision 22), which means tunics to the calf with a sash and a head cloth for the men and ankle-length dresses with a head covering for the women, in plain colours. The video's pictures do not contradict this. It stays a labelled game assumption, because the account does not describe clothing.
+- A settlement can have a market of stalls under cloth awnings, with pots and baskets. This fits decision 47.
+- The building ground as a clearing with stumps at the forest's edge fits the map.
+- The ark as a long box of plank courses, with a row of openings under the roof and a ramp to the entrance, fits decisions 17 and 19. A row of openings is one of the two readings of Genesis 6:16 (B1).
+- **Not to take over:** the video's paintings brace scaffolds and trestles with crossing diagonals, close a window with a lattice of crossing slats, and hang a rope from the middle of a beam. Each of these is a cross or a T shape under CONTRIBUTING section 3. Our scaffolds use upright poles and level rails tied at the ends. The video pictures the Nephilim as huge men and shows blows, and the game shows neither (point 2).
 
 ## Questions for the maintainer
 

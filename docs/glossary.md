@@ -87,9 +87,9 @@ Looked up by the `content` agent on 2026-12-05 in the English and the German Stu
 | heir of righteousness | Erbe der Gerechtigkeit | Hebrews 11:7 / Hebräer 11:7 | The German verse ties the righteousness to faith („aus dem Glauben“) |
 | eight souls (footnote: persons) | acht Seelen (Fußnote: Personen) | 1 Peter 3:20 / 1. Petrus 3:20 | |
 | with seven others | mit sieben anderen | 2 Peter 2:5 / 2. Petrus 2:5 | |
-| Noah, Daniel, Job | Noah, Daniel, Hiob | Ezekiel 14:14, 20 | German book name not seen on the page; the page's address was Hesekiel. Status: to confirm |
+| Noah, Daniel, Job | Noah, Daniel, Hiob | Ezekiel 14:14, 20 | „Hesekiel“ confirmed on the German book list of the Study Edition on 2026-12-05 |
 
-Book names seen on the pages: „1. Chronika“ (1 Chronicles), „Jesaja“ (Isaiah), „Judas“ (Jude, page title „Der Brief von Judas“). „Lukas“ (Luke) and „Hesekiel“ (Ezekiel) were used in the questions and not confirmed from the page: status `to confirm`.
+Book names seen on the pages: „1. Chronika“ (1 Chronicles), „Jesaja“ (Isaiah), „Judas“ (Jude, page title „Der Brief von Judas“). „Lukas“ (Luke) and „Hesekiel“ (Ezekiel) were confirmed on the German book list of the Study Edition on 2026-12-05 (one read by the `content` agent).
 
 ## Cain's line, tents and metal (Genesis 4:16-24)
 
