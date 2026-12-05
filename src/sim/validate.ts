@@ -1,4 +1,5 @@
 import { DESIGN_PARAMETERS } from './data/design.ts';
+import { TOOL_FULL } from './data/tools.ts';
 import { NAMED_EVENT_LEVELS } from './data/violence.ts';
 import { HEX_COUNT } from './hex.ts';
 import {
@@ -12,6 +13,7 @@ import {
   REPORT_IDS,
   SKILLS,
   STAGES,
+  TOOL_SETS,
   VARIANT_COUNT,
   WORSHIP_FORMATS,
   WORSHIP_TOPICS,
@@ -43,7 +45,7 @@ function checkEntries(value: unknown, path: string, ids: readonly string[]): str
   for (let i = 0; i < value.length; i++) {
     const e = value[i] as unknown;
     if (!isRec(e) || !ids.includes(e.id as string) || !isRec(e.params)) return `${path}[${i}]`;
-    for (const v of Object.values(e.params)) if (typeof v !== 'string' && !isNum(v)) return `${path}[${i}].params`;
+    for (const v of Object.values(e.params)) if (typeof v !== 'string' && typeof v !== 'boolean' && !isNum(v)) return `${path}[${i}].params`;
   }
   return null;
 }
@@ -72,6 +74,7 @@ export function invalidStateField(value: unknown, path = 'state'): string | null
       return null;
     },
     () => checkRecord(s.stock, at('stock'), ['logs', 'beams', 'rawTar', 'pitch', 'larder', 'stores'], isAmount),
+    () => checkRecord(s.tools, at('tools'), TOOL_SETS, (v) => isAmount(v) && (v as number) <= TOOL_FULL),
     () => {
       if (!Array.isArray(s.piles)) return at('piles');
       const i = s.piles.findIndex((p: unknown) => !isRec(p) || !isHex(p.hex) || !isAmount(p.logs) || !isAmount(p.rawTar));
@@ -119,6 +122,7 @@ export function invalidStateField(value: unknown, path = 'state'): string | null
     },
     () => (isInt(s.lamechDeathTurn) && (s.lamechDeathTurn as number) >= -1 ? null : at('lamechDeathTurn')),
     () => (isInt(s.lastWarnTurn) && (s.lastWarnTurn as number) >= -1 ? null : at('lastWarnTurn')),
+    () => (typeof s.smithOfferTold === 'boolean' ? null : at('smithOfferTold')),
     () => checkRecord(s.skillPoints, at('skillPoints'), SKILLS, isAmount),
     () => {
       const l = s.learned;

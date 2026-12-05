@@ -107,8 +107,8 @@ describe('section 12: halved drops are rounded towards zero; unity is a whole nu
     const state = patch(base, { built: { ...base.built, compartments: 355 }, stock: { ...base.stock, beams: 50 } });
     const without = patch(base, { stock: { ...base.stock, beams: 0 } });
     const p = plan({ shem: join });
-    expect(unityAfter(without, p) - unityAfter(state, p)).toBe(10);
-    expect(unityAfter(prepared(without, 30), p) - unityAfter(prepared(state, 30), p)).toBe(10);
+    expect(unityAfter(without, p) - unityAfter(state, p)).toBe(20);
+    expect(unityAfter(prepared(without, 30), p) - unityAfter(prepared(state, 30), p)).toBe(20);
   });
 
   it('the prepared window covers the 4 seasons after the evening and no more', () => {
@@ -136,7 +136,7 @@ describe('section 12: prepare without a topic', () => {
     const state = patch(game(), { unity: 60 });
     const r = resolveOk(state, plan({}, { worship: 'prepare', prepareTopic: null }));
     expect(r.state.preparedUntil).toEqual({ ridicule: -1, violence: -1 });
-    expect(r.state.unity).toBe(60 + 3 + 2 + 1);
+    expect(r.state.unity).toBe(60 + 1 + 1 + 0);
     expect(r.events).toContainEqual({ id: 'worship', params: { format: 'prepare' } });
   });
 });
@@ -189,6 +189,8 @@ describe('section 21: the player’s view', () => {
       lastWarnTurn: state.lastWarnTurn - 1,
       unity: state.unity >= 90 ? state.unity - 1 : state.unity,
       regions: state.regions.map((r) => (r.status === 'unsafe' ? { ...r, safeAfter: r.safeAfter + 3 } : r)),
+      // Section 22: a set's condition is shown only as its word.
+      tools: { felling: state.tools.felling >= 80 ? state.tools.felling - 10 : state.tools.felling, shaping: state.tools.shaping >= 80 ? state.tools.shaping - 10 : state.tools.shaping },
       preparedUntil: {
         ridicule: state.preparedUntil.ridicule >= state.turn ? state.preparedUntil.ridicule + 1 : -1,
         violence: state.preparedUntil.violence >= state.turn ? state.preparedUntil.violence + 1 : -1,
@@ -276,6 +278,67 @@ describe('robustness: nothing a caller does to a returned value changes a later 
     expect(Object.isFrozen(mine)).toBe(false);
     expect(Object.isFrozen(p)).toBe(false);
     expect(mine).toEqual(JSON.parse(JSON.stringify(sim.newGame(2))));
+  });
+
+  it('never freezes the inner objects of a value the caller froze only at the top', () => {
+    const mine = JSON.parse(JSON.stringify(sim.newGame(2))) as GameState;
+    Object.freeze(mine);
+    const before = JSON.stringify(mine);
+    const p = Object.freeze(plan({ shem: { task: 'fell', hex: map.forests[0]! } }));
+    sim.resolveSeason(mine, p);
+    sim.playerView(mine);
+    sim.forecast(mine, p);
+    sim.referenceTurn(mine);
+    sim.checkOrder(mine, 'shem', { task: 'stay' });
+    sim.pathTo(mine, map.home);
+    sim.setDesign(mine, 'hull', { hull_length: 300 });
+    const campaign = Object.freeze({ formatVersion: sim.FORMAT_VERSION, current: mine, seasonStart: mine, restorePoints: [mine] });
+    sim.endSeason(campaign, plan());
+    sim.changeDesign(campaign, 'hull', { hull_length: 300 });
+    sim.restartSeason(campaign);
+    sim.returnToYear(campaign, 1);
+    sim.playerView(campaign);
+    for (const inner of [mine.stock, mine.explored, mine.members, mine.members[0]!, mine.members[0]!.practice, mine.regions, mine.regions[0]!, mine.tools, mine.design, p.orders, campaign.restorePoints]) {
+      expect(Object.isFrozen(inner)).toBe(false);
+    }
+    expect(JSON.stringify(mine)).toBe(before);
+  });
+
+  it('the path cache does not go stale for a state frozen only at the top', () => {
+    const own = JSON.parse(JSON.stringify(game())) as { regions: { id: string; status: string }[] } & GameState;
+    const mine = Object.freeze(own);
+    const target = map.forests.find((f) => map.hexes[f]!.region === 'far_uplands')!;
+    expect(sim.pathTo(mine, target)).not.toBeNull();
+    for (const r of own.regions) if (!['home_valley', 'western_woods', 'far_uplands'].includes(r.id)) r.status = 'unsafe';
+    expect(sim.pathTo(mine, target)).toBeNull();
+  });
+
+  it('every exported constant and id list is frozen all the way down; changing one throws', () => {
+    const frozenThroughout = (value: unknown, path: string) => {
+      if (value === null || typeof value !== 'object') return;
+      expect(Object.isFrozen(value), path).toBe(true);
+      for (const [k, v] of Object.entries(value)) frozenThroughout(v, `${path}.${k}`);
+    };
+    let checked = 0;
+    for (const [name, value] of Object.entries(sim)) {
+      if (value === null || typeof value !== 'object') continue;
+      frozenThroughout(value, name);
+      checked++;
+      const target = value as Record<string, unknown>;
+      if (Array.isArray(value)) tryMutate(() => (value as unknown[]).push('x'));
+      tryMutate(() => (target.added = 1));
+      const first = Object.keys(target)[0];
+      if (first !== undefined) tryMutate(() => (target[first] = 'changed'));
+    }
+    expect(checked).toBeGreaterThan(30);
+    tryMutate(() => ((sim.DESIGN_PARAMETERS[1] as { commanded: number }).commanded = 250));
+    tryMutate(() => (sim.DESIGN_PARAMETERS[1]!.options as number[]).push(275));
+    tryMutate(() => ((sim.REFERENCE_DEFAULTS as { rest: boolean }).rest = false));
+    tryMutate(() => (sim.MEMBERS as unknown as string[]).push('stranger'));
+    tryMutate(() => ((sim.TASKS as unknown as string[])[0] = 'attack'));
+    tryMutate(() => ((sim.MIGRATIONS as Record<number, unknown>)[2] = () => ({})));
+    expect(sim.DESIGN_PARAMETERS[1]!.commanded).toBe(300);
+    expect(sim.REFERENCE_DEFAULTS.rest).toBe(true);
   });
 
   it('the path cache does not go stale when a caller changes its own state object', () => {
@@ -375,7 +438,7 @@ describe('the reference strategy’s options', () => {
     };
   };
 
-  it('defaults give the same 40 campaigns as before the options existed', () => {
+  it('defaults give the 40 recorded campaigns (baseline regenerated for section 22, the balance values of pass 1 and the food planning)', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }
@@ -427,10 +490,18 @@ describe('the reference strategy’s options', () => {
     expect(storers({})).toBe(0);
     expect(storers({ storeFood: 'from_start' })).toBeGreaterThan(0);
     expect(storers({ storeFood: 'after_build' })).toBe(0);
-    const sowing = patch(sim.fixtureState('early'), { turn: 12 });
-    const farmers = (o: Partial<sim.ReferenceOptions>) => orders(sim.referenceTurn(sowing, o)).filter((x) => x.task === 'farm').length;
-    expect(farmers({ farmers: -1 })).toBeLessThan(farmers({}));
-    expect(farmers({ farmers: 1 })).toBeGreaterThan(farmers({}));
+    // A sowing season with little food left: the household needs more than one field.
+    const sowing = patch(sim.fixtureState('early'), { turn: 12, stock: { ...sim.fixtureState('early').stock, larder: 10, stores: 0 } });
+    const most = (o: Partial<sim.ReferenceOptions>) => {
+      const perField = new Map<number, number>();
+      for (const x of orders(sim.referenceTurn(sowing, o))) if (x.task === 'farm') perField.set(x.hex, (perField.get(x.hex) ?? 0) + 1);
+      return { most: Math.max(...perField.values()), fields: perField.size };
+    };
+    expect(most({ farmers: -1 }).most).toBe(1);
+    expect(most({}).most).toBeLessThanOrEqual(2);
+    expect(most({ farmers: 1 }).most).toBeLessThanOrEqual(3);
+    // H2 of the balance report: a smaller team per field plans more fields, by the crop its team gives.
+    expect(most({ farmers: -1 }).fields).toBeGreaterThan(most({}).fields);
   });
 
   it('skills need not be chosen; the design can be set to its cheapest options', () => {

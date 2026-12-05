@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCampaign, referenceTurn } from '../../../src/sim/index.ts';
-import { QUICK_DEFAULTS, TOO_FEW_FARMERS, quickChecks } from '../../../tools/campaign/quick.ts';
+import { QUICK_DEFAULTS, quickChecks } from '../../../tools/campaign/quick.ts';
 import { playAction, playRun } from '../../../tools/campaign/run.ts';
 
 describe('quick mode: running out of food must stay a failure', () => {
@@ -12,10 +12,6 @@ describe('quick mode: running out of food must stay a failure', () => {
     expect(checks.find((c) => c.name === name)?.ok).toBe(true);
     expect(checks.every((c) => c.ok)).toBe(true);
   }, 30_000);
-
-  it('plays the reference options one farmer fewer', () => {
-    expect(TOO_FEW_FARMERS.farmers).toBe(-1);
-  });
 
   it('fails when no run of that strategy ends in a food_out (as if food_out stopped being a failure)', () => {
     const play: typeof playRun = (s, seed, limit) => {

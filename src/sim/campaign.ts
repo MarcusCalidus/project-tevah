@@ -1,16 +1,18 @@
 import { SEASONS_PER_YEAR } from './data/time.ts';
+import { TOOL_FULL } from './data/tools.ts';
 import { setDesign } from './design.ts';
 import type { SectionValues } from './design.ts';
+import { TOOL_SETS } from './ids.ts';
 import type { DesignRefusal, LoadRefusal, SeasonRefusal, SectionId } from './ids.ts';
 import { invalidStateField } from './validate.ts';
-import { deepFreeze, owned } from './world.ts';
+import { clone, deepFreeze, owned } from './world.ts';
 import { newGame } from './newgame.ts';
 import { resolveSeason } from './resolve.ts';
 import type { Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './types.ts';
 import { yearOf } from './world.ts';
 
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 /**
  * A campaign: plain data. `current` is the state the player works on (design changes go here),
@@ -105,10 +107,40 @@ export function returnToYear(input: Campaign, year: number): Campaign | null {
 }
 
 /**
- * Migrations of saved campaigns: `MIGRATIONS[v]` turns format v into format v + 1. Every format
- * that was ever published must keep loading (CONTRIBUTING section 5). Empty while there is one format.
+ * Format 1 to 2 for one state: section 22 adds the tools, which start in full condition, and the
+ * flag of the smith's offer, not yet told (format 1 had no smith). Anything that is not a state is
+ * left for the checks.
  */
-export const MIGRATIONS: Readonly<Record<number, (data: Record<string, unknown>) => Record<string, unknown>>> = {};
+function addTools(state: unknown): unknown {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  const record = state as Record<string, unknown>;
+  return {
+    ...record,
+    tools: 'tools' in record ? record.tools : Object.fromEntries(TOOL_SETS.map((set) => [set, TOOL_FULL])),
+    smithOfferTold: 'smithOfferTold' in record ? record.smithOfferTold : false,
+  };
+}
+
+/**
+ * Migrations of saved campaigns: `MIGRATIONS[v]` turns format v into format v + 1. Every format
+ * that was ever published must keep loading (CONTRIBUTING section 5). A migration never changes
+ * the data it is given.
+ * - 1 to 2: every state gets the tools of section 22 in full condition and `smithOfferTold`
+ *   false. `lastWorship` now holds
+ *   the last evening that was held; a format-1 value is kept as it is (at worst one evening counts
+ *   as not different).
+ */
+export const MIGRATIONS: Readonly<Record<number, (data: Record<string, unknown>) => Record<string, unknown>>> = deepFreeze({
+  1: (data: Record<string, unknown>) => {
+    const copy = clone(data);
+    return {
+      ...copy,
+      current: addTools(copy.current),
+      seasonStart: addTools(copy.seasonStart),
+      restorePoints: Array.isArray(copy.restorePoints) ? copy.restorePoints.map(addTools) : copy.restorePoints,
+    };
+  },
+});
 
 /** A campaign as versioned JSON text. */
 export function serializeCampaign(campaign: Campaign): string {

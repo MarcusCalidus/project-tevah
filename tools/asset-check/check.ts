@@ -77,7 +77,22 @@ const sha256 = (file: string): string => createHash('sha256').update(readFileSyn
 // ---------------------------------------------------------------- the manifest
 
 const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date', 'sha256'] as const;
-const OPTIONAL = ['decision', 'note'] as const;
+/**
+ * `licencePage`: the address of the licence page read on the day of download (required for every entry whose licence is not `own`,
+ * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
+ */
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion'] as const;
+
+/** An `https` address with a host and no spaces. */
+export function isHttpsAddress(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -114,6 +129,7 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
     else if (value.trim() === '') fail(`field "${key}" is empty`);
   }
   if (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.trim() === '')) fail('field "note" is empty or not a string');
+  if (entry.conversion !== undefined && (typeof entry.conversion !== 'string' || entry.conversion.trim() === '')) fail('field "conversion" is empty or not a string');
   if (entry.decision !== undefined && decisionOf(entry) === undefined) fail('field "decision" is not a decision number');
   if (typeof entry.kind === 'string' && entry.kind.trim() !== '' && !(KINDS as readonly string[]).includes(entry.kind)) fail(`kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
   if (typeof entry.date === 'string' && entry.date.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(`date "${entry.date}" is not YYYY-MM-DD`);
@@ -128,6 +144,13 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
 
   // The licence.
   const licence = typeof entry.licence === 'string' ? entry.licence.trim() : '';
+  if (licence === 'own') {
+    if (entry.licencePage !== undefined) fail('field "licencePage" is not allowed with licence "own" (the project\'s own files have no licence page)');
+  } else if (licence !== '') {
+    const page = entry.licencePage;
+    if (page === undefined) fail('missing field "licencePage": a third-party file needs the address of the licence page that was read on the day of download');
+    else if (typeof page !== 'string' || !isHttpsAddress(page.trim())) fail('field "licencePage" is not an https address');
+  }
   const kind = entry.kind;
   if (licence !== '' && (kind === 'model' || kind === 'texture' || kind === 'font')) {
     if (licence === 'own') {

@@ -1,7 +1,7 @@
 import type { UnityWord } from '../ids.ts';
 
 /** Section 12: unity at the start. */
-export const UNITY_START = 75;
+export const UNITY_START = 95;
 /** Section 12: highest unity. */
 export const UNITY_MAX = 100;
 /** Section 12: unity at or below this fails the season (`unity_lost`). */
@@ -9,24 +9,24 @@ export const UNITY_LOST_AT = 0;
 
 /** Section 12: the words, from the top. A word applies from `min` upwards; `factor` is the work factor. */
 export const UNITY_LEVELS: readonly { readonly word: UnityWord; readonly min: number; readonly factor: number }[] = [
-  { word: 'close', min: 80, factor: 1.0 },
-  { word: 'steady', min: 70, factor: 1.0 },
-  { word: 'strained', min: 55, factor: 0.93 },
-  { word: 'tense', min: 40, factor: 0.85 },
-  { word: 'divided', min: 20, factor: 0.7 },
+  { word: 'close', min: 95, factor: 1.0 },
+  { word: 'steady', min: 80, factor: 0.96 },
+  { word: 'strained', min: 65, factor: 0.9 },
+  { word: 'tense', min: 50, factor: 0.82 },
+  { word: 'divided', min: 25, factor: 0.7 },
   { word: 'breaking', min: 0, factor: 0.55 },
 ];
 
 /** Section 12: a worship evening kept. */
-export const WORSHIP_GAIN = 3;
-/** Section 12: extra gain when the format differs from last season's. */
-export const WORSHIP_VARIETY_GAIN = 2;
+export const WORSHIP_GAIN = 1;
+/** Section 12: extra gain when the format differs from the last worship evening that was held. */
+export const WORSHIP_VARIETY_GAIN = 1;
 /** Section 12: worship neglected for the 1st, 2nd and 3rd-or-later season in a row. */
 export const WORSHIP_NEGLECT: readonly number[] = [3, 5, 7];
-/** Section 12: rest days kept. */
-export const REST_GAIN = 1;
+/** Section 12: rest days kept: rest prevents a loss and adds no gain. */
+export const REST_GAIN = 0;
 /** Section 12: rest neglected for the 1st, 2nd and 3rd-or-later season in a row. */
-export const REST_NEGLECT: readonly number[] = [2, 3, 4];
+export const REST_NEGLECT: readonly number[] = [4, 5, 6];
 /** Section 12: ridicule after a warning visit. */
 export const WARN_RIDICULE_LOSS = 3;
 /** Section 12: ridicule near a settlement. */
@@ -46,9 +46,9 @@ export const DISAGREEMENT_LOSS = 2;
 /** Section 12: gain when a disagreement is talked through. */
 export const TALK_GAIN = 2;
 /** Section 12: the death of Lamech. */
-export const LAMECH_DEATH_LOSS = 10;
+export const LAMECH_DEATH_LOSS = 20;
 /** Section 12: comfort in one of the seasons after a death. */
-export const COMFORT_GAIN = 4;
+export const COMFORT_GAIN = 8;
 /** Sections 4 and 12: comfort is possible in this many seasons after a death. */
 export const COMFORT_SEASONS = 2;
 /** Section 12: a `prepare` evening makes the household prepared for this many following seasons. */

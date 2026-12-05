@@ -135,7 +135,7 @@ What the lead takes decision 31 to mean, as the bar for the `art-audio` agent; M
 - The flat planning view at the farthest zoom stays flat, as the concept asks.
 - The standard is the Paul game's painted backdrops (detail, depth, real lighting), not its pixel-art style.
 - Colours stay on the one palette: lighting moves a colour along the palette's own ramps and adds no new hue.
-- **A reading of a hard rule that Marco should confirm:** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The lead reads the second as excluding image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed. The `art-audio` agent's definition was reworded from "no bitmap art of any origin" to say this.
+- **Confirmed by Marco on 2026-12-05 (decision 34):** the kickoff says "Procedural art (Canvas/PixiJS)" and "no generated bitmap art". The second excludes image files and pictures made by an image generator. Painting pixels into a canvas in code while the game runs, as the Paul game does, is procedural art and is allowed.
 
 For the Gemini run (decision 32): `CONTRIBUTING.md` binds every assistant that changes this repository, so the run works on a branch, follows the same rules (one palette, no image files, the cross-shape list, the tree rule) and passes the same gate before it is merged.
 
@@ -148,7 +148,130 @@ Marco asked that the art agent do its best to make the map look like Civilizatio
 
 | # | Topic | Decided |
 | --- | --- | --- |
-| 33 | How the map is rendered | **Not decided yet, on purpose: Marco sees both and then chooses.** The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+| 33 | How the map is rendered | **Settled by decision 35 (3D).** At the time: not decided yet, on purpose; Marco sees both and then chooses. The `art-audio` agent finishes the painted relief. The `renderer` agent builds a small 3D sample of the same piece of map in `tools/spike-3d/`. Both are shown side by side at the first blocking checkpoint. |
+
+## 2026-12-05: the map is 3D
+
+Marco saw the first pass of the painted 2.5D map as a preview, before the planned side-by-side with the 3D sample. His answer, in his words: "2.5D looks cheap, don't use it. I want rich 3d graphics". He then asked whether objects need Blender; the lead answered no: every object is built in code, and a model file would be an asset from outside.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 35 | How the map is rendered | **True 3D, with rich graphics. The painted 2.5D map is not used.** This settles decision 33 and replaces "PixiJS renderer for the hex map" in the concept's stack with three.js for the map. |
+
+What follows from decision 35, as the lead reads it:
+
+- **No assets, as before.** Terrain, trees, dwellings, the ark and the family members are built in code as geometry and materials. No model file, no texture file, no modelling tool.
+- **The painted ground is reused.** The art agent's painter becomes the ground's colour texture without baked light, and its height field becomes the terrain's shape. Light, shadow, tilt and everything that stands up come from the 3D scene.
+- **The flat planning view at the farthest zoom stays 2D,** as the concept asks.
+- **The interface stays DOM** and does not scale with the map.
+- **PixiJS is removed** once nothing uses it.
+- **The first blocking checkpoint** is now the 3D map alone: the look of the terrain and the palette under real light.
+- **Costs the lead named before the decision:** every object needs a shape built in code (the eight family members and the ark's eight stages are the large items); more load on phones and tablets, to be measured on Marco's iPad, Android tablet and iPhone; organic shapes, people above all, come out stylized.
+- **Hard rules that 3D makes harder to keep:** cross shapes can appear from any camera angle (posts and beams, fences, the ark's frame), a conifer must never be a stack of cones, and a round thing must not sit behind a head from the camera's usual angles. The reviewer checks screenshots from several angles.
+
+## 2026-12-05: models, textures and fonts are allowed
+
+After deciding for 3D, Marco said: "model files are not banned. Which other rules restrict well designed graphics?" The lead listed the rules that cap the look (no image files, no font files, "people drawn simply", the phone requirement, the one palette) and asked three questions with the question tool. These answers change the kickoff's hard rule "Procedural art and Web Audio sound only. No image, audio or font assets from outside, and no generated bitmap art".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 36 | Where 3D models come from | **Our own Blender scripts, plus free model packs where they fit.** Blender 5.3 is installed on Marco's Mac and is run by script. | Our scripts only; models supplied by a person; code-built at run time only |
+| 37 | Texture images | **Allowed: textures our own scripts produce, and photographed surface textures from free libraries.** | Only our own; no texture files |
+| 38 | Fonts | **Open-licensed fonts may be bundled with the game.** The lead proposes candidates at the interface checkpoint. | System fonts only |
+
+What stays as it was:
+
+- **Sound:** Web Audio synthesis only, no audio files (decision 30).
+- **No picture from an image generator** (the part of the old rule that these answers do not touch).
+- **Nothing from Civilization or any other game, and nothing from jw.org.**
+- **No request to a server while the game runs:** every asset ships with the game.
+
+The policy the lead derives from these answers; Marco can change any point:
+
+1. **Licences.** A third-party model or texture is used only under CC0 (public domain dedication). A font is used only under the SIL Open Font License. Anything else needs Marco's yes first. The licence is read on the source's own page on the day of download, not assumed.
+2. **A record for every file.** All assets live in `assets/`, and `assets/manifest.json` lists each one with what it is, where it came from, its author, its licence, the date and a checksum. Files our own scripts made name the script. The gate fails on an asset that is not in the manifest, on a licence that is not allowed, and on any audio file.
+3. **What packs are used for.** Things of nature: rock, soil, grass, bark, plants, sky. Man-made things of the time (dwellings, tools, clothing, the ark) are built by our own scripts, because their period details have to be checked and a pack's cannot be taken on trust.
+4. **The content rules apply to every asset,** ours or not: no cross shape from any angle, no conifer that is a stack of cones, no symbol, idol or temple, no snow or frost, nothing that belongs to a later age.
+5. **One look.** A pack asset is used only if it fits the palette and the style of our own models, or is retextured until it does.
+6. **Size.** The first load of the game stays small enough for a phone on mobile data; the lead sets a budget when the first assets are in and reports it.
+7. **Models are reproducible.** The Blender scripts are in the repository under `tools/blender/`, and running them again gives the same files.
+
+## 2026-12-05: houses
+
+Marco looked at the first 3D study. His words: "terrain looks way better. houses look too modern. must look like ancient israelite, levante houses with flat roofs. houses made of mud". He named two pages as references: an article on wol.jw.org (document 1001072003) and *Insight on the Scriptures*, "Everyday Life in Ancient Israel".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 39 | Dwellings | **Flat-roofed mud houses in the manner of ancient Israel and the Levant.** No pitched or gabled roofs. This holds for the household's home and for the settlements. |
+
+Also noted from the same message: the terrain of the 3D study is on the right track.
+
+How the lead handles the references: the two pages are read for facts only, by the `content` agent, and what they establish goes into `docs/history-notes.md` in our own words. No picture from those pages is copied or imitated. Houses of ancient Israel are later than Noah's time, and nothing read so far describes houses before the Flood, so the notes view gets an entry that says the houses are a game assumption drawn after the houses of ancient Israel.
+
+## 2026-12-05: tent dwellers and smiths
+
+Marco proposed two additions to the settlements. His words: "for settlements outside of Noah's dwellings there could also be some tent dwellers (refer to the bible text about the family that dwelled in tents before noah's time). also iron was wrought at that time. maybe Noah can buy /repair his tools with the smiths. They also sell weapons which noah would not touch." The lead named the costs (a new game system that the tier 1 list does not have; weapons are an inference, not stated in what was read so far) and asked three questions with the question tool. He then asked: "also read all information available on wol.jw.org on tubal-cain".
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 40 | Tent dwellers in the settlements | **Tents with livestock.** Some settlements are tent camps or have tents beside the mud houses, with sheep, goats or cattle as simple models. | Tents and pens without animals; no tents |
+| 41 | Smiths who work iron | **A light mechanic in tier 1.** The household's tools wear with use and slow the work when worn. A member can take them to a settlement that has a smith for a season, and the household pays in food or timber. | A smithy on the map now and the mechanic later; scenery only |
+| 42 | Weapons at the smith's | **Shown as wares that cannot be chosen.** (The question first came back without an answer; Marco answered it afterwards in his own words: "weapons shown as wares that cannot be chosen".) The smith's wares list shows weapons greyed out, with a line that the household does not take up weapons. | In text only; not mentioned |
+
+Decision 41 adds a system to tier 1, so it changes the scope the kickoff set. It is Marco's change.
+
+What follows, as the lead reads it:
+
+- The passage (Genesis 4:19-22) and everything wol.jw.org has on Tubal-cain is being read by the `content` agent; `docs/history-notes.md` gets what is established and what is not.
+- The game shows a smith in a settlement, not Tubal-cain himself, unless the lookup supports more.
+- That the household traded with the people around it is not stated in anything read so far. It is a game assumption and gets a notes entry, like the tents, the livestock and the smithy.
+- The rule for tools (how they wear, what a repair costs, what a worn tool does) is written by the lead into `docs/tier1-rules.md` and built by the `sim-core` agent, with the balance values.
+- The hard rule stands: no combat, no player-chosen violence. No order to take a weapon will exist.
+- For decision 42: the simulation knows nothing of weapons; they exist only as a line in the interface's wares list and as a few plain models at the smithy. No weapon is drawn with a cross-guard or in any way that makes a cross shape, and none is shown in use. That weapons were made before the Flood is the game's assumption unless the lookup on Tubal-cain finds it stated, and the notes view says which.
+
+## 2026-12-05: what the lookup on Tubal-cain found, and two confirmations
+
+The `content` agent read 43 pages on wol.jw.org and jw.org (`docs/history-notes.md`, sections B7 and C5). Three findings ran against what decisions 40 to 42 had assumed, so the lead put them to Marco:
+
+- **Weapons.** No verse, footnote or current *Insight* article says that weapons were made before the Flood. Genesis 4:22 speaks of tools. Only an *Awake!* article of 1980 raises it, as a Jewish tradition with the article's own inference.
+- **Who and when.** Genesis 4:20-22 places the tent dwellers and Tubal-cain in Cain's line; *Insight* puts Tubal-cain in the fourth millennium B.C.E., which is before Noah's birth, possibly only shortly before (the lead first wrote "well before", which overstated the notes). Nothing says such people lived near Noah.
+- **Trade.** Nothing says Noah traded with anyone. Buying and selling are listed for Lot's day (Luke 17:28), not for Noah's. Paying a smith sits at the edge of the concept's "family only" rule.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 43 | Weapons, with this known | **Shown in the smith's wares list as wares that cannot be chosen, and as a few plain models at the smithy.** This confirms decision 42 and adds the models. The notes view says that scripture speaks of tools and that weapons are the game's assumption. | Wares list only; leave weapons out |
+| 44 | The smith and the tent dwellers, with this known | **Keep both, labelled as assumptions.** Their presence in Noah's time, the wear of tools, the repair and the payment in food are game assumptions, and the notes view says so. | Scenery only, no trade; drop both |
+
+What binds texts and models as a result:
+
+- Nobody in a settlement is named, and nobody is called a descendant of Jabal or Tubal-cain. Tubal-cain may be named in the notes view as the one of whom Genesis 4:22 speaks; he does not appear in the game.
+- No text says or implies that scripture mentions weapons before the Flood, and none ties Lamech's words in Genesis 4:23, 24 to a weapon.
+- The smith repairs tools. He never works on the ark, and no one from outside the household does. The household still builds alone.
+- A weapon model has no cross-guard and no shape that makes a cross, is never shown in use, and stands apart from the tools.
+- The tents' look is an assumption: the sources describe tents of later periods only.
+
+## 2026-12-05: buying and selling; all accounts about Noah; the smith's offer
+
+**A point where Marco and the lookup differ.** The lead had reported that buying and selling are listed for Lot's day, not Noah's. Marco's correction, in his words: "buying and selling were stated by Jesus as being commonplace in Noah's time as was marrying so the people were too busy to take notice of Noah's message and work. Please take all Accounts of the bible about Noah into consideration". The lead had the verses read again, in English and German. What came back: Luke 17:27 (the days of Noah) lists eating, drinking, marrying and being given in marriage; Luke 17:28 (the days of Lot) lists eating, drinking, buying, selling, planting and building, and opens with a linking word ("Likewise"); Matthew 24:38 lists eating, drinking and marrying. These readings came through a tool's summary of each page. **Open until Marco has looked at Luke 17:26-28 himself.** Until then no text says that Jesus named buying and selling for Noah's day. It changes nothing in decision 44: the trade with the smith is a labelled game assumption either way.
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 45 | All accounts about Noah | **Every passage of the Bible about Noah is taken into consideration.** The `content` agent reads them all and writes what each states into `docs/history-notes.md`; the lead then checks the rules and the texts against that list. |
+| 46 | The smith's offer | Marco's suggestion: "maybe smith can advertise in dialog that weapons would help when venturing out to the Nephilim". **Taken up as a text at the smith's, with no choice attached.** |
+
+How the lead builds decision 46; Marco sees the text as a content item and can change it:
+
+- On the household's first visit to a smith a text panel tells that the smith offers weapons and says they would help against the dangers out there. The household declines and takes only its tools. It is told, not chosen: there is no option to accept, because the hard rule excludes player-chosen violence.
+- It is the smith's sales talk, a dramatization. The text does not say that he is right, does not describe anything the Nephilim did, and gives the household no sermon in reply.
+- The weapons stay in the wares list, shown and not choosable (decisions 42 and 43).
+
+## 2026-12-05: painting into a canvas
+
+The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
+
+| # | Topic | Decided |
+| --- | --- | --- |
+| 34 | What "no generated bitmap art" excludes | **Image files and pictures made by an image generator.** Painting into a canvas by code while the game runs is allowed. |
 
 ## 2026-12-05: findings that change the kickoff's assumptions
 

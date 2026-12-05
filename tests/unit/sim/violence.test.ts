@@ -92,8 +92,8 @@ describe('section 11: violence', () => {
       const region = event.params.region as RegionId;
       expect(statusOf(result.state, region)).toMatchObject({ status: 'threatened', named: true });
       expect(result.state.namedEvents).toBe(k + 1);
-      // −5 for the event, −3 for neglected worship, −2 for neglected rest.
-      expect(result.state.unity).toBe(70);
+      // −5 for the event, −3 for neglected worship, −4 for neglected rest.
+      expect(result.state.unity).toBe(68);
       const next = resolveOk(result.state, plan());
       const unsafe = statusOf(next.state, region);
       expect(unsafe.status).toBe('unsafe');
