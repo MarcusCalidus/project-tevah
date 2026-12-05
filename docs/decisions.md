@@ -370,6 +370,21 @@ Marco asked whether spoken narration would suit the game, "only for the cut scen
 
 The lead's reading, not Marco's words: the clips ship with the game under `assets/` with an entry in the manifest (the model, its licence, the key of the text and the fingerprint of the text the clip was made from), and the gate fails on a clip whose text has changed or is not cleared; the clips play through the Web Audio API, never through an audio element, so that Silent Mode is respected; the text stays on screen while a clip plays; no voice is cloned from a real person; a changed text gets a new clip. Nothing is built until the first texts are cleared.
 
+## 2026-12-05: the family's look, the Nephilim, village people
+
+Marco saw the first pass of the family figures and wrote: "rendering of family already goes into right direction. Traditionally the sons can have different hair color and skin tone. Ham is usually depicted as dark skinned, Japheth as lighter (maybe with red or blond beard) and Sem as typically semitic. Also the wives could have different skin tones. The nephilim are depicted as being "giants", so bigger than usual and more muscular. also render some village people, like smith etc."
+
+The lead told him what the rules and the notes said until then (the violence is told in text and shows on the map as unsafe regions; Genesis 6 gives no size, *Insight* treats "giants" as other translations' word, the jw.org video pictures them as huge men: `docs/history-notes.md`, C2 and D) and put three questions to him with the question tool. He chose the recommended option each time.
+
+| # | Matter | Marco's decision | Not chosen |
+| --- | --- | --- | --- |
+| 74 | The look of the eight | **The sons differ in hair colour and skin tone, as they are traditionally pictured:** Ham dark-skinned, Japheth lighter, perhaps with a red or blond beard, Shem as typically Semitic. The wives can have different skin tones too. | |
+| 75 | Where Nephilim figures appear | **On the map, in unsafe regions.** A few of them stand or walk in a region that is threatened or unsafe, as the visible reason to stay away. They never strike, carry no weapon in use, have no names, and the family never goes near them. The notes view says that the account gives no size and that their look follows how the publications picture them. | Also beside event texts; build the models and place them later |
+| 76 | How much bigger they are | **A head taller and much broader:** about 2.1 to 2.2 m with a heavy, muscular build. Clearly stronger than anyone else at a glance, and still men. | Half again as tall; twice as tall |
+| 77 | What village people do on the map | **Busy with daily life:** the smith at his anvil, people at the market stalls, herders with animals, people eating and talking. Nobody turns to the family or listens. The response to a warning stays text. | Also show the response to a warning; standing figures only |
+
+The lead's reading, not Marco's words: for decision 74, tone and colour only, on one shared face model, never caricature; the texts of the game still give the Nephilim no height and do not call them giants (history notes C2), and the picture is labelled as a game assumption; village people stand on the same base body as the family (decision 61) and have no names (CONTRIBUTING section 2).
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

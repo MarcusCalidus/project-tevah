@@ -619,7 +619,7 @@ Asked for by the maintainer: tent dwellers with livestock in the settlements of 
 
 **Not stated:** any single deed, any name, their size, where they lived, how many there were, and how they died in the Flood.
 
-**What an invented event must never claim:** a name for any of them; a specific height or a giant's size; that they had children; that any of them survived; that the household fought, outwitted or defeated them; that any of them listened or changed; anything about their fathers beyond what is stated; gore or a battle scene. An event says only that people who used violence made a region unsafe, and the household stayed away (CONTRIBUTING section 2).
+**What an invented event must never claim:** a name for any of them; a specific height or a giant's size; that they had children; that any of them survived; that the household fought, outwitted or defeated them; that any of them listened or changed; anything about their fathers beyond what is stated; gore or a battle scene. An event says only that people who used violence made a region unsafe, and the household stayed away (CONTRIBUTING section 2). Since decisions 75 and 76 the map draws figures of the Nephilim about a head taller and broader than other men, as a labelled game assumption; the texts still give no height and do not call them giants.
 
 **Pages read:** Genesis 6, English and German; *Insight* "Nephilim", English, https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Nephilim/ (2026-12-05). The summary did not show which volume of *Insight* the article is in.
 
