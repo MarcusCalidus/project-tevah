@@ -37,7 +37,7 @@
   "ui.skill_effect.felling_craft": "Felling goes faster.",
   "ui.skill_effect.log_sledges": "Hauling goes faster.",
   "ui.skill_effect.tar_boiling": "Lets the household boil raw tar into prepared tar.",
-  "ui.skill_effect.hull_coating": "Opens the tar coating, and coating goes faster.",
+  "ui.skill_effect.hull_coating": "The household can coat the hull with tar, and coating goes faster.",
   "ui.skill_effect.field_care": "The fields give a bigger crop.",
   "ui.skill_effect.food_drying": "Lets the household store food in the ark.",
   "ui.skill_effect.store_keeping": "Less food spoils.",
@@ -57,7 +57,7 @@
   "ui.unity_hint.strained": "There's friction in the household. Make time for worship and rest before it grows.",
   "ui.unity_hint.tense": "The household is on edge and the work suffers. Worship and rest will help.",
   "ui.unity_hint.divided": "The family is split and work goes slowly. Worship, rest and talking things through can mend it.",
-  "ui.unity_hint.breaking": "The household is close to falling apart. Mend it now, or the household won't be able to go on.",
+  "ui.unity_hint.breaking": "The household is close to falling apart. Mend it now, or it won't be able to go on.",
   "ui.unity.title": "Family unity",
 
   "ui.region_state.safe": "Safe",
@@ -149,7 +149,7 @@
   "ui.forecast.stage_needs.pitch": "{stage}: {remaining} more prepared tar needed.",
   "ui.forecast.stage_complete": "{stage}: all the material is in place.",
   "ui.forecast.all_stages_done": "Every stage is built.",
-  "ui.forecast.years_left": "At this pace, years the building still takes: about {years}.",
+  "ui.forecast.years_left": "Building time left at this pace, in years: about {years}.",
   "ui.forecast.years_unknown": "It's too early to tell how long the building will take.",
   "ui.forecast.several_warn_unprepared": "Several of you are going to warn the people this season. They'll likely mock you, and that wears on the family. An evening spent preparing for ridicule helps everyone bear it.",
 
