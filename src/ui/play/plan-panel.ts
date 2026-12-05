@@ -7,7 +7,7 @@ import type { MemberId, Output, PlayerView, PrepareTopic, SkillId, WorshipFormat
 import { button, h, select } from '../dom.ts';
 import { createCheckMark } from '../mark.ts';
 import type { Ctx } from './ctx.ts';
-import { idleMembers, orderHex, shownAmount, suggestedPlaces } from './logic.ts';
+import { endangered as endangeredBy, idleMembers, orderHex, shownAmount, suggestedPlaces } from './logic.ts';
 import { orderText, placeText } from './places.ts';
 
 const OUTPUT_KEYS: Readonly<Record<Output['unit'], TextKey>> = {
@@ -40,11 +40,7 @@ function fieldOf(labelText: string, control: HTMLElement): HTMLElement {
   return wrap;
 }
 
-/** Whether the member's order ends in a region that will be unsafe when the season ends. */
-export function endangered(ctx: Ctx, member: MemberId): boolean {
-  const hex = orderHex(ctx.host.plan().orders[member]);
-  return hex !== null && ctx.host.isThreatened(hex) === true;
-}
+const endangered = (ctx: Ctx, member: MemberId): boolean => endangeredBy(ctx.host.plan(), (hex) => ctx.host.isThreatened(hex), member);
 
 function memberRows(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui, host } = ctx;

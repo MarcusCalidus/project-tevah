@@ -97,27 +97,23 @@ export function shownAmount(value: number): number {
 export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 /**
- * The hex that an arrow key moves the selection to (odd rows are shifted half a hex to the right). Left and right go to
- * the neighbour in the same row. Up and down go to the row above or below, to the right on one press and to the left on
- * the next, as the rows of hexes do, so that a run of presses climbs in a straight line; `flip` is that alternation and
- * is handed back changed. At the edge of the map nothing moves.
+ * The hex that an arrow key moves the selection to, a function of the hex alone (odd rows are shifted half a hex to the
+ * right). Left and right go to the neighbour in the same row. Up goes to the upper right from an even row and to the upper
+ * left from an odd row, down to the lower right from an even row and to the lower left from an odd row: by the grid's own
+ * offset rule that is the same column, so a run of presses climbs or descends in a straight line. At the edge of the map
+ * nothing moves.
  */
-export function stepHex(from: number, key: ArrowKey, flip: boolean): { readonly hex: number; readonly flip: boolean } {
+export function stepHex(from: number, key: ArrowKey): number {
   const at = getMap().hexes[from];
-  if (!at) return { hex: from, flip };
-  const odd = at.row % 2 === 1;
-  let col = at.col;
-  let row = at.row;
-  let nextFlip = flip;
-  if (key === 'ArrowLeft') col -= 1;
-  else if (key === 'ArrowRight') col += 1;
-  else {
-    row += key === 'ArrowUp' ? -1 : 1;
-    // The two neighbours in that row: the left one is at col - 1 (even row) or col (odd row), the right one one further.
-    col = flip ? (odd ? col + 1 : col) : odd ? col : col - 1;
-    nextFlip = !flip;
-  }
+  if (!at) return from;
+  const col = key === 'ArrowLeft' ? at.col - 1 : key === 'ArrowRight' ? at.col + 1 : at.col;
+  const row = key === 'ArrowUp' ? at.row - 1 : key === 'ArrowDown' ? at.row + 1 : at.row;
   const hex = hexIndex(col, row);
-  const valid = neighbours(from).includes(hex);
-  return valid ? { hex, flip: nextFlip } : { hex: from, flip };
+  return neighbours(from).includes(hex) ? hex : from;
+}
+
+/** Whether the member's order ends in a region that will be unsafe when the season ends (only where the order ends counts, not the way there). */
+export function endangered(plan: SeasonPlan, isThreatened: (hex: number) => boolean | null, member: MemberId): boolean {
+  const hex = orderHex(plan.orders[member]);
+  return hex !== null && isThreatened(hex) === true;
 }

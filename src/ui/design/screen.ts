@@ -106,6 +106,8 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
   const view = (): PlayerView | null => host.view();
 
   async function choose(section: SectionId, parameter: DesignParameterId, option: DesignOption): Promise<void> {
+    // Read only: nothing is sent, whatever the controller would allow.
+    if (options.readOnly === true) return;
     const result = await host.dispatch({ type: 'set_design', section, values: { [parameter]: option } });
     refusal = result.ok ? null : result.refusal;
     render();
@@ -150,6 +152,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     button.setAttribute('aria-pressed', String(chosen));
     if (chosen) button.classList.add('is-chosen');
     if (current.lockedSections.includes(section) || options.readOnly === true) button.setAttribute('aria-disabled', 'true');
+    if (options.readOnly === true) button.disabled = true;
     button.tabIndex = tabbable ? 0 : -1;
     button.dataset['focus'] = `option:${def.id}:${String(option)}`;
     button.dataset['parameter'] = def.id;

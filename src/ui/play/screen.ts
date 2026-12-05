@@ -211,7 +211,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   });
 
   // The keyboard reaches any hex: with the map focused, the arrow keys move the selection and Enter or Space opens it.
-  let flip = false;
   mapHost.addEventListener('keydown', (event) => {
     if (event.target !== mapHost || event.ctrlKey || event.metaKey || event.altKey) return;
     const view = viewNow();
@@ -221,8 +220,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       event.preventDefault();
       event.stopPropagation();
       const from = ui.hex ?? getMap().home;
-      const moved = ui.hex === null ? { hex: from, flip } : stepHex(from, event.key as ArrowKey, flip);
-      flip = moved.flip;
+      const moved = ui.hex === null ? { hex: from } : { hex: stepHex(from, event.key as ArrowKey) };
       ui.hex = moved.hex;
       ui.hexOpen = false;
       render();
@@ -306,6 +304,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       ui.commissionSeen = true;
       ui.commissionOpen = true;
       ui.commissionStep = 0;
+      // When the start texts close, the focus goes to the map.
+      ui.opener = 'map';
     }
     if (status === 'playing' && view.turn !== 0) ui.commissionOpen = false;
     const wide = ctx.wide;
@@ -379,15 +379,21 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     if (host.status().kind === 'failed') return;
     else if (ui.commissionOpen) ui.commissionOpen = false;
     else if (ui.reportOpen) ui.reportOpen = false;
-    else if (ui.popover) ui.popover = null;
-    else if (ui.picking) ui.picking = null;
+    else if (ui.popover) {
+      const toggle = ui.popover === 'unity' ? 'unity' : ui.popover === 'saving' ? 'saving' : 'more';
+      ui.popover = null;
+      ui.opener = toggle;
+    } else if (ui.picking) ui.picking = null;
     else if (ui.hexOpen) {
       ui.hexOpen = false;
       ui.hex = null;
-    } else if (ui.planOpen && !ctx.wide) ui.planOpen = false;
-    else return;
+    } else if (ui.planOpen && !ctx.wide) {
+      ui.planOpen = false;
+      ui.opener = 'plan-toggle';
+    } else return;
     event.preventDefault();
     render();
+    restoreFocus();
   }
 
   document.addEventListener('keydown', onKey);

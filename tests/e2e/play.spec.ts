@@ -391,8 +391,24 @@ test('the keyboard reaches any hex: arrows move the selection, the place is anno
   expect(first.length).toBeGreaterThan(0);
   await page.keyboard.press('Enter');
   await expect(page.locator('.hex-sheet')).toBeVisible();
+  // Focus inside the panel, then Escape: it goes back to the map, and the arrows work again at once.
+  await page.locator('.hex-sheet .member-row').first().focus();
   await page.keyboard.press('Escape');
   await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(map(page)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  expect(await map(page).getAttribute('data-selected')).not.toBe('');
+});
+
+test('the focus goes to the map when the start texts close, by button and by Escape', async ({ page }) => {
+  if (!(await openFixture(page, 'start'))) return;
+  await page.locator('.dialog .btn-primary').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.overlay')).toBeHidden();
+  await expect(map(page)).toBeFocused();
+  await page.goto(page.url());
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await readAndClose(page);
   await expect(map(page)).toBeFocused();
 });
 
@@ -408,6 +424,11 @@ test('after a failed design the screen offers to look at the design, read only, 
   await expect(page.locator('.step[aria-current="step"]')).toHaveAttribute('data-section', 'decks');
   await expect(page.locator('.locked-note')).toHaveText(text('ui.controller_refusal.season_failed'));
   for (const option of await page.locator('.option').all()) await expect(option).toHaveAttribute('aria-disabled', 'true');
+  // Read only: pressing a choice changes nothing.
+  const sketch = await page.locator('.plan-art').innerHTML();
+  await page.locator('.option').first().click({ force: true });
+  expect(await page.locator('.plan-art').innerHTML()).toBe(sketch);
+  await expect(page.locator('.option[aria-pressed="true"]')).toHaveCount(0);
   await page.locator('.step-back').click();
   await expect(failure).toBeVisible();
 });

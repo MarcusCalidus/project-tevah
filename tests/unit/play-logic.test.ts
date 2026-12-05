@@ -85,36 +85,46 @@ describe('screens', () => {
 
 describe('the arrow keys on the map', () => {
   const home = getMap().home;
+  const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
+
   it('go to a neighbour, and never anywhere else', () => {
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const) {
-      for (const flip of [false, true]) {
-        const moved = stepHex(home, key, flip);
-        expect(moved.hex === home || neighbours(home).includes(moved.hex), `${key} ${flip}`).toBe(true);
+    for (const hex of getMap().hexes) {
+      for (const key of KEYS) {
+        const moved = stepHex(hex.index, key);
+        expect(moved === hex.index || neighbours(hex.index).includes(moved), `${hex.index} ${key}`).toBe(true);
       }
     }
   });
 
-  it('go left and right along the row, and climb in a straight line when up is pressed again and again', () => {
-    const right = stepHex(home, 'ArrowRight', false).hex;
+  it('give the same hex for the same key from the same hex, every time', () => {
+    for (const key of KEYS) {
+      const first = stepHex(home, key);
+      for (let i = 0; i < 3; i++) expect(stepHex(home, key)).toBe(first);
+    }
+  });
+
+  it('go left and right along the row, and back again', () => {
+    const right = stepHex(home, 'ArrowRight');
     expect(getMap().hexes[right]?.row).toBe(getMap().hexes[home]?.row);
-    expect(stepHex(right, 'ArrowLeft', false).hex).toBe(home);
+    expect(stepHex(right, 'ArrowLeft')).toBe(home);
+  });
+
+  it('climb and descend in a straight line, and one step down undoes one step up only on a row of the same kind', () => {
     let at = home;
-    let flip = false;
     const cols: number[] = [];
     for (let i = 0; i < 4; i++) {
-      const moved = stepHex(at, 'ArrowUp', flip);
-      at = moved.hex;
-      flip = moved.flip;
+      at = stepHex(at, 'ArrowUp');
       cols.push(getMap().hexes[at]?.col ?? -1);
     }
-    // Two steps up are one whole hex width to the side at most: the path does not drift.
-    expect(Math.abs((cols[3] ?? 0) - (cols[1] ?? 0))).toBeLessThanOrEqual(1);
-    expect(Math.abs((cols[2] ?? 0) - (cols[0] ?? 0))).toBeLessThanOrEqual(1);
+    expect(new Set(cols).size).toBe(1);
+    for (let i = 0; i < 4; i++) at = stepHex(at, 'ArrowDown');
+    expect(getMap().hexes[at]?.col).toBe(getMap().hexes[home]?.col);
+    expect(getMap().hexes[at]?.row).toBe(getMap().hexes[home]?.row);
   });
 
   it('stay at the edge of the map', () => {
     const corner = getMap().hexes.find((h) => h.col === 0 && h.row === 0)?.index ?? 0;
-    expect(stepHex(corner, 'ArrowLeft', false).hex).toBe(corner);
-    expect(stepHex(corner, 'ArrowUp', false).hex).toBe(corner);
+    expect(stepHex(corner, 'ArrowLeft')).toBe(corner);
+    expect(stepHex(corner, 'ArrowUp')).toBe(corner);
   });
 });
