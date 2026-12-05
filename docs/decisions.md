@@ -229,6 +229,27 @@ What follows, as the lead reads it:
 - The hard rule stands: no combat, no player-chosen violence. No order to take a weapon will exist.
 - For decision 42: the simulation knows nothing of weapons; they exist only as a line in the interface's wares list and as a few plain models at the smithy. No weapon is drawn with a cross-guard or in any way that makes a cross shape, and none is shown in use. That weapons were made before the Flood is the game's assumption unless the lookup on Tubal-cain finds it stated, and the notes view says which.
 
+## 2026-12-05: what the lookup on Tubal-cain found, and two confirmations
+
+The `content` agent read 43 pages on wol.jw.org and jw.org (`docs/history-notes.md`, sections B7 and C5). Three findings ran against what decisions 40 to 42 had assumed, so the lead put them to Marco:
+
+- **Weapons.** No verse, footnote or current *Insight* article says that weapons were made before the Flood. Genesis 4:22 speaks of tools. Only an *Awake!* article of 1980 raises it, as a Jewish tradition with the article's own inference.
+- **Who and when.** Genesis 4:20-22 places the tent dwellers and Tubal-cain in Cain's line; the publications put Tubal-cain well before Noah's birth. Nothing says such people lived near Noah.
+- **Trade.** Nothing says Noah traded with anyone. Buying and selling are listed for Lot's day (Luke 17:28), not for Noah's. Paying a smith sits at the edge of the concept's "family only" rule.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 43 | Weapons, with this known | **Shown in the smith's wares list as wares that cannot be chosen, and as a few plain models at the smithy.** This confirms decision 42 and adds the models. The notes view says that scripture speaks of tools and that weapons are the game's assumption. | Wares list only; leave weapons out |
+| 44 | The smith and the tent dwellers, with this known | **Keep both, labelled as assumptions.** Their presence in Noah's time, the wear of tools, the repair and the payment in food are game assumptions, and the notes view says so. | Scenery only, no trade; drop both |
+
+What binds texts and models as a result:
+
+- Nobody in a settlement is named, and nobody is called a descendant of Jabal or Tubal-cain. Tubal-cain may be named in the notes view as the one of whom Genesis 4:22 speaks; he does not appear in the game.
+- No text says or implies that scripture mentions weapons before the Flood, and none ties Lamech's words in Genesis 4:23, 24 to a weapon.
+- The smith repairs tools. He never works on the ark, and no one from outside the household does. The household still builds alone.
+- A weapon model has no cross-guard and no shape that makes a cross, is never shown in use, and stands apart from the tools.
+- The tents' look is an assumption: the sources describe tents of later periods only.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
