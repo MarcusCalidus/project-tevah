@@ -1,6 +1,6 @@
 # Rules extract from paul-of-tarsus for Project Tevah
 
-Written 2026-12-05 by the lead agent. Source project: `/Users/marcowarm/Developer/games/Paul of Tarsus` at commit `527cf2a`.
+Written 2026-12-05 by the lead agent. Source project: [paul-of-tarsus](https://github.com/MarcusCalidus/paul-of-tarsus) at commit `527cf2a`.
 
 Files read in full:
 

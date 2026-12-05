@@ -107,7 +107,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 - **No language model is called when the game runs.** The game makes no network request of its own after it has loaded.
 - **No player-facing text in code**, in any layer: see section 8.
 - Rule values live in `src/sim/data/`, one place per value.
-- Dependencies need a permissive license (MIT, Apache-2.0, BSD, ISC). Ask the maintainer before adding one with any other license.
+- Dependencies need a permissive license (MIT, Apache-2.0, BSD, ISC, 0BSD, BlueOak-1.0.0), also those that come in through another package. Ask the maintainer before adding one with any other license. Copyleft licenses, the weak ones such as MPL-2.0 too, are not permissive.
 - **Saves are a promise from the first published version on.** A save carries a format version. Every version that was ever published must keep loading; a change of format adds a migration. Options are stored apart from saved games. The game deletes a restore point only when the player returns to an earlier year.
 
 ## 6. Testing and documentation
