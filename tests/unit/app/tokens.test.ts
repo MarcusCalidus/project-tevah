@@ -213,4 +213,52 @@ describe('two controllers on one store', () => {
     expect(a.saving()).toBe('ok');
     expect(b.saving()).toBe('ok');
   });
+
+  it('no plan is written beside another game, also when only the plan waits', async () => {
+    const stores = memorySaveStores();
+    const a = await newController(stores, 1);
+    await a.flush();
+    const b = await createController({ stores });
+    await referenceThroughActions(a, stores);
+    await a.flush();
+    const aPlan = await stores.plan.load();
+    // B's plan write finds A's game; B's next plan changes are not written beside it.
+    await b.dispatch({ type: 'set_rest', on: true });
+    await b.flush();
+    expect(b.saving()).toBe('conflict');
+    await b.dispatch({ type: 'set_rest', on: false });
+    await b.dispatch({ type: 'set_worship', format: 'prayer', topic: null });
+    await b.flush();
+    expect(await stores.plan.load()).toBe(aPlan);
+  });
+});
+
+describe('leftovers of the fifth review', () => {
+  it('a read that fails and then finds the controller`s own text again is no conflict', async () => {
+    let failing = false;
+    const campaign = switchableStore(() => failing, OTHER);
+    const controller = await createController({ stores: pair(campaign, memorySaveStore()) });
+    expect(controller.stored()).toMatchObject({ state: 'present', kind: 'ours' });
+    failing = true;
+    expect(await controller.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: false, refusal: 'save_unreachable' });
+    expect(controller.stored()).toEqual({ state: 'unknown' });
+    failing = false;
+    await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
+    await controller.flush();
+    expect(controller.saving()).toBe('ok');
+    expect(controller.notice()).toBeNull();
+    expect(controller.stored()).toMatchObject({ state: 'present', kind: 'ours' });
+    expect(campaign.text).toBe(serializeCampaign(withDoor(newCampaign(30))));
+  });
+
+  it('new_campaign with a token that has gone stale returns the notice with its result', async () => {
+    const stores = memorySaveStores();
+    const controller = await newController(stores, 5);
+    await controller.flush();
+    const token = storedToken(controller);
+    await stores.campaign.save(OTHER);
+    expect(await controller.dispatch({ type: 'new_campaign', seed: 6, replace: true, token })).toEqual({ ok: true, notice: 'save_conflict' });
+    expect(await stores.campaign.load()).toBe(OTHER);
+    expect(controller.notice()).toMatchObject({ id: 'save_conflict', token: tokenOf(OTHER) });
+  });
 });

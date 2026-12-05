@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createController, tokenOf } from '../../../src/app/controller/index.ts';
 import type { Action, Controller, ReplaceResult, SaveStore, SaveStores } from '../../../src/app/controller/index.ts';
-import { deserializeCampaign, playerView } from '../../../src/sim/index.ts';
+import { deserializeCampaign, fixtureCampaign, playerView, serializeCampaign } from '../../../src/sim/index.ts';
 
 /*
  * A model-based test of the saves' invariant, not of cases: two controllers (two tabs) share one
@@ -9,14 +9,21 @@ import { deserializeCampaign, playerView } from '../../../src/sim/index.ts';
  * of every action, with and without tokens; tokens come only from its own `stored()` and `notice()`
  * (now or earlier), as a screen would take them, or are wrong on purpose. After every step:
  *
- * 1. Whenever the stored campaign text changed from T, the controller that changed it had written
- *    T itself, had loaded T as the game it plays, or had carried T's token in an action.
- * 2. Whenever a controller's `saving()` says `ok` while it plays a game, the stored text is that
+ * 1. Whenever the stored campaign text changed from T, T was the controller's own (the text it last
+ *    wrote or loaded, and has not given up by starting another game since), or the controller had
+ *    carried T's token in an action.
+ * 2. Whenever the plan record changed, the campaign record at that moment was the writer's own (or
+ *    empty).
+ * 3. Whenever a controller's `saving()` says `ok` while it plays a game, the stored text is that
  *    game, unless the other tab has written since this one's last write (it cannot know before its
  *    next write, which then finds the change).
+ *
+ * Some seeds start from a completed campaign, so that a return from it (which needs a token) is
+ * reached.
  */
 
 const SEEDS = 400;
+const COMPLETE = serializeCampaign(fixtureCampaign('complete'));
 const STEPS = 40;
 
 /** Mulberry32: a small seeded generator, so that the test draws no `Math.random`. */
@@ -40,8 +47,9 @@ interface World {
   failReads: number;
   failWrites: number;
   step: number;
-  /** Per tab: tokens of the texts it may replace (written, loaded, or carried in an action). */
-  consent: Record<Tab, Set<string>>;
+  /** Per tab: its own text (last written or loaded, not given up), and the tokens its actions carried. */
+  own: Record<Tab, string | null>;
+  carried: Record<Tab, Set<string>>;
   lastRead: Record<Tab, string | null>;
   /** The step of each tab's last successful campaign write, and the last change of the record. */
   lastWrite: Record<Tab, number>;
@@ -53,11 +61,11 @@ function tabStores(world: World, tab: Tab): SaveStores {
   const refuse = () => Promise.reject(new Error('storage'));
   const change = (next: string | null): void => {
     const from = world.campaign;
-    if (from !== null && from !== next && !world.consent[tab].has(tokenOf(from))) {
-      world.violations.push(`${tab} replaced a text it had neither written, loaded nor been given the token of`);
+    if (from !== null && from !== next && from !== world.own[tab] && !world.carried[tab].has(tokenOf(from))) {
+      world.violations.push(`${tab} replaced a text that was not its own and whose token it had not carried`);
     }
     world.campaign = next;
-    if (next !== null) world.consent[tab].add(tokenOf(next));
+    world.own[tab] = next;
     world.lastWrite[tab] = world.step;
     world.lastChange = { by: tab, step: world.step };
   };
@@ -76,22 +84,29 @@ function tabStores(world: World, tab: Tab): SaveStores {
       if (current !== next) change(next);
       else if (next !== null) {
         // The same text was already there: this tab has written it too.
-        world.consent[tab].add(tokenOf(next));
+        world.own[tab] = next;
         world.lastWrite[tab] = world.step;
       }
       return Promise.resolve({ outcome: 'written' });
     },
   };
+  /** A plan is written only beside the writer's own campaign text, or an empty record. */
+  const putPlan = (next: string | null): void => {
+    if (world.campaign !== null && world.campaign !== world.own[tab]) {
+      world.violations.push(`${tab} wrote a plan beside a campaign that was not its own`);
+    }
+    world.plan = next;
+  };
   const plan: SaveStore = {
     load: () => (world.failReads > 0 ? refuse() : Promise.resolve(world.plan)),
     save: (text: string) => {
       if (world.failWrites > 0) return refuse();
-      world.plan = text;
+      putPlan(text);
       return Promise.resolve();
     },
     clear: () => {
       if (world.failWrites > 0) return refuse();
-      world.plan = null;
+      putPlan(null);
       return Promise.resolve();
     },
     replace: () => Promise.reject(new Error('unused')),
@@ -102,7 +117,7 @@ function tabStores(world: World, tab: Tab): SaveStores {
     replacePlan: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
       if (world.failWrites > 0) return refuse();
       if (world.campaign !== expected) return Promise.resolve({ outcome: 'changed', current: world.campaign });
-      world.plan = next;
+      putPlan(next);
       return Promise.resolve({ outcome: 'written' });
     },
   };
@@ -120,16 +135,18 @@ function viewCache(): (text: string) => string | null {
   };
 }
 
-async function runSeed(seed: number): Promise<{ steps: number; written: number; conflicts: number }> {
+async function runSeed(seed: number): Promise<{ written: number; conflicts: number; returnsFromComplete: number }> {
   const draw = generator(seed);
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(draw() * list.length)]!;
   const world: World = {
-    campaign: null,
     plan: null,
     failReads: 0,
     failWrites: 0,
     step: 0,
-    consent: { A: new Set(), B: new Set() },
+    // Every twentieth seed starts from a completed campaign stored on the device.
+    campaign: seed % 20 === 0 ? COMPLETE : null,
+    own: { A: null, B: null },
+    carried: { A: new Set(), B: new Set() },
     lastRead: { A: null, B: null },
     lastWrite: { A: -1, B: -1 },
     lastChange: null,
@@ -140,11 +157,13 @@ async function runSeed(seed: number): Promise<{ steps: number; written: number; 
   const tabs: Record<Tab, Controller> = { A: null as unknown as Controller, B: null as unknown as Controller };
   const seen: Record<Tab, string[]> = { A: [], B: [] };
   let conflicts = 0;
+  let returnsFromComplete = 0;
 
   const open = async (tab: Tab): Promise<void> => {
-    world.consent[tab] = new Set();
+    world.own[tab] = null;
+    world.carried[tab] = new Set();
     tabs[tab] = await createController({ stores: tabStores(world, tab) });
-    if (tabs[tab].view()) world.consent[tab].add(tokenOf(world.lastRead[tab]!));
+    if (tabs[tab].view()) world.own[tab] = world.lastRead[tab];
   };
   const quiet = async (): Promise<void> => {
     for (let i = 0; i < 3; i++) {
@@ -198,9 +217,15 @@ ${history.join('\n')}`);
     if (action === 'reload') {
       await open(tab);
     } else {
-      if ('token' in action && action.token !== undefined) world.consent[tab].add(action.token);
+      if ('token' in action && action.token !== undefined) world.carried[tab].add(action.token);
+      // Starting another game gives up the old one: its text is no longer this tab's own.
+      const before = world.own[tab];
+      if (action.type === 'new_campaign') world.own[tab] = null;
+      const wasComplete = c.status().kind === 'complete';
       const result = await c.dispatch(action);
-      if (result.ok && action.type === 'load_save' && world.lastRead[tab] !== null) world.consent[tab].add(tokenOf(world.lastRead[tab]));
+      if (result.ok && wasComplete && action.type === 'return_to_year') returnsFromComplete += 1;
+      if (!result.ok && action.type === 'new_campaign' && world.own[tab] === null) world.own[tab] = before;
+      if (result.ok && action.type === 'load_save' && world.lastRead[tab] !== null) world.own[tab] = world.lastRead[tab];
     }
     await quiet();
 
@@ -228,18 +253,21 @@ ${history.join('\n')}`);
       if (world.campaign === null || storedView(world.campaign) !== json) fail(`${t} says it is saved, but the stored text is not its game`);
     }
   }
-  return { steps: STEPS, written: world.lastChange ? 1 : 0, conflicts };
+  return { written: world.lastChange ? 1 : 0, conflicts, returnsFromComplete };
 }
 
 describe('the invariant of the saves', () => {
   it(`holds for ${SEEDS} seeded runs of ${STEPS} steps with two tabs and a failing store`, async () => {
     let conflicts = 0;
     let runsWithWrites = 0;
+    let returnsFromComplete = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const run = await runSeed(seed);
       conflicts += run.conflicts;
       runsWithWrites += run.written;
+      returnsFromComplete += run.returnsFromComplete;
     }
+    expect(returnsFromComplete).toBeGreaterThan(0);
     // The runs reach the interesting states, not only the quiet ones.
     expect(runsWithWrites).toBeGreaterThan(SEEDS / 2);
     expect(conflicts).toBeGreaterThan(SEEDS / 4);
