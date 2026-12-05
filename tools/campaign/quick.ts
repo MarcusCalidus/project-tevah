@@ -1,5 +1,8 @@
+import { referenceTurn } from '../../src/sim/index.ts';
+import type { ReferenceOptions } from '../../src/sim/index.ts';
 import { playRun } from './run.ts';
 import { strategyByName } from './strategies.ts';
+import type { Strategy } from './strategies.ts';
 import type { RunRecord } from './types.ts';
 
 export interface QuickCheck {
@@ -24,7 +27,20 @@ function strategy(name: string) {
   return s;
 }
 
-const count = (runs: readonly RunRecord[], kind: 'member_in_danger' | 'design_mismatch'): number => runs.reduce((sum, r) => sum + r.failureCounts[kind], 0);
+/**
+ * Too few farmers: one farmer fewer than the reference per field, and no worship evening (the reference options
+ * `farmers: -1, worship: false`). Alone, either of the two still gets through on the fixed seeds; together the larder
+ * runs out. Defined here and not in the list of strategies, so that the reports keep their list.
+ */
+export const TOO_FEW_FARMERS: Partial<ReferenceOptions> = { farmers: -1, worship: false };
+const tooFewFarmers: Strategy = {
+  name: 'too_few_farmers',
+  description: 'One farmer fewer and no worship: the larder runs out (a check of the quick mode).',
+  options: TOO_FEW_FARMERS,
+  act: (campaign) => referenceTurn(campaign.current, TOO_FEW_FARMERS),
+};
+
+const count = (runs: readonly RunRecord[], kind: 'member_in_danger' | 'design_mismatch' | 'food_out'): number => runs.reduce((sum, r) => sum + r.failureCounts[kind], 0);
 
 /** The checks of `--quick`: one result per check. */
 export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
@@ -74,8 +90,15 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
     detail: `${lost} unity_lost, ${noWorshipRecords.filter((r) => r.completed).length} of ${noWorshipRecords.length} completed`,
   });
 
+  const farmers = o.seeds.map((seed) => o.play(tooFewFarmers, seed, o.turnLimit).record);
+  checks.push({
+    name: 'too few farmers produce a food_out',
+    ok: count(farmers, 'food_out') > 0,
+    detail: `${count(farmers, 'food_out')} food_out on seeds ${o.seeds.join(', ')}`,
+  });
+
   const all = [...refRecords, ...carelessRecords, ...ignoreRecords];
-  const bad = all.filter((r) => r.stopReason === 'stuck' || r.stopReason === 'turn_limit');
+  const bad = all.filter((r) => r.stopReason === 'stuck' || r.stopReason === 'turn_limit' || r.stopReason === 'refused');
   checks.push({
     name: 'no run is stuck and none reaches the turn limit',
     ok: bad.length === 0,

@@ -31,24 +31,56 @@ export const PIXI_TEXT_CLASSES: readonly string[] = [
 /** Names with "Text" in them that style or measure text but draw none. Also checked by the unit test above. */
 export const PIXI_TEXT_HELPERS: readonly string[] = ['TextStyle', 'HTMLTextStyle', 'TextMetrics', 'CanvasTextMetrics', 'HTMLTextRenderData', 'TextOptions'];
 
-const PIXI_TEXT = new Set(PIXI_TEXT_CLASSES);
+/**
+ * three.js (decision 35: the map is 3D) has no text in its core, but its add-ons do, and several packages add more.
+ * Labels on the map are DOM elements that the interface positions; nothing draws words into the 3D scene. The list is
+ * from the three.js add-ons (`examples/jsm`, also reachable as `three/addons`) and the common helper packages, not from
+ * the package. WHEN `three` IS INSTALLED, `tests/unit/canvas-text-list.test.ts` fails if it exports a name with the
+ * word "Text" or "Font" in it that is on neither this list nor THREE_TEXT_HELPERS, and does the same for the file
+ * names under `three/examples/jsm`. Decide for each new name which list it belongs on.
+ */
+export const THREE_TEXT_CLASSES: readonly string[] = [
+  'TextGeometry',
+  'TextBufferGeometry',
+  'FontLoader',
+  'Font',
+  'TTFLoader',
+  'CSS2DRenderer',
+  'CSS3DRenderer',
+  'CSS2DObject',
+  'CSS3DObject',
+  'CSS3DSprite',
+  'TextSprite',
+  'SpriteText',
+  'Text',
+];
+/** Names with "Text" or "Font" in them that draw no text. Also checked by the unit test. */
+export const THREE_TEXT_HELPERS: readonly string[] = [];
+/** Packages that exist to put text into a three.js scene. */
+const THREE_TEXT_PACKAGES = /^(?:troika-three-text|three-spritetext|three-mesh-ui|three-bmfont-text|three-text)(?:\/|$)/;
+/** Files of three.js (or its mirrors) that put text into a scene, however they are imported. */
+const THREE_TEXT_MODULE = /(?:^|\/)(?:TextGeometry|TextBufferGeometry|FontLoader|TTFLoader|CSS[23]DRenderer|CSS[23]DObject|CSS3DSprite)(?:\.[cm]?js)?$/;
+
+const TEXT_NAMES = new Set([...PIXI_TEXT_CLASSES, ...THREE_TEXT_CLASSES]);
 const CANVAS_CONTEXT_TYPE = /^(?:Offscreen)?Canvas(?:Rendering)?Context\w*$/;
 /** Names that a canvas context or the PixiJS namespace usually has, for the places where no type or `getContext` call is visible. */
-const CONTEXT_NAMES = /(?:^|\.)(?:ctx|ctx2d|context2d|c2d|canvasContext|PIXI)$/;
+const CONTEXT_NAMES = /(?:^|\.)(?:ctx|ctx2d|context2d|c2d|canvasContext|PIXI|THREE)$/;
 const CANVAS_TEXT = new Set(['fillText', 'strokeText']);
 
-const isPixi = (source: unknown): boolean => typeof source === 'string' && (/^pixi\.js(\/|$)/.test(source) || /^@pixi\//.test(source));
-const isPixiTextPackage = (source: string): boolean => /^@pixi\/text/.test(source) || /^pixi\.js\/(.*\/)?(text|bitmap-text|html-text)/i.test(source);
+const isThree = (source: string): boolean => /^three(?:\/|$)/.test(source) || /^three-stdlib(?:\/|$)/.test(source) || THREE_TEXT_PACKAGES.test(source);
+const isPixi = (source: unknown): boolean => typeof source === 'string' && (/^pixi\.js(\/|$)/.test(source) || /^@pixi\//.test(source) || isThree(source));
+const isPixiTextPackage = (source: string): boolean =>
+  /^@pixi\/text/.test(source) || /^pixi\.js\/(.*\/)?(text|bitmap-text|html-text)/i.test(source) || THREE_TEXT_PACKAGES.test(source) || (isThree(source) && THREE_TEXT_MODULE.test(source));
 
 export default {
   meta: {
     type: 'problem' as const,
     schema: [],
     messages: {
-      pixiText: 'Do not draw text with PixiJS ({{ name }}); call label() from src/render/label.ts with a text key. A browser test cannot read canvas text.',
+      pixiText: 'Do not draw text with PixiJS or three.js ({{ name }}); labels are DOM elements, or call label() from src/render/label.ts with a text key. A browser test cannot read canvas text.',
       canvasText: 'Do not draw text with {{ name }}; call label() from src/render/label.ts with a text key. A browser test cannot read canvas text.',
-      dynamic: 'Import PixiJS statically, so that the ban on its text classes can be checked.',
-      computed: 'Do not reach "{{ name }}" through a computed property name: fillText or a PixiJS text class could hide behind it. Name the member.',
+      dynamic: 'Import PixiJS and three.js statically, so that the ban on its text classes can be checked.',
+      computed: 'Do not reach "{{ name }}" through a computed property name: fillText or a PixiJS or three.js text class could hide behind it. Name the member.',
     },
   },
   create(context: RuleContext) {
@@ -106,7 +138,7 @@ export default {
         for (const spec of node.specifiers as Node[]) {
           if (spec.type === 'ImportSpecifier') {
             const name = (spec.imported?.name ?? spec.imported?.value) as string;
-            if (PIXI_TEXT.has(name)) reportPixi(spec, name);
+            if (TEXT_NAMES.has(name)) reportPixi(spec, name);
           } else {
             namespaces.add(spec.local.name as string);
           }
@@ -116,7 +148,7 @@ export default {
         if (!isPixi(node.source?.value)) return;
         for (const spec of node.specifiers as Node[]) {
           const name = (spec.local?.name ?? spec.local?.value) as string;
-          if (PIXI_TEXT.has(name)) reportPixi(spec, name);
+          if (TEXT_NAMES.has(name)) reportPixi(spec, name);
         }
       },
       ExportAllDeclaration(node: Node) {
@@ -134,7 +166,7 @@ export default {
         }
         if (CANVAS_TEXT.has(name)) context.report({ node, messageId: 'canvasText', data: { name } });
         const object = node.object as Node;
-        if (PIXI_TEXT.has(name) && object.type === 'Identifier' && namespaces.has(object.name as string)) reportPixi(node, name);
+        if (TEXT_NAMES.has(name) && object.type === 'Identifier' && namespaces.has(object.name as string)) reportPixi(node, name);
       },
       Property(node: Node) {
         // const { fillText } = ctx;  const { Text } = PIXI;  const { [k]: x } = ctx;
@@ -151,7 +183,7 @@ export default {
         if (CANVAS_TEXT.has(name)) context.report({ node, messageId: 'canvasText', data: { name } });
         const declarator = node.parent.parent;
         if (
-          PIXI_TEXT.has(name) &&
+          TEXT_NAMES.has(name) &&
           declarator?.type === 'VariableDeclarator' &&
           declarator.init?.type === 'Identifier' &&
           namespaces.has(declarator.init.name as string)
