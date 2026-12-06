@@ -420,23 +420,41 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
         break;
       }
     }
-    spans(zoom);
     // Which hex to put in the middle of the window, so that the ark ends up in the middle of the free part. (The camera
-    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.)
-    const centre = { x: width / 2, y: height / 2 };
-    const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
-    const now = map.screenOf(mid) ?? centre;
-    const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
-    let best = mid;
-    let bestD = Infinity;
-    for (const hex of getMap().hexes) {
-      const p = map.screenOf(hex.index);
-      if (!p) continue;
-      const d = Math.hypot(p.x - want.x, p.y - want.y);
-      if (d < bestD) {
-        bestD = d;
-        best = hex.index;
+    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.) The camera
+    // can only stand on a hex, so the ark may end up a half hex to one side: when an end of the row would then lie outside the free
+    // part, the next zoom (farther away) is tried.
+    const centreOn = (at: number): number => {
+      spans(at);
+      const centre = { x: width / 2, y: height / 2 };
+      const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
+      const now = map.screenOf(mid) ?? centre;
+      const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
+      let best = mid;
+      let bestD = Infinity;
+      for (const hex of getMap().hexes) {
+        const p = map.screenOf(hex.index);
+        if (!p) continue;
+        const d = Math.hypot(p.x - want.x, p.y - want.y);
+        if (d < bestD) {
+          bestD = d;
+          best = hex.index;
+        }
       }
+      return best;
+    };
+    const holds = (at: number, hex: number): boolean => {
+      map.moveTo(hex, { zoom: at, instant: true });
+      return row.every((index) => {
+        const p = map.screenOf(index);
+        return p !== null && p.visible && p.x >= free.x0 + 6 && p.x <= free.x1 - 6 && p.y >= free.y0 + 6 && p.y <= free.y1 - 6;
+      });
+    };
+    let best = centreOn(zoom);
+    for (const farther of ARK_ZOOMS.filter((candidate) => candidate > zoom)) {
+      if (holds(zoom, best)) break;
+      zoom = farther;
+      best = centreOn(zoom);
     }
     map.moveTo(best, { zoom });
   }
