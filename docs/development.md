@@ -20,7 +20,7 @@ src/
   lang/en/  lang/de/      every player-facing text, by key
   i18n/                   looks a key up in the current language; the pseudo-language for tests
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
-  audio/                  Web Audio: synthesized effects and instruments; a player of recorded notes and ambience is planned (decision 110) and not built yet
+  audio/                  Web Audio: the scores, the engine that plays them, and the rule for recorded instruments (see "Sound engine" below)
   render/                 the three.js map: terrain, objects (model library), water, overlays, camera, picking, planning view
   ui/                     the DOM interface (see "The interface" below): shell.ts, play/ (the play screen), design/, title/, notes/, skills/, panels/ (failure, complete, restore), preview.ts
   app/                    main entry, the controller, saving to IndexedDB
@@ -229,3 +229,7 @@ Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 
 ## Publishing
 
 `.github/workflows/ci.yml` runs the gate on every pull request and on every push to `main`. In the same workflow, a second job deploys the `dist/` of the gate run to GitHub Pages on a push to `main`, and only after the gate job has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.
+
+## Sound engine
+
+`src/audio` plays through one `AudioContext` and is reached through `createAudio()` in `src/audio/index.ts`; nothing is made and nothing sounds before `unlock()`. A piece is a score under `music/`, built into a timeline. `engine/transport.ts` hands a timeline's notes out against the audio clock, `engine/player.ts` sets the instruments of one piece up on the mixer, and `engine/program.ts` decides what plays when: the music, a rotation of pieces with a silence between them, a piece in between, and the silence under an instruction panel (`hold()` and `release()`). `engine/mixer.ts` sums the music and the single sounds on a bus each, through one generated room, a limiter and the volume. `engine/recorded.ts` decides for every piece that begins whether recorded instruments play it or the synthesized ones (decision 115); it makes no request and unpacks nothing, and what unpacks recordings is handed in through `useRecorded()`. Until something is handed in, every piece is played by the synthesized instruments. The interface does not call the engine yet.
