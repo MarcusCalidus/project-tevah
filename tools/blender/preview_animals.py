@@ -190,3 +190,49 @@ def run(P):
         o.location = (x, 0.0, 0.0)
     views(P, sc, (-1.2, 0.0, 0.6), 17.0, (2400, 500), os.path.join(out_dir, "e_donkey_proposal"), ((36, 0), (4, 0)))
     print("animals done", out_dir)
+
+
+def run_check(P):
+    """`preview.py -- --animals-check`: for CONTRIBUTING section 3, every animal in every clip (two
+    moments each) seen from the game's side, from the front, from behind, from the far side, at 45
+    degrees and from above (f_<animal>.png), and the herder among the herd from four sides at eye height
+    and at the game's tilt (g_herder.png)."""
+    out_dir = os.path.join(P.OUT, "animals")
+    os.makedirs(out_dir, exist_ok=True)
+    angles = ((36, 0), (20, 45), (15, 90), (15, 180), (15, 270), (89, 0))
+    for n in HERD:
+        rows = []
+        for r, clip in enumerate(AB.CLIPS):
+            for m, frac in enumerate((0.3, 0.75)):
+                sc = P.reset()
+                P.ground(60, Vector((0, 0, 0)))
+                dur = {"walk": 1.1667, "idle": 3.3333, "idle_headlow": 3.3333, "eating": 6.0}[clip]
+                herd(P, f"herd_{n}", clip, dur * frac)
+                parts = []
+                for k, (el, az) in enumerate(angles):
+                    co = P.ortho_view(sc, (0.0, 0.0, 0.5 if n in ("cow", "bull") else 0.35), el, az, 3.2 if n in ("cow", "bull") else 2.0)
+                    p = os.path.join(out_dir, f"_f_{k}.png")
+                    P.render(sc, p, (360, 300))
+                    parts.append(p)
+                    bpy.data.objects.remove(co)
+                row = os.path.join(out_dir, f"_f_row_{r}_{m}.png")
+                P.compose(parts, row)
+                rows.append(row)
+        P.stack(rows, os.path.join(out_dir, f"f_{n}.png"))
+    sc = P.reset()
+    P.ground(80, Vector((0, 0, 0)))
+    P.figure_objects("villager_herder", "herd", 0.4, at=(0.0, 0.0), turn=0.3)
+    herd(P, "herd_ewe", "idle", 1.0, at=(-0.9, 1.0))
+    herd(P, "herd_billy", "eating", 2.0, at=(0.9, 0.9), turn=math.pi)
+    herd(P, "herd_cow", "idle_headlow", 1.0, at=(-1.5, -1.6))
+    herd(P, "herd_nanny", "walk", 0.4, at=(1.3, -1.0), turn=0.4)
+    herd(P, "herd_lamb", "eating", 3.0, at=(-0.5, -0.9))
+    parts = []
+    for k, (el, az) in enumerate(((36, 0), (4, 0), (4, 90), (4, 180), (4, 270), (62, 0))):
+        co = P.ortho_view(sc, (0.0, 0.0, 0.8), el, az, 5.5)
+        p = os.path.join(out_dir, f"_g_{k}.png")
+        P.render(sc, p, (500, 500))
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    P.compose(parts, os.path.join(out_dir, "g_herder.png"))
+    print("animals check done", out_dir)

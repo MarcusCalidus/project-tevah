@@ -1072,12 +1072,15 @@ def main():
         which = argv[i + 1].split(",") if i + 1 < len(argv) and not argv[i + 1].startswith("--") else None
         preview_ark.run(types.SimpleNamespace(**globals()), which)
         return
-    if "--animals" in argv:
+    if "--animals" in argv or "--animals-check" in argv:
         import types
 
         import preview_animals
 
-        preview_animals.run(types.SimpleNamespace(**globals()))
+        if "--animals-check" in argv:
+            preview_animals.run_check(types.SimpleNamespace(**globals()))
+        else:
+            preview_animals.run(types.SimpleNamespace(**globals()))
         return
     if "--stand" in argv:
         os.makedirs(OUT, exist_ok=True)
