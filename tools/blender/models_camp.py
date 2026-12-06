@@ -41,6 +41,20 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
     b = Builder()
     nx, ny = max(6, int(W / cell)), max(6, int(D / cell))
     inset = 0.14  # the edge poles stand this far inside the cloth's edge
+    corner = 0.04  # the end poles of an edge row stand right under the cloth's corner
+    # the end poles of the edge rows go to the corners, so the cloth's corner peaks over its pole and
+    # no tip of cloth runs on past a pole top (a short T at the tent's end)
+    def to_corners(row):
+        if not row:
+            return row
+        far = max(abs(px) for px, _h in row)
+        return [((W / 2 - corner) * math.copysign(1, px) if abs(px) == far else px, h) for px, h in row]
+
+    front, back = to_corners(front), to_corners(back)
+
+    def edge_y(px, row, side):
+        far = max(abs(q) for q, _h in row)
+        return side * (D / 2 - (corner if abs(px) == far else inset))
 
     def ridge_line(x, poles, h_sag):
         return peaks(x, poles, h_sag) if poles else 0.25
@@ -55,7 +69,7 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
         t = y / (D / 2)
         return hr + (hb - hr) * t - 0.1 * math.sin(math.pi * t)
 
-    pole_spots = [(px, 0.0, 0.16) for px, _h in ridge] + [(px, -D / 2 + inset, 0.1) for px, _h in front] + [(px, D / 2 - inset, 0.1) for px, _h in back]
+    pole_spots = [(px, 0.0, 0.16) for px, _h in ridge] + [(px, edge_y(px, front, -1), 0.1) for px, _h in front] + [(px, edge_y(px, back, 1), 0.1) for px, _h in back]
 
     def lift(x, y):
         """How much the poles push the cloth up here (a soft point over each pole)."""
@@ -138,10 +152,11 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
     # the shaded floor inside: trodden earth, dark
     b.patch((0, 0, 0.0), lambda a: 1 / math.sqrt((math.cos(a) / (W / 2 - 0.2)) ** 2 + (math.sin(a) / (D / 2 - 0.2)) ** 2), 2, 16, lambda x, y, rel, a: 0.015, lambda c, rel: "earth_trodden", lambda p, rel: col_mix(linear("earth_deep"), linear("charcoal"), 0.4))
     # poles, each under a peak of the cloth
-    rows = [(ridge, 0.0, 0)] + ([(front, -D / 2 + inset, -1)] if front else []) + ([(back, D / 2 - inset, 1)] if back else [])
+    rows = [(ridge, 0.0, 0)] + ([(front, -1, -1)] if front else []) + ([(back, 1, 1)] if back else [])
     k = 0
-    for row, y, _side in rows:
+    for row, _y, side in rows:
         for px, h in row:
+            y = edge_y(px, row, side) if side else 0.0
             # the top stays under the cloth as it is drawn: below the lowest of the grid points round the pole
             i0 = max(0, min(nx - 1, int((px + W / 2) / W * nx)))
             j0 = max(0, min(ny - 1, int((y + D / 2) / D * ny)))
@@ -153,7 +168,7 @@ def tent(name, W, D, ridge, front, back, closed=("back", "left", "right"), cell=
     # looks down at 36 degrees at its closest), so no peg or rope end shows over the ridge.
     low_ridge = min(base_height(-W / 2 + W * i / 40, 0.0) for i in range(41))
     reach = max(0.8, min(1.6, low_ridge / math.tan(math.radians(36)) - D / 2 - 0.35))
-    for row, y, side in rows[1:]:
+    for row, _y, side in rows[1:]:
         for px, h in row:
             if abs(px) < 0.5:
                 continue  # no rope straight out from a middle pole
@@ -219,7 +234,12 @@ def pen_stone():
         srng = rng_for(f"pen_stone{k}")
         for side in (-1, 1):
             y = side * core
-            stone_run(bb, srng, Vector((-0.08, y, 0)), Vector((L - 0.02, y, 0)), (0, side, 0), -0.04, h - 0.04, 3, 90.0 + k, length=(0.32, 0.62), max_proud=half - core - 0.004)
+            # where two segments meet at a slant, each course ends at its own place inside the
+            # neighbour's wall, so the ends of the courses never line up into one joint; the two ends
+            # at the opening stay square
+            ragged = (0.0 if k == 1 else 0.1, 0.0 if k == n - 2 else 0.1)
+            stone_run(bb, srng, Vector((-0.08, y, 0)), Vector((L - 0.02 if k == n - 2 else L - 0.1, y, 0)), (0, side, 0), -0.04, h - 0.04, 3, 90.0 + k,
+                      length=(0.32, 0.62), max_proud=half - core - 0.004, ragged_ends=ragged[::-1] if side > 0 else ragged)  # stone_run turns the run to face outward: the +y face runs the other way
         b.merge(bb, Matrix.Translation(p0) @ Matrix.Rotation(ang, 4, "Z"))
     return b
 

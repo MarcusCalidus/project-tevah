@@ -558,7 +558,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "3ebe916ea94ab2d39d1bbcde68260f160314f00a25e28b6af56b2be856f49b93"
+      "sha256": "a00c563542a5c97b1735e1f22ec189d9863642ec0fa1f0065107d7bb128c9494"
     },
     {
       "path": "assets/models/dwelling_a_lod1.glb",
@@ -568,7 +568,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "8d615e9cc75aa1dc5087bdb31883d8899c575f64afe48e3f4ed9fc4e3a18adf4"
+      "sha256": "7cf849b53078421516683a10f67fc10a2ddf020e5a2aba42bfbc01905f035df3"
     },
     {
       "path": "assets/models/dwelling_b.glb",
@@ -578,7 +578,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "502bdca7d65d49c500c25ecd3df78ee4e2c7cf5025b6298aea79de791676e00c"
+      "sha256": "82760c90e65093f555803e153451f9716c65940d8ff672fa1246d587e1443c9f"
     },
     {
       "path": "assets/models/dwelling_b_lod1.glb",
@@ -588,7 +588,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "7ed9c72fd508deb9a44fec0859620794b858f1af587d9034c5855179939d11b9"
+      "sha256": "f055e468b7c335f54dba552fac4ac7f9c4e186ea1b9e0635dc8aa6191b6b13a0"
     },
     {
       "path": "assets/models/dwelling_c.glb",
@@ -598,7 +598,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "ade7026a6d0c5a1a3f6f24e538a8e5b8b50ab1558863e02a90694849beb05ce0"
+      "sha256": "de5fcaf54e402a2f784c8d513988a68350cc51340f2dfb330fd25a1045c3ba64"
     },
     {
       "path": "assets/models/dwelling_c_lod1.glb",
@@ -608,7 +608,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "9ddcf6023ccc7f7e79e97a3575b6cf9cf58e532b2957092e215266be10d54c05"
+      "sha256": "143cfd2f182f1f2f32e6c07ad6e39511aa10f4ac60b5b9d22a034254c6d6a1fb"
     },
     {
       "path": "assets/models/dwelling_d.glb",
@@ -618,7 +618,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "dc25f505ea8ef124d100d40aeaf70e5d70b24171e4facd0ae1929fe79cc76970"
+      "sha256": "9d5f225d49b9db2b20392658fb5a695ed26945788860a59217f8be317e3874fe"
     },
     {
       "path": "assets/models/dwelling_d_lod1.glb",
@@ -628,7 +628,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "361d9feff72883d229f4701a346bfa4e1d7361c8a83734eee77063c044e2b10c"
+      "sha256": "500af2b7bedc86525a53f279de65ee22f2b4837cf51a927c307b29baebf87a77"
     },
     {
       "path": "assets/models/fence_end.glb",
@@ -1552,7 +1552,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "7a97c5df7ed7d18100d8c1caf865e89793cdd0334ff65180a445f9a4fb1b5979"
+      "sha256": "74403b4d39ccfa4bad1a378a83a8d5546d5cb54a8a988eedc40893fe1e74fbaa"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -1562,7 +1562,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "0f6b771e6b574821603bbbb6935d7bdbb4dd8c8388b1cfc934707508885a9865"
+      "sha256": "deee3e3b7b13414d78b561dd2a43138cec1d894ccbfbf2d44820895cf481773e"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -1816,7 +1816,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "538127d57fdb6a73673ad3d4d60dc85c3acec5766fa30647bae95c8972f93b83"
+      "sha256": "f7c81716c736e43ba48eafcc97ac75d590919b2c1e4fde27513562ef04e8e4ae"
     },
     {
       "path": "assets/models/plank_stack.glb",
@@ -1966,7 +1966,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "9adc1b576e74d5d1a8452e9806ddef4e4b5fb999a9e19a3715e9c51452f7a8c8"
+      "sha256": "dc594c4e225017004e6b094910d0b0f1c7a40f072e700db4d4401e2a98f5021d"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
@@ -1976,7 +1976,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "872f3b41af435aec03dd894325f01745f540ee9bc6a3c1c0db5dfc6cbb05bf72"
+      "sha256": "8a35523c388c752e6a5ca986fd87b85fa501cce91e6c4101533974748d0dd7df"
     },
     {
       "path": "assets/models/sheep_grazing.glb",
@@ -2048,7 +2048,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "c19488ba0db1aab5a16972a432573570ef2641a2081acd5f569c372f6e120ea6"
+      "sha256": "0eb3440badd0d6eab3f27f670b59f97236f903b524d4ff63a867101114ac2215"
     },
     {
       "path": "assets/models/stump_old_a.glb",
@@ -2098,7 +2098,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "32e68a912a00c68e383381f30a2c01ac3bfb79b842f7e62d97a75f85161ce6dd"
+      "sha256": "1fa5c49173a96bd287551b5951cb7ac4549d6c2889261cdb9c8c2170917ee65b"
     },
     {
       "path": "assets/models/tent_shelter.glb",
@@ -2108,7 +2108,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "d06c5aa4d116ca3ef962762c62bf499d6d32db5f1ad457bc88b6e1192db7ba6e"
+      "sha256": "438bda11ab26da587c3521df2de24194795009f26b09934654f3b0570f28ba62"
     },
     {
       "path": "assets/models/tent_small.glb",
@@ -2118,7 +2118,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "9c8d944abd646953cef8aa32e72aed0684f8279029c8f8f4d9830e2e41201a3c"
+      "sha256": "e2a8c0a27f6feb230119ae744b2dc3df0808e7637174ad88ec220ccc7f6b7bef"
     },
     {
       "path": "assets/models/tool_adze.glb",
