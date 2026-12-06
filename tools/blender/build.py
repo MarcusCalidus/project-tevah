@@ -111,7 +111,9 @@ def update_manifest(entries, full):
         merged["date"] = old.get("date", today)
         merged["sha256"] = old.get("sha256", "")
         by_path[e["path"]] = merged
-    data = {"files": [by_path[p] for p in sorted(by_path)]}
+    # other parts of the manifest (the build inputs) are kept as they are
+    rest = {k: v for k, v in data.items() if k != "files"}
+    data = {"files": [by_path[p] for p in sorted(by_path)], **rest}
     with open(MANIFEST, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")

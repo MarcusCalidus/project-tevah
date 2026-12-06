@@ -23,6 +23,18 @@ interface Entry {
   licencePage?: string;
   date: string;
   conversion?: string;
+  builtOn?: { name: string; author: string; page: string; licence: string; licencePage: string }[];
+}
+
+interface BuildInput {
+  path: string;
+  title: string;
+  source: string;
+  author: string;
+  licence: string;
+  licencePage: string;
+  date: string;
+  note: string;
 }
 
 const KIND_ORDER = ['model', 'texture', 'font'];
@@ -47,11 +59,54 @@ function size(bytes: number): string {
   return `${(bytes / 1048576).toFixed(2)} MB`;
 }
 
-function readEntries(root: string): Entry[] {
+function readManifest(root: string): { files: Entry[]; buildInputs: BuildInput[] } {
   const file = join(root, 'assets', 'manifest.json');
+  if (!existsSync(file)) return { files: [], buildInputs: [] };
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { files?: Entry[]; buildInputs?: BuildInput[] };
+  return { files: Array.isArray(parsed.files) ? parsed.files : [], buildInputs: Array.isArray(parsed.buildInputs) ? parsed.buildInputs : [] };
+}
+
+function readEntries(root: string): Entry[] {
+  return readManifest(root).files;
+}
+
+/** Every address the manifest names: each file's source and licence page, each source a file is built on with its licence's
+ * page, and each build input's source and licence page. The page must carry every one of them as a link. */
+export function manifestLinks(root: string): string[] {
+  const { files, buildInputs } = readManifest(root);
+  const links: string[] = [];
+  for (const e of files) {
+    if (e.licence === 'own') continue;
+    links.push(e.source);
+    if (e.licencePage) links.push(e.licencePage);
+    for (const b of e.builtOn ?? []) links.push(b.page, b.licencePage);
+  }
+  for (const b of buildInputs) links.push(b.source, b.licencePage);
+  return unique(links.filter((l) => typeof l === 'string' && l !== ''));
+}
+
+/** Problems: an address the manifest names that docs/assets.md does not carry as a link. */
+export function checkCreditLinks(root: string): string[] {
+  const file = join(root, CREDITS_PATH);
   if (!existsSync(file)) return [];
-  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { files?: Entry[] };
-  return Array.isArray(parsed.files) ? parsed.files : [];
+  const text = readFileSync(file, 'utf8');
+  return manifestLinks(root)
+    .filter((link) => !text.includes(`](${link})`))
+    .map((link) => `${CREDITS_PATH}: no link to ${link}, which assets/manifest.json names; run npm run assets:doc.`);
+}
+
+/** The sources of a group, each with its link and its licence's link: the list it is built on, or the entry's own source. */
+function sourcesText(group: Entry[], source: string): string {
+  const built = group.flatMap((e) => e.builtOn ?? []);
+  if (built.length === 0) return `[${cell(source.replace(/^https:\/\//, ''))}](${source})`;
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const b of built) {
+    if (seen.has(b.page)) continue;
+    seen.add(b.page);
+    items.push(`${cell(b.name)} by ${cell(b.author)}: [${cell(b.page.replace(/^https:\/\//, ''))}](${b.page}), [${cell(b.licence)}](${b.licencePage})`);
+  }
+  return items.join('<br>');
 }
 
 function sizeOf(root: string, path: string): number {
@@ -96,9 +151,27 @@ export function renderCredits(root: string): string {
     out.push('| What it is | Kind | Author | Source page | Licence | Fetched | How it was changed | Files |');
     out.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const [source, group] of [...groups].sort((a, b) => byText(shortTitle(a[1][0]?.title ?? ''), shortTitle(b[1][0]?.title ?? '')) || byText(a[0], b[0]))) {
-      const licences = unique(group.map((e) => (e.licencePage ? `[${cell(e.licence)}](${e.licencePage})` : cell(e.licence))));
+      const licences = unique([
+        ...group.map((e) => (e.licencePage ? `[${cell(e.licence)}](${e.licencePage})` : cell(e.licence))),
+        ...group.flatMap((e) => (e.builtOn ?? []).map((b) => `[${cell(b.licence)}](${b.licencePage})`)),
+      ]);
       out.push(
-        `| ${cell(unique(group.map((e) => shortTitle(e.title))).join('; '))} | ${sortKinds(unique(group.map((e) => e.kind))).join(', ')} | ${cell(unique(group.map((e) => e.author)).join('; '))} | [${cell(source.replace(/^https:\/\//, ''))}](${source}) | ${licences.join(', ')} | ${unique(group.map((e) => e.date)).sort(byText).join(', ')} | ${conversionText(group)} | ${filesText(group)} |`,
+        `| ${cell(unique(group.map((e) => shortTitle(e.title))).join('; '))} | ${sortKinds(unique(group.map((e) => e.kind))).join(', ')} | ${cell(unique(group.map((e) => e.author)).join('; '))} | ${sourcesText(group, source)} | ${licences.join(', ')} | ${unique(group.map((e) => e.date)).sort(byText).join(', ')} | ${conversionText(group)} | ${filesText(group)} |`,
+      );
+    }
+  }
+  const inputs = readManifest(root).buildInputs;
+  if (inputs.length > 0) {
+    out.push('');
+    out.push('## Build inputs');
+    out.push('');
+    out.push('Third-party data that the build scripts read. It does not ship with the game; the files built from it are listed above.');
+    out.push('');
+    out.push('| What it is | Author | Source page | Licence | Fetched | How it was taken | File |');
+    out.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const b of [...inputs].sort((x, y) => byText(x.path, y.path))) {
+      out.push(
+        `| ${cell(b.title)} | ${cell(b.author)} | [${cell(b.source.replace(/^https:\/\//, ''))}](${b.source}) | [${cell(b.licence)}](${b.licencePage}) | ${b.date} | ${cell(b.note)} | [\`${b.path}\`](../${b.path}) |`,
       );
     }
   }

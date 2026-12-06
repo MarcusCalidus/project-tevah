@@ -917,6 +917,26 @@ def render_garments():
     stack([os.path.join(out_dir, "_g0.png"), os.path.join(out_dir, "_g1.png")], os.path.join(out_dir, "g_garments_close.png"))
 
 
+def render_turns(move, name):
+    """One movement of one figure from eight directions at two tilts (26 and 45 degrees), two frames
+    each: to see that nothing round lies behind or round the head from any side."""
+    out_dir = os.path.join(OUT, "figures")
+    os.makedirs(out_dir, exist_ok=True)
+    rows = []
+    for el in (26, 45):
+        for t in (0.0, 0.4):
+            sc = reset()
+            ground(80, Vector((0, 0, 0)))
+            for k in range(8):
+                figure_objects(name, move, t, at=(-7.0 + k * 2.0, 0.0), turn=k * math.pi / 4)
+            co = ortho_view(sc, (0.0, 0.0, 1.0), el, 0, 16.5)
+            p = os.path.join(out_dir, f"_turns_{el}_{t}.png")
+            render(sc, p, (2400, 400))
+            rows.append(p)
+            bpy.data.objects.remove(co)
+    stack(rows, os.path.join(out_dir, f"turns_{move}.png"))
+
+
 def render_figures():
     _FIG_MATS.clear()
     out_dir = os.path.join(OUT, "figures")
@@ -1052,6 +1072,10 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
         render_stand(True)
+        return
+    if "--turns" in argv:
+        i = argv.index("--turns")
+        render_turns(argv[i + 1], argv[i + 2])
         return
     if "--village" in argv:
         render_village()

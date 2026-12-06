@@ -47,6 +47,15 @@ CONVERSION = (
 )
 
 
+# Every third-party source a figure is built on, each with its page and its licence's page (the CC0
+# deed that each source page's licence field links to; both pages read 2026-12-05).
+CC0_DEED = "https://creativecommons.org/publicdomain/zero/1.0/"
+BUILT_ON = [
+    {"name": "Human Basemeshes (the body)", "author": "pistachio (OpenGameArt)", "page": "https://opengameart.org/content/human-basemeshes", "licence": "CC0-1.0", "licencePage": CC0_DEED},
+    {"name": "2 Human Head Basemeshes (the head)", "author": "pistachio (OpenGameArt)", "page": "https://opengameart.org/content/2-human-head-basemeshes", "licence": "CC0-1.0", "licencePage": CC0_DEED},
+]
+
+
 def entry(name, title, own=False):
     path = f"assets/models/{name}.glb"
     if own:
@@ -61,6 +70,7 @@ def entry(name, title, own=False):
         "licencePage": SRC["licencePage"],
         "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
         "conversion": CONVERSION + HEAD_NOTE + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
+        "builtOn": BUILT_ON,
     }
 
 
@@ -105,7 +115,7 @@ def village_props():
     rest frame: the handle forward through the fist, a blade or a face down):
     a smith's hammer (its head set off-centre on the handle, the face longer than the peen), tongs
     (two rods opening a little toward their end, holding a short bar), a bowl held on the left hand,
-    a pot held by its rim in the right hand, a water jar upright on the right shoulder, a staff."""
+    a pot held by its rim in the right hand, a water jar held in both arms in front of the body, a staff."""
     from figures_moves import BOWL_HAND
 
     out = []
@@ -133,10 +143,15 @@ def village_props():
     pb = T.Builder()
     pb.lathe([(0.0, -0.26), (0.07, -0.26), (0.13, -0.17), (0.13, -0.09), (0.08, -0.03), (0.07, 0.0), (0.0, -0.02)], 10, "pottery", linear("clay_pot_dark"), center=(0, 0, 0), wobble=0.03, seed=4)
     out.append(("prop_pot", pb))
-    # water jar: upright on the shoulder
+    # water jar: held in front of the body in both arms; made upright in the world for the right hand's
+    # turn in carry_jar (figures_moves.JAR_HAND), its centre where the move puts it
+    from figures_moves import JAR_CENTRE, JAR_GRIP_R, JAR_HAND
+
     jb = T.Builder()
-    jb.lathe([(0.0, 0.0), (0.06, 0.0), (0.13, 0.1), (0.14, 0.22), (0.08, 0.36), (0.05, 0.4), (0.06, 0.43), (0.0, 0.42)], 10, "pottery", linear("clay_pot"), center=(0, 0, -0.02), wobble=0.03, seed=5)
-    out.append(("prop_jar", jb))
+    jb.lathe([(0.0, 0.0), (0.07, 0.0), (0.14, 0.09), (0.15, 0.2), (0.09, 0.32), (0.055, 0.36), (0.065, 0.39), (0.0, 0.38)], 10, "pottery", linear("clay_pot"), center=(0, 0, -0.19), wobble=0.03, seed=5)
+    nj = T.Builder()
+    nj.merge(jb, JAR_HAND.inverted().to_4x4() @ Matrix.Translation(JAR_CENTRE - JAR_GRIP_R))
+    out.append(("prop_jar", nj))
     # staff: a plain stick, 0.35 behind the grip and 1.25 in front
     sb = T.Builder()
     sb.sweep(T.path_line((0, 0.35, 0), (0, -1.25, 0), 4, bend=lambda t: (0.015 * math.sin(math.pi * t), 0, 0)), T.ring_profile(lambda i, s_: 0.016 - 0.002 * i / 4, 6, 6.0, rough=0.1), "wood_hewn", linear("wood_weathered"))
