@@ -42,27 +42,6 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
-## 2026-12-06 · Afternoon: the figures' heads, and portraits for the interface (decisions 117 and 118)
-
-Marco noticed brown bits beside Noah's white hair: the ends of a head band, which read as stubs or small horns. He chose to remove the band (decision 118). The figures themselves stay as approved (decision 117; two trials of new bodies and heads were put aside and nothing of them is in the game).
-
-**In this step** (`step/11-portraits`)
-
-- **The band is gone** from the four men who wore it: Noah, Japheth, the smith and one village man.
-- **Every head was looked at again,** as the decision asks, and three faults of modelling were corrected on all 21 figures: hair that stood out over the ears as pointed tufts now lies flat, and the ears lie closer to the head; the open, flaring neck under the chin, which left thin strips of skin down to the collar, is one plain neck into the collar; under a veil the hair lies flat, so nothing comes through the cloth.
-- **Eight portraits of the family** (`assets/textures/portraits/`, 256 px, 20 KB in all), rendered from the figures by `tools/blender/portraits.py`, for the tiles of the rebuilt interface. They are not used yet.
-- All 42 figure files changed (21 figures, full and low detail); nothing else. Triangle counts went down.
-
-**The lead's readings in this step, for Marco's review**
-
-| # | What came up | What was done | Where to look |
-| --- | --- | --- | --- |
-| R13 | Decision 118 names the band; the check of every head found more | The tufts over the ears, the necks and the hair under the veils were corrected on every figure, because each read as something sticking out of a head. This changes heads approved by decision 83 beyond the band; the outline of hair, head cloths and veils is otherwise as approved | `tools/blender/models_figures.py` (`fit_head`) |
-| R14 | The three Nephilim, seen close up from behind | Their neck sits a little wider than the head and makes a small ledge. Two tries to close it opened something else, so it stays. At the game's sizes and from the game's camera it cannot be seen | the same |
-| R15 | How this step was checked | Three times a correction broke something beside it that the art agent's own sheets did not show. The reviewer rendered all 21 heads itself from seven angles beside `main` each time; the state merged is the one it found clean | `docs/progress.md`, this entry |
-
-**Test status:** lint, type check, the asset check and 1,630 unit tests pass on the branch. The browser tests run in CI on the pull request.
-
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
