@@ -23,8 +23,12 @@ This page lists the models, textures and fonts that ship with the game. It is ge
 
 | Script | Files | Kinds | Folder |
 | --- | --- | --- | --- |
+| [`tools/blender/ark_textures.py`](../tools/blender/ark_textures.py) | 3 | texture | `assets/textures/wood_adzed/` |
 | [`tools/blender/figures_build.py`](../tools/blender/figures_build.py) | 4 | model, texture | `assets/models/`, `assets/textures/garment/` |
 | [`tools/blender/figures_moves.py`](../tools/blender/figures_moves.py) | 2 | model | `assets/models/` |
+| [`tools/blender/models_ark.py`](../tools/blender/models_ark.py) | 2 | model | `assets/models/` |
+| [`tools/blender/models_ark_gear.py`](../tools/blender/models_ark_gear.py) | 10 | model | `assets/models/` |
+| [`tools/blender/models_ark_lod.py`](../tools/blender/models_ark_lod.py) | 3 | model | `assets/models/` |
 | [`tools/blender/models_buildings.py`](../tools/blender/models_buildings.py) | 25 | model | `assets/models/` |
 | [`tools/blender/models_camp.py`](../tools/blender/models_camp.py) | 13 | model | `assets/models/` |
 | [`tools/blender/models_conifers.py`](../tools/blender/models_conifers.py) | 32 | model | `assets/models/` |
@@ -37,7 +41,7 @@ This page lists the models, textures and fonts that ship with the game. It is ge
 
 | Kind | From others: files | From others: size | Our own: files | Our own: size |
 | --- | --- | --- | --- | --- |
-| models | 42 | 3.76 MB | 91 | 5.60 MB |
-| textures | 31 | 10.28 MB | 5 | 277.8 KB |
+| models | 42 | 3.76 MB | 106 | 7.33 MB |
+| textures | 31 | 10.28 MB | 8 | 315.5 KB |
 | fonts | 0 | 0 B | 0 | 0 B |
-| all | 73 | 14.04 MB | 96 | 5.87 MB |
+| all | 73 | 14.04 MB | 114 | 7.64 MB |

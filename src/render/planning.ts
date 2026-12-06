@@ -1,14 +1,16 @@
 /**
  * The flat planning view at the farthest zoom: the art's planning picture (flat fills, one simple
- * mark per hex, the grid) with the fog and region overlays on it, seen from straight above. It fades
+ * mark per hex, the grid) with the ark's outline (filled as far as it is built) and the fog and
+ * region overlays on it, seen from straight above. It fades
  * in over the 3D map as the camera reaches the farthest zoom; once it is complete, nothing in 3D is
  * drawn at all.
  */
 
-import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4 } from 'three';
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
+import { sceneColours } from '../art/palette.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
 import { cellOf } from './coords.ts';
@@ -27,13 +29,33 @@ const FRAGMENT = /* glsl */ `
 uniform sampler2D uPlan;
 uniform sampler2D uOverlay;
 uniform float uAlpha;
+uniform vec4 uArk;
+uniform float uArkOn;
+uniform float uArkFill;
+uniform vec3 uArkLine;
+uniform vec3 uArkWood;
 varying vec2 vUv;
 void main() {
   vec4 p = texture2D(uPlan, vUv);
   vec4 o = texture2D(uOverlay, vUv);
-  gl_FragColor = vec4(mix(p.rgb, o.rgb, o.a), uAlpha);
+  vec3 c = p.rgb;
+  if (uArkOn > 0.5) {
+    // The ark's outline on the footprint, filled from the west as far as it is built.
+    vec2 px = max(fwidth(vUv), vec2(1e-6));
+    vec2 a = (vUv - uArk.xy) / px;
+    vec2 b = (uArk.zw - vUv) / px;
+    float d = min(min(a.x, a.y), min(b.x, b.y));
+    float inside = smoothstep(-0.5, 0.5, d);
+    float edge = inside * (1.0 - smoothstep(1.5, 2.5, d));
+    float filled = inside * smoothstep(0.5, -0.5, (vUv.x - mix(uArk.x, uArk.z, uArkFill)) / px.x);
+    c = mix(c, uArkWood, filled * 0.9);
+    c = mix(c, uArkLine, edge);
+  }
+  gl_FragColor = vec4(mix(c, o.rgb, o.a), uAlpha);
   #include <colorspace_fragment>
 }`;
+
+const COLOURS = sceneColours();
 
 export class Planning {
   readonly mesh: Mesh;
@@ -67,7 +89,16 @@ export class Planning {
     this.texture.minFilter = LinearMipmapLinearFilter;
     this.texture.magFilter = LinearFilter;
     this.material = new ShaderMaterial({
-      uniforms: { uPlan: { value: this.texture }, uOverlay: { value: overlay }, uAlpha: { value: 0 } },
+      uniforms: {
+        uPlan: { value: this.texture },
+        uOverlay: { value: overlay },
+        uAlpha: { value: 0 },
+        uArk: { value: new Vector4(0, 0, 0, 0) },
+        uArkOn: { value: 0 },
+        uArkFill: { value: 0 },
+        uArkLine: { value: new Vector3(...COLOURS.bark.deep.linear) },
+        uArkWood: { value: new Vector3(...COLOURS.wood.shade.linear) },
+      },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -133,6 +164,21 @@ export class Planning {
         }),
       );
     }
+  }
+
+  /**
+   * The ark on the planning view: its outline on the footprint (world rectangle), filled from the
+   * west as far as it is built (0–1); null while the hull has no size.
+   */
+  setArk(ark: { x0: number; z0: number; x1: number; z1: number; built: number } | null): void {
+    const u = this.material.uniforms;
+    if (!u['uArkOn'] || !u['uArk'] || !u['uArkFill']) return;
+    u['uArkOn'].value = ark ? 1 : 0;
+    if (!ark) return;
+    const w = this.rect.x1 - this.rect.x0;
+    const h = this.rect.z1 - this.rect.z0;
+    (u['uArk'].value as Vector4).set((ark.x0 - this.rect.x0) / w, (ark.z0 - this.rect.z0) / h, (ark.x1 - this.rect.x0) / w, (ark.z1 - this.rect.z0) / h);
+    u['uArkFill'].value = Math.min(1, Math.max(0, ark.built));
   }
 
   /** How much of the planning view shows, 0 to 1. */

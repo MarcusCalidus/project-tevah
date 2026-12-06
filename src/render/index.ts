@@ -33,7 +33,9 @@
  * `data-painted` (every sharp picture painted), `data-assets` (the model set, textures and sky loaded,
  * or given up on), `data-selected` (the selected hex index, or empty),
  * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
- * `data-frames` (frames drawn so far: with nothing moving, it does not change).
+ * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
+ * triangles drawn, 0 without an ark) and `data-ark-detail` ('near', 'low' or 'far': which of the kit's
+ * levels of detail shows).
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
@@ -44,7 +46,7 @@ import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial } from 'three';
-import { CameraRig, easeTowards } from './camera.ts';
+import { CameraRig, easeTowards, OpeningView } from './camera.ts';
 import type { CameraState } from './camera.ts';
 import { hexCentre, mapRect } from './coords.ts';
 import { HeightGrid } from './heights.ts';
@@ -110,6 +112,9 @@ export interface RenderStats {
   readonly terrainTriangles: number;
   readonly textureMB: number;
   readonly shadowMB: number;
+  /** The ark's instances and triangles shown, and whether its far stand-ins are in use. */
+  readonly arkTriangles: number;
+  readonly arkFar: boolean;
 }
 
 export interface MapView {
@@ -139,7 +144,7 @@ const MARGIN = 2;
  * (about 40 degrees), so slopes shade, everything that stands casts a long, soft shadow to the right,
  * and the sides of things that face the view still catch light. All shadows on the map fall one way.
  */
-const SUN_DIR = new Vector3(-0.82, 0.7, -0.18).normalize();
+const SUN_DIR = new Vector3(-0.82, 0.7, 0.2).normalize();
 /** Points of the view (shares of its width and height) whose ground the sun's shadow must cover. */
 const SHADOW_PROBES: readonly (readonly [number, number])[] = [
   [0, 0],
@@ -278,7 +283,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const objects = new ObjectLayer(map, library, heights, quality);
   objects.buildStatic();
   ground.add(objects.group);
-  const ark = new ArkLayer(map);
+  const ark = new ArkLayer(map, heights, quality);
   ground.add(ark.group);
   const figures = new Figures(map, heights, quality);
   figures.setStill(still);
@@ -303,6 +308,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     startAt.x += (t.x - startAt.x) * 0.6;
     startAt.z += (t.z - startAt.z) * 0.6;
   }
+  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM });
   let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
   let goal: CameraState | null = null;
   let lastCam = '';
@@ -316,12 +322,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     renderer.setSize(width, height, false);
     shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
-    cam = rig.clamp(cam);
+    // Until the camera has been moved, the opening view is set again for the new size.
+    cam = opening.afterResize(cam);
     if (goal) goal = rig.clamp(goal);
+    // The zoom and the hex in the middle belong to the size too: report them again on the next frame.
+    lastCam = '';
     invalidate();
   };
   resize();
-  cam = rig.clamp({ x: startAt.x, z: startAt.z, dist: rig.distOf(options.start?.zoom ?? START_ZOOM) });
 
   const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
   const planningAmount = (): number => rig.planningOf(cam.dist);
@@ -336,11 +344,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     rig,
     state: () => cam,
     jump: (s) => {
+      opening.release();
       goal = null;
       cam = s;
       invalidate();
     },
     glide: (s) => {
+      opening.release();
       if (reduced()) {
         goal = null;
         cam = rig.clamp(s);
@@ -477,6 +487,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    // The ark: full detail for the bays round the view, low beyond, the far stand-ins far out.
+    ark.setFocus(cam.x, cam.z, zoom, quality.name === 'high' ? Math.max(0.8, cam.dist * 1.2) : Math.max(0.5, cam.dist * 0.35));
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
     const animating = figures.tick(dt, rig.camera, allowMotion);
     terrain.setFocus(cam.x, cam.z, zoom);
@@ -486,6 +498,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     container.dataset['frames'] = String(frames);
     container.dataset['mapReady'] = '1';
     const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
+    const arkNow = ark.stats();
+    container.dataset['ark'] = String(arkNow.triangles);
+    container.dataset['arkDetail'] = arkNow.triangles === 0 ? '' : arkNow.far ? 'far' : arkNow.nearBays > 0 ? 'near' : 'low';
     if (key !== lastCam) {
       lastCam = key;
       container.dataset['zoom'] = zoom.toFixed(3);
@@ -531,6 +546,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       container.dataset['figures'] = String(figures.count);
       invalidate();
     });
+    const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
+      if (lastView) ark.update(lastView);
+      invalidate();
+    });
     const [models, layers, skyEnv] = await Promise.all([
       loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
@@ -545,6 +564,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       loadedTextures.push(layers.colour, layers.normal);
       assetBytes += layers.bytes;
     }
+    ark.setSkyLit(skyEnv !== null);
     if (skyEnv) {
       // The sky lights the shadows and is mirrored in water and tar; the sun stays the one light that casts.
       scene.environment = skyEnv;
@@ -564,6 +584,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       objectsRef.current = fresh;
     }
     await figuresDone.catch(() => undefined);
+    await arkDone.catch(() => undefined);
     invalidate();
   };
   const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
@@ -600,6 +621,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       objectsRef.current.update(view, looks);
       figures.update(view);
       ark.update(view);
+      const plan = ark.current;
+      planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
       container.dataset['figures'] = String(figures.count);
       if (still) queue.flush();
       invalidate();
@@ -617,6 +640,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
     moveTo(hex: number, opts?: { zoom?: number; instant?: boolean }): void {
       if (hex < 0 || hex >= map.hexes.length) return;
+      opening.release();
       const c = hexCentre(map, hex);
       const s = rig.clamp({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : cam.dist });
       if (opts?.instant || reduced()) {
@@ -645,6 +669,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       shared.uPixelRatio.value = renderer.getPixelRatio();
       terrain.setQuality(quality);
       figures.setQuality(quality);
+      ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
       overlay.setScale(quality.name === 'low' ? 48 : 72);
@@ -691,6 +716,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         terrainTriangles: ts.triangles,
         textureMB: Math.round(((ts.textureBytes + overlay.bytes + planning.bytes + assetBytes) / 1e6) * 10) / 10,
         shadowMB,
+        arkTriangles: ark.stats().triangles,
+        arkFar: ark.stats().far,
       };
     },
     dispose(): void {

@@ -1,6 +1,7 @@
 import { nephilimOf } from '../../src/art/people.ts';
 import { hexAtWorld } from '../../src/art/hex.ts';
-import { settlementLayout, siteLayout } from '../../src/art/placement.ts';
+import { settlementLayout } from '../../src/art/placement.ts';
+import { arkPlan, siteWork } from '../../src/art/ark.ts';
 import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
 import type { FixtureName, GameMap, PlayerView } from '../../src/sim/index.ts';
 
@@ -26,7 +27,7 @@ export interface MapShot {
 }
 
 /** Zoom of each view (0 closest, 1 the planning view). */
-export const ZOOM = { planning: 1, middle: 0.53, close: 0.24, home: 0, people: 0.06, settlement: 0.1, forest: 0.42, regions: 0.58 } as const;
+export const ZOOM = { planning: 1, middle: 0.53, close: 0.24, home: 0, people: 0.06, settlement: 0.1, forest: 0.42, regions: 0.58, ark: 0.62, arkWork: 0.12 } as const;
 
 /** Hexes one step away (axial directions, as the map's own neighbours). */
 function neighbours(map: GameMap, index: number): number[] {
@@ -136,10 +137,12 @@ export function homeShots(fixture: FixtureName): MapShot[] {
   const map = getMap();
   const view = playerView(fixtureState(fixture));
   const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}`;
-  // Framed between home and the work on the building ground beside it (the trestles' hex).
-  const trestle = siteLayout(map).trestles[0];
-  const at = trestle ? hexAtWorld(trestle.x, trestle.y) : null;
-  const toward = at ? at.row * map.cols + at.col : map.ark;
+  // Framed between home and the work on the building ground beside it (the hewing trestle's hex, or the work's gear).
+  const site = siteWork(map, view);
+  const gear = site.gear.find((g) => g.kind === 'hewing');
+  const at = gear ? hexAtWorld(gear.x, gear.y) : null;
+  const work = at ? at.row * map.cols + at.col : -1;
+  const toward = work >= 0 && distance(map, work, map.home) <= 2 ? work : map.ark;
   const shots: MapShot[] = [{ name: 'home', query: `${q(map.home, ZOOM.home)}&toward=${toward}`, everyViewport: true }];
   const market = marketHex(map, view);
   if (market !== null) shots.push({ name: 'market', query: q(market, ZOOM.people), everyViewport: false });
@@ -156,6 +159,32 @@ export function marketHex(map: GameMap, view: PlayerView): number | null {
     .map((s) => ({ s, k: (map.smiths.includes(s) ? 10 : 0) + settlementLayout(map, s).stalls.length }))
     .sort((a, b) => b.k - a.k || a.s - b.s);
   return ranked[0]?.s ?? null;
+}
+
+/**
+ * The ark (`npm run checkpoint -- ark --fixture <name>`; also part of the map checkpoint): the whole
+ * building ground at a middle zoom (every viewport once the ark is complete, else at the desktop
+ * size), and a close zoom at the bay under work (at the entrance once it is complete), desktop
+ * only: a touch above the closest, so the trees south of the building ground stay out of the way. Without a hull size there is no ark: the building ground with its pegged outline is shot.
+ */
+export function arkShots(fixture: FixtureName): MapShot[] {
+  const map = getMap();
+  const view = playerView(fixtureState(fixture));
+  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}`;
+  const index = (x: number, y: number): number => {
+    const h = hexAtWorld(x, y);
+    return h.row * map.cols + h.col;
+  };
+  const plan = arkPlan(map, view);
+  const complete = plan !== null && plan.work === null && plan.built >= 1;
+  const middle = plan ? index(plan.shape.centreX, plan.shape.rowY) : map.ark;
+  const shots: MapShot[] = [{ name: 'ark', query: q(middle, ZOOM.ark), everyViewport: complete }];
+  if (plan) {
+    const x = plan.work ? plan.work.x : (plan.shape.bayX[plan.shape.doorBay] ?? plan.shape.centreX);
+    // On the ark's row: the camera looks from the south, over the work and its gear, at the wall.
+    shots.push({ name: 'ark-work', query: q(index(x, plan.shape.rowY), ZOOM.arkWork), everyViewport: false });
+  }
+  return shots;
 }
 
 /** Every picture of the map checkpoint for a fixture. */
@@ -175,5 +204,6 @@ export function mapShots(fixture: FixtureName): MapShot[] {
   if (forest !== null) shots.push({ name: 'forest-edge', query: q(forest, ZOOM.forest), everyViewport: false });
   const regions = regionsHex(map, view);
   if (regions !== null) shots.push({ name: 'regions', query: q(regions, ZOOM.regions), everyViewport: false });
+  shots.push(...arkShots(fixture));
   return shots;
 }

@@ -7,11 +7,11 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { homeShots, mapShots } from './views.ts';
+import { arkShots, homeShots, mapShots } from './views.ts';
 import type { MapShot } from './views.ts';
 
 /**
- * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]... [--map]
+ * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]... [--map | --home | --ark]
  * Builds the game (the published build, without the pseudo-language), serves dist/, and shoots every
  * viewport in English and German into docs/checkpoints/<YYYY-MM-DD>-<step>/, plus one shot of a phone held
  * upright (the rotate screen) per language. These PNG files are test output kept in docs/ and never reach
@@ -33,6 +33,9 @@ import type { MapShot } from './views.ts';
  *
  * The home scene alone: `--home` with a fixture (the step `home` implies it): the closest zoom on the
  * home hex and the building ground beside it, with the family as the fixture's view places it.
+ *
+ * The ark alone: `--ark` with a fixture (the step `ark` implies it): the building ground at a middle
+ * zoom, the closest zoom at the bay under work, and the home scene beside it (views.ts `arkShots`).
  */
 
 const PHONE_UPRIGHT = { name: 'phone-portrait', width: 390, height: 844, touch: true } as const;
@@ -55,6 +58,7 @@ let fixture: string | undefined;
 let label: string | undefined;
 let mapViews = false;
 let homeView = false;
+let arkView = false;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -71,6 +75,8 @@ for (let i = 0; i < args.length; i++) {
     mapViews = true;
   } else if (arg === '--home') {
     homeView = true;
+  } else if (arg === '--ark') {
+    arkView = true;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -84,9 +90,10 @@ if (!step || !/^[a-z0-9][a-z0-9_-]*$/i.test(step)) {
 }
 if (step === 'map') mapViews = true;
 if (step === 'home') homeView = true;
-if ((mapViews || homeView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map and --home (and the steps "map" and "home") need --fixture with a known fixture.');
-if ((mapViews || homeView) && queries.length > 0) fail('--map and --home shoot their own views; leave out --query.');
-const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : homeView ? homeShots(fixture as FixtureName) : null;
+if (step === 'ark') arkView = true;
+if ((mapViews || homeView || arkView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map, --home and --ark (and the steps "map", "home" and "ark") need --fixture with a known fixture.');
+if ((mapViews || homeView || arkView) && queries.length > 0) fail('--map, --home and --ark shoot their own views; leave out --query.');
+const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : homeView ? homeShots(fixture as FixtureName) : arkView ? [...arkShots(fixture as FixtureName), ...homeShots(fixture as FixtureName).filter((s) => s.name === 'home').map((s) => ({ ...s, everyViewport: false }))] : null;
 if (queries.length === 0) queries.push('');
 if (fixture !== undefined) {
   for (let i = 0; i < queries.length; i++) queries[i] = [queries[i], `fixture=${fixture}`].filter(Boolean).join('&');

@@ -19,9 +19,10 @@ import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { arkOutline, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, siteLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { arkOutline, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
+import { siteWork } from '../art/ark.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint } from './coords.ts';
 import { shownAt, shownHex } from './explored.ts';
@@ -233,8 +234,9 @@ export class ObjectLayer {
       }
     }
     if (this.library.fromFile('fence')) for (const f of home.fences) this.fence(owner, f);
-    this.site(owner);
   }
+
+  private siteKey = '';
 
   /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
   private fence(owner: string, f: FencePlace): void {
@@ -333,42 +335,19 @@ export class ObjectLayer {
     this.add(owner, model, this.compose(x, y, z, -rotation, size, size, size), null);
   }
 
-  private site(owner: string): void {
-    const s = siteLayout(this.map);
-    for (const t of s.trestles) {
-      const model = this.library.get('trestle', 0);
-      if (!model) continue;
-      const y = this.heights.at(t.x, t.y) - 0.003;
-      if (model.metric) {
-        const k = t.length / (model.size.x * M);
-        this.add(owner, model, this.compose(t.x, y, t.y, -t.rotation, M * k, M * k, M * k), null);
-      } else this.add(owner, model, this.compose(t.x, y, t.y, -t.rotation, t.length, t.height, t.length * 0.9), null);
-    }
-    const bm = s.beams;
-    const stack = this.library.get('beamStack', 0);
-    if (stack) {
-      const k = bm.length / (stack.size.x * M);
-      this.add(owner, stack, this.compose(bm.x, this.heights.at(bm.x, bm.y) - 0.002, bm.y, -bm.rotation, M * k, M * k, M * k), null);
-    } else {
-      // Squared beams, staggered: two below, one above between them.
-      const rows = bm.count <= 1 ? [1] : [Math.ceil(bm.count / 2), Math.floor(bm.count / 2)];
-      const yaw = -bm.rotation;
-      rows.forEach((n, row) => {
-        for (let i = 0; i < n; i++) {
-          const off = (i - (n - 1) / 2) * bm.size * 1.08;
-          const x = bm.x + Math.sin(yaw) * off;
-          const z = bm.y + Math.cos(yaw) * off;
-          const y = this.heights.at(bm.x, bm.y) + bm.size * (0.5 + row * 0.98);
-          const beam = this.library.get('beam', i + row);
-          if (beam) this.add(owner, beam, this.compose(x, y, z, yaw, bm.length, bm.size, bm.size), null);
-        }
-      });
-    }
-    this.logs(owner, s.logs.x, s.logs.y, s.logs.count, s.logs.rotation, 0.11);
-    this.logs(owner, s.logsNorth.x, s.logsNorth.y, s.logsNorth.count, s.logsNorth.rotation, 0.11);
-    // The model set's planks, tar pot and tools, where it has them.
-    if (this.library.fromFile('plankStack')) this.real(owner, 'plankStack', 0, s.planks.x, s.planks.y, -s.planks.rotation, 0.9);
-    if (this.library.fromFile('tarPot')) this.real(owner, 'tarPot', 0, s.tarPot.x, s.tarPot.y, -s.tarPot.rotation, 0.95, 0.004);
+  /**
+   * The furniture of the building ground that does not follow the work: the logs brought from the
+   * forest and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
+   * the ark layer's (ark.ts), as the work moves along the hull.
+   */
+  private site(view: PlayerView): void {
+    const s = siteWork(this.map, view);
+    const key = JSON.stringify([s.logs, s.tools]);
+    if (key === this.siteKey) return;
+    this.siteKey = key;
+    const owner = 'site';
+    this.clearOwner(owner);
+    for (const l of s.logs) this.logs(owner, l.x, l.y, l.count, l.rotation, 0.11);
     for (const tool of s.tools) {
       const kind: ModelKind = tool.kind === 'axe' ? 'toolAxe' : tool.kind === 'adze' ? 'toolAdze' : 'toolMallet';
       // Tools are shown a little larger than life, so they read on the map; never turned far (their heads stay along their handles).
@@ -376,9 +355,10 @@ export class ObjectLayer {
     }
   }
 
-  /** The ark's outline on the building ground, as the view's design sets it (rebuilt when the design's size changes). */
+  /** The ark's outline on the building ground, as the view's design sets it, until the frame's first timbers lie (rebuilt when the design's size changes). */
   private outline(view: PlayerView): void {
-    const length = typeof view.design.hull_length === 'number' ? view.design.hull_length : null;
+    const begun = view.stages.some((s) => s.stage === 'frame' && (s.built > 0 || s.finished));
+    const length = typeof view.design.hull_length === 'number' && !begun ? view.design.hull_length : null;
     const width = typeof view.design.hull_width === 'number' ? view.design.hull_width : null;
     const key = `${length}x${width}`;
     if (this.outlineKey === key) return;
@@ -463,6 +443,7 @@ export class ObjectLayer {
   update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
     this.view = view;
     this.outline(view);
+    this.site(view);
     const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
     const piles = new Map(view.piles.map((p) => [p.hex, p]));
     this.looks = looks;

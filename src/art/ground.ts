@@ -30,6 +30,11 @@ import { features, nearest, newNear } from './features.ts';
 import type { Features, Near, Plot } from './features.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
+import { BUILDING_FEATHER, BUILDING_LEVEL, buildingGround } from './site.ts';
+import type { BuildingGround } from './site.ts';
+
+export { buildingGround };
+export type { BuildingGround };
 import { PALETTE } from './palette.ts';
 import type { ColourName, Rgb } from './palette.ts';
 
@@ -275,9 +280,6 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
       h *= terrain === 'settlement' ? 0.1 + 0.9 * d * d * d * d : 0.2 + 0.8 * d * d;
       break;
     }
-    case 'ark':
-      h = groundHeight(map, wx, wy, h);
-      break;
     case 'tarpit': {
       const seep = seepAt(lx, ly, wx, wy);
       h -= SEEP.depth * smoothstep(1.35, 0.55, seep.d) * (seep.big ? 1 : 0.5);
@@ -287,11 +289,14 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
       break;
   }
 
+  // The building ground is levelled, and so is the strip the longest ark needs, wherever it reaches
+  // (on any hex, so the land stays continuous across the hexes' borders).
+  const level = groundLevelShare(map, wx, wy);
+  if (level > 0) h = groundHeight(map, wx, wy, h);
   const paths = f.pathNear[own] ?? [];
   if (paths.length > 0) {
     nearest(f.paths, paths, wx, wy, near);
     // Paths are not worn into the levelled building ground.
-    const level = terrain === 'ark' ? groundLevelShare(map, wx, wy) : 0;
     h -= PATH_SINK * smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d) * (1 - level);
   }
 
@@ -309,67 +314,28 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
   return h;
 }
 
-/**
- * The building ground (decision 79): the whole of the ark's footprint is one levelled, trodden
- * ground, not a little site per hex. It is a rectangle that lies inside every footprint hex's row,
- * at least BUILDING_FEATHER from the footprint's outline, so the land eases back to its own height
- * before it meets a hex that is not footprint and the land stays continuous.
- */
-export interface BuildingGround {
-  /** World rectangle: x west to east, y north to south. */
-  readonly x0: number;
-  readonly x1: number;
-  readonly y0: number;
-  readonly y1: number;
-  /** The middle of the ark's row (world y), and the east end next to home (world x). */
-  readonly rowY: number;
-  readonly eastX: number;
+
+type Rect = { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number };
+
+/** Signed distance to a rectangle's edge: negative inside, positive outside. */
+function rectEdge(r: Rect, wx: number, wy: number): number {
+  const out = Math.hypot(Math.max(0, r.x0 - wx, wx - r.x1), Math.max(0, r.y0 - wy, wy - r.y1));
+  return out > 0 ? out : -Math.min(wx - r.x0, r.x1 - wx, wy - r.y0, r.y1 - wy);
 }
 
-/** How far the levelled ground eases back into the land round it (world units). */
-const BUILDING_FEATHER = 0.14;
-/** How high the levelled ground lies (world units). */
-const BUILDING_LEVEL = 0.01;
-
-const grounds = new WeakMap<GameMap, BuildingGround | null>();
-
-/** The building ground of a map's ark footprint, or null if the map has none. */
-export function buildingGround(map: GameMap): BuildingGround | null {
-  const hit = grounds.get(map);
-  if (hit !== undefined) return hit;
-  const hexes = (map.arkFootprint ?? []).map((i) => map.hexes[i]).filter((h): h is NonNullable<typeof h> => h !== undefined);
-  let out: BuildingGround | null = null;
-  if (hexes.length > 0) {
-    const rows = [...new Set(hexes.map((h) => h.row))].sort((a, b) => a - b);
-    let x0 = -Infinity;
-    let x1 = Infinity;
-    for (const r of rows) {
-      const xs = hexes.filter((h) => h.row === r).map((h) => worldCentre(h.col, h.row).x);
-      x0 = Math.max(x0, Math.min(...xs) - 0.5);
-      x1 = Math.min(x1, Math.max(...xs) + 0.5);
-    }
-    const top = worldCentre(0, rows[0] as number).y - HEX_SIDE_HALF;
-    const bottom = worldCentre(0, rows[rows.length - 1] as number).y + HEX_SIDE_HALF;
-    const ark = map.hexes[map.ark];
-    const rowY = ark ? worldCentre(ark.col, ark.row).y : (top + bottom) / 2;
-    out = { x0: x0 + BUILDING_FEATHER, x1: x1 - BUILDING_FEATHER, y0: top + BUILDING_FEATHER, y1: bottom - BUILDING_FEATHER, rowY, eastX: x1 - BUILDING_FEATHER - 0.02 };
-  }
-  grounds.set(map, out);
-  return out;
-}
-
-/** Half the height of a hex's flat side (from the middle of a row to where the hex's sides end), world units. */
-const HEX_SIDE_HALF = 0.2887;
-
-/** How far a point lies outside the building ground's rectangle (0 inside). */
-function outsideGround(g: BuildingGround, wx: number, wy: number): number {
-  return Math.hypot(Math.max(0, g.x0 - wx, wx - g.x1), Math.max(0, g.y0 - wy, wy - g.y1));
-}
-
-/** Signed distance to the building ground's edge: negative inside, positive outside. */
+/** Signed distance to the building ground's edge (the rectangle and the ark's strip): negative inside, positive outside. */
 function groundEdge(g: BuildingGround, wx: number, wy: number): number {
-  const out = outsideGround(g, wx, wy);
-  return out > 0 ? out : -Math.min(wx - g.x0, g.x1 - wx, wy - g.y0, g.y1 - wy);
+  return Math.min(rectEdge(g, wx, wy), rectEdge(g.strip, wx, wy));
+}
+
+/** How far a point lies outside the building ground (0 inside). */
+function outsideGround(g: BuildingGround, wx: number, wy: number): number {
+  return Math.max(0, groundEdge(g, wx, wy));
+}
+
+/** Whether a point lies on the building ground (the rectangle or the ark's strip). */
+export function onBuildingGround(g: BuildingGround, wx: number, wy: number): boolean {
+  return groundEdge(g, wx, wy) <= 0;
 }
 
 /** How much of the building ground's level holds at a point: 1 on the ground, easing to 0 round it. */

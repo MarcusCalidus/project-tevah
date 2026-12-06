@@ -11,6 +11,7 @@ import type { GameMap, TerrainId } from '../sim/index.ts';
 import { DIRECTION_ANGLES, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
+import { buildingGround } from './site.ts';
 import { riverLinks } from './water.ts';
 
 /** Axial direction vectors in the simulation's order: E, NE, NW, W, SW, SE. */
@@ -54,10 +55,11 @@ export interface Curve {
 }
 
 /** Catmull-Rom through `pts`, `per` samples per span. */
-function catmullRom(pts: readonly Point[], per: number): Curve {
+function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: Point): Curve {
   const xs: number[] = [];
   const ys: number[] = [];
-  const at = (i: number): Point => pts[Math.max(0, Math.min(pts.length - 1, i))] as Point;
+  // Points before the first and after the last set the curve's direction at its ends (else it starts along its first stretch).
+  const at = (i: number): Point => (i < 0 && before ? before : i >= pts.length && after ? after : (pts[Math.max(0, Math.min(pts.length - 1, i))] as Point));
   for (let i = 0; i + 1 < pts.length; i++) {
     const p0 = at(i - 1);
     const p1 = at(i);
@@ -278,6 +280,8 @@ const PATH_FIELD_REACH = 4;
 
 function walkTree(map: GameMap, from: number): { cost: Float64Array; prev: Int32Array } {
   const n = map.hexes.length;
+  // The ark's own row is where the hull stands: a path may end at the ark hex, never run through the row.
+  const hull = new Set(map.arkRow ?? []);
   const cost = new Float64Array(n).fill(Infinity);
   const prev = new Int32Array(n).fill(-1);
   const done = new Uint8Array(n);
@@ -287,8 +291,9 @@ function walkTree(map: GameMap, from: number): { cost: Float64Array; prev: Int32
     for (let i = 0; i < n; i++) if (!done[i] && (cost[i] as number) < Infinity && (best < 0 || (cost[i] as number) < (cost[best] as number))) best = i;
     if (best < 0) break;
     done[best] = 1;
+    if (hull.has(best) && best !== from) continue;
     for (const nb of neighbourList(map, best)) {
-      const step = WALK[map.hexes[nb]?.terrain ?? 'water'];
+      const step = hull.has(nb) && nb !== map.ark ? Infinity : WALK[map.hexes[nb]?.terrain ?? 'water'];
       const c = (cost[best] as number) + step;
       if (c < (cost[nb] as number)) {
         cost[nb] = c;
@@ -330,8 +335,14 @@ function pathCurves(map: GameMap): Curve[] {
     });
     return best;
   };
+  // The building ground's path ends at the hull's east end, where the ark stands (site.ts).
   const ark = map.ark;
-  if (reachable(ark)) routes.push({ hexes: routeTo(prev, ark), end: centre(ark) });
+  const ground = buildingGround(map);
+  if (reachable(ark)) {
+    // Up to the hex before the ark's, then to the hull's east end (the ark hex's middle is inside the hull).
+    const way = routeTo(prev, ark);
+    routes.push(ground && way.length > 1 ? { hexes: way.slice(0, -1), end: { x: ground.arkEast + 0.05, y: ground.rowY + 0.1 } } : { hexes: way, end: centre(ark) });
+  }
   const forest = nearestOf('forest');
   if (forest >= 0) routes.push({ hexes: routeTo(prev, forest), end: centre(forest) });
   const ford = nearestOf('ford');
@@ -345,19 +356,191 @@ function pathCurves(map: GameMap): Curve[] {
     const hexes = [...way, ...tail];
     routes.push({ hexes, end: centre(hexes[hexes.length - 1] as number) });
   }
-  return routes.map((r) => {
-    const pts = r.hexes.map((i, k) => {
+  const net = pathNetworkOf(map, routes, centre);
+  pathNetworkCache.set(map, net);
+  return networkCurves(net);
+}
+
+/** How far apart forks are set where more than three ways would meet in one point (world units; a path is about 0.06 wide). */
+const FORK_STEP = 0.12;
+
+/** The worn paths as one network: points and the edges between them (indices into `points`). */
+export interface PathNetwork {
+  readonly points: readonly Point[];
+  readonly edges: readonly (readonly [number, number])[];
+}
+
+/**
+ * The routes from home as one network, every stretch drawn once. Routes share the hexes they pass
+ * through, so they join and part at shared points, never crossing each other. No point joins more
+ * than three ways (CONTRIBUTING section 3: four ways meeting in one point make a cross): where more
+ * meet, the extra branch leaves from a fork a little way along one of the others.
+ */
+function pathNetworkOf(map: GameMap, routes: readonly { hexes: number[]; end: Point }[], centre: (i: number) => Point): PathNetwork {
+  const points: Point[] = [];
+  const ids = new Map<string, number>();
+  const ends = new Map<number, Point>();
+  for (const r of routes) {
+    const last = r.hexes[r.hexes.length - 1] as number;
+    const c = centre(last);
+    // A field's path ends at its bank (a point of its own); others end at the hex's middle.
+    if (Math.hypot(r.end.x - c.x, r.end.y - c.y) < 1e-9) ends.set(last, r.end);
+  }
+  const node = (key: string, at: () => Point): number => {
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = points.length;
+      points.push(at());
+      ids.set(key, id);
+    }
+    return id;
+  };
+  const hexNode = (i: number, first: boolean): number =>
+    node(`h${i}`, () => {
       const c = centre(i);
-      if (k === 0) return c;
+      if (first || ends.has(i)) return ends.get(i) ?? c;
       const h = map.hexes[i] as { col: number; row: number };
       const v = new Variation(hashInts(h.col, h.row, SALT.marks));
       return { x: c.x + v.range(-0.1, 0.1), y: c.y + v.range(-0.1, 0.1) };
     });
-    pts[pts.length - 1] = r.end;
-    if (pts.length === 1) pts.push(r.end);
-    return catmullRom(pts, 10);
-  });
+  const adj = new Map<number, Set<number>>();
+  const link = (a: number, b: number): void => {
+    if (a === b) return;
+    (adj.get(a) ?? adj.set(a, new Set()).get(a) as Set<number>).add(b);
+    (adj.get(b) ?? adj.set(b, new Set()).get(b) as Set<number>).add(a);
+  };
+  const unlink = (a: number, b: number): void => {
+    adj.get(a)?.delete(b);
+    adj.get(b)?.delete(a);
+  };
+  const root = routes.length > 0 ? hexNode(routes[0]?.hexes[0] as number, true) : -1;
+  for (const r of routes) {
+    const ns = r.hexes.map((i, k) => hexNode(i, k === 0));
+    const last = r.hexes[r.hexes.length - 1] as number;
+    if (!ends.has(last)) ns.push(node(`e${points.length}:${r.end.x.toFixed(4)},${r.end.y.toFixed(4)}`, () => r.end));
+    for (let k = 0; k + 1 < ns.length; k++) link(ns[k] as number, ns[k + 1] as number);
+  }
+  // Parents by a walk from home, so a fork goes towards home where it can.
+  const parent = new Map<number, number>();
+  const queue = root >= 0 ? [root] : [];
+  const seen = new Set(queue);
+  while (queue.length > 0) {
+    const v = queue.shift() as number;
+    for (const u of adj.get(v) ?? []) {
+      if (seen.has(u)) continue;
+      seen.add(u);
+      parent.set(u, v);
+      queue.push(u);
+    }
+  }
+  const angle = (a: number, b: number): number => {
+    const p = points[a] as Point;
+    const q = points[b] as Point;
+    return Math.atan2(q.y - p.y, q.x - p.x);
+  };
+  const turn = (x: number, y: number): number => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+  // Where more than three ways meet, the extra ones leave from forks along the way home, each fork
+  // FORK_STEP further on, so no two forks are closer than a path is wide.
+  const count = points.length;
+  for (let v = 0; v < count; v++) {
+    const near = [...(adj.get(v) ?? [])];
+    if (near.length <= 3) continue;
+    // The way the forks are strung along: home's way, or at home the way with most others close to it.
+    const close = (c: number): number => near.filter((o) => o !== c && turn(angle(v, o), angle(v, c)) < (75 * Math.PI) / 180).length;
+    const up = parent.get(v) ?? (near.slice().sort((a, b) => close(b) - close(a))[0] as number);
+    const towards = angle(v, up);
+    // The two ways most unlike it stay at the point; the others part from forks along it, the more
+    // unlike first (nearest the point), so that on each side the ways part in order and never cross.
+    const others = near.filter((c) => c !== up).sort((a, b) => turn(angle(v, b), towards) - turn(angle(v, a), towards));
+    let carrier = v;
+    for (const extra of others.slice(2)) {
+      const next = carrier === v ? up : (parent.get(carrier) as number);
+      const pc = points[carrier] as Point;
+      const pu = points[next] as Point;
+      const len = Math.max(1e-6, Math.hypot(pu.x - pc.x, pu.y - pc.y));
+      const k = Math.min(0.5, FORK_STEP / len);
+      const w = points.length;
+      points.push({ x: pc.x + (pu.x - pc.x) * k, y: pc.y + (pu.y - pc.y) * k });
+      unlink(carrier, next);
+      link(carrier, w);
+      link(w, next);
+      parent.set(w, next);
+      if (carrier !== v || parent.has(v)) parent.set(carrier, w);
+      unlink(v, extra);
+      link(w, extra);
+      parent.set(extra, w);
+      carrier = w;
+    }
+  }
+  const edges: [number, number][] = [];
+  for (const [a, set] of adj) for (const b of set) if (a < b) edges.push([a, b]);
+  return { points, edges };
 }
+
+/** The network as curves: each run between two forks (or a fork and an end) one smooth curve. */
+function networkCurves(net: PathNetwork): Curve[] {
+  const adj = new Map<number, number[]>();
+  for (const [a, b] of net.edges) {
+    (adj.get(a) ?? adj.set(a, []).get(a) as number[]).push(b);
+    (adj.get(b) ?? adj.set(b, []).get(b) as number[]).push(a);
+  }
+  const used = new Set<string>();
+  const key = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
+  const curves: Curve[] = [];
+  const starts = [...adj.keys()].filter((v) => (adj.get(v)?.length ?? 0) !== 2).sort((a, b) => a - b);
+  /**
+   * At a fork, the point a run seems to come from: straight on from the way opposite it, so that a
+   * branch leaves the way it parts from at a slant (a Y), never square to it.
+   */
+  const ghost = (v: number, first: number): Point | undefined => {
+    const near = adj.get(v) ?? [];
+    if (near.length < 3) return undefined;
+    const p = net.points[v] as Point;
+    const q = net.points[first] as Point;
+    const dir = Math.atan2(q.y - p.y, q.x - p.x);
+    let opp = -1;
+    let best = -Infinity;
+    for (const u of near) {
+      if (u === first) continue;
+      const r = net.points[u] as Point;
+      const a = Math.atan2(r.y - p.y, r.x - p.x);
+      const away = Math.abs(Math.atan2(Math.sin(a - dir), Math.cos(a - dir)));
+      if (away > best) {
+        best = away;
+        opp = u;
+      }
+    }
+    const o = net.points[opp] as Point;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    const ol = Math.max(1e-9, Math.hypot(o.x - p.x, o.y - p.y));
+    return { x: p.x + ((o.x - p.x) / ol) * len, y: p.y + ((o.y - p.y) / ol) * len };
+  };
+  const walk = (from: number, next: number): void => {
+    const run = [from, next];
+    used.add(key(from, next));
+    let prev = from;
+    let at = next;
+    while ((adj.get(at)?.length ?? 0) === 2) {
+      const on = (adj.get(at) as number[]).find((x) => x !== prev) as number;
+      if (used.has(key(at, on))) break;
+      used.add(key(at, on));
+      run.push(on);
+      prev = at;
+      at = on;
+    }
+    const n = run.length;
+    curves.push(catmullRom(run.map((i) => net.points[i] as Point), 10, ghost(run[0] as number, run[1] as number), ghost(run[n - 1] as number, run[n - 2] as number)));
+  };
+  for (const v of [...starts, ...adj.keys()]) for (const u of adj.get(v) ?? []) if (!used.has(key(v, u))) walk(v, u);
+  return curves;
+}
+
+/** The worn paths' network of a map (for tests: no point joins more than three ways). */
+export function pathNetwork(map: GameMap): PathNetwork {
+  return pathNetworkCache.get(map) ?? (features(map), pathNetworkCache.get(map) as PathNetwork);
+}
+
+const pathNetworkCache = new WeakMap<GameMap, PathNetwork>();
 
 // ----- Masses: hills and woods -----
 
