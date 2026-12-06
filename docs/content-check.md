@@ -142,6 +142,8 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
+- [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
+- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:f7199c6f · de:574021c2
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
@@ -432,3 +434,10 @@ No page was opened. The texts rest on the maintainer's decisions 74 to 77 as the
 ### 2026-12-06: the building site, `content` agent
 
 - `note.assumption.building_site` (new; `docs/tier1-rules.md`, section 17, item 35; decision 79): Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6), one read each, asked only what verse 15 gives and whether verses 14 to 22, their footnotes or study notes say anything about the site. Verse 15 gives the measurements in cubits / Ellen; nothing on the pages names a place or describes the site. The entry gives the reference only and does not tell the verse again; its measurements stay under `instruction.hull.body`. The content index has no mapping from section 17 to item ids, so nothing else was added.
+
+### 2026-12-06: the ark's shape and the entrance, `content` agent
+
+Six reads with the same fetch tool, each asking narrow questions; no text of the pages is recorded here.
+
+- `note.assumption.ark_shape` (new; CONTRIBUTING section 4, decision 17): Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6): verses 14 to 16, their footnotes and study notes name no keel, bow, rudder, sail or steering. *Insight* "Ark", English (https://wol.jw.org/en/wol/d/r1/lp-e/1200000367) and German „Arche“ (https://wol.jw.org/de/wol/d/r10/lp-x/1200000367): a box-like vessel, probably with square corners and a flat bottom, that needed no rounded bottom, no sharp bow and no steering, because it only had to stay afloat and watertight; neither language mentions a rudder or a sail, so leaving them out is labelled as the game's assumption. No earlier entry covered keel and bow, so this one names all four.
+- `note.assumption.entrance` (new): Genesis 6 (as above: the entrance is placed in the side, nothing on its form, a leaf or a ramp) and Genesis 7, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/7, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/7): in 7:16 Jehovah shuts the door („Tür“), with no note on it, and nothing in 7:1-16 describes the door's form or a way up to it. *Insight* "Ark" in both languages places a door in the side for loading and unloading and says nothing of its form or a ramp. The entry shows `instruction.door.body` for Genesis 6:16 and cites Genesis 7:16 by reference only, because no key tells that verse yet.
