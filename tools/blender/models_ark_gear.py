@@ -77,18 +77,19 @@ def scaffold(k):
             for sy in (-1, 1):
                 y = sy * (hy - 0.08) + sy * 0.09
                 pole(b, (-(hx - 0.08), y, 0.25), ((hx - 0.08), y, top_pole - 0.2), rng, r=0.055)
-        # the ramp from one level lower, toward +X, ending on this platform's west bearer
+        # the ramp from one level lower, toward +X, as wide as the platform (it joins it in a straight
+        # band, not a T), ending on this platform's west bearer
         x0, z0 = -hx - RUN, h - LEVEL
         x1, z1 = -hx, h
-        planks_along(b, (x0, 0, z0 + 0.03), (x1, 0, z1 - 0.03), 1.1, 3, rng)
+        planks_along(b, (x0, 0, z0 + 0.03), (x1, 0, z1 - 0.03), PLAT_Y, 4, rng)
         for sy in (-1, 1):
-            A.obox(b, (x0, sy * 0.42, z0 - 0.06), (x1, sy * 0.42, z1 - 0.13), 0.12, 0.16, A.wood_col(fresh(rng), 5 + sy, ground=False))
+            A.obox(b, (x0, sy * (PLAT_Y / 2 - 0.15), z0 - 0.06), (x1, sy * (PLAT_Y / 2 - 0.15), z1 - 0.13), 0.12, 0.16, A.wood_col(fresh(rng), 5 + sy, ground=False))
         # its support at mid-run: a pair of poles under a bearer as wide as the ramp
         xm = (x0 + x1) / 2
         zm = (z0 + z1) / 2 - 0.25
         for sy in (-1, 1):
-            pole(b, (xm, sy * 0.47, -0.3), (xm, sy * 0.47, zm - 0.09), rng, r=0.065)
-        A.obox(b, (xm, -0.55, zm), (xm, 0.55, zm), 0.16, 0.18, A.wood_col(fresh(rng), 9, ground=False))
+            pole(b, (xm, sy * (PLAT_Y / 2 - 0.08), -0.3), (xm, sy * (PLAT_Y / 2 - 0.08), zm - 0.09), rng, r=0.065)
+        A.obox(b, (xm, -PLAT_Y / 2, zm), (xm, PLAT_Y / 2, zm), 0.16, 0.18, A.wood_col(fresh(rng), 9, ground=False))
         return b
 
     return make

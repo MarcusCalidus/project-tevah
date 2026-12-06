@@ -15,6 +15,8 @@ transform, only the nodes of the steps that are done. So the sheets test the fil
   e_silhouette.png   every picture of b again as a black silhouette against a level horizon, from the
                      side at eye height (1.6 m), to hunt for crosses
   f_lod.png          full detail and low detail side by side at the middle zoom, and the far stand-ins
+  g_<state>.png      a half-laid deck, the stalls, the half-laid roof and the frame with staging, at
+                     the west end: from above, at 26 and 45 degrees, and at 26 from the four sides
 """
 
 import math
@@ -451,10 +453,38 @@ def sheet_f(pv, out_dir):
     grid(parts, 2, os.path.join(out_dir, "f_lod.png"))
 
 
+def sheet_g(pv, out_dir):
+    """The half-laid steps (a deck, the stalls, the roof, the staging) enlarged: straight from above, at
+    the game's closest tilt (26 degrees) and its middle tilt (45), and at 26 degrees from the four
+    sides; the west end of the commanded ark."""
+    d = COMMANDED
+    states = dict(build_states(d))
+    west = -6 * A.BAY
+    for label, tag in (("deck_2 1/2", "deck2_half"), ("deck_3 1/2", "deck3_half"), ("deck_3 2/2", "deck3_done"), ("compartments 3/3", "rooms"), ("window 2/3", "roof_half"), ("frame 3/4", "frame")):
+        sc = scene(pv, 600.0)
+        shown = states[label]
+        place_ark(pv, d, shown)
+        if tag == "frame":
+            for k, name in enumerate(("ark_scaffold_1", "ark_scaffold_2", "ark_scaffold_3")):
+                o = pv.import_model(name)
+                if o:
+                    o.location = (west + 10.0 + 10.0 * k, -A.YH - 2.2, 0)
+        parts = []
+        target = (west + 17, 0, 6)
+        for vt, pitch, dist, az, ortho in (("top", 90, 120, 0, 36), ("26", 26, 55, 0, None), ("45", 45, 110, 0, None), ("26_e", 26, 55, 90, None), ("26_n", 26, 55, 180, None), ("26_w", 26, 55, 270, None)):
+            co = game_camera(sc, target, pitch, dist, az, ortho=ortho)
+            p = os.path.join(out_dir, f"_g_{tag}_{vt}.png")
+            pv.render(sc, p, (1400, 900))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+        grid(parts, 2, os.path.join(out_dir, f"g_{tag}.png"))
+        print("sheet g", tag)
+
+
 def run(pv, which=None):
     out_dir = os.path.join(pv.OUT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    which = which or ["a", "b", "c", "d", "e", "f"]
+    which = which or ["a", "b", "c", "d", "e", "f", "g"]
     if "a" in which:
         sheet_a(pv, out_dir)
     if "b" in which:
@@ -468,4 +498,6 @@ def run(pv, which=None):
         sheet_e(pv, out_dir)
     if "f" in which:
         sheet_f(pv, out_dir)
+    if "g" in which:
+        sheet_g(pv, out_dir)
     print("ark sheets in", out_dir)

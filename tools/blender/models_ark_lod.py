@@ -14,7 +14,7 @@ from mathutils import Vector
 
 import models_ark as A
 from models_ark import (BAY, COURSES, END, GAP, HW, LAP, MAT, PASSAGE, PLANK_T, POST_X, POST_Y, RISE, ROOF_T, TAR, TILT, U, WOOD_END, X_END,
-                        X_IN, Y_IN, Y_POST, YE, YH, Z1, Z_BOTTOM, Z_SLEEPER, Kit, Wall, course_z, fresh_wood, poly, tar_col, wood_col)
+                        X_IN, Y_IN, Y_POST, YE, YH, Z1, Z_BOTTOM, Z_SLEEPER, Kit, Wall, course_z, fresh_wood, poly, wood_col)
 from palette import linear
 from tevah_lib import col_mix, col_scale, rng_for
 
@@ -22,6 +22,22 @@ from tevah_lib import col_mix, col_scale, rng_for
 def dim(col, f):
     """A colour or a colour function, darkened."""
     return (lambda p: col_scale(col(p), f)) if callable(col) else col_scale(col, f)
+
+
+def far_tar(k, lo_z=None, hi_z=None):
+    """The coat seen from afar: a little lighter and warmer than up close (tar crust toward deep earth),
+    each band lighter at its foot and darker under the band above, so the courses read without sun.
+    Tar black stays the darkest tone."""
+    base = col_mix(linear("tar_crust"), linear("earth_deep"), 0.18 + 0.12 * (k % 2))
+    dark = col_mix(base, linear("tar"), 0.55)
+    if lo_z is None:
+        return base
+
+    def f(p):
+        v = max(0.0, min(1.0, (p.z - lo_z) / max(1e-6, hi_z - lo_z)))
+        return col_mix(base, dark, v)
+
+    return f
 
 
 def band_wall(b, wall, lo, hi, c0, c1, per, col_fn, mat, off=0.0, inner=True, top=True):
@@ -32,17 +48,17 @@ def band_wall(b, wall, lo, hi, c0, c1, per, col_fn, mat, off=0.0, inner=True, to
     while c < c1:
         cb = min(c1, c + per)
         z0, z1 = course_z(c)[0], course_z(cb - 1)[1]
-        col = col_fn(k)
+        col = col_fn(k, z0, z1)
         poly(b, [P(lo, z0, -off), P(hi, z0, -off), P(hi, z1, TILT - off), P(lo, z1, TILT - off)], mat, col, wall.out, wall.along)
         poly(b, [P(lo, z0, -off), P(hi, z0, -off), P(hi, z0, TILT - off), P(lo, z0, TILT - off)], mat, col, (0, 0, -1), wall.along)
         c = cb
         k += 1
     z0, z1 = course_z(c0)[0], course_z(c1 - 1)[1]
     if inner:
-        col = dim(col_fn(0), 0.9)
+        col = dim(col_fn(0, z0, z1), 0.9)
         poly(b, [P(lo, z0, PLANK_T), P(hi, z0, PLANK_T), P(hi, z1, PLANK_T), P(lo, z1, PLANK_T)], mat, col, -wall.out, wall.along)
     if top:
-        poly(b, [P(lo, z1, TILT - off), P(hi, z1, TILT - off), P(hi, z1, PLANK_T), P(lo, z1, PLANK_T)], mat, col_fn(0), (0, 0, 1), wall.along)
+        poly(b, [P(lo, z1, TILT - off), P(hi, z1, TILT - off), P(hi, z1, PLANK_T), P(lo, z1, PLANK_T)], mat, col_fn(0, z0, z1), (0, 0, 1), wall.along)
 
 
 def walls(kit):
@@ -77,14 +93,15 @@ def bay(kind):
                 poly(b, [(xlo, s * Y_POST, HW), (BAY / 2, s * Y_POST, HW), (BAY / 2, s * Y_IN, HW), (xlo, s * Y_IN, HW)], MAT, wood(s), (0, 0, 1), (1, 0, 0))
         for wall in walls(kit):
             lo, hi = wall_span(kit, wall)
-            band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, c0=c0: wood_col(fresh_wood(rng), c0 + k), MAT)
-    # decks: halves of the floor, the beams' undersides; the ramp in the end bay
+            band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, *_z, c0=c0: wood_col(fresh_wood(rng), c0 + k), MAT)
+    # decks: the floor in its two laid parts (A.REGION_1), the beams' tops with step 1; the ramp
     for k in (1, 2, 3, 4):
         z = Z1 if k == 1 else 0.0
         origin = (0.0, 0.0, 0.0) if k == 1 else (0.0, 0.0, A.deck_level(k, 4 if k == 4 else 3))
         b1, b2 = kit.node(f"deck{k}_1", origin), kit.node(f"deck{k}_2", origin)
         hole = A.ramp_hole(k) if (kit.end and k > 1) else None
-        for bb, xa, xb_ in ((b1, xlo, 0.0), (b2, 0.0, BAY / 2)):
+        ra, rb = U[A.REGION_1[0]], U[A.REGION_1[1]]
+        for bb, xa, xb_ in ((b1, ra, rb), (b2, rb, BAY / 2), (b2, xlo, ra)):
             col = wood_col(fresh_wood(rng), k * 3 + xa, ground=False)
             if hole and xa < hole[1] and xb_ > hole[0]:
                 y_h0, y_h1 = hole[2], hole[3]
@@ -95,11 +112,9 @@ def bay(kind):
                 if x1 - x0 < 0.01 or y1 - y0 < 0.01:
                     continue
                 poly(bb, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], MAT, col, (0, 0, 1), (1, 0, 0))
-            if k > 1:
-                for x in U:
-                    if xa <= x < xb_:
-                        zb = -A.DECK_T - A.BEAM_D
-                        poly(bb, [(x - 0.15, -Y_POST, zb), (x + 0.15, -Y_POST, zb), (x + 0.15, Y_POST, zb), (x - 0.15, Y_POST, zb)], MAT, dim(col, 0.85), (0, 0, -1), (0, 1, 0))
+        for x in U:
+            zt = z - A.DECK_T
+            poly(b1, [(x - 0.15, -Y_POST, zt), (x + 0.15, -Y_POST, zt), (x + 0.15, Y_POST, zt), (x - 0.15, Y_POST, zt)], MAT, wood(x + k), (0, 0, 1), (0, 1, 0))
         if hole:
             sgn = A.ramp_side(k)
             xc = (hole[0] + hole[1]) / 2
@@ -145,11 +160,11 @@ def bay(kind):
                 lo, hi = -YH - TAR, YH + TAR
             elif kit.end:
                 lo = X_END - TAR
-            band_wall(b, wall, lo, hi, c0, c1, 5, lambda k, c0=c0: tar_col(3.0)(Vector((k * 3.0, 0, course_z(c0)[0]))), "tar_coat", off=TAR, inner=False)
+            band_wall(b, wall, lo, hi, c0, c1, 5, far_tar, "tar_coat", off=TAR, inner=False)
     for name, c0, c1 in A.TAR_IN_STEPS:
         b = kit.node(name)
         za, zb = (Z_BOTTOM if c0 == 0 else course_z(c0)[0]), course_z(c1 - 1)[1]
-        col = tar_col(7.0, ground=False)(Vector((0, 0, za)))
+        col = dim(far_tar(1), 0.85)
         for s in (-1, 1):
             y = s * (Y_POST - A.TAR_IN)
             poly(b, [(xlo, y, za), (BAY / 2, y, za), (BAY / 2, y, zb), (xlo, y, zb)], "tar_coat", col, (0, -s, 0), (1, 0, 0))
@@ -169,16 +184,17 @@ def bay(kind):
             x = X_END + TILT
             col = wood_col(fresh_wood(rng), y, ground=False)
             poly(b, [(x, y - 0.25, HW), (x, y + 0.25, HW), (x, y + 0.25, HW + GAP), (x, y - 0.25, HW + GAP)], MAT, col, (-1, 0, 0), (0, 0, 1))
-    # the roof: halves, each slope in bands of five courses; the eave's face
+    # the roof: its two laid parts (as the decks), each slope in bands of five courses; the eave's face
     z0 = HW + GAP
     origin = (0.0, 0.0, z0)
     xl = X_END + TILT if kit.end else -BAY / 2
-    for name, xa, xb_ in (("roof_2", xl, 0.0), ("roof_3", 0.0, BAY / 2)):
+    ra, rb = U[A.REGION_1[0]], U[A.REGION_1[1]]
+    for name, xa, xb_ in (("roof_2", ra, rb), ("roof_3", rb, BAY / 2), ("roof_3", xl, ra)):
         b = kit.node(name, origin)
         for s in (-1, 1):
-            for k in range(5):
-                ye = s * YE * (1 - k / 5)
-                yr = s * YE * (1 - (k + 1) / 5)
+            for k in range(3):
+                ye = s * YE * (1 - k / 3)
+                yr = s * YE * (1 - (k + 1) / 3)
                 col = wood_col(fresh_wood(rng), k + s + xa, ground=False)
                 pts = [A.roof_point(xa, ye, ROOF_T + LAP), A.roof_point(xb_, ye, ROOF_T + LAP), A.roof_point(xb_, yr, ROOF_T), A.roof_point(xa, yr, ROOF_T)]
                 poly(b, [p + Vector((0, 0, z0)) for p in pts], MAT, col, (0, 0, 1), (1, 0, 0))
@@ -186,12 +202,13 @@ def bay(kind):
                 riser = [A.roof_point(xa, ye, h0), A.roof_point(xb_, ye, h0), A.roof_point(xb_, ye, ROOF_T + LAP), A.roof_point(xa, ye, ROOF_T + LAP)]
                 poly(b, [p + Vector((0, 0, z0)) for p in riser], MAT, dim(col, 0.9), (0, s, 0), (1, 0, 0))
         if kit.end and name == "roof_2":
+            # the gable
             top_e = z0 + A.EAVE_H + A.RAFTER + ROOF_T + LAP
             top_m = z0 + A.EAVE_H + A.RAFTER + RISE + ROOF_T
             for s in (-1, 1):
                 poly(b, [(xl, s * YE, z0), (xl, 0, z0), (xl, 0, top_m), (xl, s * YE, top_e)], MAT, wood(s), (-1, 0, 0), (0, 1, 0))
     b = kit.node("roof_tar", origin)
-    col = tar_col(11.0, ground=False)
+    col = far_tar(0)
     xt = xl - TAR if kit.end else -BAY / 2
     for s in (-1, 1):
         for k in range(5):
@@ -297,11 +314,11 @@ def far():
         y0, y1 = -Y_IN + 2 * Y_IN * k / 8, -Y_IN + 2 * Y_IN * (k + 1) / 8
         poly(b, [(-L + PLANK_T, y0, z), (L - PLANK_T, y0, z), (L - PLANK_T, y1, z), (-L + PLANK_T, y1, z)], MAT, wood_col(fresh_wood(rng), k, ground=False)(Vector((0, 0, 5))), (0, 0, 1), (1, 0, 0))
     b = kit.node("far_coat", origin)
-    tcol = tar_col(3.0)
+    tcol = lambda p: far_tar(int(p.x) % 2)  # noqa: E731
     for w in sides:
         off = lambda f, o: (lambda t, z: f(t, z) + o * TAR)  # noqa: E731
         outer = wall(w.out, w.along, off(w, w.out))
-        bands(b, outer, lambda k: tcol(Vector((k * 7.0, 0, zz(k / 10)))), "tar_coat")
+        bands(b, outer, lambda k: far_tar(k, zz(k / 10), zz((k + 1) / 10)), "tar_coat")
     z0 = HW + GAP
     b = kit.node("far_roof", (0.0, 0.0, z0))
     dark = col_scale(linear("tar"), 0.6)
