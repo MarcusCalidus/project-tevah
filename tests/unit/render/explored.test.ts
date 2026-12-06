@@ -3,7 +3,9 @@ import { hexAtWorld } from '../../../src/art/hex.ts';
 import { hexAtPoint, hexCentre } from '../../../src/render/coords.ts';
 import { MIST_SPILL, shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
-import { standInLibrary } from '../../../src/render/models.ts';
+import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three';
+import { boxOf, standInLibrary } from '../../../src/render/models.ts';
+import type { ModelKind } from '../../../src/render/models.ts';
 import { ObjectLayer } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import { mapRect } from '../../../src/render/coords.ts';
@@ -37,6 +39,40 @@ describe('nothing of an unexplored hex is drawn', () => {
         layer.dispose();
       }
     }
+  });
+
+  it("places the ground's dressing (grass, scrub, ferns, rocks, old stumps, reeds, pebbles) only clear of the mist, and thins it at the low level", () => {
+    const r = mapRect(map);
+    const heights = HeightGrid.forMap(map, { x0: r.x0 - 1, z0: r.z0 - 1, x1: r.x1 + 1, z1: r.z1 + 1 }, 0.2);
+    // A library with a small model file for every kind of the dressing (a 1 m quad), so the layer places them.
+    const dressed = () => {
+      const lib = standInLibrary();
+      const material = new MeshStandardMaterial({ name: 'grass_card' });
+      const loaded = (['grass', 'scrub', 'fern', 'forestRock', 'oldStump', 'reeds', 'pebbles'] as ModelKind[]).map((kind) => {
+        const geometry = new BufferGeometry();
+        geometry.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0]), 3));
+        geometry.setAttribute('normal', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+        const parts = [{ geometry, material }];
+        return { kind, model: { parts, metric: true, name: `${kind}_a`, ...boxOf(parts) } };
+      });
+      lib.useFiles(loaded, [material]);
+      return lib;
+    };
+    const counts: number[] = [];
+    for (const quality of [QUALITIES.low, QUALITIES.high]) {
+      const view = playerView(fixtureState('late'));
+      const plain = new ObjectLayer(map, standInLibrary(), heights, quality);
+      plain.update(view);
+      const layer = new ObjectLayer(map, dressed(), heights, quality);
+      layer.update(view);
+      const added = layer.stats().instances - plain.stats().instances;
+      expect(added).toBeGreaterThan(500);
+      counts.push(added);
+      expectClear(layer.positions(), view);
+      plain.dispose();
+      layer.dispose();
+    }
+    expect(counts[0]).toBeLessThan((counts[1] as number) * 0.6);
   });
 
   it('places again what stood by a neighbour that is hidden again (an earlier year) or newly explored, so the layer matches a fresh one', () => {

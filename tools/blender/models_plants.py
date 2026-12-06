@@ -194,7 +194,7 @@ def rock_forest(name, radii):
     rng = rng_for(name)
     b = Builder()
     sd = rng.random() * 40
-    b.blob((0, 0, radii[2] * 0.6), radii, "rock", rock_col(sd, 0.85), subdiv=3, amp=0.16, freq=1.4, seed=sd, rot=rot_xyz(0, 0, rng.uniform(0, math.pi)), cuts=cuts_for(rng, 4), smooth=True)
+    b.blob((0, 0, radii[2] * 0.6), radii, "rock", rock_col(sd, 0.85), subdiv=2, amp=0.2, freq=1.4, seed=sd, rot=rot_xyz(0, 0, rng.uniform(0, math.pi)), cuts=cuts_for(rng, 4), smooth=True)
     return bed(b, 0.15 * radii[2] + 0.05)
 
 

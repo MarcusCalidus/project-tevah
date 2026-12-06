@@ -50,16 +50,23 @@ const PALETTE_OF: Readonly<Record<'cypress' | 'pine', Readonly<Record<string, Mi
 /**
  * The ground's dressing (tools/blender/models_plants.py), by the start of its file name: its cards
  * brought to the tones of the ground they grow on, so a tuft of grass is the meadow's own green and
- * not a paler one: grass a step darker than the meadow (its blades shade one another), with some of
- * the damp grass of the forest floor's tone and of the hill's dry grass; scrub and its dark core
+ * not a paler one: grass the meadow's tone, half a step darker (its blades shade one another), with
+ * some of the hill's dry grass, and on the hills their own tone; scrub and its dark core
  * the forest floor's olive, ferns the forest floor a step lighter, reeds between meadow and hill.
  */
 const DRESSING: Readonly<Record<string, Readonly<Record<string, Mix>>>> = {
+  // The hills' dry grass (checked before the other patches): the hill's own tone, a step greener.
+  grass_patch_c: {
+    grass_card: [
+      ['hill', 'shade', 0.6],
+      ['meadow', 'shade', 0.4],
+    ],
+  },
   grass_patch_: {
     grass_card: [
-      ['meadow', 'shade', 0.55],
-      ['forestFloor', 'base', 0.3],
-      ['hill', 'base', 0.15],
+      ['meadow', 'base', 0.45],
+      ['meadow', 'shade', 0.3],
+      ['hill', 'base', 0.25],
     ],
   },
   scrub_: {

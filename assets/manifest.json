@@ -1896,7 +1896,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "aec558d74c48d99dd40445c09b28ea6ef77acae7d3cd9f03660746c64df75f13"
+      "sha256": "2cab967454b860bf09b6e63303a3e83bc82371b0ccaf2df4ed2d711b28253e81"
     },
     {
       "path": "assets/models/rock_forest_b.glb",
@@ -1906,7 +1906,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "66fe3ec89366ef0e14c433f07f24ef15b485e35511d49a22f21f8a4bbc8a886e"
+      "sha256": "02d4c5ee5cc2f509d750900657a463808329839cebe2550a4dd4c6c4fa1245e7"
     },
     {
       "path": "assets/models/rock_outcrop.glb",

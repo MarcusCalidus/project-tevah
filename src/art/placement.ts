@@ -684,7 +684,7 @@ const COVER_MIDDLE = 0.1;
 const TRUNK_CLEAR = 0.04;
 /** Along the river: the step between candidate spots, and how far out of the water reeds and pebbles stand. */
 const SHORE_STEP = 0.022;
-const REED_OUT = [0.004, 0.02] as const;
+const REED_OUT = [0.004, 0.03] as const;
 const PEBBLE_OUT = [0.012, 0.05] as const;
 
 /** Whether a ground point is free for the dressing: no path, no yard's or building ground's earth, no field's plot or bank. */
@@ -722,7 +722,7 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
       // Lush and bare stretches of meadow, by a broad noise: grass is never an even carpet.
       const lush = 0.5 + 0.5 * fbm(x * 2.2, y * 2.2, 517, 2);
       const scrub = v.next() < SCRUB_SHARE;
-      if (!scrub && v.next() > 0.15 + 0.6 * lush) continue;
+      if (!scrub && v.next() > 0.1 + 0.45 * lush) continue;
       sampleGround(model, x, y, 64, s);
       if (s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
       if (!freeGround(map, index, x, y, s)) continue;
@@ -789,25 +789,30 @@ function shore(map: GameMap): Map<number, CoverPlace[]> {
         const roll = v.next();
         const kind: CoverKind | null = roll < 0.24 ? 'reeds' : roll < 0.36 ? 'pebbles' : null;
         if (!kind) continue;
-        const outBy = kind === 'reeds' ? v.range(REED_OUT[0], REED_OUT[1]) : v.range(PEBBLE_OUT[0], PEBBLE_OUT[1]);
-        const along = v.range(-0.5, 0.5) * SHORE_STEP;
-        const x = (curve.xs[i] as number) + (dx / len) * along + (-dy / len) * side * (half + outBy);
-        const y = (curve.ys[i] as number) + (dy / len) * along + (dx / len) * side * (half + outBy);
-        const { col, row } = hexAtWorld(x, y);
-        if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
-        const index = row * map.cols + col;
-        const hex = map.hexes[index];
-        if (!hex || hex.terrain === 'ford') continue;
-        sampleGround(model, x, y, 64, s);
-        if (s.mat === MAT.bed) continue;
-        if (kind === 'reeds' && s.mat !== MAT.wet && s.mat !== MAT.sand) continue;
-        if (kind === 'pebbles' && s.mat !== MAT.sand && s.mat !== MAT.wet) continue;
-        if (!freeGround(map, index, x, y, s)) continue;
-        const c = worldCentre(hex.col, hex.row);
-        if (Math.hypot(x - c.x, y - c.y) < COVER_MIDDLE) continue;
-        const list = byHex.get(index) ?? [];
-        list.push({ kind, x, y, rotation: kind === 'reeds' ? v.range(-0.3, 0.3) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.2, 1.8), variation: v.next(), dry: false });
-        byHex.set(index, list);
+        // Reeds stand in a stand of a few clumps; pebbles lie in one patch.
+        const n = kind === 'reeds' ? v.int(1, 3) : 1;
+        for (let k = 0; k < n; k++) {
+          const outBy = kind === 'reeds' ? v.range(REED_OUT[0], REED_OUT[1]) : v.range(PEBBLE_OUT[0], PEBBLE_OUT[1]);
+          const along = v.range(-0.5, 0.5) * SHORE_STEP + (k - (n - 1) / 2) * 0.03;
+          const x = (curve.xs[i] as number) + (dx / len) * along + (-dy / len) * side * (half + outBy);
+          const y = (curve.ys[i] as number) + (dy / len) * along + (dx / len) * side * (half + outBy);
+          const { col, row } = hexAtWorld(x, y);
+          if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
+          const index = row * map.cols + col;
+          const hex = map.hexes[index];
+          if (!hex || hex.terrain === 'ford') continue;
+          sampleGround(model, x, y, 64, s);
+          if (s.mat === MAT.bed) continue;
+          // Reeds on the wet edge, the bank's sand or the damp grass just beyond it; pebbles on the sand or the wet edge.
+          if (kind === 'reeds' && s.mat !== MAT.wet && s.mat !== MAT.sand && s.damp <= 0.3) continue;
+          if (kind === 'pebbles' && s.mat !== MAT.sand && s.mat !== MAT.wet) continue;
+          if (!freeGround(map, index, x, y, s)) continue;
+          const c = worldCentre(hex.col, hex.row);
+          if (Math.hypot(x - c.x, y - c.y) < COVER_MIDDLE) continue;
+          const list = byHex.get(index) ?? [];
+          list.push({ kind, x, y, rotation: kind === 'reeds' ? v.range(-0.3, 0.3) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.4, 2.0), variation: v.next(), dry: false });
+          byHex.set(index, list);
+        }
       }
     }
   });

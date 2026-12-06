@@ -57,7 +57,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** Materials of small things whose shadows are left out far out (setShadowDetail). */
 const LIGHT_CASTERS = /^(rock|stone|shrub|thatch|grass|soil)$/;
-/** Materials of things too small to see far out, which are not drawn there at all (setShadowDetail): the grass tufts. */
+/** Materials of things too small to see beyond the close zooms, which are not drawn there at all (setCloseDetail): the grass tufts. */
 const CLOSE_ONLY = /^grass_card$/;
 
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
@@ -118,7 +118,7 @@ export class ObjectLayer {
       b = new BatchedMesh(2048, verts, index, material);
       this.capacity.set(b, { verts, index });
       b.castShadow = this.casts(material);
-      b.visible = this.fullShadows || !CLOSE_ONLY.test(material.name);
+      b.visible = this.closeDetail || !CLOSE_ONLY.test(material.name);
       b.receiveShadow = true;
       b.sortObjects = false;
       b.perObjectFrustumCulled = true;
@@ -818,15 +818,23 @@ export class ObjectLayer {
     return this.fullShadows || !LIGHT_CASTERS.test(material.name);
   }
 
-  /** Far out (`full` false) small things cast no shadow, and grass, a pixel or less there, is not drawn. */
   setShadowDetail(full: boolean): void {
     if (full === this.fullShadows) return;
     this.fullShadows = full;
-    for (const [material, b] of this.batches) {
-      b.castShadow = this.casts(material);
-      b.visible = full || !CLOSE_ONLY.test(material.name);
-    }
+    for (const [material, b] of this.batches) b.castShadow = this.casts(material);
   }
+
+  /**
+   * Whether the grass tufts are drawn: at the close zooms only. Further out a tuft is a pixel or two,
+   * and a field of them reads as speckle, not as grass.
+   */
+  setCloseDetail(on: boolean): void {
+    if (on === this.closeDetail) return;
+    this.closeDetail = on;
+    for (const [material, b] of this.batches) if (CLOSE_ONLY.test(material.name)) b.visible = on;
+  }
+
+  private closeDetail = true;
 
   private fullShadows = true;
 
