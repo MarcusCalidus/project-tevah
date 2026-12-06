@@ -19,12 +19,14 @@
 
 import type { GameMap, MemberId, PlayerView } from '../sim/index.ts';
 import { features } from './features.ts';
-import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
+import { buildingGround, FIELD_EDGE, onBuildingGround, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { villageLayout } from './people.ts';
-import { homeLayout, settlementLayout, siteLayout, standAt, timberLevel } from './placement.ts';
+import { homeLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
+import { gearBlocks, siteWork } from './ark.ts';
+import type { SiteWork } from './ark.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
 export const MOVES = ['stand', 'walk', 'carry', 'fell', 'hew', 'stoop', 'sit_a', 'sit_b'] as const;
@@ -121,18 +123,17 @@ interface Block {
 }
 
 /** Everything a figure must keep clear of on a hex: houses, tents, the smithy, the pen, the site's furniture. */
-function blocks(map: GameMap, hex: number): Block[] {
+function blocks(map: GameMap, hex: number, site: SiteWork): Block[] {
   const h = map.hexes[hex];
   if (!h) return [];
   const out: Block[] = [];
   if (hex === map.home) {
     for (const b of homeLayout(map).buildings) out.push({ x: b.x, y: b.y, r: Math.max(b.width, b.depth) * 0.75 });
   }
-  if (hex === map.ark) {
-    const s = siteLayout(map);
-    for (const t of s.trestles) out.push({ x: t.x, y: t.y, r: t.length * 0.55 });
-    out.push({ x: s.beams.x, y: s.beams.y, r: 0.12 }, { x: s.logs.x, y: s.logs.y, r: 0.1 }, { x: s.logsNorth.x, y: s.logsNorth.y, r: 0.1 }, { x: s.planks.x, y: s.planks.y, r: 0.11 }, { x: s.tarPot.x, y: s.tarPot.y, r: 0.04 });
-    for (const t of s.tools) out.push({ x: t.x, y: t.y, r: 0.04 });
+  if (hex === map.ark || (map.arkFootprint ?? []).includes(hex)) {
+    out.push(...gearBlocks(site));
+    for (const l of site.logs) out.push({ x: l.x, y: l.y, r: 0.1 });
+    for (const t of site.tools) out.push({ x: t.x, y: t.y, r: 0.03 });
   }
   if (h.terrain === 'settlement') {
     // The village people stand where they stand whoever comes: the family keeps clear of them.
@@ -160,6 +161,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
   const hc = homeHex ? worldCentre(homeHex.col, homeHex.row) : { x: 0, y: 0 };
   const ring = { x: hc.x + 0.07, y: hc.y + 0.36, r: 0.075 };
 
+  const site = siteWork(map, view);
   view.members.forEach((m, mi) => {
     const hex = m.position;
     const h = map.hexes[hex];
@@ -167,13 +169,15 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
     const c = worldCentre(h.col, h.row);
     const v = new Variation(hashInts(mi, hex, SALT.family));
     const phaseOf = v.next();
-    const block = blocks(map, hex);
+    const block = blocks(map, hex, site);
     const onSite = hex === map.ark || (map.arkFootprint ?? []).includes(hex);
     const ground = buildingGround(map);
+    const hull = site.hull;
     const clear = (x: number, y: number, keep = APART): boolean => {
-      // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground.
+      // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground, never inside the hull.
       if (onSite && ground) {
-        if (x < ground.x0 || x > ground.x1 || y < ground.y0 || y > ground.y1) return false;
+        if (!onBuildingGround(ground, x, y)) return false;
+        if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return false;
       } else if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
       sampleGround(model, x, y, 64, sample);
       if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
@@ -247,44 +251,23 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
         return;
       }
       case 'hew':
-      case 'join': {
-        if (hex === map.ark) {
-          // At one end of a trestle, looking along its beam: never in front of or behind it.
-          const s = siteLayout(map);
-          const ends = s.trestles.flatMap((t) => [1, -1].map((side) => ({ x: t.x + side * (t.length / 2 + 0.05), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 })));
-          const start = Math.floor(v.next() * ends.length);
-          for (let k = 0; k < ends.length; k++) {
-            const e = ends[(start + k) % ends.length] as { x: number; y: number; rotation: number };
-            if (!placed.some((p) => Math.hypot(e.x - p.x, e.y - p.y) < APART)) {
-              put(doing, 'hew', e.x, e.y, e.rotation);
-              return;
-            }
+      case 'join':
+      case 'coat':
+      case 'boil_tar': {
+        if (onSite) {
+          // At the bay under work (art/ark.ts): hewers at a trestle's ends looking along its log,
+          // joiners and coaters at the wall's foot past the staging, tar boilers by the pot.
+          const fits = (d: string): boolean => d === doing || (doing === 'join' && d === 'hew') || (doing === 'hew' && d === 'join');
+          const mine = site.spots.filter((p) => fits(p.doing));
+          const others = doing === 'join' ? site.spots.filter((p) => p.doing === 'join') : [];
+          const order = [...mine.filter((p) => p.doing === doing), ...mine.filter((p) => p.doing !== doing), ...others];
+          for (const p of order) {
+            if (placed.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < APART)) continue;
+            put(doing, MOVE_OF[doing], p.x, p.y, p.rotation);
+            return;
           }
         }
         standAround(doing, c.x, c.y, 0.15, 0.35);
-        return;
-      }
-      case 'boil_tar': {
-        if (hex === map.ark) {
-          const pot = siteLayout(map).tarPot;
-          for (const dx of [0.05, -0.05]) {
-            if (!placed.some((p) => Math.hypot(pot.x + dx - p.x, pot.y - p.y) < APART)) {
-              put('boil_tar', 'stoop', pot.x + dx, pot.y + 0.01, dx > 0 ? -Math.PI / 2 : Math.PI / 2);
-              return;
-            }
-          }
-        }
-        standAround('boil_tar', c.x, c.y, 0.15, 0.35);
-        return;
-      }
-      case 'coat': {
-        if (hex === map.ark) {
-          const s = siteLayout(map);
-          const p = around(s.ground.x, s.ground.y - 0.05, 0.05, 0.16) ?? { x: s.ground.x + 0.12, y: s.ground.y };
-          put('coat', 'stoop', p.x, p.y, v.range(-0.4, 0.4) + Math.PI / 2);
-          return;
-        }
-        standAround('coat', c.x, c.y, 0.15, 0.35);
         return;
       }
       case 'farm': {

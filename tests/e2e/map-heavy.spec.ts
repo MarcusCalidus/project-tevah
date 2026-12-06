@@ -62,3 +62,24 @@ test('a region’s rim is left out where a path or the river crosses it', async 
   }
 });
 
+test('the ark stands as the view has built it, in full detail close up and as its far stand-ins far out', async ({ page }, testInfo) => {
+  if (!(await openFixture(page, testInfo, 'fixture=complete&quality=high&still=1&hex=200&zoom=0'))) return;
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-ark-detail', 'near');
+  const close = Number(await data(page, 'ark'));
+  // The kit's budget for the complete commanded ark at full detail.
+  expect(close).toBeGreaterThan(1000);
+  expect(close).toBeLessThanOrEqual(70_000);
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1200);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+  if (!(await openFixture(page, testInfo, 'fixture=complete&quality=high&still=1&hex=199&zoom=0.8'))) return;
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-ark-detail', 'far');
+  expect(Number(await data(page, 'ark'))).toBeLessThan(close / 10);
+  // Without a hull size there is no ark.
+  if (!(await openFixture(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3'))) return;
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-ark', '0');
+});

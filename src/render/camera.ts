@@ -300,3 +300,39 @@ export function easeTowards(from: CameraState, goal: CameraState, dt: number, ti
   const done = Math.abs(goal.x - state.x) < 1e-3 && Math.abs(goal.z - state.z) < 1e-3 && Math.abs(goal.dist / state.dist - 1) < 1e-3;
   return { state: done ? { ...goal } : state, done };
 }
+
+/**
+ * The opening view, held until the camera is first moved: the map's host may change its size after
+ * the map is mounted (the play screen's phone layout does), and the opening zoom and place belong to
+ * the size the player sees, not to the first one measured. Once the camera has been moved (input,
+ * `moveTo`, any call that sets it), a resize keeps its distance.
+ */
+export class OpeningView {
+  private readonly rig: CameraRig;
+  private readonly start: { readonly x: number; readonly z: number; readonly zoom: number };
+  private held = true;
+
+  constructor(rig: CameraRig, start: { readonly x: number; readonly z: number; readonly zoom: number }) {
+    this.rig = rig;
+    this.start = start;
+  }
+
+  /** The opening camera at the rig's current size. */
+  opening(): CameraState {
+    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom) });
+  }
+
+  /** The camera after the rig was resized: the opening view again while it is held, else the same state within the new limits. */
+  afterResize(cam: CameraState): CameraState {
+    return this.held ? this.opening() : this.rig.clamp(cam);
+  }
+
+  /** The camera was moved: from now on a resize keeps it. */
+  release(): void {
+    this.held = false;
+  }
+
+  get holding(): boolean {
+    return this.held;
+  }
+}

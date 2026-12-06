@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
-import { forestEdgeHex, mapShots, regionsHex, settlementHex } from '../../tools/checkpoint/views.ts';
+import { arkShots, forestEdgeHex, mapShots, regionsHex, settlementHex } from '../../tools/checkpoint/views.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();
   const view = playerView(fixtureState('midgame'));
 
-  it('shoots planning, middle, close and home in every viewport, and settlement, forest edge and regions once', () => {
+  it('shoots planning, middle, close and home in every viewport, and settlement, forest edge, regions and the ark once', () => {
     const shots = mapShots('midgame');
     expect(shots.filter((s) => s.everyViewport).map((s) => s.name)).toEqual(['planning', 'middle', 'close', 'home']);
-    expect(shots.filter((s) => !s.everyViewport).map((s) => s.name)).toEqual(['settlement', 'forest-edge', 'regions']);
+    expect(shots.filter((s) => !s.everyViewport).map((s) => s.name)).toEqual(['settlement', 'forest-edge', 'regions', 'ark', 'ark-work']);
     for (const s of shots) expect(s.query).toMatch(/^fixture=midgame&still=1&quality=high&hex=\d+&zoom=(0|1|0?\.\d{1,4})$/);
   });
 
@@ -33,5 +33,19 @@ describe('the home step’s views', () => {
     expect(mid[0]?.everyViewport).toBe(true);
     expect(mid[0]?.query).toMatch(/hex=\d+&zoom=0&toward=\d+$/);
     for (const s of mid.slice(1)) expect(s.everyViewport).toBe(false);
+  });
+});
+
+describe('the ark step’s views', () => {
+  it('shoots the building ground at a middle zoom and the bay under work up close; the complete ark in every viewport', () => {
+    expect(arkShots('start').map((s) => s.name)).toEqual(['ark']);
+    expect(arkShots('early').map((s) => s.name)).toEqual(['ark', 'ark-work']);
+    expect(arkShots('early').every((s) => !s.everyViewport)).toBe(true);
+    const done = arkShots('complete');
+    expect(done.map((s) => [s.name, s.everyViewport])).toEqual([
+      ['ark', true],
+      ['ark-work', false],
+    ]);
+    for (const s of done) expect(s.query).toMatch(/^fixture=complete&still=1&quality=high&hex=\d+&zoom=(0|0?\.\d{1,4})$/);
   });
 });

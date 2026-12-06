@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraRig, easeTowards, pitchAtZoom, PLAN_FULL } from '../../../src/render/camera.ts';
+import { CameraRig, easeTowards, OpeningView, pitchAtZoom, PLAN_FULL } from '../../../src/render/camera.ts';
 import type { CameraState } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { getMap } from '../../../src/sim/index.ts';
@@ -138,5 +138,41 @@ describe('the map camera', () => {
     for (let i = 0; i < 200 && !done; i++) ({ state: s, done } = easeTowards(s, goal, 1 / 60));
     expect(done).toBe(true);
     expect(s).toEqual(goal);
+  });
+});
+
+describe('the opening view across a resize (OpeningView)', () => {
+  const home = { x: 11, z: 6.93, zoom: 0.53 };
+
+  it('sets the opening zoom and place again for the new size until the camera is moved', () => {
+    const r = rig(844, 390);
+    const open = new OpeningView(r, home);
+    let cam = open.afterResize({ x: 0, z: 0, dist: 10 });
+    expect(r.zoomOf(cam.dist)).toBeCloseTo(0.53, 6);
+    // The host shrinks after the mount (the play screen's phone layout), and grows back.
+    for (const [w, h] of [
+      [800, 380],
+      [844, 390],
+      [1440, 900],
+    ] as const) {
+      r.resize(w, h);
+      cam = open.afterResize(cam);
+      expect(r.zoomOf(cam.dist)).toBeCloseTo(0.53, 6);
+      expect(cam).toEqual(r.clamp({ x: home.x, z: home.z, dist: r.distOf(0.53) }));
+    }
+    expect(open.holding).toBe(true);
+  });
+
+  it('keeps the distance once the camera has been moved', () => {
+    const r = rig(844, 390);
+    const open = new OpeningView(r, home);
+    let cam = open.afterResize({ x: 0, z: 0, dist: 10 });
+    cam = { ...cam, x: cam.x - 0.4, dist: r.distOf(0.3) };
+    open.release();
+    const dist = cam.dist;
+    r.resize(800, 380);
+    cam = open.afterResize(cam);
+    expect(cam.dist).toBeCloseTo(dist, 9);
+    expect(cam.x).toBeCloseTo(home.x - 0.4, 9);
   });
 });

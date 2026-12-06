@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eveningShown, familyLayout, MOVE_OF, MOVES } from '../../../src/art/family.ts';
 import { groundModel, MAT, newSample, sampleGround } from '../../../src/art/ground.ts';
-import { homeLayout, siteLayout } from '../../../src/art/placement.ts';
+import { homeLayout } from '../../../src/art/placement.ts';
+import { siteWork } from '../../../src/art/ark.ts';
 import { CALM_AT } from '../../../src/render/figures.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
@@ -41,7 +42,6 @@ describe('the family on the map (art/family.ts)', () => {
     const model = groundModel(map);
     const s = newSample();
     const home = homeLayout(map);
-    const site = siteLayout(map);
     for (const view of Object.values(views)) {
       const places = familyLayout(map, view);
       places.forEach((p, i) => {
@@ -55,10 +55,16 @@ describe('the family on the map (art/family.ts)', () => {
             expect(Math.abs(p.x - b.x) > half.x || Math.abs(p.y - b.y) > half.y).toBe(true);
           }
         }
-        if (p.move === 'hew' && p.hex === map.ark) {
-          const t = site.trestles.find((t) => Math.abs(t.y - p.y) < 0.01);
-          expect(t).toBeDefined();
-          if (t) expect(Math.abs(p.x - t.x)).toBeGreaterThan(t.length / 2);
+        if (p.move === 'hew' && (p.hex === map.ark || (map.arkFootprint ?? []).includes(p.hex))) {
+          // At a hewing trestle's end, looking along its log; or at the wall's foot, never in front of the staging.
+          const site = siteWork(map, view);
+          const t = site.gear.find((g) => g.kind === 'hewing' && Math.abs(g.y - p.y) < 0.01);
+          if (t) expect(Math.abs(p.x - t.x)).toBeGreaterThan(t.halfX);
+          else {
+            expect(site.hull).not.toBeNull();
+            if (site.hull) expect(p.y - site.hull.y1).toBeLessThan(0.08);
+          }
+          for (const g of site.gear.filter((q) => q.kind === 'scaffold')) expect(p.x > g.x + 1.84 / 20 || p.x < g.x - 8.3 / 20 || Math.abs(p.y - g.y) > 0.06).toBe(true);
         }
       });
     }

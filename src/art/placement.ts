@@ -16,6 +16,7 @@ import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
 import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { arkExtent } from './ark.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 
@@ -454,12 +455,10 @@ export function siteLayout(map: GameMap): SiteLayout {
  * length or width yet.
  */
 export function arkOutline(map: GameMap, lengthCubits: number | null, widthCubits: number | null): { lines: { from: Point; to: Point }[]; pegs: { x: number; y: number; leanToward: number; height: number }[] } | null {
-  const g = buildingGround(map);
-  if (!g || !lengthCubits || !widthCubits) return null;
-  const x1 = g.eastX - 0.06;
-  const x0 = Math.max(g.x0 + 0.02, x1 - lengthCubits * CUBIT);
-  const half = (widthCubits * CUBIT) / 2;
-  const lines = [-1, 1].map((side) => ({ from: { x: x0, y: g.rowY + side * half }, to: { x: x1, y: g.rowY + side * half } }));
+  const e = lengthCubits && widthCubits ? arkExtent(map, lengthCubits, widthCubits) : null;
+  if (!e) return null;
+  const { x0, x1, half } = e;
+  const lines = [-1, 1].map((side) => ({ from: { x: x0, y: e.rowY + side * half }, to: { x: x1, y: e.rowY + side * half } }));
   const pegs = lines.flatMap((l) => [
     { x: l.from.x, y: l.from.y, leanToward: Math.PI / 2, height: 0.05 },
     { x: l.to.x, y: l.to.y, leanToward: -Math.PI / 2, height: 0.05 },

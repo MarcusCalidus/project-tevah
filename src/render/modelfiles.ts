@@ -39,7 +39,7 @@ export function partsOf(root: Object3D): ModelPart[] {
  * The same attributes on every part of the files (indexed; position, normal, uv, a four-channel
  * colour), so that all parts with one material can share one batch.
  */
-function batchable(geo: BufferGeometry): BufferGeometry {
+export function batchable(geo: BufferGeometry): BufferGeometry {
   const count = geo.getAttribute('position').count;
   if (!geo.index) geo.setIndex(Array.from({ length: count }, (_, i) => i));
   if (!geo.getAttribute('normal')) geo.computeVertexNormals();

@@ -100,6 +100,27 @@ test('the mouse wheel zooms the map towards the cursor; the page neither zooms n
   await pageNotZoomedOrScrolled(page);
 });
 
+test('until the camera is moved, a change of the map’s size keeps the opening zoom; a wheel step then zooms in', async ({ page }, testInfo) => {
+  if (testInfo.project.name !== 'phone-landscape') return;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (!(await openMap(page, testInfo))) return;
+  const start = Number(await data(page, 'zoom'));
+  expect(start).toBeCloseTo(0.53, 2);
+  for (const size of [
+    { width: 800, height: 380 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => Number(await data(page, 'zoom'))).toBeCloseTo(start, 3);
+    await page.waitForTimeout(200);
+    expect(Number(await data(page, 'zoom'))).toBeCloseTo(start, 3);
+  }
+  const c = await centre(page);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(start - 0.02);
+});
+
 test('two fingers pinching zoom the map and never the page', async ({ page }, testInfo) => {
   // A desktop with a mouse has no fingers; the trackpad pinch is covered by the wheel test.
   if (!testInfo.project.use.hasTouch) return;
