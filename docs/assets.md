@@ -51,16 +51,17 @@ Third-party data that the build scripts read. It does not ship with the game; th
 | [`tools/blender/models_camp.py`](../tools/blender/models_camp.py) | 7 | model | `assets/models/` |
 | [`tools/blender/models_conifers.py`](../tools/blender/models_conifers.py) | 32 | model | `assets/models/` |
 | [`tools/blender/models_nature.py`](../tools/blender/models_nature.py) | 9 | model | `assets/models/` |
+| [`tools/blender/models_plants.py`](../tools/blender/models_plants.py) | 15 | model | `assets/models/` |
 | [`tools/blender/models_props.py`](../tools/blender/models_props.py) | 6 | model | `assets/models/` |
 | [`tools/blender/models_trees.py`](../tools/blender/models_trees.py) | 3 | model | `assets/models/` |
 | [`tools/blender/portraits.py`](../tools/blender/portraits.py) | 8 | texture | `assets/textures/portraits/` |
-| [`tools/blender/textures.py`](../tools/blender/textures.py) | 2 | texture | `assets/textures/needle_cards/` |
+| [`tools/blender/textures.py`](../tools/blender/textures.py) | 6 | texture | `assets/textures/needle_cards/`, `assets/textures/plant_cards/` |
 
 ## Totals
 
 | Kind | From others: files | From others: size | Our own: files | Our own: size |
 | --- | --- | --- | --- | --- |
-| models | 49 | 4.23 MB | 112 | 8.28 MB |
-| textures | 31 | 10.28 MB | 16 | 334.9 KB |
+| models | 49 | 4.23 MB | 127 | 8.55 MB |
+| textures | 31 | 10.28 MB | 20 | 534.8 KB |
 | fonts | 2 | 553.1 KB | 0 | 0 B |
-| all | 82 | 15.05 MB | 128 | 8.60 MB |
+| all | 82 | 15.05 MB | 147 | 9.07 MB |
