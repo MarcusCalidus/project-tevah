@@ -265,3 +265,31 @@ test.describe('in the pseudo-language', () => {
     expect(wide).toEqual([]);
   });
 });
+
+for (const fixture of FIXTURES_SHOWN) {
+  test(`every option of a choice has the same picture, a part's mark is its state, and nothing marks the commissioned option, from the ${fixture} fixture`, async ({ page }) => {
+    await open(page, fixture);
+    for (const section of SECTIONS) {
+      await step(page, section).click();
+      for (const group of await page.locator('.param').all()) {
+        const pictures = await group.locator('.option .option-icon').evaluateAll((nodes) => nodes.map((n) => n.innerHTML));
+        const options = await group.locator('.option').count();
+        // A picture on a phone is folded away (it is not displayed there), but it is in every option or in none.
+        expect([0, options]).toContain(pictures.length);
+        expect(new Set(pictures).size, `${section}: the options of one choice share one picture`).toBeLessThanOrEqual(1);
+      }
+      // What differs between two options is the player's own choice: the pressed state and the colours that follow from it.
+      const marked = await page.locator('.option').evaluateAll((nodes) => nodes.filter((n) => n.getAttribute('aria-pressed') !== 'true').map((n) => `${n.className}|${n.getAttribute('aria-pressed')}`));
+      for (const entry of marked) expect(entry.split('|')[0]).not.toMatch(/chosen|commanded|suggested|recommended/);
+    }
+    // Each part has a state in words, and its mark agrees: a tick for a checked part, a dashed mark for the part that is needed now.
+    for (const section of SECTIONS) {
+      const state = await step(page, section).getAttribute('data-state');
+      const mark = step(page, section).locator('.step-mark');
+      if (state === 'locked') await expect(mark.locator('svg')).toHaveCount(1);
+      else if (state === 'needed') await expect(mark).toHaveClass(/is-needed/);
+      else await expect(mark).toBeHidden();
+      await expect(step(page, section).locator('.step-state')).not.toHaveText('');
+    }
+  });
+}

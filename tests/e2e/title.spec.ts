@@ -46,3 +46,18 @@ test("the title loads its two typefaces from the game's own address and no reque
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });
+
+test('the title has a picture of its own, which is only a picture, and a sound switch that is on at the start', async ({ page }) => {
+  await openGame(page, 'lang=en');
+  const picture = page.locator('.title-picture');
+  await expect(picture).toBeVisible();
+  await expect(picture.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  // Drawn in code: no image file, no text in it, and nothing round behind anything: no figure is in it.
+  await expect(picture.locator('img, text, image')).toHaveCount(0);
+  const sound = page.locator('[data-role="sound"]');
+  await expect(sound).toBeVisible();
+  await expect(sound).toHaveAttribute('aria-pressed', 'true');
+  await expect(sound).toHaveText(text('en', 'ui.title.sound_on'));
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+});

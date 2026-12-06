@@ -234,3 +234,27 @@ test('returning to an earlier year says what is lost and asks once; Escape leave
   await page.locator('[data-role="confirm"]').click();
   await expect(page.locator('.aside-skills')).toBeVisible();
 });
+
+for (const fixture of ['start', 'late'] as const) {
+  test(`the skill view shows each skill's tool and its progress as pebbles, and keeps its links slanted, from the ${fixture} fixture`, async ({ page }) => {
+    await openScreen(page, 'skills', fixture);
+    const cards = page.locator('.skill-card');
+    await expect(cards).toHaveCount(10);
+    for (const card of await cards.all()) {
+      await expect(card.locator('.skill-head svg.tool-pic')).toHaveCount(1);
+      const bar = card.locator('.pebbles');
+      await expect(bar).toHaveAttribute('role', 'progressbar');
+      const now = Number(await bar.getAttribute('aria-valuenow'));
+      expect(now).toBeGreaterThanOrEqual(0);
+      expect(now).toBeLessThanOrEqual(100);
+      if ((await card.getAttribute('data-state')) === 'learned') expect(now).toBe(100);
+      await expect(bar.locator('i')).toHaveCount(5);
+    }
+    // The links are slanted lines: not level, not upright (so never a right angle, never a cross).
+    for (const line of await page.locator('.skill-link line').all()) {
+      const [x1, y1, x2, y2] = await Promise.all(['x1', 'y1', 'x2', 'y2'].map(async (a) => Number(await line.getAttribute(a))));
+      expect(x1).not.toBe(x2);
+      expect(y1).not.toBe(y2);
+    }
+  });
+}
