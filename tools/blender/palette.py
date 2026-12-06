@@ -55,8 +55,6 @@ PALETTE = {
     "hide_tan": "#9b6d47",
     "hide_muzzle": "#8a6450",
     "wool_lamb": "#e0d8c4",
-    "donkey_grey": "#7d756b",
-    "donkey_pale": "#b3a996",
     "horn": "#9c8f78",
     "muzzle_dark": "#2c2420",
     # coals of the smith's hearth

@@ -3128,14 +3128,14 @@
     },
     {
       "path": "tools/blender/base/quaternius_animals.json",
-      "title": "Herd animals' base: the cow's, the bull's and the donkey's meshes, weights and skeleton, and the cow's and the donkey's clips walk, idle, idle_headlow and eating",
+      "title": "Herd animals' base: the cow's and the bull's meshes, weights and skeleton, and the cow's clips walk, idle, idle_headlow and eating (nothing else of the pack is kept)",
       "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
       "author": "Quaternius",
       "licence": "CC0-1.0",
       "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
       "date": "2026-12-06",
-      "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) and glTF/Donkey.gltf (sha256 4cbb2eb7d057789c945b6445d99d0c73b76c0caf7ac9b37ce88a04ca718be2ff) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). The originals are not kept in the repository.",
-      "sha256": "19496109d4360693e1263194f32aed9aafc20b6b904d0e5d35069f1278c330aa"
+      "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). The originals are not kept in the repository.",
+      "sha256": "21316b8a994cc2e649f9134efcf7fc65ea67d8a74f21e2490e6334c3469a3dd1"
     }
   ]
 }

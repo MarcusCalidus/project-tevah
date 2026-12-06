@@ -7,7 +7,7 @@ author's own Google Drive folder linked from that page; its glTF folder holds on
 (buffers embedded) with a skinned, flat-shaded low-poly mesh, a rig of 42 joints and 13 clips.
 
 What is kept in the repository is not those files but `base/quaternius_animals.json`, written by this
-script from the cow, the bull and the donkey: for each the joints that carry weight (renamed, with
+script from the cow and the bull (nothing else of the pack is kept): for each the joints that carry weight (renamed, with
 the foot controllers hung under the lower legs), each joint's rest position, the mesh's vertex
 positions (shared corners merged), triangles, the pack's material of each triangle and the weights;
 and the clips we use (walk, idle, idle_headlow, eating) as each joint's turn away from its rest pose,
@@ -39,10 +39,10 @@ SOURCE = {
     "licence": "CC0-1.0",
     "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
     "date": "2026-12-06",
-    "download": "https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk (the author's folder linked from the pack's page), glTF/Cow.gltf, glTF/Bull.gltf, glTF/Donkey.gltf",
+    "download": "https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk (the author's folder linked from the pack's page), glTF/Cow.gltf, glTF/Bull.gltf",
 }
 
-ANIMALS = ("Cow", "Bull", "Donkey")
+ANIMALS = ("Cow", "Bull")
 # clip in the pack -> (our name, samples per second)
 CLIPS = {"Walk": ("walk", 30), "Idle": ("idle", 15), "Idle_Headlow": ("idle_headlow", 15), "Eating": ("eating", 15)}
 

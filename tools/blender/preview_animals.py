@@ -17,8 +17,6 @@ CPU from its own joints and inverse bind matrices, the joints set by a clip of h
   d_clips.png         one frame of each clip (walk, idle, idle_headlow, eating) for every animal,
                       from the side (left) and at 36 degrees (right)
   d_walk.png          the cow, the ewe and the billy through the walk at six phases, from the side
-  e_donkey_proposal.png  the pack's donkey in the palette, beside the cow and the ewe: a proposal
-                      only, not exported (docs/history-notes.md gives no ground for one)
 """
 
 import math
@@ -161,34 +159,6 @@ def run(P):
         for o in [o for o in bpy.data.objects if o.name.startswith("herd_")]:
             bpy.data.objects.remove(o)
     P.stack(rows, os.path.join(out_dir, "d_walk.png"))
-    # (e) the donkey, as a proposal only
-    sc = P.reset()
-    P.ground(200, Vector((0, 0, 0)))
-    skel = A.Skeleton("donkey")
-    body = A.cattle("donkey")
-    k = 0.32
-    obj = AB.reduce(AB.to_object(body, "donkey", k), AB.HERD_TRIS)
-    X, W, tris = AB.read(obj, skel)
-    bpy.data.objects.remove(obj)
-    for c, (clip, frame) in enumerate((("idle", 0), ("walk", 8), ("eating", 40))):
-        R, Pp = A.pose(skel, clip, frame=frame, source="donkey")
-        Q = A.skin(X / k, W, skel, R, Pp) * k
-        me = bpy.data.meshes.new(f"donkey_{c}")
-        me.from_pydata([tuple(q + np.array([-4.0 + c * 3.0, 0.0, 0.0])) for q in Q], [], [list(t[0]) for t in tris])
-        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
-        for poly, t in zip(me.polygons, tris):
-            for kk, li in enumerate(poly.loop_indices):
-                cc = t[1][kk]
-                ca.data[li].color = (cc[0], cc[1], cc[2], 1.0)
-        mat = bpy.data.materials.new("donkey_hide")
-        P.preview_material(mat, "Color")
-        me.materials.append(mat)
-        ob = bpy.data.objects.new(f"donkey_{c}", me)
-        bpy.context.scene.collection.objects.link(ob)
-    for n, x in (("cattle_standing", -8.0), ("sheep_standing", 5.5)):
-        o = P.import_model(n)
-        o.location = (x, 0.0, 0.0)
-    views(P, sc, (-1.2, 0.0, 0.6), 17.0, (2400, 500), os.path.join(out_dir, "e_donkey_proposal"), ((36, 0), (4, 0)))
     print("animals done", out_dir)
 
 

@@ -472,7 +472,6 @@ def goat(skel, kind="nanny"):
 CATTLE_COLOURS = {
     "cow": {"Main": "hide_brown", "Main_Light": "hide_tan", "Hooves": "muzzle_dark", "Muzzle": "hide_muzzle", "Eye_Black": "muzzle_dark", "Eye_White": "muzzle_dark", "Horns": "horn"},
     "bull": {"Main": "hide_dark", "Main_Light": "hide_brown", "Hooves": "muzzle_dark", "Muzzle": "hide_muzzle", "Eye_Black": "muzzle_dark", "Eye_White": "muzzle_dark", "Horns": "horn"},
-    "donkey": {"Main": "donkey_grey", "Main_Light": "donkey_pale", "Main_Dark": "hide_dark", "Hooves": "muzzle_dark", "Hair": "hide_dark", "Muzzle": "donkey_pale", "Eye_Dark": "muzzle_dark", "Eye_White": "muzzle_dark"},
 }
 
 
@@ -486,7 +485,7 @@ def cattle(name):
     out.verts = b.verts
     for p in b.verts:
         out.cols.append((1.0, 1.0, 1.0))
-    seed = {"cow": 31.0, "bull": 32.0, "donkey": 33.0}[name]
+    seed = {"cow": 31.0, "bull": 32.0}[name]
     for i, j, k, m in b.tris:
         out.tris.append((i, j, k, m))
     out.colour = lambda m, p: (("horn" if m == "Horns" else "hide"), noisy(linear(cmap[m]), p, 0.06 if m.startswith("Main") else 0.0, seed))
