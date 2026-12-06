@@ -52,6 +52,9 @@ PALETTE = {
     "goat_hair_light": "#6b5442",
     "hide_brown": "#7a4a2c",
     "hide_dark": "#4d2f1d",
+    "hide_tan": "#9b6d47",
+    "hide_muzzle": "#8a6450",
+    "wool_lamb": "#e0d8c4",
     "horn": "#9c8f78",
     "muzzle_dark": "#2c2420",
     # coals of the smith's hearth

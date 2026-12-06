@@ -37,6 +37,7 @@ import models_nature  # noqa: E402
 import models_camp  # noqa: E402
 import textures  # noqa: E402
 import figures_build  # noqa: E402
+import animals_build  # noqa: E402
 import ark_build  # noqa: E402
 import models_ark_gear  # noqa: E402
 
@@ -191,6 +192,13 @@ def main():
         entries.extend(f_entries)
         report.extend(f_report)
         problems.extend(f_problems)
+    # the herd animals: the pack's cattle, our sheep and goats on its skeleton, still models and
+    # skinned files with their moves (tools/blender/animals_build.py)
+    if not only or any(n.startswith(("herd", "cattle", "sheep", "goat")) or n == "animals" for n in only):
+        h_entries, h_report, h_problems = animals_build.build(OUT, only)
+        entries.extend(h_entries)
+        report.extend(h_report)
+        problems.extend(h_problems)
     # the ark: a kit of bays with a node per build step, its low detail and far stand-ins, and the
     # timber texture (tools/blender/ark_build.py)
     a_entries, a_report, a_problems = ark_build.build(ROOT, OUT, only)
