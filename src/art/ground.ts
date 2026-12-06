@@ -389,16 +389,61 @@ function paintedStrip(g: BuildingGround): Rect {
 }
 
 /**
- * The painted edge of the building ground: its rectangle with rounded corners, the edge wandering in
- * and out at several sizes (never ruler-straight). Signed: negative on the ground.
+ * Where the work's piles, trestles, tools and people stand (art/placement.ts `siteLayout`, art/ark.ts
+ * `siteWork`), as rounded rectangles with a margin round them: the row of gear along the south edge,
+ * wherever the work moves it, and the pile of logs against the north edge east of the middle. The
+ * wandering edge is pushed outward round them, so that everything placed stands on trodden earth with
+ * no tuft of grass under it (tests/unit/art/people.test.ts holds every fixture to that).
  */
-export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0): number {
-  const wander = fbm(wx * 1.1, wy * 1.1, NOISE.edge + 5, 2) * 0.75 + fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.28 + fbm(wx * 15, wy * 15, NOISE.edge + 6, 2, minWave) * 0.1;
+const keeps = new WeakMap<BuildingGround, readonly Rect[]>();
+/** How far outside the outermost placed piece the kept ground reaches, and the rounding of its corners. */
+const KEEP_CLEAR = 0.06;
+const KEEP_CORNER = 0.1;
+
+function siteKeep(g: BuildingGround): readonly Rect[] {
+  let k = keeps.get(g);
+  if (!k) {
+    // The south row: its stacks stand about 0.17 in from the edge, the tools laid by about 0.04 in.
+    const south = { x0: g.x0 + 0.15, x1: g.x1 + 0.02, y0: g.y1 - 0.4, y1: g.y1 + KEEP_CLEAR };
+    // The north pile, about 0.07 in from the edge, with a pile's length on either side of its places.
+    const west = Math.min(g.eastX - 1.0, g.arkEast - 1.0);
+    const east = Math.min(Math.max(g.eastX - 1.0, g.arkEast - 1.0), g.eastX - 0.12);
+    const north = { x0: west - 0.2, x1: east + 0.2, y0: g.y0 + 0.07 - 0.07 - KEEP_CLEAR, y1: g.y0 + 0.2 };
+    k = [south, north];
+    keeps.set(g, k);
+  }
+  return k;
+}
+
+/** The edge's wander, from about −1 to 1, at several sizes. */
+function edgeWander(wx: number, wy: number, minWave: number): number {
+  return fbm(wx * 1.1, wy * 1.1, NOISE.edge + 5, 2) * 0.75 + fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.28 + fbm(wx * 15, wy * 15, NOISE.edge + 6, 2, minWave) * 0.1;
+}
+
+/** Signed distance to the ground kept round the work's pieces, its edge wandering a little: negative inside. */
+function keepEdge(g: BuildingGround, wx: number, wy: number, wander: number): number {
+  let d = Infinity;
+  for (const r of siteKeep(g)) d = Math.min(d, roundRectEdge(r, KEEP_CORNER, wx, wy));
+  return d + wander * SITE_WANDER * 0.45;
+}
+
+function edgeOf(g: BuildingGround, wx: number, wy: number, wander: number, keep: number): number {
   // The rectangle, wandering in and out, joined with the strip the longest ark needs, which wanders
-  // only a little: the ark always stands on its ground, with trodden earth along its walls.
+  // only a little (the ark always stands on its ground, with trodden earth along its walls), and with
+  // the ground kept round the work's pieces.
   const rect = roundRectEdge(g, SITE_CORNER, wx, wy) + SITE_IN + wander * SITE_WANDER * 1.8;
   const strip = roundRectEdge(paintedStrip(g), 0.1, wx, wy) + wander * SITE_WANDER * 0.5;
-  return Math.min(rect, strip);
+  return Math.min(rect, strip, keep);
+}
+
+/**
+ * The painted edge of the building ground: its rectangle with rounded corners, the edge wandering in
+ * and out at several sizes (never ruler-straight), pushed outward round the work's pieces. Signed:
+ * negative on the ground.
+ */
+export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0): number {
+  const wander = edgeWander(wx, wy, minWave);
+  return edgeOf(g, wx, wy, wander, keepEdge(g, wx, wy, wander));
 }
 
 /**
@@ -406,12 +451,16 @@ export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0)
  * on near the edge, the work tracks and the chips of the hewing; round it, grass worn by feet.
  */
 function siteInto(s: Sample, g: BuildingGround, wx: number, wy: number, scale: number, minWave: number): void {
-  const d = siteEdge(g, wx, wy, minWave);
+  const wander = edgeWander(wx, wy, minWave);
+  const keep = keepEdge(g, wx, wy, wander);
+  const d = edgeOf(g, wx, wy, wander, keep);
   if (d < 0) {
-    // Tufts of grass near the edge: patches, thinning out further in.
+    // Tufts of grass near the edge: patches, thinning out further in, and none where the work's
+    // pieces stand (only along the outer rim of the ground kept round them).
     const margin = smoothstep(-SITE_MARGIN, 0, d);
+    const kept = smoothstep(-0.02, -0.045, keep);
     const tuft = fbm(wx * 9, wy * 9, NOISE.grass + 13, 2, minWave);
-    if (margin > 0 && tuft > 0.5 - margin * 0.42) {
+    if (margin > 0 && tuft > 0.5 - margin * 0.42 + kept * 2) {
       s.mat = MAT.meadow;
       s.wear = Math.max(s.wear, 0.4);
       s.dust = 0.3 + (1 - margin) * 0.25;

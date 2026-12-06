@@ -72,6 +72,35 @@ describe('the ark’s footprint is one building ground', () => {
       }
     }
   });
+
+  it('keeps trodden earth round every piece of the work and every worker, in every fixture, with a little room round each', () => {
+    const model = groundModel(map);
+    const s = newSample();
+    // A little room round a piece's middle, and its gear's footprint out to the corners.
+    const ROOM = 0.03;
+    const around = (x: number, y: number, hx: number, hy: number): [number, number][] => {
+      const out: [number, number][] = [];
+      for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) out.push([x + i * (hx + ROOM), y + j * (hy + ROOM)]);
+      return out;
+    };
+    const site = siteLayout(map);
+    const checks: { what: string; x: number; y: number; hx: number; hy: number }[] = [];
+    for (const p of [...site.trestles, site.beams, site.logs, site.logsNorth, site.planks, site.tarPot, ...site.tools]) checks.push({ what: 'layout', x: p.x, y: p.y, hx: 0, hy: 0 });
+    for (const fixture of FIXTURES) {
+      const work = siteWork(map, playerView(fixtureState(fixture)));
+      for (const q of work.gear) checks.push({ what: `${fixture} ${q.kind}`, x: q.x, y: q.y, hx: q.halfX, hy: q.halfY });
+      for (const p of work.logs) checks.push({ what: `${fixture} logs`, x: p.x, y: p.y, hx: 0, hy: 0 });
+      for (const p of work.tools) checks.push({ what: `${fixture} ${p.kind}`, x: p.x, y: p.y, hx: 0, hy: 0 });
+      for (const p of work.spots) checks.push({ what: `${fixture} ${p.doing}`, x: p.x, y: p.y, hx: 0, hy: 0 });
+    }
+    expect(checks.length).toBeGreaterThan(40);
+    for (const c of checks) {
+      for (const [x, y] of around(c.x, c.y, c.hx, c.hy)) {
+        sampleGround(model, x, y, 64, s);
+        expect(s.mat, `${c.what} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
+      }
+    }
+  });
 });
 
 describe('the village people and the Nephilim follow the view', () => {
