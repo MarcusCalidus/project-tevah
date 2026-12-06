@@ -12,6 +12,8 @@ The map is true 3D. Its models are built by the project's own Blender scripts or
 
 **Play online: https://marcuscalidus.github.io/project-tevah/**
 
+New to games like this? Read [How to play](docs/how-to-play.md) (German: [So spielst du](docs/how-to-play.de.md)).
+
 The online version is built and published by GitHub Pages from the `main` branch.
 
 To run it from this repository you need Node 26:
