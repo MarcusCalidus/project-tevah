@@ -85,6 +85,29 @@ The gate passed before the review's fixes (1,699 unit tests, 1,459 browser tests
 - The herder at a settlement stands on the pen's wall: with the pens in 13b, after the herds.
 - Before the sky's picture has loaded, medium and high are lit as low; when it arrives, the shade deepens over 0.6 s (allowed: no step, over more than 0.4 s).
 
+## 2026-12-06 · Afternoon: animals that can move (decisions 100, 102 and 105)
+
+Marco allowed models of animals from free packs, chose cattle from a pack with our own sheep and goats, and decided that the pack's own CC0 statement counts although its author's site-wide licence text is stricter.
+
+**In this step** (`step/10-animals`)
+
+- **Cattle** (a cow and a bull) come from a free pack by Quaternius; **sheep and goats** (ewe, lamb, nanny, billy) are built by our own script on the pack's skeleton. Each has a low-detail file. One file of movements serves them all: `walk`, `idle`, `idle_headlow`, `eating`.
+- **The six still animals on the map are rebuilt** from the same models, so the herds at the settlements and the pen look a little different from before. Pictures: `docs/checkpoints/2026-12-06-animals/`.
+- **The map does not play the movements yet.** The renderer wires the herds in the next step; `docs/development.md` says what it needs.
+- **Records:** every file from the pack names its page, author, the CC0 licence and the day it was read, with a note that the author's site-wide text is stricter and that Marco decided the pack's own statement counts. Nothing else from the pack is in the repository (a donkey used for a proposal sheet was taken out again).
+- Assets: 23.82 of 25 MiB.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R17 | Seen from straight ahead at eye level, the bull's horns sit level across its face | Left as it is: the game's camera looks from 26° to 90° above the ground and never from there; a reviewer confirmed it from the camera's limits | `src/render/camera.ts` |
+| R18 | The sheep's and goats' ears stood out at right angles to the head seen from straight above | Turned back and down, so head and ears make no T from above | `tools/blender/models_animals.py` |
+| R19 | In the pen at the home, one cow stands across the pen's wall and two overlap | Not from this step: the placing of the still animals is as before. It goes to the step that makes the herds move | `docs/checkpoints/2026-12-06-animals/` |
+| R20 | Nobody could open the pack's page and licence text from here a second time | The art agent read them on the day of download and recorded what it read; the reviewer could not open them. A person should read the asset sources' licences once | `docs/assets.md` |
+
+**Test status:** lint, type check, strings, the content check, 1,646 unit tests, the quick campaign, both builds and the asset check pass. Of 1,459 browser tests 1,456 passed; the 3 that failed are the closing's measurements of the ark, which fail on a loaded machine on `main` too and are corrected in their own pull request. Run alone, that spec passed.
+
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
