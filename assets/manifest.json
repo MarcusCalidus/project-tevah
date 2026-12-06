@@ -189,22 +189,46 @@
     {
       "path": "assets/models/cattle_grazing.glb",
       "kind": "model",
-      "title": "Cattle, grazing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3b1019daf7359682d1325fbe2c69102ba88a76c140d43b18050b19a196f77dbc"
+      "title": "Cattle, grazing: the cow of the pack, head down in its eating clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "5326f9f992c4e0d4d3ae6464f1668b366b75e5b5fc5127e0dada876e08af391c"
     },
     {
       "path": "assets/models/cattle_standing.glb",
       "kind": "model",
-      "title": "Cattle, standing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5d3406b112da0bf79fa11db3ed5c1e3bf8551b46baa0aa0c3104fc9d0c99bfeb"
+      "title": "Cattle, standing: the cow of the pack, in a frame of its idle clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "f80066af02c8be837424a49dd0d7ed8054de12b4d740be52ee445115acd21829"
     },
     {
       "path": "assets/models/conifer_cypress_a.glb",
@@ -1153,22 +1177,332 @@
     {
       "path": "assets/models/goat_grazing.glb",
       "kind": "model",
-      "title": "Goat, grazing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "d99ab7dbd972dc82aacf65922083bdeccc3cc2ff8b36d5bb1f8aebe871c6d08e"
+      "title": "Goat, grazing: our billy goat on the pack's skeleton, head down in the eating clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "510954a5ac46eec685e767f0e97f6189f021bae364139102c388d8ca4dd8aa98"
     },
     {
       "path": "assets/models/goat_standing.glb",
       "kind": "model",
-      "title": "Goat, standing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "cc6107fb6a383df98bcd8578efb7c9d2e0ef420ba075ccf7a7611755a6c9b22d"
+      "title": "Goat, standing: our nanny goat on the pack's skeleton, in a frame of the idle clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "9a9816cbecbe19bca02f59c26ce8bb68395fad4d96bec61006c3bcd9d88d45de"
+    },
+    {
+      "path": "assets/models/herd_billy.glb",
+      "kind": "model",
+      "title": "Billy goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "e2e5d6cf000e96e4f9fac3120900ac5231d0743bb3043fab9dbab20bded72fe4"
+    },
+    {
+      "path": "assets/models/herd_billy_lod1.glb",
+      "kind": "model",
+      "title": "Billy goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "ba6689a074c61bed399861718fa6e0490964c442432b9734410756842046ecb8"
+    },
+    {
+      "path": "assets/models/herd_bull.glb",
+      "kind": "model",
+      "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "c6f319db946a7bee75bb9336937ac57a69c4dac857b07f9667b1cf6e33883be8"
+    },
+    {
+      "path": "assets/models/herd_bull_lod1.glb",
+      "kind": "model",
+      "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "cea882e9b8e690253ec2916b80ef60f637c25981b4c7c23c954c58be7f5d2920"
+    },
+    {
+      "path": "assets/models/herd_cow.glb",
+      "kind": "model",
+      "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "5a42706be28b57ff2eeb0c1531dfde1421655f34efaf3a8c7cec0dfb68abc237"
+    },
+    {
+      "path": "assets/models/herd_cow_lod1.glb",
+      "kind": "model",
+      "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "e7827ff086b8881e7e772d56efc87c2fc696305c1b846c846e62d1f70ca12af1"
+    },
+    {
+      "path": "assets/models/herd_ewe.glb",
+      "kind": "model",
+      "title": "Ewe: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "1089876245acce6b2da2d6e44a196dd94d551d84ea7739a9157ec96fcece1df0"
+    },
+    {
+      "path": "assets/models/herd_ewe_lod1.glb",
+      "kind": "model",
+      "title": "Ewe: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "de76d2f1143c29e8d772fc32ea4b97baf24d4447b066a0c9b6afc7e594137f1f"
+    },
+    {
+      "path": "assets/models/herd_lamb.glb",
+      "kind": "model",
+      "title": "Lamb: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.11 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "dfe508c76687478cb847f46bd9838bc6a17011b30e33eedc61e34ec6edd14854"
+    },
+    {
+      "path": "assets/models/herd_lamb_lod1.glb",
+      "kind": "model",
+      "title": "Lamb: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.11 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "bef765e39b18b4ccbeb163c52290a87581c7a6917a2160cc6c6edc8f20e5e455"
+    },
+    {
+      "path": "assets/models/herd_moves.glb",
+      "kind": "model",
+      "title": "The herd's moves: the shared skeleton of the herd animals (the pack's, with a joint for each animal's size) and four looping clips of the pack: walk, idle, idle_headlow, eating",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (clips and skeleton); conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/animals_build.py: the cow's clips of the pack as each joint's turn from rest (rest rotations removed), the joints the pack moves by translation with their positions, the foot controllers hung under the lower legs; resampled at 30 (walk) and 15 frames a second",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "a15dcf5b8ce92f760a4c21101ba70dc0f5d73a396aafc1f0e3387dbc72bfec49"
+    },
+    {
+      "path": "assets/models/herd_nanny.glb",
+      "kind": "model",
+      "title": "Nanny goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "18620193c01fe3c10dad48329a886e4ce31ed7f032a730b2f8c062beeb3b2ed3"
+    },
+    {
+      "path": "assets/models/herd_nanny_lod1.glb",
+      "kind": "model",
+      "title": "Nanny goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "35ddc0093315b0132c8048ffef221b222bdeaad890bb680e3abaeb51251f5745"
     },
     {
       "path": "assets/models/home_courtyard.glb",
@@ -1517,22 +1851,46 @@
     {
       "path": "assets/models/sheep_grazing.glb",
       "kind": "model",
-      "title": "Sheep, grazing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "028c6bfc3a6e20d2c7f95b223c55541b5b6d3e4ed9f8349a7bc5745c153af015"
+      "title": "Sheep, grazing: our ewe on the pack's skeleton, head down in the eating clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "41c777e9525729f3b8b75d1266beffdb1aa8c84d13344fa60fbbd5095650b8ba"
     },
     {
       "path": "assets/models/sheep_standing.glb",
       "kind": "model",
-      "title": "Sheep, standing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c8909551309588323b2f6cd86f9cb6048088db49630262ffe3916b812e0c9661"
+      "title": "Sheep, standing: our ewe on the pack's skeleton, in a frame of the idle clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (skeleton and clips); body, wool or hair, horns: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "0b5b936710725f0ff481cfba48c2f51cd7d921418ebe2205487135654599d6a6"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",
@@ -2779,6 +3137,17 @@
       "date": "2026-12-05",
       "note": "Mesh data extracted by tools/blender/figures_base.py (--extract-heads) with Blender's OBJ importer from human_head_basemesh_male.obj (sha256 712a3178ae870ce4639b2e14ca1e4d3d7d5a9376eeaea0a4ede7231aacd1b72a) and human_head_basemesh_female.obj (sha256 57fc5d2aaffee97f801c823b0e27a30ac68bace3fae801f61c39d9da315db27d), downloaded 2026-12-05 from the source page; its licence field read that day says CC0 and links to the CC0 deed. The originals are not kept in the repository.",
       "sha256": "b24c36c6e015ff58481c531f396b377d2fa154002906222dc0555b7b36c1d0fd"
+    },
+    {
+      "path": "tools/blender/base/quaternius_animals.json",
+      "title": "Herd animals' base: the cow's, the bull's and the donkey's meshes, weights and skeleton, and the cow's and the donkey's clips walk, idle, idle_headlow and eating",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "date": "2026-12-06",
+      "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) and glTF/Donkey.gltf (sha256 4cbb2eb7d057789c945b6445d99d0c73b76c0caf7ac9b37ce88a04ca718be2ff) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The site's general licence page (quaternius.com/license.html, 'Quaternius Asset License v1.0', updated 8/28/2026) governs assets released under that licence; this pack's own page and files state CC0. The originals are not kept in the repository.",
+      "sha256": "19496109d4360693e1263194f32aed9aafc20b6b904d0e5d35069f1278c330aa"
     }
   ]
 }
