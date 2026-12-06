@@ -78,12 +78,16 @@ function createStage(mixer: Mixer, timeline: Timeline): MixerStage {
       else if (event.part === 'drum') drum?.hit({ stroke: event.stroke, time, velocity: event.velocity });
       else (event.part === 'strings' ? strings : horns)?.play({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, swell: event.swell, accent: event.accent });
     },
-    setPart(part, level, at) {
-      parts.get(part)?.gain.setTargetAtTime(level, at, 0.04);
+    setPart(part, level, at, seconds) {
+      const gain = parts.get(part)?.gain;
+      if (seconds <= 0) gain?.setValueAtTime(level, at);
+      else gain?.setTargetAtTime(level, at, seconds / 4);
     },
-    fade(at) {
-      track.gain.setTargetAtTime(0, at, 0.025);
-      trackRoom.gain.setTargetAtTime(0, at, 0.025);
+    fade(at, seconds) {
+      // Even to the ear: the loudness falls by the same number of decibels in every moment, by 60 in all. What
+      // the room has already taken up rings out in it.
+      track.gain.setTargetAtTime(0, at, seconds / 7);
+      trackRoom.gain.setTargetAtTime(0, at, seconds / 7);
     },
     dispose() {
       harp?.dispose();
