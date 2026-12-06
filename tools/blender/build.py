@@ -35,6 +35,7 @@ import models_buildings  # noqa: E402
 import models_props  # noqa: E402
 import models_nature  # noqa: E402
 import models_camp  # noqa: E402
+import models_plants  # noqa: E402
 import textures  # noqa: E402
 import figures_build  # noqa: E402
 import animals_build  # noqa: E402
@@ -65,6 +66,7 @@ SOURCES = [
     (models_props, 0.8),
     (models_nature, 1.5),
     (models_camp, 1.0),
+    (models_plants, 1.0),
     (models_ark_gear, 1.0),
 ]
 
@@ -81,6 +83,12 @@ def args():
     if "--only" in argv:
         only = set(argv[argv.index("--only") + 1].split(","))
     return only
+
+
+def cards_wanted():
+    """`--cards` paints the plant cards (textures.py) in a build of only some models as well."""
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    return "--cards" in argv
 
 
 def assets_size():
@@ -138,6 +146,9 @@ def main():
     if not only:
         T.reset_scene()
         entries.extend(textures.build_all(ROOT))
+    elif cards_wanted():
+        T.reset_scene()
+        entries.extend(textures.build_plants(ROOT))
     for mod, ao, name, desc, fn in all_models():
         if only and name not in only:
             continue
@@ -171,6 +182,10 @@ def main():
         if cat in BUILDING_TRIS and tris > BUILDING_TRIS[cat]:
             problems.append(f"{name}: {tris} triangles, a {cat} may have at most {BUILDING_TRIS[cat]}")
         T.bake_ao(obj, max_dist=ao)
+        # a module may finish the mesh in its own way (models_plants.py: the cards' normals)
+        post = getattr(mod, "POST", None)
+        if post:
+            post(obj)
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)
         size = os.path.getsize(path)

@@ -58,6 +58,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 import models_buildings  # noqa: E402
 import models_camp  # noqa: E402
 import models_nature  # noqa: E402
+import models_plants  # noqa: E402
 import models_props  # noqa: E402
 import models_trees  # noqa: E402
 import models_conifers  # noqa: E402
@@ -94,7 +95,14 @@ TILE_METRES = {
     "wood_adzed": 25 * 0.445 / 11,  # the ark's timber (ark_textures.py): eleven tiles to a bay
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
-CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
+CARDS = {
+    "needle_card": "needle_cards/needle_twig.png",
+    "cypress_card": "needle_cards/cypress_sprig.png",
+    "grass_card": "plant_cards/grass_tuft.png",
+    "scrub_card": "plant_cards/scrub_sprig.png",
+    "fern_card": "plant_cards/fern_frond.png",
+    "reed_card": "plant_cards/reed_stems.png",
+}
 # Which texture set a material borrows when it has none of its own.
 BORROW = {"wood_end": "wood_hewn"}
 
@@ -110,6 +118,7 @@ PAGES = [
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
     ("props", [m[0] for m in models_props.MODELS]),
     ("nature", [m[0] for m in models_nature.MODELS]),
+    ("plants", [m[0] for m in models_plants.MODELS]),
 ]
 
 

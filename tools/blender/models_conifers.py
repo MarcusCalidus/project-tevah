@@ -248,7 +248,7 @@ def cypress_plan(name, height, rmax, lean, top, young=False):
     pts = trunk_path(rng, th, lean, lean_dir, 10, wobble=0.15 * height / 10, seed=sd)
     # the top bends a little (a lot when it is bent over), away from the straight line
     bend_dir = lean_dir + rng.uniform(-1.2, 1.2)
-    bend = unit_h(bend_dir) * height * (0.1 if top == "bent" else 0.03)
+    bend = unit_h(bend_dir) * height * (0.07 if top == "bent" else 0.02)
     for i, p in enumerate(pts):
         t = i / (len(pts) - 1)
         if t > 0.65:
@@ -286,6 +286,9 @@ def cypress_radius(P, t, a):
     sh_t, sh_az, sh_k = P["sh"]
     r *= 1 + sh_k * max(0.0, math.cos(a - sh_az)) ** 1.5 * math.exp(-((t - sh_t) / 0.16) ** 2)  # a shoulder
     r *= 1 + 0.16 * n3(Vector((math.cos(a), math.sin(a), t * 6)), 1.4, P["sd"])
+    # tufted masses of sprays standing out of the column and hollows between them: a broken edge,
+    # not a smooth capsule
+    r *= 1 + 0.24 * n3(Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, t * 15)), 1.0, P["sd"] + 11)
     gap_t, gap_az = P["gap"]
     if _ang(a, gap_az) < 0.8:
         r *= 1 - 0.45 * math.exp(-((t - gap_t) / 0.05) ** 2) * (1 - _ang(a, gap_az) / 0.8)  # a gap
@@ -336,17 +339,28 @@ def tuft(b, rng, P, axis, out, r, t, top_part):
     """A needle tuft hugging the column: pointing up and a little out, or outward near the top so
     the top stays round."""
     R = P["rmax"]
-    base = axis + out * r * rng.uniform(0.45, 0.8) - Vector((0, 0, R * 0.3))
-    lift = rng.uniform(0.25, 0.6) if not top_part else rng.uniform(0.9, 1.5)
+    base = axis + out * r * rng.uniform(0.55, 0.88) - Vector((0, 0, R * 0.3))
+    lift = rng.uniform(0.35, 0.8) if not top_part else rng.uniform(0.9, 1.5)
     up = (Vector((0, 0, 1)) + out * lift).normalized()
     roll = rng.uniform(-0.7, 0.7)
     face = out * math.cos(roll) + out.cross(Vector((0, 0, 1))) * math.sin(roll)
-    L = R * rng.uniform(0.75, 1.05) * (0.75 + 0.4 * min(1.0, r / R)) * (0.7 if top_part else 1.0)
+    L = R * rng.uniform(0.75, 1.12) * (0.75 + 0.4 * min(1.0, r / R)) * (0.7 if top_part else 1.0)
     c_tip = col_mix(MID, LIGHT, rng.uniform(0.2, 0.7) * (0.6 + 0.4 * min(1.0, r / R)))
     card(b, base, up, face, L, L * 0.5, "cypress_card", col_mix(DEEP, MID, 0.3), c_tip)
 
 
-def cypress(name, height, rmax, lean, top, cards=420, young=False):
+def spray(b, rng, P, axis, out, r):
+    """A spray standing out of the column's edge, up and outward."""
+    R = P["rmax"]
+    base = axis + out * r * rng.uniform(0.75, 0.95) - Vector((0, 0, R * 0.2))
+    up = (Vector((0, 0, 1)) + out * rng.uniform(0.6, 1.1)).normalized()
+    roll = rng.uniform(-0.6, 0.6)
+    face = out * math.cos(roll) + out.cross(Vector((0, 0, 1))) * math.sin(roll)
+    L = R * rng.uniform(0.6, 0.9)
+    card(b, base, up, face, L, L * 0.55, "cypress_card", col_mix(DEEP, MID, 0.35), col_mix(MID, LIGHT, rng.uniform(0.3, 0.8)))
+
+
+def cypress(name, height, rmax, lean, top, cards=385, young=False, sprays=36):
     P = cypress_plan(name, height, rmax, lean, top, young)
     rng, sd, pts = P["rng"], P["sd"], P["pts"]
     b = Builder()
@@ -366,6 +380,17 @@ def cypress(name, height, rmax, lean, top, cards=420, young=False):
             continue
         r = cypress_radius(P, t, a)
         tuft(b, rng, P, cypress_axis(P, t), unit_h(a), r, t, t > 0.88)
+    # sprays standing out of the outline in little groups, where the column bulges: its edge is
+    # tufted and broken, never one smooth line
+    for k in range(sprays):
+        t = rng.uniform(0.08, 0.93)
+        a = rng.uniform(0, 2 * math.pi)
+        if abs(t - gap_t) < 0.08 and _ang(a, gap_az) < 0.8:
+            continue
+        r = cypress_radius(P, t, a)
+        for j in range(rng.choice((2, 3))):
+            aj = a + rng.uniform(-0.25, 0.25)
+            spray(b, rng, P, cypress_axis(P, t + rng.uniform(-0.02, 0.02)), unit_h(aj), r)
     if P["lobe"]:
         c = lobe_centre(P)
         hz = (P["lobe"]["top"] - cypress_axis(P, P["lobe"]["start_t"]).z) / 2
@@ -399,9 +424,10 @@ def cypress_lod(name, height, rmax, lean, top, young=False):
 # (suffix, height m, crown width m, lean)
 PINES = [("a", 10.5, 4.0, 0.05), ("b", 12.0, 4.3, 0.08), ("c", 9.0, 3.4, 0.11), ("d", 11.2, 4.1, 0.04), ("e", 8.4, 3.2, 0.07), ("f", 11.8, 3.9, 0.06)]
 # (suffix, height m, column half-width m, lean, top)
-CYPRESSES = [("a", 11.5, 1.0, 0.05, "round"), ("b", 9.2, 0.9, 0.09, "bent"), ("c", 12.0, 1.08, 0.04, "fork"), ("d", 8.3, 0.85, 0.1, "round"), ("e", 10.4, 0.95, 0.06, "fork"), ("f", 10.9, 0.92, 0.07, "bent")]
+# (the leans gentler since 2026-12-06: a cypress grows nearly straight)
+CYPRESSES = [("a", 11.5, 1.0, 0.025, "round"), ("b", 9.2, 0.9, 0.045, "bent"), ("c", 12.0, 1.08, 0.02, "fork"), ("d", 8.3, 0.85, 0.05, "round"), ("e", 10.4, 0.95, 0.03, "fork"), ("f", 10.9, 0.92, 0.035, "bent")]
 YOUNG_PINES = [("a", 4.0, 2.0, 0.06), ("b", 5.5, 2.5, 0.1)]
-YOUNG_CYPRESSES = [("a", 3.5, 0.42, 0.05, "round", 200), ("b", 5.0, 0.52, 0.07, "bent", 260)]
+YOUNG_CYPRESSES = [("a", 3.5, 0.42, 0.03, "round", 200), ("b", 5.0, 0.52, 0.04, "bent", 260)]
 
 MODELS = []
 for s, h, w, l in PINES:
