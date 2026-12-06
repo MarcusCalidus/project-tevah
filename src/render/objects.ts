@@ -30,6 +30,8 @@ import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
 import { doorVariant } from './standins.ts';
+import { posedTool } from './tools.ts';
+import type { ToolKind } from './tools.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
@@ -190,8 +192,8 @@ export class ObjectLayer {
   }
 
   /** Places a model at real size (×`k`), standing on the land. */
-  private real(owner: string, kind: ModelKind, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest'): void {
-    const model = this.library.get(kind, variant);
+  private real(owner: string, kind: ModelKind | Model, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest'): void {
+    const model = typeof kind === 'string' ? this.library.get(kind, variant) : kind;
     if (!model) return;
     const r = Math.max(model.size.x, model.size.z) * M * k * 0.35;
     const s = (model.metric ? M : 1) * k;
@@ -237,6 +239,21 @@ export class ObjectLayer {
   }
 
   private siteKey = '';
+
+  /** The model set's tool of a kind with its handle set at a slant (tools.ts), made once. */
+  private tool(kind: ToolKind): Model | null {
+    const hit = this.tools.get(kind);
+    if (hit !== undefined) return hit;
+    const file: ModelKind = kind === 'axe' ? 'toolAxe' : kind === 'adze' ? 'toolAdze' : 'toolMallet';
+    const model = this.library.fromFile(file) ? this.library.get(file, 0) : null;
+    const posed = model ? posedTool(model, kind) : null;
+    if (posed) this.toolGeometries.push(...posed.made);
+    this.tools.set(kind, posed?.model ?? null);
+    return posed?.model ?? null;
+  }
+
+  private readonly tools = new Map<ToolKind, Model | null>();
+  private readonly toolGeometries: BufferGeometry[] = [];
 
   /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
   private fence(owner: string, f: FencePlace): void {
@@ -349,9 +366,10 @@ export class ObjectLayer {
     this.clearOwner(owner);
     for (const l of s.logs) this.logs(owner, l.x, l.y, l.count, l.rotation, 0.11);
     for (const tool of s.tools) {
-      const kind: ModelKind = tool.kind === 'axe' ? 'toolAxe' : tool.kind === 'adze' ? 'toolAdze' : 'toolMallet';
-      // Tools are shown a little larger than life, so they read on the map; never turned far (their heads stay along their handles).
-      if (this.library.fromFile(kind)) this.real(owner, kind, 0, tool.x, tool.y, -tool.rotation, 1.6);
+      // Tools are shown a little larger than life, so they read on the map, their handles set at a
+      // slant (tools.ts), never level and never upright.
+      const model = this.tool(tool.kind);
+      if (model) this.real(owner, model, 0, tool.x, tool.y, -tool.rotation, 1.6);
     }
   }
 
@@ -776,6 +794,10 @@ export class ObjectLayer {
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
     this.owners.clear();
+    // The posed tools' geometries are this layer's own (the library keeps the model set's).
+    for (const g of this.toolGeometries) g.dispose();
+    this.toolGeometries.length = 0;
+    this.tools.clear();
   }
 
   /** The hex a point stands on (for tests). */
