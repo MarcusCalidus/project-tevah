@@ -76,10 +76,12 @@ LAP = 0.05  # each roof course's lower edge stands this much above the course be
 ROOF_COURSES = 13  # courses of the roof's covering down each slope (about two cubits each)
 GAP_POST_X = 0.5
 # The roof's lip: the covering reaches this far out over the light gap on every side, and a board
-# along its edge (the fascia) hangs this far below the covering, so the roof's edge reads and the gap
-# lies in its shade.
-LIP = 0.25
-FASCIA = 0.06
+# along its edge (the fascia) hangs this far below the covering, so the roof's edge reads. The gap
+# (Genesis 6:16, decision 87) must read as a light line as before: the fascia's lower edge stands
+# 0.23 m over the gap's top, so a lip of 0.12 m hides no more of the gap than the eave alone did,
+# up to the phone's 62 degree view (0.12 * tan 62 = 0.226).
+LIP = 0.12
+FASCIA = 0.02
 FASCIA_T = 0.06
 # The blocks the hull rests on: squat single timbers under its edge, on the ground, their tops at the
 # foot of the planking (Z_SLEEPER). They stand out from the hull's face only a little (the staging's

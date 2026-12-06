@@ -36,7 +36,7 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
                                 (both coated: out_1, out_2, out_3, in_1, in_2 in this order)
   roof_1                        stage window, first step              position z = H' - g', scale (1, W'/W, g'/C)
   roof_2, roof_3                stage window, west half then east     position z = H', scale (1, W'/W, 1)
-                                (the covering's lip reaches 0.25 m out over the gap on every side)
+                                (the covering's lip reaches 0.12 m out over the gap on every side)
   roof_tar                      with roof_3 done, if outside coated   position z = H', scale (1, W'/W, 1)
   door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in the middle bay
                                 (the heavy frame and its lining, the open leaf, the ramp of earth
