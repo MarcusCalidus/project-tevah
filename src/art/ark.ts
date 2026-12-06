@@ -30,8 +30,8 @@ export const BAY_M = BAY_CUBITS * C;
 const HW = 12.905;
 const Z1 = 0.88;
 const STOREY = 4.0083;
-/** Where the far file's top deck lies (the commanded third deck's storey, metres). */
-export const FAR_FLOOR_AT = 8.897;
+/** Where the far file's floor lies above its node's origin, metres: its origin is its own top. */
+export const FAR_FLOOR_AT = 0;
 /** The width the kit's files are built for (the commanded 50 cubits). */
 const FILE_W = 50 * C;
 /** The far stand-ins are the whole commanded ark: 12 bays. */
@@ -327,12 +327,13 @@ function piecesOf(shape: ArkShape, nodes: readonly { stage: StageId; node: strin
 }
 
 /**
- * The far version: once the frame is whole, the far stand-ins take the place of the finished parts
- * they can show by the same rules as the bays: the shell for the frame (its walls scaled to the
- * design's wall height), the top deck while the hull is open (moved to the design's top storey: the
- * file has it at the commanded third deck, `FAR_FLOOR_AT`), the outer coat. Everything else stays as
- * bay nodes (the low-detail files), among them the roof: the far roof file hangs a light-gap band of
- * the commanded one cubit and cannot show another gap or none.
+ * The far version: once the frame is whole, the far stand-ins take the place of the bay nodes they
+ * show, each only once its node stands in every bay, and each where the design has it (ark_build.py):
+ * the shell for the frame (walls scaled to the design's wall height), the top deck at the design's top
+ * storey while the hull is open, the outer coat, the light gap at the walls' top scaled to the design's
+ * gap, the roof and its coat at the roof's edge. While no gap is set there is no gap and no roof. What
+ * has no stand-in (an entrance, a roof still being laid, the decks below the top, the rooms, the
+ * inside coat) stays as bay nodes (the low-detail files).
  */
 function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
   const finished = (id: StageId): boolean => view.stages.some((s) => s.stage === id && s.finished);
@@ -341,21 +342,36 @@ function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): 
   const n = shape.decks;
   const w = (shape.halfWidth * 2) / M / FILE_W;
   const sx = shape.bays / FAR_BAYS;
+  const everyBay = (...names: string[]): boolean => names.every((name) => new Set(pieces.filter((p) => p.node === name).map((p) => p.bay)).size === shape.bays);
   const coat = view.design.coating_sides;
   const outside = coat === 'outside' || coat === 'both';
-  const roofed = finished('window');
-  const topDeck = n !== null && finished(`deck_${n}` as StageId) && !roofed;
-  const coated = outside && finished('coating');
+  const gap = shape.gap > 0 && everyBay('roof_1');
+  const roof = gap && everyBay('roof_2', 'roof_3');
+  const roofTar = roof && everyBay('roof_tar');
+  const topDeck = n !== null && finished(`deck_${n}` as StageId) && !roof;
+  const coated = outside && everyBay('tar_out_3');
   const far = (node: string, stage: StageId, y = 0, sy = s): ArkPiece => ({ file: 'far', node, bay: -1, mirror: false, x: shape.centreX, y, sx, sy, sz: w, stage });
   const out: ArkPiece[] = [far('far_shell', 'frame')];
   if (topDeck && n !== null) {
-    // The floor's height in the file, scaled with the walls, moved to the top deck's storey.
+    // The floor's origin is its top: at the design's top deck.
     const top = nodeFrame(`deck${n}_1`, shape, 0);
     const at = n === 1 ? s * Z1 : top.y;
-    out.push(far('far_floor', `deck_${n}` as StageId, at - FAR_FLOOR_AT * s));
+    out.push(far('far_floor', `deck_${n}` as StageId, at - FAR_FLOOR_AT, 1));
   }
   if (coated) out.push(far('far_coat', 'coating'));
-  const replaced = (p: ArkPiece): boolean => p.node.startsWith('frame_') || (topDeck && p.node.startsWith(`deck${n}_`)) || (coated && p.node.startsWith('tar_out'));
+  if (gap) {
+    const f = nodeFrame('roof_1', shape, 0);
+    out.push(far('far_gap', 'window', f.y, f.sy));
+  }
+  if (roof) out.push(far('far_roof', 'window', shape.height, 1));
+  if (roofTar) out.push(far('far_roof_tar', 'window', shape.height, 1));
+  const replaced = (p: ArkPiece): boolean =>
+    p.node.startsWith('frame_') ||
+    (topDeck && p.node.startsWith(`deck${n}_`)) ||
+    (coated && p.node.startsWith('tar_out')) ||
+    (gap && p.node === 'roof_1') ||
+    (roof && (p.node === 'roof_2' || p.node === 'roof_3')) ||
+    (roofTar && p.node === 'roof_tar');
   for (const p of pieces) if (!replaced(p)) out.push(p);
   return out;
 }

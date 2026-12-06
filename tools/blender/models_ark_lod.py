@@ -211,9 +211,9 @@ def bay(kind):
     col = far_tar(0)
     xt = xl - TAR if kit.end else -BAY / 2
     for s in (-1, 1):
-        for k in range(5):
-            ye = s * (YE * (1 - k / 5) + (TAR if k == 0 else 0))
-            yr = s * YE * (1 - (k + 1) / 5)
+        for k in range(3):  # the same bands as the wood below it, so no wood shows through
+            ye = s * (YE * (1 - k / 3) + (TAR if k == 0 else 0))
+            yr = s * YE * (1 - (k + 1) / 3)
             pts = [A.roof_point(xt, ye, ROOF_T + LAP + TAR), A.roof_point(BAY / 2, ye, ROOF_T + LAP + TAR), A.roof_point(BAY / 2, yr, ROOF_T + TAR), A.roof_point(xt, yr, ROOF_T + TAR)]
             poly(b, [p + Vector((0, 0, z0)) for p in pts], "tar_coat", col, (0, 0, 1), (1, 0, 0))
             h0 = -(A.EAVE_H + A.RAFTER) - 0.01 if k == 0 else ROOF_T + TAR
@@ -272,8 +272,10 @@ def entrance(b, at, out, along, rng):
 
 
 def far():
-    """far_shell, far_floor, far_coat, far_roof, far_roof_tar for the whole commanded ark (12 bays),
-    origin at its centre on the ground. Plank shading as bands of colour along the courses."""
+    """far_shell, far_floor, far_coat, far_gap, far_roof, far_roof_tar for the whole commanded ark
+    (12 bays), centred on the ground. No design value is built into a node's place: far_floor's origin
+    is its own top, far_gap's the walls' top, far_roof's and far_roof_tar's the roof's edge; the
+    renderer puts each where the design has it (ark_build.py's docstring). Plank shading as bands of colour along the courses."""
     kit = Kit("far")
     rng = rng_for("ark_far")
     L = 12 * BAY / 2
@@ -308,8 +310,8 @@ def far():
     poly(b, [(-L, -YH, HW), (L, -YH, HW), (L, -Y_IN, HW), (-L, -Y_IN, HW)], MAT, tones[2], (0, 0, 1), (1, 0, 0))
     poly(b, [(-L, Y_IN, HW), (L, Y_IN, HW), (L, YH, HW), (-L, YH, HW)], MAT, tones[3], (0, 0, 1), (1, 0, 0))
     poly(b, [(-L, -Y_IN, Z_BOTTOM), (L, -Y_IN, Z_BOTTOM), (L, Y_IN, Z_BOTTOM), (-L, Y_IN, Z_BOTTOM)], MAT, tones[6], (0, 0, 1), (1, 0, 0))
-    b = kit.node("far_floor", origin)
     z = A.deck_level(3, 3)
+    b = kit.node("far_floor", (0.0, 0.0, z))  # its origin is its top: the renderer sets it at the design's top deck
     for k in range(8):
         y0, y1 = -Y_IN + 2 * Y_IN * k / 8, -Y_IN + 2 * Y_IN * (k + 1) / 8
         poly(b, [(-L + PLANK_T, y0, z), (L - PLANK_T, y0, z), (L - PLANK_T, y1, z), (-L + PLANK_T, y1, z)], MAT, wood_col(fresh_wood(rng), k, ground=False)(Vector((0, 0, 5))), (0, 0, 1), (1, 0, 0))
@@ -320,13 +322,17 @@ def far():
         outer = wall(w.out, w.along, off(w, w.out))
         bands(b, outer, lambda k: far_tar(k, zz(k / 10), zz((k + 1) / 10)), "tar_coat")
     z0 = HW + GAP
-    b = kit.node("far_roof", (0.0, 0.0, z0))
+    # the light gap: a dark band one cubit high on every side, its origin the walls' top; the renderer
+    # scales it to the design's gap (and leaves it out while no gap is set)
+    b = kit.node("far_gap", (0.0, 0.0, HW))
     dark = col_scale(linear("tar"), 0.6)
     for s in (-1, 1):
         poly(b, [(-L, s * YE, HW), (L, s * YE, HW), (L, s * YE, z0), (-L, s * YE, z0)], "void", dark, (0, s, 0), (1, 0, 0))
     for x in (-L, L):
         o = -1 if x < 0 else 1
         poly(b, [(x, -YE, HW), (x, YE, HW), (x, YE, z0), (x, -YE, z0)], "void", dark, (o, 0, 0), (0, 1, 0))
+    # the roof, its origin the roof's edge (the walls' top plus the gap): set at the design's own
+    b = kit.node("far_roof", (0.0, 0.0, z0))
     rtop = lambda y: z0 + A.EAVE_H + A.RAFTER + ROOF_T + RISE * (1 - abs(y) / YE)  # noqa: E731
     for s in (-1, 1):
         for k in range(5):

@@ -45,10 +45,20 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
   shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the roof grows
   from one end. A stage's last step shows everything of that stage.
 
-  ark_far.glb: nodes far_shell (open box of fresh planking with its bottom), far_floor (the top deck
-  seen from above), far_coat (the tarred outside), far_roof (the roof, wood, over a dark band of the
-  light gap), far_roof_tar; the whole commanded ark (133.5 m), origin at its centre on the ground.
-  Scale x by N/12, y by W'/W, z by s for the walls (the roof nodes: position z = H' - 13.35).
+  ark_far.glb: the whole commanded ark (12 bays, 133.5 m), centred on the ground. Every far node
+  is scaled x by N/12 and y by W'/W; a far node stands in for a bay node only once that node stands in
+  every bay (until then the low-detail bay nodes show):
+    far_shell     open box of fresh planking with its bottom   for frame_1..4        scale z s
+    far_floor     the top deck seen from above; origin its top for deck{n}_1/_2       position z = the top
+                  (shown while the hull is open)                                     deck's height, scale z 1
+    far_coat      the tarred outside of the walls             for tar_out_1..3       scale z s
+    far_gap       the light gap: a dark band one cubit high   for roof_1             position z = H' - g',
+                  on every side; origin the walls' top                               scale z g'/C
+    far_roof      the roof, wood; origin the roof's edge      for roof_2 and roof_3  position z = H', scale z 1
+    far_roof_tar  the roof's coat; origin the roof's edge     for roof_tar           position z = H', scale z 1
+  No design value is built into the far file's places: no gap while none is set (and no roof), the
+  floor at the design's top deck. The entrances, the inside coat, the decks below the top and the rooms
+  have no far stand-in: they stay low-detail bay nodes (an entrance is a node of one bay).
 
 Budgets (checked here; the run fails when one is broken): the commanded ark complete at full detail,
 without gear, at most 70,000 triangles; in low detail at most 7,000; every ark file together under

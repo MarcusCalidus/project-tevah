@@ -15,6 +15,8 @@ transform, only the nodes of the steps that are done. So the sheets test the fil
   e_silhouette.png   every picture of b again as a black silhouette against a level horizon, from the
                      side at eye height (1.6 m), to hunt for crosses
   f_lod.png          full detail and low detail side by side at the middle zoom, and the far stand-ins
+  h_far.png          the far stand-ins (north row) beside the low-detail ark (south row) for four
+                     designs, at the far zoom's size on screen, enlarged 3x
   g_<state>.png      a half-laid deck, the stalls, the half-laid roof and the frame with staging, at
                      the west end: from above, at 26 and 45 degrees, and at 26 from the four sides
 """
@@ -53,9 +55,11 @@ def stages(design):
     if design["coating"] in ("inside", "both"):
         coat += [["tar_in_1"], ["tar_in_2"]]
     out.append(("coating", coat, "step"))
-    roof_last = ["roof_3"] + (["roof_tar"] if design["coating"] in ("outside", "both") else [])
-    out.append(("window", [["roof_1"], ["roof_2"], roof_last], "bay"))
-    out.append(("door", [["door_" + design["door"]]], "step"))
+    if design.get("gap"):
+        roof_last = ["roof_3"] + (["roof_tar"] if design["coating"] in ("outside", "both") else [])
+        out.append(("window", [["roof_1"], ["roof_2"], roof_last], "bay"))
+    if design.get("door"):
+        out.append(("door", [["door_" + design["door"]]], "step"))
     return out
 
 
@@ -95,7 +99,7 @@ def node_matrices(design, b, node):
         bay_m = bay_m @ Matrix.Diagonal((-1, 1, 1, 1))
     wy = design["width"] * CUBIT / W0
     H = design["height"] * CUBIT
-    g = design["gap"] * CUBIT
+    g = (design.get("gap") or 0) * CUBIT
     s = (H - g) / A.HW
     decks = design["decks"]
     r = s * (A.HW - A.Z1) / (decks * A.STOREY)
@@ -481,10 +485,59 @@ def sheet_g(pv, out_dir):
         print("sheet g", tag)
 
 
+def far_pieces(design):
+    """The far stand-ins of a finished design, by the contract: (node, z, scale z)."""
+    H = design["height"] * CUBIT
+    g = (design.get("gap") or 0) * CUBIT
+    s = (H - g) / A.HW
+    out = [("far_shell", 0.0, s)]
+    if design["coating"] in ("outside", "both"):
+        out.append(("far_coat", 0.0, s))
+    if g > 0:
+        out += [("far_gap", H - g, g / CUBIT), ("far_roof", H, 1.0)]
+        if design["coating"] in ("outside", "both"):
+            out.append(("far_roof_tar", H, 1.0))
+    else:
+        n = design["decks"]
+        top = s * A.Z1 + (n - 1) * s * (A.HW - A.Z1) / n
+        out.append(("far_floor", top, 1.0))
+    return out
+
+
+def sheet_h(pv, out_dir):
+    """The far stand-ins for four designs beside the low-detail ark of the same designs, finished, at
+    the far zoom's size on screen (a hex about 30 px), enlarged 3x."""
+    designs = [
+        ("commanded", COMMANDED),
+        ("one deck, no gap set", {"bays": 12, "width": 50, "height": 30, "decks": 1, "layout": "compartments", "coating": "both", "gap": None, "door": None}),
+        ("four decks, gap 3", {"bays": 12, "width": 50, "height": 30, "decks": 4, "layout": "compartments", "coating": "both", "gap": 3, "door": "side"}),
+        ("smallest", {"bays": 8, "width": 40, "height": 20, "decks": 3, "layout": "compartments", "coating": "both", "gap": 1, "door": "side"}),
+    ]
+    parts = []
+    for k, (_label, d) in enumerate(designs):
+        sc = scene(pv, 900.0)
+        place_ark(pv, d, complete_state(d), lod=True, y0=-30.0)
+        far = load_kit(pv, "ark_far")
+        wy = d["width"] * CUBIT / W0
+        for node, z, sz in far_pieces(d):
+            o = bpy.data.objects.new(node, far[node].data)
+            sc.collection.objects.link(o)
+            o.matrix_world = Matrix.Translation((0, 30.0, z)) @ Matrix.Diagonal((d["bays"] / 12, wy, sz, 1))
+        for tag, pitch, az in (("70", 70, 0), ("side", 12, 0)):
+            co = game_camera(sc, (0, 0, 4), pitch, 520, az)
+            p = os.path.join(out_dir, f"_h_{k}_{tag}.png")
+            sc.eevee.taa_render_samples = 16
+            pv.render(sc, p, (400, 300))
+            pv.enlarge(p, 3)
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    grid(parts, 2, os.path.join(out_dir, "h_far.png"))
+
+
 def run(pv, which=None):
     out_dir = os.path.join(pv.OUT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    which = which or ["a", "b", "c", "d", "e", "f", "g"]
+    which = which or ["a", "b", "c", "d", "e", "f", "g", "h"]
     if "a" in which:
         sheet_a(pv, out_dir)
     if "b" in which:
@@ -500,4 +553,6 @@ def run(pv, which=None):
         sheet_f(pv, out_dir)
     if "g" in which:
         sheet_g(pv, out_dir)
+    if "h" in which:
+        sheet_h(pv, out_dir)
     print("ark sheets in", out_dir)
