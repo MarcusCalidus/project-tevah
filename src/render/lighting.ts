@@ -9,6 +9,8 @@
  * environment, so the map is lit in its final strength from the first frame it is shown; when the
  * sky arrives, or the level changes, one fades into the other over LIGHT_FADE seconds, also for a
  * player who asks for reduced motion (a change of light is not movement, and a jump would be worse).
+ * The low level has a sun and a fill of its own (SUN_LOW, SKY_FILL_LOW), a little stronger, as it
+ * settles there for good and has no cast shadow.
  * Nothing here needs the browser.
  */
 
@@ -30,21 +32,37 @@ export interface Light {
  * that a cast shadow on open ground and a wall turned away from the sun read clearly at every level,
  * with sunlit ground about twice as light as ground in shadow, while the screen as a whole is about
  * as light as before. Where the sky's picture lights the shade (medium and high) the sun is SUN and
- * the shade is the hemisphere and a little environment; where the even fill lights it (low, and the
- * other levels until the sky has arrived) the fill lights faces turned away from the sun as much as
- * those turned to it, so the sun is SUN_FILL_LIT, weaker, to keep the screen as light as before.
+ * the shade is the hemisphere and a little environment; where the even fill lights it (the other
+ * levels until the sky has arrived) the fill lights faces turned away from the sun as much as those
+ * turned to it, so the sun is SUN_FILL_LIT, weaker, to keep the screen as light as before.
+ *
+ * The low level (step 13b): no shadow map and no sky's picture, so the only thing that tells a face
+ * turned to the sun from one turned away is the sun itself, from the south-east as at every level
+ * (index.ts places it every frame; before step 13b it was placed only with the shadow map, and at
+ * the low level shone straight down, which lit every wall alike). The even fill has no direction, so
+ * every face turned away from the sun gets the same light whichever way it faces: no second sun.
+ * SUN_LOW and SKY_FILL_LOW are SUN_FILL_LIT and SKY_FILL raised by the same share, so that sunlit
+ * walls and roofs are about twice as light as walls turned away (2 to 2.5 times on screen), and the
+ * open land, which the sun now meets at a slant, is as light on screen as it was under the overhead
+ * sun. The fill's strength (as `strength` counts it) is then a few percent above the other levels',
+ * which a change of level fades over LIGHT_FADE like any other.
  */
 export const SUN = 5.5;
 export const SUN_FILL_LIT = 4.4;
 export const HEMI = 0.3;
 export const ENV = 0.06;
 export const SKY_FILL = 2.3;
+/** The low level's sun and fill (see above): SUN_FILL_LIT and SKY_FILL times LOW_RAISE. */
+export const LOW_RAISE = 1.24;
+export const SUN_LOW = SUN_FILL_LIT * LOW_RAISE;
+export const SKY_FILL_LOW = SKY_FILL * LOW_RAISE;
 /** How long the fill and the environment take to change places, seconds. */
 export const LIGHT_FADE = 0.6;
 
-/** The light a level settles in: the environment once the sky's picture is there (not at the low level), else the fill. */
+/** The light a level settles in: the low level's own; else the environment once the sky's picture is there, and the fill until then. */
 export function lightFor(level: LightLevel, skyReady: boolean): Light {
-  return level !== 'low' && skyReady ? { sun: SUN, hemi: HEMI, fill: 0, env: ENV } : { sun: SUN_FILL_LIT, hemi: HEMI, fill: SKY_FILL, env: 0 };
+  if (level === 'low') return { sun: SUN_LOW, hemi: HEMI, fill: SKY_FILL_LOW, env: 0 };
+  return skyReady ? { sun: SUN, hemi: HEMI, fill: 0, env: ENV } : { sun: SUN_FILL_LIT, hemi: HEMI, fill: SKY_FILL, env: 0 };
 }
 
 /** How strongly the lights together fill the shade, in the environment's measure (the fill weighs as the environment it stands in for). */
