@@ -22,6 +22,9 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
 
   node                          shown when                           transform (within its bay)
   frame_1 .. frame_4            stage frame, step by step             scale (1, W'/W, s)
+                                (frame_1: the blocks under the hull's edge, the sleepers and the
+                                bottom; frame_2..4: the walls, and in the end bay the corner timbers,
+                                each step to the top of its own courses)
   deck1_1, deck1_2              stage deck_1, west half then east     scale (1, W'/W, s)
   deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n)            position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
                                                                       scale (1, W'/W, r)
@@ -33,9 +36,11 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
                                 (both coated: out_1, out_2, out_3, in_1, in_2 in this order)
   roof_1                        stage window, first step              position z = H' - g', scale (1, W'/W, g'/C)
   roof_2, roof_3                stage window, west half then east     position z = H', scale (1, W'/W, 1)
+                                (the covering's lip reaches 0.12 m out over the gap on every side)
   roof_tar                      with roof_3 done, if outside coated   position z = H', scale (1, W'/W, 1)
   door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in the middle bay
-                                (the frame's lining, the open leaf, the earth ramp with its planks)
+                                (the heavy frame and its lining, the open leaf, the ramp of earth
+                                with planks along its slope between two edge timbers)
   door_end (ark_bay_end)        stage door, door_position = end       scale (1, W'/W, s), in the west end bay
   door_top (ark_bay_mid)        stage door, door_position = top, once position z = H', scale (1, W'/W, 1)
                                 roof_2_door stands in its bay
@@ -66,13 +71,15 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
   ark_far.glb: the whole commanded ark (12 bays, 133.5 m), centred on the ground. Every far node
   is scaled x by N/12 and y by W'/W; a far node stands in for a bay node only once that node stands in
   every bay (until then the low-detail bay nodes show):
-    far_shell     open box of fresh planking with its bottom   for frame_1..4        scale z s
+    far_shell     open box of fresh planking with its bottom,  for frame_1..4        scale z s
+                  the blocks under it and the corner timbers
     far_floor     the top deck seen from above; origin its top for deck{n}_1/_2       position z = the top
                   (shown while the hull is open)                                     deck's height, scale z 1
     far_coat      the tarred outside of the walls             for tar_out_1..3       scale z s
     far_gap       the light gap: a dark band one cubit high   for roof_1             position z = H' - g',
                   on every side; origin the walls' top                               scale z g'/C
-    far_roof      the roof, wood; origin the roof's edge      for roof_2 and roof_3  position z = H', scale z 1
+    far_roof      the roof, wood, with its lip; origin the     for roof_2 and roof_3  position z = H', scale z 1
+                  roof's edge
     far_roof_tar  the roof's coat; origin the roof's edge     for roof_tar           position z = H', scale z 1
   No design value is built into the far file's places: no gap while none is set (and no roof), the
   floor at the design's top deck. The entrances, the inside coat, the decks below the top and the rooms

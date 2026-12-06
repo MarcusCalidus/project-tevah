@@ -97,6 +97,9 @@ def bay(kind):
         poly(b, [(xlo, s * Y_IN, 0.0), (BAY / 2, s * Y_IN, 0.0), (BAY / 2, s * Y_IN, Z_BOTTOM), (xlo, s * Y_IN, Z_BOTTOM)], MAT, dim(col, 0.8), (0, s, 0), (1, 0, 0))
     if kit.end:
         poly(b, [(xlo, -Y_IN, 0.0), (xlo, Y_IN, 0.0), (xlo, Y_IN, Z_BOTTOM), (xlo, -Y_IN, Z_BOTTOM)], MAT, dim(col, 0.8), (-1, 0, 0), (0, 1, 0))
+    # the blocks under the hull's edge: the full model's blocks (the same places), drawn with the faces
+    # the camera reaches from the south (out and top; the end wall's also their south ends)
+    lod_blocks(kit, b)
     # frame_2..4: the courses in bands; the plate with the last step. The uprights are left out: at
     # this distance they are not seen inside the walls. The entrance's bay (`_door`) leaves its opening.
     def frame_part(op, suffix):
@@ -110,6 +113,7 @@ def bay(kind):
                 band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, *_z, c0=c0: wood_col(fresh_wood(rng), c0 + k), MAT, hole=hole_of(wall, op))
 
     frame_part(None, "")
+    lod_corners(kit, "", False)
     # decks: the floor in its two laid parts (A.REGION_1), the beams' tops with step 1; the ramp
     for k in (1, 2, 3, 4):
         z = Z1 if k == 1 else 0.0
@@ -193,9 +197,12 @@ def bay(kind):
                     poly(b, [(x, a0, q0), (x, a1, q0), (x, a1, q1), (x, a0, q1)], "tar_coat", col, (1, 0, 0), (0, 1, 0))
 
     tar_part(None, "")
+    lod_corners(kit, "", True)
     op = "south" if kind == "mid" else "west"
     frame_part(op, A.DOOR)
+    lod_corners(kit, A.DOOR, False)
     tar_part(op, A.DOOR)
+    lod_corners(kit, A.DOOR, True)
     # the light gap: the posts' outer and inner faces
     b = kit.node("roof_1", (0.0, 0.0, HW))
     for s in (-1, 1):
@@ -216,30 +223,44 @@ def bay(kind):
     xl = X_END + TILT if kit.end else -BAY / 2
     hatch_t = A.YE * 2 / A.ROOF_COURSES
 
-    def band(b, xa, xb_, s, k, mat, col, extra, hatch, riser_col):
-        t_e, t_r = YE * (1 - k / 3) + (extra if k == 0 else 0.0), YE * (1 - (k + 1) / 3)
+    lip = A.LIP
+
+    def band(b, xa, xb_, s, k, mat, col, extra, hatch, riser_col, end_x=None):
+        t_e, t_r = YE * (1 - k / 3) + (lip + extra if k == 0 else 0.0), YE * (1 - (k + 1) / 3)
         hole = (-A.OPEN_HALF, A.OPEN_HALF, 0.0, hatch_t) if hatch else None
+        face = lambda pts: [p + Vector((0, 0, z0)) for p in pts]  # noqa: E731
+        hs = -0.012 if extra else 0.0  # the lip's underside (the coat's a hair below the wood's)
 
         def h(t):
             return ROOF_T + extra + LAP * (t - t_r) / (t_e - t_r)
 
         for a0, a1, t0, t1 in A.rect_minus((xa, xb_, t_r, t_e), hole):
             pts = [A.roof_point(a0, s * t1, h(t1)), A.roof_point(a1, s * t1, h(t1)), A.roof_point(a1, s * t0, h(t0)), A.roof_point(a0, s * t0, h(t0))]
-            poly(b, [p + Vector((0, 0, z0)) for p in pts], mat, col, (0, 0, 1), (1, 0, 0))
+            poly(b, face(pts), mat, col, (0, 0, 1), (1, 0, 0))
             if abs(t1 - t_e) < 1e-6:
-                h0 = -(A.EAVE_H + A.RAFTER) - (0.01 if extra else 0.0) if k == 0 else ROOF_T + extra
+                h0 = -A.FASCIA - (0.01 if extra else 0.0) if k == 0 else ROOF_T + extra
                 riser = [A.roof_point(a0, s * t_e, h0), A.roof_point(a1, s * t_e, h0), A.roof_point(a1, s * t_e, h(t_e)), A.roof_point(a0, s * t_e, h(t_e))]
-                poly(b, [p + Vector((0, 0, z0)) for p in riser], mat, riser_col, (0, s, 0), (1, 0, 0))
+                poly(b, face(riser), mat, riser_col, (0, s, 0), (1, 0, 0))
+                if k == 0 and s < 0:
+                    # the eave's face under the lip (the lip's underside faces down, away from the
+                    # middle zoom's camera, and the north eave faces away from it: neither is drawn)
+                    ye = YE + extra
+                    ea = max(a0, end_x) if end_x is not None else a0
+                    poly(b, face([A.roof_point(ea, s * ye, -(A.EAVE_H + A.RAFTER) - 0.01), A.roof_point(a1, s * ye, -(A.EAVE_H + A.RAFTER) - 0.01), A.roof_point(a1, s * ye, hs), A.roof_point(ea, s * ye, hs)]), mat, dim(riser_col, 0.8), (0, s, 0), (1, 0, 0))
+            if end_x is not None and abs(a0 - xa) < 1e-6:
+                # the end's fascia and the lip's underside back to the gable at end_x
+                poly(b, face([A.roof_point(a0, s * t1, -A.FASCIA), A.roof_point(a0, s * t0, -A.FASCIA), A.roof_point(a0, s * t0, h(t0)), A.roof_point(a0, s * t1, h(t1))]), mat, riser_col, (-1, 0, 0), (0, 1, 0))
 
     def roof_part(hatch, suffix):
         beams = A.wall_posts("south", "south") if hatch else list(U)
         ra, rb = beams[A.REGION_1[0]], beams[A.REGION_1[1]]
-        for name, xa, xb_ in (("roof_2", ra, rb), ("roof_3", rb, BAY / 2), ("roof_3", xl, ra)):
+        xlip = xl - A.LIP if kit.end else xl
+        for name, xa, xb_ in (("roof_2", ra, rb), ("roof_3", rb, BAY / 2), ("roof_3", xlip, ra)):
             b = kit.node(name + suffix, origin)
             for s in (-1, 1):
                 for k in range(3):
                     col = wood_col(fresh_wood(rng), k + s + xa, ground=False)
-                    band(b, xa, xb_, s, k, MAT, col, 0.0, hatch and k == 2 and name == "roof_2", dim(col, 0.9))
+                    band(b, xa, xb_, s, k, MAT, col, 0.0, hatch and k == 2 and name == "roof_2", dim(col, 0.9), xl if (kit.end and xa == xlip) else None)
             if kit.end and name == "roof_2":
                 # the gable
                 top_e = z0 + A.EAVE_H + A.RAFTER + ROOF_T + LAP
@@ -249,13 +270,15 @@ def bay(kind):
         b = kit.node("roof_tar" + suffix, origin)
         col = far_tar(0)
         xt = xl - TAR if kit.end else -BAY / 2
+        xtl = xt - A.LIP if kit.end else xt
         for s in (-1, 1):
             for k in range(3):  # the same bands as the wood below it, so no wood shows through
-                band(b, xt, BAY / 2, s, k, "tar_coat", col, TAR, hatch and k == 2, col)
+                band(b, xtl, BAY / 2, s, k, "tar_coat", col, TAR, hatch and k == 2, col, xt if kit.end else None)
         if kit.end:
-            top_e = z0 + A.EAVE_H + A.RAFTER + ROOF_T + LAP + TAR
-            top_m = z0 + A.EAVE_H + A.RAFTER + RISE + ROOF_T + TAR
             for s in (-1, 1):
+                # the gable, from the gap's top to the lip's underside
+                top_e = A.roof_point(xt, s * (YE + TAR), -0.012).z + z0
+                top_m = A.roof_point(xt, 0, -0.012).z + z0
                 poly(b, [(xt, s * (YE + TAR), z0 - 0.01), (xt, 0, z0 - 0.01), (xt, 0, top_m), (xt, s * (YE + TAR), top_e)], "tar_coat", col, (-1, 0, 0), (0, 1, 0))
 
     roof_part(False, "")
@@ -279,6 +302,65 @@ def bay(kind):
     return kit
 
 
+def lod_blocks(kit, b):
+    """The blocks of A.hull_blocks on the south side and at the end, as their out and top faces."""
+    rng = rng_for(kit.kind + "_blocks")
+    for sgn in (-1, 1):
+        # draw the same random numbers as the full model, so the blocks stand at the same places
+        for i in (1, 4):
+            x = U[i] + rng.uniform(-0.08, 0.08)
+            half = A.BLOCK_L / 2 + rng.uniform(-0.06, 0.06)
+            col = wood_col(col_mix(fresh_wood(rng), linear("wood_weathered"), 0.55), 200 + i + 10 * sgn)
+            if sgn < 0:
+                yo = -(YH + A.BLOCK_OUT)
+                poly(b, [(x - half, yo, 0), (x + half, yo, 0), (x + half, yo, Z_SLEEPER), (x - half, yo, Z_SLEEPER)], MAT, col, (0, -1, 0), (1, 0, 0))
+                poly(b, [(x - half, yo, Z_SLEEPER), (x + half, yo, Z_SLEEPER), (x + half, -YH, Z_SLEEPER), (x - half, -YH, Z_SLEEPER)], MAT, col, (0, 0, 1), (1, 0, 0))
+        if kit.end:
+            col = wood_col(col_mix(fresh_wood(rng), linear("wood_weathered"), 0.55), 230 + sgn)
+            x0 = X_END - A.CORNER_OUT - 0.08
+            yo = sgn * (YH + A.CORNER_OUT + 0.08)
+            poly(b, [(x0, sgn * (YH - 0.5), 0), (x0, yo, 0), (x0, yo, Z_SLEEPER), (x0, sgn * (YH - 0.5), Z_SLEEPER)], MAT, col, (-1, 0, 0), (0, 1, 0))
+            if sgn < 0:
+                poly(b, [(x0, yo, 0), (X_END + 0.9, yo, 0), (X_END + 0.9, yo, Z_SLEEPER), (x0, yo, Z_SLEEPER)], MAT, col, (0, -1, 0), (1, 0, 0))
+            y = sgn * YH / 2 + rng.uniform(-0.08, 0.08)
+            col = wood_col(col_mix(fresh_wood(rng), linear("wood_weathered"), 0.55), 240 + sgn)
+            half = A.BLOCK_L / 2
+            xo = X_END - A.BLOCK_OUT
+            poly(b, [(xo, y - half, 0), (xo, y + half, 0), (xo, y + half, Z_SLEEPER), (xo, y - half, Z_SLEEPER)], MAT, col, (-1, 0, 0), (0, 1, 0))
+            poly(b, [(xo, y - half, 0), (X_END, y - half, 0), (X_END, y - half, Z_SLEEPER), (xo, y - half, Z_SLEEPER)], MAT, col, (0, -1, 0), (1, 0, 0))
+            poly(b, [(xo, y - half, Z_SLEEPER), (X_END, y - half, Z_SLEEPER), (X_END, y + half, Z_SLEEPER), (xo, y + half, Z_SLEEPER)], MAT, col, (0, 0, 1), (1, 0, 0))
+
+
+def lod_corners(kit, suffix, coat):
+    """The corner timbers (coat False, in frame_2..4) or their coat (coat True, in tar_out_1..3) in
+    low detail: per step, the faces the camera reaches from the south (the end face of both; the
+    south face of the south one; the face of the north one toward the middle of the end wall)."""
+    if not kit.end:
+        return
+    rng = rng_for(kit.kind + "_corners_lod")
+    steps = A.TAR_OUT_STEPS if coat else A.FRAME_STEPS
+    tone = col_mix(fresh_wood(rng), linear("wood"), 0.35)
+    for name, c0, c1 in steps:
+        b = kit.node(name + suffix)
+        za = Z_SLEEPER if c0 == 0 else course_z(c0)[0]
+        zb = HW if c1 == COURSES else course_z(c1 - 1)[1]
+        off = TAR if coat else 0.0
+        mat = "tar_coat" if coat else MAT
+        for sgn in (-1, 1):
+            x0, x1, y0, y1 = A.corner_box(sgn)
+            xo, xi = x0 - off, x1 + off
+            yo, yi = sgn * (YH + A.CORNER_OUT + off), sgn * (Y_IN - off)
+            col = far_tar(1, Z_SLEEPER, HW) if coat else wood_col(tone, 300 + sgn)
+            poly(b, [(xo, yi, za), (xo, yo, za), (xo, yo, zb), (xo, yi, zb)], mat, col, (-1, 0, 0), (0, 0, 1))
+            if sgn < 0:
+                poly(b, [(xo, yo, za), (xi, yo, za), (xi, yo, zb), (xo, yo, zb)], mat, col, (0, -1, 0), (0, 0, 1))
+                poly(b, [(xi, -YH, za), (xi, yo, za), (xi, yo, zb), (xi, -YH, zb)], mat, dim(col, 0.9), (1, 0, 0), (0, 0, 1))
+            else:
+                poly(b, [(xo, yi, za), (X_END, yi, za), (X_END, yi, zb), (xo, yi, zb)], mat, dim(col, 0.9), (0, -1, 0), (0, 0, 1))
+            if c1 == COURSES:
+                poly(b, [(xo, yi, zb), (xi, yi, zb), (xi, yo, zb), (xo, yo, zb)], mat, col, (0, 0, 1), (1, 0, 0))
+
+
 def entrance(b, at, out, along, rng):
     up = Vector((0, 0, 1))
     hw = A.DOOR_W / 2
@@ -287,10 +369,14 @@ def entrance(b, at, out, along, rng):
         return at + along * a + up * z + out * d
 
     col = wood_col(fresh_wood(rng), 5, ground=False)
+    d = 0.02 + A.JAMB_D
     for s in (-1, 1):
         a0, a1 = sorted((s * hw, s * (hw + A.JAMB)))
-        poly(b, [P(a0, Z1 - 0.15, 0.35), P(a1, Z1 - 0.15, 0.35), P(a1, Z1 + A.DOOR_H, 0.35), P(a0, Z1 + A.DOOR_H, 0.35)], MAT, col, out, up)
-    poly(b, [P(-hw - A.JAMB, Z1 + A.DOOR_H, 0.36), P(hw + A.JAMB, Z1 + A.DOOR_H, 0.36), P(hw + A.JAMB, Z1 + A.DOOR_H + 0.32, 0.36), P(-hw - A.JAMB, Z1 + A.DOOR_H + 0.32, 0.36)], MAT, col, out, along)
+        poly(b, [P(a0, 0.0, d), P(a1, 0.0, d), P(a1, Z1 + A.DOOR_H, d), P(a0, Z1 + A.DOOR_H, d)], MAT, col, out, up)
+        ao = s * (hw + A.JAMB)
+        poly(b, [P(ao, 0.0, 0.02), P(ao, 0.0, d), P(ao, Z1 + A.DOOR_H + A.LINTEL, d), P(ao, Z1 + A.DOOR_H + A.LINTEL, 0.02)], MAT, dim(col, 0.85), along * s, up)
+    poly(b, [P(-hw - A.JAMB, Z1 + A.DOOR_H, d + 0.01), P(hw + A.JAMB, Z1 + A.DOOR_H, d + 0.01), P(hw + A.JAMB, Z1 + A.DOOR_H + A.LINTEL, d + 0.01), P(-hw - A.JAMB, Z1 + A.DOOR_H + A.LINTEL, d + 0.01)], MAT, col, out, along)
+    poly(b, [P(-hw - A.JAMB, Z1 + A.DOOR_H + A.LINTEL, 0.02), P(hw + A.JAMB, Z1 + A.DOOR_H + A.LINTEL, 0.02), P(hw + A.JAMB, Z1 + A.DOOR_H + A.LINTEL, d + 0.01), P(-hw - A.JAMB, Z1 + A.DOOR_H + A.LINTEL, d + 0.01)], MAT, dim(col, 1.05), up, along)
     a0 = hw + A.JAMB + 0.05
     poly(b, [P(a0, Z1, 0.18), P(a0 + A.DOOR_W, Z1, 0.18), P(a0 + A.DOOR_W, Z1 + A.DOOR_H, 0.18), P(a0, Z1 + A.DOOR_H, 0.18)], MAT, wood_col(fresh_wood(rng), 6, ground=False), out, up)
     # the ramp: its planked top and the bank's two sides
@@ -298,6 +384,11 @@ def entrance(b, at, out, along, rng):
     w = (A.DOOR_W + 0.2) / 2
     top = [P(-w, Z1, 0.3), P(w, Z1, 0.3), P(w, 0.0, 0.3 + L), P(-w, 0.0, 0.3 + L)]
     poly(b, top, MAT, wood_col(fresh_wood(rng), 7, ground=False), up + out * (Z1 / L), out)
+    # the timbers along its edges: their tops
+    e = A.RAMP_EDGE
+    for s in (-1, 1):
+        a0, a1 = sorted((s * w, s * (w + e)))
+        poly(b, [P(a0, Z1 + 0.12, 0.3), P(a1, Z1 + 0.12, 0.3), P(a1, 0.08, 0.45 + L), P(a0, 0.08, 0.45 + L)], MAT, wood_col(fresh_wood(rng), 8 + s, ground=False), up + out * (Z1 / L), out)
     earth = col_mix(linear("earth"), linear("earth_light"), 0.4)
     for s in (-1, 1):
         poly(b, [P(s * w, Z1, 0.3), P(s * (w + 1.6), 0.0, 0.3), P(s * w, 0.0, 0.3 + L)], "soil", earth, along * s + up, None)
@@ -345,6 +436,24 @@ def far():
     poly(b, [(-L, -YH, HW), (L, -YH, HW), (L, -Y_IN, HW), (-L, -Y_IN, HW)], MAT, tones[2], (0, 0, 1), (1, 0, 0))
     poly(b, [(-L, Y_IN, HW), (L, Y_IN, HW), (L, YH, HW), (-L, YH, HW)], MAT, tones[3], (0, 0, 1), (1, 0, 0))
     poly(b, [(-L, -Y_IN, Z_BOTTOM), (L, -Y_IN, Z_BOTTOM), (L, Y_IN, Z_BOTTOM), (-L, Y_IN, Z_BOTTOM)], MAT, tones[6], (0, 0, 1), (1, 0, 0))
+    # the blocks under the hull's edge (their outer faces and tops, at the full model's places) and
+    # the heavy corner timbers (their outer faces), as in the bays
+    block = col_mix(tones[1], linear("wood_weathered"), 0.55)
+    bx = [(-L + bb * BAY + BAY / 2 + U[i]) for bb in range(12) for i in (1, 4)]
+    for sgn in (-1, 1):
+        yo, yi = sgn * (YH + A.BLOCK_OUT), sgn * YH
+        for x in bx:
+            x0, x1 = x - A.BLOCK_L / 2, x + A.BLOCK_L / 2
+            poly(b, [(x0, yo, 0), (x1, yo, 0), (x1, yo, Z_SLEEPER), (x0, yo, Z_SLEEPER)], MAT, block, (0, sgn, 0), (1, 0, 0))
+            poly(b, [(x0, yo, Z_SLEEPER), (x1, yo, Z_SLEEPER), (x1, yi, Z_SLEEPER), (x0, yi, Z_SLEEPER)], MAT, block, (0, 0, 1), (1, 0, 0))
+    for xe, o in ((-L, -1), (L, 1)):
+        xo = xe + o * A.BLOCK_OUT
+        for y in (-YH / 2, YH / 2):
+            y0, y1 = y - A.BLOCK_L / 2, y + A.BLOCK_L / 2
+            poly(b, [(xo, y0, 0), (xo, y1, 0), (xo, y1, Z_SLEEPER), (xo, y0, Z_SLEEPER)], MAT, block, (o, 0, 0), (0, 1, 0))
+            poly(b, [(xo, y0, Z_SLEEPER), (xo, y1, Z_SLEEPER), (xe, y1, Z_SLEEPER), (xe, y0, Z_SLEEPER)], MAT, block, (0, 0, 1), (0, 1, 0))
+        for sgn in (-1, 1):
+            far_corner(b, xe, o, sgn, 0.0, MAT, tones[7], block)
     z = A.deck_level(3, 3)
     b = kit.node("far_floor", (0.0, 0.0, z))  # its origin is its top: the renderer sets it at the design's top deck
     for k in range(8):
@@ -356,6 +465,9 @@ def far():
         off = lambda f, o: (lambda t, z: f(t, z) + o * TAR)  # noqa: E731
         outer = wall(w.out, w.along, off(w, w.out))
         bands(b, outer, lambda k: far_tar(k, zz(k / 10), zz((k + 1) / 10)), "tar_coat")
+    for xe, o in ((-L, -1), (L, 1)):
+        for sgn in (-1, 1):
+            far_corner(b, xe, o, sgn, TAR, "tar_coat", far_tar(3), None)
     z0 = HW + GAP
     # the light gap: a dark band one cubit high on every side, its origin the walls' top; the renderer
     # scales it to the design's gap (and leaves it out while no gap is set)
@@ -368,29 +480,56 @@ def far():
         poly(b, [(x, -YE, HW), (x, YE, HW), (x, YE, z0), (x, -YE, z0)], "void", dark, (o, 0, 0), (0, 1, 0))
     # the roof, its origin the roof's edge (the walls' top plus the gap): set at the design's own
     b = kit.node("far_roof", (0.0, 0.0, z0))
-    rtop = lambda y: z0 + A.EAVE_H + A.RAFTER + ROOF_T + RISE * (1 - abs(y) / YE)  # noqa: E731
-    for s in (-1, 1):
-        for k in range(5):
-            ya, yb = s * YE * (1 - k / 5), s * YE * (1 - (k + 1) / 5)
-            c = wood_col(fresh_wood(rng), k + s, ground=False)(Vector((0, 0, 5)))
-            poly(b, [(-L, ya, rtop(ya)), (L, ya, rtop(ya)), (L, yb, rtop(yb)), (-L, yb, rtop(yb))], MAT, c, (0, 0, 1), (1, 0, 0))
-        poly(b, [(-L, s * YE, z0), (L, s * YE, z0), (L, s * YE, rtop(YE)), (-L, s * YE, rtop(YE))], MAT, tones[4], (0, s, 0), (1, 0, 0))
-    for x in (-L, L):
-        o = -1 if x < 0 else 1
-        poly(b, [(x, -YE, z0), (x, 0, z0), (x, 0, rtop(0)), (x, -YE, rtop(YE))], MAT, tones[5], (o, 0, 0), (0, 1, 0))
-        poly(b, [(x, 0, z0), (x, YE, z0), (x, YE, rtop(YE)), (x, 0, rtop(0))], MAT, tones[5], (o, 0, 0), (0, 1, 0))
+    far_roof(b, L, z0, 0.0, MAT, lambda k, s: wood_col(fresh_wood(rng), k + s, ground=False)(Vector((0, 0, 5))), tones[4], tones[5])
     b = kit.node("far_roof_tar", (0.0, 0.0, z0))
+    far_roof(b, L, z0, TAR, "tar_coat", lambda k, s: tcol(Vector((k * 5.0 + s, 0, 20))), tcol(Vector((1, 0, 20))), tcol(Vector((L, 0, 20))))
+    return kit
+
+
+def far_corner(b, xe, o, sgn, off, mat, col, block_col):
+    """A corner timber of the far shell (or its coat, `off` = TAR): the faces the camera can reach, and,
+    with `block_col`, the block under it."""
+    xo = xe + o * (A.CORNER_OUT + off)
+    xi = xe - o * (PLANK_T + off)
+    yo = sgn * (YH + A.CORNER_OUT + off)
+    yi = sgn * (Y_IN - off)
+    z0, z1 = Z_SLEEPER, HW
+    poly(b, [(xo, yi, z0), (xo, yo, z0), (xo, yo, z1), (xo, yi, z1)], mat, col, (o, 0, 0), (0, 0, 1))
+    poly(b, [(xo, yo, z0), (xi, yo, z0), (xi, yo, z1), (xo, yo, z1)], mat, col, (0, sgn, 0), (0, 0, 1))
+    poly(b, [(xi, sgn * YH, z0), (xi, yo, z0), (xi, yo, z1), (xi, sgn * YH, z1)], mat, dim(col, 0.9), (-o, 0, 0), (0, 0, 1))
+    poly(b, [(xo, yi, z0), (xe, yi, z0), (xe, yi, z1), (xo, yi, z1)], mat, dim(col, 0.9), (0, -sgn, 0), (0, 0, 1))
+    poly(b, [(xo, yi, z1), (xi, yi, z1), (xi, yo, z1), (xo, yo, z1)], mat, col, (0, 0, 1), (1, 0, 0))
+    if block_col is not None:
+        bo, by = xo + o * 0.08, yo + sgn * 0.08
+        poly(b, [(bo, sgn * YH, 0), (bo, by, 0), (bo, by, Z_SLEEPER), (bo, sgn * YH, Z_SLEEPER)], mat, block_col, (o, 0, 0), (0, 1, 0))
+        poly(b, [(bo, by, 0), (xi - o * 0.6, by, 0), (xi - o * 0.6, by, Z_SLEEPER), (bo, by, Z_SLEEPER)], mat, block_col, (0, sgn, 0), (1, 0, 0))
+
+
+def far_roof(b, L, z0, off, mat, course_col, edge_col, end_col):
+    """The far roof (off 0) or its coat (off TAR): five bands down each slope, reaching out LIP over
+    the light gap on every side, with the fascia, the lip's underside and the eave's face under it."""
+    lip = A.LIP + off
+    rtop = lambda y: z0 + A.EAVE_H + A.RAFTER + ROOF_T + off + RISE * (1 - abs(y) / YE)  # noqa: E731
+    zf = z0 + A.EAVE_H + A.RAFTER - A.FASCIA - off  # the fascia's foot
+    zs = z0 + A.EAVE_H + A.RAFTER - (0.012 if off else 0.0)  # the lip's underside
+    xe = L + lip
     for s in (-1, 1):
         for k in range(5):
-            ya, yb = s * (YE + TAR) * (1 - k / 5), s * YE * (1 - (k + 1) / 5)
-            c = tcol(Vector((k * 5.0 + s, 0, 20)))
-            poly(b, [(-L - TAR, ya, rtop(ya) + TAR), (L + TAR, ya, rtop(ya) + TAR), (L + TAR, yb, rtop(yb) + TAR), (-L - TAR, yb, rtop(yb) + TAR)], "tar_coat", c, (0, 0, 1), (1, 0, 0))
-        poly(b, [(-L - TAR, s * (YE + TAR), z0), (L + TAR, s * (YE + TAR), z0), (L + TAR, s * (YE + TAR), rtop(YE) + TAR), (-L - TAR, s * (YE + TAR), rtop(YE) + TAR)], "tar_coat", tcol(Vector((s, 0, 20))), (0, s, 0), (1, 0, 0))
-    for x in (-L - TAR, L + TAR):
+            ya = s * ((YE + lip) if k == 0 else YE * (1 - k / 5))
+            yb = s * YE * (1 - (k + 1) / 5)
+            poly(b, [(-xe, ya, rtop(ya)), (xe, ya, rtop(ya)), (xe, yb, rtop(yb)), (-xe, yb, rtop(yb))], mat, course_col(k, s), (0, 0, 1), (1, 0, 0))
+        yl = s * (YE + lip)
+        poly(b, [(-xe, yl, zf), (xe, yl, zf), (xe, yl, rtop(yl)), (-xe, yl, rtop(yl))], mat, edge_col, (0, s, 0), (1, 0, 0))
+        poly(b, [(-xe, s * (YE + off), zs), (xe, s * (YE + off), zs), (xe, yl, zs), (-xe, yl, zs)], mat, dim(edge_col, 0.85), (0, 0, -1), (1, 0, 0))
+        poly(b, [(-L - off, s * (YE + off), z0 - 0.01), (L + off, s * (YE + off), z0 - 0.01), (L + off, s * (YE + off), zs), (-L - off, s * (YE + off), zs)], mat, dim(edge_col, 0.8), (0, s, 0), (1, 0, 0))
+    for x in (-xe, xe):
         o = -1 if x < 0 else 1
+        xg = o * (L + off)
         for s in (-1, 1):
-            poly(b, [(x, s * (YE + TAR), z0), (x, 0, z0), (x, 0, rtop(0) + TAR), (x, s * (YE + TAR), rtop(YE) + TAR)], "tar_coat", tcol(Vector((x, 0, 20))), (o, 0, 0), (0, 1, 0))
-    return kit
+            yl = s * (YE + lip)
+            poly(b, [(x, yl, zf), (x, 0, zf), (x, 0, rtop(0)), (x, yl, rtop(yl))], mat, end_col, (o, 0, 0), (0, 1, 0))
+            poly(b, [(x, yl, zs), (x, 0, zs), (xg, 0, zs), (xg, yl, zs)], mat, dim(end_col, 0.85), (0, 0, -1), (0, 1, 0))
+            poly(b, [(xg, s * (YE + off), z0 - 0.01), (xg, 0, z0 - 0.01), (xg, 0, zs), (xg, s * (YE + off), zs)], mat, dim(end_col, 0.8), (o, 0, 0), (0, 1, 0))
 
 
 __all__ = ["bay", "far", "END", "WOOD_END", "COURSES"]

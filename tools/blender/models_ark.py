@@ -75,6 +75,24 @@ ROOF_T = 0.08
 LAP = 0.05  # each roof course's lower edge stands this much above the course below
 ROOF_COURSES = 13  # courses of the roof's covering down each slope (about two cubits each)
 GAP_POST_X = 0.5
+# The roof's lip: the covering reaches this far out over the light gap on every side, and a board
+# along its edge (the fascia) hangs this far below the covering, so the roof's edge reads. The gap
+# (Genesis 6:16, decision 87) must read as a light line as before: the fascia's lower edge stands
+# 0.23 m over the gap's top, so a lip of 0.12 m hides no more of the gap than the eave alone did,
+# up to the phone's 62 degree view (0.12 * tan 62 = 0.226).
+LIP = 0.12
+FASCIA = 0.02
+FASCIA_T = 0.06
+# The blocks the hull rests on: squat single timbers under its edge, on the ground, their tops at the
+# foot of the planking (Z_SLEEPER). They stand out from the hull's face only a little (the staging's
+# poles stand 0.2 m further out) and reach in under the bottom's edge, short of the outer sleeper.
+BLOCK_L = 1.1  # along the wall
+BLOCK_OUT = 0.18  # out from the hull's outer face
+BLOCK_IN = 0.40  # in under the hull from its outer face
+# The heavy corner timbers at the hull's four corners (the end bay's two; the renderer mirrors it): a
+# square upright standing proud of both faces, from the corner block to the wall's top, rising with
+# the planking like the uprights.
+CORNER_OUT = 0.30
 
 U = [-BAY / 2 + BAY / 12 + i * BAY / 6 for i in range(6)]  # uprights, deck beams, rafters
 Y_IN = YH - PLANK_T  # inner face of the side planking
@@ -336,10 +354,89 @@ def x_lo(kit):
     return X_END if kit.end else -BAY / 2
 
 
+def block(b, lo, hi, grain_axis, rng, seed):
+    """One block the hull rests on: a single squat hewn timber, its bottom on the ground (not drawn)."""
+    col = wood_col(col_mix(fresh_wood(rng), linear("wood_weathered"), 0.55), seed)
+    abox(b, lo, hi, grain_axis, col, skip=[(0, 0, -1)])
+
+
+def hull_blocks(kit, b):
+    """The blocks under the hull's edge: two under each long side of a bay, under the uprights U[1] and
+    U[4] (so 5.56 m apart all along, the mirrored bays too); in the end bay a block under each corner
+    timber and two under the end wall. Each is one timber, grain along the wall; nothing is laid
+    across them and nothing stands on their middle."""
+    rng = rng_for(kit.kind + "_blocks")
+    for sgn in (-1, 1):
+        y0, y1 = sorted((sgn * (YH + BLOCK_OUT), sgn * (YH - BLOCK_IN)))
+        for i in (1, 4):
+            x = U[i] + rng.uniform(-0.08, 0.08)
+            half = BLOCK_L / 2 + rng.uniform(-0.06, 0.06)
+            block(b, (x - half, y0, 0.0), (x + half, y1, Z_SLEEPER), 0, rng, 200 + i + 10 * sgn)
+        if kit.end:
+            # under the corner timber: square, standing out on both faces as the timber does
+            ya, yb = sorted((sgn * (YH + CORNER_OUT + 0.08), sgn * (YH - BLOCK_IN - 0.1)))
+            block(b, (X_END - CORNER_OUT - 0.08, ya, 0.0), (X_END + BLOCK_IN + 0.25, yb, Z_SLEEPER), 0, rng, 230 + sgn)
+            y = sgn * YH / 2 + rng.uniform(-0.08, 0.08)
+            half = BLOCK_L / 2
+            block(b, (X_END - BLOCK_OUT, y - half, 0.0), (X_END + BLOCK_IN, y + half, Z_SLEEPER), 1, rng, 240 + sgn)
+
+
+def corner_box(sgn):
+    """The corner timber's footprint at the -X end, side sgn: (x0, x1, y0, y1). It covers the end
+    grain of the side wall's planks and the ends of the end wall's courses."""
+    y0, y1 = sorted((sgn * Y_IN, sgn * (YH + CORNER_OUT)))
+    return X_END - CORNER_OUT, X_IN, y0, y1
+
+
+def corner_timbers(kit, suffix=""):
+    """The heavy corner timbers of the end bay, rising with the planking: each frame step carries them
+    to the top of its own courses, the last to the wall's top (never above it: the light gap's corner
+    post stands on it, narrower, and the roof's lip reaches out over both). One tone from foot to
+    top and no face between the steps, so no line runs across the timber."""
+    if not kit.end:
+        return
+    rng = rng_for(kit.kind + "_corners")
+    tones = {sgn: col_mix(fresh_wood(rng), linear("wood"), 0.35) for sgn in (-1, 1)}
+    for name, c0, c1 in FRAME_STEPS:
+        b = kit.node(name + suffix)
+        za = Z_SLEEPER if c0 == 0 else course_z(c0)[0]
+        zb = HW if c1 == COURSES else course_z(c1 - 1)[1]
+        for sgn in (-1, 1):
+            x0, x1, y0, y1 = corner_box(sgn)
+            skip = [(0, 0, -1)] + ([] if c1 == COURSES else [(0, 0, 1)])
+            abox(b, (x0, y0, za), (x1, y1, zb), 2, wood_col(tones[sgn], 300 + sgn), skip=skip)
+
+
+def corner_coat(kit, suffix=""):
+    """The outside coat on the corner timbers, with the outside coat's three steps."""
+    if not kit.end:
+        return
+    for name, c0, c1 in TAR_OUT_STEPS:
+        b = kit.node(name + suffix)
+        za = Z_SLEEPER if c0 == 0 else course_z(c0)[0]
+        zb = HW if c1 == COURSES else course_z(c1 - 1)[1]
+        for sgn in (-1, 1):
+            x0, x1, y0, y1 = corner_box(sgn)
+            xo = x0 - TAR
+            yo = sgn * (YH + CORNER_OUT + TAR)
+            yi = sgn * (Y_IN - TAR)
+            # one coat from foot to top (no band at the steps' joins, which would run across the timber)
+            col = tar_coat_col(0.45, Z_SLEEPER, HW, 13.0 + sgn)
+            # outer end face, outer side face, the face toward the bay (proud of the side wall),
+            # the face toward the middle of the end wall (proud of the end wall)
+            poly(b, [(xo, yi, za), (xo, yo, za), (xo, yo, zb), (xo, yi, zb)], "tar_coat", col, (-1, 0, 0), (0, 0, 1))
+            poly(b, [(xo, yo, za), (x1 + TAR, yo, za), (x1 + TAR, yo, zb), (xo, yo, zb)], "tar_coat", col, (0, sgn, 0), (0, 0, 1))
+            poly(b, [(x1 + TAR, sgn * YH, za), (x1 + TAR, yo, za), (x1 + TAR, yo, zb), (x1 + TAR, sgn * YH, zb)], "tar_coat", col, (1, 0, 0), (0, 0, 1))
+            poly(b, [(xo, yi, za), (X_END, yi, za), (X_END, yi, zb), (xo, yi, zb)], "tar_coat", col, (0, -sgn, 0), (0, 0, 1))
+            if c1 == COURSES:
+                poly(b, [(xo, yi, zb), (x1 + TAR, yi, zb), (x1 + TAR, yo, zb), (xo, yo, zb)], "tar_coat", col, (0, 0, 1), (1, 0, 0))
+
+
 def frame_bottom(kit):
-    """frame_1: sleepers on the ground (along the ark) and the bottom of the hull, timbers laid across
-    the width in courses with staggered joints over the sleepers."""
+    """frame_1: the blocks under the hull's edge, sleepers on the ground (along the ark) and the bottom
+    of the hull, timbers laid across the width in courses with staggered joints over the sleepers."""
     b = kit.node("frame_1")
+    hull_blocks(kit, b)
     rng = rng_for(kit.kind + "_bottom")
     ys = [-Y_IN + 0.5 + k * (2 * Y_IN - 1.0) / 6 for k in range(7)]
     x0 = X_END - 0.25 if kit.end else -BAY / 2
@@ -885,8 +982,11 @@ def roof(kit, hatch=False, suffix=""):
     posts of the light gap at its ends and bent once at the ridge, with short blocks between the rafter
     ends that close the eaves, and covers the part from rafter U[0] to U[3]; step 2 (roof_3) covers the
     rest. The covering is planks in courses along the ark that lap like shingles from the ridge down,
-    and a ridge board; each laid part ends in a straight line on a rafter. No overhang. The end bay
-    closes the end with a rafter and a low gable of planks on the end wall's gap posts. Origin: HW + GAP.
+    and a ridge board; each laid part ends in a straight line on a rafter. The covering's lowest course
+    reaches LIP out over the light gap, on the long sides and over the end, and ends in a fascia board
+    hanging FASCIA below it, so the roof's edge reads and the gap lies in its shade (the lip comes with
+    the covering it belongs to, step by step). The end bay closes the end with a rafter and a low gable
+    of planks on the end wall's gap posts. Origin: HW + GAP.
 
     With `hatch` (an entrance on top, nodes roof_2_door and roof_3_door): the two rafters that would
     cross the hatch stand at its sides instead (like the door posts of a wall), two short headers lie
@@ -899,14 +999,15 @@ def roof(kit, hatch=False, suffix=""):
     hy = YE * 2 / ROOF_COURSES  # the hatch reaches over the two courses at the ridge
     z0 = HW + GAP
     xlo = X_END + TILT if kit.end else -BAY / 2
+    xlip = xlo - LIP if kit.end else xlo  # the covering's end, out over the end's gap
     nc = ROOF_COURSES
     k = 0
     for sgn in (-1, 1):
         for c in range(nc):
-            ye = sgn * YE * (1 - c / nc)
+            ye = sgn * (YE * (1 - c / nc) + (LIP if c == 0 else 0.0))
             yr = sgn * YE * (1 - (c + 1) / nc)
             lo_h = ROOF_T + LAP  # the course's lower edge (toward the eave) stands proud
-            pieces = laid_pieces(kit, c + (0 if sgn < 0 else 1), 7, lo=xlo, beams=beams)
+            pieces = laid_pieces(kit, c + (0 if sgn < 0 else 1), 7, lo=xlip, beams=beams)
             if hatch and abs(yr) < hy + 1e-6:
                 cut = []
                 for s0, s1, step in pieces:
@@ -926,13 +1027,30 @@ def roof(kit, hatch=False, suffix=""):
                 col = wood_col(fresh_wood(rng), k * 1.3 + s0, ground=False)
                 pts = [roof_point(s0, ye, lo_h), roof_point(s1, ye, lo_h), roof_point(s1, yr, ROOF_T), roof_point(s0, yr, ROOF_T)]
                 poly(b, [p + Vector((0, 0, z0)) for p in pts], MAT, col, (0, 0, 1), (1, 0, 0))
-                # the riser at the lower edge, facing down the slope (the full edge at the eave)
-                h0 = 0.0 if c == 0 else ROOF_T
+                # the riser at the lower edge, facing down the slope; at the eave the fascia board
+                h0 = -FASCIA if c == 0 else ROOF_T
                 riser = [roof_point(s0, ye, h0), roof_point(s1, ye, h0), roof_point(s1, ye, lo_h), roof_point(s0, ye, lo_h)]
-                poly(b, [p + Vector((0, 0, z0)) for p in riser], MAT if c else END, col if c else WOOD_END, (0, sgn, 0), (1, 0, 0))
-                if kit.end and s0 <= xlo + 1e-6:
-                    end = [roof_point(s0, ye, 0.0), roof_point(s0, yr, 0.0), roof_point(s0, yr, ROOF_T), roof_point(s0, ye, lo_h)]
-                    poly(b, [p + Vector((0, 0, z0)) for p in end], END, WOOD_END, (-1, 0, 0))
+                fcol = col_scale(col(roof_point(s0, ye, 0.0) + Vector((0, 0, z0))), 0.92) if c == 0 else col
+                poly(b, [p + Vector((0, 0, z0)) for p in riser], MAT, fcol, (0, sgn, 0), (1, 0, 0))
+                if c == 0:
+                    # the fascia's underside and inner face, and the lip's underside back to the eave
+                    yf = ye - sgn * FASCIA_T
+                    face = lambda pts: [p + Vector((0, 0, z0)) for p in pts]  # noqa: E731
+                    poly(b, face([roof_point(s0, ye, h0), roof_point(s1, ye, h0), roof_point(s1, yf, h0), roof_point(s0, yf, h0)]), END, WOOD_END, (0, 0, -1))
+                    poly(b, face([roof_point(s0, yf, h0), roof_point(s1, yf, h0), roof_point(s1, yf, 0.0), roof_point(s0, yf, 0.0)]), MAT, fcol, (0, -sgn, 0), (1, 0, 0))
+                    poly(b, face([roof_point(s0, yf, 0.0), roof_point(s1, yf, 0.0), roof_point(s1, sgn * YE, 0.0), roof_point(s0, sgn * YE, 0.0)]), MAT, col_scale(fcol, 0.85), (0, 0, -1), (1, 0, 0))
+                if kit.end and s0 <= xlip + 1e-6:
+                    # the fascia across the end, the lip's underside back to the gable
+                    face = lambda pts: [p + Vector((0, 0, z0)) for p in pts]  # noqa: E731
+                    xf = s0 + FASCIA_T
+                    yin = yr  # the course's upper edge
+                    yout = ye
+                    end = [roof_point(s0, yout, -FASCIA), roof_point(s0, yin, -FASCIA), roof_point(s0, yin, ROOF_T), roof_point(s0, yout, lo_h)]
+                    poly(b, face(end), MAT, col_scale(col(roof_point(s0, yout, 0.0) + Vector((0, 0, z0))), 0.92), (-1, 0, 0), (0, 1, 0))
+                    poly(b, face([roof_point(s0, yout, -FASCIA), roof_point(s0, yin, -FASCIA), roof_point(xf, yin, -FASCIA), roof_point(xf, yout, -FASCIA)]), END, WOOD_END, (0, 0, -1))
+                    poly(b, face([roof_point(xf, yout, -FASCIA), roof_point(xf, yin, -FASCIA), roof_point(xf, yin, 0.0), roof_point(xf, yout, 0.0)]), MAT, col, (1, 0, 0), (0, 1, 0))
+                    ysoff = sgn * YE if c == 0 else yout  # the long side's lip has its own underside
+                    poly(b, face([roof_point(xf, ysoff, 0.0), roof_point(xf, yin, 0.0), roof_point(xlo, yin, 0.0), roof_point(xlo, ysoff, 0.0)]), MAT, col_scale(col, 0.85), (0, 0, -1), (1, 0, 0))
             k += 1
     # the open edges of step 1, on rafters U[0] and U[3]: one end face down each slope
     for x, o in ((beams[REGION_1[0]], -1), (beams[REGION_1[1]], 1)):
@@ -968,9 +1086,9 @@ def roof(kit, hatch=False, suffix=""):
                 abox(b1, (pa_, ya, z0), (pb_, yb, z0 + RAFTER), 0, col, skip=[(0, 0, 1), (0, -sgn, 0), (1, 0, 0), (-1, 0, 0)])
     # ridge board, one piece to each laid part, its joints on the rafters at the parts' edges
     a, b_ = beams[REGION_1[0]], beams[REGION_1[1]]
-    ridge_parts = [(a, b_, 1), (b_, BAY / 2, 2), (xlo, a, 2)]
+    ridge_parts = [(a, b_, 1), (b_, BAY / 2, 2), (xlip, a, 2)]
     if hatch:
-        ridge_parts = [(a, -OPEN_HALF, 1), (OPEN_HALF, b_, 1), (b_, BAY / 2, 2), (xlo, a, 2)]
+        ridge_parts = [(a, -OPEN_HALF, 1), (OPEN_HALF, b_, 1), (b_, BAY / 2, 2), (xlip, a, 2)]
     for xa, xb_, step in ridge_parts:
         b = b1 if step == 1 else b2
         col = wood_col(fresh_wood(rng), 99 + xa, ground=False)
@@ -997,12 +1115,24 @@ def roof_tar(kit, hatch=False, suffix=""):
     hy = YE * 2 / ROOF_COURSES
     z0 = HW + GAP
     xlo = X_END + TILT - TAR if kit.end else -BAY / 2
-    xs = [xlo, BAY / 2]
+    xlip = xlo - LIP if kit.end else xlo
+    xs = [xlip, BAY / 2]
     nc = ROOF_COURSES
     col = tar_col(11.0, ground=False)
+    face = lambda pts: [p + Vector((0, 0, z0)) for p in pts]  # noqa: E731
     for sgn in (-1, 1):
+        # under the lip: the eave's face between the gap and the lip, the lip's underside, the
+        # fascia's inner face and underside (all coated, so no fresh wood shows under a tarred roof)
+        ys, yf, yo = sgn * (YE + TAR), sgn * (YE + LIP - FASCIA_T - TAR), sgn * (YE + LIP + TAR)
+        hs = -0.012
+        for xa, xb_ in zip(xs, xs[1:]):
+            xa_e = xlo if kit.end else xa
+            poly(b, face([roof_point(xa_e, ys, -(EAVE_H + RAFTER) - 0.01), roof_point(xb_, ys, -(EAVE_H + RAFTER) - 0.01), roof_point(xb_, ys, hs), roof_point(xa_e, ys, hs)]), "tar_coat", col, (0, sgn, 0), (1, 0, 0))
+            poly(b, face([roof_point(xa, ys, hs), roof_point(xb_, ys, hs), roof_point(xb_, yf, hs), roof_point(xa, yf, hs)]), "tar_coat", col, (0, 0, -1), (1, 0, 0))
+            poly(b, face([roof_point(xa, yf, hs), roof_point(xb_, yf, hs), roof_point(xb_, yf, -FASCIA - 0.01), roof_point(xa, yf, -FASCIA - 0.01)]), "tar_coat", col, (0, -sgn, 0), (1, 0, 0))
+            poly(b, face([roof_point(xa, yf, -FASCIA - 0.01), roof_point(xb_, yf, -FASCIA - 0.01), roof_point(xb_, yo, -FASCIA - 0.01), roof_point(xa, yo, -FASCIA - 0.01)]), "tar_coat", col, (0, 0, -1), (1, 0, 0))
         for c in range(nc):
-            ye = sgn * (YE * (1 - c / nc) + (TAR if c == 0 else 0.0))
+            ye = sgn * (YE * (1 - c / nc) + (LIP + TAR if c == 0 else 0.0))
             yr = sgn * YE * (1 - (c + 1) / nc)
             lo_h = ROOF_T + LAP + TAR
             spans = list(zip(xs, xs[1:]))
@@ -1013,30 +1143,40 @@ def roof_tar(kit, hatch=False, suffix=""):
                 lip = col_mix(col(pts[0] + Vector((0, 0, z0))), linear("tar_crust"), 0.45)
                 top = col_mix(col(pts[2] + Vector((0, 0, z0))), linear("tar"), 0.5)
                 poly(b, [p + Vector((0, 0, z0)) for p in pts], "tar_coat", lambda p, ye=ye, lip=lip, top=top: lip if abs(abs(p.y) - abs(ye)) < 1e-4 else top, (0, 0, 1), (1, 0, 0))
-                h0 = -(EAVE_H + RAFTER) - 0.01 if c == 0 else ROOF_T + TAR
+                h0 = -FASCIA - 0.01 if c == 0 else ROOF_T + TAR
                 riser = [roof_point(xa, ye, h0), roof_point(xb_, ye, h0), roof_point(xb_, ye, lo_h), roof_point(xa, ye, lo_h)]
                 poly(b, [p + Vector((0, 0, z0)) for p in riser], "tar_coat", col, (0, sgn, 0), (1, 0, 0))
         # the ridge board
         top = z0 + EAVE_H + RAFTER + RISE + ROOF_T + 0.07 + TAR
         y1 = sgn * (0.32 + TAR)
-        for ra, rb in ([(xlo, -OPEN_HALF), (OPEN_HALF, BAY / 2)] if hatch else [(xlo, BAY / 2)]):
+        for ra, rb in ([(xlip, -OPEN_HALF), (OPEN_HALF, BAY / 2)] if hatch else [(xlip, BAY / 2)]):
             poly(b, [(ra, 0, top), (rb, 0, top), (rb, y1, top - 0.03), (ra, y1, top - 0.03)], "tar_coat", col, (0, 0.1 * sgn, 1), (1, 0, 0))
             poly(b, [(ra, y1, top - 0.1), (rb, y1, top - 0.1), (rb, y1, top - 0.03), (ra, y1, top - 0.03)], "tar_coat", col, (0, sgn, 0), (1, 0, 0))
     if kit.end:
         x = xlo
+        xf = xlip + FASCIA_T + TAR
         for sgn in (-1, 1):
             ye = sgn * (YE + TAR)
-            top_e = z0 + EAVE_H + RAFTER + ROOF_T + LAP + TAR
-            top_m = z0 + EAVE_H + RAFTER + RISE + ROOF_T + TAR + 0.07
-            # the gable and the end of the roof, one face from the gap's top to the roof's surface
-            poly(b, [(x, ye, z0 - 0.01), (x, 0, z0 - 0.01), (x, 0, top_m), (x, ye, top_e)], "tar_coat", col, (-1, 0, 0), (0, 1, 0))
+            yo = sgn * (YE + LIP + TAR)
+            # the gable, from the gap's top to the lip's underside
+            poly(b, [(x, ye, z0 - 0.01), (x, 0, z0 - 0.01), roof_point(x, 0, -0.012) + Vector((0, 0, z0)), roof_point(x, ye, -0.012) + Vector((0, 0, z0))], "tar_coat", col, (-1, 0, 0), (0, 1, 0))
+            # the lip over the end: its underside, the fascia's inner face, underside and outer face
+            poly(b, face([roof_point(xf, ye, -0.012), roof_point(xf, 0, -0.012), roof_point(x, 0, -0.012), roof_point(x, ye, -0.012)]), "tar_coat", col, (0, 0, -1), (1, 0, 0))
+            poly(b, face([roof_point(xf, yo, -FASCIA - 0.01), roof_point(xf, 0, -FASCIA - 0.01), roof_point(xf, 0, -0.012), roof_point(xf, yo, -0.012)]), "tar_coat", col, (1, 0, 0), (0, 1, 0))
+            poly(b, face([roof_point(xlip, yo, -FASCIA - 0.01), roof_point(xlip, 0, -FASCIA - 0.01), roof_point(xf, 0, -FASCIA - 0.01), roof_point(xf, yo, -FASCIA - 0.01)]), "tar_coat", col, (0, 0, -1), (1, 0, 0))
+            top_e = roof_point(xlip, yo, ROOF_T + LAP + TAR)
+            top_m = roof_point(xlip, 0, ROOF_T + TAR + 0.07)
+            poly(b, face([roof_point(xlip, yo, -FASCIA - 0.01), roof_point(xlip, 0, -FASCIA - 0.01), top_m, top_e]), "tar_coat", col, (-1, 0, 0), (0, 1, 0))
 
 
 # ----- the entrances --------------------------------------------------------------------------------
 
 DOOR_W = 2 * OPEN_HALF  # 4.0 m, the opening's width
 DOOR_H = Z_OPEN1 - Z1  # 2.78 m, from the lowest deck to the head beam
-JAMB = 0.32
+JAMB = 0.45  # the jambs' width along the wall
+JAMB_D = 0.40  # how far the jambs and the lintel stand out of the coat's face
+LINTEL = 0.45  # the lintel's depth
+RAMP_EDGE = 0.24  # the timbers along the ramp's two edges, square
 
 
 def leaf(b, frame, rng, seed):
@@ -1088,10 +1228,12 @@ def doorway(b, at, out, along, rng, seed, sill_z):
     obox(b, P(-hw + 0.04, Z_OPEN1 - 0.02, -deep / 2 + 0.02), P(hw - 0.04, Z_OPEN1 - 0.02, -deep / 2 + 0.02), deep + 0.04, 0.04, lin, up=up, ends=False)
     # the threshold, from the course under the opening up to the lowest deck
     obox(b, P(-hw + 0.04, (Z_OPEN0 + sill_z) / 2, -deep / 2 + 0.12), P(hw - 0.04, (Z_OPEN0 + sill_z) / 2, -deep / 2 + 0.12), deep + 0.2, sill_z - Z_OPEN0, wood_col(fresh_wood(rng), seed + 3), up=up, ends=False)
+    # the frame: two heavy jambs standing on the ground (their feet in the ramp's bank), the lintel
+    # lying on their tops, its ends flush with their outer faces (never reaching past them)
     for s in (-1, 1):
         a0, a1 = sorted((s * hw, s * (hw + JAMB)))
-        obox(b, P((a0 + a1) / 2, sill_z - 0.15, 0.05 + 0.15), P((a0 + a1) / 2, sill_z + DOOR_H, 0.05 + 0.15), JAMB, 0.3, col, up=out, skip=[-out])
-    obox(b, P(-hw - JAMB, sill_z + DOOR_H + 0.16, 0.2), P(hw + JAMB, sill_z + DOOR_H + 0.16, 0.2), 0.3, 0.32, col, up=up, skip=[-out])
+        obox(b, P((a0 + a1) / 2, 0.0, 0.02 + JAMB_D / 2), P((a0 + a1) / 2, sill_z + DOOR_H, 0.02 + JAMB_D / 2), JAMB, JAMB_D, col, up=out, skip=[-out, -up])
+    obox(b, P(-hw - JAMB, sill_z + DOOR_H + LINTEL / 2, 0.02 + JAMB_D / 2), P(hw + JAMB, sill_z + DOOR_H + LINTEL / 2, 0.02 + JAMB_D / 2), JAMB_D, LINTEL, col, up=up, skip=[-out])
     return P
 
 
@@ -1135,11 +1277,18 @@ def earth_ramp(b, foot_centre, out, along, top_z, length, width, rng, seed):
         a0 = -width / 2 + p * w + 0.01
         a1 = a0 + w - 0.02
         col = wood_col(fresh_wood(rng), seed + p, ground=False)
-        top = [foot_centre + along * a + out * d + up * (top_z * max(0.0, 1 - d / length)) + nrm * 0.07 for a, d in ((a0, -0.05), (a1, -0.05), (a1, length), (a0, length))]
+        top = [foot_centre + along * a + out * d + up * (top_z * max(0.0, 1 - d / length)) + nrm * 0.09 for a, d in ((a0, -0.05), (a1, -0.05), (a1, length), (a0, length))]
         poly(b, top, MAT, col, nrm, out)
         for a, o in ((a0, -along), (a1, along)):
-            poly(b, [top[0 if a == a0 else 1] - nrm * 0.07, top[0 if a == a0 else 1], top[3 if a == a0 else 2], top[3 if a == a0 else 2] - nrm * 0.07], MAT, col, o, out)
-        poly(b, [top[3] - nrm * 0.07, top[2] - nrm * 0.07, top[2], top[3]], END, WOOD_END, out)
+            poly(b, [top[0 if a == a0 else 1] - nrm * 0.09, top[0 if a == a0 else 1], top[3 if a == a0 else 2], top[3 if a == a0 else 2] - nrm * 0.09], MAT, col, o, out)
+        poly(b, [top[3] - nrm * 0.09, top[2] - nrm * 0.09, top[2], top[3]], END, WOOD_END, out)
+    # a heavy timber along each edge of the planks, up the slope from the foot to the frame's jamb,
+    # bedded in the bank (the earth rises against its outer face); nothing lies across the ramp
+    for sgn in (-1, 1):
+        a = sgn * (width / 2 + RAMP_EDGE / 2)
+        p0 = foot_centre + along * a + out * (length + 0.15) + up * (RAMP_EDGE / 2 - 0.12)
+        p1 = foot_centre + along * a + out * 0.0 + up * (top_z + RAMP_EDGE / 2 - 0.02)
+        obox(b, p0, p1, RAMP_EDGE, RAMP_EDGE, wood_col(col_mix(fresh_wood(rng), linear("wood_weathered"), 0.3), seed + 20 + sgn), up=nrm, skip=[-nrm])
 
 
 def entrance_side(kit):
@@ -1238,10 +1387,13 @@ def bay(kind):
     frame_bottom(kit)
     frame_uprights(kit)
     planking(kit)
+    corner_timbers(kit)
     op = "south" if kind == "mid" else "west"
     frame_uprights(kit, op, DOOR)
     planking(kit, op, DOOR)
+    corner_timbers(kit, DOOR)
     tar_outside(kit, op, DOOR)
+    corner_coat(kit, DOOR)
     tar_inside(kit, op, DOOR)
     if kind == "mid":
         roof(kit, True, DOOR)
@@ -1254,6 +1406,7 @@ def bay(kind):
     compartments(kit)
     open_holds(kit)
     tar_outside(kit)
+    corner_coat(kit)
     tar_inside(kit)
     gap_posts(kit)
     roof(kit)
