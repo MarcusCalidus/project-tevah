@@ -303,7 +303,7 @@ Marco asked whether there were open questions. The lead put the eight that neede
 | # | Question | Marco's answer | Not chosen |
 | --- | --- | --- | --- |
 | 52 | How heavy neglecting the worship evening weighs | **Keep it strict.** A household has to hold the evening in at least 3 of 4 seasons through the campaign; one missed season is made up in two. The interface must make sliding unity impossible to miss. | Gentler; let rest restore a little too |
-| 53 | The scripted careful player finishes in about 37 years; the concept aims at about 45 | **Wait for real play before tuning.** | Raise the timber now |
+| 53 | The scripted careful player finishes in about 37 years; the concept aims at about 45 | **Wait for real play before tuning.** (Lifted on 2026-12-06 by decision 90.) | Raise the timber now |
 | 54 | Delay stops costing timber after about year 30, because forest grows back fully | **Felled forest grows back only partly,** to about half of what it was, so that hauling distance keeps growing as the concept says. | Keep full regrowth |
 | 55 | A careful household always climbs back to the top word for unity | **Keep it.** Unity has no decline of its own, as the concept decided. | Recover only part of the way |
 | 56 | Saws | **No saw.** Tools are axes, adzes and mallets; beams are hewn. This settles what was the lead's reading under decision 22. | Keep the saw as a labelled assumption |
@@ -430,6 +430,20 @@ Marco: "for the rest of the night you will work unattended. ask open questions n
 
 What the lead decides alone in this time is listed in `docs/progress.md` under "Taken unattended, for Marco's review".
 
+## 2026-12-06: the morning after
+
+Marco looked at the published game. He wrote: "I checked the visual appearance of the ark and it looks good." A little later: "One small fix on the ark: during building process, the door must already be planned and built in the ark. Right now, the box is created closed and the door appears automatically later, which is wrong. The door must be appearing in the building phase". The lead put five questions to him with the question tool, each with a recommended option first; he chose the recommended option four times and the narrower one for decision 87.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 87 | The ark's look on the map (blocking checkpoint 2, second half), and whether his approval also covers the closing that the lead had added in the night, where the two closing panels lie over the map with the finished ark and the player may choose "Look at the ark" | **The ark's look is approved. Only the ark's look:** the closing stays as built and is not yet approved; he looks at it later. | The closing too; the closing needs changes |
+| 88 | The interface's typeface. Until now it used the system's font, which differs in width between systems | **Literata for headings and texts, Source Sans 3 for controls and numbers.** Both are under the SIL Open Font License and are bundled with the game. | Source Sans 3 alone; Bitter alone; not yet |
+| 89 | What a new season's plan starts with. Until now: no worship evening and rest off, so that a player who set only orders lost the season on unity in the eighth season | **Rest days kept; the worship evening chosen each season.** Rest is the family's normal practice and skipping it is the player's choice. The worship evening stays a choice every season, and the plan keeps saying in words when none is planned. | Keep as it is; carry both over from the season before |
+| 90 | The length of a campaign. Careful play ended in years 33 to 37; the concept says about 45 | **Every stage amount times 1.2:** the hull frame 720 beams, each deck 276, the compartments 432, the coating 480 prepared tar, the window 36, the entrance 60. Measured by the second balance pass: careful play then ends about year 40. This lifts decision 53. | Leave the amounts; lengthen another way |
+| 91 | How the entrance is planned and built. Until now it was the last design part and the last build stage, so that the walls were planked closed and the door came at the very end | **The entrance is second and is built after the frame.** The design's order is hull, entrance, decks, compartments, coating, window. The hull's frame cannot start until the hull and the entrance are both set, so that the walls always go up with the opening left out. The door itself (frame, panel, ramp) is the build stage right after the hull frame. Its check stays its own. | The entrance as part of the hull's design part; only a change of how it is drawn |
+
+What these change in detail (which skill the entrance's stage needs, what happens when a design is changed late, how a saved campaign from before carries over) is the lead's reading and is written in `docs/tier1-rules.md`; where it goes beyond what Marco chose, `docs/progress.md` lists it for his review.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
@@ -456,7 +470,7 @@ These follow from the concept, the kickoff or the Paul project and did not seem 
 | Jokes | None in tier 1 | Paul's rule: every joke needs Marco's approval |
 | Worship evening on screen | The family together and a text panel. No altar, no rite | CONTRIBUTING section 3 |
 | Site address | The build uses relative paths, so it works under `…github.io/project-tevah/` and under a custom domain | No domain was named |
-| Fonts | System font stacks only | Hard rule: no font assets from outside |
+| Fonts | System font stacks only. Superseded: fonts may be bundled (decision 38), and decision 88 names the two typefaces | The hard rule at the time: no font assets from outside |
 | Names of the four season turns | Internal ids are `sowing`, `growing`, `harvest`, `fallow`. The names shown to the player are content and stay `needs-check` | What the account says about seasons before the Flood has to be checked before the game calls a turn "winter" |
 | Map | The map is the same in every game (fixed map seed). The seed for events differs per campaign | "One map" in the tier 1 list; seeded events in the concept |
 | Vite version | Pinned to Vite 7. Vite 8 depends on `lightningcss`, which is under MPL-2.0 (weak copyleft, build time only) | The kickoff says to ask before adding a dependency with a non-permissive license. Staying on Vite 7 avoids the question; moving to Vite 8 later needs Marco's yes |
