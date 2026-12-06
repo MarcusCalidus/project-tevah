@@ -40,13 +40,49 @@ function uncommented(path: string, source: string): string {
   return out + bare(source.slice(at));
 }
 /**
- * The code of a file without its comments. A file that is no TypeScript (a page, a style sheet, data) is taken
- * whole, comments and all: nothing in it can be hidden, and what a comment there names counts too.
+ * What is looked at in a file. TypeScript is its code without its comments. A file of any other kind (a page, a
+ * style sheet, data, a script that is no TypeScript) is taken whole, comments and all: nothing in it can be
+ * hidden, and what a comment there names counts too.
  */
-const code = (file: string): string => (file.endsWith('.ts') ? uncommented(rel(file), read(file)) : read(file));
+const seen = (path: string, text: string): string => (path.endsWith('.ts') ? uncommented(path, text) : text);
+const code = (file: string): string => seen(rel(file), read(file));
+/** The strings of TypeScript, each as it is written: plain ones, and templates in their parts. */
+function strings(path: string, source: string): string[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const found: string[] = [];
+  const PARTS = [ts.SyntaxKind.TemplateHead, ts.SyntaxKind.TemplateMiddle, ts.SyntaxKind.TemplateTail];
+  const walk = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || PARTS.includes(node.kind)) found.push(node.getText(file));
+    ts.forEachChild(node, walk);
+  };
+  walk(file);
+  return found;
+}
 
-/** An audio element, however it is made. */
-const ELEMENT = /\bAudio\(|HTML(?:Audio|Media)Element|createElement\(\s*['"`](?:audio|video)|createMediaElementSource|MediaElementAudioSourceNode|<audio/;
+/** An audio element by its constructor or its type. A video is one too: it plays sound. */
+const ELEMENT = /\bnew\s+(?:[\w$]+\s*\.\s*)*Audio\b|\bAudio\s*\(|HTML(?:Audio|Video|Media)Element|createMediaElementSource|MediaElementAudioSourceNode/;
+/**
+ * An audio element by its tag, in whatever case the tag is written. As markup, wherever text may be set as
+ * markup; and as the bare name in a string, which is how a creating call is given it, and a helper round such a
+ * call, and a search for one that is there (`createElement('audio')`, `el('AUDIO')`, `querySelector('video')`).
+ */
+const TAG_MARKUP = /<(?:audio|video)\b/i;
+const TAG_BARE = /^['"`]\s*(?:audio|video)\s*['"`]$/i;
+const TAG_QUOTED = /['"`]\s*(?:audio|video)\s*['"`]/i;
+/** Whether a file makes an audio element, by the code or the markup it has. */
+function element(path: string, source: string): boolean {
+  // Data and a style sheet make no element by a name, and a word in them is a word: only markup counts there.
+  if (/\.(?:json|css)$/.test(path)) return TAG_MARKUP.test(source);
+  if (ELEMENT.test(source)) return true;
+  // In TypeScript a tag stands in a string: `Promise<Audio>` and `index < audio.length` are none.
+  if (path.endsWith('.ts')) return strings(path, source).some((text) => TAG_MARKUP.test(text) || TAG_BARE.test(text));
+  return TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
+}
+/**
+ * Markup written as text. Nowhere in src/audio: its one page makes its elements one by one, so that no element
+ * comes in as a piece of text that is put together where no test can read it.
+ */
+const WRITTEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|HTMLUnsafe|srcdoc/;
 /** Sound taken in while the game runs: a microphone, a stream, a recorder. Nowhere. */
 const TAKEN = /getUserMedia|mediaDevices|createMediaStreamSource|MediaRecorder/;
 /**
@@ -60,15 +96,17 @@ const OTHER_DECODER = /\bAudioDecoder\b|\bEncodedAudioChunk\b/;
 /**
  * A request: `fetch` as a word, however it is reached, and code or data loaded while the game runs or packed
  * in with the code (a worker, a module by its address, a file imported as an address or as text, the name of
- * a sound file). Nowhere, the decoder included: nothing in src/audio knows where a recording lies.
+ * a sound file), and an address given to an element, which loads it (`src`, `srcset`, `srcObject`). Nowhere,
+ * the decoder included: nothing in src/audio knows where a recording lies.
  */
 const REQUEST =
-  /\bfetch\b|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|\bimport\s*\(|importScripts|\b(?:Shared)?Worker\s*\(|addModule|import\.meta\.(?:glob|url)|['"`][^'"`\n]*\?(?:url|inline|raw|worker|sharedworker)\b|['"`][^'"`\n]*\.(?:ogg|oga|opus|wav|flac|mp3|m4a|aac|weba|webm|aiff?)(?:\?[^'"`\n]*)?['"`]/;
+  /\bfetch\b|XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon|\bimport\s*\(|importScripts|\b(?:Shared)?Worker\s*\(|addModule|import\.meta\.(?:glob|url)|\.src(?:Object|set)?\s*=(?!=)|setAttribute(?:NS)?\([^)]*['"`]src(?:set)?['"`]|['"`][^'"`\n]*\?(?:url|inline|raw|worker|sharedworker)\b|['"`][^'"`\n]*\.(?:ogg|oga|opus|wav|flac|mp3|m4a|aac|weba|webm|aiff?)(?:\?[^'"`\n]*)?['"`]/;
 
 /** What a file of src/audio does that it must not, by the code it has. Nothing, if it keeps the rules. */
 function breaches(path: string, source: string): string[] {
   const found: string[] = [];
-  if (ELEMENT.test(source)) found.push('an audio element');
+  if (element(path, source)) found.push('an audio element');
+  if (WRITTEN.test(source)) found.push('markup written as text');
   if (TAKEN.test(source)) found.push('sound taken in');
   if (REQUEST.test(source)) found.push('a request');
   if (OTHER_DECODER.test(source)) found.push('another decoder');
@@ -100,19 +138,33 @@ describe('the sound follows its rules', () => {
     expect(audio.map(rel).filter((path) => !path.endsWith('.ts'))).toEqual(['src/audio/audition/index.html']);
   });
 
-  it('has no audio element, takes in no sound and makes no request, and unpacks a recording in one file by one call', () => {
+  it('has no audio element, writes no markup as text, takes in no sound and makes no request, and unpacks a recording in one file by one call', () => {
     for (const file of audio) expect(breaches(rel(file), code(file)), rel(file)).toEqual([]);
     // The decoder is there, and it is the audition page's decoder too: the page has none of its own.
     expect(audio.map(rel)).toContain(DECODER);
   });
 
-  it('is the only place in the game where a recording is unpacked: the controller, which holds the bytes, hands them in', () => {
-    const others = filesOf(join(root, 'src')).filter((file) => file.endsWith('.ts') && !rel(file).startsWith('src/audio/'));
+  it('is the only place in the game where a recording is unpacked, whatever kind of file the rest is written in: the controller, which holds the bytes, hands them in', () => {
+    const others = filesOf(join(root, 'src')).filter((file) => !rel(file).startsWith('src/audio/'));
     expect(others.length).toBeGreaterThan(50);
+    // No kind of file is left out: data and style sheets are read here too, and so would a script be that is no TypeScript.
+    expect(others.some((file) => !file.endsWith('.ts'))).toBe(true);
     for (const file of others) {
       const source = code(file);
       expect(source.match(UNPACKED), rel(file)).toBeNull();
       expect(source, rel(file)).not.toMatch(OTHER_DECODER);
+    }
+  });
+
+  it('is a game without an audio or a video element, and without an audio session setting: nowhere in its source, and not on its page', () => {
+    const everything = [...filesOf(join(root, 'src')), join(root, 'index.html')];
+    expect(everything.length).toBeGreaterThan(150);
+    expect(everything.map(rel)).toContain('index.html');
+    for (const file of everything) {
+      const source = code(file);
+      expect(element(rel(file), source), rel(file)).toBe(false);
+      // Silent Mode on iPhone and iPad is kept, by whatever part of the game.
+      expect(source, rel(file)).not.toMatch(/audioSession/i);
     }
   });
 
@@ -175,10 +227,58 @@ describe('the sound follows its rules', () => {
     for (const path of [DECODER, 'src/audio/engine/ambience.ts']) {
       expect(breaches(path, `${path === DECODER ? call : ''}\nconst unpacker = new AudioDecoder({ output, error });`), path).toEqual(['another decoder']);
     }
+    // The call is seen however it is reached by its name, in the decoder as a second one and elsewhere as one.
+    for (const reached of ['const { decodeAudioData } = context;', 'const { decodeAudioData: unpack } = context;', "void context['decodeAudioData'](bytes);", 'const unpack = context.decodeAudioData.bind(context);']) {
+      expect(breaches('src/audio/engine/ambience.ts', reached), reached).toEqual(['a recording unpacked outside the decoder']);
+      expect(breaches(DECODER, `${call}\n${reached}`), reached).toEqual(['not the one call that unpacks']);
+    }
+    // Outside src/audio it is seen in whatever kind of file it stands: a script beside a declaration is read whole.
+    const planted = 'export function unpack(c, b) { return c.decodeAudioData(b); }';
+    for (const path of ['src/app/unpack.js', 'src/app/unpack.mjs', 'src/app/unpack.cjs', 'src/app/unpack.jsx', 'src/app/unpack.ts', 'src/app/data.json', 'src/ui/page.html']) {
+      expect(seen(path, planted).match(UNPACKED), path).not.toBeNull();
+    }
+    // In a script that is no TypeScript a comment counts too; in TypeScript it does not.
+    expect(seen('src/app/unpack.js', '// decodeAudioData').match(UNPACKED)).not.toBeNull();
+    expect(seen('src/app/unpack.ts', '// decodeAudioData').match(UNPACKED)).toBeNull();
   });
 
   it('the test of forbidden ways sees them, and lets the game\'s own names through', () => {
-    for (const way of ["new Audio('a.mp3')", "document.createElement('audio')", 'document.createElement( "audio" )', '<audio src="a.ogg">']) expect(way).toMatch(ELEMENT);
+    // An audio element: by its constructor, by its tag in a creating call or in a helper's, in whatever case, and as markup.
+    for (const way of [
+      "new Audio('a.mp3')",
+      'new Audio()',
+      'const player = new Audio;',
+      'new window.Audio()',
+      'new globalThis.Audio(address)',
+      'const player = node as HTMLAudioElement;',
+      'context.createMediaElementSource(node)',
+      "document.createElement('audio')",
+      'document.createElement( "audio" )',
+      "document.createElement('VIDEO')",
+      "document.createElementNS(XHTML, 'Audio')",
+      "const a = el('audio'); a.setAttribute('src', u);",
+      'const v = h(`video`, { controls: true });',
+      "const tag = 'audio';",
+      "document.querySelector(' audio ')",
+      "host.insertAdjacentHTML('beforeend', '<audio controls>');",
+      'host.innerHTML = \'<p>heard</p><AUDIO src="a">\';',
+      'host.innerHTML = `text<video src="${address}">`;',
+      'const markup = `${before}<audio>`;',
+    ]) {
+      expect(element('src/audio/audition/audition.ts', way), way).toBe(true);
+      expect(breaches('src/audio/audition/audition.ts', way), way).toContain('an audio element');
+    }
+    // On a page and in a script that is no TypeScript the same holds; in data and style only markup is an element.
+    expect(element('src/audio/audition/index.html', '<body><Audio src="a"></Audio></body>')).toBe(true);
+    expect(element('index.html', '<video autoplay muted></video>')).toBe(true);
+    expect(element('src/app/player.js', "document.createElement('audio')")).toBe(true);
+    expect(element('src/lang/en/ui.json', '{ "options.sound": "Audio", "options.film": "Video", "options.note": "Audio (music and sounds)" }')).toBe(false);
+    expect(element('src/lang/en/ui.json', '{ "options.sound": "<audio src=a>" }')).toBe(true);
+    expect(element('src/ui/style.css', '.audio, .video { content: "audio"; }')).toBe(false);
+    // Markup written as text has no place in src/audio, whatever it holds: a tag can be put together in it.
+    for (const way of ["host.innerHTML = '<aud' + 'io>';", "host.insertAdjacentHTML('beforeend', markup);", 'new DOMParser().parseFromString(markup, type)', 'host.setHTMLUnsafe(markup)', 'frame.srcdoc = markup;']) {
+      expect(breaches('src/audio/audition/audition.ts', way), way).toContain('markup written as text');
+    }
     for (const way of [
       "fetch('a.wav')",
       "globalThis['fetch']",
@@ -195,17 +295,33 @@ describe('the sound follows its rules', () => {
       "import brook from './brook.ogg';",
       "new URL('./brook.opus', import.meta.url)",
       "const address = `./audio/ambience/water/brook.m4a`;",
+      "a.setAttribute('src', u);",
+      "a.setAttributeNS(null, 'srcset', list);",
+      'image.src = address;',
+      'player.srcObject = stream;',
+      'picture.srcset = list;',
     ]) {
       expect(way).toMatch(REQUEST);
     }
-    for (const fine of ['createAudio()', 'export interface Audio {', "createElement('canvas')", "import { play } from './engine/player.ts';", "input.accept = 'audio/*';", 'const heard = holds > 0 ? undefined : scene;', "ambience?.use(recordings);"]) {
-      expect(fine).not.toMatch(ELEMENT);
-      expect(fine).not.toMatch(REQUEST);
+    for (const fine of [
+      'createAudio()',
+      'const audio = createAudio();',
+      'export interface Audio {',
+      'function wire(audio: Audio): void {}',
+      'const ready: Promise<Audio> = wire();',
+      'if (index < audio.length && index<video.length) return;',
+      "createElement('canvas')",
+      "document.querySelector('.audio-row')",
+      "const kind: 'music' | 'sound' = 'music';",
+      "import { play } from './engine/player.ts';",
+      "input.accept = 'audio/*';",
+      'const heard = holds > 0 ? undefined : scene;',
+      'ambience?.use(recordings);',
+      'const source = context.createBufferSource();',
+      'if (a.src === b.src) return;',
+    ]) {
+      expect(breaches('src/audio/audition/audition.ts', fine), fine).toEqual([]);
     }
-  });
-
-  it('does not work around Silent Mode on iPhone and iPad: no audio session setting', () => {
-    for (const file of audio) expect(code(file), rel(file)).not.toMatch(/audioSession/i);
   });
 
   it('makes its audio context in one place of the game code', () => {

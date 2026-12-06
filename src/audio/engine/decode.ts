@@ -9,7 +9,8 @@
 
 /**
  * The sound in `bytes`, at the sample rate of the context, or nothing if it could not be unpacked (not a sound
- * this browser knows, or no memory for it): the caller counts that as a recording that could not be made ready.
+ * this browser knows, or no memory for it). Nothing is thrown and nothing is tried again here: whoever called
+ * takes it as a recording that cannot be had. For the ambience that is a layer that stays silent and is `failed`.
  * The bytes are used up by this.
  */
 export async function decode(context: BaseAudioContext, bytes: ArrayBuffer): Promise<AudioBuffer | undefined> {
