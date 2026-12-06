@@ -95,6 +95,7 @@ async function start(app: HTMLElement): Promise<void> {
     },
     ...(fixture ? {} : { titleFirst: true }),
     ...(fixture && hooks.panel === 'none' ? { quiet: true } : {}),
+    ...(fixture && (mapHooks.hex !== undefined || mapHooks.zoom !== undefined) ? { keepCamera: true } : {}),
     ...(fixture && hooks.screen === 'design' ? { initialScreen: 'design' as const } : {}),
   });
   document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');

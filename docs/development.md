@@ -127,7 +127,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
 | `quality=low\|medium\|high` | With `fixture`: the map's quality level instead of the device's guess |
-| `hex=<index>`, `zoom=<0 to 1>` | With `fixture`: where the map's camera starts (home and a middle zoom by default; 0 is the people's scale, a person about 67 px tall at 1440 × 900; 0.15 is where one hex fills most of the view; 1 is the planning view); `toward=<index>` starts the camera part of the way from `hex` towards that hex |
+| `hex=<index>`, `zoom=<0 to 1>` | With `fixture`: where the map's camera starts (home and a middle zoom by default; 0 is the people's scale, a person about 67 px tall at 1440 × 900; 0.15 is where one hex fills most of the view; 1 is the planning view); `toward=<index>` starts the camera part of the way from `hex` towards that hex. When `hex` or `zoom` is given the camera stays where it says: the closing over a finished ark does not frame the ark (a real game has no hook and frames it) |
 
 Test hooks never cost a player a save.
 
