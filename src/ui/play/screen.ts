@@ -120,7 +120,11 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     closeHex,
     showOnMap,
     startPicking,
-    openScreen: (name) => options.openScreen(name),
+    openScreen: (name) => {
+      // What hung from the bar is closed when a screen opens; it is not there when the screen closes.
+      ui.popover = null;
+      options.openScreen(name);
+    },
     refusalText: (id: AnyRefusal) => refusalText(id),
     language: options.language,
   };
