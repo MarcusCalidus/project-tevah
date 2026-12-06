@@ -23,6 +23,8 @@ interface Entry {
   licencePage?: string;
   date: string;
   conversion?: string;
+  note?: string;
+  changed?: boolean;
   builtOn?: { name: string; author: string; page: string; licence: string; licencePage: string }[];
 }
 
@@ -37,8 +39,12 @@ interface BuildInput {
   note: string;
 }
 
-const KIND_ORDER = ['model', 'texture', 'font'];
-const plural = (kind: string): string => (kind === 'font' ? 'fonts' : kind === 'model' ? 'models' : 'textures');
+const KIND_ORDER = ['model', 'texture', 'font', 'sample', 'ambience', 'narration'];
+const PLURALS: Record<string, string> = { model: 'models', texture: 'textures', font: 'fonts', sample: 'instrument samples', ambience: 'ambient recordings', narration: 'narration clips' };
+const plural = (kind: string): string => PLURALS[kind] ?? `${kind}s`;
+
+/** A licence that asks for credit: Creative Commons Attribution, with no other condition (`CC-BY-4.0`, `CC-BY-3.0`). */
+export const isCcBy = (licence: string): boolean => /^CC-BY-\d\.\d$/.test(licence.trim());
 const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 const unique = (values: string[]): string[] => [...new Set(values)];
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -138,7 +144,7 @@ export function renderCredits(root: string): string {
   out.push('# Assets and their sources');
   out.push('');
   out.push(
-    'This page lists the models, textures and fonts that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project\'s own scripts.',
+    'This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project\'s own scripts.',
   );
   out.push('');
   out.push('## From others');
@@ -158,6 +164,26 @@ export function renderCredits(root: string): string {
       out.push(
         `| ${cell(unique(group.map((e) => shortTitle(e.title))).join('; '))} | ${sortKinds(unique(group.map((e) => e.kind))).join(', ')} | ${cell(unique(group.map((e) => e.author)).join('; '))} | ${sourcesText(group, source)} | ${licences.join(', ')} | ${unique(group.map((e) => e.date)).sort(byText).join(', ')} | ${conversionText(group)} | ${filesText(group)} |`,
       );
+    }
+  }
+  const credited = others.filter((e) => isCcBy(e.licence));
+  out.push('');
+  out.push('## Credits');
+  out.push('');
+  if (credited.length === 0) {
+    out.push('No file under a licence that asks for credit (Creative Commons Attribution) is used.');
+  } else {
+    out.push('These files are used under Creative Commons Attribution licences, which ask that the author, the title, a link to the source, a link to the licence and whether the file was changed are given. The table above carries the same links for every file.');
+    out.push('');
+    out.push('| Title | Author | Source | Licence | Changed |');
+    out.push('| --- | --- | --- | --- | --- |');
+    const groups = new Map<string, Entry[]>();
+    for (const entry of credited) groups.set(entry.source, [...(groups.get(entry.source) ?? []), entry]);
+    for (const [source, group] of [...groups].sort((a, b) => byText(shortTitle(a[1][0]?.title ?? ''), shortTitle(b[1][0]?.title ?? '')) || byText(a[0], b[0]))) {
+      const licences = unique(group.map((e) => `[${cell(e.licence)}](${e.licencePage ?? ''})`));
+      const changes = unique(group.filter((e) => e.changed === true).map((e) => cell(e.conversion ?? e.note ?? '')));
+      const changed = changes.length === 0 ? 'no' : `yes: ${changes.join('; ')}`;
+      out.push(`| ${cell(unique(group.map((e) => shortTitle(e.title))).join('; '))} | ${cell(unique(group.map((e) => e.author)).join('; '))} | [${cell(source.replace(/^https:\/\//, ''))}](${source}) | ${licences.join(', ')} | ${changed} |`);
     }
   }
   const inputs = readManifest(root).buildInputs;
@@ -201,6 +227,7 @@ export function renderCredits(root: string): string {
   };
   let all = { oN: 0, oB: 0, wN: 0, wB: 0 };
   for (const kind of KIND_ORDER) {
+    if (!['model', 'texture', 'font'].includes(kind) && !entries.some((e) => e.kind === kind)) continue;
     const a = tally(others, kind);
     const b = tally(own, kind);
     all = { oN: all.oN + a.n, oB: all.oB + a.bytes, wN: all.wN + b.n, wB: all.wB + b.bytes };

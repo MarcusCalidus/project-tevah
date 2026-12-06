@@ -75,7 +75,7 @@ Run them from the repository root.
 
 - No model above 20,000 triangles.
 - A tree has 300 to 1,500 triangles; its low-detail version (`<name>_lod1`, for distance) at most 150, with the same outline and tones.
-- All of `assets/` stays under 25 MB.
+- Everything under `assets/` outside `assets/audio/` stays under 32 MiB, and audio under 40 MiB on its own. The numbers are in `tools/asset-check/limits.json`, which the asset check and `build.py` both read; `build.py` enforces the first.
 - The ark (`ark_build.py`): the commanded ark complete at full detail, without gear, at most 70,000 triangles; in low detail at most 7,000; all ark files together under 4 MB.
 
 The build fails when one of these is broken. `tools/out/models/build-report.json` lists every model's triangles, bytes and size.

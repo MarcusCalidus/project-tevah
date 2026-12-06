@@ -1,21 +1,33 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCreditLinks, checkCredits } from '../assets/credits.ts';
+import { checkCreditLinks, checkCredits, isCcBy } from '../assets/credits.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
  *
- * Models, textures and fonts may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
- * Audio files, and any asset outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
+ * Models, textures, fonts and recorded sound may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
+ * Sound is of three kinds only (CONTRIBUTING section 4, decisions 72, 98, 110): `sample` (a recorded note or stroke of an instrument
+ * or a choir), `ambience` (an ambient recording) and `narration` (a pre-made speech clip). Any other audio file, and any asset
+ * outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
  * images are allowed there, and must not reach the build.
  */
 
 export const ASSETS_DIR = 'assets';
 export const MANIFEST_PATH = 'assets/manifest.json';
-/** The size budget for everything under `assets/` (the manifest itself not counted). One constant. */
-export const ASSET_BUDGET_BYTES = 25 * 1024 * 1024;
+/**
+ * The two size limits (CONTRIBUTING section 4). Each counts the files it names and nothing else; the manifest, licence texts and
+ * `.gitkeep` count in neither (they are excluded before any sum, as they always were: a licence text that lies under
+ * `assets/audio/` is a few kilobytes of text that must travel with its files and needs no entry).
+ *
+ * - `ASSET_BUDGET_BYTES`: 32 MiB (decision 133) for every counted file under `assets/` that is not under `assets/audio/`: models, textures, fonts.
+ * - `AUDIO_BUDGET_BYTES`: 40 MiB (decision 121) for every counted file under `assets/audio/`. A file there that is no sound file is refused.
+ */
+const LIMITS = JSON.parse(readFileSync(join(import.meta.dirname, 'limits.json'), 'utf8')) as { assetBytes: number; audioBytes: number };
+export const ASSET_BUDGET_BYTES: number = LIMITS.assetBytes; // 32 MiB; the same file is read by tools/blender/build.py
+export const AUDIO_BUDGET_BYTES: number = LIMITS.audioBytes; // 40 MiB
+export const AUDIO_DIR = `${ASSETS_DIR}/audio/`;
 
 export const TEXTURE_EXTENSIONS: readonly string[] = [
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'apng', 'cur', 'jxl', 'psd', 'jfif', 'jp2', 'ktx', 'ktx2', 'basis', 'dds', 'hdr', 'exr', 'tga', 'xcf', 'kra',
@@ -23,19 +35,36 @@ export const TEXTURE_EXTENSIONS: readonly string[] = [
 export const MODEL_EXTENSIONS: readonly string[] = ['glb', 'gltf', 'bin', 'obj', 'mtl', 'fbx', 'stl', 'dae', 'usdz', 'usd', 'usda', 'usdc', '3ds', 'blend', 'blend1', 'ply', 'drc', 'abc', 'vrm'];
 export const FONT_EXTENSIONS: readonly string[] = ['woff', 'woff2', 'ttf', 'otf', 'eot', 'ttc'];
 export const VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'];
-/** Never allowed, anywhere (all sound is synthesized with the Web Audio API). */
-export const AUDIO_EXTENSIONS: readonly string[] = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'wma', 'amr'];
+/** Sound files. Allowed only under `assets/audio/`, on record, as one of the AUDIO_KINDS; a score file (`mid`, `midi`) never. */
+export const AUDIO_EXTENSIONS: readonly string[] = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'wma', 'amr',
+  // Added after the review: what a browser, a phone or an editor also writes.
+  'caf', 'wv', 'au', 'snd', 'mka', 'ape', 'ac3', 'eac3', 'ec3', 'dts', 'dtshd', 'dsf', 'dff', 'ra', 'ram', '3gp', '3g2', 'spx', 'tta', 'mp1', 'mp2', 'mpa', 'mpga', 'm4b', 'm4p', 'm4r', 'aifc', 'adts', 'mpc', 'tak', 'oma', 'mogg', 'ogx', 'voc', '8svx', 'gsm', 'vox', 'aa', 'aax', 'qcp', 'rmi', 'kar', 'sf2', 'ofr', 'wve'];
 /** Manifests that name icons and so pull in image files. Never allowed. */
 const ICON_MANIFESTS: readonly string[] = ['webmanifest'];
 
-export type AssetKind = 'model' | 'texture' | 'font';
-export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font'];
+export type AudioKind = 'sample' | 'ambience' | 'narration';
+export type AssetKind = 'model' | 'texture' | 'font' | AudioKind;
+export const AUDIO_KINDS: readonly AudioKind[] = ['sample', 'ambience', 'narration'];
+export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font', ...AUDIO_KINDS];
+/** Where each audio kind lives: one folder per instrument, ambience or language below it. */
+export const AUDIO_DIRS: Readonly<Record<AudioKind, string>> = {
+  sample: 'assets/audio/samples/',
+  ambience: 'assets/audio/ambience/',
+  narration: 'assets/audio/narration/',
+};
+/** The licences of a recorded sample and of an ambient recording (decisions 98, 110). No decision lifts this. */
+export const RECORDING_LICENCES: readonly string[] = ['CC0-1.0', 'CC-BY-4.0'];
+/** A model of one of these is allowed under CC BY (any version), credited (decision 100). */
+export const CREDITED_SUBJECTS: readonly string[] = ['animal', 'person'];
+const isAudioKind = (kind: unknown): kind is AudioKind => (AUDIO_KINDS as readonly unknown[]).includes(kind);
 
 /** Every extension that counts as an asset file. */
 export const ASSET_EXTENSIONS: readonly string[] = [...TEXTURE_EXTENSIONS, ...MODEL_EXTENSIONS, ...FONT_EXTENSIONS, ...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS, ...ICON_MANIFESTS];
 
 const ext = (file: string): string => extname(file).slice(1).toLowerCase();
 export const isAudio = (file: string): boolean => AUDIO_EXTENSIONS.includes(ext(file));
+/** A score file is audio by extension but is never a recording: scores are written in code. */
+const isScoreFile = (file: string): boolean => ['mid', 'midi'].includes(ext(file));
 export const isAssetFile = (file: string): boolean => ASSET_EXTENSIONS.includes(ext(file));
 const posix = (path: string): string => path.split(sep).join('/');
 
@@ -72,7 +101,149 @@ export const SOURCE_FILE_EXTENSIONS: readonly string[] = ['blend', 'blend1', 'ps
 const isSourceFile = (file: string): boolean => SOURCE_FILE_EXTENSIONS.includes(ext(file));
 /** Licence and credit texts that travel with an asset; they need no manifest entry. */
 const LICENCE_FILE = /^(?:OFL[^/]*\.txt|LICEN[CS]E[^/]*|COPYING[^/]*|[^/]*\.licen[cs]e\.txt|CREDITS\.md)$/i;
-export const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file));
+/** What a licence text's extension may be: none, `.txt` or `.md` (today's: `OFL.txt`, `LICENSE.md`). Any other extension makes it a file like any other. */
+const LICENCE_EXTENSIONS: readonly string[] = ['', 'txt', 'md'];
+export const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file)) && LICENCE_EXTENSIONS.includes(ext(file));
+
+// ---------------------------------------------------------------- what a file's first bytes say
+
+/** A licence text is small: well above the largest one in assets/ today (4,579 bytes) and above the full GPL (35 KB). */
+export const LICENCE_TEXT_MAX_BYTES = 64 * 1024;
+/** How much of a file's start is read: two MPEG frames fit. */
+const HEAD_BYTES = 4096;
+
+const MPEG_BITRATES: Record<string, readonly number[]> = {
+  v1l1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  v1l2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  v1l3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  v2l1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  v2l23: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+};
+const MPEG_RATES: Record<number, readonly number[]> = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+
+/** An MPEG audio frame header at `at`: its length in bytes, or undefined when the bytes are not a valid header (reserved bit combinations ruled out). */
+function mpegFrame(b: Buffer, at: number): number | undefined {
+  if (b.length < at + 4 || b[at] !== 0xff || ((b[at + 1] ?? 0) & 0xe0) !== 0xe0) return undefined;
+  const b1 = b[at + 1] ?? 0;
+  const b2 = b[at + 2] ?? 0;
+  const version = (b1 >> 3) & 3;
+  const layer = (b1 >> 1) & 3;
+  const bitrateIndex = b2 >> 4;
+  const rateIndex = (b2 >> 2) & 3;
+  const padding = (b2 >> 1) & 1;
+  if (version === 1 || layer === 0 || bitrateIndex === 0 || bitrateIndex === 15 || rateIndex === 3) return undefined;
+  const key = version === 3 ? `v1l${4 - layer}` : layer === 3 ? 'v2l1' : 'v2l23';
+  const bitrate = (MPEG_BITRATES[key]?.[bitrateIndex] ?? 0) * 1000;
+  const rate = MPEG_RATES[version]?.[rateIndex] ?? 0;
+  if (bitrate === 0 || rate === 0) return undefined;
+  if (layer === 3) return (Math.floor((12 * bitrate) / rate) + padding) * 4;
+  return Math.floor(((layer === 1 && version !== 3 ? 72 : 144) * bitrate) / rate) + padding;
+}
+
+/** An ADTS (AAC) frame header at `at`: its length, or undefined. */
+function adtsFrame(b: Buffer, at: number): number | undefined {
+  if (b.length < at + 7 || b[at] !== 0xff || ((b[at + 1] ?? 0) & 0xf6) !== 0xf0) return undefined;
+  if ((((b[at + 2] ?? 0) >> 2) & 15) >= 13) return undefined;
+  const length = (((b[at + 3] ?? 0) & 3) << 11) | ((b[at + 4] ?? 0) << 3) | ((b[at + 5] ?? 0) >> 5);
+  return length >= 7 ? length : undefined;
+}
+
+/** Two frame headers one frame apart: a single `FF Ex` at the start of a binary buffer is not enough. */
+function twoFrames(b: Buffer, frame: (b: Buffer, at: number) => number | undefined): boolean {
+  const first = frame(b, 0);
+  return first !== undefined && frame(b, first) !== undefined;
+}
+
+/**
+ * The audio container a file begins with, or undefined: RIFF/WAVE, OggS, fLaC, ID3, two MPEG or ADTS frames, `ftyp` of an audio brand,
+ * FORM/AIFF, EBML (Matroska and WebM, `.weba` and `.mka`), ASF (`.wma`), AMR and a few more. A renamed file does not pass by its name.
+ */
+export function audioContainer(head: Buffer): string | undefined {
+  const text = (from: number, to: number): string => head.subarray(from, to).toString('latin1');
+  if (head.length >= 12 && text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') return 'wav';
+  if (head.length >= 12 && text(0, 4) === 'FORM' && ['AIFF', 'AIFC'].includes(text(8, 12))) return 'aiff';
+  if (head.length >= 12 && text(4, 8) === 'ftyp' && ['M4A ', 'M4B ', 'M4P ', 'M4R ', 'F4A ', 'F4B ', '3ga '].includes(text(8, 12))) return 'mp4';
+  const tag = text(0, 4);
+  const byTag: Record<string, string> = { OggS: 'ogg', fLaC: 'flac', caff: 'caf', wvpk: 'wavpack', 'MAC ': 'ape', TTA1: 'tta', MThd: 'midi', '.snd': 'au', 'dns.': 'au', FRM8: 'dsdiff', MPCK: 'musepack', 'DSD ': 'dsf' };
+  if (byTag[tag] !== undefined) return byTag[tag];
+  if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'ebml';
+  if (head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11]))) return 'asf';
+  if (text(0, 5) === '#!AMR') return 'amr';
+  if (head.length >= 5 && text(0, 3) === 'ID3' && [2, 3, 4].includes(head[3] ?? 0) && head[4] === 0) return 'mpeg';
+  if (twoFrames(head, mpegFrame)) return 'mpeg';
+  if (twoFrames(head, adtsFrame)) return 'adts';
+  return undefined;
+}
+export const looksLikeAudio = (head: Buffer): boolean => audioContainer(head) !== undefined;
+
+/** The containers an extension names. An extension that is not here accepts any audio container. */
+const EXTENSION_CONTAINERS: Record<string, readonly string[]> = {
+  ogg: ['ogg'], oga: ['ogg'], opus: ['ogg'], spx: ['ogg'], ogx: ['ogg'], mogg: ['ogg'],
+  mp3: ['mpeg'], mp2: ['mpeg'], mp1: ['mpeg'], mpa: ['mpeg'], mpga: ['mpeg'],
+  wav: ['wav'], flac: ['flac'], aif: ['aiff'], aiff: ['aiff'], aifc: ['aiff'],
+  m4a: ['mp4'], m4b: ['mp4'], m4p: ['mp4'], m4r: ['mp4'], '3gp': ['mp4'], '3g2': ['mp4'], aac: ['adts', 'mp4'], adts: ['adts'],
+  weba: ['ebml'], mka: ['ebml'], wma: ['asf'], amr: ['amr'], caf: ['caf'], wv: ['wavpack'], ape: ['ape'], tta: ['tta'], au: ['au'], snd: ['au'], dsf: ['dsf'],
+};
+
+/** What else a file may begin as: an image, a model, a font or an archive (a USDZ is one). */
+export function otherContainer(head: Buffer): 'image' | 'model' | 'font' | 'archive' | undefined {
+  const text = (from: number, to: number): string => head.subarray(from, to).toString('latin1');
+  const t4 = text(0, 4);
+  if (t4 === '\x89PNG' || t4 === 'GIF8' || t4 === 'II*\0' || t4 === 'MM\0*' || (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)) return 'image';
+  if (head.length >= 12 && t4 === 'RIFF' && text(8, 12) === 'WEBP') return 'image';
+  if (head.length >= 4 && head[0] === 0 && head[1] === 0 && head[2] === 1 && head[3] === 0) return 'image';
+  if (head.length >= 12 && text(4, 8) === 'ftyp' && ['avif', 'avis', 'heic', 'heix', 'mif1', 'msf1'].includes(text(8, 12))) return 'image';
+  if (head[0] === 0xff && head[1] === 0x0a) return 'image';
+  if (t4 === 'glTF' || t4 === 'FBX ' || text(0, 7) === 'Kaydara' || t4 === 'DRAC' || text(0, 7) === 'BLENDER' || text(0, 8) === 'PXR-USDC') return 'model';
+  if (t4 === 'PK\x03\x04') return 'archive';
+  if (t4 === 'wOFF' || t4 === 'wOF2' || t4 === 'OTTO' || t4 === 'true' || t4 === 'ttcf' || (head[0] === 0 && head[1] === 1 && head[2] === 0 && head[3] === 0)) return 'font';
+  return undefined;
+}
+
+const describeHead = (head: Buffer): string => {
+  const audio = audioContainer(head);
+  if (audio) return `an audio container (${audio})`;
+  const other = otherContainer(head);
+  return other ? `a${other === 'image' || other === 'archive' ? 'n' : ''} ${other}` : 'no audio signature';
+};
+
+function readHead(path: string): Buffer {
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const head = Buffer.alloc(HEAD_BYTES);
+      return head.subarray(0, readSync(fd, head, 0, HEAD_BYTES, 0));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return Buffer.alloc(0);
+  }
+}
+
+/** The first bytes of a file say it is audio, whatever its name says. */
+export const isAudioByContent = (path: string): boolean => audioContainer(readHead(path)) !== undefined;
+
+/**
+ * Why a file with a licence name is not a licence text, or undefined when it is one. A licence text is text: no larger than
+ * `LICENCE_TEXT_MAX_BYTES`, valid UTF-8, no NUL byte, and not beginning as audio, an image, a model, a font or an archive.
+ */
+export function licenceTextProblem(path: string): string | undefined {
+  const size = statSync(path).size;
+  if (size > LICENCE_TEXT_MAX_BYTES) return `is ${size} bytes, above ${LICENCE_TEXT_MAX_BYTES}`;
+  const bytes = readFileSync(path);
+  const head = bytes.subarray(0, HEAD_BYTES);
+  if (audioContainer(head)) return 'begins as an audio container';
+  const other = otherContainer(head);
+  if (other) return `begins as ${other === 'image' || other === 'archive' ? 'an' : 'a'} ${other}`;
+  if (bytes.includes(0)) return 'holds a NUL byte';
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return 'is not valid UTF-8';
+  }
+  return undefined;
+}
 
 const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
 
@@ -82,8 +253,11 @@ const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'
 /**
  * `licencePage`: the address of the licence page read on the day of download (required for every entry whose licence is not `own`,
  * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
+ * `changed` (true or false): whether the file differs from the source's original; required for a CC BY file, which must be credited
+ * with author, title, link to the source, link to the licence and this. `subject` ("animal" or "person"): what a model shows; a CC BY
+ * model is allowed only for those two (decision 100).
  */
-const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn'] as const;
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn', 'changed', 'subject'] as const;
 /** The fields of each item of `builtOn`: a third-party source a file is built on. */
 export const BUILT_ON_FIELDS = ['name', 'author', 'page', 'licence', 'licencePage'] as const;
 /** Third-party data the build reads, kept outside `assets/`: every file here is on record under `buildInputs`. */
@@ -204,6 +378,8 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   if (entry.conversion !== undefined && (typeof entry.conversion !== 'string' || entry.conversion.trim() === '')) fail('field "conversion" is empty or not a string');
   if (entry.decision !== undefined && decisionOf(entry) === undefined) fail('field "decision" is not a decision number');
   if (entry.builtOn !== undefined) problems.push(...checkBuiltOn(entry.builtOn, name));
+  if (entry.changed !== undefined && typeof entry.changed !== 'boolean') fail('field "changed" must be true or false');
+  if (entry.subject !== undefined && !(typeof entry.subject === 'string' && CREDITED_SUBJECTS.includes(entry.subject))) fail(`field "subject" must be one of ${CREDITED_SUBJECTS.join(', ')}`);
   if (typeof entry.kind === 'string' && entry.kind.trim() !== '' && !(KINDS as readonly string[]).includes(entry.kind)) fail(`kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
   if (typeof entry.date === 'string' && entry.date.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(`date "${entry.date}" is not YYYY-MM-DD`);
   if (typeof entry.sha256 === 'string' && entry.sha256.trim() !== '' && !/^[0-9a-f]{64}$/.test(entry.sha256)) fail('sha256 is not 64 lower-case hex digits');
@@ -228,6 +404,34 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   }
   const kind = entry.kind;
   if (licence === 'own' && kind === 'font') fail('a font is never "own": it comes from an open-licensed project, with the licence OFL-1.1 (CONTRIBUTING section 4)');
+
+  // A file under CC BY must be credited as the licence asks: author, title, link to the source, link to the licence, and whether it was changed.
+  if (isCcBy(licence)) {
+    const version = /^CC-BY-(\d\.\d)$/.exec(licence)?.[1] ?? '';
+    if (entry.changed === undefined) fail(`a CC BY file must be credited as the licence asks: field "changed" (true or false: whether the file differs from the original) is missing`);
+    else if (entry.changed === true && !['conversion', 'note'].some((key) => typeof entry[key] === 'string' && (entry[key] as string).trim() !== '')) fail('"changed" is true: say what was changed in "conversion" or "note"');
+    const page = typeof entry.licencePage === 'string' ? entry.licencePage.trim() : '';
+    // The forms that exist: with or without the trailing slash, with or without /legalcode. Nothing after the version.
+    if (page !== '' && !new RegExp(`^https://creativecommons\\.org/licenses/by/${version.replace('.', '\\.')}(?:/legalcode)?/?$`).test(page)) fail(`a CC BY file's "licencePage" must be the licence's page, https://creativecommons.org/licenses/by/${version}/ (or without the slash, or with /legalcode)`);
+  }
+  if (isAudioKind(kind)) {
+    const dir = AUDIO_DIRS[kind];
+    if (typeof entry.path === 'string' && entry.path.trim() !== '' && !entry.path.startsWith(dir)) fail(`a ${kind} file lives under ${dir} (CONTRIBUTING section 4)`);
+    if (kind === 'narration') {
+      // A narration clip is made by our own script from a cleared text with a text-to-speech model (decision 72): the model is on record as the source it is built on.
+      if (licence !== 'own') fail('a narration clip is made by this project\'s own script: licence "own", with the model it was made with under "builtOn" (decision 72)');
+      else {
+        if (entry.builtOn === undefined) fail('a narration clip needs "builtOn": the text-to-speech model it was made with, with its licence page (decision 72)');
+        const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+        const full = resolve(root, source);
+        const rel = relative(root, full);
+        if (source === '' || isAbsolute(source) || /^[a-z][a-z0-9+.-]*:/i.test(source) || rel.startsWith('..') || rel === '' || !existsSync(full)) fail(`licence "own" needs "source" to be a path inside the repository that exists (got "${source}")`);
+      }
+    } else if (licence !== '' && !RECORDING_LICENCES.includes(licence)) {
+      fail(`licence "${licence}" is not allowed for ${kind === 'sample' ? 'an instrument sample' : 'an ambient recording'}: recordings need ${RECORDING_LICENCES.join(' or ')}, and no decision lifts that (CONTRIBUTING section 4, decisions 98 and 110)`);
+    }
+    return problems;
+  }
   if (licence !== '' && (kind === 'model' || kind === 'texture' || kind === 'font')) {
     if (licence === 'own') {
       if (kind === 'font') {
@@ -241,13 +445,14 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
       if (!inside || !existsSync(full)) fail(`licence "own" needs "source" to be a path inside the repository that exists (got "${source}")`);
     } else {
       const standard = kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
-      if (licence !== standard) {
+      const creditedModel = kind === 'model' && isCcBy(licence) && typeof entry.subject === 'string' && CREDITED_SUBJECTS.includes(entry.subject);
+      if (licence !== standard && !creditedModel) {
         const decision = decisionOf(entry);
         const row = decision === undefined ? undefined : decisions.get(decision);
         const path = typeof entry.path === 'string' ? entry.path.trim() : '';
         const source = typeof entry.source === 'string' ? entry.source.trim() : '';
         if (row === undefined) {
-          fail(`licence "${licence}" is not allowed for a ${kind} (allowed: ${standard}, or "own"); another licence needs "decision" naming a decision in docs/decisions.md`);
+          fail(`licence "${licence}" is not allowed for a ${kind} (allowed: ${standard}${kind === 'model' ? ', CC BY for a model with "subject" animal or person (decision 100)' : ''}, or "own"); another licence needs "decision" naming a decision in docs/decisions.md`);
         } else if (!(path !== '' && row.includes(path)) && !(source !== '' && row.includes(source))) {
           fail(`decision ${decision} does not name this asset: its row in docs/decisions.md must contain the path "${path}" or the source "${source}"`);
         }
@@ -257,15 +462,30 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   return problems;
 }
 
+/** The files under `assets/` that count: not the manifest, not `.gitkeep`, not a licence text (a text by its name and its bytes). */
+function countedFiles(root: string): string[] {
+  const dir = join(root, ASSETS_DIR);
+  return walk(dir)
+    .map((file) => posix(relative(root, file)))
+    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !(isLicenceFile(file) && licenceTextProblem(join(root, file)) === undefined));
+}
+
+/** The two sums the limits are checked against, in bytes: files under `assets/audio/`, and every other counted file under `assets/`. */
+export function assetSizes(root: string): { audio: number; other: number } {
+  const sizes = { audio: 0, other: 0 };
+  for (const file of countedFiles(root)) sizes[file.startsWith(AUDIO_DIR) ? 'audio' : 'other'] += statSync(join(root, file)).size;
+  return sizes;
+}
+
+const mib = (bytes: number): string => `${(bytes / 1048576).toFixed(2)} MiB (${bytes} bytes)`;
+
 /** Problems with `assets/` and its manifest. With no `assets/` folder there are none. */
 export function checkManifest(root: string): string[] {
   const dir = join(root, ASSETS_DIR);
   if (!existsSync(dir)) return [];
   const problems: string[] = [];
   const manifestFile = join(root, MANIFEST_PATH);
-  const files = walk(dir)
-    .map((file) => posix(relative(root, file)))
-    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !isLicenceFile(file));
+  const files = countedFiles(root);
 
   let entries: unknown[] = [];
   if (!existsSync(manifestFile)) {
@@ -293,18 +513,46 @@ export function checkManifest(root: string): string[] {
     }
   });
 
-  let total = 0;
   for (const file of files) {
-    total += statSync(join(root, file)).size;
-    if (isAudio(file)) {
-      problems.push(`${file}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
+    if (file.startsWith(AUDIO_DIR) && !isAudio(file) && !isAudioByContent(join(root, file))) {
+      problems.push(`${file}: ${AUDIO_DIR} holds sound files only (instrument samples, ambient recordings, narration clips); a model, texture or font goes elsewhere under ${ASSETS_DIR}/ and counts against its own limit (CONTRIBUTING section 4).`);
+    }
+    if (isLicenceFile(file)) {
+      problems.push(`${file}: named like a licence text but ${licenceTextProblem(join(root, file))}; a licence text is a small text (at most ${LICENCE_TEXT_MAX_BYTES} bytes, valid UTF-8, no NUL byte, not beginning as audio, an image, a model, a font or an archive), and anything else needs an entry (CONTRIBUTING section 4).`);
+      continue;
+    }
+    if (isAudio(file) || isAudioByContent(join(root, file))) {
+      if (!isAudio(file)) {
+        problems.push(`${file}: its first bytes are an audio container but its name says otherwise; audio is allowed only with an audio extension, on record (CONTRIBUTING section 4).`);
+        continue;
+      }
+      if (isScoreFile(file)) {
+        problems.push(`${file}: a MIDI file is not a recording; scores are written in code. Audio is allowed only as an instrument sample, an ambient recording or a narration clip, under ${ASSETS_DIR}/audio/ and on record (CONTRIBUTING section 4).`);
+        continue;
+      }
+      const sound = listed.get(file);
+      if (!sound) {
+        problems.push(`${file}: an audio file with no entry in ${MANIFEST_PATH}; audio is allowed only on record, as one of ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4, decisions 72, 110).`);
+        continue;
+      }
+      const head = readHead(join(root, file));
+      const container = audioContainer(head);
+      const named = EXTENSION_CONTAINERS[ext(file)];
+      if (container === undefined) problems.push(`${file}: listed as audio but it begins as ${describeHead(head)}; a file must begin as the audio its extension names (CONTRIBUTING section 4).`);
+      else if (named !== undefined && !named.includes(container)) problems.push(`${file}: begins as ${container} audio, which the extension .${ext(file)} does not name (${named.join(', ')}).`);
+      if (typeof sound.kind === 'string' && (KINDS as readonly string[]).includes(sound.kind) && !isAudioKind(sound.kind)) {
+        problems.push(`${file}: an audio file listed as "${sound.kind}"; audio must be kind ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4).`);
+      }
+      if (typeof sound.sha256 === 'string' && /^[0-9a-f]{64}$/.test(sound.sha256) && sound.sha256 !== sha256(join(root, file))) {
+        problems.push(`${file}: the checksum in ${MANIFEST_PATH} does not match the file.`);
+      }
       continue;
     }
     if (isSourceFile(file)) {
       problems.push(`${file}: a source file does not ship; the game loads .glb, and sources belong to the scripts in tools/blender/ (not in ${ASSETS_DIR}/).`);
       continue;
     }
-    if (kindOfFile(file) === undefined) problems.push(`${file}: not a model, texture or font file (or a licence or credit text); ${ASSETS_DIR}/ holds those only.`);
+    if (kindOfFile(file) === undefined) problems.push(`${file}: not a model, texture or font file, a sound file on record, or a licence or credit text; ${ASSETS_DIR}/ holds those only.`);
     const entry = listed.get(file);
     if (!entry) {
       problems.push(`${file}: has no entry in ${MANIFEST_PATH}.`);
@@ -321,8 +569,12 @@ export function checkManifest(root: string): string[] {
   for (const path of listed.keys()) {
     if (!existsSync(join(root, path))) problems.push(`${path}: is in ${MANIFEST_PATH} but the file does not exist.`);
   }
-  if (total > ASSET_BUDGET_BYTES) {
-    problems.push(`${ASSETS_DIR}/ is ${(total / 1048576).toFixed(1)} MB, over the budget of ${(ASSET_BUDGET_BYTES / 1048576).toFixed(0)} MB (ASSET_BUDGET_BYTES in tools/asset-check/check.ts).`);
+  const sizes = assetSizes(root);
+  if (sizes.other > ASSET_BUDGET_BYTES) {
+    problems.push(`${ASSETS_DIR}/ outside ${AUDIO_DIR} (models, textures, fonts) is ${mib(sizes.other)}, over the budget of ${mib(ASSET_BUDGET_BYTES)} (ASSET_BUDGET_BYTES in tools/asset-check/check.ts; decision 133, CONTRIBUTING section 4).`);
+  }
+  if (sizes.audio > AUDIO_BUDGET_BYTES) {
+    problems.push(`${AUDIO_DIR} (sound) is ${mib(sizes.audio)}, over the budget of ${mib(AUDIO_BUDGET_BYTES)} (AUDIO_BUDGET_BYTES in tools/asset-check/check.ts; decision 121, CONTRIBUTING section 4).`);
   }
   return problems;
 }
@@ -358,15 +610,41 @@ export function checkFontLicences(root: string): string[] {
 
 // ---------------------------------------------------------------- files outside assets/
 
-/** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); an audio file fails everywhere. */
+const IMAGE_SIGNATURES: Record<string, (head: Buffer) => boolean> = {
+  png: (h) => h.subarray(0, 4).toString('latin1') === '\x89PNG',
+  jpg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+  jpeg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+  gif: (h) => h.subarray(0, 4).toString('latin1') === 'GIF8',
+  webp: (h) => h.subarray(0, 4).toString('latin1') === 'RIFF' && h.subarray(8, 12).toString('latin1') === 'WEBP',
+};
+
+/** Why a screenshot under docs/checkpoints/ is not the image its extension names, or undefined. */
+function screenshotProblem(path: string): string | undefined {
+  const head = readHead(path);
+  const check = IMAGE_SIGNATURES[ext(path)];
+  if (check) return check(head) ? undefined : `its first bytes are ${describeHead(head)}, not a .${ext(path)} image`;
+  const audio = audioContainer(head);
+  if (audio) return `its first bytes are an audio container (${audio})`;
+  const other = otherContainer(head);
+  return other === 'model' || other === 'font' ? `its first bytes are a${other === 'model' ? ' model' : ' font'}` : undefined;
+}
+
+/** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); that includes every audio file: sound lives under `assets/audio/` only. */
 export function checkStray(root: string): string[] {
   const problems: string[] = [];
   for (const file of walk(root, skipFolder(root))) {
-    if (!isAssetFile(file)) continue;
     const rel = posix(relative(root, file));
+    if (!isAssetFile(file)) {
+      // A renamed file does not pass: audio outside assets/ is found by its first bytes too.
+      if (!rel.startsWith(`${ASSETS_DIR}/`) && isAudioByContent(file)) problems.push(`${rel}: its first bytes are an audio container; an audio file outside ${ASSETS_DIR}/ (audio is allowed only under ${ASSETS_DIR}/audio/, on record in ${MANIFEST_PATH}).`);
+      continue;
+    }
     if (rel.startsWith(`${ASSETS_DIR}/`)) continue; // judged by checkManifest, audio included
-    else if (isAudio(file)) problems.push(`${rel}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
-    else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') continue;
+    else if (isAudio(file)) problems.push(`${rel}: an audio file outside ${ASSETS_DIR}/; audio is allowed only under ${ASSETS_DIR}/audio/, on record in ${MANIFEST_PATH} (CONTRIBUTING section 4).`);
+    else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') {
+      const wrong = screenshotProblem(file);
+      if (wrong) problems.push(`${rel}: ${wrong}; a file under docs/checkpoints/ must begin as the image its extension names.`);
+    }
     else problems.push(`${rel}: an image, model, font or video file outside ${ASSETS_DIR}/ (only ${ASSETS_DIR}/ may hold one, and docs/checkpoints/ images).`);
   }
   return problems;
@@ -378,12 +656,12 @@ export function checkStray(root: string): string[] {
 export function checkBuild(distDir: string, root: string = resolve(distDir, '..')): string[] {
   if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first.`];
   const manifestFile = join(root, MANIFEST_PATH);
-  const listed = new Map<string, string>();
+  const listed = new Map<string, { sha: string; kind: string }>();
   if (existsSync(manifestFile)) {
     try {
       const parsed: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
       if (isObject(parsed) && Array.isArray(parsed.files)) {
-        for (const entry of parsed.files) if (isObject(entry) && typeof entry.path === 'string') listed.set(entry.path, typeof entry.sha256 === 'string' ? entry.sha256 : '');
+        for (const entry of parsed.files) if (isObject(entry) && typeof entry.path === 'string') listed.set(entry.path, { sha: typeof entry.sha256 === 'string' ? entry.sha256 : '', kind: typeof entry.kind === 'string' ? entry.kind : '' });
       }
     } catch {
       // checkManifest reports it
@@ -392,12 +670,17 @@ export function checkBuild(distDir: string, root: string = resolve(distDir, '..'
   const problems: string[] = [];
   const name = basename(distDir);
   for (const file of walk(distDir)) {
-    if (!isAssetFile(file)) continue;
     const rel = posix(relative(distDir, file));
+    if (!isAssetFile(file)) {
+      if (isAudioByContent(file)) problems.push(`${name}/${rel}: an audio file in the build output (its first bytes are an audio container, whatever its name says).`);
+      continue;
+    }
     const manifestPath = `${ASSETS_DIR}/${rel}`;
-    if (isAudio(file)) problems.push(`${name}/${rel}: an audio file in the build output.`);
+    const on = listed.get(manifestPath);
+    if (isAudio(file) && (isScoreFile(file) || !on)) problems.push(`${name}/${rel}: an audio file in the build output that ${MANIFEST_PATH} does not carry (audio reaches the build from ${ASSETS_DIR}/audio/ only, on record).`);
+    else if (isAudio(file) && !isAudioKind(on?.kind)) problems.push(`${name}/${rel}: an audio file in the build output that ${MANIFEST_PATH} lists as "${on?.kind}", not as ${AUDIO_KINDS.join(', ')}.`);
     else if (!listed.has(manifestPath)) problems.push(`${name}/${rel}: an asset in the build output that is not in ${MANIFEST_PATH} (assets reach the build from ${ASSETS_DIR}/ only).`);
-    else if (listed.get(manifestPath) !== sha256(file)) problems.push(`${name}/${rel}: differs from the checksum in ${MANIFEST_PATH}.`);
+    else if (on?.sha !== sha256(file)) problems.push(`${name}/${rel}: differs from the checksum in ${MANIFEST_PATH}.`);
   }
   return problems;
 }
