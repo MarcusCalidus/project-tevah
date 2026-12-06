@@ -123,7 +123,9 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
           host: controller,
           plan: deps.arkSketch,
           onClose: () => go('play'),
+          // After a failure the design is read, with the reason; once the ark stands it is the finished design, with nothing to press.
           ...(controller.status().kind === 'failed' ? { readOnly: true, closeLabel: t('ui.notes.back'), ...(designAt ? { open: designAt } : {}) } : {}),
+          ...(controller.status().kind === 'complete' ? { readOnly: true, readOnlyNote: false } : {}),
         });
       case 'notes':
         return mountNotes(node, { onBack: back });
@@ -133,6 +135,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
           focus: controller.plan().focusSkill,
           onFocus: (skill) => void controller.dispatch({ type: 'set_focus', skill }),
           onBack: () => go('play'),
+          ...(controller.status().kind === 'complete' ? { readOnly: true } : {}),
         });
       case 'failure': {
         const failure = controller.report().failure;

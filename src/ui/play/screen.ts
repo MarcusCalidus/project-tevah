@@ -501,7 +501,11 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       closing = on;
       render();
       // The panels are gone: the ark is framed again in the whole window.
-      if (!on && host.status().kind === 'complete') frameArk(null);
+      if (!on && host.status().kind === 'complete') {
+        frameArk(null);
+        // The arrow keys and + and - belong to the map's own panning and zoom: they work with the focus on the map, not on a button.
+        mapHost.focus({ preventScroll: true });
+      }
     },
     frameArk: (panel) => frameArk(panel),
     dispose() {

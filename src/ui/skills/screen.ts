@@ -18,6 +18,8 @@ export interface SkillsDeps {
   /** Chooses the skill to focus on, or null to stop focusing. */
   onFocus(skill: SkillId | null): void;
   onBack(): void;
+  /** The game is finished: the skills are shown as they are, with no way to choose a focus. */
+  readonly readOnly?: boolean;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -86,7 +88,9 @@ export function mountSkills(host: HTMLElement, deps: SkillsDeps): Mounted {
       else if (state === 'learning') stateLine.textContent = t(isFocus ? 'ui.skills.state_focus' : 'ui.skills.state_learning', { points: info.points, cost: info.cost });
       else stateLine.textContent = t('ui.skills.state_open');
       card.append(name, effect, stateLine);
-      if (isFocus) {
+      if (deps.readOnly === true) {
+        // Nothing to press.
+      } else if (isFocus) {
         const stop = button('aside-button skill-focus', 'ui.skills.unfocus', () => deps.onFocus(null));
         stop.setAttribute('aria-describedby', name.id);
         card.append(stop);

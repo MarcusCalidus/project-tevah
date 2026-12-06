@@ -111,14 +111,19 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await page.keyboard.press('Enter');
   await expect(page.locator('.hex-sheet')).toBeHidden();
 
-  // The map still moves and zooms.
+  // The map still moves and zooms, by the keyboard too: the focus is on the map, nothing is selected.
+  await expect(map(page)).toBeFocused();
+  await expect(map(page)).toHaveAttribute('data-selected', '');
   const zoom = Number(await map(page).getAttribute('data-zoom'));
   await page.keyboard.press('+');
   await expect.poll(async () => Number(await map(page).getAttribute('data-zoom'))).toBeLessThan(zoom);
   const centre = await map(page).getAttribute('data-centre-hex');
-  await page.locator('body').click({ position: { x: 2, y: 2 } }).catch(() => undefined);
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
   await expect.poll(() => map(page).getAttribute('data-centre-hex')).not.toBe(centre);
+  const closer = Number(await map(page).getAttribute('data-zoom'));
+  await page.keyboard.press('-');
+  await expect.poll(async () => Number(await map(page).getAttribute('data-zoom'))).toBeGreaterThan(closer);
+  await expect(map(page)).toHaveAttribute('data-selected', '');
 
   // Back to the closing: the panel on Genesis 6:22, with the same two ways on; then the title.
   await page.locator('[data-focus="closing"]').click();
@@ -135,4 +140,32 @@ test('the finished ark with panel=none is looked at directly, with no plan', asy
   await expect(page.locator('.aside-complete')).toHaveCount(0);
   await expect(page.locator('.plan-sheet')).toBeHidden();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+});
+
+test('with the ark complete, the routes of the address open the screens only to read', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=complete&panel=none&quality=low');
+  await expect(page.locator('.play-screen')).toHaveAttribute('data-viewing', 'true');
+  const route = (hash: string) => page.evaluate((h) => (window.location.hash = h), hash);
+
+  // The design: the finished design, with nothing to press.
+  await route('#design');
+  await expect(page.locator('.design-screen')).toBeVisible();
+  const options = page.locator('.option');
+  expect(await options.count()).toBeGreaterThan(0);
+  for (const option of await options.all()) await expect(option).toBeDisabled();
+
+  // The skills: shown as they are, with no way to choose a focus.
+  await route('#skills');
+  await expect(page.locator('.skill-card')).toHaveCount(10);
+  await expect(page.locator('.skill-focus')).toHaveCount(0);
+
+  // The screens that belong to a game being played or failed do not open by name; the play screen is the look state.
+  for (const hash of ['#restore', '#failure', '#complete', '#play']) {
+    await route('#play');
+    await route(hash);
+    await expect(page.locator('.play-screen')).toBeVisible();
+    await expect(page.locator('.play-screen')).toHaveAttribute('data-viewing', 'true');
+    await expect(page.locator('.aside-restore, .aside-failure')).toHaveCount(0);
+    await expect(page.locator('.plan-sheet')).toBeHidden();
+  }
 });

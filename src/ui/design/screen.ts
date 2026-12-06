@@ -33,6 +33,8 @@ export interface DesignScreenOptions {
   readonly open?: SectionId;
   /** The controller allows no change now (after a failure): the choices are shown and cannot be pressed, with the reason. */
   readonly readOnly?: boolean;
+  /** With `readOnly`: say why (a failed season). A finished game needs no line; the design is simply what it is. */
+  readonly readOnlyNote?: boolean;
 }
 
 export interface DesignScreen {
@@ -320,7 +322,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
       label(note, 'ui.refusal.design_section_locked');
       notices.append(note);
     }
-    if (options.readOnly === true) {
+    if (options.readOnly === true && options.readOnlyNote !== false) {
       const note = el('p', 'locked-note');
       label(note, 'ui.controller_refusal.season_failed');
       notices.append(note);
