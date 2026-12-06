@@ -323,7 +323,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 22. The tools. Metal tools existed before the Flood (Genesis 4:22); which tools the household used is not stated. The game shows axes, adzes and mallets and no saw (decisions 22 and 56).
 23. The clothing of the people.
 24. The kind of tree. The account says resinous wood (Genesis 6:14); which tree that was is not known for certain.
-25. The look of the ark's roof and window, and the number and layout of its compartments.
+25. The look of the ark's roof and window, with the roof's lip over the light gap (decision 134), and the number and layout of its compartments.
 26. How long the building took. No verse gives the time. The publications speak of perhaps 40 to 50 years.
 27. The houses. They are drawn after houses of ancient Israel: mud walls and flat roofs. The account does not describe the houses of Noah's time.
 28. Tent dwellers and their livestock in the settlements. The account names tent dwellers with livestock before the Flood (Genesis 4:20) and does not describe their camps.
@@ -335,6 +335,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 34. Rest days, and time set aside to comfort one another after a death.
 35. The building site: that the ark was built on open ground beside the household's home, with room to work along both its long sides. The account gives the ark's size (Genesis 6:15) and does not describe where or how the site was laid out.
 36. The order of building: that the ark is built in a fixed order of stages, with the entrance planned together with the hull and built right after the hull's frame, so that the walls go up with the opening left out (decision 91). The account names the entrance among the ark's parts (Genesis 6:16) and gives no order of building.
+37. Heavier timbers at the ark's corners, and the timber blocks its hull rests on while it is built (decision 134). The account gives the ark's material, size and parts (Genesis 6:14-16) and describes neither. The entrance's frame and the ramp of earth and timber up to it are told in the entrance's own entry, `note.assumption.entrance`.
 
 ## 18. Randomness
 
