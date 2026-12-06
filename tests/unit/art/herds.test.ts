@@ -147,8 +147,9 @@ describe('the herds stand and walk inside their pens', () => {
     return 0;
   };
 
-  it('turns where it stands before it walks, walks straight and calmly, and goes to and fro, never round', () => {
-    for (const a of herdsOf(map)) {
+  it('a sheep turns where it stands, with steps, before it walks; walks straight and calmly; goes to and fro, never round', async () => {
+    const { HORNED } = await import('../../../src/art/herds.ts');
+    for (const a of herdsOf(map).filter((x) => !HORNED.has(x.animal))) {
       const ps = poses(a);
       let walks = 0;
       for (let i = 1; i < ps.length; i++) {
@@ -310,21 +311,114 @@ describe('the cattle beside the pen', () => {
 });
 
 describe('horns never make a cross', () => {
-  it('a horned animal stands and walks turned well to the side of the camera’s view, never straight towards or away from it', async () => {
+  it('a horned animal never comes within HORNS_ASIDE of the camera’s north–south line, at any moment of its timetable', async () => {
     const { allHerdsOf } = await import('../../../src/art/cattle.ts');
     const { HORNED, HORNS_ASIDE } = await import('../../../src/art/herds.ts');
     let checked = 0;
     for (const a of allHerdsOf(map).filter((x) => HORNED.has(x.animal))) {
       const ps = [herdPose(a, 0.6, null)];
-      for (let t = 0; t <= 600; t += 0.5) ps.push(herdPose(a, 0.6, t));
+      for (let t = 0; t <= 900; t += 0.1) ps.push(herdPose(a, 0.6, t));
       for (const p of ps) {
-        // While it turns in place it passes through other facings for a moment; at rest and walking, never.
-        if (p.clip === 'idle' && !p.walking && ps.indexOf(p) > 0 && herdPose(a, 0.6, (ps.indexOf(p) - 1) * 0.5 + 0.2).rotation !== p.rotation) continue;
-        // Facing (sin r, cos r): its share across the view is |sin r|. The pens may turn a little (a tenth of a radian).
-        expect(Math.abs(Math.sin(p.rotation))).toBeGreaterThanOrEqual(Math.sin(HORNS_ASIDE - 0.13));
+        // Facing (sin r, cos r): its share across the view is |sin r|.
+        expect(Math.abs(Math.sin(p.rotation))).toBeGreaterThanOrEqual(Math.sin(HORNS_ASIDE));
         checked++;
       }
     }
-    expect(checked).toBeGreaterThan(1000);
+    expect(checked).toBeGreaterThan(10_000);
+  });
+
+  it('a horned animal never turns round: it drifts one way, a few steps at a time, and stays', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    const { HORNED } = await import('../../../src/art/herds.ts');
+    for (const a of allHerdsOf(map).filter((x) => HORNED.has(x.animal))) {
+      const first = herdPose(a, 0.6, 0);
+      let along = -Infinity;
+      const d = { x: Math.sin(first.rotation), y: Math.cos(first.rotation) };
+      for (let t = 0; t <= 900; t += 0.25) {
+        const p = herdPose(a, 0.6, t);
+        expect(p.rotation).toBeCloseTo(first.rotation, 12);
+        // Never back along its way.
+        const s = p.x * d.x + p.y * d.y;
+        expect(s).toBeGreaterThanOrEqual(along - 1e-12);
+        along = s;
+      }
+    }
   });
 });
+
+describe('nothing slides', () => {
+  it('every walk and every turn lasts whole walk cycles, from planted pose to planted pose; standing, an animal stays put', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    const { WALK_CYCLE } = await import('../../../src/art/herds.ts');
+    const moves = JSON.parse(readFileSync(join('assets', 'models', 'herd_moves.glb')).subarray(20, 20 + readFileSync(join('assets', 'models', 'herd_moves.glb')).readUInt32LE(12)).toString()) as { animations: { name: string; samplers: { input: number }[] }[]; accessors: { max?: number[] }[] };
+    const walk = moves.animations.find((x) => x.name === 'walk');
+    expect(Math.max(...(walk?.samplers ?? []).map((sm) => moves.accessors[sm.input]?.max?.[0] ?? 0))).toBeCloseTo(WALK_CYCLE, 3);
+    const dt = 0.02;
+    for (const a of allHerdsOf(map)) {
+      let start: number | null = null;
+      // From the very start of its timetable (its own offset puts it further along at time 0).
+      let prev = herdPose(a, 0.6, -a.offset);
+      let stepping = 0;
+      for (let t = -a.offset + dt; t <= 400; t += dt) {
+        const p = herdPose(a, 0.6, t);
+        if (p.moving && !prev.moving) start = t;
+        if (!p.moving && prev.moving && start !== null) {
+          const span = t - start;
+          // A whole number of cycles (to the sampling step).
+          expect(Math.abs(span / WALK_CYCLE - Math.round(span / WALK_CYCLE)) * WALK_CYCLE).toBeLessThanOrEqual(dt * 1.5);
+          stepping++;
+        }
+        if (!p.moving && !prev.moving) expect(Math.hypot(p.x - prev.x, p.y - prev.y)).toBeLessThan(1e-12);
+        // Stepping plays the walk; at rest a rest clip.
+        expect(p.moving ? p.clip === 'walk' : p.clip !== 'walk').toBe(true);
+        prev = p;
+      }
+      expect(stepping).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the cattle and the people', () => {
+  it('keep clear of everyone’s whole way, the family’s too, in every fixture', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    const { HORNED: _h } = await import('../../../src/art/herds.ts');
+    void _h;
+    const { familyLayout } = await import('../../../src/art/family.ts');
+    const { FIXTURES, fixtureState, playerView } = await import('../../../src/sim/index.ts');
+    const cattle = allHerdsOf(map).filter((a) => a.key.includes(':cattle'));
+    expect(cattle.length).toBeGreaterThan(0);
+    const gap = (p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+    };
+    for (const f of FIXTURES) {
+      const view = playerView(fixtureState(f));
+      const people = [
+        ...familyLayout(map, view).map((p) => ({ hex: p.hex, x: p.x, y: p.y, route: p.route })),
+        ...herds.flatMap((s) => villageLayout(map, s)).map((p) => ({ hex: p.hex, x: p.x, y: p.y, route: p.route })),
+      ];
+      for (const a of cattle) {
+        const r = bodyRadius(a.animal);
+        for (const person of people.filter((p) => p.hex === a.hex)) {
+          // Every point of the person's way, against every point of the animal's.
+          const way = person.route && person.route.length >= 2 ? person.route : [{ x: person.x, y: person.y }];
+          for (let i = 0; i < way.length; i++) {
+            const p0 = way[i] as { x: number; y: number };
+            const p1 = (way[i + 1] ?? p0) as { x: number; y: number };
+            for (let k = 0; k <= 20; k++) {
+              const q = { x: p0.x + ((p1.x - p0.x) * k) / 20, y: p0.y + ((p1.y - p0.y) * k) / 20 };
+              for (let j = 0; j < a.spots.length; j++) {
+                const s0 = a.spots[j] as { x: number; y: number };
+                const s1 = (a.spots[j + 1] ?? s0) as { x: number; y: number };
+                expect(gap(q, s0, s1) * W).toBeGreaterThanOrEqual(r + 0.4);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+});
+

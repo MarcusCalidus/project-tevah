@@ -16,7 +16,7 @@ import { groundModel, hexDistance, MAT, newSample, sampleGround } from './ground
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
-import { ANIMAL_GAP, besidePen, bodyRadius, herdAt, standingFacing, walkDirection } from './herds.ts';
+import { ANIMAL_GAP, besidePen, bodyRadius, DRIFT_REST, DRIFT_START, herdAt, HORNED, standingFacing, walkDirection } from './herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip } from './herds.ts';
 import { settlementPieces, villageLayout } from './people.ts';
 import { settlementLayout } from './placement.ts';
@@ -30,6 +30,9 @@ const OFF_STONES = 0.3;
 /** How far out in its own hex a head of cattle may reach (0.5 is the hex's edge). */
 const IN_HEX = 0.49;
 const OFF_PEOPLE = 0.6;
+/** How far the cattle keep from a market stall (world units: 5 m), and how far from the pen's middle they may graze (7 m). */
+const MARKET_CLEAR = 0.25;
+const NEAR_PEN = 0.4;
 /** A few steps from one spot to the next, metres. */
 const STEP = [0.6, 1.4] as const;
 const REST_CLIPS: readonly HerdClip[] = ['idle', 'idle_headlow', 'eating'];
@@ -78,11 +81,11 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
     // Everyone standing or walking: their places and their ways.
     const walkers: [Point, Point][] = people.map((p) => (p.route && p.route.length >= 2 ? [p.route[0] as Point, p.route[p.route.length - 1] as Point] : [{ x: p.x, y: p.y }, { x: p.x, y: p.y }]));
     const v = new Variation(hashInts(h.col, h.row, SALT.herds, 101));
-    // A cow, at every other settlement with a pen a bull (so both are seen), and now and then a second cow.
+    // A cow, at every other settlement with a pen a bull (so both are seen).
     const order = map.settlements.filter((x) => map.hexes[x]?.terrain === 'settlement' && settlementLayout(map, x).pen !== null).indexOf(hex);
     const first: HerdAnimal = order % 2 === 0 ? 'cow' : 'bull';
-    // Where the pen holds goats, the billy grazes outside too (two goats do not fit the pen).
-    const herd: HerdAnimal[] = first === 'bull' ? ['bull', 'billy'] : v.next() < 0.5 ? ['cow'] : ['cow', 'cow'];
+    // A billy goat grazes beside the cow (two goats do not fit a pen with a nanny).
+    const herd: HerdAnimal[] = first === 'bull' ? ['bull'] : ['cow', 'billy'];
     const taken: { r: number; ways: [Point, Point][] }[] = [];
     // Clear for a footprint of radius r (world units) whose middle is at p.
     const fits = (p: Point, r: number): boolean => {
@@ -94,22 +97,28 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         if (!besidePen(pen, q, OFF_STONES)) return false;
       }
       if (pieces.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r + r)) return false;
+      // Out by the pen, away from the market and the yard's houses: grazing ground, not the yard.
+      if (stalls.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < MARKET_CLEAR + r)) return false;
+      if (Math.hypot(p.x - pen.x, p.y - pen.y) > NEAR_PEN) return false;
       return true;
     };
     const herderAt = { x: herder.x, y: herder.y };
+    const stalls = settlementLayout(map, hex).stalls;
     herd.forEach((animal, i) => {
       const r = bodyRadius(animal) / W;
       const a = new Variation(hashInts(h.col, h.row, SALT.herds, 200 + i));
-      for (let attempt = 0; attempt < 200; attempt++) {
+      for (let attempt = 0; attempt < 600; attempt++) {
         const ang = a.range(0, Math.PI * 2);
         const dist = a.range(CATTLE_NEAR_HERDER.min, CATTLE_NEAR_HERDER.max);
         const first = { x: herderAt.x + Math.cos(ang) * dist, y: herderAt.y + Math.sin(ang) * dist };
         if (!fits(first, r)) continue;
         const spots: Point[] = [first];
+        const drift = walkDirection(a, animal);
         for (let k = 0; k < 2 && spots.length === k + 1; k++) {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as Point;
-            const t = walkDirection(a, animal);
+            // Horned: one way only, never turning round (herds.ts HORNED).
+            const t = HORNED.has(animal) ? drift : walkDirection(a, animal);
             const step = a.range(STEP[0], STEP[1]) / W;
             const next = { x: last.x + Math.cos(t) * step, y: last.y + Math.sin(t) * step };
             const near = Math.hypot(next.x - herderAt.x, next.y - herderAt.y);
@@ -128,8 +137,8 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         if (!mine.every(([p, q]) => walkers.every(([s, u]) => segmentGap(p, q, s, u) >= r + OFF_PEOPLE / W))) continue;
         if (!taken.every((tk) => mine.every(([p, q]) => tk.ways.every(([s, u]) => segmentGap(p, q, s, u) >= r + tk.r + ANIMAL_GAP / W)))) continue;
         taken.push({ r, ways: mine });
-        const rests = spots.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: a.range(7, 18) }));
-        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: a.range(0, 60), facing: standingFacing(a, animal) });
+        const rests = spots.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: HORNED.has(animal) ? a.range(DRIFT_REST[0], DRIFT_REST[1]) : a.range(7, 18) }));
+        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: HORNED.has(animal) ? a.range(0, DRIFT_START) : a.range(0, 60), facing: HORNED.has(animal) ? Math.atan2((spots[1] as Point).x - first.x, (spots[1] as Point).y - first.y) : standingFacing(a, animal) });
         break;
       }
     });

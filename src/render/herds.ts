@@ -4,14 +4,15 @@
  * (the map's hashes and each animal's own time, never the clock's start); this layer loads the files,
  * plays their clips and moves them.
  *
- * - An animal rests (stands, lowers its head, eats), turns in place towards its next spot and walks
- *   there at its own walking speed, its legs in the walk clip's own pace (`extras.walkSpeed` of
- *   herd_moves.glb is that pace in metres a second); clips change with a short cross-fade.
+ * - What each animal does when is art/herds.ts `herdPose`: horned ones drift one way and never turn
+ *   round; sheep go to and fro, turning in place with steps. Walks and turns last whole walk cycles
+ *   at about the animal's pace (`extras.walkSpeed` of herd_moves.glb); every clip's time is set from
+ *   the timetable, so a walk begins and ends on its planted pose and the two bodies stay in step.
  * - Frames only while an animal in view moves (index.ts asks, as for the figures); none at all for a
  *   still picture, reduced motion, a hidden page, the planning view or a software renderer: then
  *   every animal holds its calm pose at its first spot.
  * - At most `quality.herdAnimate` animals move at once, the nearest to the view's middle in view; the
- *   others hold where they are. Near the view the full files, beyond (and everywhere at the low
+ *   others hold still, each only once it is at rest (one in a step or a turn finishes it first). Near the view the full files, beyond (and everywhere at the low
  *   level) the `_lod1` files; far ones cast no shadow of their own.
  * - Every animal stands on a soft contact shadow (contact.ts) that follows it.
  * - Nothing on a hex that is not shown, nor in the mist's spill (explored.ts).
@@ -36,8 +37,6 @@ import { patchObject } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
-/** How long one clip takes to hand over to the next, seconds. */
-const CROSS_FADE = 0.35;
 /** Where in its rest clip an animal holds its calm pose (a share of the clip's length). */
 const CALM_AT = 0.3;
 
@@ -57,6 +56,17 @@ export function movingHerd(keys: readonly string[], inView: (key: string) => boo
       .sort((a, b) => distance(a) - distance(b) || (a < b ? -1 : 1))
       .slice(0, Math.max(0, cap)),
   );
+}
+
+/**
+ * Which animals advance this frame: those `movingHerd` picks, and every other that is not at rest
+ * (walking or turning with steps), so that an animal only ever stops at rest, never in the middle of a
+ * step or a turn. (Pure, for tests.)
+ */
+export function advancingHerd(keys: readonly string[], inView: (key: string) => boolean, distance: (key: string) => number, cap: number, atRest: (key: string) => boolean): Set<string> {
+  const out = movingHerd(keys, inView, distance, cap);
+  for (const k of keys) if (!atRest(k)) out.add(k);
+  return out;
 }
 
 interface Body {
@@ -191,7 +201,7 @@ export class Herds {
   setStill(still: boolean): void {
     if (still === this.still) return;
     this.still = still;
-    for (const b of this.beasts.values()) this.apply(b, herdPose(b.place, this.speed(b), still ? null : b.clock), true);
+    for (const b of this.beasts.values()) this.apply(b, herdPose(b.place, this.speed(b), still ? null : b.clock));
   }
 
   /** Brings the herds in line with a view (only what is explored and clear of the mist). */
@@ -242,33 +252,23 @@ export class Herds {
     group.add(b.near.root);
     if (b.far) group.add(b.far.root);
     this.choose(b, true);
-    this.apply(b, herdPose(place, this.speed(b), this.still ? null : b.clock), true);
+    this.apply(b, herdPose(place, this.speed(b), this.still ? null : b.clock));
     return b;
   }
 
-  /** Plays a pose: the clip (cross-faded when it changes), and the animal on the land at its place and facing. */
-  private apply(b: Beast, pose: HerdPose, reset: boolean): void {
+  /**
+   * Plays a pose on the body that shows: its clip at the pose's own time (and, while one rest clip
+   * hands over to the next, the earlier one with its share), and the animal on the land at its place
+   * and facing. The clips' times come from the timetable, never from a running mixer, so the full and
+   * the low-detail body show the same step whenever they are swapped, and a walk begins and ends on
+   * its planted pose (art/herds.ts: whole walk cycles).
+   */
+  private apply(b: Beast, pose: HerdPose): void {
     b.pose = pose;
-    for (const body of [b.near, b.far]) {
-      if (!body) continue;
-      const next = body.actions.get(pose.clip) ?? body.actions.get('idle');
-      if (!next) continue;
-      if (body.playing !== pose.clip || reset) {
-        const prev = body.playing ? body.actions.get(body.playing) : null;
-        next.reset().play();
-        if (reset || !prev || prev === next) {
-          for (const a of body.actions.values()) if (a !== next) a.stop();
-          next.setEffectiveWeight(1);
-          const d = next.getClip().duration;
-          next.time = this.still ? CALM_AT * d : pose.clipTime % d;
-        } else prev.crossFadeTo(next, CROSS_FADE, false);
-        body.playing = pose.clip;
-        if (reset) body.mixer.update(0);
-      }
-    }
+    this.playOn(b.showing === 'near' ? b.near : (b.far ?? b.near), pose);
     // The file's origin lies between the hind legs, the body's middle forward of it along its facing.
     const body = ANIMAL_BODY[b.place.animal];
-    const back = (((body.front - body.back) / 2) * M) as number;
+    const back = ((body.front - body.back) / 2) * M;
     const fx = Math.sin(pose.rotation);
     const fy = Math.cos(pose.rotation);
     const x = pose.x - fx * back;
@@ -278,6 +278,26 @@ export class Herds {
     b.group.rotation.set(0, pose.rotation - Math.PI / 2, 0);
     const i = this.contactIndex.get(b.place.key);
     if (i !== undefined) this.contacts.move('herds', i, pose.x, pose.y, pose.rotation - Math.PI / 2);
+  }
+
+  private playOn(body: Body, pose: HerdPose): void {
+    const main = body.actions.get(pose.clip) ?? body.actions.get('idle');
+    if (!main) return;
+    const other = pose.blend ? body.actions.get(pose.blend.clip) : undefined;
+    for (const a of body.actions.values()) if (a !== main && a !== other) a.stop();
+    const at = (a: AnimationAction, time: number, weight: number): void => {
+      if (!a.isRunning()) a.play();
+      a.enabled = true;
+      a.setEffectiveTimeScale(0);
+      a.setEffectiveWeight(weight);
+      const d = a.getClip().duration;
+      a.time = this.still ? CALM_AT * d : ((time % d) + d) % d;
+    };
+    const share = pose.blend && other ? pose.blend.weight : 0;
+    at(main, pose.clipTime, 1 - share);
+    if (pose.blend && other) at(other, pose.blend.clipTime, share);
+    body.playing = pose.clip;
+    body.mixer.update(0);
   }
 
   /** One soft patch under each animal, as long and as wide as its body. */
@@ -305,6 +325,8 @@ export class Herds {
     b.showing = near ? 'near' : 'far';
     b.near.root.visible = near;
     if (b.far) b.far.root.visible = !near;
+    // The body now shown takes the same step as the one it replaces.
+    if (b.pose) this.playOn(near ? b.near : (b.far ?? b.near), b.pose);
     const cast = this.quality.shadowMap > 0;
     b.near.root.traverse((o) => {
       if (o instanceof Mesh) o.castShadow = cast && near;
@@ -329,29 +351,31 @@ export class Herds {
     this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.m);
     const centre = this.nearAt;
-    const moving = movingHerd(
+    const inView = (key: string): boolean => {
+      const b = this.beasts.get(key) as Beast;
+      this.v.set(b.pose.x, this.heights.at(b.pose.x, b.pose.y), b.pose.y);
+      return this.frustum.containsPoint(this.v);
+    };
+    const moving = advancingHerd(
       [...this.beasts.keys()],
-      (key) => {
-        const b = this.beasts.get(key) as Beast;
-        this.v.set(b.pose.x, this.heights.at(b.pose.x, b.pose.y), b.pose.y);
-        return this.frustum.containsPoint(this.v);
-      },
+      inView,
       (key) => {
         const b = this.beasts.get(key) as Beast;
         return Math.hypot(b.pose.x - centre.x, b.pose.y - centre.z);
       },
       this.quality.herdAnimate,
+      (key) => !(this.beasts.get(key) as Beast).pose.moving,
     );
+    let seen = 0;
     for (const key of moving) {
       const b = this.beasts.get(key) as Beast;
       b.clock += dt;
-      this.apply(b, herdPose(b.place, this.speed(b), b.clock), false);
-      const body = b.showing === 'near' ? b.near : (b.far ?? b.near);
-      body.mixer.update(dt);
+      this.apply(b, herdPose(b.place, this.speed(b), b.clock));
       if (b.pose.walking) this.choose(b, false);
+      if (inView(key)) seen++;
     }
-    this.lastMoving = moving.size;
-    return moving.size > 0;
+    this.lastMoving = seen;
+    return seen > 0;
   }
 
   dispose(): void {

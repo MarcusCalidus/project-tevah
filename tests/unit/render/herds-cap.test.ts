@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allHerdsOf } from '../../../src/art/cattle.ts';
-import { movingHerd, shownHerds } from '../../../src/render/herds.ts';
+import { advancingHerd, movingHerd, shownHerds } from '../../../src/render/herds.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import { fixtureState, getMap, playerView, FIXTURES } from '../../../src/sim/index.ts';
 
@@ -35,4 +35,18 @@ describe('how many animals move at once (render/herds.ts)', () => {
     }
     expect(shownHerds(map, playerView(fixtureState('midgame'))).length).toBeGreaterThan(0);
   });
+
+  it('stops an animal only at rest: one beyond the cap or out of view finishes its step or turn first', () => {
+    const keys = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const distance = (k: string): number => keys.indexOf(k);
+    // A cap of two below six animals: the two nearest move; of the others, only those mid-step go on.
+    const atRest = (k: string): boolean => k !== 'e';
+    const going = advancingHerd(keys, () => true, distance, 2, atRest);
+    expect([...going].sort()).toEqual(['a', 'b', 'e']);
+    // Out of view and mid-step, it still finishes.
+    expect([...advancingHerd(keys, () => false, distance, 2, atRest)]).toEqual(['e']);
+    // All at rest and out of view: nothing advances.
+    expect(advancingHerd(keys, () => false, distance, 2, () => true).size).toBe(0);
+  });
 });
+
