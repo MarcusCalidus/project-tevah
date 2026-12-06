@@ -48,7 +48,11 @@ REPORT = os.path.join(ROOT, "tools", "out", "models", "build-report.json")
 MAX_TRIS = 20000
 TREE_TRIS = (300, 1500)
 LOD_TRIS = 150
-MAX_ASSETS_BYTES = 25 * 1024 * 1024
+# The size limits are the asset check's own (one file, read by both): everything under assets/ outside assets/audio/, and audio apart.
+with open(os.path.join(ROOT, "tools", "asset-check", "limits.json"), encoding="utf-8") as _fh:
+    _LIMITS = json.load(_fh)
+MAX_ASSETS_BYTES = _LIMITS["assetBytes"]
+MAX_AUDIO_BYTES = _LIMITS["audioBytes"]
 # buildings (the lead's budget, 2026-12-05): the home group, a settlement house, their low-detail versions
 BUILDING_TRIS = {"home": 6000, "home_lod": 900, "house": 1800, "house_lod": 300}
 
@@ -79,8 +83,12 @@ def args():
 
 
 def assets_size():
+    """The bytes under assets/ outside assets/audio/ (what MAX_ASSETS_BYTES limits); audio has its own limit."""
     total = 0
+    audio = os.path.join(ROOT, "assets", "audio")
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "assets")):
+        if dirpath == audio or dirpath.startswith(audio + os.sep):
+            continue
         for f in files:
             total += os.path.getsize(os.path.join(dirpath, f))
     return total
@@ -190,9 +198,9 @@ def main():
     report.extend(a_report)
     problems.extend(a_problems)
     total = assets_size()
-    print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
+    print(f"assets/ total outside assets/audio/: {total / 1024 / 1024:.2f} MiB of {MAX_ASSETS_BYTES / 1024 / 1024:.0f}")
     if total > MAX_ASSETS_BYTES:
-        problems.append(f"assets/ is {total} bytes, above {MAX_ASSETS_BYTES}")
+        problems.append(f"assets/ outside assets/audio/ is {total} bytes, above {MAX_ASSETS_BYTES}")
     with open(REPORT, "w", encoding="utf-8") as fh:
         json.dump({"models": report, "assets_bytes": total}, fh, indent=2)
     update_manifest(entries, full=not only)

@@ -24,8 +24,9 @@ export const MANIFEST_PATH = 'assets/manifest.json';
  * - `ASSET_BUDGET_BYTES`: 32 MiB (decision 133) for every counted file under `assets/` that is not under `assets/audio/`: models, textures, fonts.
  * - `AUDIO_BUDGET_BYTES`: 40 MiB (decision 121) for every counted file under `assets/audio/`. A file there that is no sound file is refused.
  */
-export const ASSET_BUDGET_BYTES = 32 * 1024 * 1024;
-export const AUDIO_BUDGET_BYTES = 40 * 1024 * 1024;
+const LIMITS = JSON.parse(readFileSync(join(import.meta.dirname, 'limits.json'), 'utf8')) as { assetBytes: number; audioBytes: number };
+export const ASSET_BUDGET_BYTES: number = LIMITS.assetBytes; // 32 MiB; the same file is read by tools/blender/build.py
+export const AUDIO_BUDGET_BYTES: number = LIMITS.audioBytes; // 40 MiB
 export const AUDIO_DIR = `${ASSETS_DIR}/audio/`;
 
 export const TEXTURE_EXTENSIONS: readonly string[] = [
@@ -104,37 +105,144 @@ const LICENCE_FILE = /^(?:OFL[^/]*\.txt|LICEN[CS]E[^/]*|COPYING[^/]*|[^/]*\.lice
 const LICENCE_EXTENSIONS: readonly string[] = ['', 'txt', 'md'];
 export const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file)) && LICENCE_EXTENSIONS.includes(ext(file));
 
-/** The audio containers that begin a file, so that a renamed file does not pass: RIFF/WAVE, OggS, fLaC, ID3, an MPEG or ADTS frame, `ftyp` of an audio brand, FORM/AIFF, and a few more. */
-export function looksLikeAudio(head: Buffer): boolean {
-  const text = (from: number, to: number): string => head.subarray(from, to).toString('latin1');
-  if (head.length >= 12 && text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') return true;
-  if (head.length >= 12 && text(0, 4) === 'FORM' && ['AIFF', 'AIFC'].includes(text(8, 12))) return true;
-  if (head.length >= 12 && text(4, 8) === 'ftyp' && ['M4A ', 'M4B ', 'M4P ', 'M4R ', 'F4A ', 'F4B ', '3ga '].includes(text(8, 12))) return true;
-  if (['OggS', 'fLaC', 'caff', 'wvpk', 'MAC ', 'TTA1', 'MThd', '.snd', 'dns.', 'FRM8', 'MPCK', 'DSD '].includes(text(0, 4))) return true;
-  if (head.length >= 5 && text(0, 3) === 'ID3' && [2, 3, 4].includes(head[3] ?? 0) && head[4] === 0) return true;
-  const [b0, b1, b2] = [head[0] ?? 0, head[1] ?? 0, head[2] ?? 0];
-  if (head.length >= 3 && b0 === 0xff && (b1 & 0xe0) === 0xe0) {
-    const layer = (b1 >> 1) & 3;
-    if (layer === 0) return (b1 & 0xf6) === 0xf0; // an ADTS (AAC) frame
-    return ((b1 >> 3) & 3) !== 1 && b2 >> 4 !== 15 && ((b2 >> 2) & 3) !== 3;
-  }
-  return false;
+// ---------------------------------------------------------------- what a file's first bytes say
+
+/** A licence text is small: well above the largest one in assets/ today (4,579 bytes) and above the full GPL (35 KB). */
+export const LICENCE_TEXT_MAX_BYTES = 64 * 1024;
+/** How much of a file's start is read: two MPEG frames fit. */
+const HEAD_BYTES = 4096;
+
+const MPEG_BITRATES: Record<string, readonly number[]> = {
+  v1l1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  v1l2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  v1l3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  v2l1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  v2l23: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+};
+const MPEG_RATES: Record<number, readonly number[]> = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+
+/** An MPEG audio frame header at `at`: its length in bytes, or undefined when the bytes are not a valid header (reserved bit combinations ruled out). */
+function mpegFrame(b: Buffer, at: number): number | undefined {
+  if (b.length < at + 4 || b[at] !== 0xff || ((b[at + 1] ?? 0) & 0xe0) !== 0xe0) return undefined;
+  const b1 = b[at + 1] ?? 0;
+  const b2 = b[at + 2] ?? 0;
+  const version = (b1 >> 3) & 3;
+  const layer = (b1 >> 1) & 3;
+  const bitrateIndex = b2 >> 4;
+  const rateIndex = (b2 >> 2) & 3;
+  const padding = (b2 >> 1) & 1;
+  if (version === 1 || layer === 0 || bitrateIndex === 0 || bitrateIndex === 15 || rateIndex === 3) return undefined;
+  const key = version === 3 ? `v1l${4 - layer}` : layer === 3 ? 'v2l1' : 'v2l23';
+  const bitrate = (MPEG_BITRATES[key]?.[bitrateIndex] ?? 0) * 1000;
+  const rate = MPEG_RATES[version]?.[rateIndex] ?? 0;
+  if (bitrate === 0 || rate === 0) return undefined;
+  if (layer === 3) return (Math.floor((12 * bitrate) / rate) + padding) * 4;
+  return Math.floor(((layer === 1 && version !== 3 ? 72 : 144) * bitrate) / rate) + padding;
 }
 
-/** The first bytes of a file say it is audio, whatever its name says. */
-export function isAudioByContent(path: string): boolean {
+/** An ADTS (AAC) frame header at `at`: its length, or undefined. */
+function adtsFrame(b: Buffer, at: number): number | undefined {
+  if (b.length < at + 7 || b[at] !== 0xff || ((b[at + 1] ?? 0) & 0xf6) !== 0xf0) return undefined;
+  if ((((b[at + 2] ?? 0) >> 2) & 15) >= 13) return undefined;
+  const length = (((b[at + 3] ?? 0) & 3) << 11) | ((b[at + 4] ?? 0) << 3) | ((b[at + 5] ?? 0) >> 5);
+  return length >= 7 ? length : undefined;
+}
+
+/** Two frame headers one frame apart: a single `FF Ex` at the start of a binary buffer is not enough. */
+function twoFrames(b: Buffer, frame: (b: Buffer, at: number) => number | undefined): boolean {
+  const first = frame(b, 0);
+  return first !== undefined && frame(b, first) !== undefined;
+}
+
+/**
+ * The audio container a file begins with, or undefined: RIFF/WAVE, OggS, fLaC, ID3, two MPEG or ADTS frames, `ftyp` of an audio brand,
+ * FORM/AIFF, EBML (Matroska and WebM, `.weba` and `.mka`), ASF (`.wma`), AMR and a few more. A renamed file does not pass by its name.
+ */
+export function audioContainer(head: Buffer): string | undefined {
+  const text = (from: number, to: number): string => head.subarray(from, to).toString('latin1');
+  if (head.length >= 12 && text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') return 'wav';
+  if (head.length >= 12 && text(0, 4) === 'FORM' && ['AIFF', 'AIFC'].includes(text(8, 12))) return 'aiff';
+  if (head.length >= 12 && text(4, 8) === 'ftyp' && ['M4A ', 'M4B ', 'M4P ', 'M4R ', 'F4A ', 'F4B ', '3ga '].includes(text(8, 12))) return 'mp4';
+  const tag = text(0, 4);
+  const byTag: Record<string, string> = { OggS: 'ogg', fLaC: 'flac', caff: 'caf', wvpk: 'wavpack', 'MAC ': 'ape', TTA1: 'tta', MThd: 'midi', '.snd': 'au', 'dns.': 'au', FRM8: 'dsdiff', MPCK: 'musepack', 'DSD ': 'dsf' };
+  if (byTag[tag] !== undefined) return byTag[tag];
+  if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'ebml';
+  if (head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11]))) return 'asf';
+  if (text(0, 5) === '#!AMR') return 'amr';
+  if (head.length >= 5 && text(0, 3) === 'ID3' && [2, 3, 4].includes(head[3] ?? 0) && head[4] === 0) return 'mpeg';
+  if (twoFrames(head, mpegFrame)) return 'mpeg';
+  if (twoFrames(head, adtsFrame)) return 'adts';
+  return undefined;
+}
+export const looksLikeAudio = (head: Buffer): boolean => audioContainer(head) !== undefined;
+
+/** The containers an extension names. An extension that is not here accepts any audio container. */
+const EXTENSION_CONTAINERS: Record<string, readonly string[]> = {
+  ogg: ['ogg'], oga: ['ogg'], opus: ['ogg'], spx: ['ogg'], ogx: ['ogg'], mogg: ['ogg'],
+  mp3: ['mpeg'], mp2: ['mpeg'], mp1: ['mpeg'], mpa: ['mpeg'], mpga: ['mpeg'],
+  wav: ['wav'], flac: ['flac'], aif: ['aiff'], aiff: ['aiff'], aifc: ['aiff'],
+  m4a: ['mp4'], m4b: ['mp4'], m4p: ['mp4'], m4r: ['mp4'], '3gp': ['mp4'], '3g2': ['mp4'], aac: ['adts', 'mp4'], adts: ['adts'],
+  weba: ['ebml'], mka: ['ebml'], wma: ['asf'], amr: ['amr'], caf: ['caf'], wv: ['wavpack'], ape: ['ape'], tta: ['tta'], au: ['au'], snd: ['au'], dsf: ['dsf'],
+};
+
+/** What else a file may begin as: an image, a model, a font or an archive (a USDZ is one). */
+export function otherContainer(head: Buffer): 'image' | 'model' | 'font' | 'archive' | undefined {
+  const text = (from: number, to: number): string => head.subarray(from, to).toString('latin1');
+  const t4 = text(0, 4);
+  if (t4 === '\x89PNG' || t4 === 'GIF8' || t4 === 'II*\0' || t4 === 'MM\0*' || (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)) return 'image';
+  if (head.length >= 12 && t4 === 'RIFF' && text(8, 12) === 'WEBP') return 'image';
+  if (head.length >= 4 && head[0] === 0 && head[1] === 0 && head[2] === 1 && head[3] === 0) return 'image';
+  if (head.length >= 12 && text(4, 8) === 'ftyp' && ['avif', 'avis', 'heic', 'heix', 'mif1', 'msf1'].includes(text(8, 12))) return 'image';
+  if (head[0] === 0xff && head[1] === 0x0a) return 'image';
+  if (t4 === 'glTF' || t4 === 'FBX ' || text(0, 7) === 'Kaydara' || t4 === 'DRAC' || text(0, 7) === 'BLENDER' || text(0, 8) === 'PXR-USDC') return 'model';
+  if (t4 === 'PK\x03\x04') return 'archive';
+  if (t4 === 'wOFF' || t4 === 'wOF2' || t4 === 'OTTO' || t4 === 'true' || t4 === 'ttcf' || (head[0] === 0 && head[1] === 1 && head[2] === 0 && head[3] === 0)) return 'font';
+  return undefined;
+}
+
+const describeHead = (head: Buffer): string => {
+  const audio = audioContainer(head);
+  if (audio) return `an audio container (${audio})`;
+  const other = otherContainer(head);
+  return other ? `a${other === 'image' || other === 'archive' ? 'n' : ''} ${other}` : 'no audio signature';
+};
+
+function readHead(path: string): Buffer {
   try {
     const fd = openSync(path, 'r');
     try {
-      const head = Buffer.alloc(12);
-      const n = readSync(fd, head, 0, 12, 0);
-      return looksLikeAudio(head.subarray(0, n));
+      const head = Buffer.alloc(HEAD_BYTES);
+      return head.subarray(0, readSync(fd, head, 0, HEAD_BYTES, 0));
     } finally {
       closeSync(fd);
     }
   } catch {
-    return false;
+    return Buffer.alloc(0);
   }
+}
+
+/** The first bytes of a file say it is audio, whatever its name says. */
+export const isAudioByContent = (path: string): boolean => audioContainer(readHead(path)) !== undefined;
+
+/**
+ * Why a file with a licence name is not a licence text, or undefined when it is one. A licence text is text: no larger than
+ * `LICENCE_TEXT_MAX_BYTES`, valid UTF-8, no NUL byte, and not beginning as audio, an image, a model, a font or an archive.
+ */
+export function licenceTextProblem(path: string): string | undefined {
+  const size = statSync(path).size;
+  if (size > LICENCE_TEXT_MAX_BYTES) return `is ${size} bytes, above ${LICENCE_TEXT_MAX_BYTES}`;
+  const bytes = readFileSync(path);
+  const head = bytes.subarray(0, HEAD_BYTES);
+  if (audioContainer(head)) return 'begins as an audio container';
+  const other = otherContainer(head);
+  if (other) return `begins as ${other === 'image' || other === 'archive' ? 'an' : 'a'} ${other}`;
+  if (bytes.includes(0)) return 'holds a NUL byte';
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return 'is not valid UTF-8';
+  }
+  return undefined;
 }
 
 const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -359,7 +467,7 @@ function countedFiles(root: string): string[] {
   const dir = join(root, ASSETS_DIR);
   return walk(dir)
     .map((file) => posix(relative(root, file)))
-    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !(isLicenceFile(file) && !isAudioByContent(join(root, file))));
+    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !(isLicenceFile(file) && licenceTextProblem(join(root, file)) === undefined));
 }
 
 /** The two sums the limits are checked against, in bytes: files under `assets/audio/`, and every other counted file under `assets/`. */
@@ -409,6 +517,10 @@ export function checkManifest(root: string): string[] {
     if (file.startsWith(AUDIO_DIR) && !isAudio(file) && !isAudioByContent(join(root, file))) {
       problems.push(`${file}: ${AUDIO_DIR} holds sound files only (instrument samples, ambient recordings, narration clips); a model, texture or font goes elsewhere under ${ASSETS_DIR}/ and counts against its own limit (CONTRIBUTING section 4).`);
     }
+    if (isLicenceFile(file)) {
+      problems.push(`${file}: named like a licence text but ${licenceTextProblem(join(root, file))}; a licence text is a small text (at most ${LICENCE_TEXT_MAX_BYTES} bytes, valid UTF-8, no NUL byte, not beginning as audio, an image, a model, a font or an archive), and anything else needs an entry (CONTRIBUTING section 4).`);
+      continue;
+    }
     if (isAudio(file) || isAudioByContent(join(root, file))) {
       if (!isAudio(file)) {
         problems.push(`${file}: its first bytes are an audio container but its name says otherwise; audio is allowed only with an audio extension, on record (CONTRIBUTING section 4).`);
@@ -423,6 +535,11 @@ export function checkManifest(root: string): string[] {
         problems.push(`${file}: an audio file with no entry in ${MANIFEST_PATH}; audio is allowed only on record, as one of ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4, decisions 72, 110).`);
         continue;
       }
+      const head = readHead(join(root, file));
+      const container = audioContainer(head);
+      const named = EXTENSION_CONTAINERS[ext(file)];
+      if (container === undefined) problems.push(`${file}: listed as audio but it begins as ${describeHead(head)}; a file must begin as the audio its extension names (CONTRIBUTING section 4).`);
+      else if (named !== undefined && !named.includes(container)) problems.push(`${file}: begins as ${container} audio, which the extension .${ext(file)} does not name (${named.join(', ')}).`);
       if (typeof sound.kind === 'string' && (KINDS as readonly string[]).includes(sound.kind) && !isAudioKind(sound.kind)) {
         problems.push(`${file}: an audio file listed as "${sound.kind}"; audio must be kind ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4).`);
       }
@@ -493,6 +610,25 @@ export function checkFontLicences(root: string): string[] {
 
 // ---------------------------------------------------------------- files outside assets/
 
+const IMAGE_SIGNATURES: Record<string, (head: Buffer) => boolean> = {
+  png: (h) => h.subarray(0, 4).toString('latin1') === '\x89PNG',
+  jpg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+  jpeg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+  gif: (h) => h.subarray(0, 4).toString('latin1') === 'GIF8',
+  webp: (h) => h.subarray(0, 4).toString('latin1') === 'RIFF' && h.subarray(8, 12).toString('latin1') === 'WEBP',
+};
+
+/** Why a screenshot under docs/checkpoints/ is not the image its extension names, or undefined. */
+function screenshotProblem(path: string): string | undefined {
+  const head = readHead(path);
+  const check = IMAGE_SIGNATURES[ext(path)];
+  if (check) return check(head) ? undefined : `its first bytes are ${describeHead(head)}, not a .${ext(path)} image`;
+  const audio = audioContainer(head);
+  if (audio) return `its first bytes are an audio container (${audio})`;
+  const other = otherContainer(head);
+  return other === 'model' || other === 'font' ? `its first bytes are a${other === 'model' ? ' model' : ' font'}` : undefined;
+}
+
 /** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); that includes every audio file: sound lives under `assets/audio/` only. */
 export function checkStray(root: string): string[] {
   const problems: string[] = [];
@@ -505,7 +641,10 @@ export function checkStray(root: string): string[] {
     }
     if (rel.startsWith(`${ASSETS_DIR}/`)) continue; // judged by checkManifest, audio included
     else if (isAudio(file)) problems.push(`${rel}: an audio file outside ${ASSETS_DIR}/; audio is allowed only under ${ASSETS_DIR}/audio/, on record in ${MANIFEST_PATH} (CONTRIBUTING section 4).`);
-    else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') continue;
+    else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') {
+      const wrong = screenshotProblem(file);
+      if (wrong) problems.push(`${rel}: ${wrong}; a file under docs/checkpoints/ must begin as the image its extension names.`);
+    }
     else problems.push(`${rel}: an image, model, font or video file outside ${ASSETS_DIR}/ (only ${ASSETS_DIR}/ may hold one, and docs/checkpoints/ images).`);
   }
   return problems;

@@ -230,7 +230,11 @@ describe('asset check: where files may be', () => {
   });
 
   it('allows screenshots under docs/checkpoints, nothing else there', () => {
-    expect(checkStray(repo({ 'docs/checkpoints/2026-12-05-map/desktop.png': 'x', 'docs/checkpoints/x/README.md': 'y' }))).toEqual([]);
+    // A screenshot must begin as the image its extension names (a real PNG signature), since the rule on renamed audio.
+    const root = repo({ 'docs/checkpoints/x/README.md': 'y' });
+    mkdirSync(join(root, 'docs/checkpoints/2026-12-05-map'), { recursive: true });
+    writeFileSync(join(root, 'docs/checkpoints/2026-12-05-map/desktop.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+    expect(checkStray(root)).toEqual([]);
     expect(checkStray(repo({ 'docs/checkpoints/x/a.glb': 'x' })).length).toBe(1);
   });
 
