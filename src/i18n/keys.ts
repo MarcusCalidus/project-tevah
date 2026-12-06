@@ -793,10 +793,10 @@ const STOCK_HELP_KEYS = {
 
 /**
  * The line for a stock that is short: it names the stock the order takes from (read from the order's own takes), and, where
- * the stock is made by one kind of work, what to do first. Without a stock among the takes, the general line.
+ * the stock is made by one kind of work, what to do first. An empty stock counts like any other. Without a stock among the takes, the general line.
  */
 export function stockLimitLines(takes: readonly OutlookAmount[]): readonly string[] {
-  const taken = takes.find((amount) => amount.amount > 0 && amount.resource in STOCK_NAME_KEYS)?.resource as keyof typeof STOCK_NAME_KEYS | undefined;
+  const taken = takes.find((amount) => amount.resource in STOCK_NAME_KEYS)?.resource as keyof typeof STOCK_NAME_KEYS | undefined;
   if (taken === undefined) return [t('ui.outlook.limit.stock')];
   const lines = [t('ui.outlook.limit.stock_named', { stock: t(STOCK_NAME_KEYS[taken]) })];
   const help = (STOCK_HELP_KEYS as Partial<Record<string, TextKey>>)[taken];

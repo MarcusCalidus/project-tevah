@@ -20,8 +20,12 @@ describe('the line for a stock that is short names the stock the order takes fro
     }
   });
 
-  it('takes the first stock among the takes, skipping a take of nothing and a take that is no stock', () => {
-    expect(stockLimitLines([take('stage'), take('logs', 0), take('beams')])[0]).toContain(t('ui.outlook.stock.beams'));
+  it('names a stock that is empty too (the commonest case for a first game), with its hint', () => {
+    expect(stockLimitLines([take('logs', 0)])).toEqual([t('ui.outlook.limit.stock_named', { stock: t('ui.outlook.stock.logs') }), t('ui.outlook.stock_help.logs')]);
+  });
+
+  it('takes the first stock among the takes, skipping a take that is no stock', () => {
+    expect(stockLimitLines([take('stage'), take('beams')])[0]).toContain(t('ui.outlook.stock.beams'));
   });
 
   it('falls back to the general line when no stock is among the takes', () => {
