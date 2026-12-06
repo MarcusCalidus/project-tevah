@@ -24,7 +24,15 @@ type Mix = readonly (readonly [ColourName, ToneName, number])[];
  */
 const PALETTE_OF: Readonly<Record<'cypress' | 'pine', Readonly<Record<string, Mix>>>> = {
   cypress: {
+    // The full model's core lies deep inside the column, under the tufts: it only shades their gaps,
+    // so it is well towards dusk. The low-detail core (seen from afar, few tufts over it) keeps the
+    // needles' own dark tone.
     needles: [
+      ['needle', 'deep', 0.3],
+      ['forestFloor', 'deep', 0.3],
+      ['dusk', 'base', 0.4],
+    ],
+    needles_lod: [
       ['needle', 'deep', 0.45],
       ['forestFloor', 'deep', 0.55],
     ],
@@ -47,21 +55,82 @@ const PALETTE_OF: Readonly<Record<'cypress' | 'pine', Readonly<Record<string, Mi
   },
 };
 
+/**
+ * The ground's dressing (tools/blender/models_plants.py), by the start of its file name: its cards
+ * brought to the tones of the ground they grow on, so a patch of grass is a gentle variation of the
+ * sward and never a spot on it. The terrain draws the meadow from yellow-olive to green, warmer and
+ * with less blue than the palette's meadow: grass is the hill's tone with the meadow's and some of
+ * the forest floor's olive (objects.ts lifts it, GRASS_LIGHT), on the hills the hill's own tone; scrub
+ * a step lighter than the meadow (lifted too, SCRUB_LIGHT); ferns the forest floor a step lighter;
+ * reeds between meadow and hill, a step lighter so they stand out by the water. The grass's tones
+ * were matched against the ground on screenshots of lush and dry meadow.
+ */
+const DRESSING: Readonly<Record<string, Readonly<Record<string, Mix>>>> = {
+  // The hills' dry grass (checked before the other patches).
+  grass_patch_c: {
+    grass_card: [
+      ['hill', 'base', 0.7],
+      ['clay', 'base', 0.15],
+      ['forestFloor', 'base', 0.15],
+    ],
+  },
+  grass_patch_: {
+    grass_card: [
+      ['hill', 'base', 0.5],
+      ['meadow', 'base', 0.3],
+      ['forestFloor', 'base', 0.2],
+    ],
+  },
+  scrub_: {
+    scrub_card: [
+      ['meadow', 'light', 0.45],
+      ['meadow', 'base', 0.3],
+      ['hill', 'base', 0.25],
+    ],
+  },
+  fern_: {
+    fern_card: [
+      ['forestFloor', 'light', 0.6],
+      ['meadow', 'base', 0.4],
+    ],
+  },
+  reeds_: {
+    reed_card: [
+      ['meadow', 'light', 0.45],
+      ['hill', 'light', 0.55],
+    ],
+  },
+};
+
 /** Which habit a model of the set is, by its file name (conifer_cypress_…, conifer_pine_…). */
 function habitOf(name: string): 'cypress' | 'pine' | null {
   return name.includes('cypress') ? 'cypress' : name.includes('pine') ? 'pine' : null;
+}
+
+/** The tones a part of a model of the set is brought to, and the group it is measured in, or null. */
+function mixOf(name: string, material: string): { mix: Mix; key: string } | null {
+  const habit = habitOf(name);
+  if (habit && name.startsWith('conifer_')) {
+    const own = habit === 'cypress' && material === 'needles' && name.endsWith('_lod1') ? 'needles_lod' : material;
+    const mix = PALETTE_OF[habit][own];
+    return mix ? { mix, key: `${habit}:${own}` } : null;
+  }
+  for (const [prefix, table] of Object.entries(DRESSING)) {
+    if (!name.startsWith(prefix)) continue;
+    const mix = table[material];
+    return mix ? { mix, key: `${prefix}:${material}` } : null;
+  }
+  return null;
 }
 
 export function toPalette(models: readonly { readonly name?: string; readonly parts: readonly ModelPart[] }[]): void {
   const colours = sceneColours();
   const groups = new Map<string, { mix: Mix; parts: ModelPart[] }>();
   for (const m of models) {
-    const habit = habitOf(m.name ?? '');
-    if (!habit) continue;
     for (const p of m.parts) {
-      const mix = PALETTE_OF[habit][p.material.name];
-      if (!mix) continue;
-      const key = `${habit}:${p.material.name}`;
+      const found = mixOf(m.name ?? '', p.material.name);
+      if (!found) continue;
+      const { mix, key } = found;
       const g = groups.get(key) ?? { mix, parts: [] };
       g.parts.push(p);
       groups.set(key, g);

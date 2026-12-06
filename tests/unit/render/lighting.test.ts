@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEPTH_BIAS_MAX, ENV, HEMI, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN, SUN_FILL_LIT } from '../../../src/render/lighting.ts';
+import { DEPTH_BIAS_MAX, ENV, HEMI, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, SKY_FILL_LOW, strength, SUN, SUN_FILL_LIT, SUN_LOW } from '../../../src/render/lighting.ts';
 import type { Light, LightLevel } from '../../../src/render/lighting.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../../../src/art/light.ts';
 import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
@@ -46,14 +46,22 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
   ];
 
   it('is in its final strength from the first frame, at every level, whether the sky comes or not', () => {
-    for (const level of levels) {
-      expect(strength(lightFor(level, false))).toBeCloseTo(strength(lightFor(level, true)), 9);
-      expect(strength(lightFor(level, false))).toBeCloseTo(HEMI + ENV, 9);
-    }
+    for (const level of levels) expect(strength(lightFor(level, false))).toBeCloseTo(strength(lightFor(level, true)), 9);
+    for (const level of ['medium', 'high'] as const) expect(strength(lightFor(level, false))).toBeCloseTo(HEMI + ENV, 9);
+    // The low level never takes the sky's picture: one light from the first frame on.
+    expect(lightFor('low', true)).toEqual(lightFor('low', false));
+    // Its fill is a little stronger (lighting.ts, step 13b), never so much that a change of level rises by more
+    // than 2 % in a frame at 10 frames a second (the browser test of map-heavy.spec.ts, which would allow
+    // up to about 8 % in all); this test holds it under 5 %.
+    const low = strength(lightFor('low', false));
+    expect(low).toBeGreaterThanOrEqual(HEMI + ENV);
+    expect(low / (HEMI + ENV)).toBeLessThan(1.05);
     // The fill stands in for the environment, as strong as it.
     expect(strength({ sun: 0, hemi: 0, fill: SKY_FILL, env: 0 })).toBeCloseTo(ENV, 9);
   });
 
+  // Every light a level settles in: the largest change of each light between two of them.
+  const settled = levels.flatMap((l) => [lightFor(l, false), lightFor(l, true)]);
   for (const c of cases) {
     for (const skyAt of [null, 40, 200]) {
       for (const dt of [1 / 60, 1 / 20, 0.1]) {
@@ -66,7 +74,7 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
             expect(strength(b) - strength(a)).toBeLessThanOrEqual(strength(a) * SMALL_SHARE);
             // Each light changes over the fade, never at once: at most its whole change times dt / LIGHT_FADE, times the ease's steepest slope.
             for (const k of ['sun', 'hemi', 'fill', 'env'] as const) {
-              const whole = k === 'sun' ? Math.abs(SUN - SUN_FILL_LIT) : k === 'fill' ? SKY_FILL : k === 'env' ? ENV : HEMI;
+              const whole = Math.max(...settled.map((x) => x[k])) - Math.min(...settled.map((x) => x[k]));
               expect(Math.abs(b[k] - a[k])).toBeLessThanOrEqual((whole * 1.5 * dt) / LIGHT_FADE + 1e-9);
             }
           }
@@ -132,20 +140,55 @@ describe('a warm sun and a cool shade (art/light.ts, step 13a)', () => {
     const lit = lowLight({ east: 0, up: 0, south: 1 });
     const away = lowLight({ east: 0, up: 0, south: -1 });
     const top = lowLight({ east: 0, up: 1, south: 0 });
-    // A wall facing the sun is clearly lighter than one facing away, the ground lighter still.
-    expect(luma(lit) / luma(away)).toBeGreaterThan(1.6);
+    // A wall facing the sun is about twice as light as one facing away, a roof a little more (step 13b: 2 to 2.5).
+    expect(luma(lit) / luma(away)).toBeGreaterThan(1.8);
+    expect(luma(lit) / luma(away)).toBeLessThan(2.5);
     expect(luma(top) / luma(away)).toBeGreaterThan(1.9);
+    expect(luma(top) / luma(away)).toBeLessThan(2.5);
     // The face in the sun is warmer (less blue for its red) than the face in the shade.
     expect(lit[2] / lit[0]).toBeLessThan((away[2] / away[0]) * 0.85);
     // And the shade is never dark: the sky lights it with more than a third of what lights the ground.
     expect(luma(away) / luma(top)).toBeGreaterThan(0.35);
   });
 
+  it('has one sun at the low level: every face turned away from it gets the same light, whichever way it faces', () => {
+    const away = [
+      { east: 0, up: 0, south: -1 },
+      { east: -1, up: 0, south: 0 },
+      { east: -Math.SQRT1_2, up: 0, south: -Math.SQRT1_2 },
+    ].map((n) => luma(lowLight(n)));
+    for (const a of away) expect(a).toBeCloseTo(away[0] as number, 9);
+    // Every face the sun reaches is lighter than all of them.
+    for (const n of [
+      { east: 1, up: 0, south: 0 },
+      { east: 0, up: 0, south: 1 },
+      { east: 0, up: 1, south: 0 },
+      { east: -0.3, up: 0.9, south: -0.3 },
+    ])
+      expect(luma(lowLight(n))).toBeGreaterThan(away[0] as number);
+  });
+
+  it('keeps the open land at the low level about as light as when its sun shone straight down (before step 13b)', () => {
+    // Then: SUN_FILL_LIT straight down on the land, SKY_FILL and HEMI as now. The land is seldom flat and
+    // often tilted towards the sun and the viewer, so on screen it measured within a few percent.
+    const pale = lin(PALETTE.sky.pale);
+    const paper = lin(PALETTE.paper.base);
+    const fill = pale.map((v, i) => v + ((paper[i] as number) - v) * 0.25);
+    const then = [0, 1, 2].map((i) => (lin(SUN_TONE)[i] as number) * SUN_FILL_LIT + (fill[i] as number) * SKY_FILL + (lin(SKY_SHADE_TONE)[i] as number) * HEMI);
+    const now = luma(lowLight({ east: 0, up: 1, south: 0 }));
+    expect(now / luma(then)).toBeGreaterThan(0.88);
+    expect(now / luma(then)).toBeLessThan(1.05);
+  });
+
   it('gives the sun its full strength where the sky’s picture lights the shade, a weaker one where the even fill does', () => {
     for (const level of ['medium', 'high'] as const) expect(lightFor(level, true).sun).toBe(SUN);
-    for (const level of ['low', 'medium', 'high'] as const) expect(lightFor(level, false).sun).toBe(SUN_FILL_LIT);
-    expect(lightFor('low', true).sun).toBe(SUN_FILL_LIT);
+    for (const level of ['medium', 'high'] as const) expect(lightFor(level, false).sun).toBe(SUN_FILL_LIT);
     expect(SUN_FILL_LIT).toBeLessThan(SUN);
+    // The low level's own, raised with its fill by the same share (lighting.ts, step 13b), and no stronger than the full sun.
+    expect(lightFor('low', false).sun).toBe(SUN_LOW);
+    expect(lightFor('low', false).fill).toBe(SKY_FILL_LOW);
+    expect(SUN_LOW / SUN_FILL_LIT).toBeCloseTo(SKY_FILL_LOW / SKY_FILL, 9);
+    expect(SUN_LOW).toBeLessThanOrEqual(SUN);
     // The fade takes the sun along with the shade: no step when the sky arrives.
     const f = new LightFader(lightFor('high', false));
     f.to(lightFor('high', true));

@@ -54,7 +54,13 @@ const SCAFFOLD_FILE = (level: number): string => `ark_scaffold_${level}`;
 /** How far the hull's tar is mixed from the palette's tar towards its earth, and how much more of the sky it takes. */
 const TAR_WARMTH = 0.45;
 const TAR_SKY = 2.6;
-const TAR_WITHOUT_SKY = 1.0; // the low level's even light (index.ts: SKY_FILL) stands in for the sky
+/**
+ * The tar's tone where the sky's picture does not light the scene (the low level; lighting.ts), as a
+ * share of its tone where it does. The low level's sun and fill are stronger (lighting.ts LOW_RAISE)
+ * and the sun lies on the wall towards the viewer there too, so the tar takes its light like the
+ * timbers round it; this keeps it as much darker than the land and the timbers as at the high level.
+ */
+const TAR_WITHOUT_SKY = 0.85;
 
 /**
  * From this zoom on the far stand-ins are used (index.ts: where trees turn to their low-detail shapes),
@@ -289,8 +295,7 @@ export class ArkLayer {
     m.color = this.tarTone.clone().multiplyScalar(TAR_WITHOUT_SKY + (1 - TAR_WITHOUT_SKY) * this.skyShare);
     m.roughness = 0.45;
     m.metalness = 0;
-    // The wall towards the viewer lies in the sun's shade: the sky lights it a little more than it
-    // lights raw wood, as it would a glossy coat.
+    // The sky lights the coat a little more than it lights raw wood, as it would a glossy coat.
     m.envMapIntensity = TAR_SKY;
   }
 
@@ -300,8 +305,8 @@ export class ArkLayer {
 
   /**
    * How much of the sky's environment lights the scene (0 to 1; lighting.ts fades it in and out).
-   * Where it does not, the tarred wall towards the viewer, in the sun's shade, would be black: its
-   * tone is lifted instead, in step with the fade.
+   * Where it does not (the low level), the tar's tone is set to TAR_WITHOUT_SKY of its own, in step
+   * with the fade.
    */
   setSkyLit(share: number): void {
     const k = Math.min(1, Math.max(0, share));

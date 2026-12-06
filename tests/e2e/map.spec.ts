@@ -1,5 +1,6 @@
 import { expect, languages, test } from './fixtures.ts';
 import { centre, data, map, openFixtureShown, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
+import { SUN_FROM } from '../../src/art/light.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -108,4 +109,15 @@ test('the family stands on the map, and a still picture holds still', async ({ p
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+test('the sun shines from the south-east at every level, also where it casts no shadow', async ({ page }, testInfo) => {
+  // Before step 13b the low level (no shadow map) left the sun at three.js's default, straight overhead.
+  const l = Math.hypot(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south);
+  const expected = [SUN_FROM.east, SUN_FROM.up, SUN_FROM.south].map((v) => (v / l).toFixed(2)).join(',');
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1');
+  await expect(map(page)).toHaveAttribute('data-sun', expected);
+  await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('medium'));
+  await expect(map(page)).toHaveAttribute('data-quality', 'medium');
+  await expect(map(page)).toHaveAttribute('data-sun', expected);
 });
