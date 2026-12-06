@@ -243,7 +243,13 @@ describe('the side walls over the bay borders', () => {
             // The west bay's east border and the east bay's west border, as placed.
             const a = borderColours(file(w), w.node, w.mirror, true);
             const c = borderColours(file(e), e.node, e.mirror, false);
-            expect(a.size, `${d.hull_length} ${d.door_position} ${step}${low} bays ${b}|${b + 1}`).toBeGreaterThan(0);
+            const where = `${d.hull_length} ${d.door_position} ${step}${low} bays ${b}|${b + 1}`;
+            expect(a.size, where).toBeGreaterThan(0);
+            // Nearly every corner on one side has its partner on the other (the entrance's opening and
+            // a step's own top edge aside), so a mismatch cannot hide behind a key that finds none.
+            const matched = [...a.keys()].filter((key) => c.has(key)).length;
+            expect(matched / a.size, `${where}: ${matched} of ${a.size} matched`).toBeGreaterThanOrEqual(0.9);
+            expect(matched / c.size, `${where}: ${matched} of ${c.size} matched`).toBeGreaterThanOrEqual(0.9);
             for (const [key, ca] of a) {
               const cb = c.get(key);
               if (!cb) continue;
@@ -256,6 +262,51 @@ describe('the side walls over the bay borders', () => {
       }
     }
     expect(pairs).toBeGreaterThan(1000);
+  });
+});
+
+describe('the baked shade at the bay borders (ark_build.py, bake)', () => {
+  it('is as deep at a border corner as at the other corners of its course: no light column at the borders', () => {
+    const lum = (c: Float32Array, i: number): number => 0.2126 * (c[i * 3] as number) + 0.7152 * (c[i * 3 + 1] as number) + 0.0722 * (c[i * 3 + 2] as number);
+    let checked = 0;
+    for (const file of ['ark_bay_mid', 'ark_bay_end', 'ark_bay_mid_lod1', 'ark_bay_end_lod1']) {
+      const names = (file.startsWith('ark_bay_mid') ? ['', '_door', '_seam'] : ['', '_door']).flatMap((v) => ['frame_2', 'frame_3', 'frame_4', ...COAT_STEPS].map((n) => n + v));
+      for (const node of names) {
+        let atBorder = 0;
+        let inside = 0;
+        let n = 0;
+        for (const g of prims(file, node)) {
+          if (g.col.length === 0) continue;
+          // Corners of the side walls' outward faces, by plane and height.
+          const groups = new Map<string, number[]>();
+          for (let i = 0; i < g.pos.length / 3; i++) {
+            const z = g.pos[i * 3 + 2] as number;
+            const nz = g.nor[i * 3 + 2] as number;
+            if (Math.abs(z) < (50 * 0.445) / 2 - 0.4 || nz * Math.sign(z) < 0.9) continue;
+            const key = [g.pos[i * 3 + 1], z, nz].map((v) => (v as number).toFixed(3)).join(',');
+            groups.set(key, [...(groups.get(key) ?? []), i]);
+          }
+          for (const idx of groups.values()) {
+            const x = (i: number): number => g.pos[i * 3] as number;
+            // A border corner (an end bay's own end is the ark's end, not a border) and the nearest
+            // other corner at its height on the same plane.
+            for (const i of idx.filter((q) => Math.abs(Math.abs(x(q)) - BAY_M / 2) < 1e-3 && !(file.startsWith('ark_bay_end') && x(q) < 0))) {
+              const others = idx.filter((q) => Math.abs(Math.abs(x(q)) - BAY_M / 2) > 0.3);
+              if (others.length === 0) continue;
+              const j = others.reduce((best, q) => (Math.abs(x(q) - x(i)) < Math.abs(x(best) - x(i)) ? q : best));
+              atBorder += lum(g.col, i);
+              inside += lum(g.col, j);
+              n++;
+            }
+          }
+        }
+        if (n === 0) continue;
+        checked++;
+        expect(atBorder / inside, `${file} ${node}: border corners against the others at their height (${n})`).toBeGreaterThan(0.95);
+        expect(atBorder / inside, `${file} ${node}: border corners against the others at their height (${n})`).toBeLessThan(1.05);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 });
 
