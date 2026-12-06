@@ -345,9 +345,20 @@ function outsideGround(g: BuildingGround, wx: number, wy: number): number {
 
 // ----- The building ground as painted -----
 
-/** How far inside its rectangle the painted ground's edge lies on average, and how far it wanders in and out (world units). */
+/** How far inside its rectangle the painted ground's edge lies on average (world units). */
 const SITE_IN = 0.03;
-const SITE_WANDER = 0.115;
+/**
+ * How far the edge wanders out and in (world units, never quite reached). Every shape the painted
+ * ground is joined from wanders by the same amount at the same point, so the joined edge reads as
+ * one edge: the hull and the work's pieces lie far enough inside the strip and the kept ground that
+ * neither the wander nor a tuft of grass reaches them.
+ */
+const SITE_OUT = 0.065;
+const SITE_INWARD = 0.045;
+/** The wander's softness: a wander of this size goes about three quarters of the way out or in. */
+const SITE_SOFT = 0.6;
+/** How softly the shapes are joined (world units): no corner where two outlines meet. */
+const SITE_JOIN = 0.08;
 /** Its corners are rounded off with this radius. */
 const SITE_CORNER = 0.28;
 /** How far beyond the painted edge the grass round it is worn, and how far inside it tufts of grass hold on. */
@@ -372,17 +383,22 @@ function roundRectEdge(r: Rect, radius: number, wx: number, wy: number): number 
 
 /** A cheap test: whether a point lies near enough to the building ground to be painted by it. */
 function nearGround(g: BuildingGround, wx: number, wy: number): boolean {
-  const m = SITE_FADE + SITE_WANDER + 0.05;
+  const m = SITE_FADE + SITE_OUT + 0.1;
   return wx > Math.min(g.x0, g.strip.x0) - m && wx < Math.max(g.x1, g.strip.x1) + m && wy > Math.min(g.y0, g.strip.y0) - m && wy < Math.max(g.y1, g.strip.y1) + m;
 }
 
 const strips = new WeakMap<BuildingGround, Rect>();
 
-/** The ark's strip as painted: a little longer at the east end, so the hull's end wall stands on trodden earth. */
+/**
+ * The ark's strip as painted: wider and longer at both ends, so that the widest and longest hull
+ * stands on trodden earth with no tuft at its walls however far the edge wanders in (0.08 past the
+ * walls and the west end; the east end a little more, to the ark hex's side).
+ */
+const STRIP_CORNER = 0.06;
 function paintedStrip(g: BuildingGround): Rect {
   let r = strips.get(g);
   if (!r) {
-    r = { ...g.strip, x1: g.strip.x1 + 0.05 };
+    r = { x0: g.strip.x0 - 0.05, x1: g.strip.x1 + 0.07, y0: g.strip.y0 - 0.02, y1: g.strip.y1 + 0.02 };
     strips.set(g, r);
   }
   return r;
@@ -397,7 +413,7 @@ function paintedStrip(g: BuildingGround): Rect {
  */
 const keeps = new WeakMap<BuildingGround, readonly Rect[]>();
 /** How far outside the outermost placed piece the kept ground reaches, and the rounding of its corners. */
-const KEEP_CLEAR = 0.06;
+const KEEP_CLEAR = 0.065;
 const KEEP_CORNER = 0.1;
 
 function siteKeep(g: BuildingGround): readonly Rect[] {
@@ -408,32 +424,43 @@ function siteKeep(g: BuildingGround): readonly Rect[] {
     // The north pile, about 0.07 in from the edge, with a pile's length on either side of its places.
     const west = Math.min(g.eastX - 1.0, g.arkEast - 1.0);
     const east = Math.min(Math.max(g.eastX - 1.0, g.arkEast - 1.0), g.eastX - 0.12);
-    const north = { x0: west - 0.2, x1: east + 0.2, y0: g.y0 + 0.07 - 0.07 - KEEP_CLEAR, y1: g.y0 + 0.2 };
+    const north = { x0: west - 0.2, x1: east + 0.2, y0: g.y0 + 0.02 - KEEP_CLEAR, y1: g.y0 + 0.2 };
     k = [south, north];
     keeps.set(g, k);
   }
   return k;
 }
 
-/** The edge's wander, from about −1 to 1, at several sizes. */
+/**
+ * How far the edge lies in from (positive) or out beyond (negative) its shapes' outlines here: a
+ * wander at several sizes, eased so that it never goes past SITE_OUT or SITE_INWARD.
+ */
 function edgeWander(wx: number, wy: number, minWave: number): number {
-  return fbm(wx * 1.1, wy * 1.1, NOISE.edge + 5, 2) * 0.75 + fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.28 + fbm(wx * 15, wy * 15, NOISE.edge + 6, 2, minWave) * 0.1;
+  const w = fbm(wx * 1.1, wy * 1.1, NOISE.edge + 5, 2) * 0.75 + fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.45 + fbm(wx * 15, wy * 15, NOISE.edge + 6, 2, minWave) * 0.2;
+  const e = Math.tanh(w / SITE_SOFT);
+  return e > 0 ? e * SITE_INWARD : e * SITE_OUT;
 }
 
-/** Signed distance to the ground kept round the work's pieces, its edge wandering a little: negative inside. */
+/** The smaller of two distances, joined softly (never larger than the smaller one). */
+function softMin(a: number, b: number): number {
+  const h = Math.max(SITE_JOIN - Math.abs(a - b), 0) / SITE_JOIN;
+  return Math.min(a, b) - h * h * SITE_JOIN * 0.25;
+}
+
+/** Signed distance to the ground kept round the work's pieces, wandering as the whole edge does: negative inside. */
 function keepEdge(g: BuildingGround, wx: number, wy: number, wander: number): number {
   let d = Infinity;
-  for (const r of siteKeep(g)) d = Math.min(d, roundRectEdge(r, KEEP_CORNER, wx, wy));
-  return d + wander * SITE_WANDER * 0.45;
+  for (const r of siteKeep(g)) d = softMin(d, roundRectEdge(r, KEEP_CORNER, wx, wy));
+  return d + wander;
 }
 
 function edgeOf(g: BuildingGround, wx: number, wy: number, wander: number, keep: number): number {
-  // The rectangle, wandering in and out, joined with the strip the longest ark needs, which wanders
-  // only a little (the ark always stands on its ground, with trodden earth along its walls), and with
-  // the ground kept round the work's pieces.
-  const rect = roundRectEdge(g, SITE_CORNER, wx, wy) + SITE_IN + wander * SITE_WANDER * 1.8;
-  const strip = roundRectEdge(paintedStrip(g), 0.1, wx, wy) + wander * SITE_WANDER * 0.5;
-  return Math.min(rect, strip, keep);
+  // The rectangle, the strip the longest ark needs (the ark always stands on its ground, with trodden
+  // earth along its walls) and the ground kept round the work's pieces, softly joined: each wanders
+  // by the same amount here, so the joined edge wanders as one.
+  const rect = roundRectEdge(g, SITE_CORNER, wx, wy) + SITE_IN + wander;
+  const strip = roundRectEdge(paintedStrip(g), STRIP_CORNER, wx, wy) + wander;
+  return softMin(softMin(rect, strip), keep);
 }
 
 /**
@@ -455,10 +482,12 @@ function siteInto(s: Sample, g: BuildingGround, wx: number, wy: number, scale: n
   const keep = keepEdge(g, wx, wy, wander);
   const d = edgeOf(g, wx, wy, wander, keep);
   if (d < 0) {
-    // Tufts of grass near the edge: patches, thinning out further in, and none where the work's
-    // pieces stand (only along the outer rim of the ground kept round them).
+    // Tufts of grass near the edge: patches, thinning out further in, and none where the hull and the
+    // work's pieces stand (only along the outer rim of the strip and of the ground kept round them,
+    // which wanders as the edge does).
     const margin = smoothstep(-SITE_MARGIN, 0, d);
-    const kept = smoothstep(-0.02, -0.045, keep);
+    const strip = roundRectEdge(paintedStrip(g), STRIP_CORNER, wx, wy) + wander;
+    const kept = smoothstep(-0.01, -0.03, Math.min(keep, strip));
     const tuft = fbm(wx * 9, wy * 9, NOISE.grass + 13, 2, minWave);
     if (margin > 0 && tuft > 0.5 - margin * 0.42 + kept * 2) {
       s.mat = MAT.meadow;

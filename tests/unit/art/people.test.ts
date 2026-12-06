@@ -4,10 +4,10 @@ import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout, villagersOf } from '../../../src/art/people.ts';
 import { siteLayout } from '../../../src/art/placement.ts';
-import { siteWork } from '../../../src/art/ark.ts';
+import { arkExtent, siteWork } from '../../../src/art/ark.ts';
 import { shownAt, shownHex } from '../../../src/render/explored.ts';
 import { peopleOf, shownPeople } from '../../../src/render/figures.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import { features } from '../../../src/art/features.ts';
 import { hexAtWorld } from '../../../src/art/hex.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
@@ -55,19 +55,31 @@ describe('the ark’s footprint is one building ground', () => {
     }
   });
 
-  it('carries the whole hull on trodden earth, right up to its walls and ends (step 13a: the edge wanders, the hull does not)', () => {
+  it('carries the whole hull on trodden earth, right up to its walls and ends, for every length and width of the design (step 13a: the edge wanders, the hull does not)', () => {
     const model = groundModel(map);
     const s = newSample();
+    const hulls: { what: string; x0: number; x1: number; y0: number; y1: number }[] = [];
     for (const fixture of FIXTURES) {
       const hull = siteWork(map, playerView(fixtureState(fixture))).hull;
-      if (!hull) continue;
-      const IN = 0.01;
-      for (let i = 0; i <= 40; i++) {
-        for (let j = 0; j <= 4; j++) {
-          const x = hull.x0 + IN + ((hull.x1 - hull.x0 - 2 * IN) * i) / 40;
-          const y = hull.y0 + IN + ((hull.y1 - hull.y0 - 2 * IN) * j) / 4;
+      if (hull) hulls.push({ what: fixture, ...hull });
+    }
+    const options = (id: string): readonly number[] => (DESIGN_PARAMETERS.find((p) => p.id === id)?.options ?? []) as readonly number[];
+    for (const length of options('hull_length')) {
+      for (const width of options('hull_width')) {
+        const e = arkExtent(map, length, width);
+        expect(e).not.toBeNull();
+        if (e) hulls.push({ what: `${length}×${width}`, x0: e.x0, x1: e.x1, y0: e.rowY - e.half, y1: e.rowY + e.half });
+      }
+    }
+    expect(hulls.length).toBeGreaterThan(12);
+    const IN = 0.01;
+    for (const hull of hulls) {
+      for (let i = 0; i <= 60; i++) {
+        for (let j = 0; j <= 6; j++) {
+          const x = hull.x0 + IN + ((hull.x1 - hull.x0 - 2 * IN) * i) / 60;
+          const y = hull.y0 + IN + ((hull.y1 - hull.y0 - 2 * IN) * j) / 6;
           sampleGround(model, x, y, 64, s);
-          expect(s.mat, `${fixture} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
+          expect(s.mat, `${hull.what} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
         }
       }
     }

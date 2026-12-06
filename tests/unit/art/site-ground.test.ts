@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { groundModel, MAT, newSample, sampleGround, siteEdge } from '../../../src/art/ground.ts';
-import { buildingGround, siteTracks, trackDistance } from '../../../src/art/site.ts';
+import { BUILDING_FEATHER, buildingGround, siteTracks, trackDistance } from '../../../src/art/site.ts';
 import { getMap } from '../../../src/sim/index.ts';
 
 const map = getMap();
@@ -38,9 +38,60 @@ describe('the building ground as painted', () => {
     const spread = Math.max(...ys) - Math.min(...ys);
     expect(spread).toBeGreaterThan(0.05);
     // It never reaches past the footprint's own margin round the levelled ground.
-    expect(Math.max(...ys)).toBeLessThan(g.y1 + 0.12);
+    expect(Math.max(...ys)).toBeLessThan(g.y1 + BUILDING_FEATHER);
     // And it turns gently: no step between neighbouring samples is a corner.
     for (let i = 1; i < ys.length; i++) expect(Math.abs((ys[i] as number) - (ys[i - 1] as number))).toBeLessThan(0.05);
+  });
+
+  it('wanders as one edge all round, where the rectangle, the ark’s strip and the ground kept round the work join (painted, tufts and all)', () => {
+    if (!g) throw new Error('no building ground');
+    const model = groundModel(map);
+    const s = newSample();
+    const strip = g.strip;
+    // Each side: points along it, and the way outwards across it.
+    const sides: { name: string; from: (t: number) => { x: number; y: number }; out: { x: number; y: number }; t0: number; t1: number }[] = [
+      { name: 'south', from: (t) => ({ x: t, y: g.y1 - 0.5 }), out: { x: 0, y: 1 }, t0: g.x0 + 0.3, t1: g.x1 - 0.3 },
+      { name: 'north', from: (t) => ({ x: t, y: g.y0 + 0.5 }), out: { x: 0, y: -1 }, t0: g.x0 + 0.3, t1: g.x1 - 0.3 },
+      { name: 'west end', from: (t) => ({ x: g.x0 + 0.5, y: t }), out: { x: -1, y: 0 }, t0: strip.y0 - 0.1, t1: strip.y1 + 0.1 },
+      { name: 'east end', from: (t) => ({ x: g.x1 - 0.5, y: t }), out: { x: 1, y: 0 }, t0: g.y0 + 0.3, t1: g.y1 - 0.3 },
+    ];
+    /** How far a run of edge points strays from the straight line through its ends, at most. */
+    const bend = (v: readonly number[]): number => {
+      const a = v[0] as number;
+      const b = v[v.length - 1] as number;
+      return Math.max(...v.map((y, i) => Math.abs(y - (a + ((b - a) * i) / (v.length - 1)))));
+    };
+    const STEP = 0.02;
+    // 0.4 world units, about 8 m: no stretch that long is ruler-straight; it strays at least 6 cm
+    // from a straight line (the edge as drawn), 8 cm where tufts of grass hold on along it.
+    const WINDOW = 20;
+    for (const side of sides) {
+      const edge: number[] = [];
+      const painted: number[] = [];
+      for (let t = side.t0; t <= side.t1; t += STEP) {
+        const p = side.from(t);
+        // The edge itself (signed distance), by halving; and the first ground that is not trodden
+        // earth, step by step outwards (a tuft counts as grass).
+        let lo = 0;
+        let hi = 1.2;
+        for (let k = 0; k < 40; k++) {
+          const m = (lo + hi) / 2;
+          if (siteEdge(g, p.x + side.out.x * m, p.y + side.out.y * m) < 0) lo = m;
+          else hi = m;
+        }
+        edge.push(lo);
+        let d = 0;
+        for (; d < 1.2; d += 0.003) {
+          sampleGround(model, p.x + side.out.x * d, p.y + side.out.y * d, 128, s);
+          if (s.mat !== MAT.site) break;
+        }
+        painted.push(d);
+      }
+      for (let i = 0; i + WINDOW <= edge.length; i++) {
+        expect(bend(edge.slice(i, i + WINDOW)), `${side.name} edge near ${(side.t0 + i * STEP).toFixed(2)}`).toBeGreaterThan(0.003);
+        expect(bend(painted.slice(i, i + WINDOW)), `${side.name} painted near ${(side.t0 + i * STEP).toFixed(2)}`).toBeGreaterThan(0.004);
+      }
+    }
   });
 
   it('is the same every time it is sampled, and wears the grass round it', () => {
