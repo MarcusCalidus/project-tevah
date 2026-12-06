@@ -30,7 +30,7 @@ import { features, nearest, newNear } from './features.ts';
 import type { Features, Near, Plot } from './features.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
-import { BUILDING_FEATHER, BUILDING_LEVEL, buildingGround } from './site.ts';
+import { BUILDING_FEATHER, BUILDING_LEVEL, buildingGround, siteTracks, TRACK_EDGE, TRACK_HALF, trackDistance } from './site.ts';
 import type { BuildingGround } from './site.ts';
 
 export { buildingGround };
@@ -89,6 +89,8 @@ const FORD_REACH = 0.5;
 const FIELD_INSET = 0.1;
 export const FIELD_ROUND = 0.45;
 const FIELD_RAGGED = 0.03;
+/** The plot's edge also wanders in and out over longer stretches, so no plot reads as a drawn oval. */
+const FIELD_WANDER = 0.032;
 /** Width and rise of the low bank of rough grass round a plot; how flat a plot is levelled. */
 const FIELD_BANK = 0.045;
 const FIELD_BANK_RISE = 0.012;
@@ -164,6 +166,14 @@ export function plotDistance(lx: number, ly: number, plot?: Plot | null): number
 
 /** The plot's edge, without its raggedness. */
 export const FIELD_EDGE = 0.5 - FIELD_INSET - FIELD_BANK;
+
+/**
+ * The plot's edge as painted at a world point (in `plotDistance` terms): FIELD_EDGE wandering in and
+ * out over longer stretches and ragged at close detail (finer than `minWave` left out).
+ */
+export function plotEdge(wx: number, wy: number, minWave = 0): number {
+  return FIELD_EDGE + fbm(wx * 2.4, wy * 2.4, NOISE.soil + 12, 2) * FIELD_WANDER + fbm(wx * 6, wy * 6, NOISE.soil, 2, minWave) * FIELD_RAGGED;
+}
 
 // ----- The model of one map -----
 
@@ -333,6 +343,134 @@ function outsideGround(g: BuildingGround, wx: number, wy: number): number {
   return Math.max(0, groundEdge(g, wx, wy));
 }
 
+// ----- The building ground as painted -----
+
+/** How far inside its rectangle the painted ground's edge lies on average, and how far it wanders in and out (world units). */
+const SITE_IN = 0.03;
+const SITE_WANDER = 0.115;
+/** Its corners are rounded off with this radius. */
+const SITE_CORNER = 0.28;
+/** How far beyond the painted edge the grass round it is worn, and how far inside it tufts of grass hold on. */
+const SITE_FADE = 0.09;
+const SITE_MARGIN = 0.09;
+/** Wood chips: their grid, the share of cells near the hewing that hold one, their half length and half width. */
+const CHIP_CELL = 0.03;
+const CHIP_SHARE = 0.4;
+const CHIP_LONG = 0.0088;
+const CHIP_WIDE = 0.0032;
+/** Below this many pixels a chip's width is not drawn: the hewing shows as a pale scatter instead. */
+const CHIP_MIN_PX = 2.2;
+
+/** Signed distance to a rectangle with rounded corners: negative inside. */
+function roundRectEdge(r: Rect, radius: number, wx: number, wy: number): number {
+  const hx = (r.x1 - r.x0) / 2 - radius;
+  const hy = (r.y1 - r.y0) / 2 - radius;
+  const qx = Math.abs(wx - (r.x0 + r.x1) / 2) - hx;
+  const qy = Math.abs(wy - (r.y0 + r.y1) / 2) - hy;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+}
+
+/** A cheap test: whether a point lies near enough to the building ground to be painted by it. */
+function nearGround(g: BuildingGround, wx: number, wy: number): boolean {
+  const m = SITE_FADE + SITE_WANDER + 0.05;
+  return wx > Math.min(g.x0, g.strip.x0) - m && wx < Math.max(g.x1, g.strip.x1) + m && wy > Math.min(g.y0, g.strip.y0) - m && wy < Math.max(g.y1, g.strip.y1) + m;
+}
+
+const strips = new WeakMap<BuildingGround, Rect>();
+
+/** The ark's strip as painted: a little longer at the east end, so the hull's end wall stands on trodden earth. */
+function paintedStrip(g: BuildingGround): Rect {
+  let r = strips.get(g);
+  if (!r) {
+    r = { ...g.strip, x1: g.strip.x1 + 0.05 };
+    strips.set(g, r);
+  }
+  return r;
+}
+
+/**
+ * The painted edge of the building ground: its rectangle with rounded corners, the edge wandering in
+ * and out at several sizes (never ruler-straight). Signed: negative on the ground.
+ */
+export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0): number {
+  const wander = fbm(wx * 1.1, wy * 1.1, NOISE.edge + 5, 2) * 0.75 + fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.28 + fbm(wx * 15, wy * 15, NOISE.edge + 6, 2, minWave) * 0.1;
+  // The rectangle, wandering in and out, joined with the strip the longest ark needs, which wanders
+  // only a little: the ark always stands on its ground, with trodden earth along its walls.
+  const rect = roundRectEdge(g, SITE_CORNER, wx, wy) + SITE_IN + wander * SITE_WANDER * 1.8;
+  const strip = roundRectEdge(paintedStrip(g), 0.1, wx, wy) + wander * SITE_WANDER * 0.5;
+  return Math.min(rect, strip);
+}
+
+/**
+ * What the building ground puts at a point: trodden earth inside its edge, with tufts of grass holding
+ * on near the edge, the work tracks and the chips of the hewing; round it, grass worn by feet.
+ */
+function siteInto(s: Sample, g: BuildingGround, wx: number, wy: number, scale: number, minWave: number): void {
+  const d = siteEdge(g, wx, wy, minWave);
+  if (d < 0) {
+    // Tufts of grass near the edge: patches, thinning out further in.
+    const margin = smoothstep(-SITE_MARGIN, 0, d);
+    const tuft = fbm(wx * 9, wy * 9, NOISE.grass + 13, 2, minWave);
+    if (margin > 0 && tuft > 0.5 - margin * 0.42) {
+      s.mat = MAT.meadow;
+      s.wear = Math.max(s.wear, 0.4);
+      s.dust = 0.3 + (1 - margin) * 0.25;
+      return;
+    }
+    s.mat = MAT.site;
+    s.aux = margin;
+    const tr = trackDistance(siteTracks(g), wx, wy);
+    if (tr.along > 0) {
+      const wobble = fbm(wx * 9, wy * 9, NOISE.edge + 7, 2, minWave) * 0.006;
+      const deep = 0.55 + 0.25 * smoothstep(-0.4, 0.4, fbm(wx * 2.2, wy * 2.2, NOISE.soil + 8, 2));
+      s.wear = Math.max(s.wear, smoothstep(TRACK_HALF + TRACK_EDGE, TRACK_HALF, tr.d + wobble) * tr.along * deep);
+    }
+    chipInto(s, g, wx, wy, scale);
+    return;
+  }
+  // Round the ground: grass worn thin and dusty with its earth, in patches, fading out.
+  const patch = fbm(wx * 7, wy * 7, NOISE.edge + 8, 2, minWave) * 0.03;
+  s.dust = smoothstep(SITE_FADE * 1.4, 0, d + patch) * 0.7;
+  const wear = smoothstep(SITE_FADE, 0, d + patch) * 0.42;
+  s.wear = Math.max(s.wear, wear);
+}
+
+/**
+ * Wood chips where beams are hewn: along the south side, where the trestles stand (ark.ts
+ * `siteWork`), and a few anywhere on the ground. Each is a sliver at an angle of its own, inside a
+ * cell of its own (so two never touch or cross), drawn only where it is a few pixels wide; smaller,
+ * the ground there is only a little paler.
+ */
+function chipInto(s: Sample, g: BuildingGround, wx: number, wy: number, scale: number): void {
+  const band = smoothstep(g.rowY + 0.42, g.rowY + 0.62, wy) * smoothstep(g.y1 + 0.02, g.y1 - 0.12, wy);
+  const clusters = smoothstep(0.05, 0.45, fbm(wx * 2.2, wy * 2.2, NOISE.stones + 7, 2));
+  const share = CHIP_SHARE * (0.03 + 0.97 * band * clusters);
+  if (CHIP_WIDE * 2 * scale < CHIP_MIN_PX) {
+    s.chip = share * 0.35;
+    s.chipTone = 0.5;
+    return;
+  }
+  // Cells in rows set off by half a cell from the row before (bricks, never a square lattice).
+  const j = Math.floor(wy / CHIP_CELL);
+  const shift = (j & 1) * 0.5;
+  const i = Math.floor(wx / CHIP_CELL - shift);
+  if (hash2(i, j, NOISE.stones + 11) > share) return;
+  const cx = (i + shift + 0.3 + hash2(i, j, NOISE.stones + 12) * 0.4) * CHIP_CELL;
+  const cy = (j + 0.3 + hash2(i, j, NOISE.stones + 13) * 0.4) * CHIP_CELL;
+  const a = hash2(i, j, NOISE.stones + 14) * Math.PI;
+  const long = CHIP_LONG * (0.6 + 0.4 * hash2(i, j, NOISE.stones + 15));
+  const wide = CHIP_WIDE * (0.7 + 0.3 * hash2(i, j, NOISE.stones + 16));
+  const u = ((wx - cx) * Math.cos(a) + (wy - cy) * Math.sin(a)) / long;
+  const v = (-(wx - cx) * Math.sin(a) + (wy - cy) * Math.cos(a)) / wide;
+  // A sliver, pointed at one end and blunt at the other.
+  const taper = u > 0 ? 1 - u * 0.6 : 1;
+  const k = Math.abs(u) + (v * v) / Math.max(0.2, taper);
+  if (k < 1) {
+    s.chip = smoothstep(1, 0.6, k);
+    s.chipTone = hash2(i, j, NOISE.stones + 17);
+  }
+}
+
 /** Whether a point lies on the building ground (the rectangle or the ark's strip). */
 export function onBuildingGround(g: BuildingGround, wx: number, wy: number): boolean {
   return groundEdge(g, wx, wy) <= 0;
@@ -357,7 +495,7 @@ export interface Sample {
   mat: Material;
   /** Material-specific: bed depth 0–1; furrow −1–1; tar or stain closeness 0–1; bank closeness 0–1. */
   aux: number;
-  /** Bed: how much of a ford (0–1) and how much sand shows (0–1). */
+  /** Bed: how much of a ford (0–1) and how much sand shows (0–1). Soil: `shoal` is how near the plot's edge (0–1). */
   shoal: number;
   bar: number;
   /** How worn the ground is by a path (0–1). */
@@ -369,10 +507,15 @@ export interface Sample {
   field: number;
   /** How far into a wood's mass the point lies (0 none; the forest floor starts at WOOD_FLOOR). */
   wood: number;
+  /** Building ground: a wood chip here (0 none to 1 its middle), and its tone (0 dark to 1 pale). */
+  chip: number;
+  chipTone: number;
+  /** Grass round the building ground: how much of the ground's trodden earth lies on it (0–1). */
+  dust: number;
 }
 
 export function newSample(): Sample {
-  return { mat: MAT.meadow, aux: 0, shoal: 0, bar: 0, wear: 0, mass: 0, slope: 0, field: -1, wood: 0 };
+  return { mat: MAT.meadow, aux: 0, shoal: 0, bar: 0, wear: 0, mass: 0, slope: 0, field: -1, wood: 0, chip: 0, chipTone: 0, dust: 0 };
 }
 
 /**
@@ -397,6 +540,9 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
   s.slope = 0;
   s.field = -1;
   s.wood = 0;
+  s.chip = 0;
+  s.chipTone = 0;
+  s.dust = 0;
 
   const hills = f.hills[own] ?? [];
   if (hills.length > 0) {
@@ -421,11 +567,12 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
   switch (terrain) {
     case 'field': {
       const plot = f.plots[own];
-      const edge = FIELD_EDGE + fbm(wx * 6, wy * 6, NOISE.soil, 2, minWave) * FIELD_RAGGED;
+      const edge = plotEdge(wx, wy, minWave);
       const pd = plotDistance(lx, ly, plot);
       if (pd < edge && plot) {
         s.mat = MAT.soil;
         s.field = own;
+        s.shoal = smoothstep(edge - 0.05, edge, pd);
         const across = -Math.sin(plot.angle) * lx + Math.cos(plot.angle) * ly;
         // Furrows fade out before the plot's edge, so each ends inside it.
         const fade = smoothstep(edge, edge - 0.07, pd);
@@ -446,17 +593,6 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       }
       break;
     }
-    case 'ark': {
-      // The building ground: trodden earth over the whole footprint, with a ragged edge where it
-      // meets the grass; the grass round it worn.
-      const g = buildingGround(model.map);
-      if (g) {
-        const d = groundEdge(g, wx, wy) - fbm(wx * 5, wy * 5, NOISE.soil + 4, 3, minWave) * 0.05;
-        if (d < 0.03) s.mat = MAT.site;
-        else s.wear = Math.max(s.wear, smoothstep(0.14, 0.03, d) * 0.8);
-      }
-      break;
-    }
     case 'tarpit': {
       const seep = seepAt(lx, ly, wx, wy);
       if (seep.d < 1) {
@@ -472,7 +608,12 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       break;
   }
 
-  if (s.mat !== MAT.soil && s.mat !== MAT.site && s.mat !== MAT.tar) {
+  // The building ground, on whatever hex it reaches (so its edge never follows a hex's outline).
+  const g = buildingGround(model.map);
+  if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy)) siteInto(s, g, wx, wy, scale, minWave);
+
+  const mat = s.mat as Material; // siteInto may have changed it
+  if (mat !== MAT.soil && mat !== MAT.site && mat !== MAT.tar) {
     const paths = f.pathNear[own] ?? [];
     if (paths.length > 0) {
       nearest(f.paths, paths, wx, wy, near);
@@ -561,6 +702,9 @@ const C = {
   tar: tone('tar'),
   tarSkin: tone('tar', 'light'),
   stain: tone('earth', 'shade'),
+  track: tone('earth', 'shade'),
+  chipLight: tone('wood', 'light'),
+  chipDark: tone('wood', 'shade'),
 } as const;
 
 function mixInto(out: Triple, a: Triple, b: Triple, t: number): void {
@@ -724,14 +868,25 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       step += grain * 0.05;
       break;
     }
-    case MAT.soil:
+    case MAT.soil: {
       step = cropInto(col, field(s.field), s.aux, wx, wy, minWave) + grain * 0.05;
+      // At its edge the tilled soil gives way to the bank's grass in patches, not at a drawn line.
+      const tuft = smoothstep(-0.2, 0.5, fbm(wx * 11, wy * 11, NOISE.grass + 14, 2, minWave));
+      if (s.shoal > 0) {
+        meadowInto(scratch2, wx, wy, scale, minWave);
+        mixInto(scratch2, scratch2, C.bank, 0.2);
+        mixInto(col, col, scratch2, s.shoal * (0.35 + 0.55 * tuft));
+      }
       break;
-    case MAT.bank:
-      // Rough, uncut grass on the plot's low bank: the meadow's own colour, a little drier and darker.
+    }
+    case MAT.bank: {
+      // Rough, uncut grass on the plot's low bank: the meadow's own colour, a little drier and darker
+      // in places and hardly at all in others.
       step = meadowInto(col, wx, wy, scale, minWave);
-      mixInto(col, col, C.bank, 0.3 + grain * 0.2);
+      const rough = smoothstep(-0.35, 0.45, fbm(wx * 3.2, wy * 3.2, NOISE.grass + 15, 2));
+      mixInto(col, col, C.bank, (0.08 + 0.3 * rough) * (0.6 + 0.4 * s.aux) + grain * 0.12);
       break;
+    }
     case MAT.clay: {
       // A trodden yard: worn grass at its rim, bare packed earth further in, sunlit clay in the middle.
       const rim = meadowInto(col, wx, wy, scale, minWave);
@@ -746,8 +901,12 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       break;
     }
     case MAT.site:
-      // Levelled, trodden earth: packed clay with darker trodden patches and chips of wood.
+      // Levelled, trodden earth: packed clay with darker trodden patches; towards its edge it turns
+      // to the worn grass's earth, so it meets the grass without a line.
       mixInto(col, C.site, C.path, smoothstep(-0.1, 0.5, fbm(wx * 3.5, wy * 3.5, NOISE.soil + 6, 3, minWave)) * 0.55);
+      mixInto(col, col, C.pathEdge, s.aux * s.aux * 0.4);
+      // A work track: trodden harder and darker than the ground round it.
+      if (s.wear > 0) mixInto(col, col, C.track, s.wear * s.wear * 0.5);
       step = fbm(wx * 1.5, wy * 22, NOISE.soil + 3, 1) * 0.05 + grain * 0.06;
       break;
     case MAT.cut:
@@ -778,11 +937,18 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       break;
     }
   }
+  // Grass at the building ground's edge, dusty with its earth: it eases into the ground's own colour.
+  if (s.dust > 0) mixInto(col, col, C.site, s.dust);
   if (s.wear > 0) {
     // A worn path: the grass thins at its soft edge, the trodden earth shows in its middle.
     const w = s.wear * s.wear;
     mixInto(col, col, C.pathEdge, smoothstep(0.0, 0.6, s.wear) * 0.35);
     mixInto(col, col, C.path, w * (0.7 + grain * 0.3));
+  }
+  if (s.chip > 0) {
+    // Chips of fresh wood from the hewing, each a little paler or darker.
+    mixInto(scratch2, C.chipDark, C.chipLight, s.chipTone);
+    mixInto(col, col, scratch2, s.chip * 0.85);
   }
   rampInto(col, step);
   out[o] = col[0];

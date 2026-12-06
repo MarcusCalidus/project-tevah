@@ -1,0 +1,205 @@
+/**
+ * The front of the outer coat while it is laid (art/ark.ts `coatFront`, `coatEnds`, `courseJoints`;
+ * `trimCoat`): the edge between tar and bare timber steps from course to course, each
+ * course ending at one of its own plank joints, never where one of the two courses below ended; the
+ * steps lie round the place that matches the coated share; the same view always gives the same front;
+ * and the trimmed geometry keeps each course's coat only up to its end.
+ *
+ * The joints are read from the kit's own files (assets/models), as the renderer reads them.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { arkPlan, BAY_M, COAT_STRIDE, coatEnds, COURSE_FOOT, COURSE_H, courseJoints, stepNode, trimCoat } from '../../../src/art/ark.ts';
+import type { ArkPiece, ArkPlan, CoatFront, CourseJoints } from '../../../src/art/ark.ts';
+import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import type { PlayerView, StageInfo } from '../../../src/sim/index.ts';
+
+const map = getMap();
+const late = playerView(fixtureState('late'));
+
+interface Glb {
+  nodes: { name: string; mesh?: number }[];
+  meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[];
+  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number }[];
+  bufferViews: { byteOffset?: number; byteStride?: number }[];
+}
+
+const files = new Map<string, { json: Glb; bin: Buffer }>();
+function file(name: string): { json: Glb; bin: Buffer } {
+  let f = files.get(name);
+  if (!f) {
+    const b = readFileSync(join('assets', 'models', `${name}.glb`));
+    const len = b.readUInt32LE(12);
+    f = { json: JSON.parse(b.subarray(20, 20 + len).toString()) as Glb, bin: b.subarray(20 + len + 8) };
+    files.set(name, f);
+  }
+  return f;
+}
+
+/** A node's first primitive: positions and normals (mirrored along x where asked) and indices. */
+function nodeGeometry(name: string, node: string, mirror: boolean): { pos: Float32Array; nor: Float32Array; index: Uint32Array } {
+  const g = file(name);
+  const n = g.json.nodes.find((x) => x.name === node);
+  const prim = n?.mesh !== undefined ? g.json.meshes[n.mesh]?.primitives[0] : undefined;
+  if (!prim) throw new Error(`no node ${node} in ${name}`);
+  const vec3 = (accessor: number): Float32Array => {
+    const a = g.json.accessors[accessor];
+    if (!a) throw new Error('no accessor');
+    const v = g.json.bufferViews[a.bufferView];
+    const stride = v?.byteStride ?? 12;
+    const o = (v?.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const out = new Float32Array(a.count * 3);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = g.bin.readFloatLE(o + i * stride + k * 4);
+    if (mirror) for (let i = 0; i < a.count; i++) out[i * 3] = -(out[i * 3] as number);
+    return out;
+  };
+  const pos = vec3(prim.attributes.POSITION as number);
+  const nor = vec3(prim.attributes.NORMAL as number);
+  const ia = g.json.accessors[prim.indices];
+  if (!ia) throw new Error('no accessor');
+  const io = (g.json.bufferViews[ia.bufferView]?.byteOffset ?? 0) + (ia.byteOffset ?? 0);
+  const index = new Uint32Array(ia.count);
+  for (let i = 0; i < ia.count; i++) index[i] = ia.componentType === 5125 ? g.bin.readUInt32LE(io + i * 4) : g.bin.readUInt16LE(io + i * 2);
+  return { pos, nor, index };
+}
+
+const fileOf = (p: ArkPiece): string => (p.file === 'end' ? 'ark_bay_end' : 'ark_bay_mid');
+
+/** The joints of the front's step in each reached bay, as the renderer reads them. */
+function jointsFor(plan: ArkPlan, front: CoatFront): (bay: number, wall: 'south' | 'north') => CourseJoints | null {
+  const pieces = [...plan.pieces, ...front.pieces].filter((p) => stepNode(p.node) === front.node);
+  return (bay, wall) => {
+    const p = pieces.find((q) => q.bay === bay);
+    if (!p) return null;
+    const g = nodeGeometry(fileOf(p), p.node, p.mirror);
+    return courseJoints(g.pos, g.index, front.first, front.count)[wall];
+  };
+}
+
+/** The late fixture's view with the coating's share set (outside then inside, as its design has it). */
+function coatedTo(share: number): PlayerView {
+  const stages: StageInfo[] = late.stages.map((s) => (s.stage === 'coating' && s.amount ? { ...s, built: share * s.amount, finished: share >= 1 } : s));
+  return { ...late, stages };
+}
+
+/** Global ends (metres from the west end) of each course on one wall, from the per-bay ends. */
+function globalEnds(front: CoatFront, ends: Map<number, { south: number[]; north: number[] }>, wall: 'south' | 'north', bays: number): number[] {
+  return Array.from({ length: front.count }, (_, j) => {
+    for (const b of front.reach) {
+      const c = ends.get(b)?.[wall][j] ?? NaN;
+      if (Number.isFinite(c)) return (b + 0.5) * BAY_M + c;
+    }
+    // Wholly coated in every reached bay: as far as the last reached bay goes; wholly bare: where the first starts.
+    const last = Math.max(...front.reach);
+    const first = Math.min(...front.reach);
+    const all = front.reach.every((b) => ends.get(b)?.[wall][j] === Infinity);
+    return all ? Math.min(bays, last + 1) * BAY_M : first * BAY_M;
+  });
+}
+
+describe('the front of the outer coat', () => {
+  it('is there only while the outer coat is being laid', () => {
+    expect(arkPlan(map, coatedTo(0))?.coat).toBeNull();
+    expect(arkPlan(map, coatedTo(1))?.coat).toBeNull();
+    expect(arkPlan(map, playerView(fixtureState('midgame')))?.coat ?? null).toBeNull();
+    expect(arkPlan(map, playerView(fixtureState('complete')))?.coat ?? null).toBeNull();
+    // Coating both sides: the outside is three fifths of the work, the inside the rest.
+    expect(arkPlan(map, coatedTo(0.3))?.coat?.node).toBe('tar_out_2');
+    expect(arkPlan(map, coatedTo(0.75))?.coat ?? null).toBeNull();
+    const front = arkPlan(map, late)?.coat;
+    expect(front?.node).toBe('tar_out_1');
+    expect(front?.count).toBe(10);
+  });
+
+  it('is the same for the same view', () => {
+    const a = arkPlan(map, late);
+    const b = arkPlan(map, late);
+    if (!a?.coat || !b?.coat) throw new Error('no front');
+    expect(b.coat).toEqual(a.coat);
+    const ea = coatEnds(a.coat, a.shape.bays, jointsFor(a, a.coat));
+    const eb = coatEnds(b.coat, b.shape.bays, jointsFor(b, b.coat));
+    expect([...eb.entries()]).toEqual([...ea.entries()]);
+  });
+
+  it('ends every course at one of its own plank joints, never where either of the two courses below ended, and round the coated share', () => {
+    let bias = 0;
+    let samples = 0;
+    for (let k = 1; k < 60; k++) {
+      const share = (k / 60) * 0.6;
+      const plan = arkPlan(map, coatedTo(share));
+      const front = plan?.coat;
+      if (!plan || !front) continue;
+      const joints = jointsFor(plan, front);
+      const ends = coatEnds(front, plan.shape.bays, joints);
+      const total = plan.shape.bays * BAY_M;
+      // Where the front stands matches the coated share of its step.
+      // (Coating both sides: five steps over every bay, the first three outside.)
+      const exact = share * 5 * plan.shape.bays;
+      const done = Math.floor(exact + 1e-9);
+      expect(front.node).toBe(`tar_out_${Math.floor(done / plan.shape.bays) + 1}`);
+      expect(front.at).toBeCloseTo(((done % plan.shape.bays) + exact - done) * BAY_M, 6);
+      for (const wall of ['south', 'north'] as const) {
+        for (const b of front.reach) {
+          const js = joints(b, wall);
+          (ends.get(b)?.[wall] ?? []).forEach((c, j) => {
+            if (Number.isFinite(c)) expect(js?.[j]?.some((x) => Math.abs(x - c) < 1e-6)).toBe(true);
+          });
+        }
+        const g = globalEnds(front, ends, wall, plan.shape.bays);
+        g.forEach((x, j) => {
+          const inside = x > 1e-6 && x < total - 1e-6;
+          for (const below of [g[j - 1], g[j - 2]]) if (inside && below !== undefined) expect(Math.abs(below - x)).toBeGreaterThan(0.05);
+        });
+        const mean = g.reduce((a, b) => a + b, 0) / g.length;
+        expect(Math.abs(mean - front.at)).toBeLessThan(3.5);
+        bias += mean - front.at;
+        samples++;
+      }
+    }
+    expect(samples).toBeGreaterThan(40);
+    expect(Math.abs(bias / samples)).toBeLessThan(1.2);
+  });
+
+  it('cuts the coat back course by course: each course keeps its coat up to its own end and no further', () => {
+    const plan = arkPlan(map, late);
+    const front = plan?.coat;
+    if (!plan || !front) throw new Error('no front');
+    const ends = coatEnds(front, plan.shape.bays, jointsFor(plan, front));
+    for (const low of [false, true]) {
+      for (const b of front.reach) {
+        const p = [...plan.pieces, ...front.pieces].find((q) => q.bay === b && stepNode(q.node) === front.node);
+        const cut = ends.get(b);
+        if (!p || !cut) continue;
+        const g = nodeGeometry(fileOf(p) + (low ? '_lod1' : ''), p.node, p.mirror);
+        const vertex = (t: number, k: number): number[] => {
+          const i = g.index[t * 3 + k] as number;
+          return [...g.pos.subarray(i * 3, i * 3 + 3), ...g.nor.subarray(i * 3, i * 3 + 3), 0, 0, 1, 1, 1, 1];
+        };
+        const out = trimCoat(g.index.length / 3, vertex, cut, front.first, front.count);
+        const at = (t: number, k: number, m: number): number => out[(t * 3 + k) * COAT_STRIDE + m] as number;
+        for (let t = 0; t < out.length / COAT_STRIDE / 3; t++) {
+          const xs = [0, 1, 2].map((k) => at(t, k, 0));
+          const ys = [0, 1, 2].map((k) => at(t, k, 1));
+          const zs = [0, 1, 2].map((k) => at(t, k, 2));
+          if (Math.max(...xs) - Math.min(...xs) < 0.2 && Math.min(...xs.map(Math.abs)) > BAY_M / 2 - 0.1) continue;
+          // Slivers of no size where a clip passes a corner say nothing about where a course ends.
+          const ux = (xs[1] as number) - (xs[0] as number);
+          const uy = (ys[1] as number) - (ys[0] as number);
+          const uz = (zs[1] as number) - (zs[0] as number);
+          const vx = (xs[2] as number) - (xs[0] as number);
+          const vy = (ys[2] as number) - (ys[0] as number);
+          const vz = (zs[2] as number) - (zs[0] as number);
+          if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-5) continue;
+          const yc = ys.reduce((a, c) => a + c, 0) / 3;
+          const level = Math.max(...ys) - Math.min(...ys) < 1e-4;
+          const j = Math.max(0, Math.min(front.count - 1, Math.floor((yc - (level ? at(t, 0, 4) * 0.01 : 0) - COURSE_FOOT) / COURSE_H) - front.first));
+          const end = (zs.reduce((a, c) => a + c, 0) > 0 ? cut.south : cut.north)[j] ?? Infinity;
+          const where = JSON.stringify({ low, b, j, xs, ys, zs });
+          expect(end, where).toBeGreaterThan(-Infinity);
+          for (const x of xs) expect(x, where).toBeLessThanOrEqual(end + 1e-4);
+        }
+      }
+    }
+  });
+});
