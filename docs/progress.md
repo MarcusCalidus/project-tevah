@@ -62,6 +62,13 @@ Marco decided that recorded instruments may replace synthesized ones, and, asked
 | R11 | `CONTRIBUTING.md` section 1 said "Everything is drawn and synthesized in code", untrue since assets were allowed on 2026-12-05 | Reworded to what is true. Because the line stands in the section on jw.org's terms of use, the terms page was read again on 2026-12-06: what the section says of it still holds. One point for Marco: the page read today speaks of "this website" and does not name subdomains; the section keeps treating wol.jw.org as covered, which is the cautious reading | `CONTRIBUTING.md` section 1 |
 | R12 | The concept document (line 161) still says Web Audio synthesis only | Not edited: it is Marco's document. Decisions 110 and 111 are what holds | `docs/`, the concept |
 
+**Measured for decision 115** (by the session that prepares the recordings; nothing of it is built into the game yet)
+
+- The set as it would ship: 458 files, 33.23 MiB, at the quality Marco accepted; the audio limit would be 34 MiB.
+- Memory once unpacked, per piece: 45 to 143 MB for most; 200 to 225 MB for the three pieces with the full orchestra (intro, finished ark, title theme in the fuller arrangement). Worst pair counted: title theme with intro, about 240 MB. The whole set at once would be 644 MB.
+- **One test on a tablet, by Marco, 2026-12-06:** an iPad with model number MNYE3FD/A (probably an iPad Pro 11-inch with an M2 chip; not checked against Apple's list), in the Claude app's web view. The title theme's notes loaded in 1.5 s and unpacked in 0.88 s; the intro was prepared on top (240 MB held) and played; no reload. Limits of the test: one of the strongest iPads, not Safari itself, and without the 3D map on screen. It says little about an iPad with 3 to 4 GB of memory.
+- Read from that: tablets get the recordings from the start, with the fallback of decision 115 as their net; phones stay synthesized (decision 113). The same pair is tried again with the map on screen once the recordings are in a build.
+
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
