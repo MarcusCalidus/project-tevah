@@ -1,5 +1,5 @@
-import { frequencyOf } from '../pitch.ts';
 import { seededRandom, spread } from '../rng.ts';
+import { shapeOf } from './ensemble-kinds.ts';
 import type { Kind } from './ensemble-kinds.ts';
 import { toBuffer } from './mixer.ts';
 
@@ -85,14 +85,7 @@ export function createEnsemble(context: BaseAudioContext, output: AudioNode, kin
 
   return {
     play({ midi, time, duration: written, velocity, swell, accent }) {
-      const frequency = frequencyOf(midi);
-      const duration = written < kind.detached[0] ? written * kind.detached[1] : written;
-      // High notes carry further than low ones; even that out a little. More players are not louder, only fuller.
-      const level = (kind.level * velocity ** 1.5 * clamp((330 / frequency) ** kind.even, 0.75, 1.25)) / Math.sqrt(kind.players.length);
-      const attack = clamp(duration * kind.attack[2], kind.attack[0], kind.attack[1]) * (accent ? 0.5 : 1);
-      const release = clamp(duration * kind.release[2], kind.release[0], kind.release[1]);
-      const open = kind.bright(frequency, velocity);
-      const seat = kind.seat(midi);
+      const { frequency, duration, level, attack, release, open, seat } = shapeOf(kind, { midi, duration: written, velocity, accent });
 
       kind.players.forEach((player, index) => {
         const bend = bends[index];

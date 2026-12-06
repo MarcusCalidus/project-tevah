@@ -30,6 +30,8 @@ export interface HarpEvent {
   readonly velocity: number;
   /** 0 is the bass voice. */
   readonly voice: number;
+  /** Which string of a rolled chord this is, counted from the lowest; 0 for a single note. */
+  readonly string: number;
   readonly bar: number;
 }
 
@@ -163,7 +165,7 @@ function addHarp(build: Build, piece: Piece, bar: Bar, number: number, start: nu
       token.pitches.forEach((midi, string) => {
         const at = time + string * ROLL + HARP_LOOSE.time * spread(build.random);
         const velocity = clamp(level * line.share + (token.accent ? ACCENT : 0) + 0.015 * string + HARP_LOOSE.velocity * spread(build.random));
-        build.events.push({ part: 'harp', time: Math.max(0, at), midi, velocity, voice, bar: number });
+        build.events.push({ part: 'harp', time: Math.max(0, at), midi, velocity, voice, string, bar: number });
       });
       time += token.beats * beat;
     }

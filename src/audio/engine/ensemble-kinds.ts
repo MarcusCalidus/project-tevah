@@ -1,6 +1,9 @@
+import { frequencyOf } from '../pitch.ts';
+
 /**
  * The two kinds of ensemble, strings and horns, as numbers: who plays, how a note is begun and let go, how
- * bright it is. `ensemble.ts` builds the sound from them. Nothing here touches the Web Audio API.
+ * bright it is, and what that makes of one written note. `ensemble.ts` builds the sound from them. Nothing here
+ * touches the Web Audio API.
  */
 
 /** One of the fixed filters of an instrument's body. */
@@ -53,6 +56,38 @@ export interface Kind {
 }
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/** How a kind plays one written note, in numbers. */
+export interface Shape {
+  /** The note's pitch in Hz. */
+  readonly frequency: number;
+  /** Seconds until the note is let go: its written length, or less for a short note, which is played detached. */
+  readonly duration: number;
+  /** The loudness of each player. */
+  readonly level: number;
+  /** Seconds the note takes to speak, and to die away once it is let go. */
+  readonly attack: number;
+  readonly release: number;
+  /** Hz up to which each player's partials come through. */
+  readonly open: number;
+  /** Where the note sits between left (-1) and right (1), before each player's own place. */
+  readonly seat: number;
+}
+
+export function shapeOf(kind: Kind, note: { readonly midi: number; readonly duration: number; readonly velocity: number; readonly accent: boolean }): Shape {
+  const frequency = frequencyOf(note.midi);
+  const duration = note.duration < kind.detached[0] ? note.duration * kind.detached[1] : note.duration;
+  return {
+    frequency,
+    duration,
+    // High notes carry further than low ones; even that out a little. More players are not louder, only fuller.
+    level: (kind.level * note.velocity ** 1.5 * clamp((330 / frequency) ** kind.even, 0.75, 1.25)) / Math.sqrt(kind.players.length),
+    attack: clamp(duration * kind.attack[2], kind.attack[0], kind.attack[1]) * (note.accent ? 0.5 : 1),
+    release: clamp(duration * kind.release[2], kind.release[0], kind.release[1]),
+    open: kind.bright(frequency, note.velocity),
+    seat: kind.seat(note.midi),
+  };
+}
 
 /** A string section. High strings sit to the left and low strings to the right, as in an orchestra. */
 export const STRINGS: Kind = {

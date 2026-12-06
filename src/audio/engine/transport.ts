@@ -19,7 +19,7 @@ export interface Playback {
 
 export interface PlayOptions {
   readonly loop?: boolean;
-  /** Called once when a piece that is not looped has rung out. Not called after `stop()`. */
+  /** Called once when a piece that is not looped has rung out. Not called after `stop()` or when the context is closed. */
   readonly onEnded?: () => void;
 }
 
@@ -68,6 +68,13 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
 
   const pump = (): void => {
     if (stopped) return;
+    // A closed context never plays on. The piece is freed; it has not rung out, so nobody is told that it ended.
+    if (clock.state === 'closed') {
+      stopped = true;
+      globalThis.clearInterval(timer);
+      stage.dispose();
+      return;
+    }
     const until = clock.currentTime + AHEAD;
     while (!finished) {
       const event = events[next];
@@ -109,6 +116,7 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
       return elapsed % length;
     },
     setPart(part, level) {
+      if (stopped) return;
       stage.setPart(part, Math.max(0, level), clock.currentTime);
     },
     setLoop(value) {

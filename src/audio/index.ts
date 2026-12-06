@@ -43,6 +43,9 @@ export interface Audio {
  * so an iPhone or iPad in Silent Mode stays silent (CONTRIBUTING section 4).
  */
 export function createAudio(): Audio {
+  // Not only 'suspended': Safari on iPhone and iPad calls it 'interrupted' after a call or an alarm.
+  const asleep = (context: AudioContext): boolean => context.state !== 'running' && context.state !== 'closed';
+
   let context: AudioContext | undefined;
   let mixer: Mixer | undefined;
   let music: Playback | undefined;
@@ -64,7 +67,7 @@ export function createAudio(): Audio {
         mixer.setVolume(volume);
         await context.resume();
         start();
-      } else if (context.state === 'suspended') {
+      } else if (asleep(context)) {
         await context.resume();
       }
     },
@@ -85,7 +88,7 @@ export function createAudio(): Audio {
       if (context?.state === 'running') await context.suspend();
     },
     async resume() {
-      if (context?.state === 'suspended') await context.resume();
+      if (context && asleep(context)) await context.resume();
     },
   };
 }

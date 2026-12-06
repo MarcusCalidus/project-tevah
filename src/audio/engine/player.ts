@@ -72,7 +72,7 @@ function createStage(mixer: Mixer, timeline: Timeline): MixerStage {
     parts,
     dispatch(event, offset) {
       const time = offset + event.time;
-      if (event.part === 'harp') harp?.pluck({ midi: event.midi, time, velocity: event.velocity, bass: event.voice === 0 });
+      if (event.part === 'harp') harp?.pluck({ midi: event.midi, time, velocity: event.velocity, bass: event.voice === 0, rolled: event.string > 0 });
       else if (event.part === 'pipe') pipe?.play({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, slurred: event.slurred, release: event.release });
       else if (event.part === 'voices') voices?.sing({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, section: event.section, swell: event.swell });
       else if (event.part === 'drum') drum?.hit({ stroke: event.stroke, time, velocity: event.velocity });

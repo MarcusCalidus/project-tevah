@@ -5,7 +5,7 @@ import { toBuffer } from './mixer.ts';
 /**
  * The drums: the hand drum and the big low drum. Each stroke (`dsp/drum.ts`) is computed in three slightly
  * different takes, played in turn, so that a repeated stroke never sounds stamped out. A light stroke is not
- * only quieter but duller.
+ * only quieter but duller. The takes are computed once for an audio context and serve every piece played on it.
  */
 export interface DrumHit {
   readonly stroke: Stroke;
@@ -25,15 +25,26 @@ const STROKES: readonly Stroke[] = ['boom', 'dum', 'tek', 'tap'];
 /** The big drum's share: its weight is in its depth and its length, not in its peak. */
 const BOOM_SHARE = 0.9;
 
-export function createHandDrum(context: BaseAudioContext, output: AudioNode): HandDrum {
-  const takes = new Map<Stroke, AudioBuffer[]>();
-  STROKES.forEach((stroke, index) => {
-    const buffers: AudioBuffer[] = [];
-    for (let take = 0; take < TAKES; take++) {
-      buffers.push(toBuffer(context, [renderStroke({ stroke, sampleRate: context.sampleRate, seed: 300 + 10 * index + take })]));
+const computed = new WeakMap<BaseAudioContext, Map<Stroke, AudioBuffer[]>>();
+
+function takesOf(context: BaseAudioContext): Map<Stroke, AudioBuffer[]> {
+  let takes = computed.get(context);
+  if (!takes) {
+    takes = new Map<Stroke, AudioBuffer[]>();
+    for (const [index, stroke] of STROKES.entries()) {
+      const buffers: AudioBuffer[] = [];
+      for (let take = 0; take < TAKES; take++) {
+        buffers.push(toBuffer(context, [renderStroke({ stroke, sampleRate: context.sampleRate, seed: 300 + 10 * index + take })]));
+      }
+      takes.set(stroke, buffers);
     }
-    takes.set(stroke, buffers);
-  });
+    computed.set(context, takes);
+  }
+  return takes;
+}
+
+export function createHandDrum(context: BaseAudioContext, output: AudioNode): HandDrum {
+  const takes = takesOf(context);
   const turn = new Map<Stroke, number>();
   const sources = new Set<AudioBufferSourceNode>();
 
