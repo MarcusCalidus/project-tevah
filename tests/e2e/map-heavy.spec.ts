@@ -55,7 +55,7 @@ test('a region’s rim is left out where a path or the river crosses it', async 
   expect(result.length).toBeGreaterThan(0);
   for (const r of result) {
     if (!r.unsafe) continue;
-    // The unsafe wash is about 0.3 to 0.6 opaque (stronger at the outline), its rim about 0.95: at the crossing only the wash is left. Along
+    // The unsafe wash is about 0.45 to 0.65 opaque (stronger at the outline), its rim about 0.95: at the crossing only the wash is left. Along
     // a path's crossing the rim goes on a little way off (the river's gap is wider than that).
     expect(r.at).toBeLessThan(0.75);
     if (!r.river) expect(r.rim).toBeGreaterThan(0.85);

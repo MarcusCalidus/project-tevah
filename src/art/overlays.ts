@@ -5,7 +5,7 @@
  * `threatened` and `unsafe` differ in pattern and in lightness, not only in hue, so that a player
  * who does not tell red from green still tells them apart:
  *   - threatened: a light amber wash, stronger along the region's outline and fading inward, and a
- *     thin dashed amber rim;
+ *     thin rim of light dashes, one in the middle of each edge (rims.ts);
  *   - unsafe: a darker wash, stronger along the outline and fading inward, and a thin solid dark rim.
  * The rims are drawn only along the edges given in `edges`, so a region gets one outline round it.
  * All overlays are still: nothing pulses or flashes, so there is nothing to stop for reduced motion.
@@ -19,6 +19,7 @@ import { cssColour, cssRgba, MIST, PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { LIGHT_ON_MAP } from './light.ts';
 import { Pen } from './pen.ts';
+import { DASH_SHARE, THREAT_DASH, UNSAFE_LINE } from './rims.ts';
 import type { Ctx, Detail } from './pen.ts';
 import { TILT } from './hex.ts';
 
@@ -174,23 +175,20 @@ function featheredWash(pen: Pen, edges: readonly boolean[], colour: Rgb, inner: 
   ctx.restore();
 }
 
-/** Dashes per edge of a threatened rim, and the share of each edge they cover. */
-const DASHES = 2;
-const DASH_SHARE = 0.62;
-
 /**
  * Width of a region's boundary stroke (hex widths), and at least this many pixels of the overlay
  * picture, so that it stays a clear line where the picture is coarse (low quality, the planning view).
  */
-const THREAT_RIM = 0.036;
+const THREAT_RIM = 0.04;
 const UNSAFE_RIM = 0.04;
 const RIM_MIN_PX = 2;
 
 /**
  * A `threatened` region on the hex centred at (cx, cy): a light amber wash, stronger along the
- * region's outline and fading inward, and a thin broken amber rim along the outline (`edges`: E, NE,
- * NW, W, SW, SE). The dashes run along the edges and stop short of every corner, so no line meets or
- * crosses another; no stripes are laid over the land, where they would cross furrows and trunks.
+ * region's outline and fading inward, and a thin broken rim along the outline (`edges`: E, NE, NW, W,
+ * SW, SE): one light dash in the middle of each edge (rims.ts). The dashes stop short of every corner,
+ * so no line meets or crosses another; no stripes are laid over the land, where they would cross
+ * furrows and trunks.
  */
 export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
@@ -203,14 +201,11 @@ export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number,
     const [ia, ib] = edgeCorners(d);
     const a = UNIT_CORNERS[ia] as Point;
     const b = UNIT_CORNERS[ib] as Point;
-    const slot = 1 / DASHES;
-    for (let i = 0; i < DASHES; i++) {
-      const s0 = slot * (i + (1 - DASH_SHARE) / 2);
-      const s1 = s0 + slot * DASH_SHARE;
-      const p0 = { x: a.x + (b.x - a.x) * s0, y: a.y + (b.y - a.y) * s0 };
-      const p1 = { x: a.x + (b.x - a.x) * s1, y: a.y + (b.y - a.y) * s1 };
-      pen.fill([p0.x, p0.y, p1.x, p1.y, p1.x * k, p1.y * k, p0.x * k, p0.y * k], PALETTE.threat.shade, 0.95);
-    }
+    const s0 = (1 - DASH_SHARE) / 2;
+    const s1 = s0 + DASH_SHARE;
+    const p0 = { x: a.x + (b.x - a.x) * s0, y: a.y + (b.y - a.y) * s0 };
+    const p1 = { x: a.x + (b.x - a.x) * s1, y: a.y + (b.y - a.y) * s1 };
+    pen.fill([p0.x, p0.y, p1.x, p1.y, p1.x * k, p1.y * k, p0.x * k, p0.y * k], THREAT_DASH, 1);
   });
 }
 
@@ -220,8 +215,8 @@ export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number,
  */
 export function paintUnsafe(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
-  if (part !== 'rim') featheredWash(pen, edges, PALETTE.unsafe.base, 0.3, 0.42);
-  if (part !== 'wash') rim(pen, edges, Math.max(UNSAFE_RIM, RIM_MIN_PX / scale), PALETTE.unsafe.deep, 0.92);
+  if (part !== 'rim') featheredWash(pen, edges, PALETTE.unsafe.base, 0.46, 0.34);
+  if (part !== 'wash') rim(pen, edges, Math.max(UNSAFE_RIM, RIM_MIN_PX / scale), UNSAFE_LINE, 0.92);
 }
 
 /**

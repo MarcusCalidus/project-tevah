@@ -12,7 +12,10 @@
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector2, Vector4 } from 'three';
+import { Color, Vector2, Vector3, Vector4 } from 'three';
+import { srgbToLinear } from '../art/palette.ts';
+import type { Rgb } from '../art/palette.ts';
+import { DASH_HALF, PLANNING_RIM_PX, THREAT_DASH, UNSAFE_LINE } from '../art/rims.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
@@ -44,15 +47,19 @@ export const shared = {
   uGNormalOn: { value: 0 },
 };
 
-const COMMON = /* glsl */ `
-varying vec3 vWorld;
-uniform vec4 uMapRect;
-uniform vec3 uEdge;
+const NOISE = /* glsl */ `
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y);
 }
+`;
+
+const COMMON = /* glsl */ `
+varying vec3 vWorld;
+uniform vec4 uMapRect;
+uniform vec3 uEdge;
+${NOISE}
 // 0 inside the map, rising to 1 a little beyond its rim, with a soft, uneven edge.
 float edgeMist(vec2 p) {
   vec2 a = uMapRect.xy - p;
@@ -423,5 +430,68 @@ export function patchWater(material: Material): void {
 }`,
       )
       .replace('#include <dithering_fragment>', END_MIST);
+  };
+}
+
+/**
+ * The region rims of the planning view (planning.ts), drawn per pixel over its flat picture at a
+ * width held in screen pixels (rims.ts PLANNING_RIM_PX), so that a threatened rim's dashes and gaps
+ * and an unsafe rim's solid line stay clear on a phone as on a desktop, where the overlay picture's
+ * rims (made for the 3D map) would be a pixel or less. The same rule as the overlay picture
+ * (rims.ts): threatened one light dash in the middle of each outline edge, unsafe a solid dark line;
+ * left out, like those, where a worn path or the river crosses them (the grid mask), so no line
+ * crosses another. planningRim(uv) gives the colour (linear) and its cover, for the overlay's uv.
+ */
+export const PLANNING_RIMS = /* glsl */ `
+uniform vec4 uOverlayRect;
+uniform sampler2D uGridMask;
+uniform float uPixelRatio;
+uniform vec3 uRimThreat;
+uniform vec3 uRimUnsafe;
+${NOISE}
+${HEX}
+vec4 planningRim(vec2 uv) {
+  vec2 p = uOverlayRect.xy + uv * uOverlayRect.zw;
+  vec2 a = hexRound(p);
+  vec4 me = hexInfo(a);
+  if (me.g < 0.5 || me.r < 0.25) return vec4(0.0);
+  bool unsafe = me.r > 0.75;
+  // World units per screen pixel, and the rim's width.
+  float px = max(length(fwidth(p)) * 0.7071, 1e-6);
+  float width = ${PLANNING_RIM_PX.toFixed(2)} * uPixelRatio * px;
+  vec2 l = p - hexCentre(a);
+  float cover = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
+    // B holds the region (overlay.ts): the outline runs where it changes, and along the map's rim.
+    if (abs(hexInfo(a + dir).b - me.b) < 0.5 / 255.0) continue;
+    vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
+    float d = 0.5 - dot(l, w);
+    float line = clamp((width - d) / px + 0.5, 0.0, 1.0);
+    if (!unsafe) {
+      float along = abs(dot(l, vec2(-w.y, w.x)));
+      line *= clamp((${DASH_HALF.toFixed(5)} - along) / px + 0.5, 0.0, 1.0);
+    }
+    cover = max(cover, line);
+  }
+  cover *= smoothstep(0.35, 0.85, texture2D(uGridMask, uv).r);
+  return vec4(unsafe ? uRimUnsafe : uRimThreat, cover);
+}
+`;
+
+function linear(c: Rgb): Vector3 {
+  return new Vector3(srgbToLinear(((c >> 16) & 0xff) / 255), srgbToLinear(((c >> 8) & 0xff) / 255), srgbToLinear((c & 0xff) / 255));
+}
+
+/** The uniforms PLANNING_RIMS reads: the shared ones by reference, and the rims' colours (linear). */
+export function planningRimUniforms(): Record<string, { value: unknown }> {
+  return {
+    uHexData: shared.uHexData,
+    uHexSize: shared.uHexSize,
+    uOverlayRect: shared.uOverlayRect,
+    uGridMask: shared.uGridMask,
+    uPixelRatio: shared.uPixelRatio,
+    uRimThreat: { value: linear(THREAT_DASH) },
+    uRimUnsafe: { value: linear(UNSAFE_LINE) },
   };
 }
