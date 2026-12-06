@@ -42,7 +42,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
-## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 102
+## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 108
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
 
@@ -67,12 +67,16 @@ Marco looked at the published game and decided a number of things in the course 
 | R4 | With amounts times 1.2 the commanded ark needs 2,076 beams; the protected forest holds 1,915 logs when full | Still enough, because felled forest grows back to half: the test now counts one regrowth. A player who clears the protected forest early and waits for nothing would run short and has to fell in regions that can turn unsafe. Whether that is wanted is Marco's to say | `tests/unit/sim/map.test.ts`, `docs/tier1-rules.md` |
 | R5 | Decision 93 says the instruction panels are read in silence | Read as the whole sound: the ambient sound will stop under an instruction panel too, not only the music | the wiring step, not yet built |
 | R6 | "Other free licences with attribution" (decision 100) | Read as: no NonCommercial, NoDerivatives or ShareAlike condition, no custom store licence, nothing that forbids passing the file on in the repository. Each licence other than CC BY is named here the first time it is used | `CONTRIBUTING.md` section 4 |
-| R7 | CI on `main` failed after the sound merge (pull request 22) on one test of the closing that timed the camera from before the map's first frame; the merge was not published | The test waits for the first frame and then checks as before (pull request for `step/08b-closing-test`). No assertion changed | `tests/e2e/closing.spec.ts` |
+| R7 | CI on `main` failed after the sound merge (pull request 22) on one test of the closing that timed the camera from before the map's first frame; the merge was not published | The lead's first correction (wait for the first frame counted) did nothing: the reviewer showed that the frame count and the map's ready mark are set in the same frame, and CI had passed by luck. The correction that stands (pull request 26, merged): the play screen sets a mark, `data-ark-framed`, once a frame has been drawn after the camera was put on the ark, and the test waits for that mark and then checks as before. No assertion changed | `src/ui/play/screen.ts`, `tests/e2e/closing.spec.ts` |
 
-**Test status** (the gate on 85ca5c1, before three commits that change `docs/` only)
+**Test status** (the gate on 908bdb9, before two commits that change `docs/` and `CONTRIBUTING.md` only)
 
 - Lint, type check, strings, the content check, the campaign harness, both builds and the asset check pass.
-- 1,546 unit tests and 1,392 browser tests pass.
+- 1,630 unit tests and 1,459 browser tests pass.
+
+**Pictures:** `docs/checkpoints/2026-12-06-typeface/` and `docs/checkpoints/2026-12-06-rules/` were taken before the fault of the lowest quality level was corrected, so their pictures at the phone's size show the half-built hull near black. They are not taken again: step 11 rebuilds the play screen (decisions 104 and 107) and replaces both sets.
+
+**Decided later in the morning, recorded with this step, built in later steps:** 103 (the people: correct the trial pair, then switch all), 104 (build the interface round the map), 105 (the animal pack's own CC0 counts), 106 and 107 (the interface more playful; the playful suggestion is built), 108 (one more round on the trial pair).
 
 ## 2026-12-06 · Early morning: step 7 published; step 8, follow-ups
 

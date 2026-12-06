@@ -59,7 +59,8 @@ function shown(sim: typeof Sim, section: SectionId): string {
         door: frameDone && section !== 'hull' && section !== 'door' ? 60 : 0,
       },
       recentBuilt: [20, 20, 20, 20],
-      stock: { ...start.stock, beams: 40 },
+      stock: { ...start.stock, beams: 40, logs: 20 },
+      learned: ['carpentry', 'joinery'],
     };
     out.push({
       view: sim.playerView(state),
@@ -68,6 +69,8 @@ function shown(sim: typeof Sim, section: SectionId): string {
       list: sim.stageList(design),
       needed: sim.designNeeded(state),
       missing: sim.designMissing(state),
+      // Decision 104: the outlook of the orders at the site.
+      outlooks: (['join', 'hew', 'coat'] as const).map((task) => sim.orderOutlook(state, sim.emptyPlan(), 'shem', { task, hex: sim.getMap().ark })),
       current: sim.currentStage(state),
       amounts: sim.STAGES.map((s) => sim.stageAmount(design, s)),
     });
