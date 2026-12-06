@@ -45,7 +45,7 @@ import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
-import type { MeshStandardMaterial } from 'three';
+import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraRig, easeTowards, OpeningView } from './camera.ts';
 import type { CameraState } from './camera.ts';
 import { hexCentre, mapRect } from './coords.ts';
@@ -66,6 +66,7 @@ import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
 import { patchObject, shared } from './shaders.ts';
+import { ENV, HEMI, LightFader, lightFor, Ramp, SKY_FILL, strength } from './lighting.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
@@ -139,8 +140,6 @@ export interface MapView {
 }
 
 /** How far beyond the map's rim the land goes on (it fades into haze there). */
-/** The even light that stands in for the sky's environment at the low level (as strong as its 0.5). */
-const SKY_FILL = 3.2;
 const MARGIN = 2;
 /**
  * Direction towards the sun (art/light.ts): the morning sun in the south-east, fairly low (about 43
@@ -232,11 +231,34 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
-  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.55);
-  /** Where the sky's environment does not light the scene (the low level): an even light in its tone instead. */
+  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), HEMI);
+  /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
   // Nearly neutral, as the sky picture is mostly cloud: the palette's pale sky towards its paper, as the haze.
   const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.5), SKY_FILL);
-  scene.add(sky);
+  scene.add(sky, skyFill);
+  // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
+  // comes, takes the fill's place over a fade.
+  let skyPicture: Texture | null = null;
+  const lights = new LightFader(lightFor(quality.name, false));
+  const groundDetail = new Ramp(0);
+  const RIVER_ENV = 1;
+  const applyLights = (): void => {
+    const l = lights.current;
+    sky.intensity = l.hemi;
+    skyFill.intensity = l.fill;
+    scene.environmentIntensity = l.env;
+    const share = l.env / ENV;
+    (river.material as MeshStandardMaterial).envMapIntensity = RIVER_ENV * share;
+    ark.setSkyLit(share);
+    container.dataset['light'] = strength(l).toFixed(4);
+    container.dataset['lightSky'] = share.toFixed(3);
+  };
+  /** Where the lights go for the level as it is now (a still picture goes there at once). */
+  const settleLights = (instant = still): void => {
+    lights.to(lightFor(quality.name, skyPicture !== null), instant);
+    if (instant) applyLights();
+    invalidate();
+  };
   const applyShadow = (): void => {
     sun.castShadow = quality.shadowMap > 0;
     if (quality.shadowMap > 0 && sun.shadow.mapSize.x !== quality.shadowMap) {
@@ -477,6 +499,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       else moving = true;
     }
     if (marks.step(dt, reduced())) moving = true;
+    // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
+    if (lights.step(dt)) moving = true;
+    if (groundDetail.step(dt)) moving = true;
+    shared.uGOn.value = groundDetail.value;
+    shared.uGNormalOn.value = groundDetail.value;
+    applyLights();
     rig.place(cam);
     findWater();
     const zoom = rig.zoomOf(cam.dist);
@@ -545,10 +573,33 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // The model set, its textures and the sky replace the stand-ins once loaded (the stand-ins show meanwhile).
   const objectsRef = { current: objects };
   const loadedTextures: { dispose(): void }[] = [];
+  /** The sky's picture has arrived: it lights the shadows and is mirrored in water and tar (fading in, lighting.ts); the sun stays the one light that casts. */
+  const useSky = (env: Texture): void => {
+    if (disposed || skyPicture) return;
+    skyPicture = env;
+    scene.environment = env;
+    (river.material as MeshStandardMaterial).envMap = env;
+    loadedTextures.push(env);
+    applyLights();
+    settleLights();
+  };
+  let skyLoading: Promise<unknown> | null = null;
+  let skyCatalog: Awaited<ReturnType<typeof loadCatalog>> = null;
+  /** Loads the sky's picture once, for a level that uses it. */
+  const fetchSky = (): void => {
+    if (skyPicture || skyLoading || !skyCatalog) return;
+    const catalog = skyCatalog;
+    skyLoading = loadSky(catalog, renderer)
+      .then((env) => {
+        if (env) useSky(env);
+      })
+      .catch(() => undefined);
+  };
   let assetBytes = 0;
   const loadAssets = async (): Promise<void> => {
     const catalog = await loadCatalog();
     if (!catalog || disposed) return;
+    skyCatalog = catalog;
     const q = quality;
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
@@ -562,35 +613,24 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (lastView) ark.update(lastView);
       invalidate();
     });
+    const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
+    skyLoading = skyPromise;
     const [models, layers, skyEnv] = await Promise.all([
       loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
-      q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer),
+      skyPromise,
     ]);
     if (disposed) return;
     if (layers) {
       shared.uGLayers.value = layers.colour;
       shared.uGNormals.value = layers.normal;
-      shared.uGOn.value = 1;
-      shared.uGNormalOn.value = 1;
+      // The photo detail comes in by a fade too (it changes how light or dark the ground reads).
+      groundDetail.to(1, still);
+      invalidate();
       loadedTextures.push(layers.colour, layers.normal);
       assetBytes += layers.bytes;
     }
-    ark.setSkyLit(skyEnv !== null);
-    if (skyEnv) {
-      // The sky lights the shadows and is mirrored in water and tar; the sun stays the one light that casts.
-      scene.environment = skyEnv;
-      scene.environmentIntensity = 0.5;
-      sky.intensity = 0.15;
-      (river.material as MeshStandardMaterial).envMap = skyEnv;
-      loadedTextures.push(skyEnv);
-    } else {
-      // Without the sky's environment (the low level) an even light in the sky's tone stands in for
-      // it, as strong as the environment's: with the hemisphere alone, what lies in the sun's shade
-      // (the ark's walls towards the viewer) went near black.
-      sky.intensity = 0.15;
-      scene.add(skyFill);
-    }
+    if (skyEnv) useSky(skyEnv);
     if (models.loaded.length > 0) {
       library.useFiles(models.loaded, models.materials);
       objectsRef.current.dispose();
@@ -701,6 +741,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
       overlay.setScale(quality.name === 'low' ? 48 : 72);
+      // The light a fresh start at this level has, by a fade; a level that uses the sky loads it first.
+      settleLights();
+      if (quality.name !== 'low') fetchSky();
 
       startShimmer();
       invalidate();
