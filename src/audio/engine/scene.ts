@@ -281,7 +281,9 @@ function hand(bed: Bed, events: readonly AmbienceEvent[], mix: Mix): void {
 /**
  * The ambience of a running game on a bed: it follows the scene and plans a little ahead by the audio clock,
  * as the player of the music does. While the clock stands still (a hidden page, or sound that the browser has
- * not woken), nothing is planned, and a blow that is reported then is not sounded, then or later.
+ * not woken), nothing more is planned: what was planned before, on a clock that has not run yet the first
+ * moment of the scene, waits with the clock as the music does. A blow that is reported while it stands still
+ * is not sounded, then or later.
  */
 export function runAmbience(clock: Clock, bed: Bed, seed = 7001): Ambience {
   const planner = createPlanner(seed);
