@@ -611,8 +611,13 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
       spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
     }
   }
+  // At the entrance in the end wall, while it is built: off the west end, facing the wall (east).
+  const atEndDoor = work !== null && shape !== null && work.stage === 'door' && view.design.door_position === 'end';
+  if (atEndDoor && shape) {
+    for (let k = 0; k < 3; k++) spots.push({ doing: 'join', x: shape.west - OFF_WALL * M, y: shape.rowY + (k - 1) * 1.3 * M, rotation: Math.PI / 2 });
+  }
   // At the wall just past the staging's top (or at the bay under work), facing the wall.
-  if (work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
+  if (!atEndDoor && work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
     const base = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M : work.x;
     for (let k = 0; k < 3; k++) {
       const wx = Math.min(shape.east - 0.03, base + k * 1.3 * M);
