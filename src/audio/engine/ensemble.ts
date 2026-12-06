@@ -1,5 +1,6 @@
 import { frequencyOf } from '../pitch.ts';
 import { seededRandom, spread } from '../rng.ts';
+import type { Kind } from './ensemble-kinds.ts';
 import { toBuffer } from './mixer.ts';
 
 /**
@@ -11,8 +12,8 @@ import { toBuffer } from './mixer.ts';
  * of its own, and how far that filter is open is the loudness of the playing: soft is dark, loud is bright. Then
  * all the players pass the body of the instrument, a few fixed resonances.
  *
- * The two kinds differ in all of this. A bow can start a note within a few hundredths of a second, which makes
- * the short, driven notes of the strings, or let it grow slowly. A horn takes a moment to speak, starts a little
+ * The two kinds differ in all of this. A bow can start a note within a few hundredths of a second and leave the
+ * string again at once, which makes the short, driven notes of the strings, or let a note grow slowly. A horn takes a moment to speak, starts a little
  * under its pitch, and opens up for an instant as it starts.
  */
 export interface EnsembleNote {
@@ -33,96 +34,7 @@ export interface Ensemble {
   dispose(): void;
 }
 
-interface Player {
-  /** Cents off the note. */
-  readonly cents: number;
-  /** Place to the left (-) or right (+) of where the note sits. */
-  readonly place: number;
-  /** Vibrato in Hz, and its depth in cents. */
-  readonly rate: number;
-  readonly depth: number;
-  /** Seconds this player tends to come in after the beat. */
-  readonly late: number;
-}
-
-export interface Kind {
-  /** Partial k of a player's wave has the strength 1 / k^tilt. */
-  readonly tilt: number;
-  readonly partials: number;
-  readonly players: readonly Player[];
-  /** How much the players' pitch drifts. */
-  readonly drift: number;
-  /** Where a note sits between left (-1) and right (1), by its pitch. */
-  seat(midi: number): number;
-  /** Hz up to which a note's partials come through, by its pitch and its loudness. */
-  bright(frequency: number, velocity: number): number;
-  readonly resonance: number;
-  /** How far past that a note opens for an instant as it starts; 1 is not at all. */
-  readonly bite: number;
-  /** Seconds a note takes to speak: the shortest, the longest, and the share of the note's length. */
-  readonly attack: readonly [number, number, number];
-  readonly release: readonly [number, number, number];
-  /** Cents below the note at which it starts. */
-  readonly scoop: number;
-  /** The body of the instrument: fixed filters that every note passes, in this order. */
-  readonly body: readonly BiquadFilterOptions[];
-  readonly level: number;
-}
-
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
-
-/** A string section. High strings sit to the left and low strings to the right, as in an orchestra. */
-export const STRINGS: Kind = {
-  tilt: 1,
-  partials: 36,
-  players: [
-    { cents: -8, place: -0.22, rate: 5.4, depth: 12, late: 0.012 },
-    { cents: 1, place: 0.02, rate: 6, depth: 14, late: 0 },
-    { cents: 9, place: 0.24, rate: 5.7, depth: 11, late: 0.022 },
-  ],
-  drift: 600,
-  seat: (midi) => clamp((60 - midi) / 40, -0.35, 0.3),
-  bright: (frequency, velocity) => Math.min(8000, 700 + 3 * frequency + 5000 * velocity ** 1.5),
-  resonance: 0.6,
-  bite: 1,
-  attack: [0.03, 0.26, 0.3],
-  release: [0.07, 0.4, 0.3],
-  scoop: 0,
-  body: [
-    { type: 'highpass', frequency: 55, Q: 0.7 },
-    { type: 'peaking', frequency: 250, Q: 1.4, gain: 2.5 },
-    { type: 'peaking', frequency: 520, Q: 2, gain: 2 },
-    { type: 'peaking', frequency: 1100, Q: 1.2, gain: -3 },
-    { type: 'peaking', frequency: 2700, Q: 1.2, gain: 4 },
-    { type: 'lowpass', frequency: 9000, Q: 0.5 },
-  ],
-  level: 0.2,
-};
-
-/** Horns: round and dark when soft, brassy when loud. Two to a note, with almost no vibrato. */
-export const HORNS: Kind = {
-  tilt: 1.15,
-  partials: 28,
-  players: [
-    { cents: -4, place: -0.1, rate: 4.6, depth: 3.5, late: 0 },
-    { cents: 4, place: 0.1, rate: 5.1, depth: 4, late: 0.018 },
-  ],
-  drift: 300,
-  seat: () => 0,
-  bright: (frequency, velocity) => Math.min(4200, 250 + frequency * (1.6 + 6.5 * velocity ** 2)),
-  resonance: 1.1,
-  bite: 1.35,
-  attack: [0.04, 0.09, 0.2],
-  release: [0.08, 0.3, 0.25],
-  scoop: 14,
-  body: [
-    { type: 'highpass', frequency: 70, Q: 0.7 },
-    { type: 'peaking', frequency: 460, Q: 1.1, gain: 4 },
-    { type: 'peaking', frequency: 1400, Q: 1, gain: -2 },
-    { type: 'lowpass', frequency: 5000, Q: 0.5 },
-  ],
-  level: 0.3,
-};
 
 export function createEnsemble(context: BaseAudioContext, output: AudioNode, kind: Kind, seed = 4021): Ensemble {
   const random = seededRandom(seed);
@@ -144,7 +56,7 @@ export function createEnsemble(context: BaseAudioContext, output: AudioNode, kin
   const sum = new GainNode(context, { gain: 1 });
   let last: AudioNode = sum;
   for (const options of kind.body) {
-    const filter = new BiquadFilterNode(context, options);
+    const filter = new BiquadFilterNode(context, { ...options });
     last.connect(filter);
     last = filter;
   }
@@ -172,10 +84,11 @@ export function createEnsemble(context: BaseAudioContext, output: AudioNode, kin
   const playing = new Set<OscillatorNode>();
 
   return {
-    play({ midi, time, duration, velocity, swell, accent }) {
+    play({ midi, time, duration: written, velocity, swell, accent }) {
       const frequency = frequencyOf(midi);
+      const duration = written < kind.detached[0] ? written * kind.detached[1] : written;
       // High notes carry further than low ones; even that out a little. More players are not louder, only fuller.
-      const level = (kind.level * velocity ** 1.5 * clamp((330 / frequency) ** 0.2, 0.75, 1.25)) / Math.sqrt(kind.players.length);
+      const level = (kind.level * velocity ** 1.5 * clamp((330 / frequency) ** kind.even, 0.75, 1.25)) / Math.sqrt(kind.players.length);
       const attack = clamp(duration * kind.attack[2], kind.attack[0], kind.attack[1]) * (accent ? 0.5 : 1);
       const release = clamp(duration * kind.release[2], kind.release[0], kind.release[1]);
       const open = kind.bright(frequency, velocity);

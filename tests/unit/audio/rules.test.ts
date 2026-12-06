@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
 import { filesOf } from '../../../tools/lib/repo-files.ts';
 
 /** The rules of CONTRIBUTING section 4 for sound, held against the source of src/audio. */
@@ -11,6 +12,16 @@ const game = audio.filter((file) => !rel(file).startsWith('src/audio/audition/')
 const read = (file: string): string => readFileSync(file, 'utf8');
 /** The code of a file without its comments, which may name what the code must not do. */
 const code = (file: string): string => read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+/** What the test uses of the game's sound (`Audio` in src/audio/index.ts). */
+interface Sound {
+  unlock(): Promise<void>;
+  playMusic(id: string, options?: { readonly loop?: boolean }): void;
+  stopMusic(): void;
+  setVolume(volume: number): void;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+}
 
 describe('the sound follows its rules', () => {
   it('has source to check', () => {
@@ -26,10 +37,39 @@ describe('the sound follows its rules', () => {
     for (const file of audio) expect(code(file), rel(file)).not.toMatch(/audioSession/i);
   });
 
-  it('makes its audio context in one place of the game code, and only when asked to unlock', () => {
+  it('makes its audio context in one place of the game code', () => {
     const makers = game.filter((file) => /new AudioContext\(/.test(code(file))).map(rel);
     expect(makers).toEqual(['src/audio/index.ts']);
-    expect(code(join(root, 'src', 'audio', 'index.ts'))).toMatch(/async unlock\(\) \{\s*if \(!context\) \{\s*context = new AudioContext\(\);/);
+  });
+
+  it('is silent until it is unlocked: nothing that is asked of it before makes an audio context', async () => {
+    let made = 0;
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          made++;
+          throw new Error('made');
+        }
+      },
+    );
+    try {
+      // Loaded by its path: the module's types need the browser's library, which the tests are checked without.
+      const module = (await import(pathToFileURL(join(root, 'src', 'audio', 'index.ts')).href)) as { createAudio(): Sound };
+      const audio = module.createAudio();
+      audio.playMusic('music.title_theme', { loop: true });
+      audio.setVolume(0.5);
+      audio.stopMusic();
+      audio.playMusic('music.seasons');
+      await audio.pause();
+      await audio.resume();
+      expect(made).toBe(0);
+      // The unlock is what makes it: here the stand-in refuses, and that is how the test sees it happen.
+      await expect(audio.unlock()).rejects.toThrow('made');
+      expect(made).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('draws nothing at random outside the seeded generator, so a sound is the same on every device', () => {

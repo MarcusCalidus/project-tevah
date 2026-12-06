@@ -11,7 +11,8 @@ import { buildTimeline } from './music/timeline.ts';
  *
  *   dsp/        sound computed sample by sample, with no browser in it: the plucked string, the drum strokes, the room
  *   music/      how a piece is written down, the pieces, and their turning into timed events
- *   engine/     the Web Audio side: mixer with room and limiter, the instruments, the player
+ *   engine/     the Web Audio side: mixer with room and limiter, the instruments, and the player, which keeps
+ *               time by the audio clock (`transport.ts` and `ensemble-kinds.ts` are free of Web Audio, for the tests)
  *   catalog.ts  everything the game can play, by id
  *   audition/   a page for development only, to listen to every track and sound; it is not part of the build
  *
