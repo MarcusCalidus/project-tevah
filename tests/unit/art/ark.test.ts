@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { arkPlan, BAY_M, FAR_FLOOR_AT, siteWork } from '../../../src/art/ark.ts';
-import type { ArkPiece } from '../../../src/art/ark.ts';
+import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
@@ -183,7 +183,15 @@ describe('the ark from the view (art/ark.ts)', () => {
 
 describe('the far ark shows what the near ark shows', () => {
   const key = (p: ArkPiece): string => `${p.node}@${p.bay}:${p.y.toFixed(5)}:${p.sy.toFixed(5)}:${p.sz.toFixed(5)}`;
-  const replacedNear = (p: ArkPiece, n: number): boolean => p.node.startsWith('frame_') || p.node.startsWith(`deck${n}_`) || p.node.startsWith('tar_out');
+  const has = (far: readonly ArkPiece[], node: string): boolean => far.some((p) => p.node === node);
+  const replacedNear = (p: ArkPiece, n: number, far: readonly ArkPiece[]): boolean =>
+    p.node.startsWith('frame_') ||
+    p.node.startsWith(`deck${n}_`) ||
+    p.node.startsWith('tar_out') ||
+    (p.node === 'roof_1' && has(far, 'far_gap')) ||
+    ((p.node === 'roof_2' || p.node === 'roof_3') && has(far, 'far_roof')) ||
+    (p.node === 'roof_tar' && has(far, 'far_roof_tar'));
+  const inEveryBay = (plan: ArkPlan, node: string): boolean => new Set(nodes(plan.pieces, node).map((p) => p.bay)).size === plan.shape.bays;
 
   it('for every deck count, light gap (or none yet) and size: walls, top deck and roof at the design’s own heights', () => {
     let checked = 0;
@@ -204,12 +212,40 @@ describe('the far ark shows what the near ark shows', () => {
             for (const p of plan.far.filter((q) => q.file !== 'far')) expect(near.has(key(p))).toBe(true);
             // What the far ark leaves out of the near one is only what its stand-ins show.
             const farKeys = new Set(plan.far.map(key));
-            for (const p of plan.pieces) if (!farKeys.has(key(p))) expect(replacedNear(p, deck_count)).toBe(true);
+            for (const p of plan.pieces) if (!farKeys.has(key(p))) expect(replacedNear(p, deck_count, plan.far)).toBe(true);
             // The shell's walls as high as the bays' walls; no far roof with a band of its own.
             const shell = plan.far.find((p) => p.node === 'far_shell');
             expect(shell?.sy).toBeCloseTo(nodes(plan.pieces, 'frame_4')[0]?.sy ?? NaN, 9);
-            expect(plan.far.some((p) => p.node.startsWith('far_roof'))).toBe(false);
             for (const p of nodes(plan.far, 'roof_1')) expect(p.sy).toBeCloseTo(window_gap ?? NaN, 9);
+            // The light gap and the roof: only once they stand in every bay, at the bays' own heights
+            // and the design's own gap; none while no gap is set.
+            const gapFar = plan.far.find((p) => p.node === 'far_gap');
+            expect(gapFar !== undefined).toBe(window_gap !== null && inEveryBay(plan, 'roof_1'));
+            if (gapFar) {
+              const r1 = nodes(plan.pieces, 'roof_1')[0];
+              expect(gapFar.y).toBeCloseTo(r1?.y ?? NaN, 9);
+              expect(gapFar.sy).toBeCloseTo(r1?.sy ?? NaN, 9);
+              expect(gapFar.sy).toBeCloseTo(window_gap ?? NaN, 9);
+            }
+            for (const [farNode, nearNodes] of [
+              ['far_roof', ['roof_2', 'roof_3']],
+              ['far_roof_tar', ['roof_tar']],
+            ] as const) {
+              const f = plan.far.find((p) => p.node === farNode);
+              expect(f !== undefined).toBe(window_gap !== null && nearNodes.every((nn) => inEveryBay(plan, nn)));
+              if (f) {
+                expect(f.y).toBeCloseTo(nodes(plan.pieces, nearNodes[0])[0]?.y ?? NaN, 9);
+                expect(f.y).toBeCloseTo(plan.shape.wallTop + (window_gap ?? NaN) * C, 9);
+                expect(f.sy).toBe(1);
+              }
+            }
+            if (window_gap === null) expect(plan.far.some((p) => p.node === 'far_gap' || p.node.startsWith('far_roof'))).toBe(false);
+            // The outer coat: where the near ark has every course of it, as high as its walls.
+            const coatFar = plan.far.find((p) => p.node === 'far_coat');
+            expect(coatFar !== undefined).toBe(inEveryBay(plan, 'tar_out_3'));
+            if (coatFar) expect(coatFar.sy).toBeCloseTo(nodes(plan.pieces, 'tar_out_3')[0]?.sy ?? NaN, 9);
+            // The entrance has no stand-in: it stays the near ark's own node, in its own bay.
+            for (const p of plan.far.filter((q) => q.node.startsWith('door_'))) expect(near.has(key(p))).toBe(true);
             // The top deck where the near ark has it.
             const floor = plan.far.find((p) => p.node === 'far_floor');
             const open = !plan.pieces.some((p) => p.node === 'roof_2');
