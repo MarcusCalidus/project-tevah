@@ -19,21 +19,27 @@ if (process.env['TEST_WORKER_INDEX'] === undefined && process.env['VITEST'] === 
 
 const common = { browserName: 'chromium' as const, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' as const };
 
+/**
+ * The pattern for one spec file, anchored at both ends: a bare /screens\.spec/ also matches rotate-screens.spec,
+ * and a spec that two patterns claim can end up in no project at all (tests/unit/e2e-projects.test.ts).
+ */
+const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.ts$`);
+
 // Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there, so that
 // every test that runs in a project asserts something there (no test ends early because it does not apply).
-const MAP = /map\.spec/; // camera, mouse, keys, stillness: where the map is shown
-const MAP_TOUCH = /map-touch\.spec/; // two fingers: touch screens only
-const MAP_PHONE = /map-phone\.spec/; // the landscape phone's opening zoom
-const MAP_ROTATE = /map-rotate\.spec/; // the upright phone: the rotate screen hides the map
-const MAP_HEAVY = /map-heavy\.spec/;
-const MAP_SMOKE = /map-smoke\.spec/;
-const FIXTURE_WALK = /pseudo-walk\.spec/; // every fixture in the pseudo-language: every project but phone-landscape-slow
-const TITLE = /title\.spec/;
-const PLAY = /play\.spec/; // the play screen: the three sizes of the gate only
-const CLOSING = /closing\.spec/; // the finished ark behind the closing: every project that shows the map and the screens
-const PLAY_NARROW = /play-narrow\.spec/; // the play screen on an upright tablet and in narrow windows: the three layout projects only
-const INTERFACE = [/screens\.spec/, /design\.spec/, TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
-const ROTATE_SCREENS = /rotate-screens\.spec/; // the upright phone only
+const MAP = spec('map'); // camera, mouse, keys, stillness: where the map is shown
+const MAP_TOUCH = spec('map-touch'); // two fingers: touch screens only
+const MAP_PHONE = spec('map-phone'); // the landscape phone's opening zoom
+const MAP_ROTATE = spec('map-rotate'); // the upright phone: the rotate screen hides the map
+const MAP_HEAVY = spec('map-heavy');
+const MAP_SMOKE = spec('map-smoke');
+const FIXTURE_WALK = spec('pseudo-walk'); // every fixture in the pseudo-language: every project but phone-landscape-slow
+const TITLE = spec('title');
+const PLAY = spec('play'); // the play screen: the three sizes of the gate only
+const CLOSING = spec('closing'); // the finished ark behind the closing: every project that shows the map and the screens
+const PLAY_NARROW = spec('play-narrow'); // the play screen on an upright tablet and in narrow windows: the three layout projects only
+const INTERFACE = [spec('screens'), spec('design'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
+const ROTATE_SCREENS = spec('rotate-screens'); // the upright phone only
 const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
 const layoutOnly = { testIgnore: [PLAY, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
