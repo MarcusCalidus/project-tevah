@@ -777,6 +777,38 @@ const OUTLOOK_LIMIT_KEYS: Readonly<Record<OutlookLimit, TextKey>> = {
   field: 'ui.outlook.limit.field',
   price: 'ui.outlook.limit.price',
 };
+const STOCK_NAME_KEYS = {
+  logs: 'ui.outlook.stock.logs',
+  beams: 'ui.outlook.stock.beams',
+  raw_tar: 'ui.outlook.stock.raw_tar',
+  pitch: 'ui.outlook.stock.pitch',
+  larder: 'ui.outlook.stock.larder',
+} as const satisfies Partial<Record<OutlookResource, TextKey>>;
+const STOCK_HELP_KEYS = {
+  logs: 'ui.outlook.stock_help.logs',
+  beams: 'ui.outlook.stock_help.beams',
+  raw_tar: 'ui.outlook.stock_help.raw_tar',
+  pitch: 'ui.outlook.stock_help.pitch',
+} as const satisfies Partial<Record<OutlookResource, TextKey>>;
+
+/**
+ * The line for a stock that is short: it names the stock the order takes from (read from the order's own takes), and, where
+ * the stock is made by one kind of work, what to do first. Without a stock among the takes, the general line.
+ */
+export function stockLimitLines(takes: readonly OutlookAmount[]): readonly string[] {
+  const taken = takes.find((amount) => amount.amount > 0 && amount.resource in STOCK_NAME_KEYS)?.resource as keyof typeof STOCK_NAME_KEYS | undefined;
+  if (taken === undefined) return [t('ui.outlook.limit.stock')];
+  const lines = [t('ui.outlook.limit.stock_named', { stock: t(STOCK_NAME_KEYS[taken]) })];
+  const help = (STOCK_HELP_KEYS as Partial<Record<string, TextKey>>)[taken];
+  if (help) lines.push(t(help));
+  return lines;
+}
+
+/** What a screen reader hears when a refusal's notice appears: the notice's title and its line; nothing when there is none. */
+export function refusalAnnouncement(line: string | null): string {
+  return line ? `${t('ui.hud.notice_refused')}. ${line}` : '';
+}
+
 /** What cut an order's yield, in words. */
 export const outlookLimitKey = (limit: OutlookLimit): TextKey => OUTLOOK_LIMIT_KEYS[limit];
 

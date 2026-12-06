@@ -4,7 +4,7 @@
  * chosen it offers "Choose on the map" and the suggested places, so that orders can be given member first as well.
  */
 import { t } from '../../i18n/index.ts';
-import { cargoKey, memberKey, orderKey, outlookLimitKey, outlookText, smithRepairKey, terrainKey, toolSetKey } from '../../i18n/keys.ts';
+import { cargoKey, memberKey, orderKey, outlookLimitKey, outlookText, smithRepairKey, stockLimitLines, terrainKey, toolSetKey } from '../../i18n/keys.ts';
 import { getMap } from '../../sim/index.ts';
 import type { MemberId, Order, OrderCheck, PlayerView } from '../../sim/index.ts';
 import { missingLine } from '../design/missing.ts';
@@ -67,7 +67,8 @@ function orderRow(ctx: Ctx, member: MemberId, hex: number, order: Order, check: 
         main.append(group);
       }
       if (view.wears) main.append(h('span', 'order-detail outlook-wears', t('ui.outlook.wears', { set: t(toolSetKey(view.wears)) })));
-      if (view.limit) main.append(h('span', 'order-detail outlook-limit', t(outlookLimitKey(view.limit))));
+      if (view.limit === 'stock') for (const line of stockLimitLines(view.takes)) main.append(h('span', 'order-detail outlook-limit', line));
+      else if (view.limit) main.append(h('span', 'order-detail outlook-limit', t(outlookLimitKey(view.limit))));
     }
     if (order.task !== 'stay') main.append(h('span', 'order-detail', t('ui.hex.travel', { cost: shownAmount(check.cost) })));
     if (ctx.host.isThreatened(hex) === true) main.append(h('span', 'order-detail order-warning', t('ui.hex.threatened_note')));
