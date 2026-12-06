@@ -1193,7 +1193,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "510954a5ac46eec685e767f0e97f6189f021bae364139102c388d8ca4dd8aa98"
+      "sha256": "d9782d07403bf37a0af8478661cc8663a40a38c61dc676fd1239eeb427c9c6b7"
     },
     {
       "path": "assets/models/goat_standing.glb",
@@ -1214,7 +1214,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "9a9816cbecbe19bca02f59c26ce8bb68395fad4d96bec61006c3bcd9d88d45de"
+      "sha256": "01ea4eab31d82df0dc976548fe73372b7ad9c0676f9cf119247b10d9e941fd1d"
     },
     {
       "path": "assets/models/herd_billy.glb",
@@ -1235,7 +1235,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "e2e5d6cf000e96e4f9fac3120900ac5231d0743bb3043fab9dbab20bded72fe4"
+      "sha256": "070323a5f3af72df9bbd7741e91dfbdea0e266aa96ae9544a1fd44550f093b15"
     },
     {
       "path": "assets/models/herd_billy_lod1.glb",
@@ -1256,7 +1256,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "ba6689a074c61bed399861718fa6e0490964c442432b9734410756842046ecb8"
+      "sha256": "e38806ccfe49066124c984f9a2d57b5c2baf1abfc3073f46eb379ffa6964b0e6"
     },
     {
       "path": "assets/models/herd_bull.glb",
@@ -1365,7 +1365,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "1089876245acce6b2da2d6e44a196dd94d551d84ea7739a9157ec96fcece1df0"
+      "sha256": "cc3002ae2c6cbf2bee8d286d32c81dbc31b568bfe7a437e4693f5a2d568cad8a"
     },
     {
       "path": "assets/models/herd_ewe_lod1.glb",
@@ -1386,7 +1386,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "de76d2f1143c29e8d772fc32ea4b97baf24d4447b066a0c9b6afc7e594137f1f"
+      "sha256": "2bbc56693560fb4dd18b6a654a3a0249906d848b4e349db1b71613acb679aba9"
     },
     {
       "path": "assets/models/herd_lamb.glb",
@@ -1407,7 +1407,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "dfe508c76687478cb847f46bd9838bc6a17011b30e33eedc61e34ec6edd14854"
+      "sha256": "458bce57eb4933ce3986d5aea14c59b4eb8797e09e1ddd4ae4523360e8af4fc6"
     },
     {
       "path": "assets/models/herd_lamb_lod1.glb",
@@ -1428,7 +1428,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "bef765e39b18b4ccbeb163c52290a87581c7a6917a2160cc6c6edc8f20e5e455"
+      "sha256": "5613854c0d74e89e2218211edf53396bdfbb8f017591a014ab6269449241b00e"
     },
     {
       "path": "assets/models/herd_moves.glb",
@@ -1471,7 +1471,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "18620193c01fe3c10dad48329a886e4ce31ed7f032a730b2f8c062beeb3b2ed3"
+      "sha256": "d59d78e7d686a2b35ad834c5eab61905c4b6bc0d0cfc58fef762a2c5dd4a932b"
     },
     {
       "path": "assets/models/herd_nanny_lod1.glb",
@@ -1492,7 +1492,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "35ddc0093315b0132c8048ffef221b222bdeaad890bb680e3abaeb51251f5745"
+      "sha256": "201acad00bae52916f8990bf78c844beaa09e2101ba5d81ab951c66049895537"
     },
     {
       "path": "assets/models/home_courtyard.glb",
@@ -1857,7 +1857,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "41c777e9525729f3b8b75d1266beffdb1aa8c84d13344fa60fbbd5095650b8ba"
+      "sha256": "21aff0dc477d3495f27a8e110d5e8cf253d843136b81f05f3a139227493a9730"
     },
     {
       "path": "assets/models/sheep_standing.glb",
@@ -1878,7 +1878,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "0b5b936710725f0ff481cfba48c2f51cd7d921418ebe2205487135654599d6a6"
+      "sha256": "8579dc9a87579c4bea08661cc6a3c4ad277fb85f009742f34b9c7e307fc916c6"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",

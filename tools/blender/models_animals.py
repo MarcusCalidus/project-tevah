@@ -407,7 +407,7 @@ def sheep(skel, kind="ewe"):
 
     hd = neck_head(b, skel, neck, head, neck_colour, sides=8, rough=0.05, seed=12.0)
     for s in (1, -1):
-        flap(b, hd + np.array([-0.05, 0.36 * s * hs, 0.14]), (-0.25, s, -0.15), 0.62 * hs, 0.2 * hs, 0.06, face, weight={"head": 1.0})
+        flap(b, hd + np.array([-0.05, 0.36 * s * hs, 0.14]), (-0.75, 0.55 * s, -0.4), 0.62 * hs, 0.2 * hs, 0.06, face, weight={"head": 1.0})
     legs(b, skel, [0.5, 0.36, 0.24, 0.18, 0.16, 0.19, 0.17], [0.55, 0.4, 0.3, 0.19, 0.16, 0.19, 0.17], colour_of)
     # a short, woolly tail hanging from the rump
     t1, t2, t3 = J(skel, "tail_1"), J(skel, "tail_2"), J(skel, "tail_3")
@@ -445,7 +445,7 @@ def goat(skel, kind="nanny"):
     face_col = T.col_mix(hair, light, 0.15)
     for s in (1, -1):
         # long ears hanging down beside the face
-        flap(b, hd + np.array([0.0, 0.32 * s, 0.1]), (0.15, s, -0.6), 0.8, 0.24, 0.06, face_col, weight={"head": 1.0}, droop=(0.0, 0.0, -0.25))
+        flap(b, hd + np.array([-0.05, 0.26 * s, 0.1]), (-0.6, 0.28 * s, -0.75), 0.8, 0.24, 0.06, face_col, weight={"head": 1.0}, droop=(0.0, 0.0, -0.15))
         # horns: from the top of the head they rise a little and sweep back, apart (no ring, no cross)
         L = 1.35 if billy else 0.85
         r0 = 0.12 if billy else 0.085
