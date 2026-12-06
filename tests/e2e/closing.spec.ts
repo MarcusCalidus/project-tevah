@@ -94,6 +94,10 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await expect(play).toHaveAttribute('data-closing', 'false');
   await expect(play).toBeVisible();
 
+  // The map's label tells what the keys do in this state, and nothing about a selection is left announced.
+  await expect(map(page)).toHaveAttribute('aria-label', text('ui.map.label_look'));
+  await expect(page.locator('[aria-live="polite"]')).toHaveText('');
+
   // The ark is framed in the whole window again, below the bar.
   await expect.poll(() => arkProblems(page, null), { timeout: 15_000 }).toEqual([]);
 
@@ -168,4 +172,9 @@ test('with the ark complete, the routes of the address open the screens only to 
     await expect(page.locator('.aside-restore, .aside-failure')).toHaveCount(0);
     await expect(page.locator('.plan-sheet')).toBeHidden();
   }
+});
+
+test('while a game is played the map\'s label speaks of the selection', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=early&quality=low');
+  await expect(map(page)).toHaveAttribute('aria-label', text('ui.map.label'));
 });

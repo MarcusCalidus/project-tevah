@@ -335,5 +335,6 @@
   "ui.notes.group_instructions": "The instructions",
   "ui.map.label": "The map. Arrow keys move the selection, Enter opens the place.",
   "ui.complete.look": "Look at the ark",
-  "ui.bar.back_to_closing": "Back"
+  "ui.bar.back_to_closing": "Back",
+  "ui.map.label_look": "The map with the finished ark. Arrow keys move the view, plus and minus zoom."
 }

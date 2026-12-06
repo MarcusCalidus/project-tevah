@@ -310,6 +310,13 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     const status = host.status().kind;
     if (!view) return;
     ctx.viewing = status === 'complete';
+    // The map's label tells what the keys do now: select a hex while playing, move the view once the ark is only looked at.
+    const label = t(status === 'complete' ? 'ui.map.label_look' : 'ui.map.label');
+    if (mapHost.getAttribute('aria-label') !== label) {
+      mapHost.setAttribute('aria-label', label);
+      // What was announced about a selection is no longer true.
+      if (status === 'complete') live.textContent = '';
+    }
     if (view.turn !== lastTurn) {
       if (view.turn === 0 && lastTurn !== 0) ui.commissionSeen = false;
       if (lastTurn !== -1) ui.confirmEnd = false;
