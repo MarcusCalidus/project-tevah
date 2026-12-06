@@ -57,6 +57,14 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** Materials of small things whose shadows are left out far out (setShadowDetail). */
 const LIGHT_CASTERS = /^(rock|stone|shrub|thatch|grass|soil)$/;
+/**
+ * Grass is drawn this much lighter than its palette tone (recolour.ts): the terrain's shader lights
+ * its picture more than a card is lit, so without it a patch reads as a dark spot on the sward.
+ * Measured on screenshots of lush and dry meadow.
+ */
+const GRASS_LIGHT = 1.45;
+/** The same for low scrub, whose sprigs also shade one another. */
+const SCRUB_LIGHT = 1.7;
 /** Materials of things too small to see beyond the close zooms, which are not drawn there at all (setCloseDetail): the grass tufts. */
 const CLOSE_ONLY = /^grass_card$/;
 
@@ -203,7 +211,7 @@ export class ObjectLayer {
   }
 
   /** Places a model at real size (×`k`), standing on the land. */
-  private real(owner: string, kind: ModelKind | Model, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest'): void {
+  private real(owner: string, kind: ModelKind | Model, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest', colour: Color | null = null): void {
     const model = typeof kind === 'string' ? this.library.get(kind, variant) : kind;
     if (!model) return;
     const r = Math.max(model.size.x, model.size.z) * M * k * 0.35;
@@ -214,7 +222,7 @@ export class ObjectLayer {
     const low = this.heights.lowest(x, z, r);
     const ground = seat === 'between' ? (low + this.heights.at(x, z)) / 2 : low;
     const y = ground - sink - Math.max(0, model.min.y) * s;
-    this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), null);
+    this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), colour);
   }
 
   /** Places a model of the set whole, as a layout's ThingPlace says (its real size times the place's scale). */
@@ -570,7 +578,7 @@ export class ObjectLayer {
         if (!model) continue;
         const k = p.size * 2.2;
         const turn = ((p.rotation / (Math.PI * 2)) % 1) - 0.5;
-        this.real(owner, model, 0, p.x, p.y, turn, k, 0.004);
+        this.real(owner, model, 0, p.x, p.y, turn, k, 0.004, 'lowest', this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT));
         continue;
       }
       if (p.kind === 'shrub') {
@@ -628,7 +636,9 @@ export class ObjectLayer {
     const r = Math.max(model.size.x, model.size.z) * s * 0.3;
     const y = this.heights.lowest(p.x, p.y, r) - (p.kind === 'pebbles' ? 0.0015 : 0.003);
     const k = plant ? 0.9 + 0.2 * ((pick * 7.3) % 1) : 1;
-    this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), plant ? this.tint.setRGB(k, k, k) : null);
+    const tint = plant ? this.tint.setRGB(k, k, k) : null;
+    if (tint && p.kind === 'grass') tint.setRGB(k * GRASS_LIGHT, k * GRASS_LIGHT, k * GRASS_LIGHT);
+    this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), p.kind === 'scrub' ? this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT) : tint);
   }
 
   /** A lone conifer on open ground: its natural crown, not narrowed to a stand's spacing. */

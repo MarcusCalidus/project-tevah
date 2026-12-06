@@ -722,12 +722,12 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
       // Lush and bare stretches of meadow, by a broad noise: grass is never an even carpet.
       const lush = 0.5 + 0.5 * fbm(x * 2.2, y * 2.2, 517, 2);
       const scrub = v.next() < SCRUB_SHARE;
-      if (!scrub && v.next() > 0.1 + 0.45 * lush) continue;
+      if (!scrub && v.next() > 0.05 + 0.3 * lush) continue;
       sampleGround(model, x, y, 64, s);
       if (s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
       if (!freeGround(map, index, x, y, s)) continue;
-      const dry = s.mat === MAT.hill || s.mass > 0.4;
-      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: v.range(-0.25, 0.25), size: scrub ? v.range(0.6, 1.0) : v.range(0.8, 1.2), variation: v.next(), dry });
+      const dry = s.mat === MAT.hill;
+      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: v.range(-0.25, 0.25), size: scrub ? v.range(0.8, 1.2) : v.range(0.8, 1.2), variation: v.next(), dry });
     }
   }
 }

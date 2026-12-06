@@ -2,7 +2,7 @@
 stumps on the forest floor, shore reeds and pebbles along the river.
 
 The plants are alpha cards with the plant cards of textures.py (grey-scale detail with an alpha
-mask; the hue is the vertex colour), set round a small root or a dark core the way the conifers'
+mask; the hue is the vertex colour), set round a small root the way the conifers'
 needle cards are set. Rules they keep (CONTRIBUTING section 3), seen from every angle the camera
 reaches and from above:
 
@@ -15,8 +15,8 @@ reaches and from above:
 - pebbles and small stones are angular, faceted lumps, never tiny round shapes.
 
 The game lights a card by a normal of our own: grass, fern and reed cards by a normal tilted up
-(they are lit like the ground they grow from), the scrub's cards by a normal pointing out of the
-bush's middle (a rounded mass in the light). Every card's front faces the camera's side, so the
+(they are lit like the ground they grow from), the scrub's cards by a normal tilted up and a little
+out of the bush's middle (a low mass in the light). Every card's front faces the camera's side, so the
 renderer never lights it from behind (`finish`, called by build.py after the mesh is made).
 """
 
@@ -74,26 +74,26 @@ def facing_yaw(rng, spread=40.0):
 
 
 def tuft(b, rng, c, h, dry):
-    """One grass tuft of three cards, fanned 30 to 45 degrees apart and facing the camera's side,
-    each standing a little off the tuft's middle on its own side and leaning away from it."""
-    base_col = col_scale(col_mix(linear("grass"), linear("grass_dry"), dry * 0.6), 0.5)
-    yaw0 = math.radians(rng.uniform(-12, 12))
-    for k, off in enumerate((-1, 0, 1)):
-        yaw = yaw0 + off * math.radians(rng.uniform(30, 45))
+    """One grass tuft of two cards facing the camera's side, 20 to 30 degrees apart and set side by
+    side (never crossing at a right angle, never meeting in one point); a fan of three read as a
+    clover leaf from the game's height. The blades' colour is even from foot to tip: the picture
+    carries their light and shade, so the tuft keeps the ground's own tone and never shows a dark
+    middle."""
+    col = col_mix(linear("grass"), linear("grass_dry"), dry * 0.7)
+    yaw0 = math.radians(rng.uniform(-15, 15))
+    spread = math.radians(rng.uniform(20, 30))
+    for k, off in enumerate((-0.5, 0.5)):
+        yaw = yaw0 + off * spread
         w = Vector((math.cos(yaw), math.sin(yaw), 0))  # across the card
         n = Vector((-math.sin(yaw), math.cos(yaw), 0))  # its face (north or south)
-        # the outer cards stand to the sides, the middle one before or behind them: no common centre
-        sgn = 1 if rng.random() < 0.5 else -1
-        shift = w * off * rng.uniform(0.04, 0.08) + n * (sgn * rng.uniform(0.03, 0.06) if k == 1 else rng.uniform(-0.02, 0.02))
-        base = Vector(c) + shift + Vector((0, 0, -0.07))  # the root, where the blades crowd, sits in the ground
-        # each leans forward or back about its own width, and a little out to its side
-        lean = math.radians(rng.uniform(4, 14))
-        fwd = sgn if k == 1 else (1 if rng.random() < 0.5 else -1)
-        up = (UP * math.cos(lean) + n * fwd * math.sin(lean) + w * off * 0.15).normalized()
-        hh = h * rng.uniform(0.85, 1.1)
+        hh = h * rng.uniform(0.8, 1.1)
         width = hh * rng.uniform(0.5, 0.6)  # the card's picture is twice as high as it is wide
-        tip = col_mix(col_mix(linear("grass"), linear("grass_dry"), min(1.0, dry + rng.uniform(0, 0.3))), linear("needle_young"), 0.15 * (1 - dry))
-        strip(b, base, [base + up * hh], w, [width, width], "grass_card", [base_col, tip])
+        # side by side, a little apart, one a little before the other
+        base = Vector(c) + w * off * width * rng.uniform(0.5, 0.8) + n * off * rng.uniform(0.04, 0.1) + Vector((0, 0, -0.04))
+        lean = math.radians(rng.uniform(4, 12))
+        up = (UP * math.cos(lean) + n * (1 if rng.random() < 0.5 else -1) * math.sin(lean) + w * off * 0.2).normalized()
+        tip = col_scale(col_mix(col, linear("grass_dry"), rng.uniform(0.1, 0.3)), rng.uniform(1.0, 1.1))
+        strip(b, base, [base + up * hh], w, [width, width], "grass_card", [col, tip])
 
 
 def grass_patch(name, n_tufts, radius, dry):
@@ -107,11 +107,11 @@ def grass_patch(name, n_tufts, radius, dry):
         a = rng.uniform(0, 2 * math.pi)
         r = radius * math.sqrt(rng.random())
         p = Vector((math.cos(a) * r, math.sin(a) * r * 0.8, 0))
-        if any((p - q).length < 0.3 for q in spots):
+        if any((p - q).length < 0.45 for q in spots):
             continue
         spots.append(p)
     for p in spots:
-        tuft(b, rng, p, rng.uniform(0.4, 0.75), min(1.0, dry + rng.uniform(-0.15, 0.25)))
+        tuft(b, rng, p, rng.uniform(0.38, 0.62), min(1.0, dry + rng.uniform(-0.15, 0.25)))
     return b
 
 
@@ -119,41 +119,48 @@ def grass_patch(name, n_tufts, radius, dry):
 
 
 def scrub(name, width, height, cards):
-    """Low scrub: a dark, lumpy core on the ground and leafy sprigs all over it pointing up and out
-    at uneven angles, so the outline is broken and the mass reads as leaves."""
+    """Low scrub: a few uneven clumps side by side, wider than tall, with gaps between them where
+    the ground shows. Each clump is leafy sprigs crowded round its foot, pointing up and out at
+    uneven angles, so the outline is broken and the mass reads as leaves (no solid core: it showed
+    as a stone)."""
     rng = rng_for(name)
     b = Builder()
     sd = rng.random() * 40
-    rx, ry, rz = width / 2, width / 2 * rng.uniform(0.75, 0.9), height / 2
-    c = Vector((rng.uniform(-0.05, 0.05), 0, rz * 0.8))
-    deep = col_scale(linear("leaf_shrub"), 0.26)
-    # the dark core sits on the ground (its stems are hidden in it), smaller than the sprigs' reach
-    b.blob(c, (rx * 0.55, ry * 0.55, rz * 0.62), "shrub", lambda p, d, r: col_scale(deep, 0.85 + 0.3 * (0.5 + 0.5 * n3(p, 2.0, sd))), subdiv=2, amp=0.4, freq=2.2, seed=sd, rot=rot_xyz(0, 0, rng.uniform(0, 3)), cuts=[((0, 0, -1), 0.75)], smooth=False)
-    a = rng.uniform(0, 2 * math.pi)
-    for k in range(cards):
-        a += 2 * math.pi / cards * rng.uniform(0.3, 1.7)
-        e = math.asin(rng.uniform(-0.35, 1.0))
-        d = Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
-        base = c + Vector((d.x * rx, d.y * ry, d.z * rz)) * rng.uniform(0.35, 0.6)
-        jit = Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 0))
-        out = (d * 0.55 + Vector((0, 0, 0.85)) + jit).normalized()
-        L = height * rng.uniform(0.55, 0.85)
-        side = out.cross(UP)
-        side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0))
-        roll = rng.uniform(-1.2, 1.2)
-        across = side * math.cos(roll) + out.cross(side).normalized() * math.sin(roll)
-        lit = rng.uniform(0.0, 0.55) * (0.5 + 0.5 * max(0.0, d.z))
-        tip = col_mix(linear("leaf_shrub"), linear("needle_young"), lit)
-        strip(b, base, [base + out * L], across, [L * 0.9, L * 0.95], "scrub_card", [col_mix(deep, linear("leaf_shrub"), 0.3), tip])
-    # a skirt of sprigs round the foot, leaning out over the ground, so the core never shows as a pot
-    for k in range(max(8, cards // 5)):
-        a2 = 2 * math.pi * (k + rng.uniform(0.1, 0.9)) / max(8, cards // 5)
-        d = Vector((math.cos(a2), math.sin(a2), 0))
-        base = c + Vector((d.x * rx * 0.45, d.y * ry * 0.45, -rz * 0.6))
-        out = (d + Vector((0, 0, rng.uniform(0.35, 0.7)))).normalized()
-        L = height * rng.uniform(0.45, 0.6)
-        across = d.cross(UP).normalized()
-        strip(b, base, [base + out * L], across, [L * 0.9, L * 0.95], "scrub_card", [col_mix(deep, linear("leaf_shrub"), 0.3), col_mix(linear("leaf_shrub"), linear("needle_young"), rng.uniform(0, 0.3))])
+    deep = col_scale(linear("leaf_shrub"), 0.4)
+    # the clumps along a slightly bent line across the bush, each its own size and height
+    n_clumps = 3 if width < 1.6 else 4
+    axis = rng.uniform(0, math.pi)
+    along = Vector((math.cos(axis), math.sin(axis), 0))
+    across0 = Vector((-along.y, along.x, 0))
+    clumps = []
+    for j in range(n_clumps):
+        t = (j + rng.uniform(0.3, 0.7)) / n_clumps - 0.5
+        p = along * t * width * 0.8 + across0 * rng.uniform(-0.18, 0.18) * width
+        s = rng.uniform(0.6, 1.0) * (1 - 0.35 * abs(t) * 2)
+        clumps.append((p, s))
+    per = [max(6, int(cards * s / sum(c[1] for c in clumps))) for _p, s in clumps]
+    for (p, s), n in zip(clumps, per):
+        rx = width / n_clumps * 0.75 * s
+        ry = rx * rng.uniform(0.8, 1.0)
+        rz = height / 2 * s
+        c = Vector((p.x, p.y, rz * 0.3))
+        a = rng.uniform(0, 2 * math.pi)
+        for k in range(n):
+            a += 2 * math.pi / n * rng.uniform(0.3, 1.7)
+            e = math.asin(rng.uniform(-0.2, 0.9))
+            d = Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+            base = c + Vector((d.x * rx, d.y * ry, d.z * rz)) * rng.uniform(0.0, 0.5)
+            jit = Vector((rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), 0))
+            # out more than up: the bush spreads over the ground
+            out = (d * 0.9 + Vector((0, 0, 0.6)) + jit).normalized()
+            L = height * s * rng.uniform(0.5, 0.8)
+            side = out.cross(UP)
+            side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0))
+            roll = rng.uniform(-1.2, 1.2)
+            across = side * math.cos(roll) + out.cross(side).normalized() * math.sin(roll)
+            lit = rng.uniform(0.1, 0.6) * (0.5 + 0.5 * max(0.0, d.z))
+            tip = col_mix(linear("leaf_shrub"), linear("needle_young"), lit)
+            strip(b, base, [base + out * L], across, [L * 0.9, L * 0.95], "scrub_card", [col_mix(deep, linear("leaf_shrub"), 0.45), tip])
     return b
 
 
@@ -253,8 +260,8 @@ def reeds(name, cards, height):
         h = height * rng.uniform(0.7, 1.05)
         mid = base + (UP * math.cos(lean * 0.6) + tilt * math.sin(lean * 0.6)) * h * 0.5
         top = mid + (UP * math.cos(lean * 1.3) + tilt * math.sin(lean * 1.3)) * h * 0.5
-        foot = col_mix(col_scale(linear("leaf_shrub"), 0.55), linear("earth"), 0.3)
-        tip = col_mix(col_mix(linear("leaf_shrub"), linear("grass"), rng.uniform(0.2, 0.6)), linear("grass_dry"), rng.uniform(0.0, 0.3))
+        foot = col_mix(col_scale(linear("leaf_shrub"), 0.8), linear("earth"), 0.25)
+        tip = col_mix(col_mix(linear("leaf_shrub"), linear("grass"), rng.uniform(0.4, 0.8)), linear("grass_dry"), rng.uniform(0.2, 0.5))
         width = h * 0.5
         strip(b, base, [mid, top], w, [width, width, width], "reed_card", [foot, col_mix(foot, tip, 0.6), tip])
     return b
@@ -287,22 +294,23 @@ def pebbles(name, count, spread, big=0):
 
 def finish(obj):
     """Normals of our own for the cards (the module docstring): tilted up for grass, ferns and reeds,
-    out of the bush's middle for scrub. Everything else keeps its own."""
+    up and a little out of the bush's middle for scrub. Everything else keeps its own."""
     me = obj.data
     mats = [m.name for m in me.materials]
     if not any(m in CARD_MATERIALS for m in mats):
         return
     verts = me.vertices
-    shrub = [v.co for p in me.polygons if mats[p.material_index] == "shrub" for v in (verts[i] for i in p.vertices)]
-    centre = sum(shrub, Vector()) / len(shrub) if shrub else None
+    centre = Vector((0.0, 0.0, 0.0))
     normals = [None] * len(me.loops)
     for p in me.polygons:
         name = mats[p.material_index]
         for li in p.loop_indices:
             vi = me.loops[li].vertex_index
-            if name == "scrub_card" and centre is not None:
-                d = (verts[vi].co - centre)
-                n = (d.normalized() if d.length > 1e-4 else UP) + UP * 0.4
+            if name == "scrub_card":
+                # up, and a little out of the bush's middle: a low mass lit from above
+                d = verts[vi].co - centre
+                d.z = 0.0
+                n = UP + (d.normalized() * 0.45 if d.length > 1e-4 else Vector())
             elif name in CARD_MATERIALS:
                 n = UP * (1.0 if name != "reed_card" else 0.8) + p.normal * 0.35
             else:
@@ -312,19 +320,19 @@ def finish(obj):
 
 
 MODELS = [
-    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 14, 1.5, 0.15)),
-    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 10, 1.4, 0.4)),
-    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 11, 1.3, 0.75)),
-    ("scrub_a", "Low scrub, a rounded clump of leafy sprigs on woody stems", lambda: scrub("scrub_a", 1.5, 0.85, 56)),
-    ("scrub_b", "Low scrub, small", lambda: scrub("scrub_b", 1.05, 0.6, 42)),
-    ("scrub_c", "Low scrub, broad", lambda: scrub("scrub_c", 2.0, 1.1, 68)),
+    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 9, 1.6, 0.2)),
+    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 8, 1.5, 0.4)),
+    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 8, 1.4, 0.75)),
+    ("scrub_a", "Low scrub, uneven clumps of leafy sprigs, wider than tall", lambda: scrub("scrub_a", 1.8, 0.75, 84)),
+    ("scrub_b", "Low scrub, small", lambda: scrub("scrub_b", 1.3, 0.55, 60)),
+    ("scrub_c", "Low scrub, broad", lambda: scrub("scrub_c", 2.4, 0.9, 104)),
     ("fern_a", "Fern of the forest floor, fronds arching from a small crown", lambda: fern("fern_a", 7, 0.95)),
     ("fern_b", "Fern of the forest floor, smaller", lambda: fern("fern_b", 6, 0.7)),
     ("rock_forest_a", "Low mossy rock on the forest floor", lambda: rock_forest("rock_forest_a", (0.55, 0.45, 0.3))),
     ("rock_forest_b", "Small mossy rock on the forest floor", lambda: rock_forest("rock_forest_b", (0.35, 0.3, 0.25))),
     ("stump_old_a", "Old stump of a tree that broke long ago, weathered and mossy", lambda: stump_old("stump_old_a")),
-    ("reeds_a", "Clump of shore reeds leaning at a slant", lambda: reeds("reeds_a", 9, 1.6)),
-    ("reeds_b", "Clump of shore reeds, small", lambda: reeds("reeds_b", 6, 1.2)),
+    ("reeds_a", "Clump of shore reeds leaning at a slant", lambda: reeds("reeds_a", 11, 2.5)),
+    ("reeds_b", "Clump of shore reeds, small", lambda: reeds("reeds_b", 8, 1.9)),
     ("pebbles_a", "Pebbles and a few cobbles on a river bank, angular", lambda: pebbles("pebbles_a", 12, 0.6, 2)),
     ("pebbles_b", "Pebbles on a river bank, angular", lambda: pebbles("pebbles_b", 9, 0.45, 1)),
 ]
