@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkBuild, checkManifest, checkStray } from '../../tools/asset-check/check.ts';
+import { checkBuild, checkManifest, checkStray, isLicenceFile, looksLikeAudio } from '../../tools/asset-check/check.ts';
 import { renderCredits } from '../../tools/assets/credits.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
@@ -171,5 +171,65 @@ describe('CC BY files are credited (decision 100, any kind)', () => {
     expect(credits).toContain('yes: ffmpeg: trimmed');
     expect(credits).not.toContain('morning');
     expect(renderCredits(repo({}, []))).toContain('No file under a licence that asks for credit');
+  });
+});
+
+describe('the review\'s three tightenings', () => {
+  it('skips a licence text only when it is a text by its name: no extension, .txt or .md', () => {
+    for (const name of ['OFL.txt', 'LICENSE.md', 'LICENSE', 'COPYING', 'CREDITS.md', 'fonts/Foo.license.txt', 'LICENCE.txt', 'OFL-1.1.txt']) expect(isLicenceFile(name), name).toBe(true);
+    for (const name of ['COPYING-theme.mp3', 'LICENSE.ogg', 'LICENSE.png', 'LICENSE.glb', 'COPYING.woff2', 'OFL.wav', 'LICENSE.v2', 'Foo.license.mp3']) expect(isLicenceFile(name), name).toBe(false);
+  });
+
+  it('refuses a licence-named audio file under assets/ that has no entry, and a licence-named file that holds audio', () => {
+    expect(checkManifest(repo({ 'assets/COPYING-theme.mp3': 'x' }, [])).join('\n')).toContain('an audio file with no entry');
+    expect(checkManifest(repo({ 'assets/audio/LICENSE.txt': 'RIFF\0\0\0\0WAVEfmt ' }, [])).join('\n')).toContain('an audio container');
+    expect(checkManifest(repo({ 'assets/fonts/OFL.txt': 'SIL OPEN FONT LICENSE', 'assets/fonts/LICENSE.md': '# Licence', 'assets/COPYING': 'text' }, []))).toEqual([]);
+  });
+
+  it.each(['caf', 'wv', 'au', 'snd', 'mka', 'ape', 'ac3', 'dsf', 'ra', '3gp', 'spx', 'tta', 'mp2', 'm4b', 'aifc', 'CAF', 'Mka', 'WV'])('refuses .%s outside assets/, in the build and without an entry', (extension) => {
+    expect(checkStray(repo({ [`src/a.${extension}`]: 'x' })).join('\n')).toContain('audio file outside assets/');
+    const root = repo({ [`dist/a.${extension}`]: 'x' }, []);
+    expect(checkBuild(join(root, 'dist'), root).join('\n')).toContain('audio file in the build output');
+    expect(checkManifest(repo({ [`assets/audio/samples/a.${extension}`]: 'x' }, [])).join('\n')).toContain('an audio file with no entry');
+  });
+
+  const HEADS: Record<string, Buffer> = {
+    wave: Buffer.from('RIFF\x24\0\0\0WAVEfmt '),
+    ogg: Buffer.from('OggS\0\x02\0\0\0\0\0\0'),
+    flac: Buffer.from('fLaC\0\0\0\x22\0\0\0\0'),
+    id3: Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0, 0]),
+    mpeg: Buffer.from([0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0]),
+    adts: Buffer.from([0xff, 0xf1, 0x50, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]),
+    m4a: Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftypM4A ')]),
+    aiff: Buffer.from('FORM\0\0\0\0AIFFCOMM'),
+  };
+  it('knows an MPEG frame and an ADTS frame by their first bytes (a test repository writes text, so these are not written to files)', () => {
+    expect(looksLikeAudio(HEADS['mpeg'] as Buffer)).toBe(true);
+    expect(looksLikeAudio(HEADS['adts'] as Buffer)).toBe(true);
+    expect(looksLikeAudio(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0, 0, 0, 0, 0, 0]))).toBe(false);
+  });
+
+  it.each(['wave', 'ogg', 'flac', 'id3', 'm4a', 'aiff'])('refuses a renamed %s file outside assets/, in the build and in assets/ under a model name', (name) => {
+    const head = (HEADS[name] as Buffer).toString('latin1');
+    expect(checkStray(repo({ 'docs/notes.txt': head })).join('\n')).toContain('audio container');
+    const root = repo({ 'dist/data.json': head }, []);
+    expect(checkBuild(join(root, 'dist'), root).join('\n')).toContain('audio file in the build output');
+    expect(checkManifest(repo({ 'assets/models/a.glb': head }, [entry('assets/models/a.glb', head, 'model')])).join('\n')).toContain('audio container');
+  });
+
+  it('does not take other files for audio: images, a webp (RIFF), an mp4 video, text, a glb, a woff2', () => {
+    for (const head of [Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.from([0, 0, 0, 0x20]).toString('latin1') + 'ftypisom', 'glTF\x02\0\0\0', 'wOF2\0\x01\0\0', '\x89PNG\r\n\x1a\n', '\xff\xd8\xff\xe0\0\x10JFIF', '<!doctype html>', 'ID3 is a tag format', 'export const a = 1;', '']) {
+      expect(looksLikeAudio(Buffer.from(head as string, 'latin1')), String(head)).toBe(false);
+    }
+    expect(checkStray(repo({ 'docs/notes.txt': 'ID3 tags are described here', 'src/a.ts': 'export const a = 1;' }))).toEqual([]);
+  });
+
+  it('matches the licence page of a CC BY file exactly: slash or none, /legalcode, nothing after the version', () => {
+    for (const page of ['https://creativecommons.org/licenses/by/4.0/', 'https://creativecommons.org/licenses/by/4.0', 'https://creativecommons.org/licenses/by/4.0/legalcode', 'https://creativecommons.org/licenses/by/4.0/legalcode/']) {
+      expect(one(SAMPLE, 'sample', { ...CCBY, licencePage: page }), page).toBe('');
+    }
+    for (const page of ['https://creativecommons.org/licenses/by/4.0-anything', 'https://creativecommons.org/licenses/by/4.0/evil', 'https://creativecommons.org/licenses/by/4.0/legalcode.x', 'https://creativecommons.org/licenses/by/4.01', 'https://creativecommons.org/licenses/by/4.0?x=1', 'https://creativecommons.org/licenses/by/4.0#a', 'https://creativecommons.org/licenses/by/4x0/', 'https://creativecommons.org/licenses/by/3.0/', 'http://creativecommons.org/licenses/by/4.0/', 'https://creativecommons.org/licenses/by-sa/4.0/']) {
+      expect(one(SAMPLE, 'sample', { ...CCBY, licencePage: page }), page).toContain('licencePage');
+    }
   });
 });
