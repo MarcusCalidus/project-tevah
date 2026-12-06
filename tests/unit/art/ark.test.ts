@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, siteWork } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, FAR_FLOOR_AT, siteWork } from '../../../src/art/ark.ts';
 import type { ArkPiece } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
@@ -181,6 +181,53 @@ describe('the ark from the view (art/ark.ts)', () => {
   });
 });
 
+describe('the far ark shows what the near ark shows', () => {
+  const key = (p: ArkPiece): string => `${p.node}@${p.bay}:${p.y.toFixed(5)}:${p.sy.toFixed(5)}:${p.sz.toFixed(5)}`;
+  const replacedNear = (p: ArkPiece, n: number): boolean => p.node.startsWith('frame_') || p.node.startsWith(`deck${n}_`) || p.node.startsWith('tar_out');
+
+  it('for every deck count, light gap (or none yet) and size: walls, top deck and roof at the design’s own heights', () => {
+    let checked = 0;
+    for (const deck_count of [1, 2, 3, 4] as const) {
+      for (const window_gap of [null, 1, 2, 3] as const) {
+        for (const [hull_length, hull_width, hull_height] of [
+          [200, 40, 20],
+          [250, 50, 30],
+          [300, 50, 30],
+          [350, 60, 40],
+        ] as const) {
+          const design: Partial<Design> = { ...COMMANDED, deck_count, window_gap, hull_length, hull_width, hull_height, door_position: window_gap === null ? null : 'side' };
+          for (const built of [{ frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, deck_4: 1, compartments: 0.4 }, ALL_DONE]) {
+            const plan = arkPlan(map, viewOf(design, built));
+            if (!plan) throw new Error('no plan');
+            const near = new Set(plan.pieces.map(key));
+            // Every bay node of the far ark is one of the near ark's, placed alike.
+            for (const p of plan.far.filter((q) => q.file !== 'far')) expect(near.has(key(p))).toBe(true);
+            // What the far ark leaves out of the near one is only what its stand-ins show.
+            const farKeys = new Set(plan.far.map(key));
+            for (const p of plan.pieces) if (!farKeys.has(key(p))) expect(replacedNear(p, deck_count)).toBe(true);
+            // The shell's walls as high as the bays' walls; no far roof with a band of its own.
+            const shell = plan.far.find((p) => p.node === 'far_shell');
+            expect(shell?.sy).toBeCloseTo(nodes(plan.pieces, 'frame_4')[0]?.sy ?? NaN, 9);
+            expect(plan.far.some((p) => p.node.startsWith('far_roof'))).toBe(false);
+            for (const p of nodes(plan.far, 'roof_1')) expect(p.sy).toBeCloseTo(window_gap ?? NaN, 9);
+            // The top deck where the near ark has it.
+            const floor = plan.far.find((p) => p.node === 'far_floor');
+            const open = !plan.pieces.some((p) => p.node === 'roof_2');
+            if (open) {
+              expect(floor).toBeDefined();
+              const s = plan.shape.wallTop / HW;
+              const top = deck_count === 1 ? s * Z1 : (nodes(plan.pieces, `deck${deck_count}_1`)[0]?.y ?? NaN);
+              expect((floor?.y ?? NaN) + FAR_FLOOR_AT * (floor?.sy ?? NaN)).toBeCloseTo(top, 6);
+            } else expect(floor).toBeUndefined();
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(4 * 4 * 4 * 2);
+  });
+});
+
 describe('the gear and the people at the work', () => {
   it('follows the work: staging only where walls, upper decks, the roof or the outer coat are worked on, never taller than the wall beside it', () => {
     const at = (built: Partial<Record<StageId, number>>) => siteWork(map, viewOf(COMMANDED, built));
@@ -221,5 +268,23 @@ describe('the gear and the people at the work', () => {
         for (const s of site.spots) expect(s.y).toBeGreaterThan(hull.y1);
       }
     }
+  });
+
+  it('places the gear and the people from the building ground alone before a width is set: the same for every design', () => {
+    const g = buildingGround(map);
+    if (!g) throw new Error('no ground');
+    const none = siteWork(map, viewOf({}, {}));
+    expect(none.hull).toBeNull();
+    expect(none.gear.length).toBeGreaterThan(0);
+    for (const q of none.gear) {
+      expect(q.y + q.halfY).toBeLessThan(g.y1);
+      expect(q.y).toBeGreaterThan(g.rowY);
+    }
+    // Along the ground's own south edge, not off the wall of a commanded hull.
+    expect(Math.max(...none.gear.map((q) => q.y + q.halfY))).toBeGreaterThan(g.y1 - 0.2);
+    // A view whose design has a length but no width yet, or other values outside the hull: no ark, the same scene.
+    const partial = siteWork(map, viewOf({ deck_count: 2, window_gap: 3, coating_sides: 'inside' }, {}));
+    expect(partial).toEqual(none);
+    expect(siteWork(map, viewOf({ hull_length: 250, hull_height: 40 }, {}))).toEqual(none);
   });
 });

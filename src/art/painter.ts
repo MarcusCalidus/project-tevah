@@ -48,6 +48,33 @@ export interface PaintRequest {
   readonly height: number;
   readonly fields?: (index: number) => FieldLook;
   readonly grid?: boolean;
+  /**
+   * Which hexes may be told (explored, or home and the building ground). A hex it leaves out is
+   * painted in one plain meadow tone, with no mark: nothing of it is read from the map. Without it,
+   * every hex is painted.
+   */
+  readonly shown?: (index: number) => boolean;
+}
+
+/** Whether the pixel at (wx, wy) lies on a hex of the map that may not be told. */
+function hidden(req: PaintRequest, wx: number, wy: number): boolean {
+  if (!req.shown) return false;
+  // Beyond the rim the ground continues its rim hex: it is hidden with it.
+  const h = hexAtWorld(wx, wy);
+  const col = Math.min(req.map.cols - 1, Math.max(0, h.col));
+  const row = Math.min(req.map.rows - 1, Math.max(0, h.row));
+  return !req.shown(row * req.map.cols + col);
+}
+
+// Hidden land is one plain meadow tone: it says nothing, and where the mist's edge thins it reads as
+// grass (a pale tone there, lit and grained by the ground's shader, would read as frost).
+const MIST_RGB = [(PALETTE.meadow.base >> 16) & 255, (PALETTE.meadow.base >> 8) & 255, PALETTE.meadow.base & 255] as const;
+
+function mistPixel(data: Uint8ClampedArray, o: number): void {
+  data[o] = MIST_RGB[0];
+  data[o + 1] = MIST_RGB[1];
+  data[o + 2] = MIST_RGB[2];
+  data[o + 3] = 255;
 }
 
 /** Largest canvas side the renderer should ask for (the painters themselves take any size). */
@@ -121,6 +148,7 @@ export function paintGroundColour(ctx: Ctx, req: PaintRequest): void {
   const fields = req.fields ?? bare;
   const gridWidth = Math.max(GRID_MIN_PX, req.scale * GRID_SHARE);
   perPixel(ctx, req, (wx, wy, data, o) => {
+    if (hidden(req, wx, wy)) return mistPixel(data, o);
     sampleGround(model, wx, wy, req.scale, s);
     colourOf(s, wx, wy, req.scale, fields, data, o);
     if (req.grid && s.mat !== MAT.bed && s.wear < 0.5) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
@@ -132,8 +160,7 @@ export function paintRoughness(ctx: Ctx, req: PaintRequest): void {
   const model = groundModel(req.map);
   const s = newSample();
   perPixel(ctx, req, (wx, wy, data, o) => {
-    sampleGround(model, wx, wy, req.scale, s);
-    const g = Math.round(roughnessOf(s, wx, wy) * 255);
+    const g = hidden(req, wx, wy) ? 255 : Math.round((sampleGround(model, wx, wy, req.scale, s), roughnessOf(s, wx, wy)) * 255);
     data[o] = g;
     data[o + 1] = g;
     data[o + 2] = g;
@@ -160,12 +187,15 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
   const fields = req.fields ?? bare;
   const gridWidth = Math.max(GRID_MIN_PX, req.scale * GRID_SHARE);
   perPixel(ctx, req, (wx, wy, data, o) => {
+    if (hidden(req, wx, wy)) return mistPixel(data, o);
     samplePlanning(model, wx, wy, s);
     planningColourOf(s, fields, data, o);
     if (req.grid !== false && s.mat !== MAT.bed) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
   });
   for (const h of hexesNear(req)) {
-    const terrain = req.map.hexes[h.row * req.map.cols + h.col]?.terrain;
+    const index = h.row * req.map.cols + h.col;
+    if (req.shown && !req.shown(index)) continue;
+    const terrain = req.map.hexes[index]?.terrain;
     const pen = new Pen(ctx, h.centre.x, h.centre.y, req.scale);
     const v = new Variation(hashInts(h.col, h.row, SALT.marks));
     if (terrain === 'forest') woodMark(pen, v);
@@ -195,7 +225,8 @@ function hexesNear(req: PaintRequest): { col: number; row: number; centre: Point
  */
 function woodMark(pen: Pen, v: Variation): void {
   pen.fill(blob(v.range(-0.05, 0.05), v.range(0.0, 0.08), 0.27, 0.19, v, 11, 0.28), PALETTE.needle.shade);
-  pen.fill(blob(v.range(-0.12, -0.04), v.range(-0.04, 0.02), 0.11, 0.08, v, 9, 0.3), PALETTE.needle.base);
+  // The lit boughs on the sun's side (light.ts: the lower right).
+  pen.fill(blob(v.range(0.04, 0.12), v.range(0.04, 0.1), 0.11, 0.08, v, 9, 0.3), PALETTE.needle.base);
 }
 
 /** Planning view, a hill: one low lopsided rise, off the hex's middle, with no lines. */

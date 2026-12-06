@@ -411,9 +411,6 @@ export interface SiteLayout {
 
 /** One cubit in world units (0.445 m; a hex is 20 m). */
 export const CUBIT = 0.445 / 20;
-/** The width of the ark the work is set out round before a design is chosen (cubits, the commanded design). */
-const NOMINAL_WIDTH = 50;
-
 /**
  * The work set out on the building ground (decision 79: the whole footprint is one ground), along
  * the ark's row, south of where the ark's side will stand: trestles at the east end next to home,
@@ -427,8 +424,9 @@ export function siteLayout(map: GameMap): SiteLayout {
   const ground = g ? { x: (g.x0 + g.x1) / 2, y: (g.y0 + g.y1) / 2, halfLength: (g.x1 - g.x0) / 2, halfDepth: (g.y1 - g.y0) / 2 } : { x: c.x, y: c.y, halfLength: 0.4, halfDepth: 0.2 };
   const east = g ? g.eastX : c.x + 0.4;
   const row = g ? g.rowY : c.y;
-  const south = row + (NOMINAL_WIDTH * CUBIT) / 2 + 0.13;
-  const north = row - (NOMINAL_WIDTH * CUBIT) / 2 - 0.13;
+  // From the building ground's own edges: no design's width is known here.
+  const south = g ? g.y1 - 0.2 : row + 0.4;
+  const north = g ? g.y0 + 0.08 : row - 0.4;
   return {
     ground,
     trestles: [

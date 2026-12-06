@@ -17,6 +17,7 @@ import { hash2 } from './noise.ts';
 import { NOISE } from './noise.ts';
 import { cssColour, cssRgba, mix, PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
+import { LIGHT_ON_MAP } from './light.ts';
 import { Pen } from './pen.ts';
 import type { Ctx, Detail } from './pen.ts';
 import { TILT } from './hex.ts';
@@ -77,7 +78,7 @@ export function paintMist(ctx: Ctx, cx: number, cy: number, scale: number, open:
 
 /**
  * Fog over the unexplored hex (col, row) centred at (cx, cy): opaque, with soft banks of mist lit
- * from the upper left. The banks sit on a grid of world cells, so fog over neighbouring hexes joins.
+ * from the sun's side (light.ts). The banks sit on a grid of world cells, so fog over neighbouring hexes joins.
  */
 export function paintFog(ctx: Ctx, cx: number, cy: number, scale: number, col: number, row: number, detail: Detail): void {
   ctx.save();
@@ -106,12 +107,14 @@ export function paintFog(ctx: Ctx, cx: number, cy: number, scale: number, col: n
   ctx.restore();
 }
 
-/** One bank of mist: a shaded underside to the lower right, a lit top to the upper left, both fading out. */
+/** One bank of mist: a shaded side away from the sun, a lit side towards it (light.ts), both fading out. */
 function mistBank(ctx: Ctx, px: number, py: number, r: number): void {
-  for (const [dx, dy, colour, alpha] of [
-    [0.18, 0.2, PALETTE.fog.shade, 0.45],
-    [-0.08, -0.1, PALETTE.fog.pale, 0.8],
+  for (const [k, colour, alpha] of [
+    [-0.27, PALETTE.fog.shade, 0.45],
+    [0.13, PALETTE.fog.pale, 0.8],
   ] as const) {
+    const dx = LIGHT_ON_MAP.x * k;
+    const dy = LIGHT_ON_MAP.y * k;
     ctx.save();
     ctx.translate(px + dx * r, py + dy * r);
     ctx.scale(1, TILT * 0.75);

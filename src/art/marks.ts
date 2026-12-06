@@ -13,7 +13,8 @@
 import type { Point } from './hex.ts';
 import { hashInts, Variation } from './hash.ts';
 import { PALETTE } from './palette.ts';
-import { blob, Pen } from './pen.ts';
+import { LIGHT_ON_MAP } from './light.ts';
+import { blob, Pen, SHADOW_DIRECTION } from './pen.ts';
 import type { Ctx, Detail } from './pen.ts';
 
 /** A many-sided round shape (octagon by default); never an ellipse, which a renderer may turn into a plus sign when tiny. */
@@ -50,9 +51,9 @@ export function paintLogPile(ctx: Ctx, x: number, y: number, size: number, amoun
       ends.push({ c, r: r * v.range(0.92, 1.04) });
     }
   });
-  // Cast shadow of the whole pile, to the lower right.
+  // Cast shadow of the whole pile, away from the sun (light.ts), behind it.
   const width = (rows[0] as number) * r * 2;
-  pen.softShadow(back.x * 0.55, -0.03, width * 0.85, 0.12, 0.4);
+  pen.softShadow(SHADOW_DIRECTION.x * width * 0.4, -0.06, width * 0.85, 0.12, 0.4);
   // Long sides, lowest row first, so the logs above lie over those below.
   for (const { c, r: lr } of ends) {
     const len = Math.hypot(back.x, back.y);
@@ -68,15 +69,16 @@ export function paintLogPile(ctx: Ctx, x: number, y: number, size: number, amoun
     }
     body.push(fx - nx, fy - ny, c.x - nx, c.y - ny);
     pen.shadow(body, 0.02);
-    pen.fillLinear(body, c.x - nx, c.y - ny, c.x + nx, c.y + ny, [
+    const lit = nx * LIGHT_ON_MAP.x + ny * LIGHT_ON_MAP.y >= 0 ? 1 : -1;
+    pen.fillLinear(body, c.x + lit * nx, c.y + lit * ny, c.x - lit * nx, c.y - lit * ny, [
       [0, PALETTE.bark.light],
       [0.5, PALETTE.bark.base],
       [1, PALETTE.bark.deep],
     ]);
     if (detail !== 'planning' && pen.shows(lr * 0.3, 1.5)) {
-      // Light along the top of the log (the sun is to the upper left).
-      // `n` points down and to the right, so the top side is at −n.
-      pen.fill([c.x - nx * 0.9, c.y - ny * 0.9, fx - nx * 0.9, fy - ny * 0.9, fx - nx * 0.45, fy - ny * 0.45, c.x - nx * 0.45, c.y - ny * 0.45], PALETTE.bark.light, 0.6);
+      // Light along the side of the log towards the sun (light.ts). `n` points down and to the right.
+      const k = nx * LIGHT_ON_MAP.x + ny * LIGHT_ON_MAP.y >= 0 ? 1 : -1;
+      pen.fill([c.x + k * nx * 0.9, c.y + k * ny * 0.9, fx + k * nx * 0.9, fy + k * ny * 0.9, fx + k * nx * 0.45, fy + k * ny * 0.45, c.x + k * nx * 0.45, c.y + k * ny * 0.45], PALETTE.bark.light, 0.6);
     }
   }
   // The near ends, the cut faces: bark ring, wood, and a growth ring where there is room.
@@ -92,7 +94,7 @@ export function paintTarHeap(ctx: Ctx, x: number, y: number, size: number, amoun
   const pen = new Pen(ctx, x, y, size);
   const v = new Variation(hashInts(seed, 0x7a2));
   const n = Math.max(2, Math.min(7, Math.ceil(amount * 7)));
-  pen.softShadow(0.14, -0.03, 0.6, 0.12, 0.45);
+  pen.softShadow(SHADOW_DIRECTION.x * 0.2, -0.06, 0.6, 0.12, 0.45);
   const lumps: { x: number; y: number; r: number }[] = [];
   const bottom = Math.min(n, 4);
   for (let i = 0; i < bottom; i++) lumps.push({ x: (i - (bottom - 1) / 2) * 0.24, y: -0.12, r: v.range(0.14, 0.18) });

@@ -6,11 +6,29 @@
  */
 
 import { heightAt } from '../art/ground.ts';
+import { hexAtWorld } from '../art/hex.ts';
 import type { GameMap } from '../sim/index.ts';
+import { hexAtPoint, hexCentre } from './coords.ts';
 import type { Rect } from './coords.ts';
 
 /** Relief is shown a little stronger than the art's height field, so hills read from the steep views too. */
 export const HEIGHT_SCALE = 1.25;
+
+/**
+ * Unexplored land lies level under the mist at this height (world units), which says nothing of it;
+ * within MIST_BLEND of a shown hex it eases from the height of their shared border to this level, so
+ * no cliff stands at the mist's edge.
+ */
+export const MIST_LEVEL = 0.025;
+export const MIST_BLEND = 0.25;
+
+/** The hex of the map at a point, or beyond the rim the rim hex nearest to it. */
+export function clampedHex(map: Pick<GameMap, 'cols' | 'rows'>, x: number, z: number): number {
+  const { col, row } = hexAtWorld(x, z);
+  const r = Math.min(map.rows - 1, Math.max(0, row));
+  const c = Math.min(map.cols - 1, Math.max(0, col));
+  return r * map.cols + c;
+}
 
 export class HeightGrid {
   readonly rect: Rect;
@@ -18,6 +36,8 @@ export class HeightGrid {
   readonly nx: number;
   readonly nz: number;
   readonly data: Float32Array;
+  /** The land as the map has it; `data` is what is shown (reveal). */
+  private readonly truth: Float32Array;
   private smooth: HeightGrid | null = null;
 
   constructor(rect: Rect, step: number, data?: Float32Array, sample?: (x: number, z: number) => number) {
@@ -32,6 +52,80 @@ export class HeightGrid {
         for (let i = 0; i < this.nx; i++) this.data[j * this.nx + i] = sample(rect.x0 + i * step, z);
       }
     }
+    this.truth = Float32Array.from(this.data);
+  }
+
+  /** The map's own height at any point (bilinear on the grid), whatever is shown. */
+  private truthAt(x: number, z: number): number {
+    const fx = Math.min(this.nx - 1, Math.max(0, (x - this.rect.x0) / this.step));
+    const fz = Math.min(this.nz - 1, Math.max(0, (z - this.rect.z0) / this.step));
+    const i = Math.min(this.nx - 2, Math.floor(fx));
+    const j = Math.min(this.nz - 2, Math.floor(fz));
+    const tx = fx - i;
+    const tz = fz - j;
+    const t = this.truth;
+    const a = t[j * this.nx + i] as number;
+    const b = t[j * this.nx + i + 1] as number;
+    const c = t[(j + 1) * this.nx + i] as number;
+    const d = t[(j + 1) * this.nx + i + 1] as number;
+    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
+  }
+
+  /**
+   * Shows the land of the hexes `shown` says, and lays every other hex of the map level under the
+   * mist (MIST_LEVEL), eased to its shown neighbours' borders; beyond the rim the land goes with its
+ * rim hex.
+   * Returns whether anything changed. Nothing of a hidden hex is read but the height on its border
+   * with a shown one.
+   */
+  reveal(map: Pick<GameMap, 'cols' | 'rows'>, shown: (hex: number) => boolean): boolean {
+    let changed = false;
+    for (let j = 0; j < this.nz; j++) {
+      const z = this.zAt(j);
+      for (let i = 0; i < this.nx; i++) {
+        const x = this.xAt(i);
+        const k = j * this.nx + i;
+        // Beyond the rim the land continues its rim hex (art/ground.ts): it is told or hidden with it.
+        const hex = clampedHex(map, x, z);
+        let v = this.truth[k] as number;
+        if (!shown(hex)) {
+          const c = hexCentre(map, hex);
+          let best = Infinity;
+          let bx = 0;
+          let bz = 0;
+          for (let n = 0; n < 6; n++) {
+            const a = (n * Math.PI) / 3;
+            const wx = Math.cos(a);
+            const wz = Math.sin(a);
+            const nb = hexAtPoint(map, c.x + wx, c.z + wz);
+            if (nb < 0 || !shown(nb)) continue;
+            const d = 0.5 - ((x - c.x) * wx + (z - c.z) * wz);
+            if (d < best) {
+              best = d;
+              bx = x + wx * d;
+              bz = z + wz * d;
+            }
+          }
+          if (best >= MIST_BLEND) v = MIST_LEVEL;
+          else {
+            const t = Math.max(0, best) / MIST_BLEND;
+            const e = t * t * (3 - 2 * t);
+            const edge = this.truthAt(bx, bz);
+            v = edge + (MIST_LEVEL - edge) * e;
+          }
+        }
+        if (this.data[k] !== v) {
+          this.data[k] = v;
+          changed = true;
+        }
+      }
+    }
+    if (changed && this.smooth) this.smooth.copyFrom(this.smoothedData());
+    return changed;
+  }
+
+  private copyFrom(data: Float32Array): void {
+    this.data.set(data);
   }
 
   /** The land of a map over a rectangle. */
@@ -131,6 +225,11 @@ export class HeightGrid {
   /** A coarse, blurred copy (for the camera, which rides over the land without following each bump). */
   smoothed(): HeightGrid {
     if (this.smooth) return this.smooth;
+    this.smooth = new HeightGrid(this.rect, 0.5, this.smoothedData());
+    return this.smooth;
+  }
+
+  private smoothedData(): Float32Array {
     const step = 0.5;
     const radius = 1.2;
     const g = new HeightGrid(this.rect, step);
@@ -150,7 +249,6 @@ export class HeightGrid {
         g.data[j * g.nx + i] = n > 0 ? sum / n : 0;
       }
     }
-    this.smooth = g;
-    return g;
+    return g.data;
   }
 }

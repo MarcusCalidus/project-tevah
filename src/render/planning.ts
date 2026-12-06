@@ -120,8 +120,17 @@ export class Planning {
     this.mesh.name = 'planning';
   }
 
-  private base(): { map: GameMap; scale: number; fields: (i: number) => FieldLook } {
-    return { map: this.map, scale: this.scale, fields: (i) => this.looks.get(i) ?? 'bare' };
+  private base(): { map: GameMap; scale: number; fields: (i: number) => FieldLook; shown: (i: number) => boolean } {
+    return { map: this.map, scale: this.scale, fields: (i) => this.looks.get(i) ?? 'bare', shown: this.shown };
+  }
+
+  /** Which hexes may be told: the others are painted in one plain tone, with no mark. */
+  private shown: (index: number) => boolean = () => true;
+
+  /** A new set of shown hexes: those that changed are painted again. */
+  setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
+    this.shown = shown;
+    this.repaint(changed);
   }
 
   /** Queues the whole picture, to be painted when the page has time. */
@@ -146,6 +155,10 @@ export class Planning {
 
   setFields(looks: ReadonlyMap<number, FieldLook>, changed: readonly number[]): void {
     this.looks = new Map(looks);
+    this.repaint(changed);
+  }
+
+  private repaint(changed: readonly number[]): void {
     if (!this.painted) return;
     for (const hex of changed) {
       const { col, row } = cellOf(this.map, hex);

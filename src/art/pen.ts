@@ -1,12 +1,13 @@
 /**
  * The pen for everything that stands up or lies on the map as a shape (trees, dwellings, piles,
  * overlays, icons). It draws into a Canvas 2D context, in units of one hex width round a centre.
- * One light for the whole map comes from the upper left; every cast shadow falls down and to the
- * right (`SHADOW_DIRECTION`). Lit and shaded sides are drawn with gradients between tones of one
+ * One light for the whole map (light.ts: the morning sun in the south-east) comes from the lower
+ * right; every cast shadow falls up and to the left (`SHADOW_DIRECTION`). Lit and shaded sides are drawn with gradients between tones of one
  * palette family, never with a hue the palette does not have.
  */
 
 import type { Point } from './hex.ts';
+import { LIGHT_ON_MAP } from './light.ts';
 import type { Variation } from './hash.ts';
 import { cssColour, cssRgba, PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
@@ -18,8 +19,8 @@ export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type Detail = 'planning' | 'normal' | 'close';
 export const DETAILS: readonly Detail[] = ['planning', 'normal', 'close'];
 
-/** Direction in which every shadow falls (a unit vector, screen space): down and to the right. */
-export const SHADOW_DIRECTION: Point = { x: 0.62, y: 0.78 };
+/** Direction in which every shadow falls (a unit vector, screen space): away from the sun, up and to the left. */
+export const SHADOW_DIRECTION: Point = { x: -LIGHT_ON_MAP.x, y: -LIGHT_ON_MAP.y };
 /** Strength of each of the two layers of a soft shadow. */
 const SHADOW_ALPHA = 0.16;
 
@@ -83,7 +84,7 @@ export class Pen {
     this.ctx.globalAlpha = 1;
   }
 
-  /** A shape lit from the upper left: `light` there, `dark` at the lower right of its bounds. */
+  /** A shape lit from the sun's side (light.ts): `light` on the side of its bounds towards the sun, `dark` on the far side. */
   fillLit(points: readonly number[], light: Rgb, mid: Rgb, dark: Rgb, alpha = 1): void {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -95,7 +96,9 @@ export class Pen {
       y0 = Math.min(y0, points[i + 1] as number);
       y1 = Math.max(y1, points[i + 1] as number);
     }
-    this.fillLinear(points, x0, y0, x1, y1, [
+    const sx = LIGHT_ON_MAP.x >= 0;
+    const sy = LIGHT_ON_MAP.y >= 0;
+    this.fillLinear(points, sx ? x1 : x0, sy ? y1 : y0, sx ? x0 : x1, sy ? y0 : y1, [
       [0, light],
       [0.5, mid],
       [1, dark],

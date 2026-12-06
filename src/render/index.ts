@@ -70,7 +70,8 @@ import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
 import { ArkLayer } from './ark.ts';
-import { shownAt } from './explored.ts';
+import { shownAt, shownHex } from './explored.ts';
+import { SUN_FROM } from '../art/light.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { Phase } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
@@ -140,11 +141,12 @@ export interface MapView {
 /** How far beyond the map's rim the land goes on (it fades into haze there). */
 const MARGIN = 2;
 /**
- * Direction towards the sun: from the left of the screen, a touch behind (west by north), fairly low
- * (about 40 degrees), so slopes shade, everything that stands casts a long, soft shadow to the right,
- * and the sides of things that face the view still catch light. All shadows on the map fall one way.
+ * Direction towards the sun (art/light.ts): the morning sun in the south-east, fairly low (about 43
+ * degrees). Slopes shade, everything that stands casts a long, soft shadow up and to the left, and
+ * the sides that face the view (the ark's long wall, the house fronts) and the ark's east end are
+ * lit. All shadows on the map fall one way.
  */
-const SUN_DIR = new Vector3(-0.82, 0.7, 0.2).normalize();
+const SUN_DIR = new Vector3(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south).normalize();
 /** Points of the view (shares of its width and height) whose ground the sun's shadow must cover. */
 const SHADOW_PROBES: readonly (readonly [number, number])[] = [
   [0, 0],
@@ -272,7 +274,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
   const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
+  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
+  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
+  heights.reveal(map, shownNow);
   const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
+  terrain.setShown(shownNow, []);
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   terrain.build();
   ground.add(terrain.group);
@@ -290,6 +296,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   ground.add(figures.group);
   scene.add(ground);
   const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
+  planning.setShown(shownNow, []);
   planning.paint(30);
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
@@ -611,6 +618,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const viewApi: MapView = {
     setView(view: PlayerView): void {
       lastView = view;
+      // Exploration first: the land's shape and pictures, before anything is placed on it.
+      const before = shownNow;
+      const next = (hex: number): boolean => shownHex(map, view, hex);
+      const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
+      shownNow = next;
+      if (opened.length > 0) {
+        if (heights.reveal(map, next)) terrain.reshape();
+        terrain.setShown(next, opened);
+        planning.setShown(next, opened);
+      }
       overlay.set(Overlay.looksOf(map, view));
       const looks = fieldLooks(view);
       const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);

@@ -136,7 +136,7 @@ export class Terrain {
   private anisotropy = 4;
   private readonly changed: () => void;
   private readonly mask: DataTexture;
-  private readonly cavity: Float32Array;
+  private cavity: Float32Array;
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality, queue: PaintQueue, overlayRect: Rect, changed: () => void) {
     this.map = map;
@@ -155,8 +155,17 @@ export class Terrain {
   }
 
   /** The base for every painter call: the map, the scale, and the crop of each field as it is now. */
-  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; grid: boolean } {
-    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', grid: false };
+  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; grid: boolean; shown: (index: number) => boolean } {
+    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', grid: false, shown: this.shown };
+  }
+
+  /** Which hexes may be told (explored, home, the building ground): the others are painted in one plain tone. */
+  private shown: (index: number) => boolean = () => true;
+
+  /** A new set of shown hexes: those that changed are painted again. */
+  setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
+    this.shown = shown;
+    for (const hex of changed) this.repaintHex(hex);
   }
 
   /** Builds the tiles and paints the coarse picture (at once), then queues the sharp ones. */
@@ -279,6 +288,49 @@ export class Terrain {
     mesh.name = 'ground';
     this.group.add(mesh);
     return { mesh, material, rect, centre: { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 }, colour: null, rough: null, painting: false, fine, coarseIndex: new BufferAttribute(coarseIndex, 1) };
+  }
+
+  /**
+   * The land's shape again from the height grid (after `HeightGrid.reveal`: hexes explored since,
+   * or hidden ones laid level under the mist): every tile's positions, normals and hollows, and the
+   * shadow caster. The pictures are not painted again here.
+   */
+  reshape(): void {
+    const g = this.heights;
+    this.cavity = g.cavity(CAVITY_RADIUS);
+    for (const t of this.tiles) {
+      const geo = t.mesh.geometry;
+      const pos = geo.getAttribute('position') as BufferAttribute;
+      const nor = geo.getAttribute('normal') as BufferAttribute;
+      const col = geo.getAttribute('color') as BufferAttribute;
+      const i0 = Math.round((t.rect.x0 - g.rect.x0) / g.step);
+      const j0 = Math.round((t.rect.z0 - g.rect.z0) / g.step);
+      const nx = Math.round((t.rect.x1 - t.rect.x0) / g.step) + 1;
+      for (let k = 0; k < pos.count; k++) {
+        const gi = i0 + (k % nx);
+        const gj = j0 + Math.floor(k / nx);
+        pos.setY(k, g.vertex(gi, gj));
+        const dx = (g.vertex(gi + 1, gj) - g.vertex(gi - 1, gj)) / (2 * g.step);
+        const dz = (g.vertex(gi, gj + 1) - g.vertex(gi, gj - 1)) / (2 * g.step);
+        const len = Math.hypot(dx, 1, dz);
+        nor.setXYZ(k, -dx / len, 1 / len, -dz / len);
+        const cav = this.cavity[Math.min(g.nz - 1, gj) * g.nx + Math.min(g.nx - 1, gi)] ?? 0;
+        const ao = Math.min(1.04, Math.max(0.7, 1 + cav * CAVITY_DARK));
+        col.setXYZ(k, ao, ao, ao);
+      }
+      pos.needsUpdate = true;
+      nor.needsUpdate = true;
+      col.needsUpdate = true;
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    }
+    const caster = this.casterMesh;
+    if (caster) {
+      const pos = caster.geometry.getAttribute('position') as BufferAttribute;
+      for (let k = 0; k < pos.count; k++) pos.setY(k, g.at(pos.getX(k), pos.getZ(k)) - CASTER_SINK);
+      pos.needsUpdate = true;
+      caster.geometry.computeBoundingSphere();
+    }
   }
 
   /** Queues the sharp colour picture of a tile, then its roughness. */
