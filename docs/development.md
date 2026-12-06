@@ -18,7 +18,7 @@ src/
   lang/en/  lang/de/      every player-facing text, by key
   i18n/                   looks a key up in the current language; the pseudo-language for tests
   art/                    the one palette and the drawing functions (terrain, family, ark stages, icons)
-  audio/                  Web Audio: synthesized effects and instruments, and the player of recorded notes and ambience
+  audio/                  Web Audio: synthesized effects and instruments; a player of recorded notes and ambience is planned (decision 110) and not built yet
   render/                 the three.js map: terrain, objects (model library), water, overlays, camera, picking, planning view
   ui/                     the DOM interface (see "The interface" below): shell.ts, play/ (the play screen), design/, title/, notes/, skills/, panels/ (failure, complete, restore), preview.ts
   app/                    main entry, the controller, saving to IndexedDB
