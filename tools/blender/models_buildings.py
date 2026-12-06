@@ -31,23 +31,44 @@ WHITE = linear("whitewash")
 WHITE_WORN = linear("whitewash_worn")
 
 
-def wall_col(seed, white=False):
-    """Plaster colour, by hand: mud or whitewash, uneven in tone; patches of fresh plaster where it was
-    renewed; in one or two worn places the mud bricks show through (courses with staggered joints that
-    stop inside their own course); a darker, rougher band at the foot where rain and feet wear it."""
+OCHRE = linear("plaster_ochre")
+OCHRE_PALE = linear("plaster_ochre_pale")
+LIME = linear("limewash_warm")
+MORTAR = linear("mortar_earth")
+
+# The finish of a house's walls (a game assumption, like the houses themselves): bare mud plaster, a
+# pale ochre clay plaster, a warm limewash or a whitewash. Houses differ by their finish, so that a
+# settlement is not one tone, and every finish is lighter than the trodden earth round it.
+FINISHES = ("mud", "ochre", "lime", "white")
+
+
+def wall_col(seed, white=False, finish=None):
+    """Plaster colour, by hand: the house's finish, uneven in tone and lighter higher up the wall;
+    large patches of fresh plaster where it was renewed; in one or two worn places the mud bricks show
+    through (courses with staggered joints that stop inside their own course); a darker band at the
+    foot where rain splashes and feet pass, deepest where the wall meets the ground."""
+    finish = finish or ("white" if white else "mud")
 
     def f(p, nrm):
-        if white:
+        n1 = 0.5 + 0.5 * fbm(p, 0.8, seed, 2)
+        if finish in ("white", "lime"):
+            hi, lo = (WHITE, WHITE_WORN) if finish == "white" else (LIME, OCHRE_PALE)
             wear = smooth01(0.5 + 0.9 * fbm(p, 0.9, seed, 2))
-            c = col_mix(WHITE, WHITE_WORN, wear)
-            if wear > 0.85:
-                c = col_mix(c, MUD_LIGHT, (wear - 0.85) * 4)
+            c = col_mix(hi, lo, wear)
+            if wear > 0.8:
+                c = col_mix(c, MUD_LIGHT, (wear - 0.8) * 3.5)
+        elif finish == "ochre":
+            c = col_mix(OCHRE, OCHRE_PALE, n1)
         else:
-            c = col_mix(MUD, MUD_LIGHT, 0.5 + 0.5 * fbm(p, 0.8, seed, 2))
-        # renewed plaster: a few lighter patches with soft edges
-        patch = n3(p, 0.55, seed + 31)
-        if patch > 0.35:
-            c = col_mix(c, WHITE_WORN if white else MUD_LIGHT, 0.55 * smooth01((patch - 0.35) * 5))
+            c = col_mix(MUD, MUD_LIGHT, 0.45 + 0.55 * n1)
+        # renewed plaster: broad lighter patches with soft edges
+        patch = n3(p, 0.45, seed + 31)
+        if patch > 0.25:
+            fresh = {"mud": OCHRE, "ochre": OCHRE_PALE, "lime": WHITE, "white": WHITE}[finish]
+            c = col_mix(c, fresh, 0.6 * smooth01((patch - 0.25) * 4))
+        elif patch < -0.4 and finish != "mud":
+            # older plaster gone dull
+            c = col_mix(c, MUD_LIGHT, 0.35 * smooth01((-0.4 - patch) * 4))
         # worn spots where the bricks show
         worn = n3(p, 0.7, seed + 47)
         if worn > 0.5 and 0.3 < p.z < 1.9:
@@ -56,10 +77,12 @@ def wall_col(seed, white=False):
             joint = min(p.z / 0.11 - row, 1.0 - (p.z / 0.11 - row)) < 0.12 or min(u % 1.0, 1.0 - u % 1.0) < 0.06
             brick = col_scale(MUD_DARK, 0.95) if joint else col_mix(MUD_DARK, MUD, 0.45)
             c = col_mix(c, brick, smooth01((worn - 0.5) * 6))
-        # the foot: darker and rougher where rain splashes and feet pass
-        g = max(0.0, min(1.0, 1 - p.z / 0.45))
-        g = g * (0.8 + 0.4 * (0.5 + 0.5 * n3(p, 3.0, seed + 5)))
-        return col_mix(c, STAIN, min(0.85, 0.65 * g))
+        # lighter higher up, where neither splash nor hands reach
+        c = col_scale(c, 0.94 + 0.08 * smooth01((p.z - 0.6) / 1.6))
+        # the foot: darker where rain splashes and feet pass, deepest at the ground (a soft band, never a line)
+        g = smooth01(1 - p.z / 0.75)
+        g = g * (0.85 + 0.3 * (0.5 + 0.5 * n3(p, 2.0, seed + 5)))
+        return col_mix(c, STAIN, min(0.8, 0.75 * g))
 
     return f
 
@@ -69,11 +92,14 @@ def smooth01(x):
     return x * x * (3 - 2 * x)
 
 
-def roof_col(seed):
-    """Packed earth of a roof: uneven in tone, with patches of fresh clay where it was mended."""
+def roof_col(seed, lift=0.0):
+    """Packed earth of a roof: uneven in tone, with patches of fresh clay where it was mended.
+    `lift` (0 to 1) makes a roof of fresher, paler clay, so that roofs differ from house to house."""
 
     def f(p, nrm):
         c = col_mix(MUD_DARK, MUD, 0.5 + 0.5 * fbm(p, 0.6, seed, 2))
+        if lift > 0.0:
+            c = col_mix(c, OCHRE, 0.55 * lift)
         patch = n3(p, 0.9, seed + 21)
         if patch > 0.3:
             c = col_mix(c, MUD_LIGHT, min(1.0, (patch - 0.3) * 4) * 0.8)
@@ -100,18 +126,73 @@ def stone_col(seed):
     return f
 
 
-def block(b, lo, hi, col, mat="mud_wall", radius=0.09, amp=0.025, seed=0.0, cell=0.5, deform=None):
-    """A worn mud block between two corners (rounded edges, uneven faces)."""
+def block(b, lo, hi, col, mat="mud_wall", radius=0.09, amp=0.025, seed=0.0, cell=0.5, deform=None, low_rows=1.0):
+    """A worn mud block between two corners (rounded edges, uneven faces). `low_rows` above 1 draws
+    the rows of the lattice closer together near the foot (same count of rows), so that a wall's
+    darker foot and its contact with the ground have vertices to show on."""
     lo, hi = Vector(lo), Vector(hi)
     c = (lo + hi) / 2
     half = (hi - lo) / 2
     res = tuple(max(1, int(round(2 * half[i] / cell))) for i in range(3))
 
     def dfm(p):
+        if low_rows != 1.0 and half.z > 1e-6:
+            t = max(0.0, min(1.0, (p.z + half.z) / (2 * half.z)))
+            p = Vector((p.x, p.y, -half.z + 2 * half.z * t ** low_rows))
         q = p + Vector((fbm(p + c, 1.3, seed, 2), fbm(p + c, 1.3, seed + 3, 2), fbm(p + c, 1.3, seed + 6, 2))) * amp
         return deform(q) if deform else q
 
     b.rounded_box(c, half, radius, res, mat, col, deform=dfm)
+
+
+def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8)):
+    """Rough stones laid in courses on the face of a foot between p0 and p1 (ground points on the
+    face), proud of it toward `outward`. Each stone is one flat face, uneven in outline and tilted a
+    little its own way, so that each catches the sun differently; a thin dark joint of earth shows
+    round it (the face behind is mortar-dark). One flat face per stone, so no line runs across a
+    stone, and joints are staggered from course to course and stop at the course's own edges
+    (CONTRIBUTING section 3: no joints lining up across courses into a grid)."""
+    p0, p1 = Vector(p0), Vector(p1)
+    p0.z = p1.z = 0.0
+    out = Vector(outward).normalized()
+    if (p1 - p0).cross(Vector((0, 0, 1))).dot(out) < 0:
+        p0, p1 = p1, p0  # the stones' faces turn outward
+    run = p1 - p0
+    L = run.length
+    if L < 0.25:
+        return
+    along = run / L
+    up = Vector((0, 0, 1))
+    ch = (z1 - z0) / courses
+    gap = 0.024
+    for r in range(courses):
+        za, zb = z0 + ch * r + gap / 2, z0 + ch * (r + 1) - gap / 2
+        u = -rng.uniform(0.25, 0.6) * length[0] if r % 2 else 0.0
+        while u < L - 0.08:
+            sl = rng.uniform(*length)
+            ua, ub = max(0.0, u) + gap / 2, min(L, u + sl) - gap / 2
+            u += sl
+            if ub - ua < 0.14:
+                continue
+            tone = rng.random()
+            base = col_mix(linear("stone_dark"), linear("stone_light"), 0.1 + 0.9 * tone)
+            base = col_mix(base, linear("earth_light"), 0.4 * rng.random())
+            # the stone's face is a plane, a little proud of the foot and tilted its own way
+            proud = rng.uniform(0.03, 0.06)
+            tu, tv = rng.uniform(-0.12, 0.12), rng.uniform(-0.05, 0.18)
+            uc, zc = (ua + ub) / 2, (za + zb) / 2
+            h = (zb - za) / 2
+            # an uneven outline: the corners pulled in by different amounts, the top a little lower at one end
+            cs = ((ua + rng.uniform(0.0, 0.05), za + rng.uniform(0.0, 0.03)), (ub - rng.uniform(0.0, 0.05), za + rng.uniform(0.0, 0.03)),
+                  (ub - rng.uniform(0.0, 0.06), zb - rng.uniform(0.0, 0.05)), (ua + rng.uniform(0.0, 0.06), zb - rng.uniform(0.0, 0.05)))
+            ids = []
+            for uu, zz in cs:
+                depth = proud + tu * (uu - uc) + tv * (zc - zz) * 0.5
+                q = p0 + along * uu + up * zz + out * max(0.01, depth)
+                # the colour changes only with height (lighter at the top, where the sun falls), so the
+                # face's diagonal never shows
+                ids.append(b.v(q, col_scale(base, 0.85 + 0.25 * (zz - za) / max(1e-6, 2 * h))))
+            b.face(ids, "rock", None, smooth=False)
 
 
 def lean_in(b, start, centre, height, amount):
@@ -126,7 +207,7 @@ def lean_in(b, start, centre, height, amount):
 def beam_end(b, p, direction, length, r, seed):
     d = Vector(direction).normalized()
     pts = [Vector(p) - d * 0.15, Vector(p) + d * length]
-    rings = b.sweep(pts, ring_profile(lambda i, s: r, 6, seed, rough=0.12), "wood_hewn", linear("wood_weathered"), cap0=False, cap1=False)
+    rings = b.sweep(pts, ring_profile(lambda i, s: r, 5, seed, rough=0.12), "wood_hewn", linear("wood_weathered"), cap0=False, cap1=False)
     ring = rings[-1][0]
     centre = b.v(pts[-1], linear("wood_dark"))
     for k in range(len(ring)):
@@ -147,7 +228,7 @@ def door_leaf(b, hinge, width, height, angle, seed):
         lo = Vector((x0, -0.025, 0.02))
         hi = Vector((x1, 0.025, height - 0.03 * (k % 2)))
         bb = Builder()
-        bb.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (1, 1, 3), "wood_hewn", col)
+        bb.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (1, 1, 1), "wood_hewn", col)
         b.merge(bb, Matrix.Translation(Vector(hinge)) @ rot.to_4x4())
 
 
@@ -189,10 +270,12 @@ def door_frame(b, x_left, x_right, y_front, t, door_h, seed):
         hi = Vector((x + 0.05, y_front + t - 0.04, door_h))
         b.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.012, (1, 1, 2), "wood_hewn", wood)
     beam(b, Vector((x_left - 0.18, y_front - 0.03, door_h + 0.07)), Vector((x_right + 0.18, y_front - 0.03, door_h + 0.07)), 0.16, 0.14, wood, seed, segs=1)
-    b.blob(((x_left + x_right) / 2, y_front + t * 0.4, 0.03), ((x_right - x_left) / 2 + 0.06, t * 0.55, 0.06), "rock", linear("stone"), subdiv=1, amp=0.08, seed=seed + 3, cuts=[((0, 0, 1), 0.6)])
+    tc = Vector(((x_left + x_right) / 2, y_front + t * 0.4, 0.0))
+    b.rounded_box(tc, Vector(((x_right - x_left) / 2 + 0.06, t * 0.55, 0.05)), 0.03, (1, 1, 1), "rock", lambda p, n: col_mix(linear("stone"), linear("stone_light"), 0.5 + 0.5 * n3(p, 4.0, seed)),
+                  deform=lambda q: q + Vector((0, 0, 0.012 * n3(q, 3.0, seed + 1))))
 
 
-def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=None, door_w=0.9, door_h=1.8, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back", roof_things=True, cell=0.95):
+def house(b, rng, x0, y0, w, d, h, seed, white=False, finish=None, stone_foot=False, door_x=None, door_w=0.9, door_h=1.8, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back", roof_things=True, cell=0.95, foot_faces=("front", "left", "right"), stone_len=(0.5, 0.92)):
     """One flat-roofed room by hand: uneven walls with a soft top edge and rounded corners, a framed
     doorway with a threshold and a plank door standing open, small high windows with lintels, stones
     of the footing showing in places, a flat roof of trodden earth with a low lip of earth round it
@@ -203,9 +286,10 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
     """
     start = len(b.verts)
     t = 0.45  # wall thickness
-    col = wall_col(seed, white)
+    col = wall_col(seed, white, finish)
     x1, y1 = x0 + w, y0 + d
     foot = 0.0
+    rows = 1.7  # wall rows drawn toward the foot (block's low_rows)
 
     def top_edge(q, seed=seed):
         # the top of a wall is soft and a little irregular
@@ -216,40 +300,56 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
 
     if stone_foot:
         foot = 0.55
-        sc = stone_col(seed)
+        # the core of the foot is mortar-dark: the stones laid on its faces (stone_run) show it in their joints
+        sc = lambda p, n: col_mix(linear("stone_dark"), MORTAR, 0.55 + 0.25 * n3(p, 2.0, seed))
         sd = seed + 1
         block(b, (x0 - 0.04, y0 - 0.04, -0.05), (x0 + t + 0.04, y1 + 0.04, foot), sc, mat="rock", radius=0.06, amp=0.04, seed=sd, cell=1.2)
         block(b, (x1 - t - 0.04, y0 - 0.04, -0.05), (x1 + 0.04, y1 + 0.04, foot), sc, mat="rock", radius=0.06, amp=0.04, seed=sd + 1, cell=1.2)
         block(b, (x0 + t, y1 - t - 0.04, -0.05), (x1 - t, y1 + 0.04, foot), sc, mat="rock", radius=0.06, amp=0.04, seed=sd + 2, cell=1.2)
     # side and back walls
-    block(b, (x0, y0, foot - 0.05), (x0 + t, y1, h), col, radius=0.07, amp=0.035, seed=seed + 2, cell=cell, deform=top_edge)
-    block(b, (x1 - t, y0, foot - 0.05), (x1, y1, h), col, radius=0.07, amp=0.035, seed=seed + 3, cell=cell, deform=top_edge)
-    block(b, (x0 + t - 0.05, y1 - t, foot - 0.05), (x1 - t + 0.05, y1, h), col, radius=0.07, amp=0.035, seed=seed + 4, cell=cell, deform=top_edge)
+    block(b, (x0, y0, foot - 0.05), (x0 + t, y1, h), col, radius=0.07, amp=0.035, seed=seed + 2, cell=cell, deform=top_edge, low_rows=rows)
+    block(b, (x1 - t, y0, foot - 0.05), (x1, y1, h), col, radius=0.07, amp=0.035, seed=seed + 3, cell=cell, deform=top_edge, low_rows=rows)
+    block(b, (x0 + t - 0.05, y1 - t, foot - 0.05), (x1 - t + 0.05, y1, h), col, radius=0.07, amp=0.035, seed=seed + 4, cell=cell, deform=top_edge, low_rows=rows)
     # front wall with a framed doorway
     dx = door_x if door_x is not None else x0 + w * rng.uniform(0.3, 0.6)
     a, bb = dx - door_w / 2, dx + door_w / 2
     if stone_foot:
-        block(b, (x0 + t, y0 - 0.04, -0.05), (a, y0 + t, foot), stone_col(seed), mat="rock", radius=0.06, amp=0.04, seed=seed + 5, cell=1.2)
-        block(b, (bb, y0 - 0.04, -0.05), (x1 - t, y0 + t, foot), stone_col(seed), mat="rock", radius=0.06, amp=0.04, seed=seed + 6, cell=1.2)
-    else:
-        # stones of the footing show here and there along the foot
-        for k in range(4):
-            side = k % 3
-            if side == 0:
-                p = Vector((rng.uniform(x0 + 0.2, x1 - 0.2), y0 - 0.02, 0.06))
-            elif side == 1:
-                p = Vector((x0 - 0.02, rng.uniform(y0 + 0.2, y1 - 0.2), 0.06))
-            else:
-                p = Vector((x1 + 0.02, rng.uniform(y0 + 0.2, y1 - 0.2), 0.06))
-            if abs(p.x - dx) < door_w and side == 0:
+        block(b, (x0 + t, y0 - 0.04, -0.05), (a, y0 + t, foot), sc, mat="rock", radius=0.06, amp=0.02, seed=seed + 5, cell=1.2)
+        block(b, (bb, y0 - 0.04, -0.05), (x1 - t, y0 + t, foot), sc, mat="rock", radius=0.06, amp=0.02, seed=seed + 6, cell=1.2)
+        # two courses of rough stones on the faces of the foot that the game's camera sees (it looks
+        # from the south with north up and never turns, and houses turn only a little); the doorway
+        # leaves its gap; the back shows the foot's own stone-and-earth core
+        srng = rng_for(f"stones{seed}")
+        e = 0.045
+        runs = [("front", (x0 - e, y0 - e), (a - 0.02, y0 - e), (0, -1, 0)), ("front", (bb + 0.02, y0 - e), (x1 + e, y0 - e), (0, -1, 0)),
+                ("left", (x0 - e, y0 - e), (x0 - e, y1 + e), (-1, 0, 0)), ("right", (x1 + e, y0 - e), (x1 + e, y1 + e), (1, 0, 0)),
+                ("back", (x0 - e, y1 + e), (x1 + e, y1 + e), (0, 1, 0))]
+        for face_name, p0, p1, out in runs:
+            if face_name not in foot_faces:
                 continue
-            b.blob(p, (rng.uniform(0.14, 0.24), rng.uniform(0.1, 0.16), rng.uniform(0.07, 0.11)), "rock", lambda w_, d_, r_, f=stone_col(seed + k): f(w_, d_), subdiv=1, amp=0.15, seed=seed + 80 + k)
-    block(b, (x0 + t - 0.05, y0, foot - 0.05), (a, y0 + t, h), col, radius=0.07, amp=0.035, seed=seed + 7, cell=cell, deform=top_edge)
-    block(b, (bb, y0, foot - 0.05), (x1 - t + 0.05, y0 + t, h), col, radius=0.07, amp=0.035, seed=seed + 8, cell=cell, deform=top_edge)
+            stone_run(b, srng, Vector(p0).to_3d(), Vector(p1).to_3d(), out, -0.03, foot + 0.01, 2, seed, length=stone_len)
+    else:
+        # stones of the footing show here and there along the foot: short runs of one low course
+        srng = rng_for(f"footing{seed}")
+        e = 0.03
+        for k in range(3):
+            L = srng.uniform(0.7, 1.2)
+            if k == 0:
+                xs = srng.uniform(x0 + 0.2, x1 - 0.2 - L)
+                if xs < dx + door_w / 2 + 0.1 and xs + L > dx - door_w / 2 - 0.1:
+                    xs = x1 - 0.25 - L if dx < (x0 + x1) / 2 else x0 + 0.25
+                p0, p1, out = (xs, y0 - e), (xs + L, y0 - e), (0, -1, 0)
+            else:
+                ys = srng.uniform(y0 + 0.2, y1 - 0.2 - L)
+                xw = x0 - e if k == 1 else x1 + e
+                p0, p1, out = (xw, ys), (xw, ys + L), (-1 if k == 1 else 1, 0, 0)
+            stone_run(b, srng, Vector(p0).to_3d(), Vector(p1).to_3d(), out, -0.04, 0.2, 1, seed + k, length=(0.28, 0.5))
+    block(b, (x0 + t - 0.05, y0, foot - 0.05), (a, y0 + t, h), col, radius=0.07, amp=0.035, seed=seed + 7, cell=cell, deform=top_edge, low_rows=rows)
+    block(b, (bb, y0, foot - 0.05), (x1 - t + 0.05, y0 + t, h), col, radius=0.07, amp=0.035, seed=seed + 8, cell=cell, deform=top_edge, low_rows=rows)
     block(b, (a - 0.05, y0, door_h + 0.14), (bb + 0.05, y0 + t, h), col, radius=0.08, amp=0.02, seed=seed + 9, cell=cell, deform=top_edge)
     door_frame(b, a, bb, y0, t, door_h, seed + 90)
     # dark earth floor inside
-    block(b, (x0 + t - 0.05, y0 + 0.1, -0.05), (x1 - t + 0.05, y1 - t + 0.05, 0.05), lambda p, n: col_mix(linear("earth_deep"), linear("charcoal"), 0.4), mat="earth_trodden", radius=0.03, amp=0.01, seed=seed + 10, cell=2.0)
+    block(b, (x0 + t - 0.05, y0 + 0.1, -0.05), (x1 - t + 0.05, y1 - t + 0.05, 0.05), lambda p, n: col_mix(linear("earth_deep"), linear("charcoal"), 0.4), mat="earth_trodden", radius=0.03, amp=0.01, seed=seed + 10, cell=9.0)
     door_leaf(b, (bb - 0.12, y0 + t - 0.04, 0.06), door_w * 0.82, door_h - 0.12, math.radians(180 - 62), seed)
     # windows: small, high
     for k in range(windows):
@@ -274,10 +374,12 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
             q.z += 0.025 * fbm(q, 1.4, seed + 11, 3)
         return q
 
-    block(b, (x0 - 0.1, y0 - 0.1, roof_lo), (x1 + 0.1, y1 + 0.1, roof_lo + roof_t), roof_col(seed), mat="earth_trodden", radius=0.1, amp=0.02, seed=seed + 12, cell=1.3, deform=roof_deform)
+    # roofs differ from house to house: some of fresh, paler clay, some older and darker
+    lift = (seed * 0.618034) % 1.0
+    block(b, (x0 - 0.1, y0 - 0.1, roof_lo), (x1 + 0.1, y1 + 0.1, roof_lo + roof_t), roof_col(seed, lift), mat="earth_trodden", radius=0.1, amp=0.02, seed=seed + 12, cell=1.3, deform=roof_deform)
     top = roof_lo + roof_t
     # a low lip of earth round the roof's edge holds the earth and the water (with a gap at the spout)
-    lip_col = roof_col(seed + 13)
+    lip_col = roof_col(seed + 13, lift)
     lip = 0.14 if cell < 1.2 else 0.0
     spout_x = x1 - 0.5 if roof_fall == "back" else x1 + 0.1
     for (p0, p1) in (((x0 - 0.08, y0 - 0.08), (x1 + 0.08, y0 + 0.1)), ((x0 - 0.08, y1 - 0.1), (spout_x - 0.15, y1 + 0.08)), ((spout_x + 0.15, y1 - 0.1), (x1 + 0.08, y1 + 0.08)),
@@ -285,7 +387,7 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, stone_foot=False, door_x=N
         if lip <= 0.0:
             break
         zf = top - fall * (0.5 if p0[1] > y0 + 0.5 else 0.0) - 0.04
-        block(b, (p0[0], p0[1], zf - 0.06), (p1[0], p1[1], zf + lip), lip_col, mat="earth_trodden", radius=0.06, amp=0.015, seed=seed + 14 + p0[0], cell=1.2)
+        block(b, (p0[0], p0[1], zf - 0.06), (p1[0], p1[1], zf + lip), lip_col, mat="earth_trodden", radius=0.06, amp=0.015, seed=seed + 14 + p0[0], cell=2.0)
     # drain spout: a short clay channel out over the back wall
     sy = y1 + 0.05
     sz = top - fall - 0.02
@@ -317,12 +419,12 @@ def roof_items(b, rng, xa, ya, xb, yb, z, seed, fine=False):
         # the roller: a short stone cylinder lying along x, near the front edge
         rx, ry = xa + (xb - xa) * rng.uniform(0.1, 0.4), ya + 0.15
         pts = [Vector((rx - 0.28, ry, z + 0.13)), Vector((rx + 0.28, ry, z + 0.13))]
-        b.sweep(pts, ring_profile(lambda i, s_: 0.13, 10, seed, rough=0.06), "rock", linear("stone"), cap0=True, cap1=True, up=(0, 0, 1))
+        b.sweep(pts, ring_profile(lambda i, s_: 0.13, 8, seed, rough=0.06), "rock", linear("stone"), cap0=True, cap1=True, up=(0, 0, 1))
     for m in range(rng.choice((1, 1, 2)) if fine else 1):
         mx, my = xa + (xb - xa) * rng.uniform(0.35, 0.8), ya + (yb - ya) * rng.uniform(0.3, 0.75) - 0.8 * m
         mw, md = rng.uniform(0.45, 0.65), rng.uniform(0.32, 0.45)
         lo, hi = Vector((mx - mw, my - md, z)), Vector((mx + mw, my + md, z + 0.03))
-        b.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (2, 2, 1), "thatch", lambda p, n: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * math.sin(p.x * 40.0)))
+        b.rounded_box((lo + hi) / 2, (hi - lo) / 2, 0.01, (2, 1, 1), "thatch", lambda p, n: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * math.sin(p.x * 40.0)))
         ca, cb = PRODUCE[rng.randrange(len(PRODUCE))]
         for h in range(rng.randrange(2, 5) if fine else rng.randrange(2, 4)):
             hx, hy = mx + rng.uniform(-mw * 0.6, mw * 0.6), my + rng.uniform(-md * 0.55, md * 0.55)
@@ -331,17 +433,17 @@ def roof_items(b, rng, xa, ya, xb, yb, z, seed, fine=False):
     for k in range(rng.choice((0, 1, 1, 2))):
         jx, jy = xb - 0.25 - 0.45 * k, yb - 0.2
         hh = rng.uniform(0.45, 0.6)
-        prof = [(0.0, 0.0), (0.1, 0.0), (0.18, hh * 0.3), (0.19, hh * 0.55), (0.12, hh * 0.88), (0.08, hh * 0.95), (0.09, hh), (0.0, hh * 0.95)]
+        prof = [(0.0, 0.0), (0.1, 0.0), (0.19, hh * 0.45), (0.1, hh * 0.9), (0.09, hh), (0.0, hh * 0.95)]
         b.lathe(prof, 7, "pottery", lambda j, kk, pp: col_mix(linear("clay_pot"), linear("clay_pot_dark"), 0.3 + 0.3 * n3(pp, 3.0, k)), center=(jx, jy, z), wobble=0.03, seed=seed + k)
 
 
-def steps(b, rng, x, y0, length, top, along="y", seed=0.0, white=False, width=0.75, side=1):
+def steps(b, rng, x, y0, length, top, along="y", seed=0.0, white=False, width=0.75, side=1, finish=None):
     """Solid outside steps of mud on stone along a wall, rising toward +y (or +x): treads worn hollow
     and rounded at the nose, and a low side wall along the open side (no rail, no ladder)."""
     n = max(4, int(top / 0.3))
     rise = top / n
     run = length / n
-    col = wall_col(seed + 40, white)
+    col = wall_col(seed + 40, white, finish)
     for k in range(n):
         z = rise * (k + 1)
         if along == "y":
@@ -376,9 +478,9 @@ def oven(b, centre, seed):
     window(b, c + Vector((0, -0.49, 0.25)), 0.26, 0.24, (0, -1, 0.1), lintel=False)
 
 
-def yard_wall(b, rng, pts, h, seed, white=False, gap=None):
+def yard_wall(b, rng, pts, h, seed, white=False, gap=None, finish=None):
     """A low yard wall along a polyline of corners; `gap` = (segment index, t0, t1) leaves an opening."""
-    col = wall_col(seed, white)
+    col = wall_col(seed, white, finish)
     t = 0.4
     for i in range(len(pts) - 1):
         p0, p1 = Vector(pts[i]), Vector(pts[i + 1])
@@ -394,7 +496,7 @@ def yard_wall(b, rng, pts, h, seed, white=False, gap=None):
             ang = math.atan2(e.y - a.y, e.x - a.x)
             bb = Builder()
             hh = h * rng.uniform(0.92, 1.05)
-            block(bb, (0, -t / 2, -0.05), (L + (t / 2 if s1 == 1.0 else 0), t / 2, hh), col, radius=0.12, amp=0.03, seed=seed + i, cell=0.6, deform=lambda q, hh=hh: Vector((q.x, q.y, q.z + 0.06 * n3(Vector((q.x, 0, 0)), 0.8, seed + i) if q.z > 0 else q.z)))
+            block(bb, (0, -t / 2, -0.05), (L + (t / 2 if s1 == 1.0 else 0), t / 2, hh), col, radius=0.12, amp=0.03, seed=seed + i, cell=0.6, low_rows=1.6, deform=lambda q, hh=hh: Vector((q.x, q.y, q.z + 0.06 * n3(Vector((q.x, 0, 0)), 0.8, seed + i) if q.z > 0 else q.z)))
             b.merge(bb, Matrix.Translation(a.to_3d()) @ rot_z(ang).to_4x4())
 
 
@@ -406,8 +508,8 @@ def dwelling_a():
     rng = rng_for("dwelling_a")
     b = Builder()
     w, d, h = 5.0, 4.2, 2.6
-    top = house(b, rng, -w / 2, -d / 2, w, d, h, 1.0, door_x=-0.6, windows=1)
-    steps(b, rng, w / 2, -d / 2 + 0.3, d - 0.4, top - 0.05, seed=3.0)
+    top = house(b, rng, -w / 2, -d / 2, w, d, h, 1.0, finish="ochre", door_x=-0.6, windows=1)
+    steps(b, rng, w / 2, -d / 2 + 0.3, d - 0.4, top - 0.05, seed=3.0, finish="ochre")
     return b
 
 
@@ -416,8 +518,8 @@ def dwelling_b():
     rng = rng_for("dwelling_b")
     b = Builder()
     w, d, h = 5.4, 4.6, 2.8
-    house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1, cell=1.05)
-    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, white=True, stone_foot=True, door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
+    house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1, cell=1.05, foot_faces=("front", "right", "back"))
+    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, finish="lime", stone_foot=True, foot_faces=("front", "left"), stone_len=(0.6, 1.05), door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
     return b
 
 
@@ -426,12 +528,12 @@ def dwelling_c():
     rng = rng_for("dwelling_c")
     b = Builder()
     w, d, h = 6.0, 4.8, 2.8
-    top = house(b, rng, -w / 2, -d / 2, w, d, h, 9.0, stone_foot=True, door_x=0.8, windows=1, cell=1.15, roof_things=False)
+    top = house(b, rng, -w / 2, -d / 2, w, d, h, 9.0, finish="lime", stone_foot=True, door_x=0.8, windows=1, cell=1.15, roof_things=False)
     # the upper room stands on the roof, its door opening onto the roof
     up = Builder()
-    house(up, rng, 0.3, -d / 2 + 1.6, 2.6, 3.0, 2.2, 10.0, door_x=1.2, door_h=1.75, windows=0, lean=0.02, beam_side="back", roof_things=False, cell=1.5)
+    house(up, rng, 0.3, -d / 2 + 1.6, 2.6, 3.0, 2.2, 10.0, finish="ochre", door_x=1.2, door_h=1.75, windows=0, lean=0.02, beam_side="back", roof_things=False, cell=1.5)
     b.merge(up, Matrix.Translation(Vector((0, 0, top - 0.08))))
-    steps(b, rng, -w / 2, -d / 2 + 0.3, d - 0.4, top - 0.05, seed=11.0, side=-1)
+    steps(b, rng, -w / 2, -d / 2 + 0.3, d - 0.4, top - 0.05, seed=11.0, side=-1, finish="lime")
     return b
 
 
@@ -493,14 +595,14 @@ def home_courtyard():
     the household's tools leaning on the yard wall; steps from the yard to the roof."""
     rng = rng_for("home_courtyard")
     b = Builder()
-    top = house(b, rng, -4.2, 0.6, 5.0, 4.2, 2.6, 21.0, door_x=-1.4, windows=1, roof_things="fine", cell=0.8)
+    top = house(b, rng, -4.2, 0.6, 5.0, 4.2, 2.6, 21.0, finish="ochre", door_x=-1.4, windows=1, roof_things="fine", cell=0.8)
     house(b, rng, 0.8, 0.9, 3.4, 3.9, 2.2, 22.0, door_x=2.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
-    steps(b, rng, 0.75, -2.6, 3.2, top - 0.05, seed=23.0, side=-1, width=0.7)
+    steps(b, rng, 0.75, -2.6, 3.2, top - 0.05, seed=23.0, side=-1, width=0.7, finish="ochre")
     yard = [(-4.2, 0.7), (-4.2, -4.6), (4.2, -4.6), (4.2, 0.95)]
-    yard_wall(b, rng, yard, 1.5, 24.0, gap=(1, 0.55, 0.72))
+    yard_wall(b, rng, yard, 1.5, 24.0, gap=(1, 0.55, 0.72), finish="ochre")
     oven(b, (2.8, -3.4, 0.0), 25.0)
     # the yard's beaten earth
-    b.patch((0, -1.9, 0.0), lambda a: 1 / math.sqrt((math.cos(a) / 3.9) ** 2 + (math.sin(a) / 2.55) ** 2), 3, 16, lambda x, y, rel, a: 0.015 - 0.02 * rel, lambda c, rel: "earth_trodden", lambda p, rel: col_mix(linear("earth_light"), linear("earth"), 0.4 + 0.3 * n3(p, 0.8, 26.0)))
+    b.patch((0, -1.9, 0.0), lambda a: 1 / math.sqrt((math.cos(a) / 3.9) ** 2 + (math.sin(a) / 2.55) ** 2), 3, 16, lambda x, y, rel, a: 0.015 - 0.02 * rel, lambda c, rel: "earth_trodden", lambda p, rel: col_mix(linear("earth"), linear("earth_deep"), 0.2 + 0.25 * n3(p, 0.8, 26.0)))
     # a bench of mud brick along the left yard wall
     block(b, (-3.98, -3.6, -0.05), (-3.55, -1.6, 0.45), wall_col(27.0), radius=0.08, amp=0.02, seed=27.0, cell=1.0)
     # the grinding stone: a saddle-shaped lower stone and the rubbing stone on it
@@ -851,3 +953,11 @@ CATEGORY["home_courtyard_lod1"] = "home_lod"
 for _n in ("dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "store_home"):
     CATEGORY[_n] = "house"
     CATEGORY[_n + "_lod1"] = "house_lod"
+
+# The houses take a stronger ambient occlusion than the rest (build.py): darker at the wall's foot,
+# in the yard's inner corners, under the lintels and the outside steps, so the mud houses stand off
+# the trodden earth round them. It stays a soft falloff, never an outline round the house.
+AO_STRENGTH = {n: 0.85 for n in ("home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "settlement_cluster_a", "settlement_cluster_b")}
+for _n in list(AO_STRENGTH):
+    if _n + "_lod1" in CATEGORY:
+        AO_STRENGTH[_n + "_lod1"] = AO_STRENGTH[_n]

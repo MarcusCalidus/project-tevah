@@ -22,6 +22,13 @@ PALETTE = {
     "mud_stain": "#5d4430",
     "whitewash": "#d8cfbd",
     "whitewash_worn": "#c4b598",
+    # clay plasters of the house walls, so that houses differ from each other and from the trodden
+    # yards: a pale ochre plaster and a warm limewash, both earth tones of the mud's family
+    "plaster_ochre": "#c39c68",
+    "plaster_ochre_pale": "#dbbf92",
+    "limewash_warm": "#e3d0aa",
+    # the mortar of earth between the stones of a foot course
+    "mortar_earth": "#4a3a2c",
     # forest
     "needle_deep": "#0e211a",
     "needle": "#1a3629",

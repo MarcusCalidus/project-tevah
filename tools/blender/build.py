@@ -57,7 +57,7 @@ MAX_AUDIO_BYTES = _LIMITS["audioBytes"]
 # buildings (the lead's budget, 2026-12-05): the home group, a settlement house, their low-detail versions
 BUILDING_TRIS = {"home": 6000, "home_lod": 900, "house": 1800, "house_lod": 300}
 
-# (module, AO ray length in metres)
+# (module, AO ray length in metres); a module may set AO_STRENGTH, {model name: strength} (default 0.7)
 SOURCES = [
     (models_conifers, 2.5),
     (models_trees, 2.5),
@@ -167,10 +167,13 @@ def main():
             me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
             obj.modifiers.remove(dm)
             obj.data = me
+            # edge collapse keeps the faces' smooth flag but drops the hard edges: mark them again,
+            # or the low-detail house is shaded as one soft blob and its walls do not take the sun
+            T.mark_sharp(me, getattr(mod, "SHARP_ANGLE", 48.0))
             tris = sum(len(pl.vertices) - 2 for pl in me.polygons)
         if cat in BUILDING_TRIS and tris > BUILDING_TRIS[cat]:
             problems.append(f"{name}: {tris} triangles, a {cat} may have at most {BUILDING_TRIS[cat]}")
-        T.bake_ao(obj, max_dist=ao)
+        T.bake_ao(obj, max_dist=ao, strength=getattr(mod, "AO_STRENGTH", {}).get(name, 0.7))
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)
         size = os.path.getsize(path)
