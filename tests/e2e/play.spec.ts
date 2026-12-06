@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -490,10 +490,46 @@ for (const lang of ['en', 'de']) {
   }
 }
 
+test("the play screen loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  await expectFontsFromOwnOrigin(page, 'lang=en&fixture=midgame&quality=low', ['Source Sans 3'], async () => {
+    await expect(page.locator('.play-screen')).toBeVisible();
+    await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
+  });
+});
+
+// The bar's compact threshold is 1,280 px: from there the whole bar stands in one row, in both languages, with the plan open and
+// closed. (With the bundled typefaces its width is the same on every system.)
+for (const lang of ['en', 'de']) {
+  for (const closed of [false, true]) {
+    // The test makes its own window of each width, so that it asks the same in every project.
+    test(`the full bar is one row at 1180, 1280, 1366 and 1440 px, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ browser }) => {
+      for (const width of [1180, 1280, 1366, 1440]) {
+        const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
+        const page = await context.newPage();
+        await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
+        await expect(page.locator('.bar')).toBeVisible();
+        await page.waitForFunction(() => document.fonts.status === 'loaded');
+        const found = await page.evaluate(() => {
+          const bar = document.querySelector('.bar') as HTMLElement;
+          const parts = [...bar.children].filter((n) => n.getBoundingClientRect().height > 0).map((n) => n.getBoundingClientRect());
+          const rows = new Set(parts.map((r) => Math.round((r.top + r.height / 2) / 24))).size;
+          return { rows, over: bar.scrollWidth - bar.clientWidth, height: bar.getBoundingClientRect().height, compact: document.querySelector<HTMLElement>('.play-screen')?.dataset['compact'] };
+        });
+        const where = `${width} px, ${lang}, plan ${closed ? 'closed' : 'open'}`;
+        expect(found.compact, `${where}: compact`).toBe(width >= 1280 ? 'false' : 'true');
+        expect(found.over, `${where}: bar wider than its box`).toBeLessThanOrEqual(0);
+        expect(found.rows, `${where}: rows of the bar`).toBe(1);
+        expect(found.height, `${where}: height of the bar`).toBeLessThanOrEqual(60);
+        await context.close();
+      }
+    });
+  }
+}
+
 test('where the bar cuts the stage line short, its full text can be read after a tap and after Enter', async ({ page }) => {
   await openGame(page, 'lang=de&fixture=midgame&quality=low');
   const { width } = page.viewportSize() ?? { width: 0 };
-  if (width < 1440) {
+  if (width < 1280) {
     // The compact bar has no stage line of its own: the "more" panel holds it.
     await page.locator('[data-focus="more"]').click();
     await expect(page.locator('.popover-stage')).toBeVisible();

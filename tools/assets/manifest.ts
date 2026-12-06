@@ -37,6 +37,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { isLicenceFile } from '../asset-check/check.ts';
 import { CREDITS_PATH, renderCredits } from './credits.ts';
 
 export type AssetKind = 'model' | 'texture' | 'font';
@@ -109,7 +110,7 @@ export function updateManifest(root: string, manifest: Manifest, today: string, 
   const byPath = new Map(manifest.files.map((entry) => [entry.path, entry]));
   const files = walk(join(root, 'assets'))
     .map((file) => relative(root, file).split(sep).join('/'))
-    .filter((path) => path !== 'assets/manifest.json');
+    .filter((path) => path !== 'assets/manifest.json' && !isLicenceFile(path));
   for (const path of files) {
     const entry = byPath.get(path);
     if (!entry) {

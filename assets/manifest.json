@@ -1,6 +1,32 @@
 {
   "files": [
     {
+      "path": "assets/fonts/literata/Literata-VF.woff2",
+      "kind": "font",
+      "title": "Literata: variable text serif (weight 200 to 900, optical size 7 to 72), upright; the interface's text face: headings, event, report and instruction texts, notes, closing",
+      "source": "https://github.com/googlefonts/literata/releases/tag/3.103",
+      "author": "TypeTogether (The Literata Project Authors)",
+      "licence": "OFL-1.1",
+      "licencePage": "https://github.com/googlefonts/literata/blob/3.103/OFL.txt",
+      "date": "2026-12-06",
+      "note": "Version 3.103. The project's own web build, unmodified: fonts/webfonts/Literata[opsz,wght].woff2 of release 3.103.zip, renamed only. No Reserved Font Name. Licence text beside it (OFL.txt).",
+      "decision": 88,
+      "sha256": "5e50643479bee69e0204164602f830502b0db42bbc29da83edc9980df17e34df"
+    },
+    {
+      "path": "assets/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2",
+      "kind": "font",
+      "title": "Source Sans 3: variable humanist sans (weight 200 to 900), upright; the interface's control face: bar, buttons, options, labels, numbers",
+      "source": "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R",
+      "author": "Paul D. Hunt, Adobe",
+      "licence": "OFL-1.1",
+      "licencePage": "https://github.com/adobe-fonts/source-sans/blob/3.052R/LICENSE.md",
+      "date": "2026-12-06",
+      "note": "Version 3.052. Adobe's own WOFF2 build, unmodified and not renamed (WOFF2/VF/SourceSans3VF-Upright.ttf.woff2 of WOFF2-source-sans-3.052R.zip): \"Source\" is a Reserved Font Name. Licence text beside it (LICENSE.md).",
+      "decision": 88,
+      "sha256": "5f16566f7a40d39b339ad26be151fa5a1ab1f0c2574c7a2e619765584a1acbd8"
+    },
+    {
       "path": "assets/models/ark_bay_end.glb",
       "kind": "model",
       "title": "The ark: an end bay closing the box with its end wall, every build step a node",
