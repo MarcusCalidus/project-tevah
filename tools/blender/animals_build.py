@@ -1,11 +1,5 @@
 """Builds the herd animals into assets/models/ (called by build.py; decision 102).
 
-  cattle_standing.glb, cattle_grazing.glb, sheep_standing.glb, sheep_grazing.glb, goat_standing.glb,
-  goat_grazing.glb     still models, as the game loads them today (kind `animal` in
-                       src/render/models.ts): the cow, the ewe and the nanny goat in a frame of the
-                       `idle` clip, and the cow, the ewe and the billy goat in the frame of `eating`
-                       where the muzzle is lowest. Real size, facing +X, flat facets, ambient
-                       occlusion baked into the colours.
   herd_<animal>.glb    cow, bull, ewe, lamb, nanny, billy: a skinned mesh (at most 900 triangles) in
                        the rest pose, on the shared skeleton; no animation inside
   herd_<animal>_lod1.glb  the same at most 300 triangles, same skeleton
@@ -13,9 +7,9 @@
                        eating), in the pack's units; extras: fps, each animal's size and walking speed
 
 The names `herd_*` do not match any kind of src/render/models.ts, so the static model loader leaves
-them alone until the renderer takes them up.
+them alone; src/render/herds.ts loads and plays them.
 
-How the renderer would play them (as figures.ts does the people): load `herd_moves.glb` once and an
+How the renderer plays them (as figures.ts does the people): load `herd_moves.glb` once and an
 animal's file; clone its scene with SkeletonUtils.clone, create an AnimationMixer on the clone and
 play a clip of the moves file on it (tracks bind to the joints by name). The skeleton:
 
@@ -31,9 +25,9 @@ Every joint rests unrotated (rotations in the clips are absolute local rotations
 The animal faces +X of the file (the game's east); move it along its facing at extras.walkSpeed
 [animal] metres per second while `walk` plays at timeScale 1 (a sheep or a goat may play it faster,
 then move it faster by the same factor). The meshes are indexed with smooth normals and their colours
-in COLOR_0; set `flatShading` on their material to get the pack's facets, as the still models have
-them. A skinned animal should be culled by a sphere that holds it in every clip, say centre (0, 0.7 *
-height, 0) and radius 0.8 * length.
+in COLOR_0; set `flatShading` on their material to get the pack's facets. A skinned animal should be
+culled by a sphere that holds it in every clip, say centre (0, 0.7 * height, 0) and radius 0.8 *
+length.
 """
 
 import json
@@ -59,14 +53,6 @@ NOTE = ("Licence as read on 2026-12-06: the pack's own page gives CC0 and links 
         "The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. "
         "The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). "
         "Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.")
-STILLS = [
-    ("cattle_standing", "cow", "idle", "Cattle, standing: the cow of the pack, in a frame of its idle clip"),
-    ("cattle_grazing", "cow", "eating", "Cattle, grazing: the cow of the pack, head down in its eating clip"),
-    ("sheep_standing", "ewe", "idle", "Sheep, standing: our ewe on the pack's skeleton, in a frame of the idle clip"),
-    ("sheep_grazing", "ewe", "eating", "Sheep, grazing: our ewe on the pack's skeleton, head down in the eating clip"),
-    ("goat_standing", "nanny", "idle", "Goat, standing: our nanny goat on the pack's skeleton, in a frame of the idle clip"),
-    ("goat_grazing", "billy", "eating", "Goat, grazing: our billy goat on the pack's skeleton, head down in the eating clip"),
-]
 CLIPS = ("walk", "idle", "idle_headlow", "eating")
 JOINTS = ["root", "size"]
 
@@ -79,8 +65,6 @@ def entry(name, title, animal):
         + f"; scaled {A.ANIMALS[animal]['size']} from the pack's units to metres; ambient occlusion baked into the colours")
     if name.endswith("_lod1"):
         conv += f"; reduced to at most {LOD_TRIS} triangles"
-    if name in dict((s[0], s) for s in STILLS):
-        conv += "; posed by the pack's clip and written as a still model"
     if own:
         # our own sheep and goats: our script made them, on the pack's skeleton and clips
         return {
@@ -437,36 +421,6 @@ def write_moves(path, skel):
     return extras
 
 
-# ----- stills ---------------------------------------------------------------------------------------
-
-
-def still_frame(skel, clip):
-    """The frame of a clip a still model shows: for `eating` the one where the muzzle is lowest, for
-    `idle` its first."""
-    if clip != "eating":
-        return 0
-    n = A.frame_count(clip)
-    best, bi = 1e9, 0
-    for i in range(n):
-        R, P = A.pose(skel, clip, frame=i)
-        h = skel.index["head"]
-        tip = P[h] + R[h] @ np.array([1.2, 0.0, -0.9])
-        if tip[2] < best - 1e-6:
-            best, bi = tip[2], i
-    return bi
-
-
-def still_builder(X, W, tris, skel, k, clip):
-    R, P = A.pose(skel, clip, frame=still_frame(skel, clip))
-    Q = A.skin(X / k, W, skel, R, P) * k
-    b = T.Builder()
-    for p in Q:
-        b.v(Vector(p), (1, 1, 1))
-    for vs, cols, m in tris:
-        b.face(list(vs), m, None, False, cols=list(cols))
-    return b
-
-
 # ----- the build ------------------------------------------------------------------------------------
 
 
@@ -476,24 +430,19 @@ def build(out_dir, only=None):
     names = [a for a in A.ANIMALS]
     want = lambda n: not only or n in only or "animals" in only  # noqa: E731
     skel = A.Skeleton("cow")
-    made = {}
     for a in names:
-        need = want(f"herd_{a}") or any(want(s) and s_a == a for s, s_a, _c, _t in STILLS)
-        if not need:
+        if not want(f"herd_{a}"):
             continue
         T.reset_scene()
         k = A.ANIMALS[a]["size"]
         body = A.make(a)
         obj = reduce(to_object(body, f"herd_{a}", k), HERD_TRIS)
-        X, W, plain = read(obj, skel)
-        made[a] = (X, W, plain, k)
+        X, W, _plain = read(obj, skel)
         ao = copy_object(obj, f"herd_{a}_ao")
         T.bake_ao(ao, max_dist=0.6 * k / 0.3, strength=0.55)
         _X, _W, shaded = read(ao, skel)
         lod = reduce(copy_object(ao, f"herd_{a}_lod1"), LOD_TRIS)
         Xl, Wl, lod_tris = read(lod, skel)
-        if not want(f"herd_{a}"):
-            continue
         for suffix, (XX, WW, TT), limit in (("", (X, W, shaded), HERD_TRIS), ("_lod1", (Xl, Wl, lod_tris), LOD_TRIS)):
             name = f"herd_{a}{suffix}"
             path = os.path.join(out_dir, name + ".glb")
@@ -505,28 +454,6 @@ def build(out_dir, only=None):
             print(f"built {name:24s} herd     {len(TT):6d} tris {size / 1024:7.1f} KiB  height {XX[:, 2].max():.2f} m, length {XX[:, 0].max() - XX[:, 0].min():.2f} m")
             title = f"{A.ANIMALS[a]['title']}: a herd animal, skinned on the shared skeleton of the herd, in the rest pose" + (" (low detail for distance)" if suffix else "")
             entries.append(entry(name, title, a))
-    for sname, a, clip, title in STILLS:
-        if not want(sname) or a not in made:
-            continue
-        X, W, plain, k = made[a]
-        T.reset_scene()
-        b = still_builder(X, W, plain, skel, k, clip)
-        hooves = [skel.index[n] for n in skel.names if "hoof" in n]
-        feet = W[:, hooves].sum(axis=1) > 0.5
-        low = min(b.verts[i].z for i in np.nonzero(feet)[0])
-        for v in b.verts:
-            v.z -= low  # the hooves rest on the ground
-        obj = b.to_object(sname, 0.0)
-        T.bake_ao(obj, max_dist=0.6 * k / 0.3, strength=0.55)
-        path = os.path.join(out_dir, sname + ".glb")
-        T.export_glb(obj, path)
-        size = os.path.getsize(path)
-        tris = len(plain)
-        lo = [min(v.co[i] for v in obj.data.vertices) for i in range(3)]
-        hi = [max(v.co[i] for v in obj.data.vertices) for i in range(3)]
-        report.append({"name": sname, "category": "animal", "triangles": tris, "bytes": size, "min": [round(x, 2) for x in lo], "max": [round(x, 2) for x in hi]})
-        print(f"built {sname:24s} animal   {tris:6d} tris {size / 1024:7.1f} KiB  size {hi[0]-lo[0]:.1f} x {hi[1]-lo[1]:.1f} x {hi[2]-lo[2]:.1f} m")
-        entries.append(entry(sname, title, a))
     if want("herd_moves"):
         path = os.path.join(out_dir, "herd_moves.glb")
         extras = write_moves(path, skel)

@@ -57,7 +57,6 @@ export const MODEL_KINDS = [
   'wares',
   'tent',
   'pen',
-  'animal',
   'cluster',
   'fence',
   'fieldBank',
@@ -104,7 +103,6 @@ export const FILE_KINDS: readonly (readonly [RegExp, ModelKind])[] = [
   [/^smith_wares_weapons$/, 'wares'],
   [/^tent_[a-z]+$/, 'tent'],
   [/^pen_stone$/, 'pen'],
-  [/^(sheep|goat|cattle)_[a-z]+$/, 'animal'],
   [/^settlement_cluster_[a-z]$/, 'cluster'],
   [/^fence_straight$/, 'fence'],
   [/^field_bank$/, 'fieldBank'],
@@ -272,7 +270,6 @@ export type { MaterialName };
 /**
  * The animated herd files (decision 102): `herd_<animal>` and its `_lod1` (render/herds.ts loads them
  * by the animals' names, art/herds.ts `ANIMAL_BODY`), and `herd_moves` with the clips. They are no kind of the static library (`kindOfFile` leaves them alone): render/herds.ts
- * loads and plays them as figures.ts does the people. The still animals (`cattle_`, `sheep_`,
- * `goat_`, kind `animal`) are no longer drawn where the herds stand.
+ * loads and plays them as figures.ts does the people.
  */
 export const HERD_MOVES_FILE = 'herd_moves';

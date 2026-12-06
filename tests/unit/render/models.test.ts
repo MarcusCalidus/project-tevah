@@ -106,7 +106,6 @@ describe('the model library', () => {
     expect(kindOfFile('conifer_pine_c')).toBe('pine');
     expect(kindOfFile('home_courtyard')).toBe('dwelling');
     expect(kindOfFile('dwelling_b')).toBe('house');
-    expect(kindOfFile('sheep_grazing')).toBe('animal');
     expect(kindOfFile('unknown_thing')).toBeNull();
   });
 });

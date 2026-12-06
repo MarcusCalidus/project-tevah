@@ -57,19 +57,19 @@ export function batchable(geo: BufferGeometry): BufferGeometry {
 }
 
 /**
- * Loads the model files the catalog names (all of them, or without the kinds in `skip`). Parts
+ * Loads the model files the catalog names that are a kind of the model library. Parts
  * that use a material of the same name share one material, dressed once with its texture set and
  * prepared by `prepare` (with the texture's mean luminance). A file that fails is left out; the
  * stand-in of its kind stays.
  */
-export async function loadModels(catalog: Catalog, store: TextureStore, skip: ReadonlySet<ModelKind>, prepare: (material: Material, mean: number | null) => void): Promise<{ loaded: { kind: ModelKind; model: Model }[]; materials: Material[]; bytes: number }> {
+export async function loadModels(catalog: Catalog, store: TextureStore, prepare: (material: Material, mean: number | null) => void): Promise<{ loaded: { kind: ModelKind; model: Model }[]; materials: Material[]; bytes: number }> {
   const loader = new GLTFLoader();
   const shared = new Map<string, Material>();
   const dressing = new Map<string, Promise<void>>();
   const loaded: { kind: ModelKind; model: Model }[] = [];
   const jobs = [...catalog.models].map(async ([name, url]) => {
     const kind = kindOfFile(name);
-    if (!kind || skip.has(kind)) return;
+    if (!kind) return;
     try {
       const gltf = await loader.loadAsync(url);
       const parts = partsOf(gltf.scene).map((p) => {

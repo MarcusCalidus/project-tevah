@@ -7,7 +7,7 @@ This page lists the models, textures, fonts and recorded sound (instrument sampl
 | What it is | Kind | Author | Source page | Licence | Fetched | How it was changed | Files |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Bare farm soil | texture | Amal Kumar (All), Poly Haven | [polyhaven.com/a/farm_soil](https://polyhaven.com/a/farm_soil) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/soil/soil_color.webp`<br>`assets/textures/soil/soil_normal.webp`<br>`assets/textures/soil/soil_rough.webp` |
-| Cattle, grazing; Cattle, standing; Bull; Cow; The herd's moves | model | Quaternius; colours, reduction and conversion: Project Tevah; Quaternius (clips and skeleton); conversion: Project Tevah | Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes) by Quaternius: [quaternius.com/packs/ultimateanimatedanimals.html](https://quaternius.com/packs/ultimateanimatedanimals.html), [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-06 | tools/blender/models_animals.py, tools/blender/animals_build.py: (settings for each file in assets/manifest.json) | <details><summary>7 files</summary>`assets/models/cattle_grazing.glb`<br>`assets/models/cattle_standing.glb`<br>`assets/models/herd_bull.glb`<br>`assets/models/herd_bull_lod1.glb`<br>`assets/models/herd_cow.glb`<br>`assets/models/herd_cow_lod1.glb`<br>`assets/models/herd_moves.glb`</details> |
+| Bull; Cow; The herd's moves | model | Quaternius; colours, reduction and conversion: Project Tevah; Quaternius (clips and skeleton); conversion: Project Tevah | Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes) by Quaternius: [quaternius.com/packs/ultimateanimatedanimals.html](https://quaternius.com/packs/ultimateanimatedanimals.html), [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-06 | tools/blender/models_animals.py, tools/blender/animals_build.py: (settings for each file in assets/manifest.json) | <details><summary>5 files</summary>`assets/models/herd_bull.glb`<br>`assets/models/herd_bull_lod1.glb`<br>`assets/models/herd_cow.glb`<br>`assets/models/herd_cow_lod1.glb`<br>`assets/models/herd_moves.glb`</details> |
 | Conifer (pine) bark | texture | Dimitrios Savva (All), Poly Haven | [polyhaven.com/a/pine_bark](https://polyhaven.com/a/pine_bark) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/bark_conifer/bark_conifer_color.webp`<br>`assets/textures/bark_conifer/bark_conifer_normal.webp`<br>`assets/textures/bark_conifer/bark_conifer_rough.webp` |
 | Dry grass ground | texture | Charlotte Baglioni (All), Poly Haven | [polyhaven.com/a/grass_ground](https://polyhaven.com/a/grass_ground) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/grass_dry/grass_dry_color.webp`<br>`assets/textures/grass_dry/grass_dry_normal.webp`<br>`assets/textures/grass_dry/grass_dry_rough.webp` |
 | Dry rock surface | texture | Dimitrios Savva (Photography), Rico Cilliers (Processing), Poly Haven | [polyhaven.com/a/rock_boulder_dry](https://polyhaven.com/a/rock_boulder_dry) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/rock/rock_color.webp`<br>`assets/textures/rock/rock_normal.webp`<br>`assets/textures/rock/rock_rough.webp` |
@@ -43,7 +43,7 @@ Third-party data that the build scripts read. It does not ship with the game; th
 | [`tools/blender/ark_textures.py`](../tools/blender/ark_textures.py) | 3 | texture | `assets/textures/wood_adzed/` |
 | [`tools/blender/figures_build.py`](../tools/blender/figures_build.py) | 4 | model, texture | `assets/models/`, `assets/textures/garment/` |
 | [`tools/blender/figures_moves.py`](../tools/blender/figures_moves.py) | 2 | model | `assets/models/` |
-| [`tools/blender/models_animals.py`](../tools/blender/models_animals.py) | 12 | model | `assets/models/` |
+| [`tools/blender/models_animals.py`](../tools/blender/models_animals.py) | 8 | model | `assets/models/` |
 | [`tools/blender/models_ark.py`](../tools/blender/models_ark.py) | 2 | model | `assets/models/` |
 | [`tools/blender/models_ark_gear.py`](../tools/blender/models_ark_gear.py) | 10 | model | `assets/models/` |
 | [`tools/blender/models_ark_lod.py`](../tools/blender/models_ark_lod.py) | 3 | model | `assets/models/` |
@@ -61,7 +61,7 @@ Third-party data that the build scripts read. It does not ship with the game; th
 
 | Kind | From others: files | From others: size | Our own: files | Our own: size |
 | --- | --- | --- | --- | --- |
-| models | 49 | 4.23 MB | 127 | 8.84 MB |
+| models | 47 | 4.01 MB | 123 | 8.49 MB |
 | textures | 31 | 10.28 MB | 20 | 501.3 KB |
 | fonts | 2 | 553.1 KB | 0 | 0 B |
-| all | 82 | 15.05 MB | 147 | 9.33 MB |
+| all | 80 | 14.83 MB | 143 | 8.98 MB |
