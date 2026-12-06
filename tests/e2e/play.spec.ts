@@ -244,7 +244,10 @@ test('every control of the screen is reached by the keyboard, in the order of th
     const focus = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '');
     if (focus && !seen.includes(focus)) seen.push(focus);
   }
-  for (const needed of ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', 'same-as-last', 'worship-format', 'rest', 'end-season']) {
+  // On a wide window "this season" stands open; where it is folded into a card, the round button that opens it is a tab stop instead.
+  const full = (await page.locator('.play-screen').getAttribute('data-layout')) === 'full';
+  const season = full ? ['same-as-last', 'worship-format', 'rest'] : ['season'];
+  for (const needed of ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', ...season, 'end-season']) {
     expect(seen, `Tab reaches ${needed}`).toContain(needed);
   }
 });

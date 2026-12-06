@@ -254,6 +254,7 @@ svg.glyph .glyph-dashed {
 }
 
 .hud-round {
+  flex: 0 0 auto;
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;
@@ -654,7 +655,7 @@ svg.glyph .glyph-dashed {
   align-items: flex-end;
   gap: 10px;
   width: 450px;
-  max-height: calc(100% - 250px);
+  max-height: calc(100% - 150px);
   pointer-events: none;
 }
 
@@ -832,6 +833,12 @@ svg.glyph .glyph-dashed {
   width: 100%;
 }
 
+.hud-bottom .hud-confirm {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
 .hud-bottom {
   display: flex;
   align-items: flex-end;
@@ -847,6 +854,15 @@ svg.glyph .glyph-dashed {
 
 .hud-season .frame-body {
   overflow-y: auto;
+}
+
+/* While the selection panel is open it has the room: the plan's lines step aside and "this season" scrolls inside itself. */
+.play-screen[data-panel='true'] .hud-plan {
+  display: none;
+}
+
+.play-screen[data-panel='true'] .hud-season {
+  max-height: 250px;
 }
 
 .season-controls .frame-body,
@@ -1077,6 +1093,35 @@ svg.glyph .glyph-dashed {
   justify-content: space-between;
 }
 
+/* Where the strip is under 700 px wide the six stocks stand as picture over number, so that they fit also with a wide font. */
+.play-screen[data-layout='narrow'] .hud-stocks {
+  gap: 4px;
+  width: 100%;
+}
+
+.play-screen[data-layout='narrow'] .hud-stocks li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+  padding: 2px 2px;
+  border-radius: 14px 16px 13px 15px / 15px 13px 16px 14px;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock svg.stock-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock .hud-num {
+  font-size: 0.875rem;
+}
+
 /* Eight tiles in two staggered rows, so that no four gaps meet in a point. */
 @media (max-width: 479px) {
   .play-screen[data-layout='narrow'] .hud-family {
@@ -1197,8 +1242,29 @@ svg.glyph .glyph-dashed {
   max-height: 200px;
 }
 
+/* On the phone the selection panel has no band: only its close button stays, at the corner. */
 .play-screen[data-layout='phone'] .hud-select .frame-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.play-screen[data-layout='phone'] .hud-select .frame-head .hud-h {
   display: none;
+}
+
+.play-screen[data-layout='phone'] .hud-select .hud-close {
+  margin: 0;
+}
+
+.play-screen[data-layout='phone'] .sel-id {
+  padding-right: 40px;
 }
 
 .play-screen[data-layout='phone'] .hud-bottom {
