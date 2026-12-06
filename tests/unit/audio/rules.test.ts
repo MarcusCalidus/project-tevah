@@ -16,8 +16,11 @@ const game = audio.filter((file) => !rel(file).startsWith('src/audio/audition/')
 /** Everything the game is made of: its source, of whatever kind of file, and its page. */
 const everything = [...filesOf(join(root, 'src')), join(root, 'index.html')];
 const read = (file: string): string => readFileSync(file, 'utf8');
-/** Comments taken out of text that holds nothing but comments and space. */
-const bare = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '');
+/**
+ * Comments taken out of text that holds nothing but comments and space. A comment over several lines leaves its
+ * line ends, so that a line of what is left is the same line of the file.
+ */
+const bare = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, '') || ' ').replace(/\/\/.*$/gm, '');
 /**
  * TypeScript without its comments, which may name what the code must not do. The file is read as TypeScript
  * reads it: every word, string and pattern of the code is kept as it stands, and only what lies between them
@@ -52,6 +55,18 @@ function uncommented(path: string, source: string): string {
 const seen = (path: string, text: string): string => (path.endsWith('.ts') ? uncommented(path, text) : text);
 const code = (file: string): string => seen(rel(file), read(file));
 const parsed = (path: string, source: string): ts.SourceFile => ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+
+/** Where something is found in a file: the line, and what stands there. */
+interface Found {
+  readonly line: number;
+  readonly what: string;
+}
+const lineOf = (file: ts.SourceFile, node: ts.Node): number => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+/** Where a pattern is met in a text, each time it is. */
+function met(source: string, pattern: RegExp, what?: string): Found[] {
+  const all = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+  return [...source.matchAll(all)].map((match) => ({ line: source.slice(0, match.index).split('\n').length, what: what ?? `\`${match[0].trim().slice(0, 40)}\`` }));
+}
 
 /** An audio element by its type, or by the node that plays one. A video is one too: it plays sound. */
 const KIND = /HTML(?:Audio|Video|Media)Element|createMediaElementSource|MediaElementAudioSourceNode/;
@@ -105,13 +120,15 @@ function brings(statement: ts.ImportDeclaration, name: string): boolean {
   return ts.isNamespaceImport(bindings) ? bindings.name.text === name : bindings.elements.some((one) => one.name.text === name && !one.isTypeOnly);
 }
 /**
- * What a name means at a place in the code, by the nearest declaration round the place: a parameter, or a value
- * of the file's own with what it is given, if that is written there. Nothing if the file declares no such name
- * in sight of the place: then the name is the browser's, or another file's.
+ * What a name means at a place in the code, by the nearest declaration round the place: a parameter, with what
+ * it is when nothing is handed, or a value of the file's own, with what it is given; each if that is written
+ * there. Nothing if the file declares no such name in sight of the place: then the name is the browser's, or
+ * another file's.
  */
 function meant(from: ts.Node, name: string): { readonly as: 'parameter' | 'value'; readonly given?: ts.Expression } | undefined {
   for (let at: ts.Node | undefined = from.parent; at; at = at.parent) {
-    if (ts.isFunctionLike(at) && at.parameters.some((parameter) => parts(parameter.name, name))) return { as: 'parameter' };
+    const parameter = ts.isFunctionLike(at) ? at.parameters.find((one) => parts(one.name, name)) : undefined;
+    if (parameter) return ts.isIdentifier(parameter.name) && parameter.initializer ? { as: 'parameter', given: parameter.initializer } : { as: 'parameter' };
     if (!ts.isBlock(at) && !ts.isSourceFile(at) && !ts.isModuleBlock(at) && !ts.isCaseOrDefaultClause(at)) continue;
     for (const statement of at.statements) {
       if (ts.isVariableStatement(statement)) {
@@ -162,14 +179,23 @@ function parameterAt(from: ts.Node, name: string): { readonly holder: ts.Signatu
   }
   return undefined;
 }
-/** What a file calls by a plain name: its own functions and classes, and what it brings in from another file by name. */
+/** A function that is given another name, as what it is given: `const make = h`, `const find = document.querySelector.bind(document)`. */
+function renamed(initializer: ts.Expression): ts.Identifier | ts.PropertyAccessExpression | undefined {
+  let held = plain(initializer);
+  if (ts.isCallExpression(held) && ts.isPropertyAccessExpression(held.expression) && held.expression.name.text === 'bind') held = plain(held.expression.expression);
+  return ts.isIdentifier(held) || ts.isPropertyAccessExpression(held) ? held : undefined;
+}
+/**
+ * What a file calls by a plain name: its own functions and classes, a constant that holds a function or another
+ * name for one, and what it brings in from another file by name.
+ */
 function boundIn(path: string, file: ts.SourceFile): ReadonlyMap<string, string> {
   const bound = new Map<string, string>();
   const walk = (node: ts.Node): void => {
     if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) bound.set(node.name.text, `${path}#${node.name.text}`);
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const held = plain(node.initializer);
-      if (ts.isArrowFunction(held) || ts.isFunctionExpression(held)) bound.set(node.name.text, `${path}#${node.name.text}`);
+      if (ts.isArrowFunction(held) || ts.isFunctionExpression(held) || renamed(node.initializer)) bound.set(node.name.text, `${path}#${node.name.text}`);
     }
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith('.')) {
       const from = posix.join(posix.dirname(path), node.moduleSpecifier.text);
@@ -180,6 +206,20 @@ function boundIn(path: string, file: ts.SourceFile): ReadonlyMap<string, string>
   };
   walk(file);
   return bound;
+}
+/** The other names a file gives its functions, each with where the function it stands for may be known. */
+function renamedIn(path: string, file: ts.SourceFile, bound: ReadonlyMap<string, string>): readonly (readonly [string, readonly string[]])[] {
+  const names: [string, string[]][] = [];
+  const walk = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const of = renamed(node.initializer);
+      if (of && ts.isIdentifier(of)) names.push([`${path}#${node.name.text}`, [bound.get(of.text) ?? `.${of.text}`]]);
+      else if (of) names.push([`${path}#${node.name.text}`, [...(ts.isIdentifier(of.expression) ? [`${path}#${of.expression.text}.${of.name.text}`] : []), `.${of.name.text}`]]);
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(file);
+  return names;
 }
 /** What a member is called on, by the names it may belong to: the class round `this`, an object, the class a thing was made of. */
 function belongs(receiver: ts.Expression): readonly string[] {
@@ -207,12 +247,21 @@ function makersOf(sources: readonly { readonly path: string; readonly text: stri
   const makers = new Map<string, Set<number>>(BROWSER.map(([name, place]) => [`.${name}`, new Set([place])]));
   const files = sources.map(({ path, text }) => {
     const file = parsed(path, text);
-    return { path, file, bound: boundIn(path, file) };
+    const bound = boundIn(path, file);
+    return { path, file, bound, names: renamedIn(path, file, bound) };
   });
   // Round and round until no function is added: a function round a function round the browser's call is one too.
   for (let grew = true; grew; ) {
     grew = false;
-    for (const { path, file, bound } of files) {
+    for (const { path, file, bound, names } of files) {
+      // Another name for a maker is a maker, at the same places.
+      for (const [name, known] of names) {
+        for (const place of known.flatMap((one) => [...(makers.get(one) ?? [])])) {
+          if (makers.get(name)?.has(place)) continue;
+          makers.set(name, (makers.get(name) ?? new Set<number>()).add(place));
+          grew = true;
+        }
+      }
       const walk = (node: ts.Node): void => {
         if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
           for (const place of [...(placesOf(node, path, bound, makers) ?? [])]) {
@@ -238,22 +287,33 @@ const MAKERS = makersOf(
     .filter((file) => file.endsWith('.ts'))
     .map((file) => ({ path: rel(file), text: read(file) })),
 );
+/**
+ * Four functions of the game that make elements, where they stand today (`file#name`), each handed the tag
+ * first. They are named so that the test cannot go blind without anyone noticing: if the way it finds such
+ * functions breaks, or one of these is moved, renamed or rewritten so that it is no longer followed, the test
+ * fails and says so. That they are found is all that is asserted. A new function of the kind needs no entry
+ * here: it is found by itself and held to the same rule.
+ */
+const KNOWN_MAKERS = ['src/ui/dom.ts#h', 'src/ui/panels/base.ts#el', 'src/ui/design/screen.ts#el', 'src/audio/audition/audition.ts#el'];
+const MAKER_LOST =
+  'A function that makes elements is no longer found where this test knows it (listed below as file#name). If it was moved or renamed, write its new file and name into KNOWN_MAKERS in tests/unit/audio/rules.test.ts. If it still stands there, it no longer hands the tag, its first parameter, straight to document.createElement or to another such function, and the test cannot follow it: see makersOf() in that file';
 
 /** The page's own names for itself, on which the constructor can be reached. */
 const ITSELF = /^(?:window|globalThis|self|top|parent|frames)$/;
 const EITHER = [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken];
 /**
- * Whether TypeScript makes an audio element.
+ * Where TypeScript makes an audio element.
  *  - By the constructor. `Audio` where a value stands is the browser's, unless a declaration round that place
  *    gives the name another meaning (the game's own `Audio` is a type and is never a value); and so is `Audio`
  *    taken from the page itself (`globalThis.Audio`, `window['Audio']`, `{ Audio: Player } = window`). A member
  *    of that name on anything else, the name of a member or of a key, is a name.
  *  - By the tag handed to a maker at the tag's place: written out, in whatever case and with whatever escapes,
- *    on either side of a choice, or under a name that a declaration round the call gives it. A string that is
- *    the tag and is handed to no maker is a word: the name of a tab, a setting, a class.
+ *    on either side of a choice, under a name that a declaration round the call gives it, or as what a parameter
+ *    is when nothing is handed. A string that is the tag and is handed to no maker is a word: the name of a tab,
+ *    a setting, a class.
  *  - By markup in any string.
  */
-function made(path: string, source: string, makers: Makers): boolean {
+function made(path: string, source: string, makers: Makers): Found[] {
   const file = parsed(path, source);
   const bound = boundIn(path, file);
   const tagged = (given: ts.Expression, depth = 0): boolean => {
@@ -284,31 +344,38 @@ function made(path: string, source: string, makers: Makers): boolean {
     if (named || ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isPartOfTypeNode(node)) return false;
     return meant(node, 'Audio') === undefined;
   };
-  const breach = (node: ts.Node): boolean => {
-    if (ts.isIdentifier(node) && node.text === 'Audio' && constructor(node)) return true;
+  const found: Found[] = [];
+  const walk = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && node.text === 'Audio' && constructor(node)) found.push({ line: lineOf(file, node), what: 'the constructor `Audio`' });
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (TAG_MARKUP.test(node.text)) return true;
       const keyed = node.parent;
-      if (node.text === 'Audio' && ts.isElementAccessExpression(keyed) && keyed.argumentExpression === node && itself(keyed.expression)) return true;
+      if (TAG_MARKUP.test(node.text)) found.push({ line: lineOf(file, node), what: 'the markup of an audio or video element in a string' });
+      else if (node.text === 'Audio' && ts.isElementAccessExpression(keyed) && keyed.argumentExpression === node && itself(keyed.expression)) found.push({ line: lineOf(file, node), what: 'the constructor `Audio`' });
     }
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       for (const place of placesOf(node, path, bound, makers) ?? []) {
         const given = node.arguments?.[place];
-        if (given && tagged(given)) return true;
+        if (given && tagged(given)) found.push({ line: lineOf(file, given), what: `the tag of an audio or video element handed to \`${node.expression.getText(file).slice(0, 60)}\`` });
       }
     }
-    return ts.forEachChild(node, breach) === true;
+    ts.forEachChild(node, walk);
   };
-  return breach(file);
+  walk(file);
+  return found;
 }
-/** Whether a file makes an audio element, by the code or the markup it has. */
-function element(path: string, source: string, makers: Makers = MAKERS): boolean {
-  if (path.endsWith('.ts')) return KIND.test(source) || made(path, source, makers);
-  if (/\.html?$/.test(path)) return KIND.test(source) || CONSTRUCTED.test(source) || TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
-  if (SCRIPT.test(path)) return KIND.test(source) || NAMED.test(source) || TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
+/** Where a file makes an audio element, by the code or the markup it has. */
+function elements(path: string, source: string, makers: Makers = MAKERS): Found[] {
+  const kind = met(source, KIND, 'the type of an audio element, or the node that plays one');
+  if (path.endsWith('.ts')) return [...kind, ...made(path, source, makers)];
+  const markup = met(source, TAG_MARKUP, 'the markup of an audio or video element');
+  // On a page and in a script that is no TypeScript nothing is followed: the word alone in quotes is taken for the tag.
+  const quoted = met(source, TAG_QUOTED, '`audio` or `video` alone in quotes, which in a file of this kind is taken for the tag; if it is only a word here, word it another way');
+  if (/\.html?$/.test(path)) return [...kind, ...met(source, CONSTRUCTED, 'the constructor `Audio`'), ...markup, ...quoted];
+  if (SCRIPT.test(path)) return [...kind, ...met(source, NAMED, 'the name `Audio`, which in a script that is no TypeScript is taken for the constructor'), ...markup, ...quoted];
   // Data, a style sheet, a picture, a note: they make no element by a name, and a word in them is a word. Only markup counts.
-  return TAG_MARKUP.test(source);
+  return markup;
 }
+const element = (path: string, source: string, makers: Makers = MAKERS): boolean => elements(path, source, makers).length > 0;
 /**
  * Markup written as text. Nowhere in src/audio: its one page makes its elements one by one, so that no element
  * comes in as a piece of text that is put together where no test can read it.
@@ -345,28 +412,56 @@ const REQUEST =
  */
 const GIVEN = /\.src(?:object|set)?\s*=(?!=)|\[\s*['"`]src(?:set|object)?['"`]\s*\]|setAttribute(?:NS)?\([^)]*['"`]\s*src(?:set)?\s*['"`]/i;
 const ADDRESS = /^src(?:set|object|doc)?$/i;
-function addressed(path: string, source: string): boolean {
-  if (!path.endsWith('.ts')) return false;
-  const keyed = (node: ts.Node): boolean =>
-    ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) && ADDRESS.test(node.name.text)) ||
-    ts.forEachChild(node, keyed) === true;
-  return keyed(parsed(path, source));
-}
-
-/** What a file of src/audio does that it must not, by the code it has. Nothing, if it keeps the rules. */
-function breaches(path: string, source: string): string[] {
-  const found: string[] = [];
-  if (element(path, source)) found.push('an audio element');
-  if (WRITTEN.test(source)) found.push('markup written as text');
-  const page = path.startsWith('src/audio/audition/');
-  if (!page && PAGE.test(source)) found.push('the page touched outside the audition page');
-  if (TAKEN.test(source)) found.push('sound taken in');
-  if (REQUEST.test(source) || (page && (GIVEN.test(source) || addressed(path, source)))) found.push('a request');
-  if (OTHER_DECODER.test(source)) found.push('another decoder');
-  const unpacked = source.match(UNPACKED)?.length ?? 0;
-  if (path === DECODER ? unpacked !== 1 : unpacked > 0) found.push(path === DECODER ? 'not the one call that unpacks' : 'a recording unpacked outside the decoder');
+function addressed(path: string, source: string): Found[] {
+  if (!path.endsWith('.ts')) return [];
+  const file = parsed(path, source);
+  const found: Found[] = [];
+  const walk = (node: ts.Node): void => {
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) && ADDRESS.test(node.name.text)) {
+      found.push({ line: lineOf(file, node), what: `the key \`${node.name.text}\`` });
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(file);
   return found;
 }
+
+/** The rules that are held against a file of src/audio, each with what to do when it is broken, for whoever meets it. */
+const TO_DO = {
+  'an audio element':
+    "Every sound goes through the Web Audio API, so that the game stays quiet in Silent Mode on iPhone and iPad (CONTRIBUTING section 4): play it through `createAudio()` of src/audio/index.ts. If the line makes no element and `audio` or `video` is only a word there (a tab, a class), keep the word away from the tag's place in the call.",
+  'markup written as text': 'Make the element with `createElement` and set its text, so that this test can read what is made.',
+  'the page touched outside the audition page': 'The sound of the game knows no page. Move this to the audition page, or let the controller hand in what is needed.',
+  'sound taken in': 'The game takes in no sound: no microphone, no stream, no recorder.',
+  'a request': 'Nothing in src/audio knows where a file lies or asks for one: the controller reads the bytes and hands them in (`useAmbience`, `useRecorded`).',
+  'another decoder': 'A recording is unpacked by the one call in src/audio/engine/decode.ts and by nothing else.',
+  'a recording unpacked outside the decoder': 'Hand the bytes to `decode()` of src/audio/engine/decode.ts instead of calling the browser here.',
+  'not the one call that unpacks': 'src/audio/engine/decode.ts holds exactly one call of `decodeAudioData`.',
+} as const;
+type Rule = keyof typeof TO_DO;
+interface Breach extends Found {
+  readonly rule: Rule;
+}
+/** Where a file of src/audio does what it must not, by the code it has. Nowhere, if it keeps the rules. */
+function findings(path: string, source: string): Breach[] {
+  const page = path.startsWith('src/audio/audition/');
+  const of = (rule: Rule, found: readonly Found[]): Breach[] => found.map((one) => ({ ...one, rule }));
+  const calls = met(source, UNPACKED);
+  const counted: Found[] = calls.length === 1 ? [] : [{ line: calls[1]?.line ?? 1, what: `${calls.length} calls of \`decodeAudioData\`` }];
+  return [
+    ...of('an audio element', elements(path, source)),
+    ...of('markup written as text', met(source, WRITTEN)),
+    ...of('the page touched outside the audition page', page ? [] : met(source, PAGE)),
+    ...of('sound taken in', met(source, TAKEN)),
+    ...of('a request', [...met(source, REQUEST), ...(page ? [...met(source, GIVEN), ...addressed(path, source)] : [])]),
+    ...of('another decoder', met(source, OTHER_DECODER)),
+    ...(path === DECODER ? of('not the one call that unpacks', counted) : of('a recording unpacked outside the decoder', calls)),
+  ];
+}
+/** A finding as it is told: the file and the line, the rule, what stands there, and what to do. */
+const told = (path: string, one: Breach): string => `${path}:${one.line}: ${one.rule} (${one.what}). ${TO_DO[one.rule]}`;
+/** The rules a file of src/audio breaks, each once. None, if it keeps them. */
+const breaches = (path: string, source: string): Rule[] => [...new Set(findings(path, source).map((one) => one.rule))];
 
 /** What the test uses of the game's sound (`Audio` in src/audio/index.ts). */
 interface Sound {
@@ -392,7 +487,8 @@ describe('the sound follows its rules', () => {
   });
 
   it('has no audio element, writes no markup as text, touches no page but its own, takes in no sound and makes no request, and unpacks a recording in one file by one call', () => {
-    for (const file of audio) expect(breaches(rel(file), code(file)), rel(file)).toEqual([]);
+    const found = audio.flatMap((file) => findings(rel(file), code(file)).map((one) => told(rel(file), one)));
+    expect(found, 'src/audio breaks a rule of the sound (CONTRIBUTING section 4). Each line below says where, which rule, what stands there, and what to do instead').toEqual([]);
     // The decoder is there, and it is the audition page's decoder too: the page has none of its own.
     expect(audio.map(rel)).toContain(DECODER);
   });
@@ -404,24 +500,31 @@ describe('the sound follows its rules', () => {
     // no TypeScript. The game's page is read with them: a script may stand on it.
     expect(others.some((file) => !/\.(?:ts|html)$/.test(file))).toBe(true);
     expect(others.map(rel)).toContain('index.html');
-    for (const file of others) {
+    const found = others.flatMap((file) => {
       const source = code(file);
-      expect(source.match(UNPACKED), rel(file)).toBeNull();
-      expect(source, rel(file)).not.toMatch(OTHER_DECODER);
-    }
+      return [...met(source, UNPACKED), ...met(source, OTHER_DECODER)].map((one) => `${rel(file)}:${one.line}: a recording unpacked outside src/audio (${one.what})`);
+    });
+    expect(found, 'A recording is unpacked in one place only, `decode()` of src/audio/engine/decode.ts. Whoever holds the bytes hands them to the sound (`useAmbience`, `useRecorded`) and calls no decoder of the browser. Found').toEqual([]);
   });
 
   it('is a game without an audio or a video element, and without an audio session setting: nowhere in its source, and not on its page', () => {
     expect(everything.length).toBeGreaterThan(150);
     expect(everything.map(rel)).toContain('index.html');
-    // The functions round the browser's creating call are known, where the game has them today.
-    for (const maker of ['src/ui/dom.ts#h', 'src/ui/panels/base.ts#el', 'src/ui/design/screen.ts#el', 'src/audio/audition/audition.ts#el']) expect([...(MAKERS.get(maker) ?? [])], maker).toEqual([0]);
+    // The functions round the browser's creating call are found, where the game has them today.
+    expect(
+      KNOWN_MAKERS.filter((maker) => !MAKERS.get(maker)?.has(0)),
+      MAKER_LOST,
+    ).toEqual([]);
+    const made: string[] = [];
+    const session: string[] = [];
     for (const file of everything) {
       const source = code(file);
-      expect(element(rel(file), source), rel(file)).toBe(false);
+      for (const one of elements(rel(file), source)) made.push(told(rel(file), { ...one, rule: 'an audio element' }));
       // Silent Mode on iPhone and iPad is kept, by whatever part of the game.
-      expect(source, rel(file)).not.toMatch(/audioSession/i);
+      for (const one of met(source, /audioSession/i)) session.push(`${rel(file)}:${one.line}: an audio session setting (${one.what})`);
     }
+    expect(made, 'The game has an audio or a video element. Each line below says where, what stands there, and what to do instead').toEqual([]);
+    expect(session, 'On iPhone and iPad the game stays quiet in Silent Mode, and nothing works round that (CONTRIBUTING section 4): no audio session setting. Found').toEqual([]);
   });
 
   it('looks at the code as it is: a string or a pattern that holds the beginning of a comment hides nothing after it', () => {
@@ -530,6 +633,8 @@ describe('the sound follows its rules', () => {
       "document.createElement(loud ? 'audio' : 'div')",
       "document.createElement(chosen ?? 'video')",
       "document.createElement('audio' as const)",
+      "const make = (tag = 'audio'): HTMLElement => document.createElement(tag);\nexport const player = make();",
+      "function make(tag: string = 'video'): HTMLElement {\n  return document.createElement(tag);\n}\nexport const film = make();",
       "const tag = 'audio';\nconst a = document.createElement(tag);",
       "const tag = 'audio';\nconst kept = tag;\nexport function player(): HTMLElement {\n  return document.createElement(kept);\n}",
       "export function player(): HTMLElement {\n  const kind = 'video';\n  return document.createElement(kind);\n}",
@@ -565,6 +670,7 @@ describe('the sound follows its rules', () => {
       "import { h } from './dom.ts';\nconst group = h(tab === 'audio' ? 'fieldset' : 'div');",
       "import { h } from './dom.ts';\nconst kind = 'audio';\nexport function cell(kind: 'div' | 'p'): HTMLElement {\n  return h(kind);\n}",
       "const made = el('audio');",
+      "const make = (tag = 'div'): HTMLElement => document.createElement(tag);\nexport const box = make();",
       "export function tabId(): string {\n  const kind = 'audio';\n  return kind;\n}\nexport function box(): HTMLElement {\n  const kind = 'div';\n  return document.createElement(kind);\n}",
       "const kind = 'audio';\nexport function box(kinds: string[]): HTMLElement[] {\n  return kinds.map((kind) => document.createElement(kind));\n}",
       "class Audio {}\nexport const own = new Audio();",
@@ -617,7 +723,7 @@ describe('the sound follows its rules', () => {
       },
       {
         path: 'src/ui/rows.ts',
-        text: "import { make as build } from './make.ts';\nexport const row = (label: string, kind: string): HTMLElement => build(kind, label);\nexport const drawn = (space: string, kind: string) => document.createElementNS(space, kind);\nexport function level(volumes: Map<string, number>, name: string): number {\n  return volumes.get(name) ?? 1;\n}\nexport function listed(names: string[]): HTMLElement[] {\n  return names.map((name) => build(name));\n}\nexport class Host {\n  constructor(private readonly host: HTMLElement) {}\n  get(selector: string): Element | null {\n    return this.host.querySelector(selector);\n  }\n}",
+        text: "import { make as build } from './make.ts';\nexport const row = (label: string, kind: string): HTMLElement => build(kind, label);\nexport const drawn = (space: string, kind: string) => document.createElementNS(space, kind);\nexport function level(volumes: Map<string, number>, name: string): number {\n  return volumes.get(name) ?? 1;\n}\nexport function listed(names: string[]): HTMLElement[] {\n  return names.map((name) => build(name));\n}\nexport class Host {\n  constructor(private readonly host: HTMLElement) {}\n  get(selector: string): Element | null {\n    return this.host.querySelector(selector);\n  }\n}\nexport const cellOf = build;\nconst find = document.querySelector.bind(document);\nexport const first = (selector: string): Element | null => find(selector);\nexport const same = level;",
       },
     ]);
     // A member called `get` on a map is no call of the function `get`, and makes no maker of what hands a name
@@ -631,9 +737,27 @@ describe('the sound follows its rules', () => {
       'src/ui/make.ts#make 0',
       'src/ui/make.ts#many 0',
       'src/ui/rows.ts#Host.get 0',
+      'src/ui/rows.ts#cellOf 0',
       'src/ui/rows.ts#drawn 1',
+      'src/ui/rows.ts#find 0',
+      'src/ui/rows.ts#first 0',
       'src/ui/rows.ts#row 1',
     ]);
+    // Another name for a maker is a maker: in its own file, and where it is brought in.
+    for (const way of ["import { cellOf } from './rows.ts';\ncellOf('audio');", "import { first } from './rows.ts';\nfirst('video');", "import { cellOf as cell } from './rows.ts';\ncell('audio');"]) {
+      expect(element('src/ui/x.ts', way, own), way).toBe(true);
+    }
+    // And another name for another name, in a file that is among those read.
+    const twice = "import { cellOf as cell } from './rows.ts';\nconst one = cell;\nexport const player = one('audio');";
+    const both = makersOf([
+      { path: 'src/ui/rows.ts', text: 'export const cellOf = (kind: string): HTMLElement => document.createElement(kind);' },
+      { path: 'src/ui/x.ts', text: twice },
+    ]);
+    expect([...(both.get('src/ui/x.ts#one') ?? [])]).toEqual([0]);
+    expect(element('src/ui/x.ts', twice, both)).toBe(true);
+    expect(element('src/ui/rows.ts', "const find = document.querySelector.bind(document);\nexport const player = find('audio');", own)).toBe(true);
+    expect(element('src/ui/rows.ts', "const same = level;\nexport const loud = same(volumes, 'audio');", own)).toBe(false);
+    expect(element('src/ui/x.ts', "import { same } from './rows.ts';\nsame(volumes, 'audio');", own)).toBe(false);
     // A method and a member that make are makers in their own file, on what they belong to, and no further.
     for (const way of [
       "export class Panel {\n  player(): HTMLElement {\n    return this.cell('audio');\n  }\n}",
@@ -751,6 +875,37 @@ describe('the sound follows its rules', () => {
     ]) {
       expect(breaches('src/audio/engine/ambience.ts', fine), fine).toEqual([]);
     }
+  });
+
+  it('says where a rule is broken, which rule and what to do, by the line of the file as it was written', () => {
+    // Comments are taken out line for line: a line of what is looked at is the line of the file.
+    const written = "import { h } from './dom.ts';\n/**\n * A note over\n * several lines.\n */\nexport const film = h('video'); /* and one\n more */ export const after = 1;\n// a last one\nexport const ring = new Audio();\n";
+    const looked = seen('src/ui/film.ts', written);
+    expect(looked.split('\n')).toHaveLength(written.split('\n').length);
+    expect(elements('src/ui/film.ts', looked)).toEqual([
+      { line: 6, what: 'the tag of an audio or video element handed to `h`' },
+      { line: 9, what: 'the constructor `Audio`' },
+    ]);
+    expect(elements('index.html', '<body>\n<p>heard</p>\n<video autoplay></video>\n</body>')).toEqual([{ line: 3, what: 'the markup of an audio or video element' }]);
+    // On a page there is no call to keep a word away from: the finding itself says what the word is taken for.
+    expect(elements('index.html', '<head>\n<meta name="kind" content="Video">\n</head>')).toEqual([{ line: 2, what: expect.stringContaining('if it is only a word here, word it another way') }]);
+    expect(elements('src/app/player.js', 'const P = globalThis.Audio;')).toEqual([{ line: 1, what: expect.stringContaining('taken for the constructor') }]);
+    // In src/audio every finding is told with its file and line, its rule, what stands there and what to do.
+    const sound = 'export const a = 1;\n\nvoid fetch(address);\nconst host = document.body;\n';
+    expect(findings('src/audio/engine/ambience.ts', sound)).toEqual([
+      { rule: 'the page touched outside the audition page', line: 4, what: '`document`' },
+      { rule: 'a request', line: 3, what: '`fetch`' },
+    ]);
+    const lines = findings('src/audio/engine/ambience.ts', sound).map((one) => told('src/audio/engine/ambience.ts', one));
+    expect(lines[0]).toBe(`src/audio/engine/ambience.ts:4: the page touched outside the audition page (\`document\`). ${TO_DO['the page touched outside the audition page']}`);
+    expect(lines[1]).toBe(`src/audio/engine/ambience.ts:3: a request (\`fetch\`). ${TO_DO['a request']}`);
+    expect(findings(DECODER, 'a.decodeAudioData(b);\nc.decodeAudioData(d);')).toEqual([{ rule: 'not the one call that unpacks', line: 2, what: '2 calls of `decodeAudioData`' }]);
+    expect(findings(DECODER, 'export const none = 1;')).toEqual([{ rule: 'not the one call that unpacks', line: 1, what: '0 calls of `decodeAudioData`' }]);
+    expect(findings('src/audio/audition/audition.ts', "const frame = make();\nObject.assign(frame, { src: address });")).toEqual([{ rule: 'a request', line: 2, what: 'the key `src`' }]);
+    for (const sentence of Object.values(TO_DO)) expect(sentence).toMatch(/^\S.{30,}\.$/);
+    // A maker that is lost is told with what to do about it.
+    expect(MAKER_LOST).toContain('KNOWN_MAKERS');
+    expect(KNOWN_MAKERS).toHaveLength(4);
   });
 
   it('makes its audio context in one place of the game code', () => {
