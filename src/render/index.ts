@@ -40,7 +40,7 @@
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
@@ -139,6 +139,8 @@ export interface MapView {
 }
 
 /** How far beyond the map's rim the land goes on (it fades into haze there). */
+/** The even light that stands in for the sky's environment at the low level (as strong as its 0.5). */
+const SKY_FILL = 3.2;
 const MARGIN = 2;
 /**
  * Direction towards the sun (art/light.ts): the morning sun in the south-east, fairly low (about 43
@@ -231,6 +233,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
   const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.55);
+  /** Where the sky's environment does not light the scene (the low level): an even light in its tone instead. */
+  // Nearly neutral, as the sky picture is mostly cloud: the palette's pale sky towards its paper, as the haze.
+  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.5), SKY_FILL);
   scene.add(sky);
   const applyShadow = (): void => {
     sun.castShadow = quality.shadowMap > 0;
@@ -579,6 +584,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       sky.intensity = 0.15;
       (river.material as MeshStandardMaterial).envMap = skyEnv;
       loadedTextures.push(skyEnv);
+    } else {
+      // Without the sky's environment (the low level) an even light in the sky's tone stands in for
+      // it, as strong as the environment's: with the hemisphere alone, what lies in the sun's shade
+      // (the ark's walls towards the viewer) went near black.
+      sky.intensity = 0.15;
+      scene.add(skyFill);
     }
     if (models.loaded.length > 0) {
       library.useFiles(models.loaded, models.materials);

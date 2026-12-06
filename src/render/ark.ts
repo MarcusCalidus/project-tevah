@@ -6,7 +6,7 @@
  *
  * Detail by distance: bays near the camera's focus get the full files, the rest the low-detail
  * `*_lod1` files (same node names and origins); at the low quality level every bay is low detail.
- * At the far zooms (sooner at the low level) the far stand-ins of `ark_far.glb` take the place of
+ * At the far zooms (from the same zoom at every quality level) the far stand-ins of `ark_far.glb` take the place of
  * every finished part they show. Inside
  * parts that later steps hide from every reachable view are not placed at all (art/ark.ts). All of it
  * is a few batched meshes, one per material, each instance culled on its own.
@@ -50,11 +50,14 @@ const SCAFFOLD_FILE = (level: number): string => `ark_scaffold_${level}`;
 /** How far the hull's tar is mixed from the palette's tar towards its earth, and how much more of the sky it takes. */
 const TAR_WARMTH = 0.45;
 const TAR_SKY = 2.6;
-const TAR_WITHOUT_SKY = 2.6;
+const TAR_WITHOUT_SKY = 1.0; // the low level's even light (index.ts: SKY_FILL) stands in for the sky
 
-/** From this zoom on the far stand-ins are used (index.ts: where trees turn to their low-detail shapes). */
+/**
+ * From this zoom on the far stand-ins are used (index.ts: where trees turn to their low-detail shapes),
+ * at every quality level: below it the low level draws the low-detail ark (under 7,000 triangles for
+ * the commanded design), so a phone shows the ark's build and not a plain box at the opening view.
+ */
 export const ARK_FAR_FROM = 0.68;
-export const ARK_FAR_FROM_LOW = 0.45;
 
 /** Which set of instances a piece belongs to. */
 type Set3 = 'full' | 'low' | 'far';
@@ -388,9 +391,9 @@ export class ArkLayer {
   // ----- Detail by distance -----
 
   /**
-   * Which set shows: the far one at the far zooms (from ARK_FAR_FROM, at the low level from
-   * ARK_FAR_FROM_LOW), else full detail near the focus and low beyond; at the low level the low
-   * detail everywhere (the whole ark in it is a few thousand triangles).
+   * Which set shows: the far one at the far zooms (from ARK_FAR_FROM, at every level), else full
+   * detail near the focus and low beyond; at the low level the low detail everywhere (the whole ark
+   * in it is a few thousand triangles).
    */
   private show(): void {
     this.counted = null;
@@ -406,7 +409,7 @@ export class ArkLayer {
    * negative radius); from ARK_FAR_FROM on the far stand-ins show. Call when the camera moved.
    */
   setFocus(x: number, z: number, zoom: number, radius: number): void {
-    const far = zoom >= (this.quality.name === 'low' ? ARK_FAR_FROM_LOW : ARK_FAR_FROM);
+    const far = zoom >= ARK_FAR_FROM;
     const before = this.near;
     const moved = Math.abs(before.x - x) + Math.abs(before.z - z) > Math.max(0.02, radius * 0.1) || Math.abs(before.r - radius) > Math.max(0.02, radius * 0.1);
     if (!moved && far === this.far) return;
