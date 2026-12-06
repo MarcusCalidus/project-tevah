@@ -26,6 +26,8 @@ import type { Point } from './hex.ts';
 import { villageLayout } from './people.ts';
 import { homeLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork } from './ark.ts';
+import { cattleAt } from './cattle.ts';
+import { bodyRadius } from './herds.ts';
 import { roundBehindHead, roundThingsAt } from './rounds.ts';
 import type { SiteWork } from './ark.ts';
 
@@ -114,6 +116,8 @@ function doings(view: PlayerView): Map<string, Doing> {
 
 /** Least distance between two figures, and from a figure to a building's footprint edge (world units; a hex is 20 m). */
 const APART = 0.045;
+/** How far beyond a head of cattle's body the family keeps (world units: half a metre). */
+const CATTLE_CLEAR = 0.025;
 /** Half the length of the stretch a carrying member walks. */
 const ROUTE_HALF = 0.14;
 
@@ -137,6 +141,17 @@ function blocks(map: GameMap, hex: number, site: SiteWork): Block[] {
     for (const t of site.tools) out.push({ x: t.x, y: t.y, r: 0.03 });
   }
   if (h.terrain === 'settlement') {
+    // The cattle graze where they graze (cattle.ts): the family keeps clear of every spot and every
+    // step of their ways, by a body's length and a little.
+    for (const a of cattleAt(map, hex)) {
+      const r = bodyRadius(a.animal) / 20 + CATTLE_CLEAR;
+      for (let i = 0; i < a.spots.length; i++) {
+        const p = a.spots[i] as Point;
+        const q = (a.spots[i + 1] ?? p) as Point;
+        const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.01));
+        for (let k = 0; k <= n; k++) out.push({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n, r });
+      }
+    }
     // The village people stand where they stand whoever comes: the family keeps clear of them.
     for (const p of villageLayout(map, hex)) out.push({ x: p.x, y: p.y, r: 0.045 });
     const s = settlementLayout(map, hex);

@@ -22,6 +22,7 @@ import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { settlementLayout } from './placement.ts';
+import { besidePen } from './herds.ts';
 import { heldThing, roundBehindHead, roundThingsAt } from './rounds.ts';
 import type { RoundThing } from './rounds.ts';
 import type { ThingPlace } from './placement.ts';
@@ -54,6 +55,8 @@ const STANDING_HEAD = 1.62;
 /** A buyer at a stall: out beyond the table's end, a little forward of its middle (world units at the stall's real size). */
 const BUYER_ASIDE = 0.105;
 const BUYER_FORWARD = 0.025;
+/** How far the herder keeps from the pen's stones, metres (a body's width and a little). */
+const HERDER_OFF_WALL = 0.6;
 /** Round things held in the hands (forward of the figure and up, metres; radius): the bowl of one eating, the jar of one carrying it. */
 export const BOWL = { fwd: 0.3, up: 1.15, r: 0.1 } as const;
 export const JAR = { fwd: 0.3, up: 1.0, r: 0.16 } as const;
@@ -102,12 +105,10 @@ function frontOf(t: ThingPlace): Point {
   return { x: Math.sin(-t.rotation), y: Math.cos(-t.rotation) };
 }
 
-/** The village people of one settlement. */
-export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
-  const h = map.hexes[hex];
-  if (!h || h.terrain !== 'settlement') return [];
+/** What stands in a settlement's yard, as rough rounds (world units): houses, tents, the smithy and its wares, the pen, the stalls. Nobody stands on them. */
+export function settlementPieces(map: GameMap, hex: number): { x: number; y: number; r: number }[] {
   const l = settlementLayout(map, hex);
-  const pieces = [
+  return [
     ...l.clusters.map((t) => ({ x: t.x, y: t.y - 0.14 * t.scale, r: 0.3 * t.scale })),
     ...l.dwellings.map((t) => ({ x: t.x, y: t.y, r: 0.14 })),
     ...l.tents.map((t) => ({ x: t.x, y: t.y, r: 0.16 })),
@@ -116,6 +117,14 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     ...(l.pen ? [{ x: l.pen.x, y: l.pen.y, r: 0.15 }] : []),
     ...l.stalls.map((t) => ({ x: t.x, y: t.y, r: 0.07 })),
   ];
+}
+
+/** The village people of one settlement. */
+export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
+  const h = map.hexes[hex];
+  if (!h || h.terrain !== 'settlement') return [];
+  const l = settlementLayout(map, hex);
+  const pieces = settlementPieces(map, hex);
   const placed: Point[] = [];
   const out: PersonPlace[] = [];
   const rounds = roundThingsAt(map, hex);
@@ -194,20 +203,27 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     put('jar', body(), 'carry_jar', mid.x, mid.y, rotation, [p, q]);
     break;
   }
-  // The herder with the animals, slowly along the pen's open side.
+  // The herder with the animals: a slow walk of a few steps close beside the pen, behind it to the
+  // north first (where its ring of stones lies in front of the herder, never behind the head), else
+  // along its open side to the south; never on its wall, never in another's way.
   if (l.pen) {
-    // Along the pen's open side, near enough to the animals, far enough that the ring of stones
-    // never lies just behind the herder's head anywhere on the walk.
     const pen = l.pen;
-    // The open side to the south first; else behind the pen, to the north, where its ring lies in front.
-    for (const out of [0.14, 0.17, 0.2, 0.24, 0.28, 0.32, -0.15, -0.18, -0.22]) {
-      const a = { x: pen.x - 0.16, y: pen.y + out };
-      const b = { x: pen.x + 0.12, y: pen.y + out + 0.02 };
-      let free = true;
-      for (let k = 0; k <= 6 && free; k++) free = !roundBehindHead(map, a.x + ((b.x - a.x) * k) / 6, a.y + ((b.y - a.y) * k) / 6, STANDING_HEAD, rounds);
-      if (!free) continue;
-      put('herder', 'villager_herder', 'herd', (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.x - a.x, b.y - a.y), [a, b]);
-      break;
+    let done = false;
+    for (const out of [-0.17, -0.19, -0.22, 0.17, 0.2, 0.24, 0.28, 0.32]) {
+      for (const dx of [0, -0.06, 0.06, -0.12, 0.12]) {
+        const a = { x: pen.x + dx - 0.08, y: pen.y + out };
+        const b = { x: pen.x + dx + 0.07, y: pen.y + out + 0.01 };
+        let free = true;
+        for (let k = 0; k <= 6 && free; k++) {
+          const p = { x: a.x + ((b.x - a.x) * k) / 6, y: a.y + ((b.y - a.y) * k) / 6 };
+          free = besidePen(pen, p, HERDER_OFF_WALL) && f.clear(p.x, p.y, 0.03) && !roundBehindHead(map, p.x, p.y, STANDING_HEAD, rounds);
+        }
+        if (!free) continue;
+        put('herder', 'villager_herder', 'herd', (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.x - a.x, b.y - a.y), [a, b]);
+        done = true;
+        break;
+      }
+      if (done) break;
     }
   }
   return out;
