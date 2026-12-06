@@ -10,7 +10,8 @@ import { bar } from './writing.ts';
  * The pipe has no tune here, only scraps, and no two are alike: a waver of a half step, a cry that falls, the
  * same note begun twice, a quick run that stops on the wrong note, a rush upward that is cut off. Once, where
  * the piece is at its tightest, it begins the opening of the title theme and does not finish it. The men move
- * in bare fifths, two to a bar. The drum is two soft strokes close together and a long wait.
+ * in bare fifths, two to a bar, and never sing the same fifth twice running: across a bar line too, a fifth begun
+ * again at once would be a fifth held. The drum is two soft strokes close together and a long wait.
  *
  *   watch  bars 1-4     harp and drum; the pipe comes in late, twice
  *   near   bars 5-8     the men; the pipe hesitates; then a bar in which nobody plays
@@ -40,13 +41,13 @@ const NEAR: readonly Bar[] = [
 
 const CLOSE: readonly Bar[] = [
   bar('close', { chord: 'F', bass: 'F2:1.5 F2:1.5 G2:1', shape: '*0.8 -:.5 C4:.5 F4:.5 -:.5 C4:.5 A4:.5 -:.5 F4:.5', pipe: '-:.5 C5:.5~ F5:.5~ A5:.5 -:2', men: ['[F2+C3]:2 [G2+D3]:2'], drum: 'D..d....D..d..k.', level: { harp: 0.54, pipe: 0.58, voices: 0.58, drum: 0.54 } }),
-  bar('close', { chord: 'Gm', bass: 'G2:1.5 G2:1.5 A2:1', shape: '*0.8 -:.5 D4:.5 G4:.5 -:.5 D4:.5 Bb4:.5 -:.5 G4:.5', pipe: '-:.5 D5:.5~ G5:.5~ Bb5:.5 A5:1 -:1', men: ['[G2+D3]:2 [A2+E3]:2'], drum: 'D..d..k.D..d.k.k', level: { harp: 0.56, pipe: 0.6, voices: 0.6, drum: 0.56 } }),
-  bar('close', { chord: 'Am', bass: HOME, shape: '*0.8 -:.5 E4:.5 A4:.5 -:.5 E4:.5 C5:.5 -:.5 A4:.5', pipe: 'A4:1.5~ C5:.5~ E5:1 -:1', men: ['[A2+E3]:2 [Bb2+F3]:2'], women: ['E4:2 F4:2'], drum: 'D..d.k.kD..dkk.k', level: { harp: 0.58, pipe: 0.62, voices: 0.62, drum: 0.6 } }),
-  bar('close', { chord: 'Bb', bass: 'Bb2:1.5 Bb2:1.5 A2:1', shape: '*0.8 -:.5 F4:.5 Bb4:.5 -:.5 F4:.5 D5:.5 -:.5 E5:.5', pipe: 'Bb5:1.5~ A5:.5 F5:.5~ E5:1 -:.5', men: ['[Bb2+F3]:2 [A2+E3]:2'], women: ['F4:2 E4:2'], drum: 'D..dk.kkD.......', level: { harp: 0.58, pipe: 0.62, voices: 0.62, drum: 0.6 } }),
+  bar('close', { chord: 'Gm', bass: 'G2:1.5 G2:1.5 A2:1', shape: '*0.8 -:.5 D4:.5 G4:.5 -:.5 D4:.5 Bb4:.5 -:.5 G4:.5', pipe: '-:.5 D5:.5~ G5:.5~ Bb5:.5 A5:1 -:1', men: ['[Bb2+F3]:2 [A2+E3]:2'], drum: 'D..d..k.D..d.k.k', level: { harp: 0.56, pipe: 0.6, voices: 0.6, drum: 0.56 } }),
+  bar('close', { chord: 'Am', bass: HOME, shape: '*0.8 -:.5 E4:.5 A4:.5 -:.5 E4:.5 C5:.5 -:.5 A4:.5', pipe: 'A4:1.5~ C5:.5~ E5:1 -:1', men: ['[C3+G3]:2 [Bb2+F3]:2'], women: ['E4:2 D4:2'], drum: 'D..d.k.kD..dkk.k', level: { harp: 0.58, pipe: 0.62, voices: 0.62, drum: 0.6 } }),
+  bar('close', { chord: 'Bb', bass: 'Bb2:1.5 Bb2:1.5 A2:1', shape: '*0.8 -:.5 F4:.5 Bb4:.5 -:.5 F4:.5 D5:.5 -:.5 E5:.5', pipe: 'Bb5:1.5~ A5:.5 F5:.5~ E5:1 -:.5', men: ['[G2+D3]:2 [A2+E3]:2'], women: ['F4:2 E4:2'], drum: 'D..dk.kkD.......', level: { harp: 0.58, pipe: 0.62, voices: 0.62, drum: 0.6 } }),
 ];
 
 const STILL: readonly Bar[] = [
-  bar('still', { chord: 'Am', bass: HOME, shape: DROPS, men: ['[A2+E3]:2 [Bb2+F3]:2'], drum: PULSE, level: { harp: 0.46, voices: 0.46, drum: 0.46 } }),
+  bar('still', { chord: 'Am', bass: HOME, shape: DROPS, men: ['[C3+G3]:2 [Bb2+F3]:2'], drum: PULSE, level: { harp: 0.46, voices: 0.46, drum: 0.46 } }),
   bar('still', { chord: 'Am', bass: HOME, shape: DROPS_ON, pipe: '-:2 E5:.5~ F5:.5~ E5:1', men: ['[A2+E3]:2 [G2+D3]:2'], drum: PULSE, level: { harp: 0.46, pipe: 0.48, voices: 0.46, drum: 0.46 } }),
   bar('still', { chord: 'Am', bass: HOME, shape: DROPS, drum: PULSE, level: { harp: 0.44, drum: 0.44 } }),
   bar('still', { chord: 'Am', bass: HOME, shape: '*0.8 -:.5 E4:.5 A4:.5 -:2.5', drum: 'D..d............', level: { harp: 0.44, drum: 0.44 } }),

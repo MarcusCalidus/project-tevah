@@ -17,6 +17,7 @@ import { CHECKS } from './checks.ts';
 /** What each entry is, in a few words for whoever listens. */
 const NOTES: Readonly<Record<string, string>> = {
   'music.title_theme': 'Title theme: harp, pipe, voices and drums. Intro, theme, middle part, theme again with everyone, coda.',
+  'music.intro': 'The intro, played once: full orchestra. Dark low strings; the harp and the pipe with the main theme; the harp alone (the instruction panel); a build; the main theme on the horns, then everyone; the harp alone to end.',
   'music.seasons': 'The years of building go by: a tune of four phrases, one per turn of the year, over an evenly turning harp. Three years: tune, something else, tune with the women under it. Made to loop.',
   'music.worship_evening': 'The family\'s worship evening: in F, in three beats; harp, pipe and humming voices, no drum. Made to loop.',
   'music.warning': 'The warning: a walking bass; the pipe speaks four sentences, no two alike, a silence after each. Ends away from home. Made to loop.',
@@ -31,6 +32,14 @@ const NOTES: Readonly<Record<string, string>> = {
   'check.pipe_middle_part': 'The pipe alone: the middle part (bars 13 to 20).',
   'check.voices_soft_to_full': 'Men, women, both; then louder and more open, and a swell.',
   'check.voices_theme': 'The voices alone: the theme and the coda (bars 21 to 32).',
+  'check.strings_notes': 'The strings: long notes from low to high.',
+  'check.strings_soft_to_full': 'A chord of the strings softly, normally, then all of them firmly, and a swell.',
+  'check.strings_dark': 'The strings alone: the opening of the intro (bars 1 to 6).',
+  'check.strings_driven': 'The strings alone: the driven figure of the build (bars 16 to 23).',
+  'check.strings_theme': 'The strings alone: the theme and the close of the intro (bars 24 to 34).',
+  'check.horns_notes': 'The horns: long notes from low to high.',
+  'check.horns_soft_to_full': 'A fifth on the horns softly, normally, firmly, and a swell: soft is round, loud is brassy.',
+  'check.horns_theme': 'The horns alone: their call in the build, the theme, the close (bars 18 to 34).',
   'check.drum_strokes': 'The strokes one by one: big drum, low firm, low light, edge firm, edge light, tap.',
   'check.drum_patterns': 'The drum patterns of the title theme, from the lightest to the last stroke.',
 };

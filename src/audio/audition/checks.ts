@@ -1,4 +1,5 @@
 import type { CatalogEntry } from '../catalog.ts';
+import { INTRO } from '../music/intro.ts';
 import type { Bar, Piece } from '../music/score.ts';
 import { TITLE_THEME } from '../music/title-theme.ts';
 
@@ -11,6 +12,17 @@ const piece = (id: string, tempo: number, bars: readonly Bar[], tail = 3): Piece
 const harpBars = (lines: readonly string[], level = 0.62): Bar[] => lines.map((line) => ({ section: 'check', level: { harp: level }, harp: ['-:4', line] }));
 const pipeBars = (lines: readonly string[], level = 0.65): Bar[] => lines.map((line) => ({ section: 'check', level: { pipe: level }, pipe: line }));
 const drumBars = (lines: readonly string[], level = 0.58): Bar[] => lines.map((line) => ({ section: 'check', level: { drum: level }, drum: line }));
+
+const stringsBars = (lines: readonly (readonly string[])[], level = 0.6): Bar[] => lines.map((line) => ({ section: 'check', level: { strings: level }, strings: line }));
+const hornsBars = (lines: readonly string[], level = 0.6): Bar[] => lines.map((line) => ({ section: 'check', level: { horns: level }, horns: [line] }));
+
+/** One part of some bars of the intro, alone. */
+const introOf = (part: 'strings' | 'horns', from: number, to: number): Bar[] =>
+  INTRO.bars.slice(from - 1, to).map((bar) => {
+    const level = bar.level?.[part];
+    const lines = bar[part];
+    return { section: bar.section, ...(bar.pace === undefined ? {} : { pace: bar.pace }), ...(level === undefined ? {} : { level: { [part]: level } }), ...(lines === undefined ? {} : { [part]: lines }) };
+  });
 
 /** The voices' part of some bars of the title theme, alone. */
 const voicesOf = (from: number, to: number): Bar[] =>
@@ -65,6 +77,35 @@ export const CHECKS: readonly CatalogEntry[] = [
     ]),
   },
   { id: 'check.voices_theme', kind: 'sound', piece: piece('check.voices_theme', TITLE_THEME.tempo, voicesOf(21, 32), 5) },
+  {
+    id: 'check.strings_notes',
+    kind: 'sound',
+    piece: piece('check.strings_notes', 84, stringsBars([['G2:3 -:1'], ['D3:3 -:1'], ['G3:3 -:1'], ['D4:3 -:1'], ['G4:3 -:1'], ['D5:3 -:1'], ['G5:3 -:1']])),
+  },
+  {
+    id: 'check.strings_soft_to_full',
+    kind: 'sound',
+    piece: piece('check.strings_soft_to_full', 84, [
+      ...stringsBars([['[G3+Bb3+D4+G4]:4']], 0.36),
+      ...stringsBars([['[G3+Bb3+D4+G4]:4']], 0.6),
+      ...stringsBars([['[G2+G3]:4', '[Bb3+D4+G4]:4', '[D5+G5]:4']], 0.9),
+      ...stringsBars([['[G2+G3]:4<', '[Bb3+D4+G4]:4<', '[D5+G5]:4<']], 0.9),
+    ]),
+  },
+  { id: 'check.strings_dark', kind: 'sound', piece: piece('check.strings_dark', INTRO.tempo, introOf('strings', 1, 6)) },
+  { id: 'check.strings_driven', kind: 'sound', piece: piece('check.strings_driven', INTRO.tempo, introOf('strings', 16, 23)) },
+  { id: 'check.strings_theme', kind: 'sound', piece: piece('check.strings_theme', INTRO.tempo, introOf('strings', 24, 34), 5) },
+  {
+    id: 'check.horns_notes',
+    kind: 'sound',
+    piece: piece('check.horns_notes', 84, hornsBars(['A2:3 -:1', 'D3:3 -:1', 'G3:3 -:1', 'D4:3 -:1', 'G4:3 -:1', 'Bb4:3 -:1'])),
+  },
+  {
+    id: 'check.horns_soft_to_full',
+    kind: 'sound',
+    piece: piece('check.horns_soft_to_full', 84, [...hornsBars(['[G3+D4]:4'], 0.36), ...hornsBars(['[G3+D4]:4'], 0.6), ...hornsBars(['[G3+D4]:4'], 0.9), ...hornsBars(['[G3+D4+G4]:4<'], 0.9)]),
+  },
+  { id: 'check.horns_theme', kind: 'sound', piece: piece('check.horns_theme', INTRO.tempo, introOf('horns', 18, 34), 5) },
   {
     id: 'check.drum_strokes',
     kind: 'sound',

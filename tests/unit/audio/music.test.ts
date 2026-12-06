@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../../src/audio/catalog.ts';
 import { CHECKS } from '../../../src/audio/audition/checks.ts';
 import { beatsOf, parseLine } from '../../../src/audio/music/score.ts';
-import type { Piece } from '../../../src/audio/music/score.ts';
+import type { EnsembleId, Piece } from '../../../src/audio/music/score.ts';
 import { buildTimeline, positionAt } from '../../../src/audio/music/timeline.ts';
-import type { PipeEvent, TimedEvent } from '../../../src/audio/music/timeline.ts';
+import type { EnsembleEvent, PipeEvent, TimedEvent } from '../../../src/audio/music/timeline.ts';
 import { DANGER } from '../../../src/audio/music/danger.ts';
+import { INTRO } from '../../../src/audio/music/intro.ts';
 import { MARKET } from '../../../src/audio/music/market.ts';
 import { SEASONS } from '../../../src/audio/music/seasons.ts';
 import { TITLE_THEME } from '../../../src/audio/music/title-theme.ts';
@@ -85,6 +86,18 @@ describe('turning a piece into timed events', () => {
       { part: 'voices', time: 2, midi: 43, duration: 2, velocity: 0.6, section: 'men', swell: true, bar: 1 },
       { part: 'voices', time: 2, midi: 62, duration: 2, velocity: 0.6, section: 'women', swell: false, bar: 1 },
     ]);
+  });
+
+  it('lets the strings and the horns sound a chord together, and tells how each note is begun', () => {
+    const events = buildTimeline(piece([{ section: 's', strings: ['[G3+D4]:2! G4:2<'], horns: ['*0.5 -:2 D4:2'] }])).events;
+    expect(events.map((event) => ({ ...event, velocity: Math.round(event.velocity * 1000) / 1000 }))).toEqual([
+      { part: 'strings', time: 0, midi: 55, duration: 2, velocity: 0.67, swell: false, accent: true, bar: 1 },
+      { part: 'strings', time: 0, midi: 62, duration: 2, velocity: 0.67, swell: false, accent: true, bar: 1 },
+      { part: 'strings', time: 2, midi: 67, duration: 2, velocity: 0.6, swell: true, accent: false, bar: 1 },
+      { part: 'horns', time: 2, midi: 62, duration: 2, velocity: 0.3, swell: false, accent: false, bar: 1 },
+    ]);
+    expect(() => buildTimeline(piece([{ section: 's', strings: ['G3:3'] }]))).toThrow(/bar_not_full/);
+    expect(() => buildTimeline(piece([{ section: 's', horns: ['G3:4', 'D4:5'] }]))).toThrow(/bar_not_full/);
   });
 
   it('reads the drum on an eighth grid and on a sixteenth grid', () => {
@@ -223,6 +236,7 @@ function read(written: Piece) {
   const timeline = buildTimeline(written);
   const of = <P extends TimedEvent['part']>(part: P): Extract<TimedEvent, { part: P }>[] =>
     timeline.events.filter((event): event is Extract<TimedEvent, { part: P }> => event.part === part);
+  const ensemble = (part: EnsembleId): EnsembleEvent[] => timeline.events.filter((event): event is EnsembleEvent => event.part === part);
   const pipe = of('pipe');
   const voices = of('voices');
   const beat = 60 / written.tempo;
@@ -231,6 +245,8 @@ function read(written: Piece) {
     pipe,
     harp: of('harp'),
     drum: of('drum'),
+    strings: ensemble('strings'),
+    horns: ensemble('horns'),
     voices,
     women: voices.filter((event) => event.section === 'women'),
     men: voices.filter((event) => event.section === 'men'),
@@ -249,14 +265,34 @@ function read(written: Piece) {
   };
 }
 
+/**
+ * The longest time in seconds that one pitch sounds without a break among these notes. A note that is begun again
+ * at once counts as held on: a chord sung twice running is a chord held.
+ */
+function longestHeld(events: readonly { readonly time: number; readonly duration: number; readonly midi: number }[]): number {
+  let longest = 0;
+  for (const midi of new Set(events.map((event) => event.midi))) {
+    let from = 0;
+    let until = Number.NEGATIVE_INFINITY;
+    for (const event of events.filter((other) => other.midi === midi).sort((a, b) => a.time - b.time)) {
+      if (event.time > until + 0.08) from = event.time;
+      until = Math.max(until, event.time + event.duration);
+      longest = Math.max(longest, until - from);
+    }
+  }
+  return longest;
+}
+
 const MUSIC = CATALOG.filter((entry) => entry.kind === 'music').map((entry) => [entry.id, entry.piece] as const);
+/** The pieces that each have a tune of their own. The intro is not one of them: it is there to say the main theme. */
+const THEMES = MUSIC.filter(([id]) => id !== INTRO.id);
 
 describe.each(MUSIC)('every piece of music: %s', (_id, written) => {
-  const { timeline, pipe, harp, voices, men, women, pipeBars } = read(written);
+  const { timeline, pipe, harp, voices, men, women, strings, horns, pipeBars } = read(written);
 
-  it('lasts between three quarters of a minute and a minute and three quarters', () => {
+  it('lasts between three quarters of a minute and two minutes', () => {
     expect(timeline.length).toBeGreaterThan(45);
-    expect(timeline.length).toBeLessThan(105);
+    expect(timeline.length).toBeLessThan(120);
   });
 
   it('is sorted, and every event is at a time and loudness that can be played', () => {
@@ -269,7 +305,7 @@ describe.each(MUSIC)('every piece of music: %s', (_id, written) => {
   });
 
   it('keeps to the seven strings of the harp, and to notes the instruments and the singers have', () => {
-    for (const event of [...harp, ...pipe, ...voices]) expect(inScale(event.midi, G_DORIAN), `bar ${event.bar}`).toBe(true);
+    for (const event of [...harp, ...pipe, ...voices, ...strings, ...horns]) expect(inScale(event.midi, G_DORIAN), `bar ${event.bar}`).toBe(true);
     const within = (events: readonly { midi: number }[], low: string, high: string): void => {
       if (events.length === 0) return;
       expect(Math.min(...events.map((event) => event.midi))).toBeGreaterThanOrEqual(midiOf(low));
@@ -279,6 +315,8 @@ describe.each(MUSIC)('every piece of music: %s', (_id, written) => {
     within(pipe, 'F4', 'C6');
     within(men, 'F2', 'A3');
     within(women, 'G3', 'D5');
+    within(strings, 'F2', 'D6');
+    within(horns, 'G2', 'Bb4');
   });
 
   it('gives the pipe one note at a time and room to breathe', () => {
@@ -326,7 +364,7 @@ describe('the pieces are one score, and each has a tune of its own', () => {
   });
 
   it('no two pieces begin their tune alike', () => {
-    const openings = MUSIC.map(([, written]) => {
+    const openings = THEMES.map(([, written]) => {
       const [first, second, third] = read(written).pipe.filter((event) => event.duration > 0.1) as [PipeEvent, PipeEvent, PipeEvent];
       return `${second.midi - first.midi} ${third.midi - second.midi}`;
     });
@@ -336,7 +374,7 @@ describe('the pieces are one score, and each has a tune of its own', () => {
   it('no bar of a tune is heard in two pieces, but for the one bar of the title theme that the seasons quote', () => {
     const seen = new Map<string, string>();
     const shared: string[] = [];
-    for (const [id, written] of MUSIC) {
+    for (const [id, written] of THEMES) {
       // One or two notes are not yet a tune: a single held note ends many a phrase.
       for (const bar of new Set(read(written).pipeBars('notes').filter((text) => text.split(' ').length >= 3))) {
         const before = seen.get(bar);
@@ -345,6 +383,106 @@ describe('the pieces are one score, and each has a tune of its own', () => {
       }
     }
     expect(shared).toEqual(['music.title_theme music.seasons: 79@0.00 77@1.50 74@2.00 70@3.00']);
+  });
+});
+
+describe('the intro', () => {
+  const { timeline, pipe, harp, voices, women, strings, horns, drum, tune, sections } = read(INTRO);
+  const title = read(TITLE_THEME);
+  const barsOf = (section: string): number[] => sections.flatMap((name, index) => (name === section ? [index + 1] : []));
+  /** Where a section begins and ends, in seconds. */
+  const span = (section: string): readonly [number, number] => {
+    const bars = barsOf(section);
+    return [timeline.barTimes[(bars[0] as number) - 1] as number, timeline.barTimes[bars.at(-1) as number] ?? timeline.length];
+  };
+  const partsIn = (number: number): Set<string> => new Set(timeline.events.filter((event) => event.bar === number).map((event) => event.part));
+  /** How much is written into a bar: the levels of all who play in it. */
+  const weight = (number: number): number => Object.values(INTRO.bars[number - 1]?.level ?? {}).reduce((sum, level) => sum + level, 0);
+
+  it('is for the whole orchestra, and lasts a little under two minutes', () => {
+    expect(timeline.parts).toEqual(['harp', 'pipe', 'strings', 'horns', 'voices', 'drum']);
+    expect(timeline.length).toBeGreaterThan(95);
+    expect(timeline.length).toBeLessThan(120);
+  });
+
+  it('goes from the dark to the household and the still place, and then builds up to the theme and the close', () => {
+    expect(sections.filter((section, index, all) => section !== all[index - 1])).toEqual(['dark', 'household', 'still', 'build', 'theme', 'close']);
+  });
+
+  it('keeps its dark opening moving and quiet: no pitch is held for a whole bar, and it is written under the theme', () => {
+    const [from, until] = span('dark');
+    const bar = (until - from) / barsOf('dark').length;
+    const inDark = <E extends { time: number }>(events: readonly E[]): E[] => events.filter((event) => event.time < until);
+    expect(inDark(strings).length).toBeGreaterThan(20);
+    expect(longestHeld(inDark(strings))).toBeLessThan(bar - 0.1);
+    expect(longestHeld(inDark(horns))).toBeLessThan(bar - 0.1);
+    expect(inDark(pipe)).toEqual([]);
+    expect(inDark(voices)).toEqual([]);
+    expect(inDark(drum).filter((event) => event.stroke === 'boom').length).toBeLessThanOrEqual(1);
+    for (const number of barsOf('dark')) {
+      for (const level of Object.values(INTRO.bars[number - 1]?.level ?? {})) expect(level, `bar ${number}`).toBeLessThanOrEqual(0.65);
+      for (const loud of barsOf('theme')) expect(weight(number)).toBeLessThan(weight(loud));
+    }
+  });
+
+  it('leaves the harp alone where the instruction panel is read: nothing else sounds or rings on, and nothing swells', () => {
+    const [from, until] = span('still');
+    for (const event of timeline.events) {
+      if (event.part === 'harp') continue;
+      const end = event.time + ('duration' in event ? event.duration : 0);
+      // A stroke of the drum is a hair early or late, as a hand plays it.
+      expect(end <= from + 0.03 || event.time >= until - 0.03, `${event.part} in bar ${event.bar}`).toBe(true);
+    }
+    expect(harp.filter((event) => event.time >= from && event.time < until).length).toBeGreaterThan(12);
+    const levels = barsOf('still').map((number) => INTRO.bars[number - 1]?.level?.harp ?? 0);
+    expect(Math.max(...levels) - Math.min(...levels)).toBeLessThan(0.05);
+  });
+
+  it('lets no voice be heard before the family is at work', () => {
+    const first = Math.min(...voices.map((event) => event.bar));
+    expect(sections[first - 1]).toBe('build');
+    expect(first).toBeGreaterThan(barsOf('build')[0] as number);
+  });
+
+  it('builds: the strings begin alone with harp and drum, and more join until everyone plays', () => {
+    const counts = barsOf('build').map((number) => partsIn(number).size);
+    expect(counts[0]).toBe(3);
+    expect(partsIn(barsOf('build')[0] as number)).toEqual(new Set(['harp', 'strings', 'drum']));
+    counts.forEach((count, index) => expect(count, `bar ${index}`).toBeGreaterThanOrEqual(counts[index - 1] ?? 0));
+    expect(counts.at(-1)).toBe(6);
+    expect(new Set(counts).size).toBe(4);
+  });
+
+  it('drives the build with short notes of the strings, firmly bowed on 3 + 3 + 2', () => {
+    const first = barsOf('build')[0] as number;
+    const driven = strings.filter((event) => event.bar === first);
+    expect(driven).toHaveLength(8);
+    expect(driven.flatMap((event, index) => (event.accent ? [index] : []))).toEqual([0, 3, 6]);
+  });
+
+  it('gives the horns the first half of the main theme, an octave under the pipe of the title theme', () => {
+    const [first] = barsOf('theme') as [number];
+    const played = horns.filter((event) => event.bar >= first && event.bar <= first + 3).map((event) => event.midi);
+    expect(played).toEqual(title.tune(5, 8).map((midi) => midi - 12));
+    expect(pipe.filter((event) => event.bar >= first && event.bar <= first + 3)).toEqual([]);
+  });
+
+  it('then gives everyone its second half: the pipe and the high strings as the title theme has it, the women an octave lower', () => {
+    const from = (barsOf('theme')[0] as number) + 4;
+    expect(tune(from, from + 3)).toEqual(title.tune(25, 28));
+    const high = strings.filter((event) => event.bar >= from && event.bar <= from + 2 && event.midi >= midiOf('C5')).map((event) => event.midi);
+    expect(high).toEqual(tune(from, from + 2));
+    expect(women.filter((event) => event.bar >= from && event.bar <= from + 2).map((event) => event.midi)).toEqual(tune(from, from + 2).map((midi) => midi - 12));
+  });
+
+  it('ends on one chord of everyone, and then the harp alone says the first three notes of the theme and leaves them open', () => {
+    const last = INTRO.bars.length;
+    expect(partsIn(last - 1).size).toBe(6);
+    expect(drum.filter((event) => event.bar === last - 1).map((event) => event.stroke)).toEqual(['boom']);
+    expect(partsIn(last)).toEqual(new Set(['harp']));
+    const said = harp.filter((event) => event.bar === last && event.voice === 1).map((event) => event.midi);
+    expect(said).toEqual(title.tune(5, 5));
+    expect((said.at(-1) as number) % 12).not.toBe(midiOf('G4') % 12);
   });
 });
 
@@ -506,13 +644,24 @@ describe('the market', () => {
 });
 
 describe('danger', () => {
-  const { pipe, voices, drum, levels, beat } = read(DANGER);
+  const { pipe, voices, men, women, drum, levels, beat } = read(DANGER);
 
-  it('is never a held drone: no blown or sung note lasts longer than half a bar', () => {
+  it('is never a held drone: no blown or sung pitch sounds longer than half a bar, also not by being begun again at once', () => {
     for (const event of [...pipe, ...voices]) expect(event.duration, `bar ${event.bar}`).toBeLessThanOrEqual(2 * beat + 1e-9);
+    expect(longestHeld(pipe)).toBeLessThanOrEqual(2 * beat + 1e-9);
+    expect(longestHeld(men)).toBeLessThanOrEqual(2 * beat + 1e-9);
+    expect(longestHeld(women)).toBeLessThanOrEqual(2 * beat + 1e-9);
   });
 
-  it('is no louder than the rest: its loudest bar is under the loudest of every other piece, and it has no big drum', () => {
+  it('the test of a held pitch sees a chord that is sung twice running', () => {
+    const twice = read({ ...DANGER, bars: [{ section: 's', voices: { men: ['[A2+E3]:2 [Bb2+F3]:2'] } }, { section: 's', voices: { men: ['[Bb2+F3]:2 [A2+E3]:2'] } }] });
+    expect(longestHeld(twice.men)).toBeCloseTo(4 * beat, 6);
+  });
+
+  // This holds the written levels against each other, bar by bar. How loud a piece comes out of the loudspeakers
+  // also depends on how many play and on the mix, and can only be measured where there is Web Audio: the audition
+  // page renders every piece and measures it.
+  it('is written no louder than the rest: its loudest bar is under the loudest of every other piece, and it has no big drum', () => {
     const loudest = Math.max(...levels);
     expect(loudest).toBeLessThanOrEqual(0.65);
     for (const [id, written] of MUSIC) {
