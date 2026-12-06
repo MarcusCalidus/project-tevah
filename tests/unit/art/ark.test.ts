@@ -208,6 +208,7 @@ describe('the ark from the view (art/ark.ts)', () => {
 describe('the entrance is built with the walls (decision 91)', () => {
   const WALLS = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2'];
   const ROOF = ['roof_2', 'roof_3', 'roof_tar'];
+  const SEAM = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3'];
   const entranceBay = (plan: ArkPlan, at: string): number => (at === 'end' ? 0 : plan.shape.doorBay);
 
   it('leaves the opening in the walls from the first course on, side and end, with the frame at every step', () => {
@@ -251,6 +252,29 @@ describe('the entrance is built with the walls (decision 91)', () => {
     for (const p of plan.pieces) {
       if (WALLS.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(false);
       if (ROOF.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(p.bay === plan.shape.doorBay);
+      // Bay D, at the seam, has the walls with its own joints.
+      if (SEAM.includes(stepNode(p.node))) expect(p.node.endsWith(SEAM_VARIANT)).toBe(p.bay === plan.shape.doorBay);
+    }
+  });
+
+  it('stands one wall piece per bay and step, the right variant in each bay, the bays east of D mirrored (every hull length and entrance)', () => {
+    for (const hull_length of [200, 250, 300, 350]) {
+      for (const at of ['side', 'end', 'top'] as const) {
+        // (all built but the roof, which hides the inside coat outside the entrance's bay)
+        const plan = arkPlan(map, viewOf({ ...COMMANDED, hull_length, door_position: at }, { ...ALL_DONE, window: 0 }));
+        if (!plan) throw new Error('no plan');
+        const d = plan.shape.doorBay;
+        for (const step of WALLS) {
+          const here = nodes(plan.pieces, step);
+          expect(here.map((p) => p.bay).sort((a, b) => a - b), `${hull_length} ${at} ${step}`).toEqual(Array.from({ length: plan.shape.bays }, (_, b) => b));
+          for (const p of here) {
+            const door = (at === 'side' && p.bay === d) || (at === 'end' && p.bay === 0);
+            const seam = !door && at !== 'side' && p.bay === d && SEAM.includes(step);
+            expect(p.node, `${hull_length} ${at} bay ${p.bay}`).toBe(step + (door ? DOOR_VARIANT : seam ? SEAM_VARIANT : ''));
+            expect(p.mirror, `${hull_length} ${at} bay ${p.bay}`).toBe(p.bay > d);
+          }
+        }
+      }
     }
   });
 
