@@ -19,8 +19,8 @@ import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { arkOutline, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
-import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import { arkOutline, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -57,6 +57,16 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** Materials of small things whose shadows are left out far out (setShadowDetail). */
 const LIGHT_CASTERS = /^(rock|stone|shrub|thatch|grass|soil)$/;
+/**
+ * Grass is drawn this much lighter than its palette tone (recolour.ts): the terrain's shader lights
+ * its picture more than a card is lit, so without it a patch reads as a dark spot on the sward.
+ * Measured on screenshots of lush and dry meadow.
+ */
+const GRASS_LIGHT = 1.45;
+/** The same for low scrub, whose sprigs also shade one another. */
+const SCRUB_LIGHT = 1.7;
+/** Materials of things too small to see beyond the close zooms, which are not drawn there at all (setCloseDetail): the grass tufts. */
+const CLOSE_ONLY = /^grass_card$/;
 
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
 const CROWN_FILL = 1.3;
@@ -116,6 +126,7 @@ export class ObjectLayer {
       b = new BatchedMesh(2048, verts, index, material);
       this.capacity.set(b, { verts, index });
       b.castShadow = this.casts(material);
+      b.visible = this.closeDetail || !CLOSE_ONLY.test(material.name);
       b.receiveShadow = true;
       b.sortObjects = false;
       b.perObjectFrustumCulled = true;
@@ -200,7 +211,7 @@ export class ObjectLayer {
   }
 
   /** Places a model at real size (×`k`), standing on the land. */
-  private real(owner: string, kind: ModelKind | Model, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest'): void {
+  private real(owner: string, kind: ModelKind | Model, variant: number, x: number, z: number, yaw: number, k = 1, sink = 0.002, seat: 'lowest' | 'between' = 'lowest', colour: Color | null = null): void {
     const model = typeof kind === 'string' ? this.library.get(kind, variant) : kind;
     if (!model) return;
     const r = Math.max(model.size.x, model.size.z) * M * k * 0.35;
@@ -211,7 +222,7 @@ export class ObjectLayer {
     const low = this.heights.lowest(x, z, r);
     const ground = seat === 'between' ? (low + this.heights.at(x, z)) / 2 : low;
     const y = ground - sink - Math.max(0, model.min.y) * s;
-    this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), null);
+    this.add(owner, model, this.compose(x, y, z, yaw, s, s, s), colour);
   }
 
   /** Places a model of the set whole, as a layout's ThingPlace says (its real size times the place's scale). */
@@ -494,6 +505,7 @@ export class ObjectLayer {
       if (hex.terrain === 'ford') this.fordStones(owner, hex.index);
       if (hex.terrain === 'hill') this.rocks(owner, hex.index);
       this.scatter(owner, hex.index);
+      this.cover(owner, hex.index);
       if (pile) this.pile(owner, hex.index, pile.logs, pile.rawTar);
     }
   }
@@ -560,6 +572,15 @@ export class ObjectLayer {
         this.loneTree(owner, p);
         continue;
       }
+      if (p.kind === 'shrub' && this.library.fromFile('scrub')) {
+        // Low scrub of the model set; turned only a little, as its sprigs face the map's camera.
+        const model = this.library.get('scrub', Math.floor(p.variation * 997));
+        if (!model) continue;
+        const k = p.size * 2.2;
+        const turn = ((p.rotation / (Math.PI * 2)) % 1) - 0.5;
+        this.real(owner, model, 0, p.x, p.y, turn, k, 0.004, 'lowest', this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT));
+        continue;
+      }
       if (p.kind === 'shrub') {
         const shrub = this.library.get('hedge', 0);
         if (!shrub || !this.library.fromFile('hedge')) continue;
@@ -585,6 +606,39 @@ export class ObjectLayer {
         this.add(owner, stone, this.compose(x, this.heights.at(x, z) - r * 0.3, z, v.range(0, 6.28), r * 1.3, r, r * 1.1), null);
       }
     }
+  }
+
+  /**
+   * The ground's dressing (art placement's coverAt): grass on open ground, ferns, mossy rocks and old
+   * stumps on a forest's floor, reeds and pebbles on the river's banks. Thinned by the quality level
+   * (`groundCover`), grass most. Each plant a little lighter or darker along its own ramp.
+   */
+  private cover(owner: string, index: number): void {
+    if (!this.library.fromFile('grass') && !this.library.fromFile('fern') && !this.library.fromFile('reeds')) return;
+    const share = this.quality.groundCover;
+    const rest = Math.sqrt(share);
+    for (const p of coverAt(this.map, index)) {
+      const keep = (hashInts(Math.round(p.x * 4096), Math.round(p.y * 4096), 61) % 1000) / 1000;
+      if (keep >= (p.kind === 'grass' ? share : rest)) continue;
+      this.coverOne(owner, p);
+    }
+  }
+
+  private coverOne(owner: string, p: CoverPlace): void {
+    if (!this.library.fromFile(p.kind)) return;
+    const pick = p.variation;
+    // Grass of a hill is the dry patch; elsewhere one of the others.
+    const variant = p.kind === 'grass' ? (p.dry ? this.variantWith('grass', 'patch_c', pick) : Math.floor(pick * 2)) : Math.floor(pick * 997);
+    const model = this.library.get(p.kind, variant);
+    if (!model) return;
+    const s = M * p.size;
+    const plant = p.kind === 'grass' || p.kind === 'fern' || p.kind === 'reeds';
+    const r = Math.max(model.size.x, model.size.z) * s * 0.3;
+    const y = this.heights.lowest(p.x, p.y, r) - (p.kind === 'pebbles' ? 0.0015 : 0.003);
+    const k = plant ? 0.9 + 0.2 * ((pick * 7.3) % 1) : 1;
+    const tint = plant ? this.tint.setRGB(k, k, k) : null;
+    if (tint && p.kind === 'grass') tint.setRGB(k * GRASS_LIGHT, k * GRASS_LIGHT, k * GRASS_LIGHT);
+    this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), p.kind === 'scrub' ? this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT) : tint);
   }
 
   /** A lone conifer on open ground: its natural crown, not narrowed to a stand's spacing. */
@@ -649,7 +703,9 @@ export class ObjectLayer {
       const wide = Math.max(model.size.x, model.size.z) * sy;
       const want = inStand ? STAND_STEP * CROWN_FILL * fuller * (young ? 0.8 : 1) : wide;
       const sxz = sy * clamp(want / wide, 0.55, 1.15);
-      const m = this.compose(t.x, y, t.y, v.range(0, Math.PI * 2), sxz, sy, sxz, { angle: t.lean * 0.4, toward: t.leanToward }).clone();
+      // A cypress grows nearly straight: it leans a good deal less than a pine.
+      const lean = t.lean * (kind === 'cypress' || kind === 'cypressYoung' ? 0.2 : 0.4);
+      const m = this.compose(t.x, y, t.y, v.range(0, Math.PI * 2), sxz, sy, sxz, { angle: lean, toward: t.leanToward }).clone();
       const lod = this.library.lod(model);
       const coarse = this.quality.treeDetail === 'coarse';
       if (!lod || (coarse && !lod.fromFile)) {
@@ -778,10 +834,22 @@ export class ObjectLayer {
     for (const [material, b] of this.batches) b.castShadow = this.casts(material);
   }
 
+  /**
+   * Whether the grass tufts are drawn: at the close zooms only. Further out a tuft is a pixel or two,
+   * and a field of them reads as speckle, not as grass.
+   */
+  setCloseDetail(on: boolean): void {
+    if (on === this.closeDetail) return;
+    this.closeDetail = on;
+    for (const [material, b] of this.batches) if (CLOSE_ONLY.test(material.name)) b.visible = on;
+  }
+
+  private closeDetail = true;
+
   private fullShadows = true;
 
   setQuality(quality: Quality, view: PlayerView | null): void {
-    const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail;
+    const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail || quality.groundCover !== this.quality.groundCover;
     this.quality = quality;
     for (const [material, b] of this.batches) b.castShadow = this.casts(material);
     if (rebuild && view) {

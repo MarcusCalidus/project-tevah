@@ -237,8 +237,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c4e4cabca9e9a283fab687abd60c96f77416a9fe26cc05a42748bdf946dc89ea"
+      "date": "2026-12-06",
+      "sha256": "d377722c58e03543b809448010d3eb834d5ffc4d9f749d84abd2d706a470d4d6"
     },
     {
       "path": "assets/models/conifer_cypress_a_lod1.glb",
@@ -247,8 +247,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8c05c0d5a6b25be78f12abcc9f0b7791e631bfd755a3d30d53351284c2318807"
+      "date": "2026-12-06",
+      "sha256": "db30365397b1f779b5cdb2754ad8840913ac881fc4ffd6e8fd8d14c47199f4a3"
     },
     {
       "path": "assets/models/conifer_cypress_b.glb",
@@ -257,8 +257,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3f41eedf575123c4fd61ddf324767750e3e7e545601bfabd11b519e395a67cce"
+      "date": "2026-12-06",
+      "sha256": "55aa76d988fd00337caa781c4a5655bec48ea6d213b6c7eaf55519a32148591b"
     },
     {
       "path": "assets/models/conifer_cypress_b_lod1.glb",
@@ -267,8 +267,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "dbbec5bdac798ce628e4c6a886d438884f60ab596dc43d9e15387b89a30e9b5b"
+      "date": "2026-12-06",
+      "sha256": "bf7c9f0ae8bd100520223af0378162e1ee824e1641896cc99ec67d258d5c5bcc"
     },
     {
       "path": "assets/models/conifer_cypress_c.glb",
@@ -277,8 +277,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "49d3e755cd0e9f5593b1479947a68545ee8fb5f4b27643e0db5a9c0abd27fa16"
+      "date": "2026-12-06",
+      "sha256": "66a9cc0b3ab4045ebfde96c8c46abcab6922e7476889909f2672870d1c0e8547"
     },
     {
       "path": "assets/models/conifer_cypress_c_lod1.glb",
@@ -287,8 +287,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8440a5b7e88f89880e31ea3ea5d0c38064eddfce0653e178e34029a19e5b38ba"
+      "date": "2026-12-06",
+      "sha256": "575b3f38906b4216b88012f75058c429b1cdc7eaac6a112a373a6d9a699ca606"
     },
     {
       "path": "assets/models/conifer_cypress_d.glb",
@@ -297,8 +297,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "36ba013725bedd36d2ecf3f3471988b64dd213a9ba909a8aa88b44f627374a97"
+      "date": "2026-12-06",
+      "sha256": "7ae84a5293d005b8b333cef026646f6bb1fa77a6f2946ff5a339e4fe3b599576"
     },
     {
       "path": "assets/models/conifer_cypress_d_lod1.glb",
@@ -307,8 +307,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "469facc1d2b69179876d32f0fbe3734bc80b33a56ca306e78f1883686d30fe2f"
+      "date": "2026-12-06",
+      "sha256": "344855f553af415a6c75470fc997c4c01087233df3ec5baa0872fe0b15a0c8eb"
     },
     {
       "path": "assets/models/conifer_cypress_e.glb",
@@ -317,8 +317,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6c1a3075fa0fec28fe7e41f77ad7820712a6684d16b6a214ca9a62e5b4194cb1"
+      "date": "2026-12-06",
+      "sha256": "862a8360fccc0e90a6bfb495a3bce33ace42714f4bb06bb06bf749a26f57db0a"
     },
     {
       "path": "assets/models/conifer_cypress_e_lod1.glb",
@@ -327,8 +327,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c5da3310c6e4f9811c7c3959deab272082cf4aea9815c19c3344fa0e290842a5"
+      "date": "2026-12-06",
+      "sha256": "a96a29921f8dea6c035c94b577c589ddb5a71ca3001cfc4c1dd24519812a7552"
     },
     {
       "path": "assets/models/conifer_cypress_f.glb",
@@ -337,8 +337,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "70c94ffff8ba0fd61b1acfa834cb4b27e5124ec23e72865da9fe7b5406e8ba71"
+      "date": "2026-12-06",
+      "sha256": "2183efa7323ff3c903860c3f685d0b323478023c285bfa87ca503294b84f1949"
     },
     {
       "path": "assets/models/conifer_cypress_f_lod1.glb",
@@ -347,8 +347,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "061a800decfabf6b44c6c46375b6b3ca8837afe48f093414d35759965d6b964d"
+      "date": "2026-12-06",
+      "sha256": "8e0e77edfab82065ee460f003f78a2093c2761041ff8bbb74533fc8320892188"
     },
     {
       "path": "assets/models/conifer_cypress_young_a.glb",
@@ -357,8 +357,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "e88a51a1caf44e7eb36499ea9f0a9fbf426004b54ba61be50de027ec2449aab3"
+      "date": "2026-12-06",
+      "sha256": "df210efbbb72c7fa16219153c414eaa192003e31ab01f1ce30661baf7ea0d61e"
     },
     {
       "path": "assets/models/conifer_cypress_young_a_lod1.glb",
@@ -367,8 +367,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "85945552b6647d003ea83c1137ccc8ba57bc527979a23b192d3494334e7b3eb4"
+      "date": "2026-12-06",
+      "sha256": "958e995127d926639cee98f9f0c941d5e421a7777839227c8a007a932eadf184"
     },
     {
       "path": "assets/models/conifer_cypress_young_b.glb",
@@ -377,8 +377,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8b56587c0c0d78ac997caf3260133c5be06169efd13738bc7b2af983d5175c0e"
+      "date": "2026-12-06",
+      "sha256": "89798a7342d5a7cd02a782de4cdb49713e6b60f1d9d84763c08efad5e43b2cf2"
     },
     {
       "path": "assets/models/conifer_cypress_young_b_lod1.glb",
@@ -387,8 +387,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1ff069752c93aa533d92e1c1e1995faf76fb6235090b91c104285189f094f694"
+      "date": "2026-12-06",
+      "sha256": "9cedcf4601a9c20f193ad07b8d1f38ee8e81b09d696d9e9d610d9f0cee995d9b"
     },
     {
       "path": "assets/models/conifer_pine_a.glb",
@@ -659,6 +659,26 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "651d20a6962027645f00f51043ca350bc7fccb7dc71905e1c328f47520a423f4"
+    },
+    {
+      "path": "assets/models/fern_a.glb",
+      "kind": "model",
+      "title": "Fern of the forest floor, fronds arching from a small crown",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "0af03a24d3171f63ea839d100aca2aa529a49592e8c8c918dbd8f6a157d1f518"
+    },
+    {
+      "path": "assets/models/fern_b.glb",
+      "kind": "model",
+      "title": "Fern of the forest floor, smaller",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "4e6d98e98eec8775748c2416d4b6a97dc984f910c66938e91a70df43678cc220"
     },
     {
       "path": "assets/models/field_bank.glb",
@@ -1217,6 +1237,36 @@
       "sha256": "01ea4eab31d82df0dc976548fe73372b7ad9c0676f9cf119247b10d9e941fd1d"
     },
     {
+      "path": "assets/models/grass_patch_a.glb",
+      "kind": "model",
+      "title": "Patch of grass tufts on open meadow, about 3 m across",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "ba8bc4f3a305691e71e43ab24602c556cfcf39d018c1b347c85b750d82f8183f"
+    },
+    {
+      "path": "assets/models/grass_patch_b.glb",
+      "kind": "model",
+      "title": "Patch of grass tufts, sparser and a little drier",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2fd857e84df87b9399509ed2f41b9c3e9cc0d11da22c79c95e1cd2e1759fcfad"
+    },
+    {
+      "path": "assets/models/grass_patch_c.glb",
+      "kind": "model",
+      "title": "Patch of dry grass tufts for hill flanks",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2438b131a4f8fad299a66c002c3a0df0b0bb0000740685a62afab3ef03d8dbfa"
+    },
+    {
       "path": "assets/models/herd_billy.glb",
       "kind": "model",
       "title": "Billy goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
@@ -1729,6 +1779,26 @@
       "sha256": "0befd6bec735a7c49e4c113d3c95a3582c9139b43c5cbf4a668506e64068a264"
     },
     {
+      "path": "assets/models/pebbles_a.glb",
+      "kind": "model",
+      "title": "Pebbles and a few cobbles on a river bank, angular",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "d19d30c47cfd59c1a4ba576ae6006aa8d39f076b0f30f19b778e6eebad45a7fd"
+    },
+    {
+      "path": "assets/models/pebbles_b.glb",
+      "kind": "model",
+      "title": "Pebbles on a river bank, angular",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "d157f747551e88700f83738c45187150da1e29dc82f494d8607b39c8369eab7a"
+    },
+    {
       "path": "assets/models/pegs_line.glb",
       "kind": "model",
       "title": "Building ground: two pegs with a line between them",
@@ -1757,6 +1827,26 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "40f9cd7a7484d8231333a28e646becc7eb6d0910bda8e4bcf99541f86851abb0"
+    },
+    {
+      "path": "assets/models/reeds_a.glb",
+      "kind": "model",
+      "title": "Clump of shore reeds leaning at a slant",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "f2ed42a6634a6bd694c71f467d0064876e9b7d57491bffbae0bf655e93582f51"
+    },
+    {
+      "path": "assets/models/reeds_b.glb",
+      "kind": "model",
+      "title": "Clump of shore reeds, small",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "9b55ba58668641dbaa56c7430308ae68ba59231ffd628e875ae7008b872c6d20"
     },
     {
       "path": "assets/models/rock_boulder_a.glb",
@@ -1799,6 +1889,26 @@
       "sha256": "fe5c97e3576bab8065dedde88ea389fe02a70619873b617dffe5a168c43ba21f"
     },
     {
+      "path": "assets/models/rock_forest_a.glb",
+      "kind": "model",
+      "title": "Low mossy rock on the forest floor",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2cab967454b860bf09b6e63303a3e83bc82371b0ccaf2df4ed2d711b28253e81"
+    },
+    {
+      "path": "assets/models/rock_forest_b.glb",
+      "kind": "model",
+      "title": "Small mossy rock on the forest floor",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "02d4c5ee5cc2f509d750900657a463808329839cebe2550a4dd4c6c4fa1245e7"
+    },
+    {
       "path": "assets/models/rock_outcrop.glb",
       "kind": "model",
       "title": "Rock outcrop of tilted layered slabs for hill flanks",
@@ -1817,6 +1927,36 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "362f93369025818e639e409903abf6ba647787d83de2b0e804e234839c4063c5"
+    },
+    {
+      "path": "assets/models/scrub_a.glb",
+      "kind": "model",
+      "title": "Low scrub, uneven clumps of leafy sprigs, wider than tall",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "73f14c4ffb064d1c8935cd7112d47fafe31df78ba59d5dfd94d7babb65565fac"
+    },
+    {
+      "path": "assets/models/scrub_b.glb",
+      "kind": "model",
+      "title": "Low scrub, small",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "cd4207ac61c3e9ce14502249a3a27c06737bab9b3e7fed193ec93309f85b55e7"
+    },
+    {
+      "path": "assets/models/scrub_c.glb",
+      "kind": "model",
+      "title": "Low scrub, broad",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "a9f3bfa9538e36b4a8e0d2dfea06f10628dd7963add5eece28dfeffd2ed44e81"
     },
     {
       "path": "assets/models/settlement_cluster_a.glb",
@@ -1909,6 +2049,16 @@
       "licence": "own",
       "date": "2026-12-06",
       "sha256": "c19488ba0db1aab5a16972a432573570ef2641a2081acd5f569c372f6e120ea6"
+    },
+    {
+      "path": "assets/models/stump_old_a.glb",
+      "kind": "model",
+      "title": "Old stump of a tree that broke long ago, weathered and mossy",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "4ee197ad0ab2f935be9c23070995123818bdf0b940c260e067f2c8d320a416c6"
     },
     {
       "path": "assets/models/tar_heap.glb",
@@ -2867,8 +3017,8 @@
       "source": "tools/blender/textures.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "209c5fae229dfb84edfda70617a5a0d96d223456a28e762d6b88393271f91f11"
+      "date": "2026-12-06",
+      "sha256": "ec65c778485ce781ddcfe9890146b3687637902b000cf56f213557ddd56df367"
     },
     {
       "path": "assets/textures/needle_cards/needle_twig.png",
@@ -2879,6 +3029,46 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "7eb88afa6958dab85efe7282dbdb584b2ab7ead155a795f3dee0c729daaebc60"
+    },
+    {
+      "path": "assets/textures/plant_cards/fern_frond.png",
+      "kind": "texture",
+      "title": "Plant card: a fern frond with leaflets slanting forward along its stem, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "7d47a8190aa75d684a0434b6ac696735d5208d52e7f105b573537d36e1265a04"
+    },
+    {
+      "path": "assets/textures/plant_cards/grass_tuft.png",
+      "kind": "texture",
+      "title": "Plant card: a tuft of grass blades fanning from one root, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "4cdbe7fc1b3013387ae93cdcaaae601bbe1c2c459ab0cdd88bf5fc11bda0cc3e"
+    },
+    {
+      "path": "assets/textures/plant_cards/reed_stems.png",
+      "kind": "texture",
+      "title": "Plant card: reed stems fanning at a slant with long leaves, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "b58fda114defee65b476fa9fe7cc0754af9755e18a60ff409fb4ed29f36aaac7"
+    },
+    {
+      "path": "assets/textures/plant_cards/scrub_sprig.png",
+      "kind": "texture",
+      "title": "Plant card: a woody sprig of low scrub with small oval leaves, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "c7dd9677f01f95428ea1c6f1b6d42457b3c12eb44e767b497162353b2de85d67"
     },
     {
       "path": "assets/textures/portraits/portrait_ham.webp",

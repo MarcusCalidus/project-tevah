@@ -28,6 +28,11 @@ MATERIALS = {
     "needles": {"roughness": 0.85, "metallic": 0.0},
     "needle_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
     "cypress_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    # the ground's dressing (models_plants.py): plant cards painted by textures.py
+    "grass_card": {"roughness": 0.9, "metallic": 0.0, "card": True},
+    "scrub_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    "fern_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    "reed_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
     "wood_hewn": {"roughness": 0.8, "metallic": 0.0},
     "wood_end": {"roughness": 0.85, "metallic": 0.0},
     "mud_wall": {"roughness": 0.95, "metallic": 0.0},
