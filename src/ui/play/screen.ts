@@ -33,6 +33,8 @@ export interface PlayScreenOptions {
   readonly language: () => 'en' | 'de' | 'xx';
   /** Test hook `panel=none`: the plan closed, no start texts, and the finished ark looked at directly. */
   readonly quiet?: boolean;
+  /** The test hooks `hex=` or `zoom=` say where the camera is to be: the closing does not move it. */
+  readonly keepCamera?: boolean;
 }
 
 export interface PlayScreen {
@@ -378,6 +380,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   /** Frames the ark once the map has drawn its first frame (before that its own opening view would take the camera back). */
   function frameArk(panel: HTMLElement | null, tries = 0): void {
+    if (options.keepCamera === true) return;
     if (mapHost.dataset['mapReady'] !== '1' && tries < 200) {
       window.setTimeout(() => frameArk(panel, tries + 1), 50);
       return;

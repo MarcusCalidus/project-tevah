@@ -51,6 +51,8 @@ export interface ShellDeps {
   readonly titleFirst?: boolean;
   /** Test hook `panel=none` (with a fixture): the plan closed, no start texts, and a finished ark looked at directly. */
   readonly quiet?: boolean;
+  /** Test hooks `hex=` or `zoom=` are given: the camera is where they put it, and the closing does not frame the ark. */
+  readonly keepCamera?: boolean;
 }
 
 export interface Shell {
@@ -223,6 +225,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       openScreen: go,
       language: () => getLanguage(),
       ...(deps.quiet === true ? { quiet: true } : {}),
+      ...(deps.keepCamera === true ? { keepCamera: true } : {}),
     });
     slot.prepend(made.root);
     return made;
