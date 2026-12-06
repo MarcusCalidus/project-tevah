@@ -80,7 +80,7 @@ export interface ArkPiece {
   readonly node: string;
   /** The bay (0 = west), or -1 for a far stand-in of the whole ark. */
   readonly bay: number;
-  /** Mirrored along the length (scale x = −1): the east end bay, and every other middle bay. */
+  /** Mirrored along the length (scale x = −1): every bay east of the entrance's bay, the east end bay among them. */
   readonly mirror: boolean;
   /** World x of the bay's middle (or of the ark's, for a far stand-in). */
   readonly x: number;

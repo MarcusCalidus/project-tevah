@@ -147,7 +147,7 @@ function nodesOf(root: Object3D): NodeParts {
   return out;
 }
 
-/** A copy mirrored along x (the kit's east end bay; every other middle bay), its faces turned the right way round again. */
+/** A copy mirrored along x (the kit's east end bay, and every bay east of the entrance's bay), its faces turned the right way round again. */
 function mirrorGeometry(geo: BufferGeometry): BufferGeometry {
   const g = geo.clone();
   const pos = g.getAttribute('position');
