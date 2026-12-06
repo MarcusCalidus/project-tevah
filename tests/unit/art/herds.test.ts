@@ -422,3 +422,24 @@ describe('the cattle and the people', () => {
   });
 });
 
+
+describe('the herds and the ground cover', () => {
+  it('no tuft of grass or bush of scrub stands inside an animal, wherever it rests or walks', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    const { coverAt } = await import('../../../src/art/placement.ts');
+    const { hexSteps } = await import('../../../src/art/people.ts');
+    let checked = 0;
+    for (const a of allHerdsOf(map)) {
+      const cover = map.hexes.filter((x) => hexSteps(map, x.index, a.hex) <= 1).flatMap((x) => coverAt(map, x.index));
+      const r = bodyRadius(a.animal);
+      for (let t = -a.offset; t <= 300; t += 0.5) {
+        const p = herdPose(a, 0.6, t);
+        for (const c of cover) {
+          expect(Math.hypot(c.x - p.x, c.y - p.y) * W).toBeGreaterThanOrEqual(r + 0.5);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+});

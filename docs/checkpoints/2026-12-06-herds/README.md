@@ -7,7 +7,7 @@ Screenshots of the built game at 1440×900 (desktop), 1180×820 (tablet) and 844
 ## Files
 
 - `midgame-*-{desktop,tablet,phone-landscape}-en.png`: the map checkpoint (`npm run checkpoint -- herds --fixture midgame --map`); the herds are in `midgame-settlement-desktop-en.png`.
-- `pen-*.png`: close above the pen and the cattle at settlement 309 (`npm run checkpoint -- herds --fixture midgame --name pen --query "still=1&quality=high&hex=309&zoom=0.12"`).
+- `pen309-*.png` and `pen140-*.png`: close above each pen and its cattle, after the restyled stone pen and the ground cover came in (`npm run checkpoint -- herds --fixture midgame --name pen309 --query "still=1&quality=high&hex=309&zoom=0.12"`, and the same for 140).
 
 ## What changed
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { FIELD_EDGE, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
-import { fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout } from '../../../src/art/placement.ts';
+import { coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 
 const map = getMap();
@@ -36,6 +36,61 @@ describe('life on open ground (scatterAt)', () => {
       return all.filter((p) => map.hexes[p.hex]?.terrain === terrain).length / Math.max(1, hexes.length);
     };
     expect(per('hill')).toBeGreaterThan(per('plain'));
+  });
+});
+
+describe("the ground's dressing (coverAt)", () => {
+  const all = map.hexes.flatMap((h) => coverAt(map, h.index).map((p) => ({ ...p, hex: h.index })));
+  const of = (kind: string) => all.filter((p) => p.kind === kind);
+
+  it('is the same every time, and every kind is placed', () => {
+    for (const h of map.hexes.slice(0, 80)) expect(coverAt(map, h.index)).toEqual(coverAt(map, h.index));
+    for (const kind of ['grass', 'scrub', 'fern', 'forestRock', 'oldStump', 'reeds', 'pebbles']) expect(of(kind).length).toBeGreaterThan(10);
+  });
+
+  it('lies in its own hex, never at its middle, on a path, a yard, the building ground, a field, or in the water', () => {
+    const s = newSample();
+    const site = buildingGround(map);
+    for (const p of all) {
+      const hex = map.hexes[p.hex] as { col: number; row: number; terrain: string };
+      const c = worldCentre(hex.col, hex.row);
+      expect(hexDistance(p.x - c.x, p.y - c.y)).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeGreaterThanOrEqual(0.1);
+      sampleGround(model, p.x, p.y, 64, s);
+      expect(s.wear).toBeLessThanOrEqual(0.02);
+      expect([MAT.bed, MAT.soil, MAT.bank, MAT.clay, MAT.site, MAT.tar, MAT.stain, MAT.cut]).not.toContain(s.mat);
+      if (site) expect(onBuildingGround(site, p.x, p.y)).toBe(false);
+      if (hex.terrain === 'field') expect(plotDistance(p.x - c.x, p.y - c.y, features(map).plots[p.hex])).toBeGreaterThanOrEqual(FIELD_EDGE + 0.1);
+      expect(['home', 'ark', 'settlement', 'ford']).not.toContain(hex.terrain);
+    }
+  });
+
+  it('puts grass and scrub on open meadow and hill, the forest floor on forest hexes clear of every tree, reeds and pebbles by the water', () => {
+    const s = newSample();
+    for (const p of [...of('grass'), ...of('scrub')]) {
+      sampleGround(model, p.x, p.y, 64, s);
+      expect([MAT.meadow, MAT.hill]).toContain(s.mat);
+      expect(['forest', 'water', 'ford']).not.toContain(map.hexes[p.hex]?.terrain);
+    }
+    for (const p of [...of('fern'), ...of('forestRock'), ...of('oldStump')]) {
+      expect(map.hexes[p.hex]?.terrain).toBe('forest');
+      // Clear of the trees of a full stand, at their trunks' foot.
+      for (const t of standAt(map, p.hex, TIMBER_LEVELS - 1).trees) expect(Math.hypot(t.x - p.x, t.y - p.y)).toBeGreaterThan(STAND_STEP * 0.3);
+    }
+    const f = features(map);
+    for (const p of [...of('reeds'), ...of('pebbles')]) {
+      // Beside the river: within a little of its water's edge, outside the water.
+      let best = Infinity;
+      f.river.forEach((curve, ci) => {
+        for (let i = 0; i < curve.xs.length; i++) best = Math.min(best, Math.hypot((curve.xs[i] as number) - p.x, (curve.ys[i] as number) - p.y) - riverHalfWidth(f, ci, curve.s[i] as number));
+      });
+      expect(best).toBeGreaterThan(-0.02);
+      expect(best).toBeLessThan(0.09);
+    }
+  });
+
+  it('turns the plant cards only a little, so they keep facing the camera', () => {
+    for (const p of [...of('grass'), ...of('scrub'), ...of('reeds')]) expect(Math.abs(p.rotation)).toBeLessThanOrEqual(0.3);
   });
 });
 

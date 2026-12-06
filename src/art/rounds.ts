@@ -47,7 +47,7 @@ const SMITHY_POT: readonly [number, number, number] = [1.43, 0.28, 0.55];
  * extents (the open middle where the animals stand; the stones' outermost reach). Measured from the file; tests/unit/art/herds.test.ts
  * checks them against it.
  */
-export const PEN_RING = { cx: 0.245, cz: -0.205, rx: 5.405, rz: 3.895, y: 0.5, inner: 0.729, outer: 1.152 } as const;
+export const PEN_RING = { cx: 0.247, cz: -0.201, rx: 5.399, rz: 3.892, y: 0.5, inner: 0.733, outer: 1.153 } as const;
 
 const ground = (map: GameMap, x: number, y: number): number => heightAt(map, x, y) * RELIEF * W;
 

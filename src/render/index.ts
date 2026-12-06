@@ -36,6 +36,7 @@
  * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
  * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
+ * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
  * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
  * last frame drawn: 0 while they hold still).
  *
@@ -179,6 +180,8 @@ const SUN_UP = ((): Vector3 => {
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
+/** Up to which zoom the grass tufts are drawn (objects.ts setCloseDetail): beyond it a tuft is a speck. */
+const GRASS_UNTIL = 0.42;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -464,11 +467,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   sunProbe.up.copy(SUN_UP);
   sun.shadow.camera.up.copy(SUN_UP);
   const corner = new Vector3();
-  function fitShadow(zoom: number): void {
+  /** Where the sun's light comes from as drawn (data-sun). */
+  const sunSeen = new Vector3();
+  /**
+   * Sets the sun where it shines from (art/light.ts), over the point the view looks at, at every level:
+   * without it the light keeps three.js's default and shines straight down, as it did at the low
+   * level (no shadow map, so no fitShadow) until step 13b.
+   */
+  function placeSun(): Vector3 {
     const tgt = rig.target(cam);
     sun.target.position.copy(tgt);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
     sun.target.updateMatrixWorld();
+    return tgt;
+  }
+  function fitShadow(zoom: number, tgt: Vector3): void {
     sunProbe.position.copy(sun.position);
     sunProbe.lookAt(tgt);
     sunProbe.updateMatrixWorld(true);
@@ -550,12 +563,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       scene.fog.near = cam.dist * 0.9;
       scene.fog.far = cam.dist * 3.4;
     }
-    // The sun's shadow covers what is in view: sharp close up, still whole far out.
-    if (sun.castShadow) fitShadow(zoom);
+    // The sun over the view at every level; its shadow covers what is in view: sharp close up, still whole far out.
+    const sunOver = placeSun();
+    if (sun.castShadow) fitShadow(zoom, sunOver);
+    const sunFrom = sunSeen.copy(sun.position).sub(sun.target.position).normalize();
+    const sunKey = `${sunFrom.x.toFixed(2)},${sunFrom.y.toFixed(2)},${sunFrom.z.toFixed(2)}`;
+    if (container.dataset['sun'] !== sunKey) container.dataset['sun'] = sunKey;
     // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
     // (in the haze) and at the far zooms, where a tree is a few pixels.
     objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
+    objectsRef.current.setCloseDetail(zoom < GRASS_UNTIL);
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);

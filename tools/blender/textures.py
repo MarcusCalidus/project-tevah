@@ -1,4 +1,5 @@
-"""Textures our own scripts paint: the needle cards of the conifers.
+"""Textures our own scripts paint: the needle cards of the conifers and the plant cards of the
+ground's dressing.
 
 A needle twig (a stem with needles set along it at uneven angles) and a cypress sprig (a stem with
 short forking sprays of scale leaves) are built as real geometry and rendered from straight above
@@ -9,6 +10,18 @@ photographed textures (README, "What a model file holds").
 Output, 256 x 512 px, the stem running from the bottom centre to the top:
   assets/textures/needle_cards/needle_twig.png
   assets/textures/needle_cards/cypress_sprig.png
+
+The plant cards (models_plants.py) are made the same way, each with its base at the bottom centre:
+  assets/textures/plant_cards/grass_tuft.png    128 x 256  a tuft of grass blades fanning up and
+                                                           out from one root, none crossing another
+  assets/textures/plant_cards/scrub_sprig.png   256 x 256  a woody sprig of low scrub, forking, with
+                                                           small oval leaves
+  assets/textures/plant_cards/fern_frond.png    128 x 512  a fern frond: a stem with leaflets set
+                                                           alternately along it at a forward slant
+  assets/textures/plant_cards/reed_stems.png    256 x 512  a few reed stems fanning at a slant, long
+                                                           leaves leaning outward at sharp angles
+No two parts of a card meet at a right angle: blades, leaves and leaflets leave their stems at
+sharp angles and fan without crossing (CONTRIBUTING section 3).
 """
 
 import math
@@ -20,6 +33,8 @@ import bpy
 from tevah_lib import Vector
 
 SIZE = (256, 512)
+# picture size of each plant card (px), and its orthographic frame (width, height) in card units
+PLANT_SIZES = {"grass": (128, 256), "scrub": (256, 256), "fern": (128, 512), "reed": (256, 512)}
 
 
 def _mesh(name, verts, faces, shades):
@@ -80,7 +95,8 @@ def sprig(rng):
         prev = base
         for s in range(1, steps + 1):
             p = base + d * length * s / steps
-            w = (0.03, 0.022, 0.016)[depth] * (1 - 0.5 * s / steps)
+            # broad sprays, so a card covers most of its picture and the column reads dense
+            w = (0.042, 0.034, 0.027)[depth] * (1 - 0.4 * s / steps)
             side = Vector((-d.y, d.x, 0)) * w
             i = len(verts)
             verts.extend([tuple(prev - side), tuple(p - side * 0.85), tuple(p + side * 0.85), tuple(prev + side)])
@@ -89,7 +105,7 @@ def sprig(rng):
             prev = p
             if depth < 2 and s < steps:
                 for sgn in (1, -1):
-                    if depth == 1 and rng.random() < 0.35:
+                    if depth == 1 and rng.random() < 0.12:
                         continue
                     turn = math.radians(rng.uniform(30, 50)) * sgn
                     nd = Vector((d.x * math.cos(turn) - d.y * math.sin(turn), d.x * math.sin(turn) + d.y * math.cos(turn), 0))
@@ -100,11 +116,183 @@ def sprig(rng):
     return verts, faces, shades
 
 
+# ----- plant cards (models_plants.py) ------------------------------------------------------------
+
+
+def _rot2(d, a):
+    return Vector((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), 0))
+
+
+def _ribbon(verts, faces, shades, pts, widths, shade0, shade1, z):
+    """A tapering strip along a polyline (a blade, a stem, a leaf), lying at height z."""
+    n = len(pts)
+    left, right = [], []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = Vector((-d.y, d.x, 0)) * (widths[i] / 2)
+        left.append(len(verts))
+        verts.append((p.x - side.x, p.y - side.y, z))
+        right.append(len(verts))
+        verts.append((p.x + side.x, p.y + side.y, z))
+    for i in range(n - 1):
+        faces.append((left[i], right[i], right[i + 1], left[i + 1]))
+        shades.append(shade0 + (shade1 - shade0) * (i + 0.5) / (n - 1))
+
+
+def _curve(base, d, length, bend, steps):
+    """Points from `base` along direction `d`, turning by `bend` radians over the length."""
+    pts = [Vector(base)]
+    for k in range(1, steps + 1):
+        d = _rot2(d, bend / steps)
+        pts.append(pts[-1] + d * (length / steps))
+    return pts
+
+
+def grass(rng):
+    """A loose tuft of thin grass blades, upright in the middle and arching out at the sides, the
+    lengths uneven, a few dry ones lighter. The roots are spread along the card's foot (no dense,
+    dark middle), and bases and angles are in order across the tuft, so no blade crosses another."""
+    verts, faces, shades = [], [], []
+    n = 17
+    for i in range(n):
+        u = (i + rng.uniform(0.25, 0.75)) / n
+        a = math.radians((u - 0.5) * 2 * 30)
+        base = Vector((-0.15 + 0.3 * u, -0.49, 0))
+        d = Vector((math.sin(a), math.cos(a), 0))
+        outer = abs(u - 0.5) * 2
+        L = (0.95 - 0.4 * outer ** 1.3) * rng.uniform(0.55, 1.0) ** 0.7
+        bend = -math.copysign(1, u - 0.5) * (0.05 + 0.6 * outer ** 1.4) * rng.uniform(0.6, 1.3) * (0.5 + 0.6 * L)
+        pts = _curve(base, d, L, bend, 8)
+        w = rng.uniform(0.016, 0.024)
+        widths = [w * min(1.0, (1 - k / 8) * 1.6) ** 0.9 for k in range(9)]
+        dry = rng.random() < 0.3
+        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.72, 0.8), (rng.uniform(0.95, 1.0) if dry else rng.uniform(0.85, 0.95)), rng.uniform(0, 1))
+    return verts, faces, shades
+
+
+def _leaf(verts, faces, shades, base, d, length, width, shade, z, sides=10):
+    """A small oval leaf from its stalk end along d."""
+    side = Vector((-d.y, d.x, 0))
+    ring = []
+    for k in range(sides):
+        a = 2 * math.pi * k / sides
+        x = (1 - math.cos(a)) / 2  # 0 at the stalk, 1 at the tip
+        y = math.sin(a) * (0.5 * width) * (1 - 0.25 * x)
+        p = base + d * (x * length) + side * y
+        ring.append(len(verts))
+        verts.append((p.x, p.y, z))
+    faces.append(tuple(ring))
+    shades.append(shade)
+
+
+def scrub(rng):
+    """A woody sprig of low scrub: a stem forking into twigs at sharp angles, every twig set with
+    small oval leaves leaning forward along it, densest at the ends."""
+    verts, faces, shades = [], [], []
+    twigs = []
+
+    def branch(base, d, length, depth, side):
+        pts = _curve(base, d, length, rng.uniform(-0.25, 0.25), 6)
+        w0 = (0.022, 0.014, 0.009)[depth]
+        _ribbon(verts, faces, shades, pts, [w0 * (1 - 0.6 * k / 6) for k in range(7)], 0.25, 0.32, 0.01 * depth)
+        twigs.append((pts, depth))
+        if depth < 2:
+            for k, t in enumerate((0.3, 0.5, 0.68)[: 3 - depth]):
+                i = int(t * 6)
+                sgn = side if k % 2 == 0 else -side
+                nd = _rot2((pts[i + 1] - pts[i]).normalized(), sgn * math.radians(rng.uniform(26, 40)))
+                branch(pts[i], nd, length * rng.uniform(0.5, 0.65), depth + 1, sgn)
+
+    branch(Vector((0, -0.49, 0)), Vector((0.05, 1, 0)).normalized(), 0.8, 0, 1 if rng.random() < 0.5 else -1)
+    for pts, depth in twigs:
+        for i in range(1, len(pts) - 1):
+            for _ in range((2, 3, 4)[depth]):
+                d = (pts[i + 1] - pts[i]).normalized()
+                t = rng.uniform(0, 1)
+                p = pts[i].lerp(pts[i + 1], t)
+                sgn = 1 if rng.random() < 0.5 else -1
+                ld = _rot2(d, sgn * math.radians(rng.uniform(28, 52)))
+                L = rng.uniform(0.055, 0.08)
+                _leaf(verts, faces, shades, p, ld, L, L * rng.uniform(0.42, 0.55), rng.uniform(0.45, 0.9), 0.05 + rng.uniform(0, 0.5))
+        # a bunch of leaves at the twig's end
+        end, d = pts[-1], (pts[-1] - pts[-2]).normalized()
+        for k in range(4):
+            ld = _rot2(d, math.radians(rng.uniform(-38, 38)))
+            L = rng.uniform(0.06, 0.085)
+            _leaf(verts, faces, shades, end, ld, L, L * 0.5, rng.uniform(0.55, 0.95), 0.6 + rng.uniform(0, 0.3))
+    return verts, faces, shades
+
+
+def fern(rng):
+    """A fern frond: a short bare stalk, then long narrow leaflets set alternately on both sides of
+    the stem, slanting forward (never square to it), longest below the middle and tapering to the tip."""
+    verts, faces, shades = [], [], []
+    stem = _curve(Vector((0, -0.49, 0)), Vector((0.02, 1, 0)).normalized(), 0.93, -0.06, 24)
+    _ribbon(verts, faces, shades, stem, [0.011 * (1 - 0.75 * k / 24) for k in range(25)], 0.3, 0.45, 0.5)
+    pairs = 20
+    for k in range(pairs * 2):
+        t = 0.1 + 0.9 * (k + 0.5 * (k % 2)) / (pairs * 2)
+        i = min(23, int(t * 24))
+        p = stem[i].lerp(stem[i + 1], min(1.0, t * 24 - i))
+        d = (stem[i + 1] - stem[i]).normalized()
+        sgn = 1 if k % 2 == 0 else -1
+        L = 0.118 * math.sin(math.pi * min(1.0, 0.1 + 0.88 * t)) ** 0.7 * rng.uniform(0.92, 1.05)
+        if L < 0.014:
+            continue
+        ld = _rot2(d, sgn * math.radians(rng.uniform(58, 66)))
+        # a long, narrow leaflet, widest a third of the way out, its tip bowed toward the frond's tip
+        pts = _curve(p, ld, L, -sgn * 0.35, 6)
+        widths = [0.022 * math.sin(math.pi * min(1.0, 0.2 + 0.8 * j / 6)) ** 0.6 * (1 - j / 6) ** 0.4 for j in range(7)]
+        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.55, 0.7), rng.uniform(0.8, 1.0), 0.3 + 0.001 * k)
+    return verts, faces, shades
+
+
+def reed(rng):
+    """A few reed stems fanning out from one clump at a slant, each tapering to a point, long narrow
+    leaves leaving them at sharp angles and bowing outward."""
+    verts, faces, shades = [], [], []
+    n = 5
+    for i in range(n):
+        u = (i + 0.5) / n
+        a = math.radians(-11 + 22 * u + rng.uniform(-2, 2))
+        base = Vector((-0.045 + 0.09 * u, -0.49, 0))
+        d = Vector((math.sin(a), math.cos(a), 0))
+        H = rng.uniform(0.78, 0.95) * (1 - 0.18 * abs(u - 0.5) * 2)
+        bend = -a * 0.25
+        stem = _curve(base, d, H, bend, 10)
+        _ribbon(verts, faces, shades, stem, [0.011 * (1 - k / 10) ** 0.6 for k in range(11)], 0.4, 0.75, 0.2 + 0.01 * i)
+        out = -1 if u < 0.5 else 1
+        for k in range(5):
+            t = 0.12 + 0.15 * k + rng.uniform(-0.03, 0.03)
+            j = min(9, int(t * 10))
+            p = stem[j]
+            sd = (stem[j + 1] - stem[j]).normalized()
+            # every leaf of a stem leans the same way, outward, at a sharp angle and bowing only a
+            # little: leaves never cross one another, and cross a neighbouring stem only at a
+            # shallow angle (no small X shapes)
+            sgn = out
+            ld = _rot2(sd, -sgn * math.radians(rng.uniform(10, 16)))
+            L = rng.uniform(0.2, 0.3) * (1 - 0.35 * t)
+            pts = _curve(p, ld, L, -sgn * rng.uniform(0.1, 0.22), 6)
+            wmax = rng.uniform(0.014, 0.019)
+            widths = [wmax * math.sin(math.pi * min(1.0, 0.25 + 0.75 * s / 6)) ** 0.7 * (1 - s / 6) ** 0.5 for s in range(7)]
+            _ribbon(verts, faces, shades, pts, widths, 0.45, rng.uniform(0.75, 1.0), 0.4 + rng.uniform(0, 0.4))
+    return verts, faces, shades
+
+
+PLANTS = {"grass": grass, "scrub": scrub, "fern": fern, "reed": reed}
+PLANT_SEEDS = {"grass": 2101, "scrub": 2202, "fern": 2303, "reed": 2404}
+
+
 def render(kind, path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    rng = random.Random(1234 if kind == "twig" else 4321)
-    verts, faces, shades = (twig if kind == "twig" else sprig)(rng)
+    if kind in PLANTS:
+        rng = random.Random(PLANT_SEEDS[kind])
+        verts, faces, shades = PLANTS[kind](rng)
+    else:
+        rng = random.Random(1234 if kind == "twig" else 4321)
+        verts, faces, shades = (twig if kind == "twig" else sprig)(rng)
     _mesh(kind, verts, faces, shades)
     cam = bpy.data.cameras.new("cam")
     cam.type = "ORTHO"
@@ -119,7 +307,10 @@ def render(kind, path):
     sh.color_type = "VERTEX"
     sc.display.render_aa = "16"
     sc.render.film_transparent = True
-    sc.render.resolution_x, sc.render.resolution_y = SIZE
+    size = PLANT_SIZES.get(kind, SIZE)
+    sc.render.resolution_x, sc.render.resolution_y = size
+    if size[0] == size[1]:
+        cam.ortho_scale = 1.0
     sc.render.resolution_percentage = 100
     try:
         sc.view_settings.view_transform = "Standard"
@@ -144,4 +335,24 @@ def build_all(root):
         path = os.path.join(out, name + ".png")
         render(kind, path)
         entries.append({"path": f"assets/textures/needle_cards/{name}.png", "kind": "texture", "title": title, "source": "tools/blender/textures.py", "author": "Project Tevah (own Blender script)", "licence": "own"})
+    entries.extend(build_plants(root))
+    return entries
+
+
+PLANT_TITLES = {
+    "grass_tuft": ("grass", "Plant card: a tuft of grass blades fanning from one root, grey-scale with alpha, painted by our own script"),
+    "scrub_sprig": ("scrub", "Plant card: a woody sprig of low scrub with small oval leaves, grey-scale with alpha, painted by our own script"),
+    "fern_frond": ("fern", "Plant card: a fern frond with leaflets slanting forward along its stem, grey-scale with alpha, painted by our own script"),
+    "reed_stems": ("reed", "Plant card: reed stems fanning at a slant with long leaves, grey-scale with alpha, painted by our own script"),
+}
+
+
+def build_plants(root):
+    """The plant cards of the ground's dressing (models_plants.py)."""
+    out = os.path.join(root, "assets", "textures", "plant_cards")
+    os.makedirs(out, exist_ok=True)
+    entries = []
+    for name, (kind, title) in PLANT_TITLES.items():
+        render(kind, os.path.join(out, name + ".png"))
+        entries.append({"path": f"assets/textures/plant_cards/{name}.png", "kind": "texture", "title": title, "source": "tools/blender/textures.py", "author": "Project Tevah (own Blender script)", "licence": "own"})
     return entries

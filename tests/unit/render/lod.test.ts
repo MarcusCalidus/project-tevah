@@ -64,9 +64,27 @@ describe('the model set brought to the palette', () => {
     let g = 0;
     for (let i = 0; i < n; i++) g += c.getY(i);
     const s = sceneColours();
-    const want = s.needle.deep.linear[1] * 0.45 + s.forestFloor.deep.linear[1] * 0.55;
+    const want = s.needle.deep.linear[1] * 0.3 + s.forestFloor.deep.linear[1] * 0.3 + s.dusk.base.linear[1] * 0.4;
     expect(g / n).toBeCloseTo(want, 5);
     // Lighter vertices stay lighter.
     expect(c.getY(1)).toBeGreaterThan(c.getY(0));
+  });
+
+  it('keeps the low-detail cypress core at the needles’ own dark tone, the full core a step towards dusk', () => {
+    const mean = (name: string): number => {
+      const geometry = new BoxGeometry();
+      const n = geometry.getAttribute('position').count;
+      const colours = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) colours.set([0.02, 0.04, 0.02, 1], i * 4);
+      geometry.setAttribute('color', new BufferAttribute(colours, 4));
+      toPalette([{ name, parts: [{ geometry, material: new MeshStandardMaterial({ name: 'needles' }) }] }]);
+      const c = geometry.getAttribute('color');
+      let g = 0;
+      for (let i = 0; i < n; i++) g += c.getY(i);
+      return g / n;
+    };
+    const s = sceneColours();
+    expect(mean('conifer_cypress_a_lod1')).toBeCloseTo(s.needle.deep.linear[1] * 0.45 + s.forestFloor.deep.linear[1] * 0.55, 5);
+    expect(mean('conifer_cypress_a')).toBeLessThan(mean('conifer_cypress_a_lod1'));
   });
 });

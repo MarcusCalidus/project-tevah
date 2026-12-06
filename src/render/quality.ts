@@ -28,15 +28,20 @@ export interface Quality {
   readonly closeDetail: boolean;
   /** Multisampling of the canvas (fixed when the map is mounted). */
   readonly antialias: boolean;
+  /**
+   * Share of the ground's dressing that is drawn: grass patches at this share, the rest (ferns,
+   * rocks, old stumps, reeds, pebbles) at its square root.
+   */
+  readonly groundCover: number;
   // The herds (render/herds.ts).
   /** How many herd animals move at once at most, the nearest in view; the others hold still. */
   readonly herdAnimate: number;
 }
 
 export const QUALITIES: Readonly<Record<QualityName, Quality>> = {
-  low: { name: 'low', shadowMap: 0, treeShare: 0.6, treeDetail: 'coarse', pixelRatioCap: 1.25, shimmer: false, groundScale: 64, meshStep: 0.1, closeDetail: false, antialias: false, herdAnimate: 4 },
-  medium: { name: 'medium', shadowMap: 1024, treeShare: 0.85, treeDetail: 'fine', pixelRatioCap: 1.5, shimmer: true, groundScale: 96, meshStep: 0.07, closeDetail: true, antialias: true, herdAnimate: 8 },
-  high: { name: 'high', shadowMap: 2048, treeShare: 1, treeDetail: 'fine', pixelRatioCap: 2, shimmer: true, groundScale: 128, meshStep: 0.05, closeDetail: true, antialias: true, herdAnimate: 12 },
+  low: { name: 'low', shadowMap: 0, treeShare: 0.6, treeDetail: 'coarse', pixelRatioCap: 1.25, shimmer: false, groundScale: 64, meshStep: 0.1, closeDetail: false, antialias: false, groundCover: 0.3, herdAnimate: 4 },
+  medium: { name: 'medium', shadowMap: 1024, treeShare: 0.85, treeDetail: 'fine', pixelRatioCap: 1.5, shimmer: true, groundScale: 96, meshStep: 0.07, closeDetail: true, antialias: true, groundCover: 0.7, herdAnimate: 8 },
+  high: { name: 'high', shadowMap: 2048, treeShare: 1, treeDetail: 'fine', pixelRatioCap: 2, shimmer: true, groundScale: 128, meshStep: 0.05, closeDetail: true, antialias: true, groundCover: 1, herdAnimate: 12 },
 };
 
 export function isQualityName(value: unknown): value is QualityName {
