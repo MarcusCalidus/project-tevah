@@ -133,7 +133,7 @@
   "ui.forecast.food_short": "The food won't last until the next harvest. Seasons it lasts: {seasons}.",
   "ui.forecast.food_short_crop": "With the crop the fields are expected to give, seasons the food lasts: {seasons}.",
   "ui.forecast.tools_worn": "{set}: {condition}. Work with them is slower.",
-  "ui.forecast.stage_needs_design": "{stage}: set its design first.",
+  "ui.forecast.stage_needs_design": "{stage}: set the design for {part} first.",
   "ui.forecast.stage_needs.beams": "{stage}: beams still needed: {remaining}.",
   "ui.forecast.stage_needs.pitch": "{stage}: {remaining} more prepared tar needed.",
   "ui.forecast.stage_complete": "{stage}: all the material is in place.",
@@ -187,7 +187,7 @@
   "ui.design.plan_scale": "The person and the tree beside the ark show its size.",
   "ui.bar.season": "Year {year}, {season}",
   "ui.bar.stage_none": "Every stage is built.",
-  "ui.bar.stage_design": "{stage}: set its design",
+  "ui.bar.stage_design": "{stage}: design needed for {part}",
   "ui.bar.stage_progress": "{stage}: {built} of {amount} in place",
   "ui.bar.saving_off": "Not saved",
   "ui.bar.saving_conflict": "Save conflict",
@@ -338,5 +338,10 @@
   "ui.bar.back_to_closing": "Back",
   "ui.map.label_look": "The map with the finished ark. Arrow keys move the view, plus and minus zoom.",
   "ui.forecast.no_worship": "No worship evening is planned this season. Without one, the family's unity suffers.",
-  "ui.forecast.no_rest": "No rest days are planned this season. Without rest, the family's unity suffers."
+  "ui.forecast.no_rest": "No rest days are planned this season. Without rest, the family's unity suffers.",
+  "ui.bar.stage_design_two": "{stage}: design needed for {first} and {second}",
+  "ui.forecast.stage_needs_design_two": "{stage}: set the designs for {first} and {second} first.",
+  "ui.plan.design_needed_two": "The ark's {first} and {second} need their design before building can go on.",
+  "ui.design.missing_one": "Still to set before building can go on: {part}.",
+  "ui.design.missing_two": "Still to set before building can go on: {first} and {second}."
 }

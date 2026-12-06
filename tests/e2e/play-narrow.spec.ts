@@ -228,17 +228,17 @@ for (const lang of LANGS) {
   });
 }
 
-test('a new plan says that no evening and no rest days are planned, and the lines go when the plan has them', async ({ page }) => {
+test('a new plan keeps rest days and says that no evening is planned; the line about rest comes when rest is turned off', async ({ page }) => {
   await open(page, 'early', 'en');
   await openPlan(page);
   const risks = page.locator('.plan-sheet .fact-risk');
-  await expect(risks).toHaveCount(2);
+  await expect(risks).toHaveCount(1);
   for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
   await page.locator('.plan-sheet .forecast').scrollIntoViewIfNeeded();
-  await expectLayout(page, 'the plan with both lines');
+  await expectLayout(page, 'the plan with one line');
   await page.locator('#worship-format').selectOption({ index: 3 });
-  await expect(risks).toHaveCount(1);
-  await page.locator('.plan-sheet .switch').first().click();
   await expect(risks).toHaveCount(0);
-  await expectLayout(page, 'the plan with neither line');
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(risks).toHaveCount(1);
+  await expectLayout(page, 'the plan with the line about rest');
 });
