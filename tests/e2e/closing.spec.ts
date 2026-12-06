@@ -31,6 +31,10 @@ async function openClosing(page: Page, lang: Lang): Promise<void> {
   await openGame(page, `lang=${lang}&fixture=complete&quality=low`);
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  // The closing frames the ark with the map's first frame. On a slow software renderer that frame can be seconds
+  // away after the map says it is ready: wait for it here, so that the tests' own short waits measure the camera
+  // and not the machine.
+  await expect.poll(async () => Number(await map(page).getAttribute('data-frames')), { timeout: 60_000 }).toBeGreaterThan(0);
 }
 
 /** Where the ark's eight hexes are on screen and where the panel is: every hex must be in view and clear of the panel. */
