@@ -55,3 +55,27 @@ export async function openGame(page: Page, query: string): Promise<void> {
   await page.goto(`/?nosave=1&${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
 }
+
+/**
+ * A wide font on the whole page. The interface uses the system's own font, which is narrow on a Mac and wider on Linux
+ * (DejaVu Sans), Android (Roboto) and Windows (Segoe UI); a layout that holds only with the narrow one overflows for those
+ * players. Verdana is as wide as DejaVu Sans, and where it is missing (on Linux) DejaVu Sans stands in for it.
+ */
+export const WIDE_FONT_CSS = '*, *::before, *::after { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
+
+/** Runs a check with the wide font forced on the page, and takes the font away again. */
+export async function withWideFont<T>(page: Page, check: () => Promise<T>): Promise<T> {
+  await page.evaluate(async (css) => {
+    const style = document.createElement('style');
+    style.id = 'wide-font-for-tests';
+    style.textContent = css;
+    document.head.append(style);
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, WIDE_FONT_CSS);
+  try {
+    return await check();
+  } finally {
+    await page.evaluate(() => document.getElementById('wide-font-for-tests')?.remove());
+  }
+}

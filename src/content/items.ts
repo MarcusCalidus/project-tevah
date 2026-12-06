@@ -574,6 +574,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.amounts.title', 'note.assumption.amounts.body'],
     references: [],
   },
+  // docs/tier1-rules.md, section 17, item 35; decision 79. Genesis 6:15 is cited, not told again.
+  {
+    id: 'note.assumption.building_site',
+    kind: 'note',
+    textKeys: ['note.assumption.building_site.title', 'note.assumption.building_site.body'],
+    references: ['Genesis 6:15'],
+  },
   {
     id: 'note.assumption.design_options',
     kind: 'note',
@@ -727,6 +734,21 @@ export const contentItems: readonly ContentItem[] = [
     kind: 'note',
     textKeys: ['note.assumption.roof_window.title', 'note.assumption.roof_window.body'],
     references: ['Genesis 6:16'],
+  },
+  // CONTRIBUTING section 4 (no rudder or sail: the lead's reading of docs/history-notes.md, B1);
+  // decision 17 (no keel, no pointed bow). Genesis 6:14-16 is cited, not told again.
+  {
+    id: 'note.assumption.ark_shape',
+    kind: 'note',
+    textKeys: ['note.assumption.ark_shape.title', 'note.assumption.ark_shape.body'],
+    references: ['Genesis 6:14-16'],
+  },
+  // The entrance's leaf and ramp on the map. Genesis 6:16 in the panel's own text; Genesis 7:16 cited only.
+  {
+    id: 'note.assumption.entrance',
+    kind: 'note',
+    textKeys: ['note.assumption.entrance.title', 'instruction.door.body', 'note.assumption.entrance.body'],
+    references: ['Genesis 6:16', 'Genesis 7:16'],
   },
   {
     id: 'note.assumption.building_time',

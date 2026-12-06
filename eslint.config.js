@@ -9,6 +9,7 @@ import layers from './tools/eslint-rules/layers.ts';
 import network from './tools/eslint-rules/network.ts';
 import sim from './tools/eslint-rules/sim.ts';
 import skips from './tools/eslint-rules/skips.ts';
+import vacuousTests from './tools/eslint-rules/vacuous-tests.ts';
 
 const code = '{ts,js,mjs,cjs}';
 
@@ -56,7 +57,7 @@ export default tseslint.config(
   {
     plugins: {
       tevah: {
-        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim },
+        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim },
       },
     },
     rules: {
@@ -64,6 +65,7 @@ export default tseslint.config(
       // No request to a remote host from anywhere: the game, a tool or a test. `src/` is stricter, see below.
       'tevah/no-network': ['error', { scope: 'tooling' }],
       'tevah/no-skipped-tests': ['error', { root: import.meta.dirname }],
+      'tevah/no-vacuous-tests': 'error',
       'tevah/no-import-meta-env': ['error', { root: import.meta.dirname, allowed: 'src/i18n/index.ts' }],
       '@typescript-eslint/consistent-type-imports': 'error',
       // A suppression says why, on the same line.

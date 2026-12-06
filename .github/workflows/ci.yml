@@ -20,7 +20,10 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A limit against a hung run, not a check: with the 3D map the browser tests take 25 to 50 minutes here
+    # (two workers, software rendering, and runners that differ in speed by a factor of two from run to run).
+    # The first run of step 7 was cancelled at 20 minutes with 728 of 1,321 done.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

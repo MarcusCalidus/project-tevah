@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import type { Project } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { deployedUrl, port, pseudoUrl } from './tests/e2e/ports.ts';
 import { PORT_OFFSETS, portBase } from './tools/lib/ports.ts';
 
@@ -18,29 +19,58 @@ if (process.env['TEST_WORKER_INDEX'] === undefined && process.env['VITEST'] === 
 
 const common = { browserName: 'chromium' as const, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' as const };
 
+/**
+ * The pattern for one spec file, anchored at both ends: a bare /screens\.spec/ also matches rotate-screens.spec,
+ * and a spec that two patterns claim can end up in no project at all (tests/unit/e2e-projects.test.ts).
+ */
+const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.ts$`);
+
+// Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there, so that
+// every test that runs in a project asserts something there (no test ends early because it does not apply).
+const MAP = spec('map'); // camera, mouse, keys, stillness: where the map is shown
+const MAP_TOUCH = spec('map-touch'); // two fingers: touch screens only
+const MAP_PHONE = spec('map-phone'); // the landscape phone's opening zoom
+const MAP_ROTATE = spec('map-rotate'); // the upright phone: the rotate screen hides the map
+const MAP_HEAVY = spec('map-heavy');
+const MAP_SMOKE = spec('map-smoke');
+const FIXTURE_WALK = spec('pseudo-walk'); // every fixture in the pseudo-language: every project but phone-landscape-slow
+const TITLE = spec('title');
+const PLAY = spec('play'); // the play screen: the three sizes of the gate only
+const CLOSING = spec('closing'); // the finished ark behind the closing: every project that shows the map and the screens
+const PLAY_NARROW = spec('play-narrow'); // the play screen on an upright tablet and in narrow windows: the three layout projects only
+const INTERFACE = [spec('screens'), spec('design'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
+const ROTATE_SCREENS = spec('rotate-screens'); // the upright phone only
+const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
+// The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
+const layoutOnly = { testIgnore: [PLAY, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
+
 const projects: Project[] = [
-  { name: 'desktop', use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
-  { name: 'tablet', use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
+  { name: 'desktop', testIgnore: [ROTATE_SCREENS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
+  { name: 'tablet', testIgnore: [ROTATE_SCREENS, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
   {
     name: 'phone-landscape',
+    testIgnore: [ROTATE_SCREENS, MAP_ROTATE, ...NOT_GATE],
     use: { ...common, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: false },
   },
   {
     // An iPad held upright: touch, but not a phone.
     name: 'tablet-portrait',
+    ...layoutOnly,
     use: { ...common, viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: false },
   },
   {
     // A narrow desktop window: taller than wide, mouse.
     name: 'desktop-narrow',
+    ...layoutOnly,
     use: { ...common, viewport: { width: 500, height: 800 } },
     metadata: { rotateScreen: false },
   },
   {
     // An iPad in Slide Over: a narrow, tall window (320 px) on a screen that is 820 px wide, touch.
     name: 'tablet-slide-over',
+    ...layoutOnly,
     use: { ...common, viewport: { width: 320, height: 1180 }, screen: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: false },
   },
@@ -49,11 +79,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: /title\.spec/,
+    testIgnore: [PLAY, CLOSING, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
+    testIgnore: [PLAY, PLAY_NARROW, CLOSING, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },
@@ -64,7 +95,21 @@ const projects: Project[] = [
     },
     metadata: { rotateScreen: false },
   },
+  {
+    // The full paints at medium quality and the long observations: one at a time, in one project (serial in the spec).
+    name: 'map-heavy',
+    testMatch: MAP_HEAVY,
+    use: { ...common, viewport: { width: 1440, height: 900 } },
+    metadata: { rotateScreen: false },
+  },
 ];
+
+/** Workers: TEVAH_E2E_WORKERS wins; CI has 4 cores and software rendering, so two; locally half the cores. */
+function workerCount(): number {
+  const wanted = Number(process.env['TEVAH_E2E_WORKERS']);
+  if (Number.isInteger(wanted) && wanted > 0) return wanted;
+  return process.env['CI'] ? 2 : Math.max(1, Math.floor(availableParallelism() / 2));
+}
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -72,8 +117,10 @@ export default defineConfig({
   // Never allow a left-over `.only`, on a laptop as in CI: the local gate must match CI.
   forbidOnly: true,
   retries: 0,
+  workers: workerCount(),
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : [['list']],
-  timeout: 30_000,
+  // Specs that open the 3D map set their own, longer limit (a software renderer paints slowly); a limit is not a check.
+  timeout: 60_000,
   expect: { timeout: 10_000 },
   // The deployed build is the default; specs that need ?lang=xx switch to the pseudo-language build.
   use: { baseURL: deployedUrl },

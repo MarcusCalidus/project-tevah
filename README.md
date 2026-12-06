@@ -33,6 +33,10 @@ The account leaves many details open: where the ark was built, with which tools,
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its rules bind every change. How the code is laid out is in [docs/development.md](docs/development.md), and the game's rules are in [docs/tier1-rules.md](docs/tier1-rules.md).
 
+## Credits
+
+Third-party textures and models are used under the CC0 licence and are listed with their sources and authors in [docs/assets.md](docs/assets.md).
+
 ## License
 
 Not open source. See [LICENSE](LICENSE).

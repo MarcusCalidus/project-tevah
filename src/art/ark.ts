@@ -1,0 +1,606 @@
+/**
+ * The ark on the building ground, put together from the view: which piece of the ark kit stands
+ * where, how far each build stage has come, where the work goes on, and the gear and the people at
+ * that work. Pure functions of the map and the player's view; nothing is drawn here.
+ *
+ * The kit (tools/blender/ark_build.py, whose docstring is the contract) cuts the hull into bays of
+ * 25 cubits, each with every build step as its own node. A design of N bays stands on the ark's row
+ * with its east end at the building ground's `arkEast`, running west. The design's width, height,
+ * light gap and deck count are scales and positions of the nodes; nothing else of a design changes a
+ * node's shape. Positions are world units (a hex is 20 m; x east, y south, as hex.ts), heights and
+ * node positions metres above the ark's base.
+ *
+ * What the view does not set does not exist here: no hull size, no ark (the pegged outline only);
+ * a stage whose design section is not set (its amount is null) shows nothing; a wall height that
+ * depends on the light gap uses no gap until the gap is set, so nothing of a commanded value shows
+ * before the player has chosen it.
+ */
+
+import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
+import { buildingGround } from './ground.ts';
+
+// ----- The kit's numbers (ark_build.py), metres -----
+
+/** A cubit, metres. */
+const C = 0.445;
+/** One bay: 25 cubits of the length. */
+export const BAY_CUBITS = 25;
+export const BAY_M = BAY_CUBITS * C;
+/** Top of the walls as built, the top of the lowest deck, and one storey of the commanded design. */
+const HW = 12.905;
+const Z1 = 0.88;
+const STOREY = 4.0083;
+/** Where the far file's floor lies above its node's origin, metres: its origin is its own top. */
+export const FAR_FLOOR_AT = 0;
+/** The width the kit's files are built for (the commanded 50 cubits). */
+const FILE_W = 50 * C;
+/** The far stand-ins are the whole commanded ark: 12 bays. */
+const FAR_BAYS = 12;
+/** Metres to world units. */
+const M = 1 / 20;
+
+/** Plank courses of a wall (models_ark.py): frame_2 lays 0–8, frame_3 8–19, frame_4 19–30; tar outside by thirds, inside by halves. */
+const COURSES = 30;
+const FRAME_TOPS = [0, 8, 19, 30];
+/** One level of the staging, metres (models_ark_gear.py), and how far a pole's top lies below its platform. */
+const LEVEL = 2.8;
+const POLE_BELOW = 0.24;
+/** Sections of the staging stand this far apart along the hull (each ramp starts at the platform before it). */
+const SECTION_STEP = 10;
+
+export type ArkFile = 'mid' | 'end' | 'far';
+
+/** One node of the kit, placed. */
+export interface ArkPiece {
+  readonly file: ArkFile;
+  readonly node: string;
+  /** The bay (0 = west), or -1 for a far stand-in of the whole ark. */
+  readonly bay: number;
+  /** Mirrored along the length (scale x = −1): the east end bay, and every other middle bay. */
+  readonly mirror: boolean;
+  /** World x of the bay's middle (or of the ark's, for a far stand-in). */
+  readonly x: number;
+  /** The node's position above the ark's base, metres. */
+  readonly y: number;
+  /** Scales of the node: along the length, up, across. */
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly stage: StageId;
+}
+
+/** The ark's size and place. */
+export interface ArkShape {
+  readonly bays: number;
+  /** World x of the west and east ends and of the middle; world y of the middle of the row. */
+  readonly west: number;
+  readonly east: number;
+  readonly centreX: number;
+  readonly rowY: number;
+  /** Half the width, world units. */
+  readonly halfWidth: number;
+  /** Height of the walls and of the whole hull, metres; the light gap, metres (0 while not set). */
+  readonly wallTop: number;
+  readonly height: number;
+  readonly gap: number;
+  /** Deck count, or null while the decks are not set. */
+  readonly decks: number | null;
+  /** The middle bay with the side entrance or the hatch on top. */
+  readonly doorBay: number;
+  /** World x of each bay's middle. */
+  readonly bayX: readonly number[];
+}
+
+/** Where the work goes on: the stage being built, its step and its bay. */
+export interface ArkWork {
+  readonly stage: StageId;
+  /** Step within the stage (0-based) and bay being worked on. */
+  readonly step: number;
+  readonly bay: number;
+  /** World x of that bay's middle. */
+  readonly x: number;
+  /** Levels of staging needed along the south wall (0: none). */
+  readonly level: number;
+  /** What kind of work it is. */
+  readonly kind: 'carpentry' | 'coat_out' | 'coat_in';
+  /** Planks are laid in this work (stacks of planks beside it). */
+  readonly planks: boolean;
+}
+
+export type GearKind = 'scaffold' | 'beamStack' | 'plankStack' | 'tarPot' | 'chips' | 'hewing' | 'climbPole';
+
+/** A piece of gear of the building ground. `rotation` as placement.ts (0 = the model's own front to the south). */
+export interface GearPlace {
+  readonly kind: GearKind;
+  /** For the staging: its level, 1–4. */
+  readonly level: number;
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  /** Half its size along x and y (world units), to keep people and other gear clear of it. */
+  readonly halfX: number;
+  readonly halfY: number;
+}
+
+/** Where a member at a kind of work stands, facing `rotation` (family.ts: facing (sin r, cos r)). */
+export interface WorkSpot {
+  readonly doing: 'hew' | 'join' | 'coat' | 'boil_tar';
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+}
+
+export interface ArkPlan {
+  readonly shape: ArkShape;
+  /** Every node shown at full and middle detail, after the culling of what later steps hide. */
+  readonly pieces: readonly ArkPiece[];
+  /** The same state for the far zooms: far stand-ins for whole finished parts, bay nodes for the rest. */
+  readonly far: readonly ArkPiece[];
+  readonly work: ArkWork | null;
+  /** How much of the design is built, 0–1 (for the planning view). */
+  readonly built: number;
+}
+
+/** The design's numbers, or null while the hull's size is not set. */
+function sizeOf(view: PlayerView): { length: number; width: number; height: number; gap: number; decks: number | null } | null {
+  const d = view.design;
+  const length = typeof d.hull_length === 'number' ? d.hull_length : null;
+  const width = typeof d.hull_width === 'number' ? d.hull_width : null;
+  const height = typeof d.hull_height === 'number' ? d.hull_height : null;
+  if (!length || !width || !height) return null;
+  return { length, width, height, gap: typeof d.window_gap === 'number' ? d.window_gap : 0, decks: typeof d.deck_count === 'number' ? d.deck_count : null };
+}
+
+/** The ark's size and place for a view, or null while the hull's size is not set. */
+export function arkShape(map: GameMap, view: PlayerView): ArkShape | null {
+  const size = sizeOf(view);
+  const g = buildingGround(map);
+  if (!size || !g) return null;
+  const bays = Math.max(2, Math.round(size.length / BAY_CUBITS));
+  const length = bays * BAY_M * M;
+  const east = g.arkEast;
+  const west = east - length;
+  const centreX = (east + west) / 2;
+  const bayX = Array.from({ length: bays }, (_, b) => centreX + (b - (bays - 1) / 2) * BAY_M * M);
+  const height = size.height * C;
+  const gap = size.gap * C;
+  return { bays, west, east, centreX, rowY: g.rowY, halfWidth: (size.width * C * M) / 2, wallTop: height - gap, height, gap, decks: size.decks, doorBay: Math.floor(bays / 2), bayX };
+}
+
+/** The nodes a stage shows, step by step, and in which bays each step stands. */
+interface StageSteps {
+  /** Nodes of each step (a step may place several nodes; `deck` repeats a node on every storey). */
+  readonly steps: readonly (readonly string[])[];
+  /** The bays a step stands in (all, or the one with the entrance). */
+  readonly bays: readonly number[];
+  /** Order of the units: step by step over all bays, or (the roof) first step everywhere and then bay by bay. */
+  readonly order: 'steps' | 'roof';
+}
+
+function stepsOf(stage: StageId, view: PlayerView, shape: ArkShape): StageSteps | null {
+  const all = shape.bayX.map((_, b) => b);
+  const d = view.design;
+  switch (stage) {
+    case 'frame':
+      return { steps: [['frame_1'], ['frame_2'], ['frame_3'], ['frame_4']], bays: all, order: 'steps' };
+    case 'deck_1':
+    case 'deck_2':
+    case 'deck_3':
+    case 'deck_4': {
+      const k = Number(stage.slice(5));
+      if (shape.decks === null || k > shape.decks) return null;
+      return { steps: [[`deck${k}_1`], [`deck${k}_2`]], bays: all, order: 'steps' };
+    }
+    case 'compartments':
+      if (shape.decks === null) return null;
+      if (d.compartments_layout === 'open_holds') return { steps: [['rooms_b_1']], bays: all, order: 'steps' };
+      if (d.compartments_layout === 'compartments') return { steps: [['rooms_a_1'], ['rooms_a_2'], ['rooms_a_3']], bays: all, order: 'steps' };
+      return null;
+    case 'coating': {
+      const out = d.coating_sides === 'outside' || d.coating_sides === 'both';
+      const inside = d.coating_sides === 'inside' || d.coating_sides === 'both';
+      const steps = [...(out ? [['tar_out_1'], ['tar_out_2'], ['tar_out_3']] : []), ...(inside ? [['tar_in_1'], ['tar_in_2']] : [])];
+      return steps.length > 0 ? { steps, bays: all, order: 'steps' } : null;
+    }
+    case 'window': {
+      if (typeof d.window_gap !== 'number') return null;
+      const tarred = d.coating_sides === 'outside' || d.coating_sides === 'both';
+      return { steps: [['roof_1'], ['roof_2'], tarred ? ['roof_3', 'roof_tar'] : ['roof_3']], bays: all, order: 'roof' };
+    }
+    case 'door':
+      if (d.door_position === 'side') return { steps: [['door_side']], bays: [shape.doorBay], order: 'steps' };
+      if (d.door_position === 'end') return { steps: [['door_end']], bays: [0], order: 'steps' };
+      if (d.door_position === 'top') return { steps: [['door_top']], bays: [shape.doorBay], order: 'steps' };
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** Units done of a stage of `units` in all: everything once it is finished, else its share of the amount, rounded down. */
+function unitsDone(info: StageInfo, units: number): number {
+  if (info.finished) return units;
+  if (!info.amount || info.amount <= 0) return 0;
+  return Math.max(0, Math.min(units, Math.floor((info.built / info.amount) * units + 1e-9)));
+}
+
+/** The unit (0-based) of step `step` in the `i`-th of the stage's bays. */
+function unitOf(s: StageSteps, step: number, i: number): number {
+  const n = s.bays.length;
+  if (s.order === 'roof') return step === 0 ? i : n + i * (s.steps.length - 1) + (step - 1);
+  return step * n + i;
+}
+
+/** The step and bay index of unit `u`. */
+function atUnit(s: StageSteps, u: number): { step: number; i: number } {
+  const n = s.bays.length;
+  if (s.order === 'roof') {
+    if (u < n) return { step: 0, i: u };
+    const k = u - n;
+    const per = s.steps.length - 1;
+    return { step: 1 + (k % per), i: Math.floor(k / per) };
+  }
+  return { step: Math.floor(u / n), i: u % n };
+}
+
+/** The bays whose file is mirrored: the east end bay, and every other middle bay (never the entrance's). */
+function mirrored(shape: ArkShape, b: number): boolean {
+  if (b === shape.bays - 1) return true;
+  if (b === 0) return false;
+  return b % 2 === 0 && b !== shape.doorBay;
+}
+
+/** Position and scales of a bay node (the contract's table). */
+function nodeFrame(node: string, shape: ArkShape, storey: number): { y: number; sy: number } {
+  const s = shape.wallTop / HW;
+  const n = shape.decks ?? 3;
+  const r = (s * (HW - Z1)) / (n * STOREY);
+  const storeyAt = (j: number): number => s * Z1 + (j - 1) * ((s * (HW - Z1)) / n);
+  const deck = /^deck([1-4])_/.exec(node);
+  if (deck) {
+    const k = Number(deck[1]);
+    return k === 1 ? { y: 0, sy: s } : { y: storeyAt(k), sy: r };
+  }
+  if (node.startsWith('rooms_')) return { y: storeyAt(storey), sy: r };
+  if (node === 'roof_1') return { y: shape.wallTop, sy: Math.max(0.05, shape.gap / C) };
+  if (node === 'roof_2' || node === 'roof_3' || node === 'roof_tar' || node === 'door_top') return { y: shape.height, sy: 1 };
+  return { y: 0, sy: s };
+}
+
+/** Which bay nodes stand, as the view's stages have come. */
+function shownNodes(view: PlayerView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
+  const out: { stage: StageId; node: string; bay: number }[] = [];
+  for (const info of view.stages) {
+    if (info.amount === null) continue;
+    const s = stepsOf(info.stage, view, shape);
+    if (!s) continue;
+    const units = s.steps.length * s.bays.length;
+    const done = unitsDone(info, units);
+    s.steps.forEach((nodes, step) => {
+      s.bays.forEach((bay, i) => {
+        if (unitOf(s, step, i) >= done) return;
+        for (const node of nodes) out.push({ stage: info.stage, node, bay });
+      });
+    });
+  }
+  return out;
+}
+
+/** Whether a bay is closed over: its roof (both halves) is on. */
+function roofed(nodes: readonly { node: string; bay: number }[], bay: number): boolean {
+  return nodes.some((n) => n.bay === bay && n.node === 'roof_2') && nodes.some((n) => n.bay === bay && n.node === 'roof_3');
+}
+
+/** Whether deck k of a bay is laid whole. */
+function decked(nodes: readonly { node: string; bay: number }[], bay: number, k: number): boolean {
+  return nodes.some((n) => n.bay === bay && n.node === `deck${k}_1`) && nodes.some((n) => n.bay === bay && n.node === `deck${k}_2`);
+}
+
+/**
+ * The pieces of the nodes shown, without those that later steps hide from every view the camera can
+ * reach: inside a roofed bay nothing of the decks, the rooms or the inside coat; under a whole deck
+ * the deck below it and the rooms below it. The walls are whole before any deck is laid (the frame
+ * comes first), so what is inside is seen from above only, or through the entrance in its own bay.
+ */
+function piecesOf(shape: ArkShape, nodes: readonly { stage: StageId; node: string; bay: number }[]): ArkPiece[] {
+  const n = shape.decks ?? 3;
+  const w = (shape.halfWidth * 2) / M / FILE_W;
+  const out: ArkPiece[] = [];
+  const doors = new Set(nodes.filter((d) => d.node.startsWith('door')).map((d) => d.bay));
+  for (const { stage, node, bay } of nodes) {
+    const open = doors.has(bay);
+    const inside = /^(deck|rooms_|tar_in)/.test(node);
+    if (inside && !open && roofed(nodes, bay)) continue;
+    const storeys = node.startsWith('rooms_') ? Array.from({ length: n }, (_, j) => j + 1) : [0];
+    for (const storey of storeys) {
+      if (!open) {
+        const deck = /^deck([1-4])_/.exec(node);
+        if (deck && Number(deck[1]) < n && decked(nodes, bay, Number(deck[1]) + 1)) continue;
+        if (storey > 0 && storey < n && decked(nodes, bay, storey + 1)) continue;
+      }
+      const f = nodeFrame(node, shape, storey);
+      const file: ArkFile = node === 'door_end' || bay === 0 || bay === shape.bays - 1 ? 'end' : 'mid';
+      out.push({ file, node, bay, mirror: mirrored(shape, bay), x: shape.bayX[bay] as number, y: f.y, sx: 1, sy: f.sy, sz: w, stage });
+    }
+  }
+  return out;
+}
+
+/**
+ * The far version: once the frame is whole, the far stand-ins take the place of the bay nodes they
+ * show, each only once its node stands in every bay, and each where the design has it (ark_build.py):
+ * the shell for the frame (walls scaled to the design's wall height), the top deck at the design's top
+ * storey while the hull is open, the outer coat, the light gap at the walls' top scaled to the design's
+ * gap, the roof and its coat at the roof's edge. While no gap is set there is no gap and no roof. What
+ * has no stand-in (an entrance, a roof still being laid, the decks below the top, the rooms, the
+ * inside coat) stays as bay nodes (the low-detail files).
+ */
+function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
+  const finished = (id: StageId): boolean => view.stages.some((s) => s.stage === id && s.finished);
+  if (!finished('frame')) return [...pieces];
+  const s = shape.wallTop / HW;
+  const n = shape.decks;
+  const w = (shape.halfWidth * 2) / M / FILE_W;
+  const sx = shape.bays / FAR_BAYS;
+  const everyBay = (...names: string[]): boolean => names.every((name) => new Set(pieces.filter((p) => p.node === name).map((p) => p.bay)).size === shape.bays);
+  const coat = view.design.coating_sides;
+  const outside = coat === 'outside' || coat === 'both';
+  const gap = shape.gap > 0 && everyBay('roof_1');
+  const roof = gap && everyBay('roof_2', 'roof_3');
+  const roofTar = roof && everyBay('roof_tar');
+  const topDeck = n !== null && finished(`deck_${n}` as StageId) && !roof;
+  const coated = outside && everyBay('tar_out_3');
+  const far = (node: string, stage: StageId, y = 0, sy = s): ArkPiece => ({ file: 'far', node, bay: -1, mirror: false, x: shape.centreX, y, sx, sy, sz: w, stage });
+  const out: ArkPiece[] = [far('far_shell', 'frame')];
+  if (topDeck && n !== null) {
+    // The floor's origin is its top: at the design's top deck.
+    const top = nodeFrame(`deck${n}_1`, shape, 0);
+    const at = n === 1 ? s * Z1 : top.y;
+    out.push(far('far_floor', `deck_${n}` as StageId, at - FAR_FLOOR_AT, 1));
+  }
+  if (coated) out.push(far('far_coat', 'coating'));
+  if (gap) {
+    const f = nodeFrame('roof_1', shape, 0);
+    out.push(far('far_gap', 'window', f.y, f.sy));
+  }
+  if (roof) out.push(far('far_roof', 'window', shape.height, 1));
+  if (roofTar) out.push(far('far_roof_tar', 'window', shape.height, 1));
+  const replaced = (p: ArkPiece): boolean =>
+    p.node.startsWith('frame_') ||
+    (topDeck && p.node.startsWith(`deck${n}_`)) ||
+    (coated && p.node.startsWith('tar_out')) ||
+    (gap && p.node === 'roof_1') ||
+    (roof && (p.node === 'roof_2' || p.node === 'roof_3')) ||
+    (roofTar && p.node === 'roof_tar');
+  for (const p of pieces) if (!replaced(p)) out.push(p);
+  return out;
+}
+
+/** The work going on: the first unit not yet built of the stage being built. */
+function workOf(view: PlayerView, shape: ArkShape): ArkWork | null {
+  const info = view.stages.find((s) => s.current) ?? view.stages.find((s) => s.stage === view.currentStage);
+  if (!info || info.amount === null || info.finished) return null;
+  const s = stepsOf(info.stage, view, shape);
+  if (!s) return null;
+  const units = s.steps.length * s.bays.length;
+  const done = unitsDone(info, units);
+  if (done >= units) return null;
+  const { step, i } = atUnit(s, done);
+  const bay = s.bays[i] as number;
+  const node = s.steps[step]?.[0] ?? '';
+  const scale = shape.wallTop / HW;
+  // How tall the wall beside the staging already is, and how high the work reaches (metres).
+  let wall = shape.wallTop;
+  let reach = 0;
+  let kind: ArkWork['kind'] = 'carpentry';
+  let planks = true;
+  if (info.stage === 'frame') {
+    wall = step === 0 ? 0 : (scale * HW * (FRAME_TOPS[step - 1] as number)) / COURSES;
+    reach = step === 0 ? 0 : (scale * HW * (FRAME_TOPS[step] as number)) / COURSES;
+    planks = step > 0;
+  } else if (/^deck_/.test(info.stage)) {
+    const f = nodeFrame(node, shape, 0);
+    reach = Number(info.stage.slice(5)) > 1 ? f.y : 0;
+  } else if (info.stage === 'compartments') {
+    reach = 0;
+  } else if (info.stage === 'coating') {
+    planks = false;
+    const outSteps = s.steps.filter((x) => x[0]?.startsWith('tar_out')).length;
+    if (step < outSteps) {
+      kind = 'coat_out';
+      reach = (scale * HW * (step + 1)) / 3;
+    } else kind = 'coat_in';
+  } else if (info.stage === 'window') {
+    reach = shape.wallTop;
+  } else if (info.stage === 'door') {
+    reach = 0;
+  }
+  const level = reach < LEVEL ? 0 : Math.max(0, Math.min(4, Math.floor(reach / LEVEL), Math.floor((wall + POLE_BELOW) / LEVEL)));
+  return { stage: info.stage, step, bay, x: shape.bayX[bay] as number, level, kind, planks };
+}
+
+/** The ark for a view, or null while the hull's size is not set. */
+export function arkPlan(map: GameMap, view: PlayerView): ArkPlan | null {
+  const shape = arkShape(map, view);
+  if (!shape) return null;
+  const nodes = shownNodes(view, shape);
+  const pieces = piecesOf(shape, nodes);
+  let amount = 0;
+  let built = 0;
+  for (const s of view.stages) {
+    if (s.amount === null || !stepsOf(s.stage, view, shape)) continue;
+    amount += s.amount;
+    built += s.finished ? s.amount : Math.min(s.amount, s.built);
+  }
+  return { shape, pieces, far: farOf(view, shape, pieces), work: workOf(view, shape), built: amount > 0 ? built / amount : 0 };
+}
+
+// ----- The gear and the people at the work -----
+
+/** Sizes of the gear models (metres, from the files): half length along x and half depth across. */
+const GEAR_SIZE: Readonly<Record<Exclude<GearKind, 'scaffold'>, { x: number; y: number }>> = {
+  beamStack: { x: 4.75, y: 0.7 },
+  plankStack: { x: 3.2, y: 0.5 },
+  tarPot: { x: 1.2, y: 1.2 },
+  chips: { x: 1.6, y: 1.2 },
+  hewing: { x: 3.6, y: 1.1 },
+  climbPole: { x: 0.7, y: 0.15 },
+};
+/**
+ * How the tools are turned (radians, placement.ts). Their handles lie in the view's direction (the
+ * axe's comes down towards the viewer, the adze's and the mallet's rise away on to their logs;
+ * render/tools.ts sets them at a slant), turned a little off it so none is seen end on.
+ */
+const TOOL_SLANT = [0.4, -0.4, 0.35] as const;
+/** A pile of four or five logs (the map's log pile at its scale), half length and depth, metres. */
+const LOGS_SIZE = { x: 2.4, y: 1.4 };
+/** Where the staging stands off the wall (its middle, metres), and the row of the stacks and trestles. */
+const STAGING_OFF = 1.0;
+const GEAR_ROW = 3.7;
+/** Without a hull, how far the row of gear stands in from the building ground's south edge, metres. */
+const GEAR_EDGE = 3.5;
+/** Room left between two pieces of gear in the row, metres. */
+const GEAR_GAP = 2.2;
+/** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
+const AT_END = 0.9;
+const OFF_WALL = 0.8;
+
+/** A pile of logs from the forest, waiting to be hewn (drawn by the map's objects, as every log pile). */
+export interface LogsPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly count: number;
+  readonly rotation: number;
+}
+
+/** A tool laid by at the hewing trestle. */
+export interface ToolPlace {
+  readonly kind: 'axe' | 'adze' | 'mallet';
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+}
+
+export interface SiteWork {
+  readonly gear: readonly GearPlace[];
+  readonly logs: readonly LogsPlace[];
+  readonly tools: readonly ToolPlace[];
+  readonly spots: readonly WorkSpot[];
+  /** The hull's rectangle on the ground (world), where nobody stands; null without an ark. */
+  readonly hull: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } | null;
+}
+
+/**
+ * The gear of the building ground and the places of the people at the work, following the work:
+ * staging along the south wall at the bay where walls, upper decks, the roof or the outer coat are
+ * worked on (a climbing way of sections, its top at that bay, gone when the work is done); stacks of
+ * beams and planks, a hewing trestle with its chips, a tar pot beside it. Without an ark, or with no
+ * work going on, the hewing trestle and a stack of beams wait at the east end.
+ *
+ * People: hewers and joiners at the ends of a hewing trestle, looking along its log (never in front
+ * of or behind it), more joiners and the coaters at the foot of the wall just past the staging's
+ * top, facing the wall (never in front of the staging's rails); the tar boilers on both sides of the
+ * pot.
+ */
+export function siteWork(map: GameMap, view: PlayerView): SiteWork {
+  const g = buildingGround(map);
+  if (!g) return { gear: [], logs: [], tools: [], spots: [], hull: null };
+  const plan = arkPlan(map, view);
+  const shape = plan?.shape ?? null;
+  // With a hull: the row of gear stands off its south wall. Without one, nothing of a width is known:
+  // the gear stands along the building ground's own south edge, the same for every design.
+  const wallY = shape ? g.rowY + shape.halfWidth : g.y1 - GEAR_EDGE * M - GEAR_ROW * M;
+  const rowY = shape ? wallY + GEAR_ROW * M : g.y1 - GEAR_EDGE * M;
+  const work = plan?.work ?? null;
+  const west = Math.max(g.x0, shape ? shape.west : g.x0) + 0.03;
+  const east = g.x1 - 0.03;
+  const gear: GearPlace[] = [];
+  const spots: WorkSpot[] = [];
+
+  // The staging: sections 1..L along the south wall, the top one at the bay under work.
+  let stagingEast = -Infinity;
+  if (work && shape && work.level > 0) {
+    const span = (work.level - 1) * SECTION_STEP * M;
+    const lo = shape.west + span + 8.4 * M + 0.02;
+    const hi = shape.east - 1.9 * M - 0.02;
+    const top = Math.min(hi, Math.max(lo, work.x));
+    for (let k = 1; k <= work.level; k++) {
+      gear.push({ kind: 'scaffold', level: k, x: top - (work.level - k) * SECTION_STEP * M, y: wallY + STAGING_OFF * M, rotation: 0, halfX: 5 * M, halfY: 0.9 * M });
+    }
+    stagingEast = top + 1.9 * M;
+  }
+
+  // The row of stacks and trestles, packed along x round the work (or the east end).
+  const row: (Exclude<GearKind, 'scaffold'> | 'logs')[] = [];
+  if (!work) row.push('beamStack', 'hewing', 'chips', 'logs');
+  else if (work.kind === 'carpentry') row.push(...(work.planks ? (['plankStack'] as const) : []), 'beamStack', 'hewing', 'chips', 'logs');
+  else row.push('tarPot', 'logs');
+  const complete = plan !== null && !work && plan.built >= 1;
+  if (complete) row.length = 0;
+  const sizeOfItem = (k: (typeof row)[number]): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : GEAR_SIZE[k]);
+  const widths = row.map((k) => sizeOfItem(k).x * 2 * M);
+  const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, row.length - 1) * GEAR_GAP * M;
+  // The entrance's ramp reaches out over the gear's row: the row keeps east of it once it stands.
+  const doorShown = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
+  const doorX = shape && doorShown ? (shape.bayX[shape.doorBay] as number) + BAY_M * M * 0.5 : -Infinity;
+  let start = work ? work.x + 0.15 - total / 2 : east - total;
+  start = Math.max(start, doorX + 0.02);
+  start = Math.min(start, east - total);
+  start = Math.max(start, west);
+  let x = start;
+  const logs: LogsPlace[] = [];
+  row.forEach((kind, i) => {
+    const w = widths[i] as number;
+    if (kind === 'logs') logs.push({ x: x + w / 2, y: rowY, count: 4, rotation: 0.3 });
+    else {
+      const size = GEAR_SIZE[kind];
+      gear.push({ kind, level: 0, x: x + w / 2, y: rowY + (kind === 'hewing' ? 0.4 * M : 0), rotation: 0, halfX: size.x * M, halfY: size.y * M });
+    }
+    x += w + GEAR_GAP * M;
+  });
+  // A second pile north of the hull, against the ground's north edge.
+  if (!complete) logs.push({ x: Math.min(east - 0.12, g.arkEast - 1.0), y: g.y0 + 0.07, count: 5, rotation: -0.25 });
+  // The tools laid by, south of the hewing trestle. Each lies at a slant to the view (a handle level
+  // across the picture or straight into it, with its head across, would read as a T: CONTRIBUTING
+  // section 3), the axe with its head in the block.
+  const tools: ToolPlace[] = [];
+  for (const t of gear.filter((q) => q.kind === 'hewing')) {
+    (['axe', 'adze', 'mallet'] as const).forEach((kind, k) => tools.push({ kind, x: t.x + (k - 1) * 1.4 * M, y: t.y + 2.3 * M, rotation: TOOL_SLANT[k] as number }));
+  }
+  if (work && work.kind === 'coat_in' && shape) {
+    gear.push({ kind: 'climbPole', level: 0, x: Math.min(shape.east - 0.04, work.x + 0.6 * M), y: wallY + 0.15 * M, rotation: 0, halfX: GEAR_SIZE.climbPole.x * M, halfY: GEAR_SIZE.climbPole.y * M });
+  }
+
+  // People at the hewing trestle's ends, looking along its log.
+  for (const t of gear.filter((q) => q.kind === 'hewing')) {
+    for (const side of [1, -1]) {
+      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+    }
+  }
+  // At the wall just past the staging's top (or at the bay under work), facing the wall.
+  if (work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
+    const base = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M : work.x;
+    for (let k = 0; k < 3; k++) {
+      const wx = Math.min(shape.east - 0.03, base + k * 1.3 * M);
+      spots.push({ doing: work.kind === 'carpentry' ? 'join' : 'coat', x: wx, y: wallY + OFF_WALL * M, rotation: Math.PI });
+    }
+  }
+  for (const p of gear.filter((q) => q.kind === 'tarPot')) {
+    for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+  }
+  const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
+  return { gear, logs, tools, spots, hull };
+}
+
+/** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
+export function gearBlocks(site: SiteWork): { x: number; y: number; r: number }[] {
+  return site.gear.map((q) => ({ x: q.x, y: q.y, r: Math.max(q.halfX, q.halfY) * (q.kind === 'scaffold' ? 0.9 : 0.75) }));
+}
+
+/** The outline of an ark of a given size as placed (for the pegs before the frame stands). */
+export function arkExtent(map: GameMap, lengthCubits: number, widthCubits: number): { x0: number; x1: number; rowY: number; half: number } | null {
+  const g = buildingGround(map);
+  if (!g) return null;
+  const bays = Math.max(2, Math.round(lengthCubits / BAY_CUBITS));
+  return { x0: g.arkEast - bays * BAY_M * M, x1: g.arkEast, rowY: g.rowY, half: (widthCubits * C * M) / 2 };
+}

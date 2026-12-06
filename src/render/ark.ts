@@ -1,0 +1,499 @@
+/**
+ * The ark and the gear of the building ground, from the art agent's ark kit (tools/blender/
+ * ark_build.py and models_ark_gear.py; the contract is the docstring of ark_build.py). Which node of
+ * the kit stands where, and what gear and work goes on, comes from the view through art/ark.ts
+ * (`arkPlan`, `siteWork`); this layer only loads the kit and places its nodes.
+ *
+ * Detail by distance: bays near the camera's focus get the full files, the rest the low-detail
+ * `*_lod1` files (same node names and origins); at the low quality level every bay is low detail.
+ * At the far zooms (sooner at the low level) the far stand-ins of `ark_far.glb` take the place of
+ * every finished part they show. Inside
+ * parts that later steps hide from every reachable view are not placed at all (art/ark.ts). All of it
+ * is a few batched meshes, one per material, each instance culled on its own.
+ *
+ * The finished ark is mostly tar: its material is a little rougher than the raw tar of a seep and a
+ * touch warmer (the palette's tar mixed towards its earth), so the plank courses and joints catch the
+ * low sun and the hull reads as worked wood under a coat, not as a black slab.
+ */
+
+import { BatchedMesh, BufferAttribute, Color, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import type { BufferGeometry, Material, MeshStandardMaterial, Object3D } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { arkPlan, siteWork } from '../art/ark.ts';
+import type { ArkPiece, ArkPlan, GearKind, SiteWork } from '../art/ark.ts';
+import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { Catalog, TextureStore } from './assets.ts';
+import { dressMaterial } from './assets.ts';
+import type { HeightGrid } from './heights.ts';
+import { batchable, partsOf } from './modelfiles.ts';
+import type { ModelPart } from './models.ts';
+import type { Quality } from './quality.ts';
+
+/** Metres to world units: a hex is 20 m across. */
+const M = 1 / 20;
+
+/** The kit's files. */
+export const ARK_FILES = { mid: 'ark_bay_mid', end: 'ark_bay_end', far: 'ark_far' } as const;
+const LOW = '_lod1';
+/** The gear's files by kind (the staging by level). */
+export const GEAR_FILES: Readonly<Record<Exclude<GearKind, 'scaffold'>, string>> = {
+  beamStack: 'ark_beam_stack',
+  plankStack: 'ark_plank_stack',
+  tarPot: 'ark_tar_pot',
+  chips: 'ark_chips',
+  hewing: 'ark_hewing',
+  climbPole: 'ark_climb_pole',
+};
+const SCAFFOLD_FILE = (level: number): string => `ark_scaffold_${level}`;
+
+/** How far the hull's tar is mixed from the palette's tar towards its earth, and how much more of the sky it takes. */
+const TAR_WARMTH = 0.45;
+const TAR_SKY = 2.6;
+const TAR_WITHOUT_SKY = 2.6;
+
+/** From this zoom on the far stand-ins are used (index.ts: where trees turn to their low-detail shapes). */
+export const ARK_FAR_FROM = 0.68;
+export const ARK_FAR_FROM_LOW = 0.45;
+
+/** Which set of instances a piece belongs to. */
+type Set3 = 'full' | 'low' | 'far';
+
+type NodeParts = Map<string, ModelPart[]>;
+
+interface Kit {
+  /** By file key ('mid', 'end', with '~' for the mirrored copy and LOW for the low detail) and node. */
+  readonly bays: Map<string, NodeParts>;
+  readonly far: NodeParts;
+  readonly gear: Map<string, ModelPart[]>;
+}
+
+interface Placed {
+  readonly mesh: BatchedMesh;
+  readonly id: number;
+}
+
+/** A node's parts in its own frame (without the node's translation: the plan sets the position). */
+function nodesOf(root: Object3D): NodeParts {
+  const out: NodeParts = new Map();
+  for (const child of [...root.children]) {
+    child.removeFromParent();
+    child.position.set(0, 0, 0);
+    out.set(child.name, partsOf(child));
+  }
+  return out;
+}
+
+/** A copy mirrored along x (the kit's east end bay; every other middle bay), its faces turned the right way round again. */
+function mirrorGeometry(geo: BufferGeometry): BufferGeometry {
+  const g = geo.clone();
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setX(i, -pos.getX(i));
+  const nor = g.getAttribute('normal');
+  if (nor) for (let i = 0; i < nor.count; i++) nor.setX(i, -nor.getX(i));
+  const index = g.index;
+  if (index) {
+    const a = Array.from(index.array);
+    for (let i = 0; i + 2 < a.length; i += 3) {
+      const t = a[i + 1] as number;
+      a[i + 1] = a[i + 2] as number;
+      a[i + 2] = t;
+    }
+    g.setIndex(new BufferAttribute(new Uint32Array(a), 1));
+  }
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+export class ArkLayer {
+  readonly group = new Group();
+  private readonly map: GameMap;
+  private heights: HeightGrid;
+  private quality: Quality;
+  private kit: Kit | null = null;
+  private readonly batches = new Map<Material, BatchedMesh>();
+  private readonly geometryIds = new Map<BufferGeometry, number>();
+  private readonly materials: Material[] = [];
+  private readonly sets: Record<Set3, { bay: number; placed: Placed[] }[]> = { full: [], low: [], far: [] };
+  private gearPlaced: Placed[] = [];
+  private plan: ArkPlan | null = null;
+  private site: SiteWork | null = null;
+  private key = '';
+  private view: PlayerView | null = null;
+  private far = false;
+  private near: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
+  private nearBays = new Set<number>();
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+  private readonly white = new Color(1, 1, 1);
+
+  constructor(map: GameMap, heights: HeightGrid, quality: Quality) {
+    this.map = map;
+    this.heights = heights;
+    this.quality = quality;
+    this.group.name = 'ark';
+  }
+
+  // ----- Loading -----
+
+  /**
+   * Loads the kit and the gear (the files the catalog lists). Materials of one name are shared,
+   * dressed with their textures and prepared by `prepare` as every other model's. A file that fails
+   * is left out: without the bays there is no ark, only the pegged outline.
+   */
+  async load(catalog: Catalog, store: TextureStore, prepare: (material: Material, mean: number | null) => void): Promise<void> {
+    const loader = new GLTFLoader();
+    const shared = new Map<string, Material>();
+    const dressing: Promise<void>[] = [];
+    const share = (parts: ModelPart[]): ModelPart[] =>
+      parts.map((p) => {
+        const name = p.material.name || p.material.uuid;
+        let m = shared.get(name);
+        if (!m) {
+          m = p.material;
+          shared.set(name, m);
+          const material = m;
+          dressing.push(
+            dressMaterial(material, store).then((d) => {
+              this.tune(material);
+              prepare(material, d ? d.mean : null);
+              material.needsUpdate = true;
+            }),
+          );
+        } else if (m !== p.material) p.material.dispose();
+        return { geometry: batchable(p.geometry), material: m };
+      });
+    const file = async (name: string): Promise<Object3D | null> => {
+      const url = catalog.models.get(name);
+      if (!url) return null;
+      try {
+        return (await loader.loadAsync(url)).scene;
+      } catch {
+        return null;
+      }
+    };
+    const bays = new Map<string, NodeParts>();
+    const jobs: Promise<void>[] = [];
+    for (const key of ['mid', 'end'] as const) {
+      for (const low of ['', LOW]) {
+        jobs.push(
+          file(ARK_FILES[key] + low).then((scene) => {
+            if (!scene) return;
+            const nodes = nodesOf(scene);
+            const plain: NodeParts = new Map();
+            const mirror: NodeParts = new Map();
+            for (const [node, parts] of nodes) {
+              const own = share(parts);
+              plain.set(node, own);
+              mirror.set(
+                node,
+                own.map((p) => ({ geometry: mirrorGeometry(p.geometry), material: p.material })),
+              );
+            }
+            bays.set(key + low, plain);
+            bays.set(`${key}~${low}`, mirror);
+          }),
+        );
+      }
+    }
+    let far: NodeParts = new Map();
+    jobs.push(
+      file(ARK_FILES.far).then((scene) => {
+        if (!scene) return;
+        far = new Map([...nodesOf(scene)].map(([n, parts]) => [n, share(parts)]));
+      }),
+    );
+    const gear = new Map<string, ModelPart[]>();
+    const gearNames = [...Object.values(GEAR_FILES), ...[1, 2, 3, 4].map(SCAFFOLD_FILE)];
+    for (const name of gearNames) {
+      jobs.push(
+        file(name).then((scene) => {
+          if (scene) gear.set(name, share(partsOf(scene)));
+        }),
+      );
+    }
+    await Promise.all(jobs);
+    await Promise.all(dressing);
+    this.materials.push(...shared.values());
+    this.kit = { bays, far, gear };
+    this.key = '';
+    if (this.view) this.update(this.view);
+  }
+
+  /** The tar of the hull: a touch rougher and warmer than raw tar, so its courses catch the light. */
+  private tune(material: Material): void {
+    const m = material as MeshStandardMaterial;
+    if (m.name !== 'tar_coat' || !('roughness' in m)) return;
+    const raw = PALETTE.tar.base;
+    const warm = mix(raw, PALETTE.earth.base, TAR_WARMTH);
+    const ch = (c: number, s: number): number => srgbToLinear(((c >> s) & 0xff) / 255);
+    // The vertex colours carry the tar's own tone: the material's colour shifts it towards the warmer one.
+    this.tarTone = new Color(ch(warm, 16) / ch(raw, 16), ch(warm, 8) / ch(raw, 8), ch(warm, 0) / ch(raw, 0));
+    this.tar = m;
+    m.color = this.tarTone.clone().multiplyScalar(this.skyLit ? 1 : TAR_WITHOUT_SKY);
+    m.roughness = 0.45;
+    m.metalness = 0;
+    // The wall towards the viewer lies in the sun's shade: the sky lights it a little more than it
+    // lights raw wood, as it would a glossy coat.
+    m.envMapIntensity = TAR_SKY;
+  }
+
+  private tar: MeshStandardMaterial | null = null;
+  private tarTone = new Color(1, 1, 1);
+  private skyLit = true;
+
+  /**
+   * Whether the sky lights the scene (its environment map; not at the low level). Without it the
+   * tarred wall towards the viewer, in the sun's shade, would be black: its tone is lifted instead.
+   */
+  setSkyLit(lit: boolean): void {
+    this.skyLit = lit;
+    if (this.tar) this.tar.color.copy(this.tarTone).multiplyScalar(lit ? 1 : TAR_WITHOUT_SKY);
+  }
+
+  // ----- Batches -----
+
+  private batch(material: Material): BatchedMesh {
+    let b = this.batches.get(material);
+    if (!b) {
+      // Every geometry of this material, once: the batch holds them all from the start.
+      let verts = 0;
+      let index = 0;
+      const seen = new Set<BufferGeometry>();
+      const count = (parts: readonly ModelPart[]): void => {
+        for (const p of parts) {
+          if (p.material !== material || seen.has(p.geometry)) continue;
+          seen.add(p.geometry);
+          verts += p.geometry.getAttribute('position').count;
+          index += p.geometry.index?.count ?? 0;
+        }
+      };
+      const kit = this.kit;
+      if (kit) {
+        for (const nodes of kit.bays.values()) for (const parts of nodes.values()) count(parts);
+        for (const parts of kit.far.values()) count(parts);
+        for (const parts of kit.gear.values()) count(parts);
+      }
+      b = new BatchedMesh(512, Math.max(verts, 64), Math.max(index, 64), material);
+      b.castShadow = this.quality.shadowMap > 0;
+      b.receiveShadow = true;
+      b.sortObjects = false;
+      b.perObjectFrustumCulled = true;
+      b.name = `ark-${material.name || material.uuid.slice(0, 6)}`;
+      this.batches.set(material, b);
+      this.group.add(b);
+    }
+    return b;
+  }
+
+  private place(parts: readonly ModelPart[], matrix: Matrix4, visible: boolean): Placed[] {
+    const out: Placed[] = [];
+    for (const part of parts) {
+      const mesh = this.batch(part.material);
+      let gid = this.geometryIds.get(part.geometry);
+      if (gid === undefined) {
+        gid = mesh.addGeometry(part.geometry);
+        this.geometryIds.set(part.geometry, gid);
+      }
+      if (mesh.instanceCount >= mesh.maxInstanceCount) mesh.setInstanceCount(Math.ceil(mesh.maxInstanceCount * 1.6));
+      const id = mesh.addInstance(gid);
+      mesh.setMatrixAt(id, matrix);
+      mesh.setColorAt(id, this.white);
+      mesh.setVisibleAt(id, visible);
+      out.push({ mesh, id });
+    }
+    return out;
+  }
+
+  private clear(): void {
+    for (const list of Object.values(this.sets)) {
+      for (const s of list) for (const p of s.placed) p.mesh.deleteInstance(p.id);
+      list.length = 0;
+    }
+    for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
+    this.gearPlaced = [];
+  }
+
+  // ----- Building from the view -----
+
+  /** Brings the ark and the gear in line with a view (rebuilt only when what they show changed). */
+  update(view: PlayerView): void {
+    this.view = view;
+    const plan = arkPlan(this.map, view);
+    const site = siteWork(this.map, view);
+    this.plan = plan;
+    this.site = site;
+    if (!this.kit) return;
+    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), site.gear]);
+    if (key === this.key) return;
+    this.key = key;
+    this.clear();
+    if (plan) this.build(plan);
+    this.buildGear(site);
+    this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
+    this.show();
+  }
+
+  /** The ark's base: the lowest ground under its hull, so it never stands off the ground. */
+  private base(plan: ArkPlan): number {
+    const s = plan.shape;
+    let low = Infinity;
+    for (let i = 0; i <= 8; i++) for (const dz of [-1, 0, 1]) low = Math.min(low, this.heights.at(s.west + ((s.east - s.west) * i) / 8, s.rowY + dz * s.halfWidth));
+    return low - 0.002;
+  }
+
+  private matrixOf(p: ArkPiece, base: number, rowY: number): Matrix4 {
+    return this.m.compose(new Vector3(p.x, base + p.y * M, rowY), this.q.identity(), new Vector3(p.sx * M, p.sy * M, p.sz * M));
+  }
+
+  private partsOf(p: ArkPiece, low: boolean): ModelPart[] | null {
+    const kit = this.kit;
+    if (!kit) return null;
+    if (p.file === 'far') return kit.far.get(p.node) ?? null;
+    const key = `${p.file}${p.mirror ? '~' : ''}${low ? LOW : ''}`;
+    return kit.bays.get(key)?.get(p.node) ?? (low ? this.partsOf(p, false) : null);
+  }
+
+  private build(plan: ArkPlan): void {
+    const base = this.base(plan);
+    const rowY = plan.shape.rowY;
+    for (const p of plan.pieces) {
+      const m = this.matrixOf(p, base, rowY);
+      const full = this.partsOf(p, false);
+      const low = this.partsOf(p, true);
+      if (full) this.sets.full.push({ bay: p.bay, placed: this.place(full, m, false) });
+      if (low) this.sets.low.push({ bay: p.bay, placed: this.place(low, m, false) });
+    }
+    for (const p of plan.far) {
+      const parts = this.partsOf(p, p.file !== 'far');
+      if (parts) this.sets.far.push({ bay: p.bay, placed: this.place(parts, this.matrixOf(p, base, rowY), false) });
+    }
+  }
+
+  private buildGear(site: SiteWork): void {
+    const kit = this.kit;
+    if (!kit) return;
+    for (const g of site.gear) {
+      const parts = kit.gear.get(g.kind === 'scaffold' ? SCAFFOLD_FILE(g.level) : GEAR_FILES[g.kind]);
+      if (!parts) continue;
+      const y = this.heights.at(g.x, g.y) - 0.002;
+      this.q.setFromAxisAngle(new Vector3(0, 1, 0), -g.rotation);
+      this.m.compose(new Vector3(g.x, y, g.y), this.q, new Vector3(M, M, M));
+      this.gearPlaced.push(...this.place(parts, this.m, true));
+    }
+    this.q.identity();
+  }
+
+  // ----- Detail by distance -----
+
+  /**
+   * Which set shows: the far one at the far zooms (from ARK_FAR_FROM, at the low level from
+   * ARK_FAR_FROM_LOW), else full detail near the focus and low beyond; at the low level the low
+   * detail everywhere (the whole ark in it is a few thousand triangles).
+   */
+  private show(): void {
+    this.counted = null;
+    const far = this.far;
+    for (const s of this.sets.far) for (const p of s.placed) p.mesh.setVisibleAt(p.id, far);
+    const fine = (bay: number): boolean => this.quality.name !== 'low' && this.nearBays.has(bay);
+    for (const s of this.sets.full) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && fine(s.bay));
+    for (const s of this.sets.low) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && !fine(s.bay));
+  }
+
+  /**
+   * The camera's focus and zoom: bays within `radius` of the focus get full detail (none for a
+   * negative radius); from ARK_FAR_FROM on the far stand-ins show. Call when the camera moved.
+   */
+  setFocus(x: number, z: number, zoom: number, radius: number): void {
+    const far = zoom >= (this.quality.name === 'low' ? ARK_FAR_FROM_LOW : ARK_FAR_FROM);
+    const before = this.near;
+    const moved = Math.abs(before.x - x) + Math.abs(before.z - z) > Math.max(0.02, radius * 0.1) || Math.abs(before.r - radius) > Math.max(0.02, radius * 0.1);
+    if (!moved && far === this.far) return;
+    const farChanged = far !== this.far;
+    this.far = far;
+    let baysChanged = false;
+    if (moved) {
+      this.near = { x, z, r: radius };
+      const bays = this.baysNear(x, z, radius);
+      baysChanged = bays.size !== this.nearBays.size || [...bays].some((b) => !this.nearBays.has(b));
+      this.nearBays = bays;
+    }
+    if (farChanged || baysChanged) this.show();
+  }
+
+  private baysNear(x: number, z: number, radius: number): Set<number> {
+    const bays = new Set<number>();
+    const plan = this.plan;
+    if (!plan || radius <= 0) return bays;
+    const halfBay = (plan.shape.east - plan.shape.west) / plan.shape.bays / 2;
+    plan.shape.bayX.forEach((bx, b) => {
+      const dx = Math.max(0, Math.abs(x - bx) - halfBay);
+      const dz = Math.max(0, Math.abs(z - plan.shape.rowY) - plan.shape.halfWidth);
+      if (Math.hypot(dx, dz) < radius) bays.add(b);
+    });
+    return bays;
+  }
+
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+    for (const b of this.batches.values()) b.castShadow = quality.shadowMap > 0;
+    this.show();
+  }
+
+  setHeights(heights: HeightGrid): void {
+    this.heights = heights;
+  }
+
+  // ----- For tests and the report -----
+
+  /** The plan last built from a view (art/ark.ts). */
+  get current(): ArkPlan | null {
+    return this.plan;
+  }
+
+  get siteWork(): SiteWork | null {
+    return this.site;
+  }
+
+  /** Whether the kit is in. */
+  get loaded(): boolean {
+    return this.kit !== null && this.kit.bays.size > 0;
+  }
+
+  /** Instances shown and their triangles, by set. */
+  stats(): { shown: number; triangles: number; far: boolean; nearBays: number } {
+    if (this.counted) return this.counted;
+    let shown = 0;
+    let triangles = 0;
+    for (const list of Object.values(this.sets)) {
+      for (const s of list) {
+        for (const p of s.placed) {
+          if (!p.mesh.getVisibleAt(p.id)) continue;
+          shown++;
+          const gid = p.mesh.getGeometryIdAt(p.id);
+          const range = p.mesh.getGeometryRangeAt(gid);
+          triangles += (range?.count ?? 0) / 3;
+        }
+      }
+    }
+    this.counted = { shown, triangles: Math.round(triangles), far: this.far, nearBays: this.quality.name === 'low' ? 0 : this.nearBays.size };
+    return this.counted;
+  }
+
+  private counted: { shown: number; triangles: number; far: boolean; nearBays: number } | null = null;
+
+  dispose(): void {
+    this.clear();
+    for (const b of this.batches.values()) b.dispose();
+    this.batches.clear();
+    const kit = this.kit;
+    if (kit) {
+      for (const nodes of kit.bays.values()) for (const parts of nodes.values()) for (const p of parts) p.geometry.dispose();
+      for (const parts of kit.far.values()) for (const p of parts) p.geometry.dispose();
+      for (const parts of kit.gear.values()) for (const p of parts) p.geometry.dispose();
+    }
+    for (const m of this.materials) m.dispose();
+    this.group.clear();
+  }
+}

@@ -1,0 +1,593 @@
+/**
+ * The ground: a mesh with real relief, shaped by the art's height field, in tiles; coloured by the
+ * art's ground picture (no light baked in) with its roughness picture. The first view shows a coarse
+ * picture painted at once; each tile then gets its sharp picture, the tiles nearest the view first,
+ * painted in slices so the page stays responsive. Close up, a still sharper picture is painted
+ * round the view. A field whose crop changes is repainted, nothing else.
+ */
+
+import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RedFormat, RGBAFormat, SRGBColorSpace } from 'three';
+import type { Texture } from 'three';
+import type { FieldLook } from '../art/ground.ts';
+import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
+import { HEX_RADIUS } from '../art/hex.ts';
+import { hexPixelRect } from '../art/painter.ts';
+import type { GameMap } from '../sim/index.ts';
+import { cellOf } from './coords.ts';
+import type { Rect } from './coords.ts';
+import type { HeightGrid } from './heights.ts';
+import { context2d, makeCanvas, PAINTERS, stripJob } from './painting.ts';
+import type { PaintQueue } from './painting.ts';
+import type { Quality } from './quality.ts';
+import { patchGround, shared } from './shaders.ts';
+
+/** Pixels per hex width of the first, coarse picture; of the sharp picture painted round a close view. */
+const COARSE_SCALE = 20;
+const DETAIL_SCALE = 384;
+/** World size of the sharp picture round a close view. */
+const DETAIL_SIZE = 3.6;
+/** Tile size in world units (about). */
+const TILE = 6;
+/** Pixels per hex width of the mask that keeps the grid off the river bed and paths. */
+const MASK_SCALE = 16;
+/** Hollows: the radius (world units) of the land a vertex is compared with, and how much a hollow darkens. */
+const CAVITY_RADIUS = 0.22;
+const CAVITY_DARK = 3.2;
+/** The layer of the coarse copy of the land that only casts shadows (the sun's shadow camera sees it, the view's camera does not). */
+export const SHADOW_LAYER = 1;
+/** Vertex spacing of that copy, world units, and how far it is sunk so it never shadows its own slope. */
+const CASTER_STEP = 0.15;
+const CASTER_SINK = 0.012;
+
+/** A rectangle of map pixels (art/hex.ts) and the world rectangle it covers. */
+interface PixelRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly world: Rect;
+}
+
+function pixelRect(rect: Rect, scale: number): PixelRect {
+  const x = Math.floor((rect.x0 + 0.5) * scale);
+  const y = Math.floor((rect.z0 + HEX_RADIUS) * scale);
+  const x1 = Math.ceil((rect.x1 + 0.5) * scale);
+  const y1 = Math.ceil((rect.z1 + HEX_RADIUS) * scale);
+  return { x, y, width: x1 - x, height: y1 - y, world: { x0: x / scale - 0.5, z0: y / scale - HEX_RADIUS, x1: x1 / scale - 0.5, z1: y1 / scale - HEX_RADIUS } };
+}
+
+/** Sets a texture's transform so that a tile's own uv (0–1 over `tile`) reads the texture over `tex`. */
+function fitTexture(texture: Texture, tile: Rect, tex: Rect): void {
+  const tw = tex.x1 - tex.x0;
+  const th = tex.z1 - tex.z0;
+  texture.repeat.set((tile.x1 - tile.x0) / tw, (tile.z1 - tile.z0) / th);
+  texture.offset.set((tile.x0 - tex.x0) / tw, (tile.z0 - tex.z0) / th);
+  texture.wrapS = ClampToEdgeWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
+}
+
+function canvasTexture(canvas: HTMLCanvasElement, colour: boolean, anisotropy: number): CanvasTexture {
+  const t = new CanvasTexture(canvas);
+  t.flipY = false;
+  t.colorSpace = colour ? SRGBColorSpace : '';
+  t.generateMipmaps = true;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.anisotropy = anisotropy;
+  return t;
+}
+
+interface Tile {
+  readonly mesh: Mesh;
+  readonly material: MeshStandardMaterial;
+  readonly rect: Rect;
+  readonly centre: { x: number; z: number };
+  colour: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; px: PixelRect } | null;
+  rough: { canvas: HTMLCanvasElement; texture: CanvasTexture } | null;
+  painting: boolean;
+  /** The mesh's triangles at full detail and at a quarter (far out). */
+  readonly fine: BufferAttribute;
+  readonly coarseIndex: BufferAttribute;
+}
+
+/** Zoom from which the land is drawn with a quarter of its triangles. */
+const COARSE_FROM = 0.62;
+
+/**
+ * Triangles over an nx by nz grid of vertices, using every `stride`th vertex (and always the last
+ * row and column). The diagonals alternate so that no long straight seam runs across the relief.
+ */
+function gridIndex(nx: number, nz: number, stride: number, parity: number): Uint32Array {
+  const pick = (n: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < n - 1; i += stride) out.push(i);
+    out.push(n - 1);
+    return out;
+  };
+  const xs = pick(nx);
+  const zs = pick(nz);
+  const index = new Uint32Array((xs.length - 1) * (zs.length - 1) * 6);
+  let n = 0;
+  for (let j = 0; j + 1 < zs.length; j++) {
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const a = (zs[j] as number) * nx + (xs[i] as number);
+      const b = (zs[j] as number) * nx + (xs[i + 1] as number);
+      const c = (zs[j + 1] as number) * nx + (xs[i] as number);
+      const d = (zs[j + 1] as number) * nx + (xs[i + 1] as number);
+      if (((parity + i + j) & 1) === 0) index.set([a, c, b, b, c, d], n);
+      else index.set([a, c, d, a, d, b], n);
+      n += 6;
+    }
+  }
+  return index;
+}
+
+export class Terrain {
+  readonly group = new Group();
+  private readonly map: GameMap;
+  private readonly heights: HeightGrid;
+  private readonly queue: PaintQueue;
+  private quality: Quality;
+  private readonly tiles: Tile[] = [];
+  private readonly looks = new Map<number, FieldLook>();
+  private coarse: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; px: PixelRect } | null = null;
+  private detail: { canvas: HTMLCanvasElement; back: HTMLCanvasElement; texture: CanvasTexture; rect: Rect | null; pending: Rect | null; cancel: (() => void) | null } | null = null;
+  private focus: { x: number; z: number } = { x: 0, z: 0 };
+  private anisotropy = 4;
+  private readonly changed: () => void;
+  private readonly mask: DataTexture;
+  private cavity: Float32Array;
+
+  constructor(map: GameMap, heights: HeightGrid, quality: Quality, queue: PaintQueue, overlayRect: Rect, changed: () => void) {
+    this.map = map;
+    this.heights = heights;
+    this.quality = quality;
+    this.queue = queue;
+    this.changed = changed;
+    this.group.name = 'terrain';
+    this.mask = this.gridMask(overlayRect);
+    shared.uGridMask.value = this.mask;
+    this.cavity = heights.cavity(CAVITY_RADIUS);
+  }
+
+  setAnisotropy(n: number): void {
+    this.anisotropy = n;
+  }
+
+  /** The base for every painter call: the map, the scale, and the crop of each field as it is now. */
+  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; grid: boolean; shown: (index: number) => boolean } {
+    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', grid: false, shown: this.shown };
+  }
+
+  /** Which hexes may be told (explored, home, the building ground): the others are painted in one plain tone. */
+  private shown: (index: number) => boolean = () => true;
+
+  /** A new set of shown hexes: those that changed are painted again. */
+  setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
+    this.shown = shown;
+    for (const hex of changed) this.repaintHex(hex);
+  }
+
+  /** Builds the tiles and paints the coarse picture (at once), then queues the sharp ones. */
+  build(): void {
+    const g = this.heights;
+    const k = Math.max(4, Math.round(TILE / g.step));
+    const coarsePx = pixelRect(g.rect, COARSE_SCALE);
+    const canvas = makeCanvas(coarsePx.width, coarsePx.height);
+    const ctx = context2d(canvas);
+    PAINTERS.colour(ctx, { ...this.base(COARSE_SCALE), x: coarsePx.x, y: coarsePx.y, width: coarsePx.width, height: coarsePx.height });
+    const texture = canvasTexture(canvas, true, this.anisotropy);
+    this.coarse = { canvas, ctx, texture, px: coarsePx };
+    for (let j0 = 0; j0 < g.nz - 1; j0 += k) {
+      for (let i0 = 0; i0 < g.nx - 1; i0 += k) {
+        const i1 = Math.min(g.nx - 1, i0 + k);
+        const j1 = Math.min(g.nz - 1, j0 + k);
+        this.tiles.push(this.tile(i0, j0, i1, j1));
+      }
+    }
+    for (const t of this.tiles) this.refine(t);
+    this.group.add(this.caster());
+  }
+
+  /**
+   * A coarse copy of the land that only casts shadows, so hills shade the land behind them at a
+   * ninth of the fine mesh's cost in the shadow pass. It lives on SHADOW_LAYER.
+   */
+  private caster(): Mesh {
+    const g = this.heights;
+    const r = g.rect;
+    const nx = Math.ceil((r.x1 - r.x0) / CASTER_STEP) + 1;
+    const nz = Math.ceil((r.z1 - r.z0) / CASTER_STEP) + 1;
+    const pos = new Float32Array(nx * nz * 3);
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const x = Math.min(r.x1, r.x0 + i * CASTER_STEP);
+        const z = Math.min(r.z1, r.z0 + j * CASTER_STEP);
+        pos.set([x, g.at(x, z) - CASTER_SINK, z], (j * nx + i) * 3);
+      }
+    }
+    const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let n = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i;
+        index.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], n);
+        n += 6;
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.setIndex(new BufferAttribute(index, 1));
+    geo.computeBoundingSphere();
+    const mesh = new Mesh(geo, new MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    mesh.name = 'ground-shadow';
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.layers.set(SHADOW_LAYER);
+    this.casterMesh = mesh;
+    return mesh;
+  }
+
+  private casterMesh: Mesh | null = null;
+  private coarseMesh = false;
+
+  private tile(i0: number, j0: number, i1: number, j1: number): Tile {
+    const g = this.heights;
+    const nx = i1 - i0 + 1;
+    const nz = j1 - j0 + 1;
+    const rect = { x0: g.xAt(i0), z0: g.zAt(j0), x1: g.xAt(i1), z1: g.zAt(j1) };
+    const pos = new Float32Array(nx * nz * 3);
+    const nor = new Float32Array(nx * nz * 3);
+    const uv = new Float32Array(nx * nz * 2);
+    // Hollows a little darker, rises a touch lighter: what the sky's light reaches less or more.
+    const col = new Float32Array(nx * nz * 3);
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        const gi = i0 + i;
+        const gj = j0 + j;
+        pos[k * 3] = g.xAt(gi);
+        pos[k * 3 + 1] = g.vertex(gi, gj);
+        pos[k * 3 + 2] = g.zAt(gj);
+        // Normals from the whole grid, so neighbouring tiles join without a seam in the light.
+        const dx = (g.vertex(gi + 1, gj) - g.vertex(gi - 1, gj)) / (2 * g.step);
+        const dz = (g.vertex(gi, gj + 1) - g.vertex(gi, gj - 1)) / (2 * g.step);
+        const len = Math.hypot(dx, 1, dz);
+        nor[k * 3] = -dx / len;
+        nor[k * 3 + 1] = 1 / len;
+        nor[k * 3 + 2] = -dz / len;
+        uv[k * 2] = i / (nx - 1);
+        uv[k * 2 + 1] = j / (nz - 1);
+        const cav = this.cavity[Math.min(g.nz - 1, gj) * g.nx + Math.min(g.nx - 1, gi)] ?? 0;
+        const ao = Math.min(1.04, Math.max(0.7, 1 + cav * CAVITY_DARK));
+        col.fill(ao, k * 3, k * 3 + 3);
+      }
+    }
+    const index = gridIndex(nx, nz, 1, i0 + j0);
+    // Far out the same vertices, every other one: a quarter of the triangles, and since every tile
+    // switches at once (setFocus), their edges still meet.
+    const coarseIndex = gridIndex(nx, nz, 2, 0);
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new BufferAttribute(uv, 2));
+    geo.setAttribute('color', new BufferAttribute(col, 3));
+    const fine = new BufferAttribute(index, 1);
+    geo.setIndex(fine);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const map = (this.coarse as NonNullable<typeof this.coarse>).texture.clone();
+    fitTexture(map, rect, (this.coarse as NonNullable<typeof this.coarse>).px.world);
+    const material = new MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, vertexColors: true });
+    if (this.quality.name !== 'low') material.defines = { TEVAH_RICH: '' };
+    patchGround(material);
+    const mesh = new Mesh(geo, material);
+    mesh.receiveShadow = true;
+    // The fine mesh receives shadows; the coarse caster (caster()) throws the hills' shadows.
+    mesh.castShadow = false;
+    mesh.name = 'ground';
+    this.group.add(mesh);
+    return { mesh, material, rect, centre: { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 }, colour: null, rough: null, painting: false, fine, coarseIndex: new BufferAttribute(coarseIndex, 1) };
+  }
+
+  /**
+   * The land's shape again from the height grid (after `HeightGrid.reveal`: hexes explored since,
+   * or hidden ones laid level under the mist): every tile's positions, normals and hollows, and the
+   * shadow caster. The pictures are not painted again here.
+   */
+  reshape(): void {
+    const g = this.heights;
+    this.cavity = g.cavity(CAVITY_RADIUS);
+    for (const t of this.tiles) {
+      const geo = t.mesh.geometry;
+      const pos = geo.getAttribute('position') as BufferAttribute;
+      const nor = geo.getAttribute('normal') as BufferAttribute;
+      const col = geo.getAttribute('color') as BufferAttribute;
+      const i0 = Math.round((t.rect.x0 - g.rect.x0) / g.step);
+      const j0 = Math.round((t.rect.z0 - g.rect.z0) / g.step);
+      const nx = Math.round((t.rect.x1 - t.rect.x0) / g.step) + 1;
+      for (let k = 0; k < pos.count; k++) {
+        const gi = i0 + (k % nx);
+        const gj = j0 + Math.floor(k / nx);
+        pos.setY(k, g.vertex(gi, gj));
+        const dx = (g.vertex(gi + 1, gj) - g.vertex(gi - 1, gj)) / (2 * g.step);
+        const dz = (g.vertex(gi, gj + 1) - g.vertex(gi, gj - 1)) / (2 * g.step);
+        const len = Math.hypot(dx, 1, dz);
+        nor.setXYZ(k, -dx / len, 1 / len, -dz / len);
+        const cav = this.cavity[Math.min(g.nz - 1, gj) * g.nx + Math.min(g.nx - 1, gi)] ?? 0;
+        const ao = Math.min(1.04, Math.max(0.7, 1 + cav * CAVITY_DARK));
+        col.setXYZ(k, ao, ao, ao);
+      }
+      pos.needsUpdate = true;
+      nor.needsUpdate = true;
+      col.needsUpdate = true;
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    }
+    const caster = this.casterMesh;
+    if (caster) {
+      const pos = caster.geometry.getAttribute('position') as BufferAttribute;
+      for (let k = 0; k < pos.count; k++) pos.setY(k, g.at(pos.getX(k), pos.getZ(k)) - CASTER_SINK);
+      pos.needsUpdate = true;
+      caster.geometry.computeBoundingSphere();
+    }
+  }
+
+  /** Queues the sharp colour picture of a tile, then its roughness. */
+  private refine(t: Tile): void {
+    if (t.painting) return;
+    t.painting = true;
+    const scale = this.quality.groundScale;
+    const px = pixelRect(t.rect, scale);
+    const canvas = makeCanvas(px.width, px.height);
+    const ctx = context2d(canvas);
+    const priority = (): number => Math.hypot(t.centre.x - this.focus.x, t.centre.z - this.focus.z) + 10;
+    this.queue.add(
+      stripJob(PAINTERS.colour, this.base(scale), px, ctx, 0, 0, priority, () => {
+        const texture = canvasTexture(canvas, true, this.anisotropy);
+        fitTexture(texture, t.rect, px.world);
+        const old = t.material.map;
+        t.material.map = texture;
+        old?.dispose();
+        t.colour?.texture.dispose();
+        t.colour = { canvas, ctx, texture, px };
+        this.changed();
+        this.roughness(t);
+      }),
+    );
+  }
+
+  private roughness(t: Tile): void {
+    const scale = Math.max(24, Math.round(this.quality.groundScale / 2));
+    const px = pixelRect(t.rect, scale);
+    const canvas = makeCanvas(px.width, px.height);
+    const ctx = context2d(canvas);
+    const priority = (): number => Math.hypot(t.centre.x - this.focus.x, t.centre.z - this.focus.z) + 40;
+    this.queue.add(
+      stripJob(PAINTERS.roughness, this.base(scale), px, ctx, 0, 0, priority, () => {
+        const texture = canvasTexture(canvas, false, this.anisotropy);
+        fitTexture(texture, t.rect, px.world);
+        t.rough?.texture.dispose();
+        t.material.roughnessMap = texture;
+        t.material.roughness = 1;
+        t.material.needsUpdate = true;
+        t.rough = { canvas, texture };
+        t.painting = false;
+        this.changed();
+      }),
+    );
+  }
+
+  /** Where the camera looks: the tiles nearest to it are painted first; close up, the sharp picture follows it. */
+  setFocus(x: number, z: number, zoom: number): void {
+    this.focus = { x, z };
+    const coarse = zoom >= COARSE_FROM;
+    if (coarse !== this.coarseMesh) {
+      this.coarseMesh = coarse;
+      for (const t of this.tiles) t.mesh.geometry.setIndex(coarse ? t.coarseIndex : t.fine);
+    }
+    if (!this.quality.closeDetail) return;
+    if (zoom > 0.42) return;
+    const d = this.detail;
+    const inner = 0.9;
+    const covered = (r: Rect | null): boolean => r !== null && x > r.x0 + inner && x < r.x1 - inner && z > r.z0 + inner && z < r.z1 - inner;
+    if (d && (covered(d.rect) || covered(d.pending))) return;
+    this.paintDetail(x, z);
+  }
+
+  private paintDetail(x: number, z: number): void {
+    const want: Rect = { x0: x - DETAIL_SIZE / 2, z0: z - DETAIL_SIZE / 2, x1: x + DETAIL_SIZE / 2, z1: z + DETAIL_SIZE / 2 };
+    const px = pixelRect(want, DETAIL_SCALE);
+    if (!this.detail) {
+      const canvas = makeCanvas(px.width, px.height);
+      const back = makeCanvas(px.width, px.height);
+      const texture = canvasTexture(canvas, true, this.anisotropy);
+      this.detail = { canvas, back, texture, rect: null, pending: null, cancel: null };
+      shared.uDetail.value = texture;
+    }
+    const d = this.detail;
+    d.cancel?.();
+    let cancelled = false;
+    d.cancel = () => {
+      cancelled = true;
+    };
+    d.pending = px.world;
+    if (d.back.width !== px.width || d.back.height !== px.height) {
+      d.back.width = px.width;
+      d.back.height = px.height;
+    }
+    const job = stripJob(PAINTERS.colour, this.base(DETAIL_SCALE), px, context2d(d.back), 0, 0, () => 5, () => {
+      if (cancelled) return;
+      if (d.canvas.width !== px.width || d.canvas.height !== px.height) {
+        d.canvas.width = px.width;
+        d.canvas.height = px.height;
+      }
+      context2d(d.canvas).drawImage(d.back, 0, 0);
+      d.texture.needsUpdate = true;
+      d.rect = px.world;
+      d.pending = null;
+      d.cancel = null;
+      shared.uDetailRect.value.set(px.world.x0, px.world.z0, px.world.x1 - px.world.x0, px.world.z1 - px.world.z0);
+      shared.uDetailOn.value = 1;
+      this.changed();
+    });
+    this.queue.add({ priority: job.priority, step: () => cancelled || job.step() });
+  }
+
+  /** Sets the crop of each field; repaints only the fields whose look changed. */
+  setFields(looks: ReadonlyMap<number, FieldLook>): void {
+    const changed: number[] = [];
+    for (const [hex, look] of looks) {
+      if ((this.looks.get(hex) ?? 'bare') !== look) changed.push(hex);
+      this.looks.set(hex, look);
+    }
+    for (const hex of changed) this.repaintHex(hex);
+  }
+
+  private repaintHex(index: number): void {
+    const { col, row } = cellOf(this.map, index);
+    const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
+    if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
+    for (const t of this.tiles) if (t.colour) targets.push({ ctx: t.colour.ctx, px: t.colour.px, texture: t.colour.texture, scale: this.quality.groundScale });
+    for (const target of targets) {
+      const r = hexPixelRect(col, row, target.scale);
+      const x0 = Math.max(r.x, target.px.x);
+      const y0 = Math.max(r.y, target.px.y);
+      const x1 = Math.min(r.x + r.width, target.px.x + target.px.width);
+      const y1 = Math.min(r.y + r.height, target.px.y + target.px.height);
+      if (x1 <= x0 || y1 <= y0) continue;
+      this.queue.add(
+        stripJob(PAINTERS.colour, this.base(target.scale), { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, target.ctx, x0 - target.px.x, y0 - target.px.y, () => 0, () => {
+          target.texture.needsUpdate = true;
+          // Tiles that still show the coarse picture read it through their own copy of the texture.
+          if (this.coarse && target.texture === this.coarse.texture) for (const t of this.tiles) if (!t.colour && t.material.map) t.material.map.needsUpdate = true;
+          this.changed();
+        }),
+      );
+    }
+    // The close picture is simply painted again.
+    if (this.detail?.rect) {
+      const r = this.detail.rect;
+      this.detail.rect = null;
+      this.paintDetail((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+    }
+  }
+
+  /** The mask that keeps the hex grid off the river bed and worn paths (where it would cross them). */
+  private gridMask(rect: Rect): DataTexture {
+    const model = groundModel(this.map);
+    const s = newSample();
+    const w = Math.ceil((rect.x1 - rect.x0) * MASK_SCALE);
+    const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
+    const data = new Uint8Array(w * h);
+    // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
+    // gravel, A rock; in the second picture R dry grass. Lush grass where none of them is.
+    const layers = new Uint8Array(w * h * 4);
+    const more = new Uint8Array(w * h * 4);
+    const ss = (e0: number, e1: number, v: number): number => {
+      const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
+        const z = rect.z0 + ((j + 0.5) / h) * (rect.z1 - rect.z0);
+        sampleGround(model, x, z, MASK_SCALE * 4, s);
+        // No grid over the river bed, a worn path, or the building ground (one place for orders, where
+        // the ark's outline would cross the hex edges).
+        data[j * w + i] = s.mat === MAT.bed || s.mat === MAT.site || s.wear > 0.35 ? 0 : 255;
+        let soil = 0;
+        let trodden = 0;
+        let sand = 0;
+        let rock = 0;
+        let dry = 0;
+        if (s.mat === MAT.soil) soil = 1;
+        else if (s.mat === MAT.clay || s.mat === MAT.site || s.mat === MAT.cut || s.mat === MAT.stain) trodden = 1;
+        else if (s.mat === MAT.sand || s.mat === MAT.wet || s.mat === MAT.bed) sand = 1;
+        else if (s.mat === MAT.bank) dry = 0.6;
+        else if (s.mat === MAT.forest) {
+          soil = 0.55;
+          dry = 0.45;
+        } else if (s.mat === MAT.hill) {
+          rock = ss(0.4, 0.95, s.slope);
+          dry = (1 - rock) * 0.85;
+        } else if (s.mat === MAT.meadow) dry = meadowDryness(x, z);
+        // A worn path is trodden earth in its middle.
+        const worn = Math.min(1, s.wear * s.wear * 1.4);
+        const keep = 1 - worn;
+        const o = (j * w + i) * 4;
+        layers[o] = Math.round(soil * keep * 255);
+        layers[o + 1] = Math.round(Math.min(1, trodden * keep + worn) * 255);
+        layers[o + 2] = Math.round(sand * keep * 255);
+        layers[o + 3] = Math.round(rock * keep * 255);
+        more[o] = Math.round(dry * keep * 255);
+      }
+    }
+    this.moreWeights = new DataTexture(more, w, h, RGBAFormat);
+    this.moreWeights.magFilter = LinearFilter;
+    this.moreWeights.minFilter = LinearFilter;
+    this.moreWeights.needsUpdate = true;
+    shared.uGWeights2.value = this.moreWeights;
+    this.layerWeights = new DataTexture(layers, w, h, RGBAFormat);
+    this.layerWeights.magFilter = LinearFilter;
+    this.layerWeights.minFilter = LinearFilter;
+    this.layerWeights.needsUpdate = true;
+    shared.uGWeights.value = this.layerWeights;
+    const tex = new DataTexture(data, w, h, RedFormat);
+    tex.magFilter = LinearFilter;
+    tex.minFilter = LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private layerWeights: DataTexture | null = null;
+  private moreWeights: DataTexture | null = null;
+
+  /** Changes the quality: a new ground scale repaints every tile. */
+  setQuality(q: Quality): void {
+    const repaint = q.groundScale !== this.quality.groundScale;
+    this.quality = q;
+    for (const t of this.tiles) {
+      const rich = q.name !== 'low';
+      if (rich === (t.material.defines?.['TEVAH_RICH'] !== undefined)) continue;
+      t.material.defines = rich ? { TEVAH_RICH: '' } : {};
+      t.material.needsUpdate = true;
+    }
+    if (!q.closeDetail) shared.uDetailOn.value = 0;
+    if (repaint) for (const t of this.tiles) this.refine(t);
+  }
+
+  /** Whether every tile has its sharp picture. */
+  get refined(): boolean {
+    return this.tiles.every((t) => t.colour !== null && t.rough !== null);
+  }
+
+  stats(): { triangles: number; textureBytes: number; tiles: number } {
+    let triangles = 0;
+    let textureBytes = 0;
+    for (const t of this.tiles) {
+      triangles += (t.mesh.geometry.index?.count ?? 0) / 3;
+      if (t.colour) textureBytes += t.colour.px.width * t.colour.px.height * 4 * 1.34;
+      if (t.rough) textureBytes += t.rough.canvas.width * t.rough.canvas.height * 4 * 1.34;
+    }
+    if (this.coarse) textureBytes += this.coarse.px.width * this.coarse.px.height * 4 * 1.34;
+    if (this.detail) textureBytes += this.detail.canvas.width * this.detail.canvas.height * 4 * 1.34;
+    return { triangles, textureBytes, tiles: this.tiles.length };
+  }
+
+  dispose(): void {
+    for (const t of this.tiles) {
+      t.mesh.geometry.dispose();
+      t.material.map?.dispose();
+      t.material.roughnessMap?.dispose();
+      t.material.dispose();
+    }
+    this.coarse?.texture.dispose();
+    this.detail?.texture.dispose();
+    this.casterMesh?.geometry.dispose();
+    (this.casterMesh?.material as MeshBasicMaterial | undefined)?.dispose();
+    this.mask.dispose();
+    this.layerWeights?.dispose();
+    this.moreWeights?.dispose();
+  }
+}

@@ -157,4 +157,15 @@ describe('package scripts and the gate', () => {
       expect(gate, part).toContain(part);
     }
   });
+
+  it('removes the build outputs, then builds both, before the asset check looks at them', () => {
+    const gate = pkg.scripts['gate'] ?? '';
+    const at = (part: string) => gate.indexOf(part);
+    expect(at('npm run clean')).toBeGreaterThan(-1);
+    expect(at('npm run clean')).toBeLessThan(at('npm run build &&'));
+    expect(at('npm run build &&')).toBeLessThan(at('npm run build:e2e'));
+    expect(at('npm run build:e2e')).toBeLessThan(at('npm run assets'));
+    expect(at('npm run assets')).toBeLessThan(at('npm run test:e2e'));
+    expect(pkg.scripts['clean']).toContain('dist-e2e');
+  });
 });

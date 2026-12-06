@@ -1,0 +1,111 @@
+import { expect, languages, test } from './fixtures.ts';
+import { centre, data, map, openFixtureShown, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
+
+// A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * The map (src/render) on the fixture page. The renderer exposes what a test needs as data attributes on
+ * its container (`.map-view`): data-map-ready, data-selected, data-zoom, data-centre-hex, data-frames.
+ * Pixels are never read.
+ *
+ * Runs in desktop, tablet and phone-landscape (playwright.config.ts). Touch-only tests are in map-touch.spec.ts,
+ * the phone's in map-phone.spec.ts, the rotate screen's in map-rotate.spec.ts.
+ */
+
+for (const lang of languages) {
+  test(`the page with a fixture shows the map full-screen, and the page itself does not scroll, in ${lang}`, async ({ page }, testInfo) => {
+    await openMapShown(page, testInfo, '', lang);
+    const box = await map(page).boundingBox();
+    const viewport = page.viewportSize();
+    expect(box && viewport && Math.round(box.width) === viewport.width && Math.round(box.height) === viewport.height).toBe(true);
+    await expect(page.locator('.map-view canvas')).toBeVisible();
+    expect(await data(page, 'selected')).toBe('');
+    await pageNotZoomedOrScrolled(page);
+  });
+}
+
+test('a tap or click selects the hex under it and does not move the map', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo);
+  const c = await centre(page);
+  const under = await data(page, 'centre-hex');
+  const zoom = await data(page, 'zoom');
+  expect(Number(under)).toBeGreaterThanOrEqual(0);
+  if (testInfo.project.use.hasTouch) await page.touchscreen.tap(c.x, c.y);
+  else await page.mouse.click(c.x, c.y);
+  await expect(map(page)).toHaveAttribute('data-selected', under);
+  expect(await data(page, 'centre-hex')).toBe(under);
+  expect(await data(page, 'zoom')).toBe(zoom);
+});
+
+test('a drag moves the map and selects nothing', async ({ page }, testInfo) => {
+  // A middle zoom (the closest zooms are the people's scale, where a drag of 160 px stays inside one hex).
+  await openMapShown(page, testInfo, '&zoom=0.4');
+  const c = await centre(page);
+  const before = await data(page, 'centre-hex');
+  if (testInfo.project.use.hasTouch) {
+    await touch(page, [[c, { x: c.x - 160, y: c.y - 60 }]]);
+  } else {
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x - 160, c.y - 60, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(before);
+  expect(await data(page, 'selected')).toBe('');
+  await pageNotZoomedOrScrolled(page);
+});
+
+test('the mouse wheel zooms the map towards the cursor; the page neither zooms nor scrolls', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo);
+  const c = await centre(page);
+  const before = Number(await data(page, 'zoom'));
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(before);
+  const closer = Number(await data(page, 'zoom'));
+  // A trackpad pinch arrives as a wheel event with the control key held.
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 60);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeGreaterThan(closer);
+  await pageNotZoomedOrScrolled(page);
+});
+
+test('the keys + and - zoom and the arrow keys pan, at once for reduced motion', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMapShown(page, testInfo, '&zoom=0.3');
+  const zoom = Number(await data(page, 'zoom'));
+  await page.keyboard.press('+');
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(zoom);
+  const closer = Number(await data(page, 'zoom'));
+  await page.keyboard.press('-');
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeGreaterThan(closer);
+  const hex = await data(page, 'centre-hex');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
+});
+
+test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMapShown(page, testInfo);
+  // Let the first pictures settle (the sharp ground is painted in after the first frame; the model
+  // set and the family load meanwhile, slowly on the throttled phone).
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1200);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
+test('the family stands on the map, and a still picture holds still', async ({ page }, testInfo) => {
+  await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+});

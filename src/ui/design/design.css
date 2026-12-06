@@ -1,0 +1,471 @@
+/*
+ * The build-design screen. Colours come from the custom properties that are made from src/art/palette.ts
+ * (--tevah-<name>[-<tone>]); there is no colour literal here. No transitions or animation: the screen is
+ * still, so it needs no reduced-motion variant.
+ * Phone first (844 x 390, landscape): a row of six parts on top, the choices and their cost on the left,
+ * the commission and the sketch on the right. From 960 x 600 the parts stand in a column on the left.
+ */
+html.design-page,
+html.design-page body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--tevah-sky-light);
+  color: var(--tevah-ink);
+}
+
+.design-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 134px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.design-screen :is(h1, h2, p, ul, figure) {
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.no-game {
+  align-self: center;
+  text-align: center;
+}
+
+/* The six parts: one column, so the gaps between the buttons never meet the gaps of another column. */
+.stepper {
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'number name' 'state state';
+  column-gap: 5px;
+  align-items: baseline;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 3px 6px;
+  font: inherit;
+  text-align: left;
+  color: var(--tevah-ink);
+  background: var(--tevah-parchment-light);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.step-number {
+  grid-area: number;
+  font-weight: 700;
+}
+
+.step-name {
+  grid-area: name;
+  font-weight: 700;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+
+.step-state {
+  grid-area: state;
+  font-size: 0.6875rem;
+  min-width: 0;
+}
+
+.step[aria-current='step'] {
+  background: var(--tevah-parchment-pale);
+  border-color: var(--tevah-ink);
+  box-shadow: inset 0 -4px 0 var(--tevah-ink);
+}
+
+/* The state is told in words; a part that is checked also has a heavier frame, so the colour is never the only sign. */
+.step[data-state='locked'] {
+  border-style: double;
+  border-width: 4px;
+}
+
+.step[data-state='needed'] {
+  border-style: dashed;
+}
+
+.work {
+  display: grid;
+  /* The choices get most of the width: their words (and a wide system font) then wrap least, and the rows stay low. */
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.panel {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--tevah-parchment-light);
+  border: 1px solid var(--tevah-ink-light);
+  border-radius: 6px;
+}
+
+/* The choices. */
+.params {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.params-title {
+  /* The part that is open is marked in the list of parts; the heading is for screen readers on the phone. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.notices {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notices:empty {
+  display: none;
+}
+
+.locked-note,
+.status.is-refusal {
+  padding: 3px 6px;
+  border-left: 4px solid var(--tevah-ink);
+  background: var(--tevah-parchment-pale);
+}
+
+.status:empty {
+  display: none;
+}
+
+.param + .param {
+  margin-top: 4px;
+}
+
+.param-label {
+  display: block;
+  font-weight: 700;
+}
+
+/* The options of one parameter stand in one row, never in two: no four buttons meet in one point. */
+.options {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.option {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  font: inherit;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--tevah-ink);
+  background: var(--tevah-parchment-pale);
+  border: 2px solid var(--tevah-ink-light);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.option-sub,
+.option-cost {
+  font-size: 0.6875rem;
+}
+
+.option-cost {
+  font-weight: 700;
+}
+
+.option.is-chosen {
+  color: var(--tevah-parchment-pale);
+  background: var(--tevah-ink);
+  border-color: var(--tevah-ink);
+}
+
+.option[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* The cost. */
+.cost {
+  flex: 0 0 auto;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.cost-title {
+  font-size: 0.8125rem;
+}
+
+.cost-list {
+  padding: 0;
+  list-style: none;
+}
+
+.cost-built {
+  margin-left: 0.5em;
+  font-size: 0.75rem;
+}
+
+/* The commission: a plain parchment page of text. */
+.commission {
+  flex: 0 0 auto;
+  background: var(--tevah-parchment);
+  border-color: var(--tevah-ink);
+  overflow-y: auto;
+  max-height: 58%;
+}
+
+.commission-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.eyebrow {
+  font-size: 0.6875rem;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.commission h2 {
+  font-size: 0.9375rem;
+}
+
+.commission-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.commission-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--tevah-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.check-mark {
+  padding: 0 4px;
+  border: 1px solid var(--tevah-ink-light);
+  border-radius: 3px;
+}
+
+/* The sketch. */
+.plan {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px;
+  background: var(--tevah-sky-pale);
+}
+
+.plan-art {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.plan-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plan figcaption {
+  font-size: 0.6875rem;
+}
+
+.plan-note {
+  display: none;
+}
+
+:is(.step, .option, .commission-link):focus-visible {
+  outline: 3px solid var(--tevah-water-deep);
+  outline-offset: 2px;
+}
+
+/*
+ * A narrow window (a desktop window dragged narrow, an iPad in Slide Over): everything in one column, and the
+ * screen scrolls up and down inside itself. A phone held upright never gets here; it is asked to turn.
+ */
+@media (max-width: 720px) {
+  .design-screen {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    font-size: 0.9375rem;
+  }
+
+  .stepper {
+    flex: 0 0 auto;
+  }
+
+  .work,
+  .column {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .params,
+  .cost,
+  .commission {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .params-title {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .plan {
+    flex: 0 0 auto;
+  }
+
+  .plan-art svg {
+    height: auto;
+  }
+
+  .plan-note {
+    display: block;
+  }
+}
+
+/* Tablet and desktop: more room for everything. */
+@media (min-width: 960px) and (min-height: 600px) {
+  .design-screen {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+    gap: 14px;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    font-size: 1.0625rem;
+  }
+
+  .stepper {
+    gap: 8px;
+  }
+
+  .step {
+    min-height: 56px;
+    padding: 6px 10px;
+  }
+
+  .step-name {
+    font-size: 1rem;
+  }
+
+  .step-state {
+    font-size: 0.8125rem;
+  }
+
+  .work {
+    grid-template-columns: minmax(400px, 0.85fr) minmax(0, 1.15fr);
+    gap: 14px;
+  }
+
+  .column {
+    gap: 12px;
+  }
+
+  .panel {
+    padding: 12px 14px;
+  }
+
+  .params-title {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: 1.125rem;
+  }
+
+  .commission h2 {
+    font-size: 1.125rem;
+  }
+
+  .cost-title {
+    font-size: 1rem;
+  }
+
+  .param + .param {
+    margin-top: 10px;
+  }
+
+  .options {
+    gap: 8px;
+  }
+
+  .option {
+    min-height: 56px;
+  }
+
+  .option-sub,
+  .option-cost,
+  .eyebrow,
+  .plan figcaption {
+    font-size: 0.8125rem;
+  }
+
+  .plan-note {
+    display: block;
+  }
+
+  .cost {
+    max-height: none;
+  }
+
+  .commission {
+    max-height: none;
+  }
+}

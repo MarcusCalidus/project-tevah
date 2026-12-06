@@ -1,0 +1,530 @@
+/**
+ * The play screen: the map fills the window, and the interface lies over it. A bar on top, the plan (a sheet,
+ * or beside the map on a wide window), the hex panel and a panel for what must be read. The failure, the closing
+ * and the return to an earlier year are screens of the shell.
+ *
+ * It keeps only what the interface itself needs (`UiState`): what is open and who is chosen. The game is read from
+ * the controller after every change, and orders go back to it as actions.
+ */
+import type { Action, Controller } from '../../app/controller-interface.ts';
+import { t } from '../../i18n/index.ts';
+import { memberKey } from '../../i18n/keys.ts';
+import type { MemberId, PlayerView } from '../../sim/index.ts';
+import { button, h, redraw } from '../dom.ts';
+import { refusalText } from '../refusal.ts';
+import type { AnyRefusal } from '../refusal.ts';
+import { buildBar, buildPopover } from './bar.ts';
+import type { Ctx, MapPort, UiState } from './ctx.ts';
+import { buildHexPanel } from './hex-panel.ts';
+import { buildPlanPanel } from './plan-panel.ts';
+import { buildReport } from './report.ts';
+import { stepHex } from './logic.ts';
+import type { ArrowKey } from './logic.ts';
+import { placeText, regionTexts } from './places.ts';
+import { getMap } from '../../sim/index.ts';
+
+export interface PlayScreenOptions {
+  readonly host: Controller;
+  /** Mounts the map into the element and hands back its port. */
+  readonly mountMap: (container: HTMLElement) => MapPort;
+  readonly arkSketch: (design: PlayerView['design']) => string;
+  /** Opens one of the other screens of the shell. */
+  readonly openScreen: (name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete') => void;
+  readonly language: () => 'en' | 'de' | 'xx';
+  /** Test hook `panel=none`: the plan closed, no start texts, and the finished ark looked at directly. */
+  readonly quiet?: boolean;
+  /** The test hooks `hex=` or `zoom=` say where the camera is to be: the closing does not move it. */
+  readonly keepCamera?: boolean;
+}
+
+export interface PlayScreen {
+  readonly root: HTMLElement;
+  refresh(): void;
+  /** False while another screen covers this one: the keys then belong to that screen. */
+  setActive(active: boolean): void;
+  /** The closing's panels are over the map: the bar is hidden. When they go, the camera frames the ark in the whole window. */
+  setClosing(on: boolean): void;
+  /** Moves the camera so that the whole finished ark stands in the part of the map that `panel` does not cover (all of it without a panel). */
+  frameArk(panel: HTMLElement | null): void;
+  dispose(): void;
+}
+
+const COMPACT = '(max-width: 959px), (max-height: 500px)';
+const WIDE = '(min-width: 1100px) and (min-height: 600px)';
+
+export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
+  const { host } = options;
+  const root = h('main', 'screen map-screen play-screen');
+  const mapHost = h('div', 'map-view');
+  const barHost = h('div', 'bar-host');
+  const stage = h('div', 'stage');
+  const planHost = h('aside', 'sheet plan-sheet');
+  const hexHost = h('aside', 'sheet hex-sheet');
+  const popHost = h('div', 'popover-host');
+  const bannerHost = h('div', 'banner-host');
+  const live = h('div', 'visually-hidden');
+  live.setAttribute('aria-live', 'polite');
+  live.setAttribute('role', 'status');
+  const overlay = h('div', 'overlay');
+  const dialog = h('div', 'dialog');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  overlay.append(dialog);
+  stage.append(planHost, hexHost, popHost, bannerHost);
+  mapHost.tabIndex = 0;
+  mapHost.dataset['focus'] = 'map';
+  mapHost.setAttribute('role', 'group');
+  mapHost.setAttribute('aria-label', t('ui.map.label'));
+  root.append(mapHost, barHost, stage, overlay, live);
+
+  const ui: UiState = {
+    planOpen: false,
+    hexOpen: false,
+    hex: null,
+    member: 'noah',
+    picking: null,
+    expanded: null,
+    popover: null,
+    reportOpen: false,
+    commissionOpen: false,
+    commissionSeen: false,
+    commissionStep: 0,
+    opener: null,
+    confirmEnd: false,
+    completeOpen: false,
+    notice: null,
+  };
+
+  const compactQuery = window.matchMedia(COMPACT);
+  const wideQuery = window.matchMedia(WIDE);
+  let active = true;
+  let closing = false;
+  let lastTurn = -1;
+  let lastStatus = '';
+  let lastViewKey = '';
+  let lastSelection: number | null | undefined;
+  let lastPathKey = '';
+  let mountedKey = '';
+
+  const map = options.mountMap(mapHost);
+
+  function viewNow(): PlayerView | null {
+    return host.view();
+  }
+
+  const ctx: Ctx = {
+    host,
+    ui,
+    get compact() {
+      return compactQuery.matches;
+    },
+    viewing: false,
+    quiet: options.quiet === true,
+    get wide() {
+      return wideQuery.matches;
+    },
+    arkSketch: options.arkSketch,
+    render,
+    closeOverlay,
+    act,
+    openHex,
+    closeHex,
+    showOnMap,
+    startPicking,
+    openScreen: (name) => {
+      // What hung from the bar is closed when a screen opens; it is not there when the screen closes.
+      ui.popover = null;
+      options.openScreen(name);
+    },
+    refusalText: (id: AnyRefusal) => refusalText(id),
+    language: options.language,
+  };
+
+  /** Notes what has the focus, to give it back when the panel that is opening closes. */
+  function rememberOpener(): void {
+    if (ui.opener !== null) return;
+    const active = document.activeElement;
+    ui.opener = active instanceof HTMLElement && root.contains(active) ? (active.dataset['focus'] ?? null) : null;
+  }
+
+  function restoreFocus(): void {
+    const key = ui.opener;
+    ui.opener = null;
+    if (key) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function closeOverlay(): void {
+    render();
+    restoreFocus();
+  }
+
+  async function act(action: Action): Promise<string | null> {
+    // A finished game is only looked at: no order, no setting, nothing is sent.
+    if (host.status().kind === 'complete') return null;
+    const result = await host.dispatch(action);
+    if (!result.ok) {
+      ui.notice = refusalText(result.refusal);
+      render();
+      return ui.notice;
+    }
+    ui.notice = null;
+    if (action.type === 'end_season') {
+      ui.confirmEnd = false;
+      const status = host.status().kind;
+      ui.reportOpen = status === 'playing' || status === 'complete';
+      ui.hexOpen = false;
+      ui.hex = null;
+      ui.picking = null;
+      ui.popover = null;
+    }
+    render();
+    return null;
+  }
+
+  function openHex(hex: number, member?: MemberId): void {
+    if (!ui.hexOpen) rememberOpener();
+    ui.hex = hex;
+    ui.hexOpen = true;
+    ui.notice = null;
+    ui.popover = null;
+    if (ui.picking) {
+      ui.member = ui.picking;
+      ui.picking = null;
+    }
+    if (member) ui.member = member;
+    if (!ctx.wide) ui.planOpen = false;
+    render();
+  }
+
+  function closeHex(): void {
+    ui.hexOpen = false;
+    ui.hex = null;
+    ui.notice = null;
+    render();
+    restoreFocus();
+  }
+
+  function showOnMap(hex: number): void {
+    ui.hex = hex;
+    ui.hexOpen = false;
+    if (!ctx.wide) ui.planOpen = false;
+    render();
+    map.moveTo(hex);
+  }
+
+  function startPicking(member: MemberId): void {
+    ui.picking = member;
+    ui.member = member;
+    ui.hexOpen = false;
+    ui.hex = null;
+    if (!ctx.wide) ui.planOpen = false;
+    render();
+  }
+
+  map.onHexTapped((hex) => {
+    if (host.status().kind === 'complete') return;
+    // A tap is not a key press: the focus goes back to the map when the panel closes.
+    ui.opener ??= 'map';
+    openHex(hex);
+  });
+
+  // The keyboard reaches any hex: with the map focused, the arrow keys move the selection and Enter or Space opens it.
+  mapHost.addEventListener('keydown', (event) => {
+    if (event.target !== mapHost || event.ctrlKey || event.metaKey || event.altKey) return;
+    const view = viewNow();
+    if (!view || host.status().kind !== 'playing') return;
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key);
+    if (arrow) {
+      event.preventDefault();
+      event.stopPropagation();
+      const from = ui.hex ?? getMap().home;
+      const moved = ui.hex === null ? { hex: from } : { hex: stepHex(from, event.key as ArrowKey) };
+      ui.hex = moved.hex;
+      ui.hexOpen = false;
+      render();
+      map.moveTo(moved.hex);
+      const region = regionTexts(view, moved.hex);
+      live.textContent = region ? t('ui.hex.announce', { place: placeText(view, moved.hex), state: region.state }) : '';
+    } else if ((event.key === 'Enter' || event.key === ' ') && ui.hex !== null) {
+      event.preventDefault();
+      ui.opener = 'map';
+      openHex(ui.hex);
+    }
+  });
+
+  /** Mounts what the overlay shows (the commission or the report); returns false when there is none. */
+  function renderOverlay(view: PlayerView): boolean {
+    let key = '';
+    let nodes: HTMLElement[] = [];
+    if (ui.commissionOpen) {
+      key = 'commission';
+      nodes = buildReport(ctx, view, true);
+    } else if (ui.reportOpen) {
+      key = `report:${view.turn}`;
+      nodes = buildReport(ctx, view, false);
+    }
+    if (key === '') {
+      if (mountedKey !== '') {
+        mountedKey = '';
+        queueMicrotask(restoreFocus);
+      }
+      dialog.replaceChildren();
+      overlay.hidden = true;
+      return false;
+    }
+    overlay.hidden = false;
+    dialog.setAttribute('aria-label', t('ui.play.dialog'));
+    dialog.dataset['kind'] = key.split(':')[0] ?? '';
+    redraw(dialog, () => nodes);
+    if (key !== mountedKey) {
+      if (mountedKey === '') rememberOpener();
+      mountedKey = key;
+      queueMicrotask(() => dialog.querySelector<HTMLElement>('.btn-primary')?.focus({ preventScroll: true }));
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------ Drawing
+
+  function syncMap(view: PlayerView): void {
+    const viewKey = JSON.stringify(view);
+    if (viewKey !== lastViewKey) {
+      lastViewKey = viewKey;
+      map.setView(view);
+    }
+    const selected = ui.hex;
+    if (selected !== lastSelection) {
+      lastSelection = selected;
+      map.setSelection(selected);
+    }
+    const path = selected !== null ? (host.pathTo(selected)?.path ?? null) : null;
+    const pathKey = path ? path.join(',') : '';
+    if (pathKey !== lastPathKey) {
+      lastPathKey = pathKey;
+      map.setPath(path);
+    }
+  }
+
+  function render(): void {
+    const view = viewNow();
+    const status = host.status().kind;
+    if (!view) return;
+    ctx.viewing = status === 'complete';
+    // The map's label tells what the keys do now: select a hex while playing, move the view once the ark is only looked at.
+    const label = t(status === 'complete' ? 'ui.map.label_look' : 'ui.map.label');
+    if (mapHost.getAttribute('aria-label') !== label) {
+      mapHost.setAttribute('aria-label', label);
+      // What was announced about a selection is no longer true.
+      if (status === 'complete') live.textContent = '';
+    }
+    if (view.turn !== lastTurn) {
+      if (view.turn === 0 && lastTurn !== 0) ui.commissionSeen = false;
+      if (lastTurn !== -1) ui.confirmEnd = false;
+      lastTurn = view.turn;
+    }
+    if (status !== lastStatus) {
+      if (status === 'complete' && options.quiet !== true) ui.completeOpen = true;
+      lastStatus = status;
+    }
+    if (status === 'playing' && view.turn === 0 && !ui.commissionSeen && options.quiet !== true) {
+      ui.commissionSeen = true;
+      ui.commissionOpen = true;
+      ui.commissionStep = 0;
+      // When the start texts close, the focus goes to the map.
+      ui.opener = 'map';
+    }
+    if (status === 'playing' && view.turn !== 0) ui.commissionOpen = false;
+    const wide = ctx.wide;
+    if (wide && options.quiet !== true) ui.planOpen = true;
+    const failed = status === 'failed';
+    const compact = ctx.compact;
+
+    root.dataset['status'] = status;
+    root.dataset['turn'] = String(view.turn);
+    root.dataset['compact'] = String(compact);
+    root.dataset['wide'] = String(wide);
+    root.dataset['closing'] = String(closing);
+    root.dataset['viewing'] = String(status === 'complete');
+
+    redraw(barHost, () => [buildBar(ctx, view)]);
+    const viewing = status === 'complete';
+    const planShown = ui.planOpen && !failed && !viewing;
+    planHost.hidden = !planShown;
+    if (planShown) redraw(planHost, () => buildPlanPanel(ctx, view));
+    const hexShown = ui.hexOpen && ui.hex !== null && !failed && !viewing;
+    hexHost.hidden = !hexShown;
+    if (hexShown) redraw(hexHost, () => buildHexPanel(ctx, view));
+    else hexHost.replaceChildren();
+    const popover = viewing ? null : buildPopover(ctx, view);
+    popHost.hidden = popover === null;
+    redraw(popHost, () => (popover ? [popover] : []));
+
+    redraw(bannerHost, () => {
+      if (!ui.picking) return [];
+      const banner = h('div', 'banner');
+      banner.append(
+        h('p', undefined, t('ui.plan.picking', { member: t(memberKey(ui.picking)) })),
+        button(t('ui.play.cancel'), () => {
+          ui.picking = null;
+          render();
+        }, { focus: 'cancel-pick' }),
+      );
+      return [banner];
+    });
+
+    const covered = renderOverlay(view);
+    root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
+    syncMap(view);
+    // The finished ark: the report is read first, then the closing screen.
+    if (status === 'complete' && ui.completeOpen && !covered) {
+      ui.completeOpen = false;
+      queueMicrotask(() => options.openScreen('complete'));
+    }
+  }
+
+  /** Zooms tried, nearest first (0 closest, 1 the planning view); the first at which the whole ark fits is used. */
+  const ARK_ZOOMS = [0.62, 0.7, 0.78, 0.86, 0.94] as const;
+
+  /** Frames the ark once the map has drawn its first frame (before that its own opening view would take the camera back). */
+  function frameArk(panel: HTMLElement | null, tries = 0): void {
+    if (options.keepCamera === true) return;
+    if (mapHost.dataset['mapReady'] !== '1' && tries < 200) {
+      window.setTimeout(() => frameArk(panel, tries + 1), 50);
+      return;
+    }
+    if (panel && !panel.isConnected) return;
+    placeArk(panel);
+  }
+
+  function placeArk(panel: HTMLElement | null): void {
+    const row = getMap().arkRow;
+    const mid = row[Math.floor(row.length / 2)];
+    if (mid === undefined) return;
+    const width = mapHost.clientWidth;
+    const height = mapHost.clientHeight;
+    const frame = mapHost.getBoundingClientRect();
+    // The part of the map that is free: below the bar, and beside or above the panel.
+    const free = { x0: 0, y0: closing ? 0 : barHost.offsetHeight, x1: width, y1: height };
+    if (panel) {
+      const r = panel.getBoundingClientRect();
+      // A panel that is as tall as the window stands at the side; otherwise it stands low.
+      if (r.height < height * 0.8) free.y1 = Math.max(free.y0 + 40, r.top - frame.top);
+      else free.x1 = Math.max(40, r.left - frame.left);
+    }
+    const spans = (zoom: number): { w: number; h: number } => {
+      map.moveTo(mid, { zoom, instant: true });
+      const points = row.map((hex) => map.screenOf(hex)).filter((p): p is { x: number; y: number; visible: boolean } => p !== null);
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    };
+    const room = { w: free.x1 - free.x0 - 100, h: free.y1 - free.y0 - 100 };
+    let zoom: number = ARK_ZOOMS[ARK_ZOOMS.length - 1] ?? 0.94;
+    for (const candidate of ARK_ZOOMS) {
+      const span = spans(candidate);
+      if (span.w <= room.w && span.h <= room.h) {
+        zoom = candidate;
+        break;
+      }
+    }
+    spans(zoom);
+    // Which hex to put in the middle of the window, so that the ark ends up in the middle of the free part. (The camera
+    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.)
+    const centre = { x: width / 2, y: height / 2 };
+    const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
+    const now = map.screenOf(mid) ?? centre;
+    const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
+    let best = mid;
+    let bestD = Infinity;
+    for (const hex of getMap().hexes) {
+      const p = map.screenOf(hex.index);
+      if (!p) continue;
+      const d = Math.hypot(p.x - want.x, p.y - want.y);
+      if (d < bestD) {
+        bestD = d;
+        best = hex.index;
+      }
+    }
+    map.moveTo(best, { zoom });
+  }
+
+  // ------------------------------------------------------------ Keys
+
+  function onKey(event: KeyboardEvent): void {
+    if (!active) return;
+    if (event.key === 'Tab' && !overlay.hidden) {
+      const items = [...dialog.querySelectorAll<HTMLElement>('button, a[href], select')].filter((node) => node.getAttribute('aria-disabled') !== 'true');
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (first && last) {
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (!dialog.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+    if (event.key !== 'Escape') return;
+    if (host.status().kind === 'failed') return;
+    else if (ui.commissionOpen) ui.commissionOpen = false;
+    else if (ui.reportOpen) ui.reportOpen = false;
+    else if (ui.popover) {
+      const toggle = ui.popover === 'unity' ? 'unity' : ui.popover === 'saving' ? 'saving' : 'more';
+      ui.popover = null;
+      ui.opener = toggle;
+    } else if (ui.picking) ui.picking = null;
+    else if (ui.hexOpen) {
+      ui.hexOpen = false;
+      ui.hex = null;
+    } else if (ui.planOpen && !ctx.wide) {
+      ui.planOpen = false;
+      ui.opener = 'plan-toggle';
+    } else return;
+    event.preventDefault();
+    render();
+    restoreFocus();
+  }
+
+  document.addEventListener('keydown', onKey);
+  const stop = host.subscribe(() => render());
+  const onQuery = (): void => render();
+  compactQuery.addEventListener('change', onQuery);
+  wideQuery.addEventListener('change', onQuery);
+  render();
+
+  return {
+    root,
+    refresh: render,
+    setActive(next) {
+      active = next;
+      root.hidden = !next;
+      if (next) render();
+    },
+    setClosing(on) {
+      if (closing === on) return;
+      closing = on;
+      render();
+      // The panels are gone: the ark is framed again in the whole window.
+      if (!on && host.status().kind === 'complete') {
+        frameArk(null);
+        // The arrow keys and + and - belong to the map's own panning and zoom: they work with the focus on the map, not on a button.
+        mapHost.focus({ preventScroll: true });
+      }
+    },
+    frameArk: (panel) => frameArk(panel),
+    dispose() {
+      stop();
+      document.removeEventListener('keydown', onKey);
+      compactQuery.removeEventListener('change', onQuery);
+      wideQuery.removeEventListener('change', onQuery);
+      map.dispose();
+      root.remove();
+    },
+  };
+}

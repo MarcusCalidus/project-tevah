@@ -1,0 +1,773 @@
+/**
+ * The map renderer of Project Tevah: the map in true 3D with three.js (decision 35). This file is
+ * the only one other layers import from.
+ *
+ *   const view = mountMap(container, { quality: 'auto' });
+ *
+ * mounts the map into `container` (it fills it; the container decides the size) and returns a
+ * MapView:
+ *
+ *   view.setView(playerView)    what the player may see (src/sim playerView): explored hexes, region
+ *                               states, timber, crops, piles. Only what changed is repainted or rebuilt.
+ *   view.setSelection(hex)      marks a hex (index) as selected, or none with null: a hex outline
+ *                               that fades in. The renderer never selects by itself: the interface
+ *                               decides, usually in its onHexTapped handler.
+ *   view.setPath(hexes)         a path preview through these hexes (dotted, ending in a small hollow
+ *                               diamond), or null for none.
+ *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
+ *                               a zoom from 0 (closest) to 1 (farthest, the planning view).
+ *   view.screenOf(hex)          where a hex's middle is on screen, in CSS pixels of the container, and
+ *                               whether it is in view: for the DOM interface to anchor its labels.
+ *                               No word is ever drawn in the scene.
+ *   view.setQuality(name)       'low' | 'medium' | 'high'; view.quality is the current one.
+ *   view.setPhase(phase)        'day' | 'evening' | 'auto': what the family's figures show (art/family.ts).
+ *   view.onHexTapped(fn)        fn(hex) after a short tap or click on the map (never after a drag).
+ *   view.onCameraChanged(fn)    fn({ x, z, zoom, planning }) after the camera moved.
+ *   view.stats()                triangles, draw calls, memory: numbers for tuning.
+ *   view.dispose()              removes the canvas and frees everything.
+ *
+ * Both subscriptions return a function that unsubscribes. The renderer reports what was tapped; it
+ * never carries out an order.
+ *
+ * For tests the container carries data attributes: `data-map-ready` (first frame drawn),
+ * `data-painted` (every sharp picture painted), `data-assets` (the model set, textures and sky loaded,
+ * or given up on), `data-selected` (the selected hex index, or empty),
+ * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
+ * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
+ * triangles drawn, 0 without an ark) and `data-ark-detail` ('near', 'low' or 'far': which of the kit's
+ * levels of detail shows).
+ *
+ * The renderer works from the map and a PlayerView only, never from the full game state.
+ */
+
+import { DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { FieldLook } from '../art/ground.ts';
+import { MIST } from '../art/overlays.ts';
+import { getMap } from '../sim/index.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { MeshStandardMaterial } from 'three';
+import { CameraRig, easeTowards, OpeningView } from './camera.ts';
+import type { CameraState } from './camera.ts';
+import { hexCentre, mapRect } from './coords.ts';
+import { HeightGrid } from './heights.ts';
+import { MapInput } from './input.ts';
+import { Marks } from './marks.ts';
+import { Crops } from './crops.ts';
+import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
+import { loadModels } from './modelfiles.ts';
+import { standInLibrary } from './models.ts';
+import type { ModelKind } from './models.ts';
+import { ObjectLayer } from './objects.ts';
+import { Overlay, rimCrossings } from './overlay.ts';
+import { PaintQueue } from './painting.ts';
+import { groundHit, pickHex } from './pick.ts';
+import { Planning } from './planning.ts';
+import { deviceFacts } from './device.ts';
+import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
+import type { QualityName } from './quality.ts';
+import { patchObject, shared } from './shaders.ts';
+import { tone } from './standins.ts';
+import { SHADOW_LAYER, Terrain } from './terrain.ts';
+import { Figures } from './figures.ts';
+import { ArkLayer } from './ark.ts';
+import { shownAt, shownHex } from './explored.ts';
+import { SUN_FROM } from '../art/light.ts';
+import { riverCourse } from '../art/placement.ts';
+import type { Phase } from '../art/family.ts';
+import { riverMesh, skyEnvironment } from './water.ts';
+
+export type { QualityName } from './quality.ts';
+export type { Phase } from '../art/family.ts';
+export { QUALITY_NAMES } from './quality.ts';
+export type { ModelKind } from './models.ts';
+export { MODEL_KINDS } from './models.ts';
+
+export interface MapOptions {
+  /** The map; the simulation's one fixed map by default. */
+  readonly map?: GameMap;
+  /** A quality level, or 'auto' (default) for the cautious guess. */
+  readonly quality?: QualityName | 'auto';
+  /** No animation at all and every picture painted before the first frame (for screenshots). */
+  readonly still?: boolean;
+  /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
+  readonly assets?: boolean;
+  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
+  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
+}
+
+export interface CameraInfo {
+  readonly x: number;
+  readonly z: number;
+  readonly zoom: number;
+  readonly planning: number;
+}
+
+export interface RenderStats {
+  readonly quality: QualityName;
+  readonly triangles: number;
+  readonly calls: number;
+  readonly frames: number;
+  readonly geometries: number;
+  readonly textures: number;
+  readonly objectInstances: number;
+  readonly terrainTriangles: number;
+  readonly textureMB: number;
+  readonly shadowMB: number;
+  /** The ark's instances and triangles shown, and whether its far stand-ins are in use. */
+  readonly arkTriangles: number;
+  readonly arkFar: boolean;
+}
+
+export interface MapView {
+  setView(view: PlayerView): void;
+  setSelection(hex: number | null): void;
+  setPath(hexes: readonly number[] | null): void;
+  moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
+  setQuality(name: QualityName): void;
+  /** What the family is shown doing: the day's work, the evening, or 'auto' (art/family.ts eveningShown). */
+  setPhase(phase: Phase): void;
+  /** For tests: the opacity (0 to 1) of the region overlay's picture at a ground point (scene x, z). */
+  probeOverlay(x: number, z: number): number;
+  /** For tests: where a worn path or the river crosses a region's rim (world x, y), with the rim's edge. */
+  rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[];
+  readonly quality: QualityName;
+  onHexTapped(fn: (hex: number) => void): () => void;
+  onCameraChanged(fn: (info: CameraInfo) => void): () => void;
+  stats(): RenderStats;
+  dispose(): void;
+}
+
+/** How far beyond the map's rim the land goes on (it fades into haze there). */
+const MARGIN = 2;
+/**
+ * Direction towards the sun (art/light.ts): the morning sun in the south-east, fairly low (about 43
+ * degrees). Slopes shade, everything that stands casts a long, soft shadow up and to the left, and
+ * the sides that face the view (the ark's long wall, the house fronts) and the ark's east end are
+ * lit. All shadows on the map fall one way.
+ */
+const SUN_DIR = new Vector3(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south).normalize();
+/** Points of the view (shares of its width and height) whose ground the sun's shadow must cover. */
+const SHADOW_PROBES: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.5, 0],
+  [1, 0],
+  [0, 0.5],
+  [1, 0.5],
+  [0, 1],
+  [0.5, 1],
+  [1, 1],
+];
+/** How far the sun's shadow camera stands from the point the view looks at, world units. */
+const SUN_DISTANCE = 40;
+/** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
+const START_ZOOM = 0.53;
+const FAR_TREES_FROM = 0.68;
+const SMALL_SHADOWS_UNTIL = 0.62;
+/** Frames a second while a figure moves: on most devices, and at the low level. */
+const FIGURE_FPS = 30;
+const FIGURE_FPS_LOW = 20;
+/** Least time between two frames that only show freshly painted ground, milliseconds. */
+const PAINT_FRAME_MS = 300;
+/** Interval of the water's shimmer frames, milliseconds. */
+const SHIMMER_MS = 90;
+
+export function mountMap(container: HTMLElement, options: MapOptions = {}): MapView {
+  const map = options.map ?? getMap();
+  const still = options.still === true;
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = (): boolean => still || motionQuery.matches;
+
+  // ----- Renderer and quality -----
+  const canvas = document.createElement('canvas');
+  canvas.className = 'map-canvas';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.touchAction = 'none';
+  container.append(canvas);
+  const probeGl = canvas.getContext('webgl2', { antialias: false });
+  const facts = deviceFacts(probeGl);
+  const guessed = guessQuality(facts);
+  // Without a graphics chip every frame costs the processor dearly: the family holds its calm frames there.
+  const figuresMove = !softwareRenderer(facts);
+  probeGl?.getExtension('WEBGL_lose_context')?.loseContext();
+  // A context once asked for cannot change its options: use a fresh canvas for the renderer.
+  canvas.remove();
+  const glCanvas = document.createElement('canvas');
+  glCanvas.className = 'map-canvas';
+  for (const [k, v] of Object.entries({ display: 'block', width: '100%', height: '100%', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none' })) glCanvas.style.setProperty(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v);
+  container.append(glCanvas);
+  let quality = QUALITIES[isQualityName(options.quality) ? options.quality : guessed];
+
+  const renderer = new WebGLRenderer({ canvas: glCanvas, antialias: quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: still });
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 0.88;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.info.autoReset = true;
+
+  // ----- The scene -----
+  const haze = tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25);
+  const scene = new Scene();
+  scene.background = haze;
+  scene.fog = new Fog(haze, 10, 60);
+  shared.uGrid.value.copy(tone('border', 'base'));
+  // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
+  shared.uMist.value.set(MIST);
+  shared.uUnsafe.value.copy(tone('unsafe', 'base'));
+  shared.uEdge.value.copy(haze);
+  const rect = mapRect(map);
+  shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
+
+  const sun = new DirectionalLight(tone('paper', 'base'), 3.2);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
+  sun.shadow.intensity = 0.85;
+  // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);
+  scene.add(sun, sun.target);
+  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), 0.55);
+  scene.add(sky);
+  const applyShadow = (): void => {
+    sun.castShadow = quality.shadowMap > 0;
+    if (quality.shadowMap > 0 && sun.shadow.mapSize.x !== quality.shadowMap) {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap);
+    }
+  };
+  applyShadow();
+
+  let frames = 0;
+  let pending = false;
+  let disposed = false;
+  const invalidate = (): void => {
+    if (pending || disposed) return;
+    pending = true;
+    requestAnimationFrame(frame);
+  };
+
+  // Pictures that finish painting ask for a frame, but at most a few times a second: on a slow
+  // device a frame costs more than the painting of a tile, and the land fills in just as well.
+  let soonTimer = 0;
+  const invalidateSoon = (): void => {
+    if (still) {
+      invalidate();
+      return;
+    }
+    if (soonTimer || disposed) return;
+    soonTimer = window.setTimeout(() => {
+      soonTimer = 0;
+      invalidate();
+    }, PAINT_FRAME_MS);
+  };
+  const queue = new PaintQueue(10, () => {
+    container.dataset['painted'] = terrain.refined ? '1' : '0';
+    invalidateSoon();
+  });
+  const ground = new Group();
+  const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
+  let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
+  const level = heights.smoothed();
+  const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
+  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
+  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
+  heights.reveal(map, shownNow);
+  const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
+  terrain.setShown(shownNow, []);
+  terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  terrain.build();
+  ground.add(terrain.group);
+  const env = skyEnvironment(renderer);
+  const river = riverMesh(map, heights, env);
+  ground.add(river);
+  const library = standInLibrary();
+  const objects = new ObjectLayer(map, library, heights, quality);
+  objects.buildStatic();
+  ground.add(objects.group);
+  const ark = new ArkLayer(map, heights, quality);
+  ground.add(ark.group);
+  const figures = new Figures(map, heights, quality);
+  figures.setStill(still);
+  ground.add(figures.group);
+  scene.add(ground);
+  const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
+  planning.setShown(shownNow, []);
+  planning.paint(30);
+  scene.add(planning.mesh);
+  const marks = new Marks(map, heights, 0);
+  const crops = new Crops(map, heights);
+  ground.add(crops.mesh);
+  const exploredOf = (view: PlayerView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
+  scene.add(marks.group);
+
+  // ----- Camera and input -----
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z));
+  const startHex = options.start?.hex ?? map.home;
+  const startAt = hexCentre(map, startHex);
+  // Part of the way towards another hex, to frame two places at once (home and the building ground).
+  if (options.start?.toward !== undefined && map.hexes[options.start.toward]) {
+    const t = hexCentre(map, options.start.toward);
+    startAt.x += (t.x - startAt.x) * 0.6;
+    startAt.z += (t.z - startAt.z) * 0.6;
+  }
+  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM });
+  let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
+  let goal: CameraState | null = null;
+  let lastCam = '';
+  let width = 1;
+  let height = 1;
+  const resize = (): void => {
+    const r = container.getBoundingClientRect();
+    width = Math.max(1, Math.round(r.width));
+    height = Math.max(1, Math.round(r.height));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
+    renderer.setSize(width, height, false);
+    shared.uPixelRatio.value = renderer.getPixelRatio();
+    rig.resize(width, height);
+    // Until the camera has been moved, the opening view is set again for the new size.
+    cam = opening.afterResize(cam);
+    if (goal) goal = rig.clamp(goal);
+    // The zoom and the hex in the middle belong to the size too: report them again on the next frame.
+    lastCam = '';
+    invalidate();
+  };
+  resize();
+
+  const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
+  const planningAmount = (): number => rig.planningOf(cam.dist);
+  const pickAt = (px: number, py: number): number => {
+    const flat = planningAmount() > 0.5;
+    return pickHex(map, rig.ray(cam, px, py), heightAtPoint, flat ? 0 : null);
+  };
+
+  const tapped = new Set<(hex: number) => void>();
+  const moved = new Set<(info: CameraInfo) => void>();
+  const input = new MapInput(glCanvas, {
+    rig,
+    state: () => cam,
+    jump: (s) => {
+      opening.release();
+      goal = null;
+      cam = s;
+      invalidate();
+    },
+    glide: (s) => {
+      opening.release();
+      if (reduced()) {
+        goal = null;
+        cam = rig.clamp(s);
+      } else goal = rig.clamp(s);
+      invalidate();
+    },
+    // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
+    anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(cam, px, py, 0) : (groundHit(rig.ray(cam, px, py), heightAtPoint) ?? rig.onPlane(cam, px, py, 0))),
+    tap: (px, py) => {
+      const hex = pickAt(px, py);
+      if (hex < 0) return;
+      for (const fn of tapped) fn(hex);
+    },
+  });
+
+  // ----- Shimmer and frames -----
+  let shimmerTimer = 0;
+  // The shimmer is drawn only while explored water is in view (and the page is shown and motion allowed).
+  const waterPoints = riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  const viewFrustum = new Frustum();
+  const viewMatrix = new Matrix4();
+  let waterInView = false;
+  const findWater = (): void => {
+    viewMatrix.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
+    viewFrustum.setFromProjectionMatrix(viewMatrix);
+    waterInView = waterPoints.some((p) => viewFrustum.containsPoint(p) && shownAt(map, lastView, p.x, p.z));
+  };
+  const shimmerWanted = (): boolean => quality.shimmer && waterInView && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
+  const shimmer = (): void => {
+    shimmerTimer = 0;
+    if (disposed || !shimmerWanted()) return;
+    shared.uTime.value = performance.now() / 1000;
+    invalidate();
+    shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+  };
+  const startShimmer = (): void => {
+    if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+  };
+  if (still) shared.uTime.value = 12.3;
+  const onMotion = (): void => {
+    startShimmer();
+    invalidate();
+  };
+  motionQuery.addEventListener('change', onMotion);
+  document.addEventListener('visibilitychange', onMotion);
+
+  /**
+   * Fits the sun's shadow box to the land in view: the ground under the view's corners and edges
+   * (no further than the haze lets one see shadows), lifted by the tallest things that stand, as seen
+   * from the sun. With a low sun a square box round the view's middle would reach across the whole
+   * map along the sun's direction and draw every tree on it into the shadow map.
+   */
+  const sunProbe = new OrthographicCamera();
+  const corner = new Vector3();
+  function fitShadow(): void {
+    const tgt = rig.target(cam);
+    sun.target.position.copy(tgt);
+    sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
+    sun.target.updateMatrixWorld();
+    sunProbe.position.copy(sun.position);
+    sunProbe.lookAt(tgt);
+    sunProbe.updateMatrixWorld(true);
+    const far = cam.dist * 2.2;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const [fx, fy] of SHADOW_PROBES) {
+      const hit = rig.onPlane(cam, fx * width, fy * height, tgt.y);
+      if (hit) {
+        const dx = hit.x - tgt.x;
+        const dz = hit.z - tgt.z;
+        const d = Math.hypot(dx, dz);
+        if (d > far) hit.set(tgt.x + (dx / d) * far, tgt.y, tgt.z + (dz / d) * far);
+      } else continue;
+      for (const lift of [-0.3, 0.9]) {
+        corner.set(hit.x, hit.y + lift, hit.z).applyMatrix4(sunProbe.matrixWorldInverse);
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        y0 = Math.min(y0, corner.y);
+        y1 = Math.max(y1, corner.y);
+        z0 = Math.min(z0, -corner.z);
+        z1 = Math.max(z1, -corner.z);
+      }
+    }
+    if (!Number.isFinite(x0)) return;
+    const c = sun.shadow.camera;
+    const pad = 0.15;
+    c.left = x0 - pad;
+    c.right = x1 + pad;
+    c.bottom = y0 - pad;
+    c.top = y1 + pad;
+    // Hills a few hexes upwind still throw their shadows in.
+    c.near = Math.max(0.5, z0 - 3);
+    c.far = z1 + 0.5;
+    c.updateProjectionMatrix();
+  }
+
+  let last = performance.now();
+  function frame(now: number): void {
+    pending = false;
+    if (disposed) return;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    let moving = false;
+    if (goal) {
+      const step = easeTowards(cam, goal, dt);
+      cam = step.state;
+      if (step.done) goal = null;
+      else moving = true;
+    }
+    if (marks.step(dt, reduced())) moving = true;
+    rig.place(cam);
+    findWater();
+    const zoom = rig.zoomOf(cam.dist);
+    const plan = planningAmount();
+    shared.uZoom.value = zoom;
+    planning.setAmount(plan);
+    marks.setPlanning(plan);
+    ground.visible = plan < 1;
+    // Haze with distance, measured from where the camera is.
+    if (scene.fog instanceof Fog) {
+      scene.fog.near = cam.dist * 0.9;
+      scene.fog.far = cam.dist * 3.4;
+    }
+    // The sun's shadow covers what is in view: sharp close up, still whole far out.
+    if (sun.castShadow) fitShadow();
+    // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
+    // (in the haze) and at the far zooms, where a tree is a few pixels.
+    objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
+    // The family: posed and, where motion is allowed and the map is in view, moving.
+    figures.setStill(reduced() || !figuresMove);
+    figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    // The ark: full detail for the bays round the view, low beyond, the far stand-ins far out.
+    ark.setFocus(cam.x, cam.z, zoom, quality.name === 'high' ? Math.max(0.8, cam.dist * 1.2) : Math.max(0.5, cam.dist * 0.35));
+    const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
+    const animating = figures.tick(dt, rig.camera, allowMotion);
+    terrain.setFocus(cam.x, cam.z, zoom);
+    if (still && queue.busy) queue.flush();
+    renderer.render(scene, rig.camera);
+    frames++;
+    container.dataset['frames'] = String(frames);
+    container.dataset['mapReady'] = '1';
+    const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
+    const arkNow = ark.stats();
+    container.dataset['ark'] = String(arkNow.triangles);
+    container.dataset['arkDetail'] = arkNow.triangles === 0 ? '' : arkNow.far ? 'far' : arkNow.nearBays > 0 ? 'near' : 'low';
+    if (key !== lastCam) {
+      lastCam = key;
+      container.dataset['zoom'] = zoom.toFixed(3);
+      container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
+      const info = { x: cam.x, z: cam.z, zoom, planning: plan };
+      for (const fn of moved) fn(info);
+    }
+    if (moving) invalidate();
+    else {
+      startShimmer();
+      if (animating) nextFigureFrame();
+    }
+  }
+
+  // The figures' frames: only while one in view moves, at most FIGURE_FPS a second (fewer at the low level).
+  let figureTimer = 0;
+  const nextFigureFrame = (): void => {
+    if (figureTimer || disposed) return;
+    figureTimer = window.setTimeout(() => {
+      figureTimer = 0;
+      invalidate();
+    }, 1000 / (quality.name === 'low' ? FIGURE_FPS_LOW : FIGURE_FPS));
+  };
+
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(container);
+  container.dataset['quality'] = quality.name;
+  container.dataset['selected'] = '';
+
+  // The model set, its textures and the sky replace the stand-ins once loaded (the stand-ins show meanwhile).
+  const objectsRef = { current: objects };
+  const loadedTextures: { dispose(): void }[] = [];
+  let assetBytes = 0;
+  const loadAssets = async (): Promise<void> => {
+    const catalog = await loadCatalog();
+    if (!catalog || disposed) return;
+    const q = quality;
+    const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    loadedTextures.push(store);
+    const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
+    const figuresDone = figures.load(catalog).then(() => {
+      if (lastView) figures.update(lastView);
+      container.dataset['figures'] = String(figures.count);
+      invalidate();
+    });
+    const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
+      if (lastView) ark.update(lastView);
+      invalidate();
+    });
+    const [models, layers, skyEnv] = await Promise.all([
+      loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
+      q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
+      q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer),
+    ]);
+    if (disposed) return;
+    if (layers) {
+      shared.uGLayers.value = layers.colour;
+      shared.uGNormals.value = layers.normal;
+      shared.uGOn.value = 1;
+      shared.uGNormalOn.value = 1;
+      loadedTextures.push(layers.colour, layers.normal);
+      assetBytes += layers.bytes;
+    }
+    ark.setSkyLit(skyEnv !== null);
+    if (skyEnv) {
+      // The sky lights the shadows and is mirrored in water and tar; the sun stays the one light that casts.
+      scene.environment = skyEnv;
+      scene.environmentIntensity = 0.5;
+      sky.intensity = 0.15;
+      (river.material as MeshStandardMaterial).envMap = skyEnv;
+      loadedTextures.push(skyEnv);
+    }
+    if (models.loaded.length > 0) {
+      library.useFiles(models.loaded, models.materials);
+      objectsRef.current.dispose();
+      ground.remove(objectsRef.current.group);
+      const fresh = new ObjectLayer(map, library, heights, quality);
+      fresh.buildStatic();
+      if (lastView) fresh.update(lastView, prevLooks);
+      ground.add(fresh.group);
+      objectsRef.current = fresh;
+    }
+    await figuresDone.catch(() => undefined);
+    await arkDone.catch(() => undefined);
+    invalidate();
+  };
+  const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
+    container.dataset['assets'] = '1';
+    invalidate();
+  });
+  void assetsDone;
+
+  if (still) queue.flush();
+
+  // ----- The interface -----
+  let lastView: PlayerView | null = null;
+  const fieldLooks = (view: PlayerView): Map<number, FieldLook> => {
+    const out = new Map<number, FieldLook>();
+    const season = view.season;
+    const seasonal: FieldLook = season === 'sowing' ? 'sown' : season === 'growing' ? 'growing' : season === 'harvest' ? 'ripe' : 'bare';
+    for (const f of view.fields) {
+      // The household's fields show their own crop; a settlement's fields follow the year, worked by its people.
+      out.set(f.hex, f.household ? (f.sown > 0 ? seasonal : 'bare') : seasonal);
+    }
+    return out;
+  };
+
+  const viewApi: MapView = {
+    setView(view: PlayerView): void {
+      lastView = view;
+      // Exploration first: the land's shape and pictures, before anything is placed on it.
+      const before = shownNow;
+      const next = (hex: number): boolean => shownHex(map, view, hex);
+      const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
+      shownNow = next;
+      if (opened.length > 0) {
+        if (heights.reveal(map, next)) terrain.reshape();
+        terrain.setShown(next, opened);
+        planning.setShown(next, opened);
+      }
+      overlay.set(Overlay.looksOf(map, view));
+      const looks = fieldLooks(view);
+      const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
+      prevLooks = looks;
+      terrain.setFields(looks);
+      crops.set(looks, exploredOf(view), quality.groundScale);
+      planning.setFields(looks, changed);
+      objectsRef.current.update(view, looks);
+      figures.update(view);
+      ark.update(view);
+      const plan = ark.current;
+      planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
+      container.dataset['figures'] = String(figures.count);
+      if (still) queue.flush();
+      invalidate();
+    },
+    setSelection(hex: number | null): void {
+      const h = hex !== null && hex >= 0 && hex < map.hexes.length ? hex : -1;
+      marks.select(h);
+      if (reduced()) marks.step(1, true);
+      container.dataset['selected'] = h >= 0 ? String(h) : '';
+      invalidate();
+    },
+    setPath(hexes: readonly number[] | null): void {
+      marks.setPath(hexes ? hexes.filter((h) => h >= 0 && h < map.hexes.length) : null);
+      invalidate();
+    },
+    moveTo(hex: number, opts?: { zoom?: number; instant?: boolean }): void {
+      if (hex < 0 || hex >= map.hexes.length) return;
+      opening.release();
+      const c = hexCentre(map, hex);
+      const s = rig.clamp({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : cam.dist });
+      if (opts?.instant || reduced()) {
+        goal = null;
+        cam = s;
+      } else goal = s;
+      invalidate();
+    },
+    screenOf(hex: number): { x: number; y: number; visible: boolean } | null {
+      if (hex < 0 || hex >= map.hexes.length) return null;
+      const c = hexCentre(map, hex);
+      const plan = planningAmount();
+      const y = plan >= 1 ? 0 : heights.at(c.x, c.z);
+      rig.place(cam);
+      const p = rig.project(new Vector3(c.x, y, c.z));
+      return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
+    },
+    setQuality(name: QualityName): void {
+      if (!isQualityName(name) || name === quality.name) return;
+
+      quality = QUALITIES[name];
+      container.dataset['quality'] = name;
+      applyShadow();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
+      renderer.setSize(width, height, false);
+      shared.uPixelRatio.value = renderer.getPixelRatio();
+      terrain.setQuality(quality);
+      figures.setQuality(quality);
+      ark.setQuality(quality);
+      objectsRef.current.setQuality(quality, lastView);
+      if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
+      overlay.setScale(quality.name === 'low' ? 48 : 72);
+
+      startShimmer();
+      invalidate();
+    },
+    probeOverlay(x: number, z: number): number {
+      return overlay.alphaAt(x, z);
+    },
+    rimCrossings() {
+      return lastView ? rimCrossings(map, Overlay.looksOf(map, lastView)) : [];
+    },
+    setPhase(phase: Phase): void {
+      figures.setPhase(phase);
+      invalidate();
+    },
+    get quality(): QualityName {
+      return quality.name;
+    },
+    onHexTapped(fn: (hex: number) => void): () => void {
+      tapped.add(fn);
+      return () => tapped.delete(fn);
+    },
+    onCameraChanged(fn: (info: CameraInfo) => void): () => void {
+      moved.add(fn);
+      return () => moved.delete(fn);
+    },
+    stats(): RenderStats {
+      rig.place(cam);
+      renderer.render(scene, rig.camera);
+      const info = renderer.info;
+      const ts = terrain.stats();
+      const os = objectsRef.current.stats();
+      const shadowMB = sun.castShadow ? (quality.shadowMap * quality.shadowMap * 4) / 1e6 : 0;
+      return {
+        quality: quality.name,
+        triangles: info.render.triangles,
+        calls: info.render.calls,
+        frames,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        objectInstances: os.instances,
+        terrainTriangles: ts.triangles,
+        textureMB: Math.round(((ts.textureBytes + overlay.bytes + planning.bytes + assetBytes) / 1e6) * 10) / 10,
+        shadowMB,
+        arkTriangles: ark.stats().triangles,
+        arkFar: ark.stats().far,
+      };
+    },
+    dispose(): void {
+      disposed = true;
+      if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      if (figureTimer) window.clearTimeout(figureTimer);
+      figures.dispose();
+      ark.dispose();
+      if (soonTimer) window.clearTimeout(soonTimer);
+      queue.stop();
+      ro.disconnect();
+      input.dispose();
+      motionQuery.removeEventListener('change', onMotion);
+      document.removeEventListener('visibilitychange', onMotion);
+      terrain.dispose();
+      objectsRef.current.dispose();
+      library.dispose();
+      for (const t of loadedTextures) t.dispose();
+      overlay.dispose();
+      planning.dispose();
+      marks.dispose();
+      crops.dispose();
+      river.geometry.dispose();
+      (river.material as { dispose(): void }).dispose();
+      env.dispose();
+      sun.shadow.map?.dispose();
+      renderer.dispose();
+      glCanvas.remove();
+      heights = new HeightGrid({ x0: 0, z0: 0, x1: 0, z1: 0 }, 1);
+    },
+  };
+  let prevLooks = new Map<number, FieldLook>();
+
+  invalidate();
+  return viewApi;
+}

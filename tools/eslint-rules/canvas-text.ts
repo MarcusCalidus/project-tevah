@@ -46,6 +46,9 @@ export const THREE_TEXT_CLASSES: readonly string[] = [
   'Font',
   'TTFLoader',
   'CSS2DRenderer',
+  // three r187 ships examples/jsm/webxr/Text2D.js, which puts text into the scene.
+  'Text2D',
+  'createText',
   'CSS3DRenderer',
   'CSS2DObject',
   'CSS3DObject',
@@ -59,7 +62,7 @@ export const THREE_TEXT_HELPERS: readonly string[] = [];
 /** Packages that exist to put text into a three.js scene. */
 const THREE_TEXT_PACKAGES = /^(?:troika-three-text|three-spritetext|three-mesh-ui|three-bmfont-text|three-text)(?:\/|$)/;
 /** Files of three.js (or its mirrors) that put text into a scene, however they are imported. */
-const THREE_TEXT_MODULE = /(?:^|\/)(?:TextGeometry|TextBufferGeometry|FontLoader|TTFLoader|CSS[23]DRenderer|CSS[23]DObject|CSS3DSprite)(?:\.[cm]?js)?$/;
+const THREE_TEXT_MODULE = /(?:^|\/)(?:TextGeometry|TextBufferGeometry|FontLoader|TTFLoader|CSS[23]DRenderer|CSS[23]DObject|CSS3DSprite|Text2D)(?:\.[cm]?js)?$/;
 
 const TEXT_NAMES = new Set([...PIXI_TEXT_CLASSES, ...THREE_TEXT_CLASSES]);
 const CANVAS_CONTEXT_TYPE = /^(?:Offscreen)?Canvas(?:Rendering)?Context\w*$/;

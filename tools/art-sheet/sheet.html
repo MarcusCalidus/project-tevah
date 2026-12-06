@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>art sheet</title>
+  </head>
+  <body>
+    <script type="module">
+      // Driven by tools/art-sheet/index.ts. Paints the requested pictures into offscreen canvases and
+      // hands them back as PNG data, together with timings. Nothing here is part of the game.
+      import { mapPictures, sheetPictures, paintRect } from '/src/art/sheet.ts';
+      import { paintGroundColour, paintRoughness, terrainSize } from '/src/art/painter.ts';
+      import { fixtureState, getMap, playerView } from '/src/sim/index.ts';
+
+      const MAX_SIDE = 4000;
+
+      async function png(canvas) {
+        const blob = await canvas.convertToBlob({ type: 'image/png' });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let s = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(s);
+      }
+
+      function enlarge(canvas, k, crop) {
+        const c = crop ?? { x: 0, y: 0, w: canvas.width, h: canvas.height };
+        const scale = Math.max(1, Math.min(k, Math.floor(MAX_SIDE / Math.max(c.w, c.h))));
+        const out = new OffscreenCanvas(c.w * scale, c.h * scale);
+        const ctx = out.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(canvas, c.x, c.y, c.w, c.h, 0, 0, c.w * scale, c.h * scale);
+        return out;
+      }
+
+      window.__run = async (view) => {
+        const out = [];
+        if (view === 'pictures') {
+          for (const p of [...mapPictures(playerView(fixtureState('midgame'))), ...sheetPictures()]) {
+            out.push({ name: p.name, data: await png(p.canvas) });
+            const k = p.name.startsWith('sheet-planning') || p.name.startsWith('sheet-marks') ? 3 : p.name.endsWith('-home') && !p.name.includes('close') ? 2 : 1;
+            if (k > 1) out.push({ name: `${p.name}-x${k}`, data: await png(enlarge(p.canvas, k)) });
+          }
+          return { files: out };
+        }
+        if (view === 'seam') {
+          // The same rectangle painted in one piece and in chunks of an odd size, compared pixel by pixel.
+          const map = getMap();
+          const base = { map, scale: 88, grid: true };
+          const rect = { x: 400, y: 300, width: 700, height: 500 };
+          const whole = paintRect(paintGroundColour, base, rect, 4096);
+          const chunked = paintRect(paintGroundColour, base, rect, 211);
+          const a = whole.getContext('2d').getImageData(0, 0, rect.width, rect.height).data;
+          const b = chunked.getContext('2d').getImageData(0, 0, rect.width, rect.height).data;
+          let differing = 0;
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differing++;
+          out.push({ name: 'seam-88', data: await png(chunked) });
+          return { files: out, differing };
+        }
+        if (view === 'timing') {
+          const map = getMap();
+          const t = {};
+          const time = (name, f) => {
+            const t0 = performance.now();
+            f();
+            t[name] = Math.round(performance.now() - t0);
+          };
+          const far = 2048 / (map.cols + 0.5);
+          const farSize = terrainSize(map, far);
+          time(`ground_far_${farSize.width}x${farSize.height}`, () => paintRect(paintGroundColour, { map, scale: far }, { x: 0, y: 0, ...farSize }));
+          time(`ground_coarse_${Math.ceil(farSize.width / 2)}x${Math.ceil(farSize.height / 2)}`, () => paintRect(paintGroundColour, { map, scale: far / 2 }, { x: 0, y: 0, ...terrainSize(map, far / 2) }));
+          time(`roughness_far`, () => paintRect(paintRoughness, { map, scale: far }, { x: 0, y: 0, ...farSize }));
+          time('ground_close_tile_2048x2048_at_256', () => paintRect(paintGroundColour, { map, scale: 256 }, { x: 1800, y: 1500, width: 2048, height: 2048 }));
+          return { files: [], timing: t };
+        }
+        throw new Error(`unknown view ${view}`);
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>
