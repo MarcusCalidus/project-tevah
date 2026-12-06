@@ -1384,10 +1384,6 @@ def fit_head(cfg, body):
     ey = float((pts[:, 1].max() - pts[:, 1].min()) / 2) + 0.006 if len(pts) else 0.07 * k
     ns_ = cfg.get("neck_scale", 1.0)
     nx, ny = 0.058 * k * ns_, 0.062 * k * ns_
-    if ns_ != 1.0 or cfg.get("head_scale", 1.0) != 1.0:
-        # a head scaled apart from its body (the Nephilim): the neck is sized from the head itself, a
-        # little heavier, so it meets the base of the skull without a ledge
-        nx, ny = 0.68 * r[0] * (1.0 + 0.35 * (ns_ - 1.0)), 0.44 * r[1] * (1.0 + 0.35 * (ns_ - 1.0))
     chin_z = c[2] - r[2]
     nape_top = c[2] - 0.3 * r[2]
     for i in range(len(V)):
@@ -1399,9 +1395,7 @@ def fit_head(cfg, body):
             e = math.hypot(x / ax, (y - cy) / ay)
             if e > 1.0:
                 V[i, 0], V[i, 1] = x / e, cy + (y - cy) / e
-    # below the chin, and behind the ears below the middle of the ear, the old neck and nape go
-    F = [f for f in F if float(np.mean([V[i][2] for i in f])) >= chin_z - 0.005
-         and not (float(np.mean([V[i][2] for i in f])) < c[2] - 0.5 * r[2] and float(np.mean([V[i][1] for i in f])) > c[1] + 0.25 * r[1])]
+    F = [f for f in F if float(np.mean([V[i][2] for i in f])) >= chin_z - 0.005]
     used = sorted({i for f in F for i in f})
     remap = {o: n for n, o in enumerate(used)}
     V = V[used]
