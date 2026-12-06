@@ -4,9 +4,10 @@ import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout, villagersOf } from '../../../src/art/people.ts';
 import { siteLayout } from '../../../src/art/placement.ts';
-import { shownHex } from '../../../src/render/explored.ts';
-import { shownPeople } from '../../../src/render/figures.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { arkExtent, siteWork } from '../../../src/art/ark.ts';
+import { shownAt, shownHex } from '../../../src/render/explored.ts';
+import { peopleOf, shownPeople } from '../../../src/render/figures.ts';
+import { DESIGN_PARAMETERS, FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import { features } from '../../../src/art/features.ts';
 import { hexAtWorld } from '../../../src/art/hex.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
@@ -22,14 +23,19 @@ describe('the ark’s footprint is one building ground', () => {
     const s = newSample();
     const model = groundModel(map);
     const level = heightAt(map, (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2);
+    // How far in from the levelled rectangle's edge the painted ground is sure to be trodden earth.
+    const IN = 0.34;
     for (let i = 0; i <= 20; i++) {
       for (let j = 0; j <= 6; j++) {
-        // A little way in from the ground's ragged edge.
-        const x = g.x0 + 0.06 + ((g.x1 - g.x0 - 0.12) * i) / 20;
-        const y = g.y0 + 0.06 + ((g.y1 - g.y0 - 0.12) * j) / 6;
+        // Level right to the levelled rectangle's edge (the wandering painted edge changes no height).
+        const hx = g.x0 + 0.06 + ((g.x1 - g.x0 - 0.12) * i) / 20;
+        const hy = g.y0 + 0.06 + ((g.y1 - g.y0 - 0.12) * j) / 6;
+        expect(Math.abs(heightAt(map, hx, hy) - level)).toBeLessThan(1e-6);
+        // Trodden a little way in from the ground's wandering edge and the tufts of grass along it.
+        const x = g.x0 + IN + ((g.x1 - g.x0 - 2 * IN) * i) / 20;
+        const y = g.y0 + IN + ((g.y1 - g.y0 - 2 * IN) * j) / 6;
         sampleGround(model, x, y, 64, s);
         expect(s.mat).toBe(MAT.site);
-        expect(Math.abs(heightAt(map, x, y) - level)).toBeLessThan(1e-6);
       }
     }
     // The ark's row lies on it from the ark hex to the west end (whose outer half eases back to grass):
@@ -37,7 +43,7 @@ describe('the ark’s footprint is one building ground', () => {
     for (const i of map.arkRow) {
       const h = map.hexes[i] as { col: number; row: number };
       const c = worldCentre(h.col, h.row);
-      sampleGround(model, Math.max(c.x, g.x0 + 0.06), c.y, 64, s);
+      sampleGround(model, Math.max(c.x, g.x0 + IN), c.y, 64, s);
       expect(s.mat).toBe(MAT.site);
     }
     const site = siteLayout(map);
@@ -46,6 +52,68 @@ describe('the ark’s footprint is one building ground', () => {
       expect(p.x).toBeLessThan(g.x1);
       expect(p.y).toBeGreaterThan(g.y0);
       expect(p.y).toBeLessThan(g.y1);
+      // The work and its gear stand on trodden earth, not on the wandering edge's grass.
+      sampleGround(model, p.x, p.y, 64, s);
+      expect(s.mat).toBe(MAT.site);
+    }
+  });
+
+  it('carries the whole hull on trodden earth, right up to its walls and ends, for every length and width of the design (step 13a: the edge wanders, the hull does not)', () => {
+    const model = groundModel(map);
+    const s = newSample();
+    const hulls: { what: string; x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (const fixture of FIXTURES) {
+      const hull = siteWork(map, playerView(fixtureState(fixture))).hull;
+      if (hull) hulls.push({ what: fixture, ...hull });
+    }
+    const options = (id: string): readonly number[] => (DESIGN_PARAMETERS.find((p) => p.id === id)?.options ?? []) as readonly number[];
+    for (const length of options('hull_length')) {
+      for (const width of options('hull_width')) {
+        const e = arkExtent(map, length, width);
+        expect(e).not.toBeNull();
+        if (e) hulls.push({ what: `${length}×${width}`, x0: e.x0, x1: e.x1, y0: e.rowY - e.half, y1: e.rowY + e.half });
+      }
+    }
+    expect(hulls.length).toBeGreaterThan(12);
+    const IN = 0.01;
+    for (const hull of hulls) {
+      for (let i = 0; i <= 60; i++) {
+        for (let j = 0; j <= 6; j++) {
+          const x = hull.x0 + IN + ((hull.x1 - hull.x0 - 2 * IN) * i) / 60;
+          const y = hull.y0 + IN + ((hull.y1 - hull.y0 - 2 * IN) * j) / 6;
+          sampleGround(model, x, y, 64, s);
+          expect(s.mat, `${hull.what} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
+        }
+      }
+    }
+  });
+
+  it('keeps trodden earth round every piece of the work and every worker, in every fixture, with a little room round each', () => {
+    const model = groundModel(map);
+    const s = newSample();
+    // A little room round a piece's middle, and its gear's footprint out to the corners.
+    const ROOM = 0.03;
+    const around = (x: number, y: number, hx: number, hy: number): [number, number][] => {
+      const out: [number, number][] = [];
+      for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) out.push([x + i * (hx + ROOM), y + j * (hy + ROOM)]);
+      return out;
+    };
+    const site = siteLayout(map);
+    const checks: { what: string; x: number; y: number; hx: number; hy: number }[] = [];
+    for (const p of [...site.trestles, site.beams, site.logs, site.logsNorth, site.planks, site.tarPot, ...site.tools]) checks.push({ what: 'layout', x: p.x, y: p.y, hx: 0, hy: 0 });
+    for (const fixture of FIXTURES) {
+      const work = siteWork(map, playerView(fixtureState(fixture)));
+      for (const q of work.gear) checks.push({ what: `${fixture} ${q.kind}`, x: q.x, y: q.y, hx: q.halfX, hy: q.halfY });
+      for (const p of work.logs) checks.push({ what: `${fixture} logs`, x: p.x, y: p.y, hx: 0, hy: 0 });
+      for (const p of work.tools) checks.push({ what: `${fixture} ${p.kind}`, x: p.x, y: p.y, hx: 0, hy: 0 });
+      for (const p of work.spots) checks.push({ what: `${fixture} ${p.doing}`, x: p.x, y: p.y, hx: 0, hy: 0 });
+    }
+    expect(checks.length).toBeGreaterThan(40);
+    for (const c of checks) {
+      for (const [x, y] of around(c.x, c.y, c.hx, c.hy)) {
+        sampleGround(model, x, y, 64, s);
+        expect(s.mat, `${c.what} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
+      }
     }
   });
 });
@@ -92,6 +160,24 @@ describe('the village people and the Nephilim follow the view', () => {
       for (const p of shown) expect(shownHex(map, view, p.hex)).toBe(true);
       if (f === 'start') expect(shown.every((p) => p.body.startsWith('figure_'))).toBe(true);
     }
+  });
+
+  it('draws nobody in the mist’s soft edge, where they stand or anywhere they walk, and moves nobody elsewhere for it', () => {
+    let left = 0;
+    for (const f of FIXTURES) {
+      const view = playerView(fixtureState(f));
+      const shown = shownPeople(map, view);
+      for (const p of shown) {
+        expect(shownAt(map, view, p.x, p.y)).toBe(true);
+        for (const q of p.route ?? []) expect(shownAt(map, view, q.x, q.y)).toBe(true);
+      }
+      // Whoever is drawn stands exactly where the art placed them; whoever stood in the mist is left out.
+      const all = peopleOf(map, view).filter((p) => shownHex(map, view, p.hex));
+      for (const p of shown) expect(all.find((q) => q.key === p.key)).toEqual(p);
+      left += all.length - shown.length;
+    }
+    // The fixtures do have someone near a hidden hex: the rule is not vacuous.
+    expect(left).toBeGreaterThan(0);
   });
 
   it('leaves the village people as they are when a member of the family comes to the settlement', () => {
