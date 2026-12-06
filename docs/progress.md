@@ -69,17 +69,6 @@ Marco decided that recorded instruments may replace synthesized ones, and, asked
 - **The rule:** `CONTRIBUTING.md` section 4 (Assets, Every asset is on record, Music, Narration) and `AGENTS.md`. Instrument and choir samples and ambient recordings under CC0 or CC BY 4.0 may ship, each on record. Every other audio file stays refused, as before.
 - **The asset check** follows the rule exactly as far as it goes: an audio file passes only under `assets/audio/` (`samples/<instrument>/`, `ambience/<name>/`, `narration/<lang>/`), with one manifest entry per file, of a kind that matches its folder, under a licence its kind allows. A CC BY file of any kind needs title, author, source, licence page and whether it was changed; `docs/assets.md` has a Credits section generated from that.
 - **Documents and agent briefs** that still said no audio file ships are corrected (`docs/rules-extract.md` V15, `docs/development.md`, `README.md`, three files in `.claude/agents/`).
-## 2026-12-06 · Afternoon: animals that can move (decisions 100, 102 and 105)
-
-Marco allowed models of animals from free packs, chose cattle from a pack with our own sheep and goats, and decided that the pack's own CC0 statement counts although its author's site-wide licence text is stricter.
-
-**In this step** (`step/10-animals`)
-
-- **Cattle** (a cow and a bull) come from a free pack by Quaternius; **sheep and goats** (ewe, lamb, nanny, billy) are built by our own script on the pack's skeleton. Each has a low-detail file. One file of movements serves them all: `walk`, `idle`, `idle_headlow`, `eating`.
-- **The six still animals on the map are rebuilt** from the same models, so the herds at the settlements and the pen look a little different from before. Pictures: `docs/checkpoints/2026-12-06-animals/`.
-- **The map does not play the movements yet.** The renderer wires the herds in the next step; `docs/development.md` says what it needs.
-- **Records:** every file from the pack names its page, author, the CC0 licence and the day it was read, with a note that the author's site-wide text is stricter and that Marco decided the pack's own statement counts. Nothing else from the pack is in the repository (a donkey used for a proposal sheet was taken out again).
-- Assets: 23.82 of 25 MiB.
 
 **The lead's readings in this step, for Marco's review**
 
@@ -112,6 +101,23 @@ Marco allowed models of animals from free packs, chose cattle from a pack with o
 - Memory once unpacked, per piece: 45 to 143 MB for most; 200 to 225 MB for the three pieces with the full orchestra (intro, finished ark, title theme in the fuller arrangement). Worst pair counted: title theme with intro, about 240 MB. The whole set at once would be 644 MB.
 - **One test on a tablet, by Marco, 2026-12-06:** an iPad with model number MNYE3FD/A (probably an iPad Pro 11-inch with an M2 chip; not checked against Apple's list), in the Claude app's web view. The title theme's notes loaded in 1.5 s and unpacked in 0.88 s; the intro was prepared on top (240 MB held) and played; no reload. Limits of the test: one of the strongest iPads, not Safari itself, and without the 3D map on screen. It says little about an iPad with 3 to 4 GB of memory.
 - Read from that: tablets get the recordings from the start, with the fallback of decision 115 as their net; phones stay synthesized (decision 113). The same pair is tried again with the map on screen once the recordings are in a build.
+
+## 2026-12-06 · Afternoon: animals that can move (decisions 100, 102 and 105)
+
+Marco allowed models of animals from free packs, chose cattle from a pack with our own sheep and goats, and decided that the pack's own CC0 statement counts although its author's site-wide licence text is stricter.
+
+**In this step** (`step/10-animals`)
+
+- **Cattle** (a cow and a bull) come from a free pack by Quaternius; **sheep and goats** (ewe, lamb, nanny, billy) are built by our own script on the pack's skeleton. Each has a low-detail file. One file of movements serves them all: `walk`, `idle`, `idle_headlow`, `eating`.
+- **The six still animals on the map are rebuilt** from the same models, so the herds at the settlements and the pen look a little different from before. Pictures: `docs/checkpoints/2026-12-06-animals/`.
+- **The map does not play the movements yet.** The renderer wires the herds in the next step; `docs/development.md` says what it needs.
+- **Records:** every file from the pack names its page, author, the CC0 licence and the day it was read, with a note that the author's site-wide text is stricter and that Marco decided the pack's own statement counts. Nothing else from the pack is in the repository (a donkey used for a proposal sheet was taken out again).
+- Assets: 23.82 of 25 MiB.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
 | R17 | Seen from straight ahead at eye level, the bull's horns sit level across its face | Left as it is: the game's camera looks from 26° to 90° above the ground and never from there; a reviewer confirmed it from the camera's limits | `src/render/camera.ts` |
 | R18 | The sheep's and goats' ears stood out at right angles to the head seen from straight above | Turned back and down, so head and ears make no T from above | `tools/blender/models_animals.py` |
 | R19 | In the pen at the home, one cow stands across the pen's wall and two overlap | Not from this step: the placing of the still animals is as before. It goes to the step that makes the herds move | `docs/checkpoints/2026-12-06-animals/` |
