@@ -71,7 +71,8 @@ const TAG_QUOTED = /['"`]\s*(?:audio|video)\s*['"`]/i;
  * parameters on to a maker at the tag's place is a maker too, at that parameter's place (`el(tag, className)`
  * round `document.createElement(tag)`, and a function round `el`). Those go by the file they are declared in
  * and their name there, and a call is one of them only by a plain name that the calling file declares itself
- * or brings in by name: a method called `get` somewhere makes no maker of every `.get(…)` in the game.
+ * or brings in by name. A method or a member that makes is one in its own file only, with a dot before its
+ * name: a method called `get` somewhere makes no maker of every `.get(…)` in the game.
  */
 type Makers = ReadonlyMap<string, ReadonlySet<number>>;
 const BROWSER: readonly (readonly [string, number])[] = [
@@ -87,14 +88,20 @@ function plain(given: ts.Expression): ts.Expression {
   while (ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isNonNullExpression(at) || ts.isSatisfiesExpression(at) || ts.isTypeAssertionExpression(at)) at = at.expression;
   return at;
 }
-/** The name a function goes by where it is declared: a function, a constant that holds one, a class for its constructor. */
+/**
+ * The name a function goes by where it is declared: a function, a constant that holds one, a class for its
+ * constructor; and with a dot before it, a method and a member that holds a function.
+ */
 function nameOf(made: ts.SignatureDeclaration): string | undefined {
+  const member = (name: ts.Node): string | undefined => (ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? `.${name.text}` : undefined);
   if (ts.isFunctionDeclaration(made)) return made.name?.text;
   if (ts.isConstructorDeclaration(made)) return made.parent.name?.text;
+  if (ts.isMethodDeclaration(made)) return member(made.name);
   if (!ts.isArrowFunction(made) && !ts.isFunctionExpression(made)) return undefined;
   let kept: ts.Node = made.parent;
   while (ts.isParenthesizedExpression(kept) || ts.isAsExpression(kept) || ts.isSatisfiesExpression(kept)) kept = kept.parent;
-  return ts.isVariableDeclaration(kept) && ts.isIdentifier(kept.name) ? kept.name.text : undefined;
+  if (ts.isVariableDeclaration(kept) && ts.isIdentifier(kept.name)) return kept.name.text;
+  return ts.isPropertyAssignment(kept) || ts.isPropertyDeclaration(kept) ? member(kept.name) : undefined;
 }
 /** The nearest function round a place in the code that has a parameter of this name, and the parameter's place there. */
 function parameterAt(from: ts.Node, name: string): { readonly holder: ts.SignatureDeclaration; readonly index: number } | undefined {
@@ -125,13 +132,13 @@ function boundIn(path: string, file: ts.SourceFile): ReadonlyMap<string, string>
   return bound;
 }
 /** The places of the tag in a call, if the call is a maker's. */
-function placesOf(call: ts.CallExpression | ts.NewExpression, bound: ReadonlyMap<string, string>, makers: Makers): ReadonlySet<number> | undefined {
+function placesOf(call: ts.CallExpression | ts.NewExpression, path: string, bound: ReadonlyMap<string, string>, makers: Makers): ReadonlySet<number> | undefined {
   let callee: ts.Expression = call.expression;
   while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
   if (ts.isIdentifier(callee)) return makers.get(bound.get(callee.text) ?? `.${callee.text}`);
-  if (ts.isPropertyAccessExpression(callee)) return makers.get(`.${callee.name.text}`);
-  if (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression)) return makers.get(`.${callee.argumentExpression.text}`);
-  return undefined;
+  const member = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : undefined;
+  // A member call is the browser's own, or that of a member which makes in this very file.
+  return member === undefined ? undefined : (makers.get(`.${member}`) ?? makers.get(`${path}#.${member}`));
 }
 function makersOf(sources: readonly { readonly path: string; readonly text: string }[]): Makers {
   const makers = new Map<string, Set<number>>(BROWSER.map(([name, place]) => [`.${name}`, new Set([place])]));
@@ -145,7 +152,7 @@ function makersOf(sources: readonly { readonly path: string; readonly text: stri
     for (const { path, file, bound } of files) {
       const walk = (node: ts.Node): void => {
         if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-          for (const place of [...(placesOf(node, bound, makers) ?? [])]) {
+          for (const place of [...(placesOf(node, path, bound, makers) ?? [])]) {
             const given = node.arguments?.[place];
             const handed = given ? plain(given) : undefined;
             const from = handed && ts.isIdentifier(handed) ? parameterAt(node, handed.text) : undefined;
@@ -172,46 +179,67 @@ const MAKERS = makersOf(
 /** The page's own names for itself, on which the constructor can be reached. */
 const ITSELF = /^(?:window|globalThis|self|top|parent|frames)$/;
 const EITHER = [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken];
-/** Whether a name is where a value of that name is declared or brought in: the file has one of its own then. */
-function declares(node: ts.Identifier): boolean {
-  const parent = node.parent;
-  if (ts.isImportSpecifier(parent)) return parent.name === node && !parent.isTypeOnly && !parent.parent.parent.isTypeOnly;
-  if (ts.isImportClause(parent)) return parent.name === node && !parent.isTypeOnly;
-  if (ts.isNamespaceImport(parent)) return !parent.parent.isTypeOnly;
-  const declared = ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isEnumDeclaration(parent) || ts.isModuleDeclaration(parent) || ts.isBindingElement(parent);
-  return declared && parent.name === node;
+/** Whether a pattern that takes a value apart gives one of its parts this name. */
+function parts(pattern: ts.BindingName, name: string): boolean {
+  if (ts.isIdentifier(pattern)) return pattern.text === name;
+  return pattern.elements.some((part) => ts.isBindingElement(part) && parts(part.name, name));
+}
+/** Whether an import brings a value in under this name (a type that is brought in is none). */
+function brings(statement: ts.ImportDeclaration, name: string): boolean {
+  const clause = statement.importClause;
+  if (!clause || clause.isTypeOnly) return false;
+  if (clause.name?.text === name) return true;
+  const bindings = clause.namedBindings;
+  if (!bindings) return false;
+  return ts.isNamespaceImport(bindings) ? bindings.name.text === name : bindings.elements.some((one) => one.name.text === name && !one.isTypeOnly);
+}
+/**
+ * What a name means at a place in the code, by the nearest declaration round the place: a parameter, or a value
+ * of the file's own with what it is given, if that is written there. Nothing if the file declares no such name
+ * in sight of the place: then the name is the browser's, or another file's.
+ */
+function meant(from: ts.Node, name: string): { readonly as: 'parameter' | 'value'; readonly given?: ts.Expression } | undefined {
+  for (let at: ts.Node | undefined = from.parent; at; at = at.parent) {
+    if (ts.isFunctionLike(at) && at.parameters.some((parameter) => parts(parameter.name, name))) return { as: 'parameter' };
+    if (!ts.isBlock(at) && !ts.isSourceFile(at) && !ts.isModuleBlock(at) && !ts.isCaseOrDefaultClause(at)) continue;
+    for (const statement of at.statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declared of statement.declarationList.declarations) {
+          if (!parts(declared.name, name)) continue;
+          return ts.isIdentifier(declared.name) && declared.initializer ? { as: 'value', given: declared.initializer } : { as: 'value' };
+        }
+      }
+      if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement)) && statement.name?.text === name) return { as: 'value' };
+      if (ts.isImportDeclaration(statement) && brings(statement, name)) return { as: 'value' };
+    }
+  }
+  return undefined;
 }
 /**
  * Whether TypeScript makes an audio element.
- *  - By the constructor. `Audio` where a value stands is the browser's, unless the file has a value of its own
- *    by that name (the game's own `Audio` is a type and is never a value); and so is `Audio` taken from the
- *    page itself (`globalThis.Audio`, `window['Audio']`, `{ Audio: Player } = window`). A member of that name
- *    on anything else, the name of a member or of a key, is a name.
+ *  - By the constructor. `Audio` where a value stands is the browser's, unless a declaration round that place
+ *    gives the name another meaning (the game's own `Audio` is a type and is never a value); and so is `Audio`
+ *    taken from the page itself (`globalThis.Audio`, `window['Audio']`, `{ Audio: Player } = window`). A member
+ *    of that name on anything else, the name of a member or of a key, is a name.
  *  - By the tag handed to a maker at the tag's place: written out, in whatever case and with whatever escapes,
- *    on either side of a choice, or kept under a name that the same file gives it. A string that is the tag
- *    and is handed to no maker is a word: the name of a tab, a setting, a class.
+ *    on either side of a choice, or under a name that a declaration round the call gives it. A string that is
+ *    the tag and is handed to no maker is a word: the name of a tab, a setting, a class.
  *  - By markup in any string.
  */
 function made(path: string, source: string, makers: Makers): boolean {
   const file = parsed(path, source);
   const bound = boundIn(path, file);
-  const tags = new Set<string>();
-  let own = false;
-  const tagged = (given: ts.Expression): boolean => {
+  const tagged = (given: ts.Expression, depth = 0): boolean => {
     const node = plain(given);
     if (ts.isStringLiteralLike(node)) return TAG.test(node.text);
-    // A name that the file gives a tag, unless it is a parameter here: that is followed through the makers.
-    if (ts.isIdentifier(node)) return tags.has(node.text) && !parameterAt(node, node.text);
-    if (ts.isConditionalExpression(node)) return tagged(node.whenTrue) || tagged(node.whenFalse);
-    if (ts.isBinaryExpression(node) && EITHER.includes(node.operatorToken.kind)) return tagged(node.left) || tagged(node.right);
+    if (ts.isIdentifier(node)) {
+      const value = depth < 8 ? meant(node, node.text)?.given : undefined;
+      return value !== undefined && tagged(value, depth + 1);
+    }
+    if (ts.isConditionalExpression(node)) return tagged(node.whenTrue, depth) || tagged(node.whenFalse, depth);
+    if (ts.isBinaryExpression(node) && EITHER.includes(node.operatorToken.kind)) return tagged(node.left, depth) || tagged(node.right, depth);
     return false;
   };
-  const first = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && tagged(node.initializer)) tags.add(node.name.text);
-    if (ts.isIdentifier(node) && node.text === 'Audio' && declares(node)) own = true;
-    ts.forEachChild(node, first);
-  };
-  first(file);
   const itself = (given: ts.Expression): boolean => {
     const node = plain(given);
     return (ts.isIdentifier(node) && ITSELF.test(node.text)) || (ts.isPropertyAccessExpression(node) && ITSELF.test(node.name.text) && itself(node.expression));
@@ -224,8 +252,10 @@ function made(path: string, source: string, makers: Makers): boolean {
       const from = ts.isVariableDeclaration(kept) || ts.isParameter(kept) ? kept.initializer : undefined;
       return (parent.propertyName ?? parent.name) === node && from !== undefined && itself(from);
     }
-    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ('name' in parent && parent.name === node) || ts.isPartOfTypeNode(node)) return false;
-    return !own;
+    // A key written short (`{ Audio }`) is the value of that name; any other name of a thing is a name.
+    const named = !ts.isShorthandPropertyAssignment(parent) && 'name' in parent && parent.name === node;
+    if (named || ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isPartOfTypeNode(node)) return false;
+    return meant(node, 'Audio') === undefined;
   };
   const breach = (node: ts.Node): boolean => {
     if (ts.isIdentifier(node) && node.text === 'Audio' && constructor(node)) return true;
@@ -235,7 +265,7 @@ function made(path: string, source: string, makers: Makers): boolean {
       if (node.text === 'Audio' && ts.isElementAccessExpression(keyed) && keyed.argumentExpression === node && itself(keyed.expression)) return true;
     }
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      for (const place of placesOf(node, bound, makers) ?? []) {
+      for (const place of placesOf(node, path, bound, makers) ?? []) {
         const given = node.arguments?.[place];
         if (given && tagged(given)) return true;
       }
@@ -455,6 +485,9 @@ describe('the sound follows its rules', () => {
       "const { Audio: P } = window;\nnew P('a');",
       'const { Audio } = self;\nnew Audio();',
       'Reflect.construct(Audio, [address]);',
+      'const P = { Audio };\nnew P.Audio();',
+      'export const size = (Audio: string): number => Audio.length;\nexport const player = new Audio();',
+      'function ring(): void {\n  const Audio = 1;\n  void Audio;\n}\nexport const player = new Audio();',
       "const P = window['Audio'];",
       'class Player extends Audio {}',
       'const player = node as HTMLAudioElement;',
@@ -471,6 +504,8 @@ describe('the sound follows its rules', () => {
       "document.createElement(chosen ?? 'video')",
       "document.createElement('audio' as const)",
       "const tag = 'audio';\nconst a = document.createElement(tag);",
+      "const tag = 'audio';\nconst kept = tag;\nexport function player(): HTMLElement {\n  return document.createElement(kept);\n}",
+      "export function player(): HTMLElement {\n  const kind = 'video';\n  return document.createElement(kind);\n}",
       "document.querySelector(' audio ')",
       "host.getElementsByTagName('video')",
       "host.insertAdjacentHTML('beforeend', '<audio controls>');",
@@ -503,6 +538,11 @@ describe('the sound follows its rules', () => {
       "import { h } from './dom.ts';\nconst group = h(tab === 'audio' ? 'fieldset' : 'div');",
       "import { h } from './dom.ts';\nconst kind = 'audio';\nexport function cell(kind: 'div' | 'p'): HTMLElement {\n  return h(kind);\n}",
       "const made = el('audio');",
+      "export function tabId(): string {\n  const kind = 'audio';\n  return kind;\n}\nexport function box(): HTMLElement {\n  const kind = 'div';\n  return document.createElement(kind);\n}",
+      "const kind = 'audio';\nexport function box(kinds: string[]): HTMLElement[] {\n  return kinds.map((kind) => document.createElement(kind));\n}",
+      "class Audio {}\nexport const own = new Audio();",
+      "import { Audio } from './own.ts';\nexport const own = new Audio();",
+      'export const size = (Audio: string): number => Audio.length;',
       "button.classList.add('audio');",
       "const volume = volumes.get('audio') ?? 1;",
       "const settings = { 'audio': true, sound: 'audio' };",
@@ -546,7 +586,7 @@ describe('the sound follows its rules', () => {
     const own = makersOf([
       {
         path: 'src/ui/make.ts',
-        text: "export function make<K extends string>(kind: K, label = ''): HTMLElement {\n  const node = document.createElement(kind as keyof HTMLElementTagNameMap);\n  node.textContent = label;\n  return node;\n}\nexport const many = (kind: string, count: number): HTMLElement[] => Array.from({ length: count }, () => document.createElement(kind));\nexport class Panel {\n  readonly host: HTMLElement;\n  constructor(label: string, kind: string) {\n    this.host = make(kind, label);\n  }\n}\nexport const get = (selector: string): Element | null => document.querySelector(selector);",
+        text: "export function make<K extends string>(kind: K, label = ''): HTMLElement {\n  const node = document.createElement(kind as keyof HTMLElementTagNameMap);\n  node.textContent = label;\n  return node;\n}\nexport const many = (kind: string, count: number): HTMLElement[] => Array.from({ length: count }, () => document.createElement(kind));\nexport class Panel {\n  readonly host: HTMLElement;\n  constructor(label: string, kind: string) {\n    this.host = make(kind, label);\n  }\n  cell(kind: string): HTMLElement {\n    return make(kind);\n  }\n}\nexport const dom = { build: (label: string, kind: string): HTMLElement => make(kind, label) };\nexport const get = (selector: string): Element | null => document.querySelector(selector);",
       },
       {
         path: 'src/ui/rows.ts',
@@ -556,7 +596,22 @@ describe('the sound follows its rules', () => {
     // A member called `get` on a map is no call of the function `get`, and makes no maker of what hands a name
     // on to it; and a name that is a parameter of a function without a name leads nowhere.
     const game = [...own].filter(([name]) => name.includes('#')).map(([name, places]) => `${name} ${[...places].join(',')}`);
-    expect(game.sort()).toEqual(['src/ui/make.ts#Panel 1', 'src/ui/make.ts#get 0', 'src/ui/make.ts#make 0', 'src/ui/make.ts#many 0', 'src/ui/rows.ts#drawn 1', 'src/ui/rows.ts#row 1']);
+    expect(game.sort()).toEqual([
+      'src/ui/make.ts#.build 1',
+      'src/ui/make.ts#.cell 0',
+      'src/ui/make.ts#Panel 1',
+      'src/ui/make.ts#get 0',
+      'src/ui/make.ts#make 0',
+      'src/ui/make.ts#many 0',
+      'src/ui/rows.ts#drawn 1',
+      'src/ui/rows.ts#row 1',
+    ]);
+    // A method and a member that make are makers in their own file, and no further.
+    for (const way of ["this.cell('audio');", "panel.cell('Video');", "dom.build('heard', 'audio');", "dom['build']('heard', 'audio');"]) {
+      expect(element('src/ui/make.ts', way, own), way).toBe(true);
+      expect(element('src/ui/x.ts', way, own), way).toBe(false);
+    }
+    expect(element('src/ui/make.ts', "dom.build('audio', 'div');", own)).toBe(false);
     for (const way of [
       "import { make } from './make.ts';\nmake('audio');",
       "import { make } from './make.ts';\nconst tag = 'audio';\nmake(tag);",
