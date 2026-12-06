@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openGame, test } from './fixtures.ts';
+import { openFixture, selection, tile } from './hud-helpers.ts';
 
 /**
  * The two typefaces (decision 88). Text never changes face in view: before the first screen is drawn the game waits a
@@ -55,6 +56,8 @@ const KINDS: readonly { readonly name: string; readonly query: string; readonly 
   { name: 'the closing\'s panel', query: 'lang=en&fixture=complete&quality=low', selector: '.aside-complete p', face: TEXT_FACE },
   { name: 'the strip (amounts)', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-top .hud-stock .hud-num', face: CONTROL_FACE },
   { name: 'the strip\'s unity word', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-unity b', face: TEXT_FACE },
+  { name: 'the round buttons of the strip', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-round', face: CONTROL_FACE },
+  { name: 'the end button', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-end .label', face: CONTROL_FACE },
   { name: 'the heading of a card over the map', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-building .hud-h', face: TEXT_FACE },
 ];
 
@@ -73,4 +76,13 @@ test('the lines of a season\'s report are set in the text face', async ({ page }
   await page.locator('.hud-confirm .btn-primary').click();
   await expect(page.locator('.report-lines li').first()).toBeVisible();
   expect(await face(page, '.report-lines li')).toBe(TEXT_FACE);
+});
+
+test('the buttons of an order row are set in the control face', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  await tile(page, 'noah').click();
+  await expect(selection(page)).toBeVisible();
+  await selection(page).locator('.place-row').first().click();
+  await expect(page.locator('.order-row').first()).toBeVisible();
+  expect(await face(page, '.order-row')).toBe(CONTROL_FACE);
 });

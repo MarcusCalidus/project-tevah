@@ -239,14 +239,14 @@ test('the years to return to leave no plus-shaped gap where four buttons meet', 
   await openScreen(page, 'restore', 'late');
   const junctions = await page.evaluate(() => {
     const rects = [...document.querySelectorAll<HTMLElement>('.year-button')].map((n) => n.getBoundingClientRect());
-    const inside = (x: number, y: number): boolean => rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    const which = (x: number, y: number): number => rects.findIndex((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
     const found: string[] = [];
-    // At every corner of a button the four points a few pixels round it are probed: four buttons in the four quarters is a plus.
+    // At every corner of a button the four points a few pixels round it are probed: four different buttons in the four quarters is a plus.
     for (const r of rects) {
       for (const [cx, cy] of [[r.right, r.bottom], [r.left, r.bottom], [r.right, r.top], [r.left, r.top]] as const) {
         const d = 9;
-        const hits = [[-1, -1], [1, -1], [-1, 1], [1, 1]].filter(([dx, dy]) => inside(cx + dx! * d, cy + dy! * d)).length;
-        if (hits === 4) found.push(`${Math.round(cx)},${Math.round(cy)}`);
+        const around = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => which(cx + dx! * d, cy + dy! * d));
+        if (around.every((i) => i >= 0) && new Set(around).size === 4) found.push(`${Math.round(cx)},${Math.round(cy)}`);
       }
     }
     return { count: rects.length, found };

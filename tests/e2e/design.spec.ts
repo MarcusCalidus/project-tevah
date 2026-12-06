@@ -94,7 +94,9 @@ test('a choice changes the view, the state of the part, the sketch and the cost'
   await expect(option(page, 'hull_material', 'resinous')).toHaveAttribute('aria-pressed', 'false');
   expect(await page.locator('.cost-list').innerText()).not.toBe(costBefore);
   // Every option of the open part shows what the part would take with it.
-  for (const o of await page.locator('.option').all()) await expect(o.locator('.option-cost')).toBeVisible();
+  const options = await page.locator('.option').all();
+  expect(options.length, 'the open part has options to check').toBeGreaterThan(0);
+  for (const o of options) await expect(o.locator('.option-cost')).toBeVisible();
 });
 
 test('a part whose check has passed shows its values and cannot be changed', async ({ page }) => {
@@ -156,7 +158,9 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
           if (r.width < 44 || r.height < 44) out.push(`${node.className} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
         }
         // A panel may scroll up and down inside itself, but what it holds must not be cut off sideways, and the options must be seen.
-        for (const node of document.querySelectorAll<HTMLElement>('.option, .step')) {
+        const parts = document.querySelectorAll<HTMLElement>('.option, .step');
+        if (parts.length === 0) out.push('no option or step on the screen to check');
+        for (const node of parts) {
           const box = node.getBoundingClientRect();
           for (const parent of ['.params', '.cost', '.commission', '.stepper']) {
             const holder = node.closest<HTMLElement>(parent);
@@ -271,7 +275,9 @@ for (const fixture of FIXTURES_SHOWN) {
     await open(page, fixture);
     for (const section of SECTIONS) {
       await step(page, section).click();
-      for (const group of await page.locator('.param').all()) {
+      const groups = await page.locator('.param').all();
+      expect(groups.length, `${section} has choices to check`).toBeGreaterThan(0);
+      for (const group of groups) {
         const pictures = await group.locator('.option .option-icon').evaluateAll((nodes) => nodes.map((n) => n.innerHTML));
         const options = await group.locator('.option').count();
         // A picture on a phone is folded away (it is not displayed there), but it is in every option or in none.

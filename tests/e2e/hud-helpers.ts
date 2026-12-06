@@ -98,7 +98,7 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         for (let n: Element | null = node; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false;
         return true;
       };
-      const boxes = '.hud-top, .frame, .dialog, .popover, .hud-notice, .tile, .hud-round, .hud-stock, .hud-unity, .hud-end, .hud-card, .btn, .select, .text-link, .hud-season-chip';
+      const boxes = '.hud-top, .hud-tracker, .frame, .dialog, .popover, .sheet-head, .sheet-body, .sheet-foot, .hud-notice, .tile, .hud-round, .hud-stock, .hud-unity, .hud-end, .hud-card, .btn, .select, .text-link, .hud-season-chip';
       for (const node of document.querySelectorAll<HTMLElement>(boxes)) {
         if (!visible(node)) continue;
         if (node.closest('.sr-only, .name')) continue;
@@ -109,11 +109,33 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         const rim = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
         if (!node.matches('.tile') && node.scrollWidth > node.clientWidth + rim + 1 && style.display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
         // A panel that scrolls inside itself may hold things that are out of sight; only the panel must be inside the window.
-        const scrolls = node.closest('[data-scroll], .sheet-body, .sheet-foot, .popover');
+        let scrolls: Element | null = node.closest('[data-scroll], .sheet-body');
+        // Only a panel that really scrolls (its overflow says so) may hold things out of sight.
+        if (scrolls && !['auto', 'scroll'].includes(getComputedStyle(scrolls).overflowY)) scrolls = null;
         if ((r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) && (!scrolls || scrolls === node)) out.push(`${label} is outside the window`);
-        if (node.matches('.btn, .select, .text-link, .hud-round, .hud-stock, .hud-unity, .tile, .hud-card, .hud-notice, .hud-end .label') && (r.width < 43.5 || r.height < 43.5)) {
+        if (node.matches('.btn, .select, .text-link, .hud-round, .hud-stock, .hud-unity, .hud-season-chip, .tile, .hud-card, .hud-notice, .hud-end .label') && (r.width < 43.5 || r.height < 43.5)) {
           out.push(`${label} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
         }
+      }
+      // Nothing lies over a notice, and the tracker holds all it has: no card is cut by it, and the family row stands below it.
+      const covers = (a: DOMRect, b: DOMRect): boolean => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      for (const notice of document.querySelectorAll<HTMLElement>('.hud-notice')) {
+        if (!visible(notice)) continue;
+        const n = notice.getBoundingClientRect();
+        for (const other of document.querySelectorAll<HTMLElement>('.hud-select, .hud-plan, .hud-season, .hud-confirm, .hud-end, .hud-card, .hud-top, .hud-family .tile, .popover, .hud-notice')) {
+          if (other === notice || !visible(other)) continue;
+          if (covers(n, other.getBoundingClientRect())) out.push(`${other.className} lies over a notice`);
+        }
+      }
+      const tracker = document.querySelector<HTMLElement>('.hud-tracker');
+      if (tracker && visible(tracker)) {
+        if (tracker.scrollHeight > tracker.clientHeight + 1) out.push(`the tracker is cut: ${tracker.scrollHeight} > ${tracker.clientHeight}`);
+        const family = document.querySelector<HTMLElement>('.hud-family');
+        if (family && visible(family) && covers(tracker.getBoundingClientRect(), family.getBoundingClientRect())) out.push('the tracker lies over the family row');
+      }
+      // No line of a card or a notice is broken by an automatic hyphen (not every language has one where the line would break).
+      for (const text of document.querySelectorAll<HTMLElement>('.hud-notice b, .hud-notice .t, .hud-card .what, .hud-card .figs, .hud-card .years')) {
+        if (visible(text) && getComputedStyle(text).hyphens === 'auto') out.push(`${text.className} hyphenates by itself`);
       }
       const top = document.querySelector('.hud-top');
       if (top) {
