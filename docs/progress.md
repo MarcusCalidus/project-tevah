@@ -85,7 +85,15 @@ Marco decided that recorded instruments may replace synthesized ones, and, asked
 - Lint, type check, strings, the content check, the unit tests (1,685 at the time), the quick campaign, both builds and the asset check passed in the branch's gate run of 2026-12-06.
 - That run was not green: of 1,459 browser tests one failed, `closing.spec.ts:109` in the `desktop-narrow` project. The same test failed two other gate runs that day, each on a machine loaded by several test runs at once, and on `main` too.
 - **The lead misread the cause at first.** He took it for a fault in the game (the closing placing the camera before the map is ready) and told Marco so. An agent reproduced the failure with logging and showed otherwise: the camera is on the ark every time; one measurement of where the ark is on screen takes about ten seconds on a loaded machine, and the test's 3 s poll cannot tell that from a camera in the wrong place. The test is corrected in its own pull request (29): it waits for the play screen's mark and measures once. No game code changed.
+- That gate run was on commit ee2dcef. The commits after it (the two size limits, the three holes closed in the asset check, records) were checked by lint, the type check, the unit tests (1,711), the asset check and two reviews, not by a second local run of the whole gate: the machine was loaded by several sessions' test runs at once, which is what made the closing test fail.
 - The branch is merged only after that correction is on `main` and CI has run the whole gate on its exact head.
+
+**Known limits of the asset check after this step** (found by the reviewer, none of them used by any file in the repository)
+
+- A check of a file's first bytes cannot see what follows them: a sound file's header with other data behind it passes as a sound.
+- Each licence text is capped at 64 KiB, but their total is not capped and they count against neither size limit.
+- A sound stored in an MP4 container with a general brand is not recognised outside `assets/` under another name.
+- To stop a model's data file from being taken for an MP3, an MPEG sound now needs two frame headers in a row: a single frame (under 2 KB, a fraction of a second) and the rare free-format MP3 pass under another name.
 
 **Measured for decision 115** (by the session that prepares the recordings; nothing of it is built into the game yet)
 
