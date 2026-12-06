@@ -2489,3 +2489,70 @@ svg.glyph .glyph-fill {
 .hud-round {
   flex-shrink: 0;
 }
+
+/* ---- Names for the pictures of the strip ---- */
+button.hud-season-chip {
+  font: inherit;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+button.hud-season-chip[aria-expanded='true'] {
+  background: var(--tevah-clay-pale);
+}
+
+.hud-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.btn-name {
+  display: none;
+  box-sizing: border-box;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  hyphens: none;
+  color: var(--ui-text);
+}
+
+/* Where the strip is wide (1400 px or more, the wide layout) the name stands under each round button. */
+@media (min-width: 1400px) {
+  .play-screen[data-layout='full'] .btn-name {
+    display: block;
+    margin-top: 1px;
+  }
+}
+
+/* Elsewhere the name shows on focus (and on hover as an extra): a small card under the button. */
+.hud-btn:is(:focus-within, :hover) .btn-name {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 7;
+  display: block;
+  margin-top: 6px;
+  padding: 1px 8px 2px;
+  background: var(--ui-plaster);
+  border: 2px solid var(--ui-rim);
+  border-radius: var(--ui-r-small);
+  box-shadow: 0 2px 3px var(--ui-shadow);
+  transform: translateX(-50%);
+}
+
+@media (min-width: 1400px) {
+  .play-screen[data-layout='full'] .hud-btn:is(:focus-within, :hover) .btn-name {
+    position: static;
+    margin-top: 1px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    transform: none;
+  }
+}

@@ -18,6 +18,8 @@ const GLYPHS = {
   skills: wrap(line('M4 19 H9 V14 H14 V9 H19 V5')),
   notes: wrap(`<rect x="5" y="3" width="14" height="18" rx="2.5"/>` + line('M8.5 8 H15.5 M8.5 12 H15.5 M8.5 16 H12.5')),
   years: wrap(line('M5.5 12 A6.8 6.8 0 1 0 8.5 6.4') + line('M8.8 3.8 L8.5 6.4 L5.9 6.9')),
+  // Earlier years: two pages, one lower than the other and not touching, and an arrow that points back under them.
+  earlier: wrap(`<rect x="3" y="3" width="8" height="9" rx="1.5"/><rect x="13" y="6" width="8" height="9" rx="1.5" class="glyph-fill"/>` + line('M20 20 H5 M9.5 16.5 L5 20 L9.5 23.5')),
   menu: wrap(line('M4.5 7 H19.5 M4.5 12 H19.5 M4.5 17 H19.5')),
   more: wrap(line('M5 12 H5.01 M12 12 H12.01 M19 12 H19.01')),
   back: wrap(line('M19 12 H6 M11 7 L5.5 12 L11 17')),

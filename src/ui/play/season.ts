@@ -1,6 +1,6 @@
 /** "This season": the worship evening, rest and the skill in focus; the plan's lines in words; and the round button that ends the season. */
 import { t } from '../../i18n/index.ts';
-import { forecastNotes, lineText, memberKey, orderKey, prepareTopicKeys, refusalKey, skillKey, worshipFormatKey } from '../../i18n/keys.ts';
+import { forecastNotes, lineText, memberKey, orderKey, prepareTopicKeys, refusalKey, skillKey, unityHintKey, worshipFormatKey } from '../../i18n/keys.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import { MEMBERS, PREPARE_TOPICS, WORSHIP_FORMATS } from '../../sim/index.ts';
 import type { MemberId, Output, PlayerView, PrepareTopic, SkillId, WorshipFormat } from '../../sim/index.ts';
@@ -52,6 +52,10 @@ async function sameAsLast(ctx: Ctx): Promise<void> {
     if (!order) continue;
     const check = ctx.host.checkOrder(member, order);
     if (check?.ok) await ctx.host.dispatch({ type: 'set_order', member, order });
+  }
+  // The skill in focus last season comes back too, where it can be the focus now (the plan starts each season without one).
+  if (last.focusSkill !== null && ctx.host.skillStatus()?.find((info) => info.skill === last.focusSkill)?.canFocus === true) {
+    await ctx.host.dispatch({ type: 'set_focus', skill: last.focusSkill });
   }
   ctx.ui.notice = null;
   ctx.render();
@@ -124,6 +128,10 @@ export function buildPlanLines(ctx: Ctx, view: PlayerView): HTMLElement {
   list.dataset['scroll'] = 'plan-lines';
   if (plan.worship === 'none') list.append(h('li', 'fact fact-risk', t('ui.forecast.no_worship')));
   if (!plan.rest) list.append(h('li', 'fact fact-risk', t('ui.forecast.no_rest')));
+  // A skill could be learned and none is in focus: said in a line of its own (the plan starts each season without a focus).
+  if (plan.focusSkill === null && (host.skillStatus() ?? []).some((info) => info.canFocus)) list.append(h('li', 'fact fact-focus', t('ui.forecast.no_focus')));
+  // Where unity is not at its best, the advice that goes with its word (a word and a hint, never a number).
+  if (view.unity !== 'close') list.append(h('li', 'fact fact-unity', t(unityHintKey(view.unity))));
   for (const member of MEMBERS) if (endangered(ctx, member)) list.append(h('li', 'fact fact-danger', t('ui.plan.confirm_danger', { member: t(memberKey(member)) })));
   const needed = missingLine(view.designMissing, { one: 'ui.plan.design_needed', two: 'ui.plan.design_needed_two' });
   if (needed !== null) list.append(h('li', 'fact fact-design', needed));

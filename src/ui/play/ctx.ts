@@ -16,7 +16,7 @@ export interface MapPort {
 }
 
 /** What hangs from the top strip: the unity word, the saving state, the folded buttons, a stock's name, and (where it is folded) this season's card. */
-export type Popover = 'unity' | 'more' | 'saving' | 'season' | `stock:${ResourceId}` | null;
+export type Popover = 'unity' | 'more' | 'saving' | 'season' | 'turn' | `stock:${ResourceId}` | null;
 
 /** The interface's own state: what is open, who is chosen. Nothing of the game. */
 export interface UiState {

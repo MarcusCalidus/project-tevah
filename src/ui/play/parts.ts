@@ -44,14 +44,27 @@ export const stageOf = (view: PlayerView): PlayerView['stages'][number] | undefi
  * The year and its turn, as the strip shows them (the seam for the season: `season-medal.ts` draws the medallion). The year stands
  * large, the turn's name under it where there is room; the whole line is the name of the group.
  */
-export function seasonDisplay(view: PlayerView): HTMLElement {
+export function seasonDisplay(view: PlayerView, onTap: () => void, open: boolean): HTMLElement {
   const full = t('ui.bar.season', { year: view.year, season: t(seasonKey(view.season)) });
-  const chip = h('div', 'hud-season-chip');
+  const chip = h('button', 'hud-season-chip');
+  chip.type = 'button';
   chip.dataset['season'] = view.season;
-  chip.setAttribute('role', 'group');
+  chip.dataset['focus'] = 'turn';
+  chip.setAttribute('aria-expanded', String(open));
   chip.setAttribute('aria-label', full);
+  chip.addEventListener('click', onTap);
   const words = h('span', 'chip-text');
   words.append(h('b', undefined, t('ui.hud.year', { year: view.year })), h('i', undefined, t(seasonKey(view.season))));
   chip.append(seasonMedal(view.season), words);
   return chip;
+}
+
+/** A round button with its name under it: seen in the widest layout, and on focus (a tooltip) elsewhere; the button's own label is its accessible name. */
+export function labelled(button: HTMLButtonElement, name: string): HTMLElement {
+  const box = h('div', 'hud-btn');
+  box.dataset['k'] = button.dataset['k'] ?? '';
+  const text = h('span', 'btn-name', name);
+  text.setAttribute('aria-hidden', 'true');
+  box.append(button, text);
+  return box;
 }

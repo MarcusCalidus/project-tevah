@@ -1,6 +1,6 @@
 /** The top strip: the stocks with their pictures, the year and its turn, the unity word, and the round buttons. */
 import { savingKey } from '../controller-keys.ts';
-import { memberKey, resourceKey, STORES_NOTE_KEY, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
+import { memberKey, resourceKey, seasonKey, STORES_NOTE_KEY, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
 import { t } from '../../i18n/index.ts';
 import type { PlayerView, ResourceId } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
@@ -8,7 +8,7 @@ import { number } from '../text.ts';
 import type { Ctx } from './ctx.ts';
 import { glyph } from './glyphs.ts';
 import { shownAmount } from './logic.ts';
-import { roundButton, seasonDisplay } from './parts.ts';
+import { labelled, roundButton, seasonDisplay } from './parts.ts';
 import { stockIcon } from './stock-icons.ts';
 import { buildPlanLines, buildSeasonCard } from './season.ts';
 
@@ -18,6 +18,9 @@ function amountOf(view: PlayerView, id: ResourceId): number {
   const s = view.stock;
   return { logs: s.logs, beams: s.beams, raw_tar: s.rawTar, pitch: s.pitch, larder: s.larder, stores: s.stores }[id];
 }
+
+/** A round button of the strip with its name under it. */
+const named = (button: HTMLButtonElement, name: string): HTMLElement => labelled(button, name);
 
 function openYears(ctx: Ctx): void {
   ctx.ui.popover = null;
@@ -63,16 +66,22 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
   if (ctx.viewing) {
     // The ark stands and the map is only looked at: the way back to the closing, the notes and the menu.
     time.append(
-      seasonDisplay(view),
-      roundButton('back', t('ui.bar.back_to_closing'), () => ctx.openScreen('complete'), 'closing'),
-      roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'),
-      roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'),
+      seasonDisplay(view, () => {
+    ctx.ui.popover = ctx.ui.popover === 'turn' ? null : 'turn';
+    ctx.render();
+  }, ctx.ui.popover === 'turn'),
+      named(roundButton('back', t('ui.bar.back_to_closing'), () => ctx.openScreen('complete'), 'closing'), t('ui.bar.back_to_closing')),
+      named(roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'), t('ui.bar.notes')),
+      named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')),
     );
     top.append(time);
     return top;
   }
   top.append(stocks(ctx, view));
-  time.append(seasonDisplay(view), unityButton(ctx, view));
+  time.append(seasonDisplay(view, () => {
+    ctx.ui.popover = ctx.ui.popover === 'turn' ? null : 'turn';
+    ctx.render();
+  }, ctx.ui.popover === 'turn'), unityButton(ctx, view));
   const saving = ctx.host.saving();
   if (saving !== 'ok') {
     time.append(
@@ -84,18 +93,18 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
   }
   const buttons = h('div', 'hud-buttons');
   const hasYears = (ctx.host.restoreYears() ?? []).length > 0;
-  buttons.append(roundButton('design', t('ui.bar.design'), () => ctx.openScreen('design'), 'design'));
+  buttons.append(named(roundButton('design', t('ui.bar.design'), () => ctx.openScreen('design'), 'design'), t('ui.bar.design')));
   if (layout === 'full' || layout === 'phone' || layout === 'mid') {
     // The window has room (or, on the phone, the menu offers the earlier years): skills and notes stand in the strip.
-    buttons.append(roundButton('skills', t('ui.bar.skills'), () => ctx.openScreen('skills'), 'skills'), roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'));
+    buttons.append(named(roundButton('skills', t('ui.bar.skills'), () => ctx.openScreen('skills'), 'skills'), t('ui.bar.skills')), named(roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'), t('ui.bar.notes')));
   }
-  if (layout === 'full' && hasYears) buttons.append(roundButton('years', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'));
-  if (layout === 'full' || layout === 'phone') buttons.append(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'));
+  if (layout === 'full' && hasYears) buttons.append(named(roundButton('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'), t('ui.bar.earlier_years')));
+  if (layout === 'full' || layout === 'phone') buttons.append(named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')));
   if (layout === 'mid' || layout === 'narrow') {
-    buttons.append(roundButton('more', t('ui.bar.more'), () => {
+    buttons.append(named(roundButton('more', t('ui.bar.more'), () => {
       ctx.ui.popover = ctx.ui.popover === 'more' ? null : 'more';
       ctx.render();
-    }, 'more', ctx.ui.popover === 'more' ? 'is-open' : ''));
+    }, 'more', ctx.ui.popover === 'more' ? 'is-open' : ''), t('ui.bar.more')));
   }
   time.append(buttons);
   top.append(time);
@@ -134,6 +143,10 @@ function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
   if (ui.popover === 'unity') {
     host.dataset['side'] = 'right';
     box.append(heading(t(UNITY_TITLE_KEY)), h('p', 'popover-word', t(unityKey(view.unity))), h('p', undefined, t(unityHintKey(view.unity))));
+  } else if (ui.popover === 'turn') {
+    host.dataset['side'] = 'left';
+    host.classList.add('is-turn');
+    box.append(heading(t(seasonKey(view.season))), h('p', 'popover-word', t('ui.bar.season', { year: view.year, season: t(seasonKey(view.season)) })));
   } else if (ui.popover === 'saving') {
     host.dataset['side'] = 'right';
     const saving = ctx.host.saving();
@@ -151,7 +164,7 @@ function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
     if (ctx.layout === 'narrow') {
       list.append(row('skills', t('ui.bar.skills'), () => ctx.openScreen('skills'), 'more-skills'), row('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'more-notes'));
     }
-    if ((ctx.host.restoreYears() ?? []).length > 0) list.append(row('years', t('ui.bar.earlier_years'), () => openYears(ctx), 'more-years'));
+    if ((ctx.host.restoreYears() ?? []).length > 0) list.append(row('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'more-years'));
     list.append(row('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'more-menu'));
     box.append(list);
   } else if (ui.popover === 'season') {

@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
@@ -627,6 +629,154 @@ for (const lang of ['en', 'de'] as const) {
     }
   });
 }
+
+/** The key of a unity word as the screen shows it, found from its text (the interface lines are in ui.json). */
+function unityKeysOf(word: string): { word: string; hint: string } {
+  const file = JSON.parse(readFileSync(resolve('src', 'lang', 'en', 'ui.json'), 'utf8')) as Record<string, string>;
+  const key = Object.keys(file).find((k) => /^ui\.unity\.(close|steady|strained|tense|divided|breaking)$/.test(k) && file[k] === word);
+  if (!key) throw new Error(`no unity key for ${word}`);
+  return { word: key, hint: key.replace('ui.unity.', 'ui.unity_hint.') };
+}
+
+for (const fixture of ['start', 'early', 'midgame', 'late'] as const) {
+  test(`the advice that goes with the unity word is at hand, by mouse or touch and by keyboard, and in the plan's list when unity is not at its best, from the ${fixture} fixture`, async ({ page }) => {
+    await openFixture(page, fixture);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    const unity = page.locator('[data-focus="unity"]');
+    const word = (await unity.locator('b').innerText()).trim();
+    const keys = unityKeysOf(word);
+    const hint = text(keys.hint);
+    // By mouse or finger.
+    if (test.info().project.use.hasTouch) await unity.tap();
+    else await unity.click();
+    await expect(page.locator('.popover .popover-word')).toHaveText(word);
+    await expect(page.locator('.popover')).toContainText(hint);
+    await unity.press('Escape');
+    await expect(page.locator('.popover')).toBeHidden();
+    // By keyboard.
+    await unity.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.popover')).toContainText(hint);
+    await page.keyboard.press('Escape');
+    await expect(unity).toBeFocused();
+    // In the plan's list: the hint, as a line, only when unity is not "close"; a word and its advice, no number.
+    const lines = await openPlanLines(page);
+    if (keys.word === 'ui.unity.close') await expect(lines.locator('.fact-unity')).toHaveCount(0);
+    else await expect(lines.locator('.fact-unity')).toHaveText(hint);
+    expect(await lines.innerText()).not.toMatch(/(?:unity|family)\D{0,20}\d/i);
+  });
+}
+
+test('every stock, the season and the unity word open a card with their name on a tap, a click and Enter, and close on Escape with the focus back on them', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const names: Record<string, string> = { logs: 'resource.logs', beams: 'resource.beams', raw_tar: 'resource.raw_tar', pitch: 'resource.pitch', larder: 'resource.larder', stores: 'resource.stores' };
+  const touch = test.info().project.use.hasTouch === true;
+  for (const [id, key] of Object.entries(names)) {
+    const stock = page.locator(`[data-focus="stock:${id}"]`);
+    // The name is the button's accessible name too.
+    await expect(stock).toHaveAccessibleName(new RegExp(text(key)));
+    if (touch) await stock.tap();
+    else await stock.click();
+    await expect(page.locator('.popover-stock .popover-title')).toHaveText(text(key));
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.popover')).toBeHidden();
+    await stock.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.popover-stock .popover-title')).toHaveText(text(key));
+    await page.keyboard.press('Escape');
+    await expect(stock).toBeFocused();
+  }
+  const chip = page.locator('[data-focus="turn"]');
+  const full = (await chip.getAttribute('aria-label')) ?? '';
+  expect(full).not.toBe('');
+  if (touch) await chip.tap();
+  else await chip.click();
+  await expect(page.locator('.popover .popover-word')).toHaveText(full);
+  await page.keyboard.press('Escape');
+  await expect(chip).toBeFocused();
+  await expectMiddleFree(page, 'with the cards closed');
+});
+
+test('the round buttons have their names: visible under each in the widest layout, on focus elsewhere, and always as their accessible names; names never wrap', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const width = page.viewportSize()?.width ?? 0;
+  const layout = await page.locator('.play-screen').getAttribute('data-layout');
+  const buttons = page.locator('.hud-buttons .hud-btn');
+  expect(await buttons.count()).toBeGreaterThanOrEqual(4);
+  for (const box of await buttons.all()) {
+    const button = box.locator('button');
+    const name = ((await button.getAttribute('aria-label')) ?? '').trim();
+    expect(name).not.toBe('');
+    await expect(button).toHaveAccessibleName(name);
+    await expect(box.locator('.btn-name')).toHaveText(name);
+    if (width >= 1400 && layout === 'full') {
+      const label = box.locator('.btn-name');
+      await expect(label).toBeVisible();
+      const rows = await label.evaluate((node) => { const r = document.createRange(); r.selectNodeContents(node); return new Set([...r.getClientRects()].map((x) => Math.round(x.top / 4))).size; });
+      expect(rows, `"${name}" wraps`).toBe(1);
+    } else {
+      await expect(box.locator('.btn-name')).toBeHidden();
+      await button.focus();
+      await expect(box.locator('.btn-name')).toBeVisible();
+      const inside = await box.locator('.btn-name').evaluate((node) => { const r = node.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight; });
+      expect(inside, `"${name}" tag is inside the window`).toBe(true);
+    }
+  }
+  await expectLayout(page, 'the strip with names');
+  await expectMiddleFree(page, 'the strip with names');
+});
+
+test('"Earlier years" has a picture of its own, and the turning arrow is the end of the season only', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const width = page.viewportSize()?.width ?? 0;
+  const end = await page.locator('.hud-end .disc svg').evaluate((node) => node.innerHTML);
+  expect(end.length).toBeGreaterThan(40);
+  const everyOther = await page.locator('.hud-buttons .hud-round svg, .hud-notice svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
+  for (const picture of everyOther) expect(picture, 'another button has the end button\'s picture').not.toBe(end);
+  if (width >= 1100) {
+    const years = await page.locator('.hud-buttons [data-focus="years"] svg').evaluate((node) => node.innerHTML);
+    expect(years).not.toBe(end);
+    expect(years.length).toBeGreaterThan(40);
+    // Two pages and an arrow back: no clock hands, nothing drawn as a cross.
+    expect(years).not.toMatch(/<circle/);
+  }
+});
+
+test('the skill view has one name: the button, the view\'s heading and the refusal that points to it say the same word', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const name = text('ui.bar.skills');
+  const button = page.locator('.hud-buttons [data-focus="skills"], [data-focus="more-skills"]');
+  if (await page.locator('[data-focus="more"]').count()) await page.locator('[data-focus="more"]').click();
+  await expect(button.first()).toHaveAccessibleName(name);
+  await button.first().click();
+  await expect(page.locator('.aside-skills h1')).toHaveText(name);
+  expect(text('ui.refusal.skill_missing')).toContain(name);
+});
+
+test('when a skill could be learned and none is in focus the plan says so; the focus comes back with "Same as last season"; rest switched off is warned', async ({ page }) => {
+  test.slow();
+  await openFixture(page, 'midgame');
+  const lines = await openPlanLines(page);
+  // No focus: the line is there, and goes when a skill is chosen.
+  await expect(lines.locator('.fact-focus')).toHaveText(text('ui.forecast.no_focus'));
+  await page.locator('#focus-skill').selectOption({ index: 1 });
+  await expect(lines.locator('.fact-focus')).toHaveCount(0);
+  const chosen = await page.locator('#focus-skill').inputValue();
+  expect(chosen).not.toBe('0');
+  // Rest switched off: the forecast warns, and the line stays a risk line.
+  await page.locator('[data-focus="rest"]').click();
+  await expect(lines.locator('.fact-risk', { hasText: text('ui.forecast.no_rest') })).toHaveCount(1);
+  await page.locator('[data-focus="rest"]').click();
+  // A season later the plan starts without a focus (the line returns); "Same as last season" gives it back.
+  await orderByMember(page, 'noah');
+  await endSeason(page);
+  await readAndClose(page);
+  await openSeason(page);
+  await expect(page.locator('.hud-plan .fact-focus')).toHaveText(text('ui.forecast.no_focus'));
+  await page.locator('[data-focus="same-as-last"]').click();
+  await expect(page.locator('#focus-skill')).toHaveValue(chosen);
+  await expect(page.locator('.hud-plan .fact-focus')).toHaveCount(0);
+});
 
 test.describe('the folds of each layout', () => {
   test('the layout is named on the screen, and what it folds away can still be reached', async ({ page }) => {

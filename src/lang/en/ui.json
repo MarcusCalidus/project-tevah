@@ -81,7 +81,7 @@
   "ui.refusal.path_blocked": "No path leads there. Pick a place the household can reach.",
   "ui.refusal.region_unsafe": "That region isn't safe right now. Stay away until it is.",
   "ui.refusal.wrong_place": "This work can't be done here. Pick a place that fits it.",
-  "ui.refusal.skill_missing": "The household hasn't learned the skill for this yet. Choose it as the focus in the skill tree.",
+  "ui.refusal.skill_missing": "The household hasn't learned the skill for this yet. Choose it as the focus in Skills.",
   "ui.refusal.wrong_season": "Nothing can be done in the fields in fallow. Wait for sowing.",
   "ui.refusal.wrong_stage": "The stage under way doesn't need this work. Check which stage comes next.",
   "ui.refusal.design_not_set": "The design for this stage isn't set yet. Set it on the design screen first.",
@@ -301,7 +301,7 @@
   "ui.notes.glossary_entry": "Old words in this game",
   "ui.notes.read_link": "Read this passage on wol.jw.org",
   "ui.notes.read_link_numbered": "Read passage {number} on wol.jw.org",
-  "ui.skills.heading": "Know-how",
+  "ui.skills.heading": "Skills",
   "ui.skills.back": "Back",
   "ui.skills.state_learned": "Learned",
   "ui.skills.state_learning": "Being learned: {points} of {cost}",
@@ -382,5 +382,6 @@
   "ui.outlook.limit.stock": "The stock this work draws on holds less than it would use, what the others use this season included.",
   "ui.outlook.limit.stage": "The stage needs less than the work would build.",
   "ui.outlook.limit.field": "The field takes no more.",
-  "ui.outlook.limit.price": "The food in the larder does not cover the smith's price."
+  "ui.outlook.limit.price": "The food in the larder does not cover the smith's price.",
+  "ui.forecast.no_focus": "No skill is in focus this season, so nothing is being learned."
 }
