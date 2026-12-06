@@ -42,6 +42,26 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Midday: step 10, recordings for music and ambient sound (decisions 110 and 111)
+
+Marco decided that recorded instruments may replace synthesized ones, and, asked how far that goes, answered "Music and ambient sound". He accepted version C of the recorded music in the session that ran the listening test. Step 10 (`step/10-recordings-rule`) changes the rule and the check; it adds no audio file.
+
+**In this step**
+
+- **The rule:** `CONTRIBUTING.md` section 4 (Assets, Every asset is on record, Music, Narration) and `AGENTS.md`. Instrument and choir samples and ambient recordings under CC0 or CC BY 4.0 may ship, each on record. Every other audio file stays refused, as before.
+- **The asset check** follows the rule exactly as far as it goes: an audio file passes only under `assets/audio/` (`samples/<instrument>/`, `ambience/<name>/`, `narration/<lang>/`), with one manifest entry per file, of a kind that matches its folder, under a licence its kind allows. A CC BY file of any kind needs title, author, source, licence page and whether it was changed; `docs/assets.md` has a Credits section generated from that.
+- **Documents and agent briefs** that still said no audio file ships are corrected (`docs/rules-extract.md` V15, `docs/development.md`, `README.md`, three files in `.claude/agents/`).
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R8 | How far "recorded instruments" and "ambient sound" go | Read narrowly: single notes and strokes recorded by others, never a recording of a finished piece of music; effects (tool blows, interface sounds) stay synthesized; synthesized instruments stay as the fallback; an ambient recording carries no speech that can be understood, no music, no modern sound, no rain. The check refuses a sample marked as our own | `CONTRIBUTING.md` section 4, decision 110 |
+| R9 | The size of the recordings and when they are fetched | Not decided and not built. The limit for all assets is 25 MiB and 22.9 MiB are used before the animals land; audio counts like every file. The question goes to Marco with the samples session's measured numbers before any recording is merged | `tools/asset-check/check.ts`, decision 110 (e) |
+| R10 | A narration clip's licence in the manifest (decision 72 does not say) | Recorded as our own, with the text-to-speech model named as what it was built on. Nothing in the check records whether Marco has cleared a clip by ear | `tools/asset-check/check.ts` |
+| R11 | `CONTRIBUTING.md` section 1 said "Everything is drawn and synthesized in code", untrue since assets were allowed on 2026-12-05 | Reworded to what is true. Because the line stands in the section on jw.org's terms of use, the terms page was read again on 2026-12-06: what the section says of it still holds. One point for Marco: the page read today speaks of "this website" and does not name subdomains; the section keeps treating wol.jw.org as covered, which is the cautious reading | `CONTRIBUTING.md` section 1 |
+| R12 | The concept document (line 161) still says Web Audio synthesis only | Not edited: it is Marco's document. Decisions 110 and 111 are what holds | `docs/`, the concept |
+
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
