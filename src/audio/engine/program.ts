@@ -26,8 +26,8 @@ export interface Program {
   playInterlude(id: string): void;
   endInterlude(): void;
   /**
-   * Stops all music. `fadeMs` is the length of the fade; without it, or with something that is no number, the
-   * music is gone within a quarter of a second.
+   * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it, or with something that
+   * is no number, the music is gone within a quarter of a second.
    */
   stopMusic(options?: { readonly fadeMs?: number }): void;
   /**
@@ -53,6 +53,8 @@ export const BREATH = breathOf(CHANGE_FADE);
 /** Seconds in which a part comes in or goes out while its piece plays. */
 export const PART_GLIDE = 2.5;
 const QUICK = 0.25;
+/** The longest fade of a stop, in seconds. The next piece waits for a fade, so a fade must not be endless. */
+export const LONGEST_FADE = 10;
 
 const playing = (playback: Playback | undefined): playback is Playback => playback !== undefined && !playback.stopped;
 
@@ -172,7 +174,7 @@ export function createProgram(): Program {
     endInterlude,
     stopMusic(options) {
       const asked = options?.fadeMs;
-      const seconds = asked !== undefined && Number.isFinite(asked) ? Math.max(0, asked) / 1000 : QUICK;
+      const seconds = asked !== undefined && Number.isFinite(asked) ? Math.min(LONGEST_FADE, Math.max(0, asked) / 1000) : QUICK;
       leave(aside?.playback, seconds);
       leave(main?.playback, seconds);
       aside = undefined;

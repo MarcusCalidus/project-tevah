@@ -46,7 +46,10 @@ export interface Audio {
    */
   playInterlude(id: string): void;
   endInterlude(): void;
-  /** Stops all music. `fadeMs` is the length of the fade; without it the music is gone within a quarter of a second. */
+  /**
+   * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it the music is gone
+   * within a quarter of a second.
+   */
   stopMusic(options?: { readonly fadeMs?: number }): void;
   /**
    * How loud one part of one piece is, from 0, silent, to 1, as mixed. It holds whenever that piece plays, until

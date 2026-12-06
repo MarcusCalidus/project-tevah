@@ -17,7 +17,8 @@ export interface Playback {
   setLoop(loop: boolean): void;
   /**
    * Fades out over `seconds` and frees everything. Without it the piece is gone within a quarter of a second. A
-   * piece that is stopped before its first note is silent at once: nothing of it has been heard, and nothing is.
+   * piece that is stopped before the first bar it plays has begun is silent at once: nothing of it has been
+   * heard, and nothing is.
    */
   stop(seconds?: number): void;
   readonly stopped: boolean;
@@ -190,7 +191,8 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
       stopped = true;
       globalThis.clearInterval(timer);
       if (clock.currentTime < sounds - EARLY) {
-        // Nothing has been heard yet. The notes that were handed out already must not sound into a fade.
+        // Its first bar has not begun, so nothing has been heard. The notes that were handed out already must
+        // not sound into a fade.
         stage.dispose();
         return;
       }

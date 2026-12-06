@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BREATH, CHANGE_FADE, FADE_OVER, PART_GLIDE, createProgram } from '../../../src/audio/engine/program.ts';
+import { BREATH, CHANGE_FADE, FADE_OVER, LONGEST_FADE, PART_GLIDE, createProgram } from '../../../src/audio/engine/program.ts';
 import type { Start } from '../../../src/audio/engine/program.ts';
 import { fadeConstant } from '../../../src/audio/engine/transport.ts';
 import type { PlayOptions, Playback } from '../../../src/audio/engine/transport.ts';
@@ -117,24 +117,36 @@ describe('which piece plays', () => {
     expect(started[3]?.options.delay).toBeCloseTo(0.25 * FADE_OVER - 0.1, 6);
   });
 
-  it('waits for the longest of the fades that are running, and for none that is over', () => {
+  it('waits for the longest of the fades that are running, whichever began first, and for nothing once they are over', () => {
     const { program, start, started, clock } = stand();
     program.open(start);
+    // A long fade, and a short one that begins after it: the long one is waited for.
     program.playMusic('music.seasons', { loop: true });
     clock.now = 20;
-    program.playMusic('music.title');
-    // The title piece has not sounded yet when all music is stopped: only the first piece is still fading.
-    (started[1] as Started).heard = false;
-    clock.now = 20.5;
     program.stopMusic({ fadeMs: 4000 });
+    program.playMusic('music.title');
+    clock.now = 21;
+    program.stopMusic({ fadeMs: 300 });
     program.playMusic('music.danger', { loop: true });
-    expect(started[2]?.options.delay).toBeCloseTo(BREATH - 0.5, 6);
-    clock.now = 60;
+    expect(started[2]?.options.delay).toBe(2);
+
+    // A short fade, and a long one that begins after it: again the long one.
+    clock.now = 40;
+    program.stopMusic({ fadeMs: 300 });
     program.playMusic('music.market');
-    expect(started[3]?.options.delay).toBeCloseTo(BREATH, 6);
+    program.stopMusic({ fadeMs: 4000 });
+    clock.now = 40.1;
+    program.playMusic('music.warning');
+    expect(started[4]?.options.delay).toBeCloseTo(2.9, 6);
+
+    clock.now = 90;
+    program.stopMusic();
+    clock.now = 120;
+    program.playMusic('music.title');
+    expect(started[5]?.options.delay).toBe(0);
   });
 
-  it('does not wait for a piece that was stopped before its first note', () => {
+  it('takes the length of a fade from the piece itself: one that was silent at once is not waited for', () => {
     const { program, start, started } = stand();
     program.open(start);
     program.playMusic('music.title');
@@ -207,6 +219,17 @@ describe('which piece plays', () => {
       program.stopMusic({ fadeMs });
     }
     expect(started.map((piece) => piece.log)).toEqual([['stop 0.25'], ['stop 0.25'], ['stop 0']]);
+  });
+
+  it('fades for ten seconds at most, so that the music can always come back', () => {
+    const { program, start, started, clock } = stand();
+    program.open(start);
+    program.playMusic('music.title', { loop: true });
+    program.stopMusic({ fadeMs: 1e12 });
+    expect(started[0]?.log).toEqual([`stop ${LONGEST_FADE}`]);
+    clock.now = 1;
+    program.playMusic('music.seasons', { loop: true });
+    expect(started[1]?.options.delay).toBe(LONGEST_FADE * FADE_OVER - 1);
   });
 });
 

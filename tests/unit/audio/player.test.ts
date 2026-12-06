@@ -120,7 +120,7 @@ describe('the player goes by the audio clock', () => {
     expect(log).toEqual(['fade 11 4', 'dispose']);
   });
 
-  it('is silent at once when it is stopped before its first note: what was handed out already does not sound into a fade', () => {
+  it('is silent at once when it is stopped before its first bar begins: what was handed out already does not sound into a fade', () => {
     const { clock, log, played, stage } = desk();
     const playback = run(clock, stage, timeline, { delay: 0.9 });
     // Its first notes are with the instruments already; the first is due at 11.02.
@@ -138,6 +138,20 @@ describe('the player goes by the audio clock', () => {
     sounding.clock.currentTime = 11.02;
     second.stop(4);
     expect(sounding.log).toEqual(['fade 11.02 4']);
+
+    // The same holds for a piece that begins at a later bar: its first bar begins at 10.12, and a note may come
+    // a hair before the bar line, so from two hundredths of a second before it the piece counts as heard.
+    const two = buildTimeline({ id: 'test.piece', tempo: 60, meter: 4, bars: [{ section: 's', harp: ['G3:4'] }, { section: 's', harp: ['A3:4'] }], tail: 1, seed: 1 });
+    const early = desk();
+    const cut = run(early.clock, early.stage, two, { from: 4, loop: true });
+    early.clock.currentTime = 10.09;
+    cut.stop(4);
+    expect(early.log).toEqual(['dispose']);
+    const late = desk();
+    const faded = run(late.clock, late.stage, two, { from: 4, loop: true });
+    late.clock.currentTime = 10.105;
+    faded.stop(4);
+    expect(late.log).toEqual(['fade 10.105 4']);
   });
 
   it('says how much of its fade is left, by the audio clock', () => {
