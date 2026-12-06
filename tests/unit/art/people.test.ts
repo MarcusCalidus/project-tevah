@@ -22,11 +22,13 @@ describe('the ark’s footprint is one building ground', () => {
     const s = newSample();
     const model = groundModel(map);
     const level = heightAt(map, (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2);
+    // How far in from the levelled rectangle's edge the painted ground is sure to be trodden earth.
+    const IN = 0.34;
     for (let i = 0; i <= 20; i++) {
       for (let j = 0; j <= 6; j++) {
-        // A little way in from the ground's ragged edge.
-        const x = g.x0 + 0.06 + ((g.x1 - g.x0 - 0.12) * i) / 20;
-        const y = g.y0 + 0.06 + ((g.y1 - g.y0 - 0.12) * j) / 6;
+        // A little way in from the ground's wandering edge and the tufts of grass along it.
+        const x = g.x0 + IN + ((g.x1 - g.x0 - 2 * IN) * i) / 20;
+        const y = g.y0 + IN + ((g.y1 - g.y0 - 2 * IN) * j) / 6;
         sampleGround(model, x, y, 64, s);
         expect(s.mat).toBe(MAT.site);
         expect(Math.abs(heightAt(map, x, y) - level)).toBeLessThan(1e-6);
@@ -37,7 +39,7 @@ describe('the ark’s footprint is one building ground', () => {
     for (const i of map.arkRow) {
       const h = map.hexes[i] as { col: number; row: number };
       const c = worldCentre(h.col, h.row);
-      sampleGround(model, Math.max(c.x, g.x0 + 0.06), c.y, 64, s);
+      sampleGround(model, Math.max(c.x, g.x0 + IN), c.y, 64, s);
       expect(s.mat).toBe(MAT.site);
     }
     const site = siteLayout(map);
