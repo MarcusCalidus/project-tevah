@@ -1,0 +1,354 @@
+/*
+ * The other screens in the manner of the play screen (decision 107): the design screen, the skill view, the title and the menu,
+ * the notes, the closing's panels, the failure panel and the return to an earlier year. The same materials: plaster with a darker
+ * fired-clay rim, reed, fired-clay controls, terracotta for what is chosen. Colours are the palette's variables (the tokens
+ * --ui-* and --p-* are defined in src/ui/play/play.css); no colour literal here, no texture file, no animation.
+ *
+ * Where text is read (the instruction panels, the commission, the notes, the closing's texts, the report) the ground is flat plaster,
+ * the panel is straight, and nothing is tilted. Loaded after the other sheets, so that it wins where it names the same thing.
+ * Sections: 1 grounds, 2 frames, 3 headings, 4 controls and their states, 5 design screen, 6 skill view, 7 title, 8 notes and years.
+ */
+
+/* 1. GROUNDS */
+.aside-screen,
+html.design-page,
+html.design-page body {
+  color: var(--tevah-ink);
+  background-color: var(--tevah-sand);
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--tevah-sand-shade) 18%, transparent) 0 1px, transparent 1px 7px);
+}
+
+.aside-screen.aside-complete {
+  background: transparent;
+}
+
+/* 2. FRAMES: plaster, a fired-clay rim, an inner lip and a soft drop shadow */
+.aside-panel,
+.panel,
+.skill-card,
+.title-picture,
+.aside-title .title-intro,
+.aside-title .title-choices {
+  box-sizing: border-box;
+  color: var(--tevah-ink);
+  background: var(--ui-plaster);
+  border: 6px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 3px var(--ui-lip), inset 0 10px 12px -10px var(--ui-shadow), 0 3px 0 var(--ui-rim-deep), 0 10px 18px var(--ui-shadow);
+}
+
+.commission,
+.notes-entry .aside-panel,
+.aside-complete .aside-panel,
+.aside-failure .aside-panel,
+.skill-card[data-state='learned'] {
+  background: var(--ui-plaster-calm);
+}
+
+.aside-title .title-intro,
+.aside-title .title-choices {
+  padding: 16px 18px;
+  align-self: start;
+}
+
+.panel {
+  border-width: 5px;
+}
+
+.plan {
+  background: var(--tevah-sky-pale);
+}
+
+.aside-notice,
+.locked-note,
+.status.is-refusal {
+  background: var(--tevah-parchment-pale);
+  border-left: 7px solid var(--ui-rim);
+  border-radius: 8px 4px 4px 8px;
+}
+
+/* 3. HEADINGS: the text face, small capitals for the small ones, the strong word in terracotta */
+.aside-head h1,
+.aside-panel h1,
+.aside-panel h2,
+.title-intro h1 {
+  font-family: var(--font-text);
+}
+
+.aside-head h1 {
+  color: var(--tevah-ink);
+}
+
+.title-intro .menu-heading,
+.aside-title h2,
+.notes-list h2,
+.skill-branch h2,
+.param-label,
+.cost-title,
+.commission .eyebrow,
+.eyebrow {
+  font-family: var(--font-text);
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--p-terra);
+}
+
+.param-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.param-label::after {
+  content: '';
+  flex: 1 1 12px;
+  height: 2px;
+  background: color-mix(in srgb, var(--p-terra) 45%, transparent);
+  border-radius: 1px;
+}
+
+/* 4. CONTROLS: fired clay; chosen and primary in the colours that mean them; disabled dashed; one focus ring */
+.aside-button,
+.year-button,
+.step,
+.option,
+.notes-item,
+.skill-focus {
+  color: var(--tevah-ink);
+  background: var(--ui-clay);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-r-small);
+  box-shadow: 0 3px 0 var(--ui-line), inset 0 2px 0 var(--tevah-clay-pale);
+}
+
+.aside-button:hover,
+.year-button:hover,
+.step:hover,
+.option:hover,
+.notes-item:hover,
+.skill-focus:hover {
+  background: var(--ui-clay-hover);
+}
+
+.aside-button.is-main {
+  color: var(--tevah-paper);
+  background: var(--p-reed);
+  border-color: var(--tevah-forest-floor-deep);
+  box-shadow: 0 3px 0 var(--tevah-forest-floor-deep), inset 0 3px 0 color-mix(in srgb, var(--tevah-paper) 25%, transparent);
+}
+
+.aside-button.is-main:hover {
+  background: var(--tevah-forest-floor-light);
+}
+
+/* What the player has chosen, or is looking at: terracotta. It is never set by anything but the player's own choice. */
+.aside-button[aria-pressed='true'],
+.step[aria-current='step'],
+.option.is-chosen,
+.notes-item[aria-current='true'],
+.skill-card.is-focus .skill-focus {
+  color: var(--tevah-paper);
+  background: var(--p-terra);
+  border-color: var(--ui-fired-deep);
+  box-shadow: 0 2px 0 var(--ui-fired-deep), inset 0 3px 0 var(--tevah-household);
+}
+
+.skill-card.is-focus {
+  border-color: var(--p-terra);
+}
+
+.aside-button:active,
+.year-button:active,
+.step:active,
+.option:active,
+.notes-item:active {
+  box-shadow: inset 0 3px 5px var(--tevah-dusk);
+}
+
+.aside-button[aria-disabled='true'],
+.option[aria-disabled='true']:not(.is-chosen) {
+  color: var(--tevah-soil);
+  background: var(--ui-plaster-calm);
+  border-style: dashed;
+  box-shadow: none;
+}
+
+:is(.aside-button, .aside-link, .notes-item, .skill-focus, .year-button, .step, .option, .commission-link):focus-visible {
+  outline: 3px solid var(--tevah-dusk);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--tevah-paper);
+}
+
+.aside-link,
+.commission-link {
+  color: var(--tevah-ink);
+}
+
+/* 5. DESIGN SCREEN: parts as cards with a mark, options as cards with a picture of their kind and their cost */
+.step {
+  position: relative;
+  padding-right: 38px;
+  border-radius: var(--ui-r);
+}
+
+.step[data-state='locked'] {
+  background: var(--ui-plaster-calm);
+  border: 3px double var(--ui-rim);
+  box-shadow: none;
+}
+
+.step[data-state='needed'] {
+  border-style: dashed;
+}
+
+.step-mark {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--p-reed);
+  background: var(--ui-plaster);
+  border: 2px solid var(--ui-rim);
+  border-radius: 50%;
+}
+
+.step-mark.is-needed {
+  color: var(--tevah-soil);
+  border-style: dashed;
+}
+
+.step-mark svg.glyph {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
+}
+
+.step-mark[hidden] {
+  display: none;
+}
+
+.step[aria-current='step'] .step-mark {
+  color: var(--tevah-ink);
+}
+
+.option {
+  border-radius: var(--ui-r);
+}
+
+.option-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+  color: var(--tevah-paper);
+  background: var(--p-ochre);
+  border: 2px solid var(--tevah-paper);
+  border-radius: 50%;
+}
+
+.option-icon svg.glyph {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.1;
+}
+
+.option.is-chosen .option-icon {
+  background: var(--tevah-paper);
+  color: var(--p-terra);
+  border-color: var(--ui-fired-deep);
+}
+
+.option[aria-disabled='true']:not(.is-chosen) .option-icon {
+  opacity: 0.65;
+}
+
+/* 6. SKILL VIEW: a card with the skill's tool, its progress as pebbles and the link to the next card, slanted and thick */
+.skill-card {
+  border-width: 5px;
+}
+
+.skill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.skill-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.skill-head svg.tool-pic {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  transform: rotate(-2deg);
+}
+
+.skill-card .pebbles {
+  margin-top: auto;
+}
+
+.skill-link line {
+  stroke: var(--ui-rim);
+  stroke-width: 4px;
+  stroke-linecap: round;
+}
+
+/* 7. TITLE: a picture of its own over the two panels */
+.title-picture {
+  flex: 0 0 auto;
+  width: min(100%, 70rem);
+  max-height: 22vh;
+  margin: 0 auto 8px;
+  overflow: hidden;
+  padding: 0;
+  border-radius: var(--ui-r);
+}
+
+.title-picture-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 22vh;
+}
+
+.aside-title {
+  overflow-y: auto;
+}
+
+/* 8. NOTES AND EARLIER YEARS */
+.notes-item {
+  border-radius: var(--ui-r-small);
+}
+
+.year-button {
+  border-radius: 16px 18px 15px 17px / 17px 15px 18px 16px;
+}
+
+.check-mark {
+  background: var(--tevah-clay-pale);
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+}
+
+@media (max-height: 500px) {
+  .title-picture,
+  .title-picture-art {
+    max-height: 64px;
+  }
+}
+
+/* On the landscape phone the options keep to their words and costs: there is no room for their pictures. */
+@media (max-height: 500px) {
+  .option-icon {
+    display: none;
+  }
+}

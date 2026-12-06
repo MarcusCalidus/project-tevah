@@ -33,6 +33,10 @@ const GLYPHS = {
       `<ellipse cx="5" cy="6" rx="1.4" ry="2.4" transform="rotate(-25 5 6)" class="glyph-fill"/><ellipse cx="9.2" cy="3.6" rx="1.2" ry="2.2" class="glyph-fill"/><ellipse cx="14.8" cy="3.6" rx="1.2" ry="2.2" class="glyph-fill"/><ellipse cx="19.2" cy="6" rx="1.4" ry="2.4" transform="rotate(25 19.2 6)" class="glyph-fill"/>`,
   ),
   fallow: wrap(soft('M4 18.5 L8.5 7.5 H20 L15.5 18.5 Z') + line('M6 13.5 H17.8 M7.2 10.4 H18.9')),
+  // The parts of the design (pictures by the kind of choice, never by the commanded value).
+  measure: wrap(line('M4.5 19.5 L19.5 4.5 M4.5 19.5 L4.8 15.5 M4.5 19.5 L8.5 19.2 M19.5 4.5 L19.2 8.5 M19.5 4.5 L15.5 4.8')),
+  decks: wrap(`<rect x="3" y="4" width="16" height="4.5" rx="1"/><rect x="5" y="9.8" width="16" height="4.5" rx="1"/><rect x="3" y="15.6" width="16" height="4.5" rx="1"/>`),
+  window: wrap(`<rect x="3" y="6" width="18" height="12" rx="2.5" class="glyph-fill"/>` + line('M3 10.5 H21')),
   // Orders.
   fell: wrap(soft('M6 8 H16 A3 5 0 0 1 16 18 H6 A3 5 0 0 1 6 8 Z') + `<ellipse cx="16" cy="13" rx="3" ry="5"/>` + line('M7.5 11 H12 M7.5 15 H11.5')),
   haul: wrap(`<rect x="5" y="7" width="13" height="6.5" rx="3.2"/>` + line('M3.5 18 H19 Q21.5 18 21.5 15.2')),

@@ -27,6 +27,7 @@ import { mountSkills } from './skills/screen.ts';
 import { mountTitle } from './title/screen.ts';
 import './design/design.css';
 import './play/play.css';
+import './panels/frames.css';
 
 export type { MapPort } from './play/ctx.ts';
 export type { ScreenName } from './play/logic.ts';
@@ -84,7 +85,8 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   let opener: string | undefined;
   /** Where the earlier-years screen goes back to when it is closed without a return. */
   let restoreFrom: ScreenName = 'play';
-  let sound = false;
+  // Sound is on by default (the lead wires it); the title's switch is where the player turns it off.
+  let sound = true;
   let play: PlayScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen } | null = null;
 

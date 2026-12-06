@@ -30,7 +30,8 @@ export function buildFamily(ctx: Ctx, view: PlayerView): HTMLElement {
     if (lifts) window.requestAnimationFrame(() => window.requestAnimationFrame(() => tile.classList.add('is-selected')));
     const badge = h('span', `badge${order ? '' : ' is-empty'}`);
     if (order) badge.dataset['task'] = order.task;
-    badge.append(glyph(order ? orderGlyph(order.task) : 'empty'));
+    // No order: an empty dashed disc, nothing in it.
+    if (order) badge.append(glyph(orderGlyph(order.task)));
     // The name on a small tag where it fits (the wide layout: play.css); elsewhere the name is the tile's label.
     tile.append(tileFace(member), badge, h('span', 'tag', t(memberKey(member))));
     row.append(tile);
