@@ -104,9 +104,10 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         if (node.closest('.sr-only, .name')) continue;
         const r = node.getBoundingClientRect();
         const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
-        // The reed band of a frame reaches over the frame's rim, and the order's picture hangs over a tile's corner: both are meant.
         const style = getComputedStyle(node);
-        const rim = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+        // The reed band of a frame reaches over the frame's thick clay rim (that is how a frame is drawn), so a frame may overflow by its own
+        // rim; every other box gets the 1 px that main allowed. (The order's picture hangs over a tile's corner: tiles are not measured here.)
+        const rim = node.matches('.frame') ? (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0) : 0;
         if (!node.matches('.tile') && node.scrollWidth > node.clientWidth + rim + 1 && style.display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
         // A panel that scrolls inside itself may hold things that are out of sight; only the panel must be inside the window.
         let scrolls: Element | null = node.closest('[data-scroll], .sheet-body');
@@ -133,9 +134,26 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         const family = document.querySelector<HTMLElement>('.hud-family');
         if (family && visible(family) && covers(tracker.getBoundingClientRect(), family.getBoundingClientRect())) out.push('the tracker lies over the family row');
       }
-      // No line of a card or a notice is broken by an automatic hyphen (not every language has one where the line would break).
-      for (const text of document.querySelectorAll<HTMLElement>('.hud-notice b, .hud-notice .t, .hud-card .what, .hud-card .figs, .hud-card .years')) {
-        if (visible(text) && getComputedStyle(text).hyphens === 'auto') out.push(`${text.className} hyphenates by itself`);
+      // In short lines (everything over the map: the strip, cards, notices, order rows, buttons, labels, the plan's list) no word is ever
+      // broken, by a hyphen or without one: the box or the wording gives way. Long reading text (instruction panels, notes) may be.
+      const reading = '.text-panel, .aside-panel p, .notes-entry p, .commission-body';
+      // (The pseudo-language builds its "words" from brackets, which may break between each other: it is not measured for broken words.)
+      for (const leaf of document.querySelectorAll<HTMLElement>('.hud *')) {
+        // (Text that is only there for a screen reader is a clipped box a pixel wide: not a line that anyone reads.)
+        if (!visible(leaf) || leaf.getBoundingClientRect().width < 6 || leaf.closest(reading) || leaf.closest('.sr-only, .name, .visually-hidden')) continue;
+        if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+        for (const node of leaf.childNodes) {
+          if (node.nodeType !== Node.TEXT_NODE) continue;
+          const text = node.textContent ?? '';
+          if (text.includes('⟦')) continue;
+          for (const word of text.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, word.index ?? 0);
+            range.setEnd(node, (word.index ?? 0) + word[0].length);
+            const lines = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
+            if (lines.size > 1) out.push(`the word "${word[0]}" of ${leaf.className || leaf.tagName} is broken over two lines`);
+          }
+        }
       }
       const top = document.querySelector('.hud-top');
       if (top) {

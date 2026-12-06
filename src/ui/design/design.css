@@ -18,14 +18,15 @@ html.design-page body {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: 134px minmax(0, 1fr);
+  /* The column of the six parts is wide enough for its longest word, also with a wide font ("Compartments", "Lichtöffnung"): no word is broken. */
+  grid-template-columns: 176px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   font-size: 0.8125rem;
   line-height: 1.3;
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .design-screen :is(h1, h2, p, ul, figure) {

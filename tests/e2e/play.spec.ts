@@ -779,8 +779,9 @@ test('every stock, the season and the unity word open a card with their name on 
   await expectMiddleFree(page, 'with the cards closed');
 });
 
-test('the round buttons have their names: visible under each wherever there is room, on focus on the landscape phone, and always as their accessible names; names never wrap', async ({ page }) => {
-  await openFixture(page, 'midgame');
+for (const lang of ['en', 'de'] as const) {
+test(`the round buttons have their names: visible under each wherever there is room with clear room round them, on focus on the landscape phone, and always as their accessible names; names never wrap, in ${lang}`, async ({ page }) => {
+  await openFixture(page, 'midgame', lang);
   const layout = await page.locator('.play-screen').getAttribute('data-layout');
   const buttons = page.locator('.hud-buttons .hud-btn');
   expect(await buttons.count()).toBeGreaterThanOrEqual(4);
@@ -803,9 +804,17 @@ test('the round buttons have their names: visible under each wherever there is r
       expect(inside, `"${name}" tag is inside the window`).toBe(true);
     }
   }
+  // Names show only where each has clear room on both sides: 10 px to the next name and to the window's edge (else that layout shows none).
+  if (layout !== 'phone') {
+    const edges = await page.locator('.hud-buttons .hud-btn .btn-name').evaluateAll((nodes) => nodes.map((n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right }; }));
+    expect(edges.length).toBeGreaterThan(3);
+    for (let i = 1; i < edges.length; i++) expect(edges[i]!.left - edges[i - 1]!.right, `the gap between name ${i - 1} and ${i}`).toBeGreaterThanOrEqual(10);
+    expect((page.viewportSize()?.width ?? 0) - edges[edges.length - 1]!.right, 'the last name and the window\'s edge').toBeGreaterThanOrEqual(10);
+  }
   await expectLayout(page, 'the strip with names');
   await expectMiddleFree(page, 'the strip with names');
 });
+}
 
 test('"Earlier years" has a picture of its own, and the turning arrow is the end of the season only', async ({ page }) => {
   await openFixture(page, 'midgame');
@@ -1188,16 +1197,30 @@ test.describe('in the pseudo-language', () => {
   });
 });
 
-test('a live region of its own, polite and empty at rest, waits for the words of a refusal', async ({ page }) => {
-  await openFixture(page, 'midgame');
+test('a refusal shows its notice and reaches the live region of its own, and the region empties when the notice goes', async ({ page }) => {
+  // The test hook refuse=save_conflict makes the controller refuse every action (the screen offers only what is allowed).
+  await openGame(page, 'lang=en&fixture=midgame&refuse=save_conflict&quality=low');
+  await expect(page.locator('.play-screen')).toBeVisible();
   if (await page.locator('.overlay').isVisible()) await readAndClose(page);
   const live = page.locator('[data-live="notices"]');
-  // A status role is announced politely; the hex announcement keeps its own region.
+  // A status role is announced politely; the hex announcement keeps its own region, so closing.spec's one `aria-live` stays one.
   await expect(live).toHaveAttribute('role', 'status');
   await expect(live).toHaveText('');
   await expect(page.locator('[aria-live="polite"]')).toHaveCount(1);
   // A notice that is not a refusal (the report) does not speak.
   await expect(page.locator('[data-focus="notice-report"]')).toBeVisible();
+  await expect(live).toHaveText('');
+  // A change of the plan is refused: the notice shows, and its words are what the region holds.
+  await openSeason(page);
+  await page.locator('[data-focus="rest"]').click();
+  const notice = page.locator('[data-focus="notice-refusal"]');
+  await expect(notice).toBeVisible();
+  const line = (await notice.locator('.t').innerText()).trim();
+  expect(line.length).toBeGreaterThan(0);
+  await expect(live).toHaveText(`${text('ui.hud.notice_refused')}. ${line}`);
+  // Tapping the notice takes it away, and the region empties with it.
+  await notice.click();
+  await expect(notice).toHaveCount(0);
   await expect(live).toHaveText('');
 });
 
@@ -1261,7 +1284,12 @@ for (const lang of ['en', 'de'] as const) {
             continue;
           }
           const [x0, y0, x1, y1] = (portrait.dataset['face'] ?? '').split(',').map(Number) as [number, number, number, number];
+          // Real numbers, a box with an inside, and a portrait that has a size: otherwise nothing below could ever report an overlap.
           const p = portrait.getBoundingClientRect();
+          if (![x0, y0, x1, y1, p.width, p.height].every(Number.isFinite) || x1 <= x0 || y1 <= y0 || p.width < 20 || p.height < 20) {
+            out.push(`${tile.dataset['member']}: the face box "${portrait.dataset['face']}" or the portrait (${p.width} x ${p.height}) is not usable`);
+            continue;
+          }
           const face = { left: p.left + p.width * x0, right: p.left + p.width * x1, top: p.top + p.height * y0, bottom: p.top + p.height * y1 };
           const b = badge.getBoundingClientRect();
           // The tile is tilted a little: a margin of two pixels for its turn.
@@ -1280,7 +1308,7 @@ for (const lang of ['en', 'de'] as const) {
 }
 
 for (const lang of ['en', 'de'] as const) {
-  test(`every round button has its name: under it where there is room, on a long press on the landscape phone, in ${lang}`, async ({ page }) => {
+  test(`every round button has its name: under it where there is room, not under it on the landscape phone, in ${lang}`, async ({ page }) => {
     await openFixture(page, 'midgame', lang);
     if (await page.locator('.overlay').isVisible()) await readAndClose(page);
     const layout = await page.locator('.play-screen').getAttribute('data-layout');
@@ -1297,14 +1325,8 @@ for (const lang of ['en', 'de'] as const) {
       await expectLayout(page, `names under the round buttons, ${layout}`);
       await expectMiddleFree(page, 'names under the round buttons');
     } else {
-      const first = buttons.first();
-      await expect(first.locator('.btn-name')).toBeHidden();
-      // A finger that rests on the button for half a second shows the name, and that press is not a tap on the button.
-      await first.locator('button').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
-      await expect(first.locator('.btn-name')).toBeVisible();
-      await first.locator('button').dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true });
-      await first.locator('button').click({ trial: true });
-      await expect(page.locator('.design-screen')).toHaveCount(0);
+      // The name is not under the button here; a finger that rests on the button shows it (the real touch is tested in map-touch.spec.ts).
+      for (const box of await buttons.all()) await expect(box.locator('.btn-name')).toBeHidden();
     }
   });
 }
@@ -1326,4 +1348,65 @@ test('the round button of the season card has a picture of its own, not the year
   const others = await page.locator('.hud-buttons .hud-round svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
   for (const other of others) expect(other).not.toBe(picture);
   await expect(page.locator('.hud-btn[data-k="season"] .btn-name')).toHaveText(text('ui.hud.this_season'));
+});
+
+test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const face = await page.locator('.hud-family .portrait').first().getAttribute('data-face');
+  const [bx0, by0, bx1, by1] = (face ?? '').split(',').map(Number) as [number, number, number, number];
+  expect([bx0, by0, bx1, by1].every(Number.isFinite)).toBe(true);
+  // The eight pictures are measured: the part that is not the flat green ground, from the crown down to 0.6 of the height.
+  const heads = await page.evaluate(async () => {
+    const found: Record<string, { x0: number; x1: number; y0: number }> = {};
+    for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) {
+      const image = new Image();
+      image.src = `./textures/portraits/portrait_${member}.webp`;
+      await image.decode();
+      const w = image.naturalWidth;
+      const h = image.naturalHeight;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const data = context.getImageData(0, 0, w, h).data;
+      const ground = [data[0]!, data[1]!, data[2]!];
+      let x0 = w;
+      let x1 = 0;
+      let y0 = h;
+      for (let y = 0; y < Math.floor(h * 0.6); y++) {
+        let count = 0;
+        let left = w;
+        let right = 0;
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (Math.abs(data[i]! - ground[0]!) + Math.abs(data[i + 1]! - ground[1]!) + Math.abs(data[i + 2]! - ground[2]!) > 45) {
+            count++;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+          }
+        }
+        if (count >= 3) {
+          y0 = Math.min(y0, y);
+          x0 = Math.min(x0, left);
+          x1 = Math.max(x1, right + 1);
+        }
+      }
+      found[member] = { x0: x0 / w, x1: x1 / w, y0: y0 / h };
+    }
+    return found;
+  });
+  const members = Object.keys(heads);
+  expect(members.length).toBe(8);
+  for (const member of members) {
+    const head = heads[member]!;
+    expect(head.x1, `${member}: a head was found`).toBeGreaterThan(head.x0);
+    expect(head.x0, `${member}: head's left edge inside the box`).toBeGreaterThanOrEqual(bx0 - 0.01);
+    expect(head.x1, `${member}: head's right edge inside the box`).toBeLessThanOrEqual(bx1 + 0.01);
+    expect(head.y0, `${member}: head's top inside the box`).toBeGreaterThanOrEqual(by0 - 0.01);
+  }
+  // The box is the heads' union, widened a little: not a box that a badge could never stand clear of.
+  expect(Math.min(...members.map((m) => heads[m]!.x0)) - bx0).toBeLessThan(0.06);
+  expect(bx1 - Math.max(...members.map((m) => heads[m]!.x1))).toBeLessThan(0.06);
+  expect(Math.min(...members.map((m) => heads[m]!.y0)) - by0).toBeLessThan(0.06);
 });

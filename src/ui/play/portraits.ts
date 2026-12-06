@@ -22,10 +22,14 @@ interface Look {
 }
 
 /**
- * Where the face lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face and beard. Nothing of
- * the interface may cover it (the order's badge hangs below it, at the tile's corner); a test measures against this box.
+ * Where the head lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face, beard and, for the wives,
+ * the head cloth. All eight pictures are rendered with one camera, so one box serves. The numbers are the union of what was measured
+ * on the eight pictures (the part of the picture that is not the flat green ground, from the crown down to 0.6 of the height: left
+ * 0.254, right 0.859, top 0.102; the lowest chin is at 0.668), widened a little. A test in tests/e2e/play.spec.ts measures the pictures
+ * again and fails when a head reaches outside this box. Nothing of the interface may cover it: the order's badge hangs below it, at
+ * the tile's corner, and a second test measures the badge against this box.
  */
-export const FACE_BOX = { x0: 0.2, y0: 0.06, x1: 0.8, y1: 0.72 } as const;
+export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.88, y1: 0.72 } as const;
 
 const v = (name: string): string => `var(--tevah-${name})`;
 

@@ -19,7 +19,7 @@
   font-size: 0.875rem;
   line-height: 1.35;
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
   overflow: hidden;
 }
 
@@ -368,20 +368,93 @@
 }
 
 .year-list {
-  display: flex;
-  flex-wrap: wrap;
+  /* Bricks: the years run along the rows in reading order, and every second row stands half a button to the right, so that no four
+     corners meet and the gaps of two rows never make a plus with the gaps of two columns. The list scrolls inside the dialog. */
+  display: grid;
+  grid-template-columns: repeat(6, 92px);
   gap: 8px;
-  /* Every second button stands half a button lower: the gaps of two rows never meet the gaps of two columns in one point (a plus). */
-  padding-bottom: 26px;
+  padding-right: 50px;
+  max-height: max(110px, calc(100dvh - 14rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.year-button:nth-child(even) {
-  transform: translateY(26px);
+.year-button {
+  width: 92px;
+  min-width: 0;
+}
+
+/* Six in a row; the rows that are shifted are the 7th to the 12th button of every twelve. */
+.year-button:nth-child(12n + 7),
+.year-button:nth-child(12n + 8),
+.year-button:nth-child(12n + 9),
+.year-button:nth-child(12n + 10),
+.year-button:nth-child(12n + 11),
+.year-button:nth-child(12n + 12) {
+  transform: translateX(50px);
+}
+
+@media (max-width: 759px) {
+  .year-list {
+    grid-template-columns: repeat(4, 92px);
+  }
+
+  .year-button:nth-child(12n + 7),
+  .year-button:nth-child(12n + 8),
+  .year-button:nth-child(12n + 9),
+  .year-button:nth-child(12n + 10),
+  .year-button:nth-child(12n + 11),
+  .year-button:nth-child(12n + 12) {
+    transform: none;
+  }
+
+  .year-button:nth-child(8n + 5),
+  .year-button:nth-child(8n + 6),
+  .year-button:nth-child(8n + 7),
+  .year-button:nth-child(8n + 8) {
+    transform: translateX(50px);
+  }
+}
+
+@media (max-width: 599px) {
+  .year-list {
+    grid-template-columns: repeat(3, 92px);
+  }
+
+  .year-button:nth-child(8n + 5),
+  .year-button:nth-child(8n + 6),
+  .year-button:nth-child(8n + 7),
+  .year-button:nth-child(8n + 8) {
+    transform: none;
+  }
+
+  .year-button:nth-child(6n + 4),
+  .year-button:nth-child(6n + 5),
+  .year-button:nth-child(6n + 6) {
+    transform: translateX(50px);
+  }
+}
+
+@media (max-width: 439px) {
+  .year-list {
+    grid-template-columns: repeat(2, 92px);
+  }
+
+  .year-button:nth-child(6n + 4),
+  .year-button:nth-child(6n + 5),
+  .year-button:nth-child(6n + 6) {
+    transform: none;
+  }
+
+  .year-button:nth-child(4n + 3),
+  .year-button:nth-child(4n + 4) {
+    transform: translateX(50px);
+  }
 }
 
 .year-button {
   box-sizing: border-box;
-  min-width: 88px;
+  min-width: 0;
   min-height: 44px;
   padding: 4px 12px;
   font: inherit;

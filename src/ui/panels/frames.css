@@ -282,7 +282,7 @@ html.design-page body {
 .skill-head h3 {
   min-width: 0;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .skill-head svg.tool-pic {

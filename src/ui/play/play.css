@@ -47,7 +47,7 @@
   line-height: 1.3;
   color: var(--ui-text);
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .play-screen :is(h1, h2, h3, p, ul) {
@@ -82,7 +82,7 @@
   box-shadow: 0 3px 0 var(--ui-line), inset 0 2px 0 var(--tevah-clay-pale);
   cursor: pointer;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .btn:hover,
@@ -1365,7 +1365,8 @@ svg.glyph .glyph-dashed {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin: -6px -6px 0;
+  /* The band lies inside the dialog's rim, not over it: a dialog is not a frame, and nothing of it may reach past its own box. */
+  margin: 0;
   padding: 6px 10px 6px 12px;
   border-radius: 9px 11px 0 0 / 11px 9px 0 0;
   background: var(--ui-reed);
@@ -1456,17 +1457,30 @@ svg.glyph .glyph-dashed {
   border-radius: 999px;
 }
 
-/* Texts that tell or cite the Bible are never hyphenated automatically: a reference must not break inside a name or a number. */
+/*
+ * Hyphenation (the lead's ruling): in short lines (the strip, card titles, order rows, buttons, labels, notices, the plan's list, the
+ * report's lines) no word is ever broken: the box or the wording gives way instead, so every screen's default is `manual`. In long
+ * reading text (the commission, the instruction panels, the notes, event texts) the browser's own hyphenation is allowed, and only
+ * where the column is narrow; on a wide window these lines stay whole too.
+ */
 .text-panel,
 .text-panel :is(h3, p),
 .aside-panel p,
 .notes-entry p,
-.report-lines li,
-.hud-notice :is(b, .t),
-.hud-card :is(.what, .figs, .years, .go),
-.hud-confirm .foot-text {
-  /* A line of a card or a notice breaks at its spaces: no word is cut by a hyphen the language does not have there. */
+.commission-body,
+.commission-body p {
   hyphens: manual;
+}
+
+@media (max-width: 900px) {
+  .text-panel,
+  .text-panel :is(h3, p),
+  .aside-panel p,
+  .notes-entry p,
+  .commission-body,
+  .commission-body p {
+    hyphens: auto;
+  }
 }
 
 /* Every screen of the shell, the side screens too, takes the page's own font stack. */
@@ -1500,7 +1514,7 @@ svg.glyph .glyph-dashed {
 
 @media (max-width: 1279px) {
   :root {
-    --tile: 66px;
+    --tile: 72px;
   }
 }
 
@@ -1695,8 +1709,9 @@ svg.glyph .glyph-dashed {
     display: none;
   }
 
+  /* The names under the round buttons need clear room on both sides: at least 10 px between two names (tested in play.spec.ts). */
   .play-screen[data-layout='full'] .hud-buttons {
-    gap: 6px;
+    gap: 10px;
   }
 
   .play-screen[data-layout='full'] .hud-round {
@@ -2647,4 +2662,40 @@ button.hud-season-chip[aria-expanded='true'] {
 /* In the one-column layouts the card that hangs from the strip ends above the dock, so it never lies over a notice or the family. */
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) .popover {
   max-height: calc(100dvh - var(--strip-h, 62px) - var(--dock-h, 0px) - 24px);
+}
+
+/* Under 1440 px a name tag is a little smaller, so that a name of one word ("Japheth's") is whole under its tile, also with a wide font. */
+@media (max-width: 1439px) {
+  .play-screen[data-layout='full'] .tile .tag {
+    padding: 1px 3px 2px;
+    font-size: 0.625rem;
+  }
+}
+
+/* In a window as narrow as Slide Over (the two cards stand side by side, about 150 px each) the card's title gives up its picture and some spacing, so that its word is whole. */
+@media (max-width: 400px) {
+  .play-screen[data-layout='narrow'] .hud-card .hud-h {
+    gap: 0;
+    font-size: 0.875rem;
+    letter-spacing: 0.02em;
+  }
+
+  .play-screen[data-layout='narrow'] .hud-card .hud-h svg.glyph {
+    display: none;
+  }
+
+  .play-screen[data-layout='narrow'] .hud-card .frame-head {
+    padding: 4px 6px 4px 8px;
+  }
+}
+
+/* Under 400 px the question before the end of the season has the whole width, under the round buttons: its long German words are whole. */
+@media (max-width: 400px) {
+  .play-screen[data-layout='narrow'] .hud-bottom {
+    flex-wrap: wrap;
+  }
+
+  .play-screen[data-layout='narrow'] .hud-bottom .hud-confirm {
+    flex: 1 1 100%;
+  }
 }

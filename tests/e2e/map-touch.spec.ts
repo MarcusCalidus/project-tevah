@@ -1,9 +1,10 @@
 import { expect, test } from './fixtures.ts';
 import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
+import { openFixture, readAndClose } from './hud-helpers.ts';
 
 test.describe.configure({ timeout: 120_000 });
 
-/** Two fingers on the map. Runs only in the projects with a touch screen where the map is shown (playwright.config.ts). */
+/** Two fingers on the map, and a finger resting on a round button. Runs only in the projects with a touch screen where the map is shown (playwright.config.ts). */
 
 test('two fingers pinching zoom the map and never the page', async ({ page }, testInfo) => {
   await openMapShown(page, testInfo);
@@ -53,4 +54,29 @@ test('two fingers pinching away from the middle keep the land between them in pl
   await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(before);
   await page.touchscreen.tap(p.x, p.y);
   await expect(map(page)).toHaveAttribute('data-selected', hex);
+});
+
+test('a finger that rests on a round button shows its name and does not open its screen; a short tap opens it', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+  const box = page.locator('.hud-btn[data-k="design"]');
+  const button = box.locator('button');
+  const at = await button.boundingBox();
+  expect(at).not.toBeNull();
+  const point = { x: (at?.x ?? 0) + (at?.width ?? 0) / 2, y: (at?.y ?? 0) + (at?.height ?? 0) / 2 };
+  const session = await page.context().newCDPSession(page);
+  // Resting: the finger goes down, stays for 800 ms, and goes up.
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 0 }] });
+  await expect(box).toHaveClass(/is-named/);
+  await expect(box.locator('.btn-name')).toBeVisible();
+  await page.waitForTimeout(300);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(300);
+  await expect(page.locator('.design-screen')).toHaveCount(0);
+  await expect(page.locator('.play-screen')).toBeVisible();
+  // A short tap opens the screen.
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 0 }] });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.design-screen')).toBeVisible();
+  await session.detach();
 });

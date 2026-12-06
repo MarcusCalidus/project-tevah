@@ -169,6 +169,20 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
             if (!narrow && (box.bottom > h.bottom + 0.5 || box.top < h.top - 0.5)) out.push(`${node.className} is cut off by ${parent} (scroll)`);
           }
         }
+        // Short lines (names, options, labels, buttons) never have a word broken, by a hyphen or without one; the commission's text may be.
+        for (const leaf of document.querySelectorAll<HTMLElement>('.design-screen *')) {
+          if (leaf.getBoundingClientRect().width < 6 || leaf.closest('.commission-body')) continue;
+          if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+          for (const node of leaf.childNodes) {
+            if (node.nodeType !== Node.TEXT_NODE) continue;
+            for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(node, word.index ?? 0);
+              range.setEnd(node, (word.index ?? 0) + word[0].length);
+              if (new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3))).size > 1) out.push(`the word "${word[0]}" is broken over two lines`);
+            }
+          }
+        }
         return out;
       });
       expect(await measure(), `${fixture} / ${section}`).toEqual([]);
