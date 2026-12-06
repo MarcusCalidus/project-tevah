@@ -34,7 +34,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "5a05492fba5a736ad0db9cc90488e1db54e0be0830a411f673bad10ce168a015"
+      "sha256": "dce4c29c10a1a5624c4aab6108103e3eb796dd85e160466218ba17721d5f65a8"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -44,7 +44,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "60c8f2e7e89088fa12f49a1fa4235006934b30a8a9f6afa554606136b00a7670"
+      "sha256": "0c6dbfef74293f0b7adbb422b0828520bfe4b51d8b98afd4d7acbcd65225ee36"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -54,7 +54,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "fe154e334cfe44003f960700af5d09205e94300b366cfbddd5f853ee1f5d6c57"
+      "sha256": "8c9ef00f5241a01eac0046db859f02fea4ad74ffa80166266f9db9bb6bdaa908"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -64,7 +64,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "908e33655de6ea3b33c329b197711cdd39efa108c8fad0cb8d5853744be38553"
+      "sha256": "006ae7ee6c7b64ccebfdac1917c642272fe24b67cc351ff9857945fdfe55823a"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",

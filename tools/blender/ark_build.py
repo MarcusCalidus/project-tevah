@@ -188,17 +188,23 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                 # pull the sample point a little into the face, off its edges
                 centre = sum(pts, Vector()) / len(pts)
                 pull = centre - p
-                # A side wall's corner on a bay border (planks, coat, plate) meets the next bay's (as it is or mirrored, of
-                # another kind, or the entrance's): it sees the ground only and is pulled up or down
-                # its face but not along it, so both sides of the border get the same shade.
+                # A side wall's corner on a bay border (planks, coat, plate) meets the next bay's (as it
+                # is or mirrored, of another kind, or the entrance's): it is pulled up or down its face
+                # by a fixed amount but not along it, and a ray that would leave the bay over the border is turned back
+                # into it (the neighbour taken as the bay's mirror), so the shade under the lip above
+                # stays and both sides of the border see alike.
                 border = abs(abs(p.x) - A.BAY / 2) < 1e-4 and abs(p.y) > A.Y_POST - 0.06 and not (kit.end and p.x < 0)
                 if border:
-                    pull.x = 0.0
+                    # a fixed pull (1 cm) toward the face's middle, whatever its size (the opening splits faces)
+                    pull = Vector((0.0, pull.y, pull.z))
+                    pull = pull.normalized() * 0.25 if pull.length > 1e-6 else pull
                 origin = p + pull * 0.04 + nrm * 0.01
                 hit = 0.0
                 for d in dirs:
                     w = basis @ d
-                    loc, _n, _i, dist = (None, None, None, None) if border else tree.ray_cast(origin, w, max_dist)
+                    if border and w.x * p.x > 0:
+                        w = Vector((-w.x, w.y, w.z))
+                    loc, _n, _i, dist = tree.ray_cast(origin, w, max_dist)
                     if loc is not None:
                         hit += 1 - 0.5 * (dist / max_dist)
                     elif w.z < -1e-4 and origin.z > -0.01:
