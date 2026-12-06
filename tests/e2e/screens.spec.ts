@@ -235,6 +235,26 @@ test('returning to an earlier year says what is lost and asks once; Escape leave
   await expect(page.locator('.aside-skills')).toBeVisible();
 });
 
+test('the years to return to leave no plus-shaped gap where four buttons meet', async ({ page }) => {
+  await openScreen(page, 'restore', 'late');
+  const junctions = await page.evaluate(() => {
+    const rects = [...document.querySelectorAll<HTMLElement>('.year-button')].map((n) => n.getBoundingClientRect());
+    const inside = (x: number, y: number): boolean => rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    const found: string[] = [];
+    // At every corner of a button the four points a few pixels round it are probed: four buttons in the four quarters is a plus.
+    for (const r of rects) {
+      for (const [cx, cy] of [[r.right, r.bottom], [r.left, r.bottom], [r.right, r.top], [r.left, r.top]] as const) {
+        const d = 9;
+        const hits = [[-1, -1], [1, -1], [-1, 1], [1, 1]].filter(([dx, dy]) => inside(cx + dx! * d, cy + dy! * d)).length;
+        if (hits === 4) found.push(`${Math.round(cx)},${Math.round(cy)}`);
+      }
+    }
+    return { count: rects.length, found };
+  });
+  expect(junctions.count, 'the list has several years').toBeGreaterThan(4);
+  expect(junctions.found).toEqual([]);
+});
+
 for (const fixture of ['start', 'late'] as const) {
   test(`the skill view shows each skill's tool and its progress as pebbles, and keeps its links slanted, from the ${fixture} fixture`, async ({ page }) => {
     await openScreen(page, 'skills', fixture);
@@ -251,7 +271,9 @@ for (const fixture of ['start', 'late'] as const) {
       await expect(bar.locator('i')).toHaveCount(5);
     }
     // The links are slanted lines: not level, not upright (so never a right angle, never a cross).
-    for (const line of await page.locator('.skill-link line').all()) {
+    const links = await page.locator('.skill-link line').all();
+    expect(links.length, 'the skill tree has links to check').toBeGreaterThan(0);
+    for (const line of links) {
       const [x1, y1, x2, y2] = await Promise.all(['x1', 'y1', 'x2', 'y2'].map(async (a) => Number(await line.getAttribute(a))));
       expect(x1).not.toBe(x2);
       expect(y1).not.toBe(y2);

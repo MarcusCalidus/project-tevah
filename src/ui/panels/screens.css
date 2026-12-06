@@ -371,6 +371,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* Every second button stands half a button lower: the gaps of two rows never meet the gaps of two columns in one point (a plus). */
+  padding-bottom: 26px;
+}
+
+.year-button:nth-child(even) {
+  transform: translateY(26px);
 }
 
 .year-button {
