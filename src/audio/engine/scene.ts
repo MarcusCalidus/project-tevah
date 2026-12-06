@@ -26,7 +26,10 @@ export interface Scene {
   readonly land: { readonly forest?: number; readonly water?: number; readonly open?: number; readonly tarpit?: number };
   /** 0 is the farthest view, where the map lies flat; 1 is as near as the camera goes. */
   readonly nearness: number;
-  /** How much of each kind of work goes on in view. */
+  /**
+   * How much of each kind of work goes on in view. Its blows are planned here (`Mix.blows`); a blow that the
+   * renderer shows is reported with `strike` besides.
+   */
   readonly work?: Readonly<Partial<Record<Work, number>>>;
   /** A smith at work in view. */
   readonly smith?: number;
@@ -53,8 +56,10 @@ export interface Mix {
   /** Bubbles of tar in a second. */
   readonly bubbles: number;
   /**
-   * Blows of each tool in a second, for work that is too far away to see the hand move. A blow that the player
-   * sees is not planned here: the renderer reports it when the tool lands (`strike`).
+   * Blows of each tool in a second that are planned here, for hands too far away to be seen moving: the whole
+   * pace of the work from the farthest view, and less the nearer the view is, down to 15 in 100 of it at the
+   * nearest. A blow that the renderer shows is not among them: it is reported when the tool lands (`strike`)
+   * and sounds besides.
    */
   readonly blows: Readonly<Record<Blow, number>>;
   /** How near all of it sounds: 0 far and dull, 1 near and clear. */
@@ -275,7 +280,8 @@ function hand(bed: Bed, events: readonly AmbienceEvent[], mix: Mix): void {
 
 /**
  * The ambience of a running game on a bed: it follows the scene and plans a little ahead by the audio clock,
- * as the player of the music does. While the clock stands still (a hidden page), nothing is planned.
+ * as the player of the music does. While the clock stands still (a hidden page, or sound that the browser has
+ * not woken), nothing is planned, and a blow that is reported then is not sounded, then or later.
  */
 export function runAmbience(clock: Clock, bed: Bed, seed = 7001): Ambience {
   const planner = createPlanner(seed);
@@ -292,6 +298,9 @@ export function runAmbience(clock: Clock, bed: Bed, seed = 7001): Ambience {
     globalThis.clearInterval(timer);
     bed.dispose();
   }
+
+  // A clock that tells no state is one that runs.
+  const running = (): boolean => clock.state === undefined || clock.state === 'running';
 
   const pump = (): void => {
     // A closed context never sounds again.
@@ -314,7 +323,9 @@ export function runAmbience(clock: Clock, bed: Bed, seed = 7001): Ambience {
       bed.apply(mix, clock.currentTime, present);
     },
     strike(kind, options) {
-      if (disposed || !present || clock.state === 'closed') return;
+      // On a clock that stands still the blow would wait and sound when the clock runs again, long after the
+      // tool was seen to land.
+      if (disposed || !present || !running()) return;
       const blow = TOOL[kind];
       const now = clock.currentTime;
       if (now - (last.get(blow) ?? Number.NEGATIVE_INFINITY) < SAME_AGAIN || bed.seen() >= SEEN_AT_ONCE) return;

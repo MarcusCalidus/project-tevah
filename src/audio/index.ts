@@ -106,7 +106,9 @@ export interface Audio {
   setScene(scene: Scene | undefined): void;
   /**
    * A tool lands, now: for a blow the player sees, called at the moment of the picture. `fell` is an axe, `hew`
-   * an adze, `join` a mallet and `smith` the smith's hammer. Without a scene, and before the unlock, it is not heard.
+   * an adze, `join` a mallet and `smith` the smith's hammer. Without a scene, before the unlock, during a hold
+   * and while the audio clock stands still (a hidden page, or sound that the browser has not woken) it is not
+   * heard, then or later: a blow that came late would belong to no picture.
    */
   strike(kind: Strike, options?: StrikeOptions): void;
   /**
@@ -122,10 +124,12 @@ export interface Audio {
    */
   hold(): void;
   /**
-   * Ends the silence of `hold()`. A moment later the piece that was held goes on from the bar it had reached,
-   * coming up over two seconds, and the ambience returns with the scene that was told last. A piece that was held
-   * in its last bars or while it rang out is over; in a rotation the next one follows after the pause. Two
-   * panels in a row are one silence, in whichever order the release of the first and the hold of the second come.
+   * Ends the silence of `hold()`. The ambience begins to return at once, with the scene that was told last. A
+   * moment later the piece that was held goes on from the bar it had reached, coming up over two seconds. A
+   * piece that was held in its last bars or while it rang out is over; in a rotation the next one follows after
+   * the pause. For the music, two panels in a row are one silence, in whichever order the release of the first
+   * and the hold of the second come. The ambience does not wait that moment: where one panel follows another,
+   * hold for the second before the first is released, and it is one silence for everything (holds are counted).
    */
   release(): void;
   /**
@@ -166,9 +170,9 @@ export interface Audio {
    * follows it. Asking starts no request: the files arrive in the background from the start of the game, as the
    * recorded instruments do (decision 112), and the controller answers from what has arrived. Only the
    * unpacking waits for the layer to be heard, because that is what takes memory. A layer whose bytes cannot
-   * be had or unpacked stays silent, and is not tried again until recordings are handed in anew (`ambience()`);
-   * one whose bytes never come stays `preparing` and holds up no other. The wind, the tar and the tools do
-   * not wait for any of this.
+   * be had or unpacked stays silent (`failed` in `ambience()`), and is not tried again until other recordings
+   * are handed in: the same ones handed in once more change nothing. One whose bytes never come stays
+   * `preparing` and holds up no other. The wind, the tar and the tools do not wait for any of this.
    */
   useAmbience(recordings: AmbientRecordings | undefined): void;
   /** How far the recording of each layer is: `idle` (not asked for, or there is none), `preparing`, `ready` or `failed`. */

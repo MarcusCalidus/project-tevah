@@ -76,11 +76,9 @@ async function sound(refuses = 0, catalog?: Record<string, unknown>) {
   );
   const volumes: number[] = [];
   const started: string[] = [];
-  /** Every piece and sound that was told to fade, with the seconds of its fade. */
+  /** Every piece that was told to fade, with the seconds of its fade. */
   const faded: string[] = [];
-  /** Where each piece and sound was set up on the mixer. */
-  const buses: string[] = [];
-  /** How each piece of music and each sound was set up to wait for its instruments. */
+  /** How each piece was set up to wait for its instruments. */
   const waits: Waiting[] = [];
   /** Where every piece that plays says it is, in seconds: the test moves it. */
   const place = { at: 0 };
@@ -102,9 +100,8 @@ async function sound(refuses = 0, catalog?: Record<string, unknown>) {
   }));
   vi.doMock(file('engine', 'mixer.ts'), () => ({ createMixer: () => ({ setVolume: (volume: number) => volumes.push(volume) }) }));
   vi.doMock(file('engine', 'player.ts'), () => ({
-    play: (_mixer: unknown, timeline: Named, options: { loop?: boolean; patience?: number }, setup?: { bus?: string; settle?: Waiting['settle']; failed?: () => void }) => {
+    play: (_mixer: unknown, timeline: Named, options: { loop?: boolean; patience?: number }, setup?: { settle?: Waiting['settle']; failed?: () => void }) => {
       started.push(`${timeline.piece.id} loop ${options.loop ?? false}`);
-      buses.push(`${timeline.piece.id} with the ${setup?.bus ?? 'music'}`);
       waits.push({ id: timeline.piece.id, parts: timeline.parts, patience: options.patience, settle: setup?.settle, failed: setup?.failed });
       let stopped = false;
       return {
@@ -128,7 +125,7 @@ async function sound(refuses = 0, catalog?: Record<string, unknown>) {
   vi.resetModules();
   // Loaded by its path: the module's types need the browser's library, which the tests are checked without.
   const module = (await import(pathToFileURL(file('index.ts')).href)) as { createAudio(): Sound };
-  return { audio: module.createAudio(), context, volumes, started, faded, buses, waits, place, around, handed };
+  return { audio: module.createAudio(), context, volumes, started, faded, waits, place, around, handed };
 }
 
 /**

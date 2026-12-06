@@ -403,6 +403,35 @@ describe('the ambience follows the scene by the audio clock', () => {
     ambience.dispose();
   });
 
+  it('sounds no blow that is seen while the audio clock stands still, and none of them when it runs again', () => {
+    const { clock, blows, bed, pass } = stand();
+    const ambience = runAmbience(clock, bed);
+    ambience.setScene({ land: {}, nearness: 0.7 });
+    // Asleep, cut off by a call, or closed: the picture goes on, and its blows would all sound at the waking.
+    for (const state of ['suspended', 'interrupted', 'closed']) {
+      clock.state = state;
+      for (const kind of ['fell', 'hew', 'join', 'smith'] as const) ambience.strike(kind);
+      clock.currentTime += 1;
+    }
+    expect(blows).toEqual([]);
+    clock.state = 'running';
+    pass(2);
+    expect(blows).toEqual([]);
+    ambience.strike('fell');
+    expect(blows.map((blow) => blow.blow)).toEqual(['axe']);
+    expect(blows[0]?.time).toBeGreaterThan(clock.currentTime);
+    ambience.dispose();
+  });
+
+  it('takes a clock that tells no state as one that runs', () => {
+    const { blows, bed } = stand();
+    const ambience = runAmbience({ currentTime: 3 }, bed);
+    ambience.setScene({ land: {}, nearness: 0.7 });
+    ambience.strike('join');
+    expect(blows.map((blow) => blow.blow)).toEqual(['mallet']);
+    ambience.dispose();
+  });
+
   it('never sounds the same blow of a tool twice running, and sounds two reports of one blow once', () => {
     const { clock, blows, bed } = stand();
     const ambience = runAmbience(clock, bed);
