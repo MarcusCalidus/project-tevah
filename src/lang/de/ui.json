@@ -81,7 +81,7 @@
   "ui.refusal.path_blocked": ["Dorthin führt kein Weg. Wähle einen Ort, den die Familie erreichen kann.", "a610c532"],
   "ui.refusal.region_unsafe": ["Diese Region ist gerade nicht sicher. Bleib weg, bis sie es wieder ist.", "c7cf23f2"],
   "ui.refusal.wrong_place": ["Diese Arbeit geht hier nicht. Wähle einen Ort, der dazu passt.", "45fbf94f"],
-  "ui.refusal.skill_missing": ["Die Familie hat die Fertigkeit dafür noch nicht gelernt. Wähle sie im Fertigkeitenbaum als Schwerpunkt.", "ac31444c"],
+  "ui.refusal.skill_missing": ["Die Familie hat die Fertigkeit dafür noch nicht gelernt. Wähle sie unter „Fertigkeiten“ als Schwerpunkt.", "2ce4e454"],
   "ui.refusal.wrong_season": ["In der Brache gibt es auf den Feldern nichts zu tun. Warte auf die Aussaat.", "b128ca3d"],
   "ui.refusal.wrong_stage": ["Der aktuelle Bauabschnitt braucht diese Arbeit nicht. Sieh nach, welcher Abschnitt als Nächstes kommt.", "1bb9e29b"],
   "ui.refusal.design_not_set": ["Der Bauplan für diesen Abschnitt ist noch nicht festgelegt. Lege ihn zuerst im Bauplan-Bildschirm fest.", "55426b81"],
@@ -225,7 +225,7 @@
   "ui.notes.glossary_entry": ["Alte Wörter in diesem Spiel", "8e15f32c"],
   "ui.notes.read_link": ["Diese Stelle auf wol.jw.org lesen", "3ea4b4cf"],
   "ui.notes.read_link_numbered": ["Stelle {number} auf wol.jw.org lesen", "43f959fc"],
-  "ui.skills.heading": ["Fertigkeiten", "84d08aed"],
+  "ui.skills.heading": ["Fertigkeiten", "ab6a56bf"],
   "ui.skills.back": ["Zurück", "c2954bc2"],
   "ui.skills.state_learned": ["Gelernt", "28b60c7c"],
   "ui.skills.state_learning": ["Teilweise gelernt: {points} von {cost}", "26513098"],
@@ -382,5 +382,6 @@
   "ui.outlook.limit.stock": ["Der Vorrat, aus dem diese Arbeit schöpft, ist kleiner als ihr Verbrauch, den Verbrauch der anderen in dieser Jahreszeit eingerechnet.", "b445934e"],
   "ui.outlook.limit.stage": ["Der Bauabschnitt braucht weniger, als die Arbeit verbauen würde.", "27bc3622"],
   "ui.outlook.limit.field": ["Das Feld nimmt nicht mehr auf.", "f20f7bca"],
-  "ui.outlook.limit.price": ["Die Nahrung in der Vorratskammer deckt den Preis des Schmieds nicht.", "ba9cd008"]
+  "ui.outlook.limit.price": ["Die Nahrung in der Vorratskammer deckt den Preis des Schmieds nicht.", "ba9cd008"],
+  "ui.forecast.no_focus": ["In dieser Jahreszeit ist keine Fertigkeit im Schwerpunkt, also wird nichts gelernt.", "312663f8"]
 }
