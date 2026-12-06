@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, openGame, test, withWideFont } from './fixtures.ts';
 
+// The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The play screen on an upright tablet (820 x 1180), in a narrow desktop window (500 x 800) and in an iPad's Slide
  * Over (320 x 1180): the projects `tablet-portrait`, `desktop-narrow` and `tablet-slide-over` (playwright.config.ts).

@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 import { getMap } from '../../src/sim/index.ts';
 import { expect, openGame, test, withWideFont } from './fixtures.ts';
 
+// The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The finished ark. The closing's panels stand over the map, which stays behind them with the camera on the whole ark
  * in the part of the window that the panel leaves free; then "Look at the ark" leaves the map free to move and zoom, with

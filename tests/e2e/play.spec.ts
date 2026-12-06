@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
+// The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The play screen: from the stand-in title to a finished season, orders both ways round, the worship evening, the
  * forecast, the report, the design screen and back, a failure, the finished ark, and the layout at the three sizes of
