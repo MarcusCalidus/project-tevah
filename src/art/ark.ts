@@ -543,10 +543,13 @@ export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, w
   for (const b of front.reach) out.set(b, { south: [], north: [] });
   for (const wall of ['south', 'north'] as const) {
     const cuts: number[] = [];
+    // Each course's miss (the joint it ends at against where it aimed) is carried into the next
+    // course's aim, so the front as a whole stays round the coated share where joints are sparse.
+    let carry = 0;
     for (let j = 0; j < front.count; j++) {
       const course = front.first + j;
       const stray = ((hashInts(course, COAT_SEED) >>> 8) / 16777216 - 0.5) * 2 * COAT_STRAY;
-      const target = front.at + stray;
+      const target = front.at + stray - carry;
       const candidates: number[] = [];
       if (front.reach.includes(0)) candidates.push(0);
       if (front.reach.includes(bays - 1)) candidates.push(total);
@@ -567,6 +570,7 @@ export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, w
         }
       }
       cuts.push(cut);
+      carry = cut - target;
       for (const b of front.reach) {
         const local = cut - (b + 0.5) * BAY_M;
         const ends = out.get(b);
@@ -818,7 +822,12 @@ export function trimCoat(triangles: number, vertex: (t: number, k: number) => re
     }
     return res;
   };
-  const emit = (poly: number[][]): void => {
+  const emit = (all: number[][]): void => {
+    // A clip that passes within a hair of a corner (joints are read to the millimetre) leaves two
+    // points that are one: merged, so the fan makes no needle of a triangle between them.
+    const near = (a: number[], b: number[]): boolean => Math.hypot((a[0] as number) - (b[0] as number), (a[1] as number) - (b[1] as number), (a[2] as number) - (b[2] as number)) < 1e-3;
+    const poly = all.filter((v, i) => i === 0 || !near(v, all[i - 1] as number[]));
+    while (poly.length > 1 && near(poly[0] as number[], poly[poly.length - 1] as number[])) poly.pop();
     for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0], poly[i], poly[i + 1]] as number[][]) out.push(...v);
   };
   const half = BAY_M / 2;
