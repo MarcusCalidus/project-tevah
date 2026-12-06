@@ -51,7 +51,8 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
     // The low level never takes the sky's picture: one light from the first frame on.
     expect(lightFor('low', true)).toEqual(lightFor('low', false));
     // Its fill is a little stronger (lighting.ts, step 13b), never so much that a change of level rises by more
-    // than 2 % in a frame at 10 frames a second (the browser test of map-heavy.spec.ts): under 8 % in all.
+    // than 2 % in a frame at 10 frames a second (the browser test of map-heavy.spec.ts, which would allow
+    // up to about 8 % in all); this test holds it under 5 %.
     const low = strength(lightFor('low', false));
     expect(low).toBeGreaterThanOrEqual(HEMI + ENV);
     expect(low / (HEMI + ENV)).toBeLessThan(1.05);
