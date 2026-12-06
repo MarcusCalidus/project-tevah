@@ -412,7 +412,31 @@
     gap: 6px;
   }
 
+  /* One column: a short slanted stroke joins the cards, away from their edges, so there is no right angle and no plus. */
+  .skill-chain {
+    gap: 0;
+  }
+
   .skill-link {
+    display: block;
+    flex: 0 0 28px;
+    width: 44px;
+    margin: 0 auto;
+  }
+}
+
+/* A narrow window that is tall (a narrow desktop window, an iPad in Slide Over): the list and the entry stand one above the other, each scrolling inside itself. */
+@media (max-width: 720px) and (min-height: 640px) {
+  .aside-notes .notes-layout {
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .aside-notes[data-view='list'] .notes-entry,
+  .aside-notes[data-view='entry'] .notes-list {
+    display: block;
+  }
+
+  .notes-entry-back {
     display: none;
   }
 }
