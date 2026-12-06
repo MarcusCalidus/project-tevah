@@ -337,6 +337,6 @@
   "ui.complete.look": ["Die Arche ansehen", "4bbcbb54"],
   "ui.bar.back_to_closing": ["Zurück", "c2954bc2"],
   "ui.map.label_look": ["Die Karte mit der fertigen Arche. Mit den Pfeiltasten bewegst du die Ansicht, mit Plus und Minus zoomst du.", "5a6a9479"],
-  "ui.forecast.no_worship": ["In dieser Jahreszeit ist kein Familienstudierabend geplant. Ohne ihn leidet die Einheit der Familie.", "014808a1"],
-  "ui.forecast.no_rest": ["In dieser Jahreszeit sind keine Ruhetage geplant. Ohne Ruhe leidet die Einheit der Familie.", "eb03802a"]
+  "ui.forecast.no_worship": ["In dieser Jahreszeit ist kein Familienstudierabend geplant. Ohne ihn leidet die Einheit der Familie.", "84de7a0d"],
+  "ui.forecast.no_rest": ["In dieser Jahreszeit sind keine Ruhetage geplant. Ohne Ruhe leidet die Einheit der Familie.", "1b46f0ca"]
 }

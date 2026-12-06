@@ -49,7 +49,7 @@ export interface PlayScreen {
   dispose(): void;
 }
 
-const COMPACT = '(max-width: 1279px), (max-height: 500px)';
+const COMPACT = '(max-width: 1439px), (max-height: 500px)';
 const WIDE = '(min-width: 1100px) and (min-height: 600px)';
 
 export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
@@ -475,7 +475,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     else if (ui.commissionOpen) ui.commissionOpen = false;
     else if (ui.reportOpen) ui.reportOpen = false;
     else if (ui.popover) {
-      const toggle = ui.popover === 'unity' ? 'unity' : ui.popover === 'saving' ? 'saving' : 'more';
+      const toggle = ui.popover === 'unity' ? 'unity' : ui.popover === 'saving' ? 'saving' : ui.popover === 'stage' ? 'stage' : 'more';
       ui.popover = null;
       ui.opener = toggle;
     } else if (ui.picking) ui.picking = null;

@@ -77,7 +77,8 @@ async function expectLayout(page: Page, where: string): Promise<void> {
       if (!visible(node)) continue;
       const r = node.getBoundingClientRect();
       const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+      // The stage line in the bar is cut short with an ellipsis on purpose; its control shows the whole line.
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline' && !node.classList.contains('bar-stage')) out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
       if (r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) {
         // A button inside a panel that scrolls may be out of sight; only its panel must be inside the window.
         if (!node.closest('.sheet-body')) out.push(`${label} is outside the window`);
@@ -488,6 +489,37 @@ for (const lang of ['en', 'de']) {
     });
   }
 }
+
+test('where the bar cuts the stage line short, its full text can be read after a tap and after Enter', async ({ page }) => {
+  await openGame(page, 'lang=de&fixture=midgame&quality=low');
+  const { width } = page.viewportSize() ?? { width: 0 };
+  if (width < 1440) {
+    // The compact bar has no stage line of its own: the "more" panel holds it.
+    await page.locator('[data-focus="more"]').click();
+    await expect(page.locator('.popover-stage')).toBeVisible();
+    return;
+  }
+  const stage = page.locator('[data-focus="stage"]');
+  await expect(stage).toBeVisible();
+  const full = await stage.getAttribute('title');
+  expect(full ?? '').not.toBe('');
+  const box = await stage.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+  // A tap or click.
+  await stage.click();
+  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
+  await stage.click();
+  await expect(page.locator('.popover')).toBeHidden();
+  // Enter, with the focus coming back to the control.
+  await stage.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
+  await expect(stage).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.popover')).toBeHidden();
+  await expect(stage).toBeFocused();
+  await expectLayout(page, 'the bar with the stage control');
+});
 
 test.describe('in the pseudo-language', () => {
   test.use({ baseURL: pseudoUrl });
