@@ -35,7 +35,7 @@ import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
 import { BROAD_SPOT, ContactShadows, PERSON_SPOT } from './contact.ts';
 import type { ContactSpot } from './contact.ts';
-import { shownHex } from './explored.ts';
+import { shownAt, shownHex } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Quality } from './quality.ts';
 import { patchObject } from './shaders.ts';
@@ -76,9 +76,34 @@ export const CALM_AT: Readonly<Record<Move | VillageMove, number>> = {
 /** The village people's and the Nephilim's movements (villager_moves.glb). */
 type VillageMove = 'smith' | 'talk_a' | 'talk_b' | 'eat' | 'sell' | 'browse' | 'carry_jar' | 'herd' | 'stand_heavy' | 'walk_heavy';
 
-/** Everyone drawn for a view: nobody on a hex that is not explored (explored.ts), family, village people and Nephilim alike. */
+/**
+ * Everyone drawn for a view, family, village people and Nephilim alike: nobody on a hex that is not
+ * explored, and nobody in the mist's soft edge beside a hidden hex (explored.ts `shownAt`), neither
+ * where they stand nor anywhere along the way they walk. Whoever cannot stand clear of the mist is
+ * not drawn; nobody is moved to another place for it.
+ */
 export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
-  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex));
+  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex) && clearOfMist(map, view, p));
+}
+
+/** Steps along a walking route at which it is checked against the mist, world units (a fraction of MIST_SPILL). */
+const ROUTE_CHECK_STEP = 0.03;
+
+/** Whether a person's place and every point of the way it walks lie clear of the mist. */
+function clearOfMist(map: GameMap, view: PlayerView, p: PersonPlace): boolean {
+  if (!shownAt(map, view, p.x, p.y)) return false;
+  const route = p.route;
+  if (!route) return true;
+  for (let i = 0; i < route.length; i++) {
+    const b = route[i] as Point;
+    const a = (i > 0 ? route[i - 1] : b) as Point;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / ROUTE_CHECK_STEP));
+    for (let k = i > 0 ? 1 : 0; k <= n; k++) {
+      const t = i > 0 ? k / n : 1;
+      if (!shownAt(map, view, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    }
+  }
+  return true;
 }
 
 /** Everyone on the map for a view: the family (art/family.ts), the village people and the Nephilim (art/people.ts). */

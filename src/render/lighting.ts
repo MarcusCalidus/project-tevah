@@ -14,8 +14,10 @@
 
 export type LightLevel = 'low' | 'medium' | 'high';
 
-/** The intensities of the three lights. */
+/** The intensities of the sun and the three lights of the shade. */
 export interface Light {
+  /** The sun: weaker where the even fill lights the shade (it does not fall off to one side as the sky's picture does). */
+  readonly sun: number;
   readonly hemi: number;
   readonly fill: number;
   readonly env: number;
@@ -23,23 +25,26 @@ export interface Light {
 
 /**
  * The sun's strength, the hemisphere's, the environment's, and the fill that stands in for the
- * environment (as strong as it: the ratio SKY_FILL / ENV, 6.4, is the one the map had before and is
- * kept). The balance: a strong, warm sun and a weaker shade light
- * whose cool part is the hemisphere's sky (art/light.ts tones), so that lit and shaded faces separate
- * clearly while sunlit flat ground is as light as before (step 13a: sun 3.2, hemisphere 0.15,
- * environment 0.5, fill 3.2 had sunlit ground about 1.6 times as light as shaded ground; now about
- * 1.8 times, and walls facing the sun about 1.8 times as light as walls facing away, from 1.5).
+ * environment (its strength measured as the environment's: the ratio SKY_FILL / ENV is fixed by
+ * `strength`). The balance (step 13a, second round): a strong, warm sun and a weak, cool shade, so
+ * that a cast shadow on open ground and a wall turned away from the sun read clearly at every level,
+ * with sunlit ground about twice as light as ground in shadow, while the screen as a whole is about
+ * as light as before. Where the sky's picture lights the shade (medium and high) the sun is SUN and
+ * the shade is the hemisphere and a little environment; where the even fill lights it (low, and the
+ * other levels until the sky has arrived) the fill lights faces turned away from the sun as much as
+ * those turned to it, so the sun is SUN_FILL_LIT, weaker, to keep the screen as light as before.
  */
-export const SUN = 4.0;
-export const HEMI = 0.6;
-export const ENV = 0.28;
-export const SKY_FILL = 2.2;
+export const SUN = 5.5;
+export const SUN_FILL_LIT = 4.4;
+export const HEMI = 0.3;
+export const ENV = 0.06;
+export const SKY_FILL = 2.3;
 /** How long the fill and the environment take to change places, seconds. */
 export const LIGHT_FADE = 0.6;
 
 /** The light a level settles in: the environment once the sky's picture is there (not at the low level), else the fill. */
 export function lightFor(level: LightLevel, skyReady: boolean): Light {
-  return level !== 'low' && skyReady ? { hemi: HEMI, fill: 0, env: ENV } : { hemi: HEMI, fill: SKY_FILL, env: 0 };
+  return level !== 'low' && skyReady ? { sun: SUN, hemi: HEMI, fill: 0, env: ENV } : { sun: SUN_FILL_LIT, hemi: HEMI, fill: SKY_FILL, env: 0 };
 }
 
 /** How strongly the lights together fill the shade, in the environment's measure (the fill weighs as the environment it stands in for). */
@@ -70,7 +75,7 @@ export class LightFader {
 
   /** Sets where the lights go: over LIGHT_FADE seconds from where they are, or at once (`instant`, for a still picture). */
   to(target: Light, instant = false): void {
-    if (target.hemi === this.target.hemi && target.fill === this.target.fill && target.env === this.target.env && !instant) return;
+    if (target.sun === this.target.sun && target.hemi === this.target.hemi && target.fill === this.target.fill && target.env === this.target.env && !instant) return;
     this.from = this.now;
     this.target = target;
     this.t = instant ? 1 : 0;
@@ -84,7 +89,7 @@ export class LightFader {
     // Smooth at both ends, so neither the start nor the end of the change shows as a step.
     const k = this.t * this.t * (3 - 2 * this.t);
     const mix = (a: number, b: number): number => a + (b - a) * k;
-    this.now = { hemi: mix(this.from.hemi, this.target.hemi), fill: mix(this.from.fill, this.target.fill), env: mix(this.from.env, this.target.env) };
+    this.now = { sun: mix(this.from.sun, this.target.sun), hemi: mix(this.from.hemi, this.target.hemi), fill: mix(this.from.fill, this.target.fill), env: mix(this.from.env, this.target.env) };
     return this.t < 1;
   }
 }

@@ -4,8 +4,8 @@ import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout, villagersOf } from '../../../src/art/people.ts';
 import { siteLayout } from '../../../src/art/placement.ts';
-import { shownHex } from '../../../src/render/explored.ts';
-import { shownPeople } from '../../../src/render/figures.ts';
+import { shownAt, shownHex } from '../../../src/render/explored.ts';
+import { peopleOf, shownPeople } from '../../../src/render/figures.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import { features } from '../../../src/art/features.ts';
 import { hexAtWorld } from '../../../src/art/hex.ts';
@@ -92,6 +92,24 @@ describe('the village people and the Nephilim follow the view', () => {
       for (const p of shown) expect(shownHex(map, view, p.hex)).toBe(true);
       if (f === 'start') expect(shown.every((p) => p.body.startsWith('figure_'))).toBe(true);
     }
+  });
+
+  it('draws nobody in the mist’s soft edge, where they stand or anywhere they walk, and moves nobody elsewhere for it', () => {
+    let left = 0;
+    for (const f of FIXTURES) {
+      const view = playerView(fixtureState(f));
+      const shown = shownPeople(map, view);
+      for (const p of shown) {
+        expect(shownAt(map, view, p.x, p.y)).toBe(true);
+        for (const q of p.route ?? []) expect(shownAt(map, view, q.x, q.y)).toBe(true);
+      }
+      // Whoever is drawn stands exactly where the art placed them; whoever stood in the mist is left out.
+      const all = peopleOf(map, view).filter((p) => shownHex(map, view, p.hex));
+      for (const p of shown) expect(all.find((q) => q.key === p.key)).toEqual(p);
+      left += all.length - shown.length;
+    }
+    // The fixtures do have someone near a hidden hex: the rule is not vacuous.
+    expect(left).toBeGreaterThan(0);
   });
 
   it('leaves the village people as they are when a member of the family comes to the settlement', () => {

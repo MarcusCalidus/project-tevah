@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEPTH_BIAS_MAX, ENV, HEMI, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from '../../../src/render/lighting.ts';
+import { DEPTH_BIAS_MAX, ENV, HEMI, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN, SUN_FILL_LIT } from '../../../src/render/lighting.ts';
 import type { Light, LightLevel } from '../../../src/render/lighting.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../../../src/art/light.ts';
 import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
@@ -51,7 +51,7 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
       expect(strength(lightFor(level, false))).toBeCloseTo(HEMI + ENV, 9);
     }
     // The fill stands in for the environment, as strong as it.
-    expect(strength({ hemi: 0, fill: SKY_FILL, env: 0 })).toBeCloseTo(ENV, 9);
+    expect(strength({ sun: 0, hemi: 0, fill: SKY_FILL, env: 0 })).toBeCloseTo(ENV, 9);
   });
 
   for (const c of cases) {
@@ -65,8 +65,8 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
             // The sum of what lights the shade never rises by more than a small share.
             expect(strength(b) - strength(a)).toBeLessThanOrEqual(strength(a) * SMALL_SHARE);
             // Each light changes over the fade, never at once: at most its whole change times dt / LIGHT_FADE, times the ease's steepest slope.
-            for (const k of ['hemi', 'fill', 'env'] as const) {
-              const whole = k === 'fill' ? SKY_FILL : k === 'env' ? ENV : HEMI;
+            for (const k of ['sun', 'hemi', 'fill', 'env'] as const) {
+              const whole = k === 'sun' ? Math.abs(SUN - SUN_FILL_LIT) : k === 'fill' ? SKY_FILL : k === 'env' ? ENV : HEMI;
               expect(Math.abs(b[k] - a[k])).toBeLessThanOrEqual((whole * 1.5 * dt) / LIGHT_FADE + 1e-9);
             }
           }
@@ -103,7 +103,8 @@ const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.715
 /**
  * The light a face with normal (east, up, south) gets at the low level, as three.js adds it up: the
  * sun by the angle to it, the even fill, the hemisphere between its earth and its sky tone. The
- * fill's tone is the one index.ts gives it (the pale sky a third of the way to paper).
+ * fill's tone is the one index.ts gives it (the pale sky a quarter of the way to paper), the
+ * strengths those the low level settles in (`lightFor`).
  */
 function lowLight(n: { east: number; up: number; south: number }): [number, number, number] {
   const l = Math.hypot(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south);
@@ -111,11 +112,12 @@ function lowLight(n: { east: number; up: number; south: number }): [number, numb
   const sun = lin(SUN_TONE);
   const pale = lin(PALETTE.sky.pale);
   const paper = lin(PALETTE.paper.base);
-  const fill = pale.map((v, i) => v + ((paper[i] as number) - v) * 0.35);
+  const fill = pale.map((v, i) => v + ((paper[i] as number) - v) * 0.25);
+  const at = lightFor('low', false);
   const w = 0.5 * n.up + 0.5;
   const sky = lin(SKY_SHADE_TONE);
   const bounce = lin(BOUNCE_TONE);
-  return [0, 1, 2].map((i) => (sun[i] as number) * SUN * cos + (fill[i] as number) * SKY_FILL + ((bounce[i] as number) + ((sky[i] as number) - (bounce[i] as number)) * w) * HEMI) as [number, number, number];
+  return [0, 1, 2].map((i) => (sun[i] as number) * at.sun * cos + (fill[i] as number) * at.fill + ((bounce[i] as number) + ((sky[i] as number) - (bounce[i] as number)) * w) * at.hemi) as [number, number, number];
 }
 
 describe('a warm sun and a cool shade (art/light.ts, step 13a)', () => {
@@ -137,6 +139,22 @@ describe('a warm sun and a cool shade (art/light.ts, step 13a)', () => {
     expect(lit[2] / lit[0]).toBeLessThan((away[2] / away[0]) * 0.85);
     // And the shade is never dark: the sky lights it with more than a third of what lights the ground.
     expect(luma(away) / luma(top)).toBeGreaterThan(0.35);
+  });
+
+  it('gives the sun its full strength where the sky’s picture lights the shade, a weaker one where the even fill does', () => {
+    for (const level of ['medium', 'high'] as const) expect(lightFor(level, true).sun).toBe(SUN);
+    for (const level of ['low', 'medium', 'high'] as const) expect(lightFor(level, false).sun).toBe(SUN_FILL_LIT);
+    expect(lightFor('low', true).sun).toBe(SUN_FILL_LIT);
+    expect(SUN_FILL_LIT).toBeLessThan(SUN);
+    // The fade takes the sun along with the shade: no step when the sky arrives.
+    const f = new LightFader(lightFor('high', false));
+    f.to(lightFor('high', true));
+    let last = f.current.sun;
+    while (f.step(1 / 60)) {
+      expect(f.current.sun - last).toBeLessThanOrEqual(((SUN - SUN_FILL_LIT) * 1.5) / 60 / LIGHT_FADE + 1e-9);
+      last = f.current.sun;
+    }
+    expect(f.current.sun).toBe(SUN);
   });
 });
 

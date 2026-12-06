@@ -240,14 +240,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = SHADOW_SOFT_FAR;
   // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
-  sun.shadow.intensity = 0.85;
+  sun.shadow.intensity = 0.8;
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
   const sky = new HemisphereLight(new Color(SKY_SHADE_TONE), new Color(BOUNCE_TONE), HEMI);
   /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
-  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a third of the way to its paper.
-  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.35), SKY_FILL);
+  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a quarter of the way to its paper.
+  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25), SKY_FILL);
   scene.add(sky, skyFill);
   // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
   // comes, takes the fill's place over a fade.
@@ -257,6 +257,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const RIVER_ENV = 1;
   const applyLights = (): void => {
     const l = lights.current;
+    sun.intensity = l.sun;
     sky.intensity = l.hemi;
     skyFill.intensity = l.fill;
     scene.environmentIntensity = l.env;
