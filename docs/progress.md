@@ -42,7 +42,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
-## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 108
+## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
 
@@ -76,7 +76,14 @@ Marco looked at the published game and decided a number of things in the course 
 
 **Pictures:** `docs/checkpoints/2026-12-06-typeface/` and `docs/checkpoints/2026-12-06-rules/` were taken before the fault of the lowest quality level was corrected, so their pictures at the phone's size show the half-built hull near black. They are not taken again: step 11 rebuilds the play screen (decisions 104 and 107) and replaces both sets.
 
-**Decided later in the morning, recorded with this step, built in later steps:** 103 (the people: correct the trial pair, then switch all), 104 (build the interface round the map), 105 (the animal pack's own CC0 counts), 106 and 107 (the interface more playful; the playful suggestion is built), 108 (one more round on the trial pair).
+**Found in the last review of this step, not corrected in it** (the reviewer said merge; these go into step 11)
+
+- `src/render/index.ts`: a map that starts at the lowest quality level never loads the sky when the level is raised later. Today only a test hook raises the level; the light itself does not step.
+- `src/lang/de/ui.json`, the line for a frame that waits for the design: „Erst dann geht der Bau weiter“ points back to nothing. Step 11 rewrites the place the line stands in.
+- The tests that the light never steps measure the model's own number (`data-light`), not pixels.
+- `src/ui/play/stage-line.ts`: a stage with no amount shows only its name; no test covers it. Step 11 replaces the stage line.
+
+**Decided later in the morning, recorded with this step, built in later steps:** 103 (the people: correct the trial pair, then switch all), 104 (build the interface round the map), 105 (the animal pack's own CC0 counts), 106 and 107 (the interface more playful; the playful suggestion is built), 108 and 109 (one more round on the trial pair, then: leave the people as they are for now).
 
 ## 2026-12-06 · Early morning: step 7 published; step 8, follow-ups
 
