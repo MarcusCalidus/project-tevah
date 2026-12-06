@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, FAR_FLOOR_AT, siteWork } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
@@ -51,7 +51,8 @@ const DESIGNS: Partial<Design>[] = [
 ];
 const ALL_DONE: Partial<Record<StageId, number>> = { frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, deck_4: 1, compartments: 1, coating: 1, window: 1, door: 1 };
 
-const nodes = (pieces: readonly ArkPiece[], name: string): ArkPiece[] => pieces.filter((p) => p.node === name);
+/** The pieces of a build step (in the entrance's bay its `_door` variant stands for it). */
+const nodes = (pieces: readonly ArkPiece[], name: string): ArkPiece[] => pieces.filter((p) => stepNode(p.node) === name);
 
 describe('the ark from the view (art/ark.ts)', () => {
   it('has no ark while the hull has no size: only the pegged ground', () => {
@@ -181,6 +182,87 @@ describe('the ark from the view (art/ark.ts)', () => {
   });
 });
 
+describe('the entrance is built with the walls (decision 91)', () => {
+  const WALLS = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2'];
+  const ROOF = ['roof_2', 'roof_3', 'roof_tar'];
+  const entranceBay = (plan: ArkPlan, at: string): number => (at === 'end' ? 0 : plan.shape.doorBay);
+
+  it('leaves the opening in the walls from the first course on, side and end, with the frame at every step', () => {
+    for (const at of ['side', 'end'] as const) {
+      for (const frame of [0.25, 0.5, 0.75, 1]) {
+        const plan = arkPlan(map, viewOf({ ...COMMANDED, door_position: at }, { frame }));
+        if (!plan) throw new Error('no plan');
+        const bay = entranceBay(plan, at);
+        const steps = Math.round(frame * 4);
+        for (let k = 2; k <= steps; k++) {
+          // In the entrance's bay the step stands as its variant with the opening; no whole wall covers it.
+          const here = plan.pieces.filter((p) => p.bay === bay && stepNode(p.node) === `frame_${k}`);
+          expect(here.map((p) => p.node)).toEqual([`frame_${k}${DOOR_VARIANT}`]);
+          expect(here[0]?.file).toBe(at === 'end' ? 'end' : 'mid');
+          expect(here[0]?.mirror).toBe(false);
+          // Every other bay has the whole wall.
+          for (const p of nodes(plan.pieces, `frame_${k}`)) if (p.bay !== bay) expect(p.node).toBe(`frame_${k}`);
+          expect(nodes(plan.pieces, `frame_${k}`).length).toBe(plan.shape.bays);
+        }
+        for (let k = steps + 1; k <= 4; k++) expect(nodes(plan.pieces, `frame_${k}`).length).toBe(0);
+        // No roof variant for a wall entrance.
+        expect(plan.pieces.some((p) => ROOF.includes(stepNode(p.node)) && p.node.endsWith(DOOR_VARIANT))).toBe(false);
+      }
+    }
+  });
+
+  it('keeps every wall node of the entrance\'s bay the variant with the opening, for every step that stands', () => {
+    for (const at of ['side', 'end'] as const) {
+      const plan = arkPlan(map, viewOf({ ...COMMANDED, door_position: at }, ALL_DONE));
+      if (!plan) throw new Error('no plan');
+      const bay = entranceBay(plan, at);
+      for (const p of plan.pieces) if (WALLS.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(p.bay === bay);
+    }
+  });
+
+  it('frames an entrance on top into the roof: the walls whole, the roof\'s steps in its bay leave the hatch', () => {
+    const plan = arkPlan(map, viewOf({ ...COMMANDED, door_position: 'top' }, ALL_DONE));
+    if (!plan) throw new Error('no plan');
+    for (const p of plan.pieces) {
+      if (WALLS.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(false);
+      if (ROOF.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(p.bay === plan.shape.doorBay);
+    }
+  });
+
+  it('shows the door\'s nodes with its own stage, right after the frame, whatever stage comes next', () => {
+    for (const at of ['side', 'end'] as const) {
+      const before = arkPlan(map, viewOf({ ...COMMANDED, door_position: at }, { frame: 1 }));
+      expect(before?.pieces.some((p) => p.node.startsWith('door_'))).toBe(false);
+      const after = arkPlan(map, viewOf({ ...COMMANDED, door_position: at }, { frame: 1, door: 1 }));
+      if (!after) throw new Error('no plan');
+      const door = after.pieces.filter((p) => p.node.startsWith('door_'));
+      expect(door.map((p) => p.node)).toEqual([`door_${at}`]);
+      expect(door[0]?.bay).toBe(entranceBay(after, at));
+      expect(door[0]?.file).toBe(at === 'end' ? 'end' : 'mid');
+      // Its walls already have the opening it fits into.
+      expect(after.pieces.some((p) => p.bay === door[0]?.bay && p.node === `frame_4${DOOR_VARIANT}`)).toBe(true);
+    }
+    // On top, the hatch's frame stands once the roof over it is on; before that the door stage shows nothing.
+    const early = arkPlan(map, viewOf({ ...COMMANDED, door_position: 'top' }, { frame: 1, door: 1 }));
+    expect(early?.pieces.some((p) => p.node.startsWith('door_'))).toBe(false);
+    const roofed = arkPlan(map, viewOf({ ...COMMANDED, door_position: 'top' }, { ...ALL_DONE }));
+    const top = roofed?.pieces.filter((p) => p.node.startsWith('door_')) ?? [];
+    expect(top.map((p) => p.node)).toEqual(['door_top']);
+    expect(roofed?.pieces.some((p) => p.bay === top[0]?.bay && p.node === `roof_2${DOOR_VARIANT}`)).toBe(true);
+  });
+
+  it('draws no walls and nothing of an entrance while the entrance is not set: no place is guessed', () => {
+    for (const frame of [0.25, 0.5, 0.75, 1]) {
+      const plan = arkPlan(map, viewOf({ ...COMMANDED, door_position: null }, { frame }));
+      if (!plan) throw new Error('no plan');
+      expect(plan.pieces.every((p) => p.node === 'frame_1')).toBe(true);
+      expect(plan.pieces.some((p) => p.node.endsWith(DOOR_VARIANT) || p.node.startsWith('door_'))).toBe(false);
+    }
+    const all = arkPlan(map, viewOf({ ...COMMANDED, door_position: null }, ALL_DONE));
+    expect(all?.pieces.every((p) => p.node === 'frame_1')).toBe(true);
+  });
+});
+
 describe('the far ark shows what the near ark shows', () => {
   const key = (p: ArkPiece): string => `${p.node}@${p.bay}:${p.y.toFixed(5)}:${p.sy.toFixed(5)}:${p.sz.toFixed(5)}`;
   const has = (far: readonly ArkPiece[], node: string): boolean => far.some((p) => p.node === node);
@@ -203,7 +285,7 @@ describe('the far ark shows what the near ark shows', () => {
           [300, 50, 30],
           [350, 60, 40],
         ] as const) {
-          const design: Partial<Design> = { ...COMMANDED, deck_count, window_gap, hull_length, hull_width, hull_height, door_position: window_gap === null ? null : 'side' };
+          const design: Partial<Design> = { ...COMMANDED, deck_count, window_gap, hull_length, hull_width, hull_height, door_position: 'side' };
           for (const built of [{ frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, deck_4: 1, compartments: 0.4 }, ALL_DONE]) {
             const plan = arkPlan(map, viewOf(design, built));
             if (!plan) throw new Error('no plan');

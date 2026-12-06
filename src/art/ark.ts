@@ -50,6 +50,21 @@ const SECTION_STEP = 10;
 
 export type ArkFile = 'mid' | 'end' | 'far';
 
+/**
+ * The nodes that differ in the entrance's bay (models_ark.py, WALL_DOOR_NODES and ROOF_DOOR_NODES):
+ * their `_door` variant takes their place there. An entrance in the side or at the end has its opening
+ * in the walls from the first course of planking; one on top leaves the walls whole and its opening
+ * in the roof.
+ */
+const WALL_DOOR_NODES: ReadonlySet<string> = new Set(['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2']);
+const ROOF_DOOR_NODES: ReadonlySet<string> = new Set(['roof_2', 'roof_3', 'roof_tar']);
+export const DOOR_VARIANT = '_door';
+
+/** The build step a node stands for (its `_door` variant stands for the same step). */
+export function stepNode(node: string): string {
+  return node.endsWith(DOOR_VARIANT) ? node.slice(0, -DOOR_VARIANT.length) : node;
+}
+
 /** One node of the kit, placed. */
 export interface ArkPiece {
   readonly file: ArkFile;
@@ -250,8 +265,9 @@ function mirrored(shape: ArkShape, b: number): boolean {
   return b % 2 === 0 && b !== shape.doorBay;
 }
 
-/** Position and scales of a bay node (the contract's table). */
-function nodeFrame(node: string, shape: ArkShape, storey: number): { y: number; sy: number } {
+/** Position and scales of a bay node (the contract's table); a `_door` variant as its step's node. */
+function nodeFrame(fileNode: string, shape: ArkShape, storey: number): { y: number; sy: number } {
+  const node = stepNode(fileNode);
   const s = shape.wallTop / HW;
   const n = shape.decks ?? 3;
   const r = (s * (HW - Z1)) / (n * STOREY);
@@ -267,9 +283,24 @@ function nodeFrame(node: string, shape: ArkShape, storey: number): { y: number; 
   return { y: 0, sy: s };
 }
 
-/** Which bay nodes stand, as the view's stages have come. */
+/** The node of the kit's file that stands for `node` in `bay`: in the entrance's bay, its `_door` variant where there is one. */
+function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView): string {
+  const at = view.design.door_position;
+  if ((at === 'side' && bay === shape.doorBay) || (at === 'end' && bay === 0)) return WALL_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
+  if (at === 'top' && bay === shape.doorBay) return ROOF_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
+  return node;
+}
+
+/**
+ * Which bay nodes stand, as the view's stages have come, in the stages' own order (the simulation's).
+ * The walls are built with the entrance's opening, so nothing stands on the bottom while the entrance
+ * is not set: no place for it is guessed. An entrance on top is framed into the roof, so its node
+ * stands once the roof over it is on.
+ */
 function shownNodes(view: PlayerView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
   const out: { stage: StageId; node: string; bay: number }[] = [];
+  const at = view.design.door_position;
+  const entrance = at === 'side' || at === 'end' || at === 'top';
   for (const info of view.stages) {
     if (info.amount === null) continue;
     const s = stepsOf(info.stage, view, shape);
@@ -279,16 +310,19 @@ function shownNodes(view: PlayerView, shape: ArkShape): { stage: StageId; node: 
     s.steps.forEach((nodes, step) => {
       s.bays.forEach((bay, i) => {
         if (unitOf(s, step, i) >= done) return;
-        for (const node of nodes) out.push({ stage: info.stage, node, bay });
+        for (const node of nodes) {
+          if (!entrance && node !== 'frame_1') continue;
+          out.push({ stage: info.stage, node: fileNodeOf(node, bay, shape, view), bay });
+        }
       });
     });
   }
-  return out;
+  return out.filter((n) => n.node !== 'door_top' || out.some((m) => m.bay === n.bay && m.node === 'roof_2' + DOOR_VARIANT));
 }
 
 /** Whether a bay is closed over: its roof (both halves) is on. */
 function roofed(nodes: readonly { node: string; bay: number }[], bay: number): boolean {
-  return nodes.some((n) => n.bay === bay && n.node === 'roof_2') && nodes.some((n) => n.bay === bay && n.node === 'roof_3');
+  return nodes.some((n) => n.bay === bay && stepNode(n.node) === 'roof_2') && nodes.some((n) => n.bay === bay && stepNode(n.node) === 'roof_3');
 }
 
 /** Whether deck k of a bay is laid whole. */
@@ -342,7 +376,7 @@ function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): 
   const n = shape.decks;
   const w = (shape.halfWidth * 2) / M / FILE_W;
   const sx = shape.bays / FAR_BAYS;
-  const everyBay = (...names: string[]): boolean => names.every((name) => new Set(pieces.filter((p) => p.node === name).map((p) => p.bay)).size === shape.bays);
+  const everyBay = (...names: string[]): boolean => names.every((name) => new Set(pieces.filter((p) => stepNode(p.node) === name).map((p) => p.bay)).size === shape.bays);
   const coat = view.design.coating_sides;
   const outside = coat === 'outside' || coat === 'both';
   const gap = shape.gap > 0 && everyBay('roof_1');
@@ -370,8 +404,8 @@ function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): 
     (topDeck && p.node.startsWith(`deck${n}_`)) ||
     (coated && p.node.startsWith('tar_out')) ||
     (gap && p.node === 'roof_1') ||
-    (roof && (p.node === 'roof_2' || p.node === 'roof_3')) ||
-    (roofTar && p.node === 'roof_tar');
+    (roof && (stepNode(p.node) === 'roof_2' || stepNode(p.node) === 'roof_3')) ||
+    (roofTar && stepNode(p.node) === 'roof_tar');
   for (const p of pieces) if (!replaced(p)) out.push(p);
   return out;
 }

@@ -17,6 +17,9 @@ transform, only the nodes of the steps that are done. So the sheets test the fil
   f_lod.png          full detail and low detail side by side at the middle zoom, and the far stand-ins
   h_far.png          the far stand-ins (north row) beside the low-detail ark (south row) for four
                      designs, at the far zoom's size on screen, enlarged 3x
+  i_entrance_<side|end>.png  the entrance's bay at the end of every frame step and of the door step:
+                     the game's closest tilt, its middle tilt, straight above
+  i_whole_half_planked.png   the whole ark with its walls half planked, entrance in the side / at the end
   g_<state>.png      a half-laid deck, the stalls, the half-laid roof and the frame with staging, at
                      the west end: from above, at 26 and 45 degrees, and at 26 from the four sides
 """
@@ -43,6 +46,9 @@ COMMANDED = {"bays": 12, "width": 50, "height": 30, "decks": 3, "layout": "compa
 def stages(design):
     """The stages in build order with their steps (node lists per step), for a design."""
     out = [("frame", [["frame_1"], ["frame_2"], ["frame_3"], ["frame_4"]], "step")]
+    # the entrance follows the frame (decision 91)
+    if design.get("door"):
+        out.append(("door", [["door_" + design["door"]]], "step"))
     for k in range(1, design["decks"] + 1):
         out.append((f"deck_{k}", [[f"deck{k}_1"], [f"deck{k}_2"]], "step"))
     if design["layout"] == "compartments":
@@ -58,8 +64,6 @@ def stages(design):
     if design.get("gap"):
         roof_last = ["roof_3"] + (["roof_tar"] if design["coating"] in ("outside", "both") else [])
         out.append(("window", [["roof_1"], ["roof_2"], roof_last], "bay"))
-    if design.get("door"):
-        out.append(("door", [["door_" + design["door"]]], "step"))
     return out
 
 
@@ -83,11 +87,21 @@ def build_states(design):
 
 
 def door_bay_of(design):
-    """Where the entrance stands: the side and top ones in the middle bay a third along from the west,
+    """Where the entrance stands, as src/art/ark.ts has it: the side and top ones in the middle bay,
     the end one in the west end bay (the renderer's choice; the account does not say)."""
-    if design["door"] == "end":
+    if design.get("door") == "end":
         return 0
-    return max(1, round(design["bays"] / 3) - 1)
+    return design["bays"] // 2
+
+
+def file_node(design, b, node):
+    """The node of the file for a step in bay b: the `_door` variant in the entrance's bay."""
+    at = design.get("door")
+    if b == door_bay_of(design) and at in ("side", "end") and node in A.WALL_DOOR_NODES:
+        return node + A.DOOR
+    if b == door_bay_of(design) and at == "top" and node in A.ROOF_DOOR_NODES:
+        return node + A.DOOR
+    return node
 
 
 def node_matrices(design, b, node):
@@ -159,10 +173,11 @@ def place_ark(pv, design, shown, lod=False, x0=0.0, y0=0.0):
     n = design["bays"]
     for b in range(n):
         kit = end if b in (0, n - 1) else mid
-        for node in sorted(shown.get(b, ())):
+        for step_node in sorted(shown.get(b, ())):
+            node = file_node(design, b, step_node)
             if node not in kit:
                 continue
-            for m in node_matrices(design, b, node):
+            for m in node_matrices(design, b, step_node):
                 o = bpy.data.objects.new(f"{node}_{b}", kit[node].data)
                 bpy.context.scene.collection.objects.link(o)
                 o.matrix_world = base @ m
@@ -534,10 +549,51 @@ def sheet_h(pv, out_dir):
     grid(parts, 2, os.path.join(out_dir, "h_far.png"))
 
 
+def sheet_i(pv, out_dir):
+    """The entrance built with the walls (decision 91): the entrance's bay for an entrance in the side
+    and at the end, at the end of every frame step and of the door step, from the game's closest tilt,
+    its middle tilt and straight above; then the whole ark with its walls half planked, side and end."""
+    for at in ("side", "end"):
+        d = dict(COMMANDED, door=at)
+        states = [(lbl, st) for lbl, st in build_states(d) if lbl.startswith("frame") or lbl.startswith("door")]
+        b = door_bay_of(d)
+        n = d["bays"]
+        xb = (b - (n - 1) / 2) * A.BAY
+        if at == "side":
+            target, az = (xb, -A.YH, 2.5), 0
+        else:
+            target, az = (xb - A.BAY / 2, 0.0, 2.5), -60
+        parts = []
+        for label, shown in states:
+            sc = scene(pv, 500.0)
+            place_ark(pv, d, shown)
+            for tag, pitch, dist, ortho in (("34", 34, 34, None), ("50", 50, 80, None), ("top", 90, 60, 26)):
+                co = game_camera(sc, target, pitch, dist, az if tag != "top" else 0, ortho=ortho)
+                p = os.path.join(out_dir, f"_i_{at}_{len(parts):02d}.png")
+                pv.render(sc, p, (900, 620))
+                parts.append(p)
+                bpy.data.objects.remove(co)
+            print("sheet i", at, label)
+        grid(parts, 3, os.path.join(out_dir, f"i_entrance_{at}.png"))
+    parts = []
+    for at in ("side", "end"):
+        d = dict(COMMANDED, door=at)
+        shown = dict(build_states(d))["frame 3/4"]
+        sc = scene(pv, 900.0)
+        place_ark(pv, d, shown)
+        for pitch, az in ((34, 0), (50, -30)):
+            co = game_camera(sc, (-10, 0, 3), pitch, 190, az)
+            p = os.path.join(out_dir, f"_i_whole_{at}_{pitch}.png")
+            pv.render(sc, p, (1400, 760))
+            parts.append(p)
+            bpy.data.objects.remove(co)
+    grid(parts, 2, os.path.join(out_dir, "i_whole_half_planked.png"))
+
+
 def run(pv, which=None):
     out_dir = os.path.join(pv.OUT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    which = which or ["a", "b", "c", "d", "e", "f", "g", "h"]
+    which = which or ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
     if "a" in which:
         sheet_a(pv, out_dir)
     if "b" in which:
@@ -555,4 +611,6 @@ def run(pv, which=None):
         sheet_g(pv, out_dir)
     if "h" in which:
         sheet_h(pv, out_dir)
+    if "i" in which:
+        sheet_i(pv, out_dir)
     print("ark sheets in", out_dir)
