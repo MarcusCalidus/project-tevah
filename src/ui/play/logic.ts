@@ -137,10 +137,14 @@ export function endLabel(plan: SeasonPlan, designMissing: readonly SectionId[]):
 }
 
 /** The layouts of the play screen, from the window: where the parts stand and what is folded (docs/development.md). */
+/** The least height at which the wide layout has room for the selection panel and "this season" open together. */
+export const FULL_MIN_HEIGHT = 740;
+
 export type Layout = 'full' | 'mid' | 'narrow' | 'phone';
 
 export function layoutFor(width: number, height: number): Layout {
-  if (height <= 500) return 'phone';
+  // A low window (a phone held sideways, or a wide window under 740 px high) has no room for "this season" open beside the map.
+  if (height <= 500 || (width >= 1100 && height < FULL_MIN_HEIGHT)) return 'phone';
   if (width >= 1100) return 'full';
   return width >= 700 ? 'mid' : 'narrow';
 }

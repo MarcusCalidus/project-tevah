@@ -633,7 +633,7 @@ svg.glyph .glyph-dashed {
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
-  width: 450px;
+  width: 470px;
   max-height: calc(100% - 150px);
   pointer-events: none;
 }
@@ -826,22 +826,12 @@ svg.glyph .glyph-dashed {
   pointer-events: none;
 }
 
-.hud-season {
-  width: 290px;
-  max-height: 440px;
-}
 
-.hud-season .frame-body {
-  overflow-y: auto;
-}
+
 
 /* While the selection panel is open it has the room: the plan's lines step aside and "this season" scrolls inside itself. */
 .play-screen[data-panel='true'] .hud-plan {
   display: none;
-}
-
-.play-screen[data-panel='true'] .hud-season {
-  max-height: 250px;
 }
 
 .season-controls .frame-body,
@@ -869,7 +859,7 @@ svg.glyph .glyph-dashed {
   z-index: 0;
   box-sizing: border-box;
   max-width: 190px;
-  min-width: 118px;
+  min-width: 104px;
   min-height: 44px;
   margin-right: -26px;
   hyphens: manual;
@@ -1469,7 +1459,7 @@ svg.glyph .glyph-dashed {
 
 @media (max-width: 1279px) {
   :root {
-    --tile: 70px;
+    --tile: 66px;
   }
 }
 
@@ -1994,8 +1984,17 @@ svg.tool-pic {
 }
 
 .hud-season {
-  width: 300px;
+  flex: 0 0 auto;
+  width: 262px;
   transform: rotate(0.6deg);
+}
+
+.hud-bottom {
+  flex: 0 0 auto;
+}
+
+.hud-select {
+  min-height: 150px;
 }
 
 .hud-plan {

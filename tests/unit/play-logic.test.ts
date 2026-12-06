@@ -159,5 +159,8 @@ describe('the layout of the play screen', () => {
     expect(layoutFor(500, 800)).toBe('narrow');
     expect(layoutFor(320, 1180)).toBe('narrow');
     expect(layoutFor(1100, 500)).toBe('phone');
+    // A wide but low window has no room for the plan beside the map: it is laid out as the phone is.
+    expect(layoutFor(1280, 600)).toBe('phone');
+    expect(layoutFor(1280, 740)).toBe('full');
   });
 });
