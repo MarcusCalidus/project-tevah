@@ -94,6 +94,7 @@ async function start(app: HTMLElement): Promise<void> {
       saveLanguage(language);
     },
     ...(fixture ? {} : { titleFirst: true }),
+    ...(fixture && hooks.panel === 'none' ? { quiet: true } : {}),
     ...(fixture && hooks.screen === 'design' ? { initialScreen: 'design' as const } : {}),
   });
   document.documentElement.dataset['fixtures'] = KNOWN_FIXTURES.join(',');

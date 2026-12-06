@@ -23,5 +23,5 @@ The ark put together from the art agent's kit (`tools/blender/ark_build.py`) as 
 ## What to look at
 
 - Section 3 from the angles the camera reaches: the frame's uprights under the wall plate (a row of posts under a deep edge), the staging (poles at the platform's corners only, the ramp's planks along its slope), the decks from above.
-- Known: a half-laid deck (`deck{k}_1` before `_2`) ends in a comb of plank ends running past the beams; from above each reads as a small "+" (`midgame`, inside the hull at middle zoom). That is in the kit's model.
-- Known: the hull's long shadow reaches the west half of the home's yard once the walls stand (the sun is low and in the west).
+- Fixed since the first version of this checkpoint: the half-laid deck no longer ends in a comb of plank ends that read as small "+" signs from above, and the hull's long shadow no longer reaches the home's yard. Look for both again in `midgame` (decks half laid) and at the home views.
+- `<fixture>-player-desktop-en.png`: the screen as the player gets it (the docked plan, or the start texts, or the closing over a finished ark); every other picture here is taken with `panel=none` (the plan closed), so that the map is free.

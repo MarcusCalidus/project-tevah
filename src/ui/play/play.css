@@ -625,3 +625,48 @@
   max-height: 60%;
   overflow-y: auto;
 }
+
+/*
+ * The closing over the map: the map stays behind, the camera frames the finished ark in the part the panel leaves free.
+ * The panel sits low (a fixed share of the height, so that the camera can count on it); on a low window it stands at the
+ * right side instead. The rest of the window belongs to the map: touches pass through.
+ */
+.play-screen[data-closing='true'] .bar-host {
+  display: none;
+}
+
+.aside-complete {
+  justify-content: flex-end;
+  padding-top: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.aside-complete .panel-wrap {
+  flex: 0 0 42%;
+  align-items: flex-end;
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  margin: 0 auto;
+  pointer-events: auto;
+}
+
+.aside-complete .panel-wrap > .aside-panel {
+  margin: 0 auto;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+@media (max-height: 500px) {
+  .aside-complete {
+    flex-direction: row;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .aside-complete .panel-wrap {
+    flex: 0 0 min(360px, 46%);
+    align-items: center;
+    width: auto;
+    margin: 0;
+  }
+}

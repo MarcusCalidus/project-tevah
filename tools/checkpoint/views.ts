@@ -136,7 +136,7 @@ export function regionsHex(map: GameMap, view: PlayerView): number | null {
 export function homeShots(fixture: FixtureName): MapShot[] {
   const map = getMap();
   const view = playerView(fixtureState(fixture));
-  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}`;
+  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}&panel=none`;
   // Framed between home and the work on the building ground beside it (the hewing trestle's hex, or the work's gear).
   const site = siteWork(map, view);
   const gear = site.gear.find((g) => g.kind === 'hewing');
@@ -151,6 +151,7 @@ export function homeShots(fixture: FixtureName): MapShot[] {
   const giants = nephilimOf(map, view).filter((p) => explored(view, p.hex));
   const near = giants.sort((a, b) => distance(map, a.hex, map.home) - distance(map, b.hex, map.home))[0];
   if (near) shots.push({ name: 'nephilim', query: q(near.hex, ZOOM.people), everyViewport: false });
+  shots.push(playerShot(fixture, false));
   return shots;
 }
 
@@ -172,7 +173,7 @@ export function marketHex(map: GameMap, view: PlayerView): number | null {
 export function arkShots(fixture: FixtureName): MapShot[] {
   const map = getMap();
   const view = playerView(fixtureState(fixture));
-  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}`;
+  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}&panel=none`;
   const index = (x: number, y: number): number => {
     const h = hexAtWorld(x, y);
     return h.row * map.cols + h.col;
@@ -186,14 +187,23 @@ export function arkShots(fixture: FixtureName): MapShot[] {
     // On the ark's row: the camera looks from the south, over the work and its gear, at the wall.
     shots.push({ name: 'ark-work', query: q(index(x, plan.shape.rowY), ZOOM.arkWork), everyViewport: false });
   }
+  shots.push(playerShot(fixture, false));
   return shots;
+}
+
+/**
+ * The screen as the player gets it, without the hook that closes the plan: the docked plan beside the map, the start
+ * texts at the first season, the closing over a finished ark. One view per step (`panel=none` is for the others).
+ */
+export function playerShot(fixture: FixtureName, everyViewport: boolean): MapShot {
+  return { name: 'player', query: `fixture=${fixture}&still=1&quality=high`, everyViewport };
 }
 
 /** Every picture of the map checkpoint for a fixture. */
 export function mapShots(fixture: FixtureName): MapShot[] {
   const map = getMap();
   const view = playerView(fixtureState(fixture));
-  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}`;
+  const q = (hex: number, zoom: number): string => `fixture=${fixture}&still=1&quality=high&hex=${hex}&zoom=${zoom}&panel=none`;
   const shots: MapShot[] = [
     { name: 'planning', query: q(map.home, ZOOM.planning), everyViewport: true },
     { name: 'middle', query: q(map.home, ZOOM.middle), everyViewport: true },
@@ -206,6 +216,6 @@ export function mapShots(fixture: FixtureName): MapShot[] {
   if (forest !== null) shots.push({ name: 'forest-edge', query: q(forest, ZOOM.forest), everyViewport: false });
   const regions = regionsHex(map, view);
   if (regions !== null) shots.push({ name: 'regions', query: q(regions, ZOOM.regions), everyViewport: false });
-  shots.push(...arkShots(fixture));
+  shots.push(...arkShots(fixture).filter((s) => s.name !== 'player'), playerShot(fixture, true));
   return shots;
 }

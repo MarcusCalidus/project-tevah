@@ -180,7 +180,7 @@ export function buildPlanPanel(ctx: Ctx, view: PlayerView): HTMLElement[] {
   const { ui, host } = ctx;
   const head = h('div', 'sheet-head');
   head.append(h('h2', 'sheet-title', t('ui.plan.heading', { season: t(seasonKey(view.season)), year: view.year })));
-  if (!ctx.wide) head.append(button('×', () => {
+  if (!ctx.wide || ctx.quiet) head.append(button('×', () => {
     ui.planOpen = false;
     ctx.render();
   }, { className: 'btn btn-close', focus: 'plan-close', label: t('ui.play.close') }));

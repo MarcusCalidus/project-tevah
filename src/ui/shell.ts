@@ -49,6 +49,8 @@ export interface ShellDeps {
   readonly initialScreen?: ScreenName;
   /** The game opens on the title, also with a game stored (the test hooks leave this off and open the play screen). */
   readonly titleFirst?: boolean;
+  /** Test hook `panel=none` (with a fixture): the plan closed, no start texts, and a finished ark looked at directly. */
+  readonly quiet?: boolean;
 }
 
 export interface Shell {
@@ -74,6 +76,8 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   let resume = deps.titleFirst === true;
   /** The part of the design that a failed season did not match: the design screen opens there. */
   let designAt: SectionId | undefined;
+  /** Which closing panel opens first: the event, or (once the ark was looked at) the one on Genesis 6:22. */
+  let closingPage: 'event' | 'did_so' = 'event';
   /** What had the focus when a side screen was opened, so that it has it again when the screen closes. */
   let opener: string | undefined;
   /** Where the earlier-years screen goes back to when it is closed without a return. */
@@ -149,7 +153,14 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
         });
       }
       case 'complete':
-        return mountComplete(node, { onTitle: () => go('menu') });
+        return mountComplete(node, {
+          onTitle: () => go('menu'),
+          onLook: () => {
+            closingPage = 'did_so';
+            go('play');
+          },
+          start: closingPage,
+        });
       case 'restore': {
         const stored = controller.stored();
         return mountRestore(node, {
@@ -189,14 +200,29 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
 
   function mountOther(screen: ScreenName, status: ReturnType<Controller['status']>): void {
     const state = screen === 'skills' ? JSON.stringify([controller.skillStatus(), controller.plan().focusSkill]) : screen === 'failure' ? JSON.stringify(controller.report().failure) : '';
-    const key = `${screen}:${getLanguage()}:${status.kind}:${String(resume)}:${state}`;
+    const key = `${screen}:${getLanguage()}:${status.kind}:${String(resume)}:${screen === 'complete' ? closingPage : ''}:${state}`;
     if (other && other.key === key) return;
     closeOther();
-    const node = h('div', 'shell-side');
+    const node = h('div', screen === 'complete' ? 'shell-side closing' : 'shell-side');
     node.dataset['screen'] = screen;
     if (screen === 'design') node.className = 'screen game-screen design-screen';
     slot.append(node);
     other = { key, node, mounted: mountSide(screen, node) };
+    // The closing stands over the map: the camera shows the whole ark in the part that the panel leaves free.
+    if (screen === 'complete') play?.frameArk(node.querySelector<HTMLElement>('.panel-wrap'));
+  }
+
+  function newPlay(): PlayScreen {
+    const made = mountPlayScreen({
+      host: controller,
+      mountMap: deps.mountMap,
+      arkSketch: deps.arkSketch,
+      openScreen: go,
+      language: () => getLanguage(),
+      ...(deps.quiet === true ? { quiet: true } : {}),
+    });
+    slot.prepend(made.root);
+    return made;
   }
 
   function render(): void {
@@ -209,26 +235,25 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       play.dispose();
       play = null;
     }
-    if (screen === 'play') {
+    if (screen === 'complete') {
+      // The map stays behind the closing; the play screen shows the finished ark.
+      if (!play) play = newPlay();
+      play.setActive(true);
+      play.setClosing(true);
+      mountOther(screen, status);
+    } else if (screen === 'play') {
       closeOther();
-      if (!play) {
-        play = mountPlayScreen({
-          host: controller,
-          mountMap: deps.mountMap,
-          arkSketch: deps.arkSketch,
-          openScreen: go,
-          language: () => getLanguage(),
-        });
-        slot.prepend(play.root);
-      }
+      if (!play) play = newPlay();
       const wasActive = !play.root.hidden;
       play.setActive(true);
+      play.setClosing(false);
       if (!wasActive && opener) {
         const key = opener;
         opener = undefined;
         play.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
       }
     } else {
+      play?.setClosing(false);
       play?.setActive(false);
       mountOther(screen, status);
     }

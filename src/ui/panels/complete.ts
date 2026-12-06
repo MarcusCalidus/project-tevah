@@ -8,6 +8,10 @@ import type { Mounted } from './base.ts';
 export interface CompleteDeps {
   /** Back to the title screen. */
   onTitle(): void;
+  /** After the second panel: look at the finished ark on the map. Without it the panel has only the way back. */
+  onLook?(): void;
+  /** The panel to show first (default: the event). */
+  readonly start?: 'event' | 'did_so';
 }
 
 export function mountComplete(host: HTMLElement, deps: CompleteDeps): Mounted {
@@ -36,12 +40,19 @@ export function mountComplete(host: HTMLElement, deps: CompleteDeps): Mounted {
         : button('aside-button is-main', 'ui.complete.to_title', deps.onTitle);
     next.dataset['role'] = page === 'event' ? 'next' : 'title';
     actions.append(next);
+    if (page === 'did_so' && deps.onLook) {
+      const look = button('aside-button is-main', 'ui.complete.look', deps.onLook);
+      look.dataset['role'] = 'look';
+      // "Look at the ark" is the first way on, the way back to the title the second.
+      actions.prepend(look);
+      next.className = 'aside-button';
+    }
     panel.append(actions);
     wrap.replaceChildren(panel);
     root.dataset['page'] = page;
-    next.focus({ preventScroll: true });
+    panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
 
-  show('event');
+  show(deps.start ?? 'event');
   return mounted;
 }

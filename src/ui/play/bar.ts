@@ -33,6 +33,17 @@ export function buildBar(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui, compact } = ctx;
   const bar = h('header', 'bar');
   bar.append(h('span', 'bar-season', t('ui.bar.season', { year: view.year, season: t(seasonKey(view.season)) })));
+  if (ctx.viewing) {
+    // The ark stands: the map is only looked at. What still makes sense: the closing, the notes, the menu.
+    const looking = h('div', 'bar-actions');
+    looking.append(
+      button(t('ui.bar.back_to_closing'), () => ctx.openScreen('complete'), { focus: 'closing' }),
+      button(t('ui.bar.notes'), () => ctx.openScreen('notes'), { focus: 'notes' }),
+      button(t('ui.bar.menu'), () => ctx.openScreen('menu'), { focus: 'menu' }),
+    );
+    bar.append(looking);
+    return bar;
+  }
 
   const stocks = h('ul', 'bar-stocks');
   const amounts: readonly (readonly [Parameters<typeof resourceKey>[0], number])[] = [
@@ -74,7 +85,7 @@ export function buildBar(ctx: Ctx, view: PlayerView): HTMLElement {
   }
 
   const actions = h('div', 'bar-actions');
-  if (!ctx.wide) {
+  if (!ctx.wide || ctx.quiet) {
     actions.append(
       button(t('ui.bar.plan'), () => {
         ui.planOpen = !ui.planOpen;

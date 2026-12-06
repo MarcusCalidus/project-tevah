@@ -9,6 +9,7 @@ export interface MapPort {
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
   onHexTapped(fn: (hex: number) => void): () => void;
   dispose(): void;
 }
@@ -49,6 +50,10 @@ export interface Ctx {
   readonly compact: boolean;
   /** The plan stands beside the map all the time. */
   readonly wide: boolean;
+  /** The game is finished: the map is only looked at (no plan, no hex panel, no order). */
+  viewing: boolean;
+  /** The test hook `panel=none`: the plan is a sheet that opens on request, also on a wide window. */
+  readonly quiet: boolean;
   readonly arkSketch: (design: PlayerView['design']) => string;
   render(): void;
   /** Draws again after a panel that had to be read was closed, and gives the focus back to what opened it. */
@@ -59,7 +64,7 @@ export interface Ctx {
   closeHex(): void;
   showOnMap(hex: number): void;
   startPicking(member: MemberId): void;
-  openScreen(name: 'design' | 'notes' | 'skills' | 'menu' | 'restore'): void;
+  openScreen(name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete'): void;
   refusalText(id: AnyRefusal): string;
   language(): 'en' | 'de' | 'xx';
 }

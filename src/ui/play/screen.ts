@@ -31,6 +31,8 @@ export interface PlayScreenOptions {
   /** Opens one of the other screens of the shell. */
   readonly openScreen: (name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete') => void;
   readonly language: () => 'en' | 'de' | 'xx';
+  /** Test hook `panel=none`: the plan closed, no start texts, and the finished ark looked at directly. */
+  readonly quiet?: boolean;
 }
 
 export interface PlayScreen {
@@ -38,6 +40,10 @@ export interface PlayScreen {
   refresh(): void;
   /** False while another screen covers this one: the keys then belong to that screen. */
   setActive(active: boolean): void;
+  /** The closing's panels are over the map: the bar is hidden. When they go, the camera frames the ark in the whole window. */
+  setClosing(on: boolean): void;
+  /** Moves the camera so that the whole finished ark stands in the part of the map that `panel` does not cover (all of it without a panel). */
+  frameArk(panel: HTMLElement | null): void;
   dispose(): void;
 }
 
@@ -90,6 +96,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const compactQuery = window.matchMedia(COMPACT);
   const wideQuery = window.matchMedia(WIDE);
   let active = true;
+  let closing = false;
   let lastTurn = -1;
   let lastStatus = '';
   let lastViewKey = '';
@@ -109,6 +116,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     get compact() {
       return compactQuery.matches;
     },
+    viewing: false,
+    quiet: options.quiet === true,
     get wide() {
       return wideQuery.matches;
     },
@@ -148,6 +157,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   }
 
   async function act(action: Action): Promise<string | null> {
+    // A finished game is only looked at: no order, no setting, nothing is sent.
+    if (host.status().kind === 'complete') return null;
     const result = await host.dispatch(action);
     if (!result.ok) {
       ui.notice = refusalText(result.refusal);
@@ -209,6 +220,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   }
 
   map.onHexTapped((hex) => {
+    if (host.status().kind === 'complete') return;
     // A tap is not a key press: the focus goes back to the map when the panel closes.
     ui.opener ??= 'map';
     openHex(hex);
@@ -295,16 +307,17 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     const view = viewNow();
     const status = host.status().kind;
     if (!view) return;
+    ctx.viewing = status === 'complete';
     if (view.turn !== lastTurn) {
       if (view.turn === 0 && lastTurn !== 0) ui.commissionSeen = false;
       if (lastTurn !== -1) ui.confirmEnd = false;
       lastTurn = view.turn;
     }
     if (status !== lastStatus) {
-      if (status === 'complete') ui.completeOpen = true;
+      if (status === 'complete' && options.quiet !== true) ui.completeOpen = true;
       lastStatus = status;
     }
-    if (status === 'playing' && view.turn === 0 && !ui.commissionSeen) {
+    if (status === 'playing' && view.turn === 0 && !ui.commissionSeen && options.quiet !== true) {
       ui.commissionSeen = true;
       ui.commissionOpen = true;
       ui.commissionStep = 0;
@@ -313,7 +326,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     }
     if (status === 'playing' && view.turn !== 0) ui.commissionOpen = false;
     const wide = ctx.wide;
-    if (wide) ui.planOpen = true;
+    if (wide && options.quiet !== true) ui.planOpen = true;
     const failed = status === 'failed';
     const compact = ctx.compact;
 
@@ -321,16 +334,19 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     root.dataset['turn'] = String(view.turn);
     root.dataset['compact'] = String(compact);
     root.dataset['wide'] = String(wide);
+    root.dataset['closing'] = String(closing);
+    root.dataset['viewing'] = String(status === 'complete');
 
     redraw(barHost, () => [buildBar(ctx, view)]);
-    const planShown = ui.planOpen && !failed;
+    const viewing = status === 'complete';
+    const planShown = ui.planOpen && !failed && !viewing;
     planHost.hidden = !planShown;
     if (planShown) redraw(planHost, () => buildPlanPanel(ctx, view));
-    const hexShown = ui.hexOpen && ui.hex !== null && !failed;
+    const hexShown = ui.hexOpen && ui.hex !== null && !failed && !viewing;
     hexHost.hidden = !hexShown;
     if (hexShown) redraw(hexHost, () => buildHexPanel(ctx, view));
     else hexHost.replaceChildren();
-    const popover = buildPopover(ctx, view);
+    const popover = viewing ? null : buildPopover(ctx, view);
     popHost.hidden = popover === null;
     redraw(popHost, () => (popover ? [popover] : []));
 
@@ -355,6 +371,71 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       ui.completeOpen = false;
       queueMicrotask(() => options.openScreen('complete'));
     }
+  }
+
+  /** Zooms tried, nearest first (0 closest, 1 the planning view); the first at which the whole ark fits is used. */
+  const ARK_ZOOMS = [0.62, 0.7, 0.78, 0.86, 0.94] as const;
+
+  /** Frames the ark once the map has drawn its first frame (before that its own opening view would take the camera back). */
+  function frameArk(panel: HTMLElement | null, tries = 0): void {
+    if (mapHost.dataset['mapReady'] !== '1' && tries < 200) {
+      window.setTimeout(() => frameArk(panel, tries + 1), 50);
+      return;
+    }
+    if (panel && !panel.isConnected) return;
+    placeArk(panel);
+  }
+
+  function placeArk(panel: HTMLElement | null): void {
+    const row = getMap().arkRow;
+    const mid = row[Math.floor(row.length / 2)];
+    if (mid === undefined) return;
+    const width = mapHost.clientWidth;
+    const height = mapHost.clientHeight;
+    const frame = mapHost.getBoundingClientRect();
+    // The part of the map that is free: below the bar, and beside or above the panel.
+    const free = { x0: 0, y0: closing ? 0 : barHost.offsetHeight, x1: width, y1: height };
+    if (panel) {
+      const r = panel.getBoundingClientRect();
+      // A panel that is as tall as the window stands at the side; otherwise it stands low.
+      if (r.height < height * 0.8) free.y1 = Math.max(free.y0 + 40, r.top - frame.top);
+      else free.x1 = Math.max(40, r.left - frame.left);
+    }
+    const spans = (zoom: number): { w: number; h: number } => {
+      map.moveTo(mid, { zoom, instant: true });
+      const points = row.map((hex) => map.screenOf(hex)).filter((p): p is { x: number; y: number; visible: boolean } => p !== null);
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    };
+    const room = { w: free.x1 - free.x0 - 100, h: free.y1 - free.y0 - 100 };
+    let zoom: number = ARK_ZOOMS[ARK_ZOOMS.length - 1] ?? 0.94;
+    for (const candidate of ARK_ZOOMS) {
+      const span = spans(candidate);
+      if (span.w <= room.w && span.h <= room.h) {
+        zoom = candidate;
+        break;
+      }
+    }
+    spans(zoom);
+    // Which hex to put in the middle of the window, so that the ark ends up in the middle of the free part. (The camera
+    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.)
+    const centre = { x: width / 2, y: height / 2 };
+    const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
+    const now = map.screenOf(mid) ?? centre;
+    const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
+    let best = mid;
+    let bestD = Infinity;
+    for (const hex of getMap().hexes) {
+      const p = map.screenOf(hex.index);
+      if (!p) continue;
+      const d = Math.hypot(p.x - want.x, p.y - want.y);
+      if (d < bestD) {
+        bestD = d;
+        best = hex.index;
+      }
+    }
+    map.moveTo(best, { zoom });
   }
 
   // ------------------------------------------------------------ Keys
@@ -415,6 +496,14 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       root.hidden = !next;
       if (next) render();
     },
+    setClosing(on) {
+      if (closing === on) return;
+      closing = on;
+      render();
+      // The panels are gone: the ark is framed again in the whole window.
+      if (!on && host.status().kind === 'complete') frameArk(null);
+    },
+    frameArk: (panel) => frameArk(panel),
     dispose() {
       stop();
       document.removeEventListener('keydown', onKey);
