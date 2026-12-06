@@ -14,7 +14,7 @@ export interface MapPort {
   dispose(): void;
 }
 
-export type Popover = 'unity' | 'more' | 'saving' | null;
+export type Popover = 'unity' | 'more' | 'saving' | 'stage' | null;
 
 /** The interface's own state: what is open, who is chosen. Nothing of the game. */
 export interface UiState {
