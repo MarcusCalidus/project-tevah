@@ -78,7 +78,11 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
     // Everyone standing or walking: their places and their ways.
     const walkers: [Point, Point][] = people.map((p) => (p.route && p.route.length >= 2 ? [p.route[0] as Point, p.route[p.route.length - 1] as Point] : [{ x: p.x, y: p.y }, { x: p.x, y: p.y }]));
     const v = new Variation(hashInts(h.col, h.row, SALT.herds, 101));
-    const herd: HerdAnimal[] = v.next() < 0.5 ? ['cow'] : ['cow', 'cow'];
+    // A cow, at every other settlement with a pen a bull (so both are seen), and now and then a second cow.
+    const order = map.settlements.filter((x) => map.hexes[x]?.terrain === 'settlement' && settlementLayout(map, x).pen !== null).indexOf(hex);
+    const first: HerdAnimal = order % 2 === 0 ? 'cow' : 'bull';
+    // Where the pen holds goats, the billy grazes outside too (two goats do not fit the pen).
+    const herd: HerdAnimal[] = first === 'bull' ? ['bull', 'billy'] : v.next() < 0.5 ? ['cow'] : ['cow', 'cow'];
     const taken: { r: number; ways: [Point, Point][] }[] = [];
     // Clear for a footprint of radius r (world units) whose middle is at p.
     const fits = (p: Point, r: number): boolean => {

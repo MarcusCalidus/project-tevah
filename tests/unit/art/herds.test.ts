@@ -89,13 +89,15 @@ describe('the pen and the animals as the files have them', () => {
 });
 
 describe('the herds stand and walk inside their pens', () => {
-  it('there is a herd at every pen, of two or three animals', () => {
+  it('there is a herd at every pen: a ewe with her lambs, or a nanny goat; and every animal of the set is seen somewhere', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
     expect(herds.length).toBeGreaterThan(0);
     for (const s of herds) {
       const h = herdAt(map, s);
-      expect(h.length).toBeGreaterThanOrEqual(2);
+      expect(h.length).toBeGreaterThanOrEqual(1);
       expect(h.length).toBeLessThanOrEqual(3);
     }
+    expect(new Set(allHerdsOf(map).map((a) => a.animal))).toEqual(new Set(Object.keys(ANIMAL_BODY)));
     // No herd where there is no pen.
     for (const s of map.settlements.filter((x) => !herds.includes(x))) expect(herdAt(map, s)).toEqual([]);
   });
@@ -258,7 +260,7 @@ describe('the cattle beside the pen', () => {
       const herder = people.find((p) => p.move === 'herd');
       for (const a of herd) {
         cattle++;
-        expect(['cow', 'bull']).toContain(a.animal);
+        expect(['cow', 'bull', 'billy']).toContain(a.animal);
         const r = bodyRadius(a.animal);
         const ps = [herdPose(a, 0.8, null)];
         for (let t = 0; t <= 600; t += 0.5) ps.push(herdPose(a, 0.8, t));

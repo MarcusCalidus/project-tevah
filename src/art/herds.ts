@@ -59,16 +59,15 @@ export const ANIMAL_GAP = 0.12;
 
 /**
  * The herds a pen may hold (one is chosen per pen by its hash; an animal that finds no room is left
- * out). The pen is small (about 4.6 by 3.3 m inside): a ewe or a goat with one or two lambs, each with
- * room to turn and to walk a few steps on its own side. Cattle are too long for it.
+ * out). The pen is small (about 4.6 by 3.3 m inside): a ewe with one or two lambs, or a nanny goat
+ * (her billy grazes outside with the cattle, cattle.ts), each with room to turn and to walk a few
+ * steps on its own side; sheep and goats take turns from pen to pen. Cattle are too long for it.
  */
-const HERD_MIXES: readonly (readonly HerdAnimal[])[] = [
+const SHEEP_MIXES: readonly (readonly HerdAnimal[])[] = [
   ['ewe', 'lamb'],
-  ['nanny', 'lamb'],
-  ['billy', 'lamb'],
   ['ewe', 'lamb', 'lamb'],
-  ['nanny', 'lamb', 'lamb'],
 ];
+const GOAT_MIXES: readonly (readonly HerdAnimal[])[] = [['nanny']];
 
 /** The clips an animal plays at rest, and the walk. */
 export type HerdClip = 'idle' | 'idle_headlow' | 'eating' | 'walk';
@@ -181,7 +180,10 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
   if (h && pen) {
     const f = penFrame(pen);
     const v = new Variation(hashInts(h.col, h.row, SALT.herds));
-    const mix = HERD_MIXES[Math.floor(v.next() * HERD_MIXES.length) % HERD_MIXES.length] as readonly HerdAnimal[];
+    // Sheep at one pen, goats at the next, by the pens' order on the map (so both are seen); the mix by the hash.
+    const order = map.settlements.filter((x) => map.hexes[x]?.terrain === 'settlement' && settlementLayout(map, x).pen !== null).indexOf(hex);
+    const kind = order % 2 === 0 ? SHEEP_MIXES : GOAT_MIXES;
+    const mix = kind[Math.floor(v.next() * kind.length) % kind.length] as readonly HerdAnimal[];
     const taken: { r: number; ways: [Point, Point][] }[] = [];
     mix.forEach((animal, i) => {
       const r = bodyRadius(animal);
