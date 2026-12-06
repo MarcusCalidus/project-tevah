@@ -1380,6 +1380,17 @@ def fit_head(cfg, body):
         chin = neck_z + (chin - neck_z) * hs
         c = np.array([0.0, anchor[1] + (c[1] - anchor[1]) * hs, (top + chin) / 2])
         r = (r[0] * hs * 1.04, r[1] * hs, (top - chin) / 2)
+    # the ears lie close to the skull: the base head's ears stand out from it as pointed fins, which
+    # read as horns beside the head from the front and from above (the check of decision 118). Each
+    # ear is brought in to half of what it stood out, and its top further, so it ends round.
+    dx = np.abs(V[:, 0] - c[0])
+    ear = dx > r[0] * 0.97
+    tt = (V[:, 2] - c[2]) / r[2]
+    side = r[0] * 0.93
+    for i in range(len(V)):
+        if dx[i] > side and -0.7 < tt[i] < 0.6 and V[i, 1] > c[1] - 0.03:
+            f = 0.5 * (1.0 - 0.6 * smoothstep(0.0, 0.45, tt[i]))
+            V[i, 0] = c[0] + math.copysign(side + (dx[i] - side) * f, V[i, 0] - c[0])
     N = vertex_normals(V, F)
     t = (V[:, 2] - c[2]) / r[2]
     a = np.arctan2(V[:, 0] - c[0], -(V[:, 1] - c[1]))
@@ -1407,7 +1418,7 @@ def fit_head(cfg, body):
             u = min(1.0, (neck_z - z) / 0.07)
             W[i, BI["neck"]] = 1.0 - 0.7 * u
             W[i, BI["chest"]] = 0.7 * u
-    return {"V": V, "F": F, "N": N, "t": t, "a": a, "shade": shade, "W": W, "c": c, "r": r}
+    return {"V": V, "F": F, "N": N, "t": t, "a": a, "shade": shade, "W": W, "c": c, "r": r, "ear": ear}
 
 
 def hair_and_beard(p, H, body, P, PW, cfg):
@@ -1426,7 +1437,7 @@ def hair_and_beard(p, H, body, P, PW, cfg):
     # on the brow and stops at the nape
     # the ears stay skin: a layer of hair over them stood out beside the head like small horns
     # (the check of decision 118)
-    ear = np.abs(H["V"][:, 0] - H["c"][0]) > H["r"][0] * 0.97
+    ear = H["ear"]
     scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45))) & ~ear
     thick = 0.018 if cfg["sex"] == "male" else 0.012
     rough = 0.012 if cfg.get("rough") else 0.003
@@ -1474,7 +1485,7 @@ def head_cover(p, H, body, P, PW, cfg, sm):
     ca = np.cos(a)
     if kind in ("wrap", "wrap_low"):
         low = {"wrap": 0.32, "wrap_low": 0.2}[kind]
-        ear = np.abs(H["V"][:, 0] - H["c"][0]) > H["r"][0] * 0.97
+        ear = H["ear"]
         sel = (t >= -1.0) & ((t > low + 0.12 * ca) | ((ca < -0.2) & (t > low - 0.25))) & ~ear
         puff = {"wrap": 0.034, "wrap_low": 0.03}[kind]
 
