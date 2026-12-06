@@ -79,3 +79,24 @@ export async function withWideFont<T>(page: Page, check: () => Promise<T>): Prom
     await page.evaluate(() => document.getElementById('wide-font-for-tests')?.remove());
   }
 }
+
+/**
+ * Loads a page and fails if any request goes to another host than the game's own, or if the two bundled typefaces
+ * (assets/fonts/, `/fonts/...woff2`) named in `expected` were not fetched from the game's address and loaded (a face is fetched when the
+ * first text in it is drawn, so a screen with no heading in view does not load the text face). `ready` waits for what the page must show.
+ */
+export async function expectFontsFromOwnOrigin(page: Page, query: string, expected: readonly string[], ready: () => Promise<void>): Promise<void> {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await openGame(page, query);
+  await ready();
+  const own = new URL(page.url()).origin;
+  const foreign = requests.filter((url) => !/^(?:data|blob|about):/.test(url) && new URL(url).origin !== own);
+  expect(foreign, "a request that leaves the game's own address").toEqual([]);
+  expect(requests.filter((url) => /\/fonts\/.*\.woff2$/.test(url)).length, "the bundled font files were fetched from the game's address").toBeGreaterThanOrEqual(expected.length);
+  const faces = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family.replace(/"/g, ''));
+  });
+  for (const family of expected) expect(faces).toContain(family);
+}
