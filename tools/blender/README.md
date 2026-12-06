@@ -34,7 +34,11 @@ Run them from the repository root.
 | `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
 | `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
 | `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
-| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
+| `models_camp.py` | Tents, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
+| `animals_base.py`, `base/quaternius_animals.json` | The CC0 animal pack under the herd (decision 102): Quaternius's "Ultimate Animated Animal Pack", https://quaternius.com/packs/ultimateanimatedanimals.html. The JSON keeps the cow's and the bull's meshes, weights and skeleton and the clips walk, idle, idle_headlow and eating; the script extracted it from the pack's glTF files (`-- --extract <folder>`). On record under `buildInputs`. |
+| `models_animals.py` | The herd: the pack's cow and bull recoloured to the palette; our own ewe, lamb, nanny and billy goat built in the pack's manner on its skeleton (the cow's joints); posing from the clips. |
+| `animals_build.py` | Writes the six still models the game loads (`cattle_`, `sheep_`, `goat_` + `standing`/`grazing`), the skinned `herd_<animal>.glb` and `_lod1`, and `herd_moves.glb` (one skeleton and four clips for every animal; each file holds its size in a joint `size`). **Its docstring is the renderer's contract for playing them.** |
+| `preview_animals.py` | `preview.py -- --animals`: the herd's sheets in `tools/out/models/animals/`. |
 | `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
 | `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
