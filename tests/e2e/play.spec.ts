@@ -249,9 +249,10 @@ test('every control of the screen is reached by the keyboard, in the order of th
   // On a wide window "this season" stands open; where it is folded into a card, the round button that opens it is a tab stop instead.
   const full = (await page.locator('.play-screen').getAttribute('data-layout')) === 'full';
   const season = full ? ['same-as-last', 'worship-format', 'rest'] : ['season'];
-  for (const needed of ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', ...season, 'end-season']) {
-    expect(seen, `Tab reaches ${needed}`).toContain(needed);
-  }
+  const order = ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', ...season, 'end-season'];
+  for (const needed of order) expect(seen, `Tab reaches ${needed}`).toContain(needed);
+  // And in that order: each stop comes after the one before it.
+  expect(seen.filter((stop) => order.includes(stop)), 'the order of the stops').toEqual(order);
 });
 
 test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
@@ -437,6 +438,15 @@ test('the round end button says what is still to do, counts only members without
   // Eight members without an order: the label says so, with that one number and nothing else.
   await expect(end).toHaveAttribute('data-state', 'idle');
   await expect(end.locator('.label')).toHaveText(idle(8));
+  // A press asks first, naming what is open; "Keep planning" leaves everything as it was, and nothing was ended.
+  const turn = await page.locator('.play-screen').getAttribute('data-turn');
+  await end.click();
+  await expect(page.locator('.hud-confirm')).toBeVisible();
+  await expect(page.locator('.hud-confirm')).toContainText(text('ui.plan.confirm_idle').replace('{count}', '8'));
+  await expect(page.locator('.hud-confirm [data-focus="confirm-design"]')).toBeVisible();
+  await page.locator('[data-focus="keep-planning"]').click();
+  await expect(page.locator('.hud-confirm')).toHaveCount(0);
+  await expect(page.locator('.play-screen')).toHaveAttribute('data-turn', turn ?? '');
   await orderByMember(page, 'noah');
   await expect(end.locator('.label')).toHaveText(idle(7));
   for (const member of ['noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
@@ -445,6 +455,20 @@ test('the round end button says what is still to do, counts only members without
   await expect(end.locator('.label')).toHaveText(text('ui.hud.end_design'));
   expect(await end.locator('.label').innerText()).not.toMatch(/\d/);
   await expectLayout(page, 'the end button asking for the design');
+  // The label is a state, not a command: a press asks, names the parts of the design, and offers the way to it beside ending anyway.
+  await end.click();
+  const confirm = page.locator('.hud-confirm');
+  await expect(confirm).toBeVisible();
+  await expect(confirm.locator('.foot-text').first()).toContainText(text('design.section.hull'));
+  await expectLayout(page, 'the question about the design');
+  await page.locator('[data-focus="confirm-design"]').click();
+  await expect(page.locator('.design-screen')).toBeVisible();
+  await page.locator('.design-screen').getByRole('button', { name: text('ui.play.back_to_map') }).first().click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  // The question is still there on the way back; "End the season" ends it.
+  await expect(page.locator('.hud-confirm')).toBeVisible();
+  await page.locator('[data-focus="end-season"]').click();
+  await expect(dialog(page, 'report')).toBeVisible();
 });
 
 test('the end button asks for the evening, then reads "End season" once an evening is planned', async ({ page }) => {
@@ -454,6 +478,14 @@ test('the end button asks for the evening, then reads "End season" once an eveni
   for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
   await expect(end).toHaveAttribute('data-state', 'worship');
   await expect(end.locator('.label')).toHaveText(text('ui.hud.end_worship'));
+  // A press asks first: no evening is planned; the way to the evening's choice stands beside ending anyway.
+  await end.click();
+  await expect(page.locator('.hud-confirm')).toContainText(text('ui.forecast.no_worship'));
+  await expect(page.locator('[data-focus="end-season"]')).toBeVisible();
+  await page.locator('[data-focus="confirm-evening"]').click();
+  await expect(page.locator('.hud-confirm')).toHaveCount(0);
+  await expect(page.locator('#worship-format')).toBeFocused();
+  await expect(end).toHaveAttribute('data-state', 'worship');
   await openSeason(page);
   await page.locator('#worship-format').selectOption({ index: 3 });
   await expect(end).toHaveAttribute('data-state', 'ready');
@@ -461,6 +493,18 @@ test('the end button asks for the evening, then reads "End season" once an eveni
   // Nothing is asked when the season ends with every member given an order and in no danger: the report comes at once.
   await end.click();
   await expect(page.locator('.hud-confirm')).toHaveCount(0);
+});
+
+test('without an evening, ending the season anyway ends it', async ({ page }) => {
+  test.slow();
+  await openFixture(page, 'midgame');
+  for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
+  const turn = Number(await page.locator('.play-screen').getAttribute('data-turn'));
+  await page.locator('.hud-end').click();
+  await expect(page.locator('.hud-confirm')).toBeVisible();
+  await page.locator('[data-focus="end-season"]').click();
+  await expect(dialog(page, 'report')).toBeVisible();
+  expect(Number(await page.locator('.play-screen').getAttribute('data-turn'))).toBeGreaterThan(turn);
 });
 
 test('a tile is a soft-cornered square with a small order picture at its corner: not round, with no ring or halo round the head', async ({ page }) => {
@@ -735,9 +779,8 @@ test('every stock, the season and the unity word open a card with their name on 
   await expectMiddleFree(page, 'with the cards closed');
 });
 
-test('the round buttons have their names: visible under each in the widest layout, on focus elsewhere, and always as their accessible names; names never wrap', async ({ page }) => {
+test('the round buttons have their names: visible under each wherever there is room, on focus on the landscape phone, and always as their accessible names; names never wrap', async ({ page }) => {
   await openFixture(page, 'midgame');
-  const width = page.viewportSize()?.width ?? 0;
   const layout = await page.locator('.play-screen').getAttribute('data-layout');
   const buttons = page.locator('.hud-buttons .hud-btn');
   expect(await buttons.count()).toBeGreaterThanOrEqual(4);
@@ -747,7 +790,7 @@ test('the round buttons have their names: visible under each in the widest layou
     expect(name).not.toBe('');
     await expect(button).toHaveAccessibleName(name);
     await expect(box.locator('.btn-name')).toHaveText(name);
-    if (width >= 1400 && layout === 'full') {
+    if (layout !== 'phone') {
       const label = box.locator('.btn-name');
       await expect(label).toBeVisible();
       const rows = await label.evaluate((node) => { const r = document.createRange(); r.selectNodeContents(node); return new Set([...r.getClientRects()].map((x) => Math.round(x.top / 4))).size; });
@@ -886,9 +929,6 @@ test("the play screen loads its two typefaces from the game's own address and no
     await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
   });
 });
-
-// The bar's compact threshold is 1,280 px: from there the whole bar stands in one row, in both languages, with the plan open and
-// closed. (With the bundled typefaces its width is the same on every system.)
 
 test('a join order that waits for the design says which parts to set, in the tracker, the plan and the order, and offers the design', async ({ page }) => {
   await openFixture(page, 'start');
@@ -1146,4 +1186,144 @@ test.describe('in the pseudo-language', () => {
     await openGame(page, 'lang=xx&fixture=complete&quality=low');
     await expectOnlyTranslatedText(page, 'complete');
   });
+});
+
+test('a live region of its own, polite and empty at rest, waits for the words of a refusal', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+  const live = page.locator('[data-live="notices"]');
+  // A status role is announced politely; the hex announcement keeps its own region.
+  await expect(live).toHaveAttribute('role', 'status');
+  await expect(live).toHaveText('');
+  await expect(page.locator('[aria-live="polite"]')).toHaveCount(1);
+  // A notice that is not a refusal (the report) does not speak.
+  await expect(page.locator('[data-focus="notice-report"]')).toBeVisible();
+  await expect(live).toHaveText('');
+});
+
+for (const lang of ['en', 'de'] as const) {
+  for (const fixture of ['midgame', 'late'] as const) {
+    test(`the building card shows the current stage's name whole, not cut and not out of its box, from the ${fixture} fixture, also with a wide font, in ${lang}`, async ({ page }) => {
+      await openFixture(page, fixture, lang);
+      if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+      const stage = page.locator('.hud-building .what');
+      await expect(stage).toBeVisible();
+      const name = (await stage.innerText()).trim();
+      expect(name.length, 'the card names a stage').toBeGreaterThan(0);
+      const measure = (): Promise<string[]> =>
+        page.evaluate(() => {
+          const out: string[] = [];
+          const node = document.querySelector<HTMLElement>('.hud-building .what');
+          const card = document.querySelector<HTMLElement>('.hud-building');
+          if (!node || !card) return ['no stage line'];
+          const r = node.getBoundingClientRect();
+          const c = card.getBoundingClientRect();
+          if (node.scrollWidth > node.clientWidth + 1) out.push(`the stage line is cut sideways: ${node.scrollWidth} > ${node.clientWidth}`);
+          // Nothing of the text lies outside the card (the card does not clip it, so the text's own boxes are what is measured).
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          for (const box of text.getClientRects()) {
+            if (box.bottom > c.bottom + 0.5 || box.right > c.right + 0.5 || box.left < c.left - 0.5 || box.top < c.top - 0.5) out.push('a line of the stage name lies outside the building card');
+          }
+          if (r.right > c.right + 0.5 || r.left < c.left - 0.5 || r.bottom > c.bottom + 0.5 || r.top < c.top - 0.5) out.push('the stage line is out of its card');
+          if (getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth) out.push('the stage line ends in an ellipsis');
+          // It is not wrapped in the middle of a word: every line break falls at a space.
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rows = new Set([...range.getClientRects()].map((q) => Math.round(q.top / 4))).size;
+          const words = (node.textContent ?? '').trim().split(/\s+/).length;
+          if (rows > words) out.push(`the stage line is on ${rows} lines for ${words} words`);
+          return out;
+        });
+      expect(await measure()).toEqual([]);
+      expect(await withWideFont(page, measure)).toEqual([]);
+      const stages = ['frame', 'deck_1', 'deck_2', 'deck_3', 'deck_4', 'compartments', 'coating', 'window', 'door'].map((id) => text(`stage.${id}`, lang));
+      expect(stages, 'the card names a stage of the ark in this language').toContain(name);
+    });
+  }
+}
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the order's badge stands at the tile's corner, clear of every face, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    // Some members have an order and some none: both kinds of badge are measured.
+    const measure = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
+        if (tiles.length !== 8) out.push(`${tiles.length} tiles`);
+        for (const tile of tiles) {
+          const badge = tile.querySelector<HTMLElement>('.badge');
+          const portrait = tile.querySelector<HTMLElement>('.portrait');
+          if (!badge || !portrait) {
+            out.push(`${tile.dataset['member']} has no badge or no portrait`);
+            continue;
+          }
+          const [x0, y0, x1, y1] = (portrait.dataset['face'] ?? '').split(',').map(Number) as [number, number, number, number];
+          const p = portrait.getBoundingClientRect();
+          const face = { left: p.left + p.width * x0, right: p.left + p.width * x1, top: p.top + p.height * y0, bottom: p.top + p.height * y1 };
+          const b = badge.getBoundingClientRect();
+          // The tile is tilted a little: a margin of two pixels for its turn.
+          const over = Math.min(b.right, face.right) - Math.max(b.left, face.left) > 2 && Math.min(b.bottom, face.bottom) - Math.max(b.top, face.top) > 2;
+          if (over) out.push(`the badge of ${tile.dataset['member']} covers the face (badge ${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}; face ${Math.round(face.left)},${Math.round(face.top)} to ${Math.round(face.right)},${Math.round(face.bottom)})`);
+        }
+        return out;
+      });
+    expect(await measure()).toEqual([]);
+    // The same with a person chosen (the tile lifts and grows).
+    await tile(page, 'noah').click();
+    await expect(selection(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await measure()).toEqual([]);
+  });
+}
+
+for (const lang of ['en', 'de'] as const) {
+  test(`every round button has its name: under it where there is room, on a long press on the landscape phone, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    const layout = await page.locator('.play-screen').getAttribute('data-layout');
+    const buttons = page.locator('.hud-btn');
+    expect(await buttons.count(), 'round buttons with names').toBeGreaterThan(2);
+    // Every one has a name that is the button's own accessible name.
+    for (const box of await buttons.all()) {
+      const name = (await box.locator('.btn-name').textContent())?.trim() ?? '';
+      expect(name.length).toBeGreaterThan(0);
+      expect(await box.locator('button').getAttribute('aria-label')).toBe(name);
+    }
+    if (layout !== 'phone') {
+      for (const box of await buttons.all()) await expect(box.locator('.btn-name')).toBeVisible();
+      await expectLayout(page, `names under the round buttons, ${layout}`);
+      await expectMiddleFree(page, 'names under the round buttons');
+    } else {
+      const first = buttons.first();
+      await expect(first.locator('.btn-name')).toBeHidden();
+      // A finger that rests on the button for half a second shows the name, and that press is not a tap on the button.
+      await first.locator('button').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
+      await expect(first.locator('.btn-name')).toBeVisible();
+      await first.locator('button').dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true });
+      await first.locator('button').click({ trial: true });
+      await expect(page.locator('.design-screen')).toHaveCount(0);
+    }
+  });
+}
+
+test('the round button of the season card has a picture of its own, not the year medallion, and a name', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+  const layout = await page.locator('.play-screen').getAttribute('data-layout');
+  if (layout === 'full') {
+    // The card stands open; there is no button for it.
+    await expect(page.locator('.hud-season')).toBeVisible();
+    await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
+    return;
+  }
+  const picture = await page.locator('[data-focus="season"] svg').evaluate((node) => node.innerHTML);
+  const medal = await page.locator('.hud-season-chip svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
+  expect(medal.length).toBeGreaterThan(0);
+  for (const other of medal) expect(other).not.toContain(picture);
+  const others = await page.locator('.hud-buttons .hud-round svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
+  for (const other of others) expect(other).not.toBe(picture);
+  await expect(page.locator('.hud-btn[data-k="season"] .btn-name')).toHaveText(text('ui.hud.this_season'));
 });

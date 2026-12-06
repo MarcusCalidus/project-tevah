@@ -1,5 +1,6 @@
 /** Notices at the right edge: a refusal, and the report of the last season, which a tap opens again. */
 import { t } from '../../i18n/index.ts';
+import { refusalAnnouncement } from '../../i18n/keys.ts';
 import type { PlayerView } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import type { Ctx } from './ctx.ts';
@@ -34,7 +35,7 @@ export function buildNotices(ctx: Ctx, view: PlayerView): HTMLElement {
         ctx.render();
       }, 'notice-refusal'),
     );
-    box.lastElementChild?.setAttribute('aria-label', `${t('ui.hud.notice_refused')}. ${ui.notice}. ${t('ui.hud.dismiss')}`);
+    box.lastElementChild?.setAttribute('aria-label', `${refusalAnnouncement(ui.notice)}. ${t('ui.hud.dismiss')}`);
   }
   if (view.turn > 0 && !ui.reportOpen && !ui.commissionOpen && host.report().entries.length > 0) {
     box.append(

@@ -138,6 +138,8 @@ function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
   if (ui.popover === null) return null;
   const host = h('div', 'hud-popover-host');
   const box = h('section', 'frame popover');
+  // The card scrolls inside itself where the window is low (its overflow says so); its scroll place is kept across drawings.
+  box.dataset['scroll'] = 'popover';
   box.setAttribute('role', 'region');
   const heading = (text: string): HTMLElement => h('h2', 'popover-title', text);
   if (ui.popover === 'unity') {

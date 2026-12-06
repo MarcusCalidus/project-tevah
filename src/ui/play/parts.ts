@@ -66,5 +66,27 @@ export function labelled(button: HTMLButtonElement, name: string): HTMLElement {
   const text = h('span', 'btn-name', name);
   text.setAttribute('aria-hidden', 'true');
   box.append(button, text);
+  // Where the name does not stand under the button (the landscape phone), a finger that rests on it for half a second shows it.
+  let timer = 0;
+  let named = false;
+  const stop = (): void => window.clearTimeout(timer);
+  box.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    named = false;
+    timer = window.setTimeout(() => {
+      named = true;
+      box.classList.add('is-named');
+      window.setTimeout(() => box.classList.remove('is-named'), 2500);
+    }, 500);
+  });
+  for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) box.addEventListener(end, stop);
+  // The press that showed the name is not a tap on the button.
+  box.addEventListener('click', (event) => {
+    if (!named) return;
+    named = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  box.addEventListener('contextmenu', (event) => event.preventDefault());
   return box;
 }

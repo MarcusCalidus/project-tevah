@@ -3,10 +3,10 @@
  * anchored to the edges and corners. Plaster panels with a darker fired-clay rim and a reed band as the header, fired-clay
  * controls, a round button of fired clay to end the season. Colours come from the custom properties made from
  * src/art/palette.ts (--tevah-<name>[-<tone>]); there is no colour literal here. The surfaces are drawn in CSS (no texture file).
- * No transitions or animation, so nothing needs a reduced-motion variant.
+ * Movement is gentle and stops for a player whose device asks for reduced motion (see the reduced-motion block below).
  *
  * Four layouts, chosen by the window and named in `data-layout` on the screen (src/ui/play/logic.ts `layoutFor`):
- *   full    1100 px wide or more, taller than 500 px: everything stands open (the plan's lines and "this season" too).
+ *   full    1100 px wide or more, at least 740 px high (FULL_MIN_HEIGHT): everything stands open (the plan's lines and "this season" too).
  *   mid     700 to 1099 px wide (an upright tablet): two rows of strip; the selection, the family and the end button stack at the bottom.
  *   narrow  under 700 px (a narrow window, Slide Over): the same, the family in two staggered rows, fewer buttons in the strip.
  *   phone   500 px high or less (a landscape phone): one row of strip, compact cards, the plan's lines and "this season" in a card.
@@ -634,7 +634,8 @@ svg.glyph .glyph-dashed {
   align-items: flex-end;
   gap: 10px;
   width: 490px;
-  max-height: calc(100% - 150px);
+  /* Under the strip and the notices that hang from it, with a gap of 8 px above and below. */
+  max-height: calc(100% - var(--strip-h, 62px) - var(--popover-h, 0px) - var(--notices-h, 0px) - 28px);
   pointer-events: none;
 }
 
@@ -825,7 +826,17 @@ svg.glyph .glyph-dashed {
 }
 
 .hud-confirm {
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  /* Never taller than the window under the strip: where the words and the buttons do not fit, the body scrolls inside the card. */
+  max-height: calc(100dvh - var(--strip-h, 62px) - 24px);
+}
+
+.hud-confirm > .frame-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .hud-bottom .hud-confirm {
@@ -927,7 +938,7 @@ svg.glyph .glyph-dashed {
 /* Notices at the right edge. */
 .hud-notices {
   position: absolute;
-  top: calc(var(--strip-h, 62px) + 8px);
+  top: calc(var(--strip-h, 62px) + 8px + var(--popover-h, 0px));
   right: max(12px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
@@ -1024,7 +1035,8 @@ svg.glyph .glyph-dashed {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: calc(100% - 190px);
+  /* The notices and cards are tilted a little: a gap of 16 px keeps their corners clear of the tracker. */
+  max-height: calc(100% - var(--head-h, 182px) - 16px);
   pointer-events: none;
 }
 
@@ -1163,9 +1175,14 @@ svg.glyph .glyph-dashed {
 }
 
 .play-screen[data-layout='phone'] .hud-tracker {
-  width: 196px;
+  width: 236px;
   gap: 6px;
   margin-left: 8px;
+}
+
+/* On the phone the dashed footprint (the design is not set) is left out: the words say it, and the room goes to them. */
+.play-screen[data-layout='phone'] .hud-building svg.is-footprint {
+  display: none;
 }
 
 .play-screen[data-layout='phone'] .hud-card .frame-head {
@@ -1193,8 +1210,8 @@ svg.glyph .glyph-dashed {
 }
 
 .play-screen[data-layout='phone'] .tile .badge {
-  right: -6px;
-  bottom: -6px;
+  right: -14px;
+  bottom: -14px;
   width: 22px;
   height: 22px;
 }
@@ -1213,7 +1230,8 @@ svg.glyph .glyph-dashed {
   bottom: max(8px, env(safe-area-inset-bottom));
   gap: 6px;
   width: 318px;
-  max-height: calc(100% - 64px);
+  /* Under the strip and the round notices that hang from it (they stand to the left of the column while a place is chosen). */
+  max-height: calc(100% - var(--strip-h, 56px) - var(--notices-h, 0px) - 18px);
 }
 
 .play-screen[data-layout='phone'] .hud-select {
@@ -1270,6 +1288,7 @@ svg.glyph .glyph-dashed {
 }
 
 .play-screen[data-layout='phone'] .hud-notices {
+  flex-direction: row;
   top: calc(var(--strip-h, 56px) + 6px);
   right: max(8px, env(safe-area-inset-right));
   width: auto;
@@ -1278,6 +1297,15 @@ svg.glyph .glyph-dashed {
 
 .play-screen[data-layout='phone'][data-selection='true'] .hud-notices {
   right: 336px;
+}
+
+.play-screen[data-layout='phone'][data-selection='true'] .hud-right {
+  max-height: calc(100% - var(--strip-h, 56px) - 12px);
+}
+
+/* A card that hangs from the strip covers the corner where the round notices stand: they stand to its left while it is open. */
+.play-screen[data-layout='phone'][data-popover='true'] .hud-notices {
+  right: calc(max(8px, env(safe-area-inset-right)) + 380px + 8px);
 }
 
 /* Notices on a phone are round icons; the text is their accessible name and opens on a tap of the report or a dismissal. */
@@ -1350,8 +1378,6 @@ svg.glyph .glyph-dashed {
   font-size: 1rem;
   font-variant: small-caps;
   letter-spacing: 0.05em;
-  background: var(--ui-plaster);
-  border-radius: var(--ui-r-small);
 }
 
 .sheet-body {
@@ -1380,11 +1406,6 @@ svg.glyph .glyph-dashed {
 
 .report-lines {
   padding: 6px 0;
-}
-
-.btn-close {
-  flex: 0 0 auto;
-  font-size: 1.25rem;
 }
 
 .note,
@@ -1440,7 +1461,11 @@ svg.glyph .glyph-dashed {
 .text-panel :is(h3, p),
 .aside-panel p,
 .notes-entry p,
-.report-lines li {
+.report-lines li,
+.hud-notice :is(b, .t),
+.hud-card :is(.what, .figs, .years, .go),
+.hud-confirm .foot-text {
+  /* A line of a card or a notice breaks at its spaces: no word is cut by a hyphen the language does not have there. */
   hyphens: manual;
 }
 
@@ -1630,8 +1655,8 @@ svg.glyph .glyph-dashed {
   font-size: 1.1875rem;
 }
 
-/* Where the window is under 1280 px wide the strip is tighter, so that it stays one row with a wide font too. */
-@media (max-width: 1279px) {
+/* Where the window is under 1440 px wide the strip is tighter (the names under the round buttons need room), so that it stays one row with a wide font too. */
+@media (max-width: 1439px) {
   .play-screen[data-layout='full'] .hud-stock {
     padding-right: 12px;
   }
@@ -1716,6 +1741,8 @@ svg.glyph .glyph-dashed {
 .hud-tracker {
   gap: 0;
   width: 290px;
+  /* The cards are tilted a little: the room of their corners is the tracker's own, so nothing of them reaches past its box. */
+  padding: 4px 4px 6px 0;
 }
 
 .hud-tracker .hud-card:nth-child(1) {
@@ -1797,7 +1824,7 @@ svg.tool-pic {
 /* The family: larger tiles laid like tokens, the chosen one lifted and larger, a name on a small tag where there is room. */
 .hud-family {
   gap: 6px;
-  padding-bottom: 40px;
+  padding-bottom: 64px;
 }
 
 .tile {
@@ -1836,10 +1863,11 @@ svg.tool-pic {
 
 .tile .badge {
   z-index: 2;
-  right: -12px;
-  bottom: -10px;
-  width: 36px;
-  height: 36px;
+  /* The badge hangs off the tile's lower right corner: only its inner part (a fifth of the tile) lies on the picture, below the face (FACE_BOX in portraits.ts). */
+  right: -22px;
+  bottom: -22px;
+  width: 30px;
+  height: 30px;
   color: var(--tevah-paper);
   background: var(--k, var(--p-soil));
   border: 3px solid var(--tevah-paper);
@@ -1865,7 +1893,8 @@ svg.tool-pic {
 /* Tags only where there is room for them: the wide layout. A tag is no wider than its tile, so it never lies under a neighbour's. */
 .play-screen[data-layout='full'] .tile .tag {
   position: absolute;
-  top: calc(100% + 8px);
+  /* Below the order's badge, which hangs off the tile's corner. */
+  top: calc(100% + 24px);
   left: 50%;
   display: block;
   box-sizing: border-box;
@@ -2018,8 +2047,24 @@ svg.tool-pic {
   min-height: 150px;
 }
 
+.play-screen[data-layout='phone'] .hud-select {
+  min-height: 96px;
+}
+
 .hud-plan {
   transform: rotate(-0.4deg);
+}
+
+/*
+ * While a place is chosen the panel needs the whole height of the right column: the notices step aside to its left, under the strip
+ * (the map's middle stays free), and the column reaches up to the strip.
+ */
+.play-screen[data-layout='full'][data-selection='true'] .hud-notices {
+  right: calc(max(12px, env(safe-area-inset-right)) + 490px + 12px);
+}
+
+.play-screen[data-layout='full'][data-selection='true'] .hud-right {
+  max-height: calc(100% - var(--strip-h, 62px) - var(--popover-h, 0px) - 20px);
 }
 
 /* Round buttons: one family of coloured discs, the picture in paper. */
@@ -2166,8 +2211,8 @@ svg.glyph .glyph-fill {
 }
 
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) .tile .badge {
-  right: -8px;
-  bottom: -8px;
+  right: -15px;
+  bottom: -15px;
   width: 28px;
   height: 28px;
   border-width: 2px;
@@ -2303,10 +2348,9 @@ svg.glyph .glyph-fill {
 }
 
 .play-screen[data-layout='phone'] .hud-tracker {
-  width: 206px;
+  width: 236px;
   min-height: 0;
   padding-bottom: 8px;
-  overflow-y: auto;
   pointer-events: auto;
 }
 
@@ -2346,8 +2390,8 @@ svg.glyph .glyph-fill {
 }
 
 .play-screen[data-layout='phone'] .tile .badge {
-  right: -7px;
-  bottom: -6px;
+  right: -14px;
+  bottom: -14px;
   width: 24px;
   height: 24px;
   border-width: 2px;
@@ -2521,16 +2565,14 @@ button.hud-season-chip[aria-expanded='true'] {
   color: var(--ui-text);
 }
 
-/* Where the strip is wide (1400 px or more, the wide layout) the name stands under each round button. */
-@media (min-width: 1400px) {
-  .play-screen[data-layout='full'] .btn-name {
-    display: block;
-    margin-top: 1px;
-  }
+/* Where there is room (every layout but the landscape phone) the name stands under each round button, so a touch player sees it too. */
+.play-screen:is([data-layout='full'], [data-layout='mid'], [data-layout='narrow']) .btn-name {
+  display: block;
+  margin-top: 1px;
 }
 
-/* Elsewhere the name shows on focus (and on hover as an extra): a small card under the button. */
-.hud-btn:is(:focus-within, :hover) .btn-name {
+/* On the landscape phone the name shows on focus, on hover, and while a finger rests on the button for half a second: a small card under it. */
+.hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
   position: absolute;
   top: 100%;
   left: 50%;
@@ -2545,16 +2587,20 @@ button.hud-season-chip[aria-expanded='true'] {
   transform: translateX(-50%);
 }
 
-@media (min-width: 1400px) {
-  .play-screen[data-layout='full'] .hud-btn:is(:focus-within, :hover) .btn-name {
-    position: static;
-    margin-top: 1px;
-    padding: 0;
-    background: none;
-    border: 0;
-    box-shadow: none;
-    transform: none;
-  }
+.hud-btn:last-child .btn-name {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.play-screen:is([data-layout='full'], [data-layout='mid'], [data-layout='narrow']) .hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
+  position: static;
+  margin-top: 1px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  transform: none;
 }
 
 /* ---- The portrait in a tile: the rendered picture over the drawn bust (the bust is the fallback) ---- */
@@ -2587,8 +2633,8 @@ button.hud-season-chip[aria-expanded='true'] {
 
 /* On the smaller tiles the order's disc is smaller and hangs further out of the corner, so that the face stays clear of it. */
 .play-screen:is([data-layout='mid'], [data-layout='narrow'], [data-layout='phone']) .tile .badge {
-  right: -10px;
-  bottom: -10px;
+  right: -15px;
+  bottom: -15px;
   width: 22px;
   height: 22px;
 }
@@ -2596,4 +2642,9 @@ button.hud-season-chip[aria-expanded='true'] {
 .play-screen:is([data-layout='mid'], [data-layout='narrow'], [data-layout='phone']) .tile .badge svg.glyph {
   width: 13px;
   height: 13px;
+}
+
+/* In the one-column layouts the card that hangs from the strip ends above the dock, so it never lies over a notice or the family. */
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .popover {
+  max-height: calc(100dvh - var(--strip-h, 62px) - var(--dock-h, 0px) - 24px);
 }

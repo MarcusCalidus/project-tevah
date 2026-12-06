@@ -50,8 +50,6 @@ export interface Ctx {
   readonly layout: Layout;
   /** The game is finished: the map is only looked at (no plan, no hex panel, no order). */
   viewing: boolean;
-  /** The test hook `panel=none`: no start texts, and a finished ark is looked at directly. */
-  readonly quiet: boolean;
   readonly arkSketch: (design: PlayerView['design']) => string;
   render(): void;
   /** Draws again after a panel that had to be read was closed, and gives the focus back to what opened it. */

@@ -124,7 +124,7 @@ export function buildPlanLines(ctx: Ctx, view: PlayerView): HTMLElement {
   list.dataset['scroll'] = 'plan-lines';
   if (plan.worship === 'none') list.append(h('li', 'fact fact-risk', t('ui.forecast.no_worship')));
   if (!plan.rest) list.append(h('li', 'fact fact-risk', t('ui.forecast.no_rest')));
-  // A skill could be learned and none is in focus: said in a line of its own (the plan starts each season without a focus).
+  // A skill could be learned and none is in focus: said in a line of its own (the skill in focus stays from season to season until it is learned or changed: decision 123).
   if (plan.focusSkill === null && (host.skillStatus() ?? []).some((info) => info.canFocus)) list.append(h('li', 'fact fact-focus', t('ui.forecast.no_focus')));
   // Where unity is not at its best, the advice that goes with its word (a word and a hint, never a number).
   if (view.unity !== 'close') list.append(h('li', 'fact fact-unity', t(unityHintKey(view.unity))));
@@ -133,7 +133,11 @@ export function buildPlanLines(ctx: Ctx, view: PlayerView): HTMLElement {
   if (needed !== null) list.append(h('li', 'fact fact-design', needed));
   const forecast = host.forecast();
   if (forecast) {
-    for (const note of forecastNotes(forecast)) list.append(h('li', 'fact', lineText(note)));
+    for (const note of forecastNotes(forecast)) {
+      // What the design still lacks is said once in this list (the line above), not twice.
+      if (needed !== null && note.key.startsWith('ui.forecast.stage_needs_design')) continue;
+      list.append(h('li', 'fact', lineText(note)));
+    }
     for (const refused of forecast.refused) {
       list.append(h('li', 'fact fact-refused', t('ui.plan.refused', { member: t(memberKey(refused.member)), reason: t(refusalKey(refused.reason)) })));
     }
@@ -150,13 +154,18 @@ export function buildPlanLines(ctx: Ctx, view: PlayerView): HTMLElement {
 }
 
 /** The question before a season ends with members without an order, or in danger. */
-function buildConfirm(ctx: Ctx): HTMLElement {
+function buildConfirm(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui } = ctx;
-  const idle = idleMembers(ctx.host.plan()).length;
+  const plan = ctx.host.plan();
+  const idle = idleMembers(plan).length;
+  const needed = missingLine(view.designMissing, { one: 'ui.plan.design_needed', two: 'ui.plan.design_needed_two' });
   const box = h('section', 'frame hud-confirm');
   box.setAttribute('role', 'region');
   const body = h('div', 'frame-body');
+  body.dataset['scroll'] = 'confirm';
   if (idle > 0) body.append(h('p', 'foot-text', t('ui.plan.confirm_idle', { count: idle })));
+  if (needed !== null) body.append(h('p', 'foot-text', needed));
+  if (plan.worship === 'none') body.append(h('p', 'foot-text', t('ui.forecast.no_worship')));
   for (const member of MEMBERS) if (endangered(ctx, member)) body.append(h('p', 'foot-text', t('ui.plan.confirm_danger', { member: t(memberKey(member)) })));
   const row = h('div', 'row');
   row.append(
@@ -166,6 +175,19 @@ function buildConfirm(ctx: Ctx): HTMLElement {
       ctx.render();
     }, { focus: 'keep-planning' }),
   );
+  // The way to what is still open stands beside ending anyway.
+  if (needed !== null) row.append(button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: 'confirm-design' }));
+  if (plan.worship === 'none') {
+    row.append(
+      button(t('ui.plan.choose_evening'), () => {
+        ui.confirmEnd = false;
+        // Where "this season" is folded into a card, the card opens with the evening's choice in view.
+        if (ctx.layout !== 'full') ui.popover = 'season';
+        ctx.render();
+        document.querySelector<HTMLElement>('[data-focus="worship-format"]')?.focus({ preventScroll: true });
+      }, { focus: 'confirm-evening' }),
+    );
+  }
   body.append(row);
   box.append(body);
   return box;
@@ -174,7 +196,7 @@ function buildConfirm(ctx: Ctx): HTMLElement {
 /** The round button that ends the season, with what is still to do on its label; or the question, while it is asked. */
 export function buildEnd(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui, host } = ctx;
-  if (ui.confirmEnd) return buildConfirm(ctx);
+  if (ui.confirmEnd) return buildConfirm(ctx, view);
   const state = endLabel(host.plan(), view.designMissing);
   const text =
     state.kind === 'idle' ? t('ui.hud.end_idle', { count: state.count }) : state.kind === 'design' ? t('ui.hud.end_design') : state.kind === 'worship' ? t('ui.hud.end_worship') : t('ui.plan.end_season');
@@ -185,8 +207,11 @@ export function buildEnd(ctx: Ctx, view: PlayerView): HTMLElement {
   node.append(h('span', 'label', text), h('span', 'disc'));
   node.querySelector('.disc')?.append(glyph('turn'));
   node.addEventListener('click', () => {
-    if (idleMembers(host.plan()).length > 0 || MEMBERS.some((member) => endangered(ctx, member))) {
+    // Whenever the label names something still to do, or a member would end in a threatened region, a press asks first.
+    if (state.kind !== 'ready' || MEMBERS.some((member) => endangered(ctx, member))) {
       ui.confirmEnd = true;
+      // The question takes the card's place: a card that hangs from the strip would cover its buttons.
+      ui.popover = null;
       ctx.render();
     } else void ctx.act({ type: 'end_season' });
   });

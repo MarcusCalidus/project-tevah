@@ -104,7 +104,11 @@ for (const lang of languages) {
 test('the title\'s picture: the tree and the logs stand on the bank, clear of the river, and the ark has its light gap under the roof', async ({ page }) => {
   await openGame(page, 'lang=en');
   const art = page.locator('.title-picture-art');
-  await expect(art).toBeVisible();
+  // On a landscape phone the picture is left out altogether (the title's cards keep the room); everywhere else it is shown whole.
+  if (!(await art.isVisible())) {
+    expect(page.viewportSize()?.height ?? 0, 'the picture is hidden only on the low landscape phone').toBeLessThanOrEqual(500);
+    return;
+  }
   const boxes = await art.evaluate((node) => {
     const box = (selector: string): { top: number; bottom: number; left: number; right: number }[] =>
       [...node.querySelectorAll<SVGGraphicsElement>(selector)].map((n) => {

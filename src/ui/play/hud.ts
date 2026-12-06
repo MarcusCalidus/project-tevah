@@ -8,7 +8,8 @@ import { t } from '../../i18n/index.ts';
 import { h } from '../dom.ts';
 import type { Ctx } from './ctx.ts';
 import { buildFamily } from './family.ts';
-import { glyph, turnGlyph } from './glyphs.ts';
+import { glyph } from './glyphs.ts';
+import { labelled } from './parts.ts';
 import { buildNotices } from './notices.ts';
 import { buildEnd, buildPlanLines, buildSeasonCard } from './season.ts';
 import { buildSelection } from './selection.ts';
@@ -41,12 +42,13 @@ export function buildHud(ctx: Ctx, view: PlayerView): HTMLElement[] {
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
-    toggle.append(glyph(turnGlyph(view.season)));
+    toggle.dataset['k'] = 'season';
+    toggle.append(glyph('plan'));
     toggle.addEventListener('click', () => {
       ctx.ui.popover = open ? null : 'season';
       ctx.render();
     });
-    bottom.append(toggle);
+    bottom.append(labelled(toggle, label));
   }
   bottom.append(buildEnd(ctx, view));
   right.append(bottom);

@@ -21,6 +21,12 @@ interface Look {
   readonly beard: boolean;
 }
 
+/**
+ * Where the face lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face and beard. Nothing of
+ * the interface may cover it (the order's badge hangs below it, at the tile's corner); a test measures against this box.
+ */
+export const FACE_BOX = { x0: 0.2, y0: 0.06, x1: 0.8, y1: 0.72 } as const;
+
 const v = (name: string): string => `var(--tevah-${name})`;
 
 const LOOKS: Readonly<Record<MemberId, Look>> = {
@@ -86,6 +92,7 @@ export function portrait(member: MemberId): HTMLElement {
   const box = document.createElement('span');
   box.className = 'portrait';
   box.dataset['member'] = member;
+  box.dataset['face'] = `${FACE_BOX.x0},${FACE_BOX.y0},${FACE_BOX.x1},${FACE_BOX.y1}`;
   box.append(svg(bust(LOOKS[member])));
   if (arrived.has(member)) showPicture(box, member);
   else startLoading(member);

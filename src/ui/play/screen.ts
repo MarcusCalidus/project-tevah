@@ -11,6 +11,7 @@ import type { Action, Controller } from '../../app/controller-interface.ts';
 import { t } from '../../i18n/index.ts';
 import type { MemberId, PlayerView } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
+import { refusalAnnouncement } from '../../i18n/keys.ts';
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
@@ -58,6 +59,11 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const live = h('div', 'visually-hidden');
   live.setAttribute('aria-live', 'polite');
   live.setAttribute('role', 'status');
+  // A refusal's notice stands at the edge, away from the focus: it is announced politely from a region of its own.
+  // (A status role is polite by itself; the hex announcement above keeps the explicit attribute that the closing's test reads.)
+  const noticeLive = h('div', 'visually-hidden');
+  noticeLive.setAttribute('role', 'status');
+  noticeLive.dataset['live'] = 'notices';
   const overlay = h('div', 'overlay');
   const dialog = h('div', 'dialog');
   dialog.setAttribute('role', 'dialog');
@@ -67,7 +73,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   mapHost.dataset['focus'] = 'map';
   mapHost.setAttribute('role', 'group');
   mapHost.setAttribute('aria-label', t('ui.map.label'));
-  root.append(mapHost, hudHost, overlay, live);
+  root.append(mapHost, hudHost, overlay, live, noticeLive);
 
   const ui: UiState = {
     hexOpen: false,
@@ -109,7 +115,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       return layoutFor(window.innerWidth, window.innerHeight);
     },
     viewing: false,
-    quiet: options.quiet === true,
     arkSketch: options.arkSketch,
     render,
     closeOverlay,
@@ -343,22 +348,41 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     root.dataset['status'] = status;
     root.dataset['turn'] = String(view.turn);
     root.dataset['layout'] = ctx.layout;
+    const noticeSaid = refusalAnnouncement(ui.notice);
+    if (noticeLive.textContent !== noticeSaid) noticeLive.textContent = noticeSaid;
     root.dataset['closing'] = String(closing);
     root.dataset['viewing'] = String(viewing);
     // Where the selection panel is open the tracker steps aside on a window with little room (see play.css).
     root.dataset['panel'] = String(ui.hexOpen && !failed && !viewing);
+    root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['selection'] = String(ui.hexOpen && ui.hex !== null && !failed && !viewing);
 
     if (failed) ui.popover = null;
     redraw(hudHost, () => (failed ? [] : buildHud(ctx, view)));
     // The strip may be one row or (with the longest texts) two: what hangs under it starts where it ends.
     const strip = hudHost.querySelector<HTMLElement>('.hud-top');
-    const setStripHeight = (): void => hudHost.style.setProperty('--strip-h', `${strip?.offsetHeight ?? 56}px`);
+    // The notices hang under it; the right column (the place panel, the plan) ends below them, never over them.
+    const notices = hudHost.querySelector<HTMLElement>('.hud-notices');
+    const head = hudHost.querySelector<HTMLElement>('.hud-head');
+    const dock = hudHost.querySelector<HTMLElement>('.hud-dock');
+    const setStripHeight = (): void => {
+      hudHost.style.setProperty('--strip-h', `${strip?.offsetHeight ?? 56}px`);
+      hudHost.style.setProperty('--notices-h', `${notices?.offsetHeight ?? 0}px`);
+      // Where the dock is one column at the bottom (a narrower window), it ends under the strip and the tracker, and a card that hangs from the strip ends above it.
+      hudHost.style.setProperty('--head-h', `${head?.offsetHeight ?? 0}px`);
+      hudHost.style.setProperty('--dock-h', `${dock?.offsetHeight ?? 0}px`);
+      // A card that hangs under the strip at the right (unity, the season) pushes the notices down: it never lies over one.
+      const hanging = hudHost.querySelector<HTMLElement>('.hud-popover-host[data-side="right"] .popover')?.offsetHeight ?? 0;
+      hudHost.style.setProperty('--popover-h', hanging > 0 ? `${hanging + 8}px` : '0px');
+    };
     setStripHeight();
     stripWatch?.disconnect();
     if (strip && typeof ResizeObserver !== 'undefined') {
       stripWatch = new ResizeObserver(setStripHeight);
       stripWatch.observe(strip);
+      if (notices) stripWatch.observe(notices);
+      if (head) stripWatch.observe(head);
+      if (dock) stripWatch.observe(dock);
     }
 
     const covered = renderOverlay(view);
@@ -496,9 +520,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     else if (ui.commissionOpen) ui.commissionOpen = false;
     else if (ui.reportOpen) ui.reportOpen = false;
     else if (ui.popover) {
-      const toggle = ui.popover.startsWith('stock:') ? ui.popover : ui.popover;
+      ui.opener = ui.popover;
       ui.popover = null;
-      ui.opener = toggle;
     } else if (ui.picking) ui.picking = null;
     else if (ui.hexOpen) {
       ui.hexOpen = false;
