@@ -142,7 +142,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:d232737f · de:78a510f0
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
 - [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
 - [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:bb21a22e · de:fc7c90af
 - [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
@@ -460,4 +460,4 @@ Five reads with the same fetch tool, one page each, each asking narrow yes-or-no
 - *Insight* "Ark", English (https://wol.jw.org/en/wol/d/r1/lp-e/1200000367): mentions none of the four parts and says nothing about supports while building; it does not describe the framing. Nothing in it is told in the entries, so the German article was not read again.
 - `note.assumption.ark_details` (new; decision 134): names the corner timbers and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names neither and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
 - `note.assumption.roof_window` (changed; decision 134): the roof's edge now juts out a little over the light gap, so that the look of roof and window is labelled in one entry; the rest says the same as before.
-- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once (`docs/tier1-rules.md`, section 17, items 25, 36 and 37).
+- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once (`docs/tier1-rules.md`, section 17, items 25 and 37).
