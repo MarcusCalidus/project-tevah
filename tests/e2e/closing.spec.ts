@@ -109,7 +109,11 @@ for (const lang of LANGS) {
 test('under reduced motion the camera is on the ark at once and stays there', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClosing(page, 'en');
-  await expect.poll(() => arkProblems(page, '.aside-complete .panel-wrap'), { timeout: 3_000 }).toEqual([]);
+  // The mark says the camera was put on the ark and the map has drawn a frame with it: with reduced motion that is all
+  // there is to wait for. Measure once, with no time limit of its own: on a loaded machine the page's main thread is
+  // busy with the map's next frames and a single measurement can take ten seconds, which a short poll cannot tell from
+  // a camera that is off the ark.
+  expect(await arkProblems(page, '.aside-complete .panel-wrap')).toEqual([]);
   const first = await map(page).getAttribute('data-centre-hex');
   await page.waitForTimeout(400);
   expect(await map(page).getAttribute('data-centre-hex')).toBe(first);
