@@ -1,0 +1,299 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HORNS, STRINGS, shapeOf } from '../../../src/audio/engine/ensemble-kinds.ts';
+import { run } from '../../../src/audio/engine/transport.ts';
+import type { Stage } from '../../../src/audio/engine/transport.ts';
+import { buildTimeline } from '../../../src/audio/music/timeline.ts';
+import type { TimedEvent } from '../../../src/audio/music/timeline.ts';
+import { frequencyOf, midiOf } from '../../../src/audio/pitch.ts';
+
+/** One bar of four seconds with a harp note on every beat, and one second in which it rings out. */
+const timeline = buildTimeline({ id: 'test.piece', tempo: 60, meter: 4, bars: [{ section: 's', harp: ['G3:1 A3:1 Bb3:1 C4:1'] }], tail: 1, seed: 1 });
+
+/** The audio context's clock, moved by hand, and instruments that only write down what they are told. */
+function desk() {
+  const clock = { currentTime: 10, state: 'running' };
+  const played: { event: TimedEvent; at: number }[] = [];
+  const log: string[] = [];
+  const stage: Stage = {
+    dispatch: (event, offset) => played.push({ event, at: offset + event.time }),
+    setPart: (part, level, at) => log.push(`${part} ${level} ${at}`),
+    fade: (at) => log.push(`fade ${at}`),
+    dispose: () => log.push('dispose'),
+  };
+  return { clock, played, log, stage };
+}
+
+describe('the player goes by the audio clock', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('hands the notes to the instruments a few seconds ahead, and no further', () => {
+    const { clock, played, stage } = desk();
+    const playback = run(clock, stage, timeline);
+    // The harp's notes are a hair early or late, as a hand plays them: count them by their beat.
+    expect(played.map(({ event }) => Math.round(event.time))).toEqual([0, 1, 2]);
+    expect(played[0]?.at).toBeCloseTo(10.12, 1);
+    clock.currentTime = 11;
+    vi.advanceTimersByTime(300);
+    expect(played.map(({ event }) => Math.round(event.time))).toEqual([0, 1, 2, 3]);
+    playback.stop();
+  });
+
+  it('does not end a piece while the audio clock stands still, however long the page waits', () => {
+    const { clock, log, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { onEnded: ended });
+    clock.currentTime = 12;
+    vi.advanceTimersByTime(60_000);
+    expect(ended).not.toHaveBeenCalled();
+    expect(log).toEqual([]);
+    expect(playback.stopped).toBe(false);
+
+    // Four seconds of music and one of ringing out, from 10.12 on.
+    clock.currentTime = 15.1;
+    vi.advanceTimersByTime(300);
+    expect(ended).not.toHaveBeenCalled();
+    clock.currentTime = 15.13;
+    vi.advanceTimersByTime(300);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(log).toEqual(['dispose']);
+    expect(playback.stopped).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes round again when it is looped, and never ends by itself', () => {
+    const { clock, played, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { loop: true, onEnded: ended });
+    for (let seconds = 11; seconds <= 30; seconds++) {
+      clock.currentTime = seconds;
+      vi.advanceTimersByTime(300);
+    }
+    expect(ended).not.toHaveBeenCalled();
+    expect(played.length).toBeGreaterThan(16);
+    // The second round begins exactly one length after the first.
+    expect((played[4]?.at ?? 0) - (played[0]?.at ?? 0)).toBeCloseTo(timeline.length, 6);
+    expect(playback.position()).toBeLessThan(timeline.length);
+    playback.stop();
+  });
+
+  it('frees the instruments after a stop only when the fade has been heard', () => {
+    const { clock, log, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { onEnded: ended });
+    clock.currentTime = 11;
+    playback.stop();
+    expect(log).toEqual(['fade 11']);
+    vi.advanceTimersByTime(60_000);
+    expect(log).toEqual(['fade 11']);
+    clock.currentTime = 11.3;
+    vi.advanceTimersByTime(100);
+    expect(log).toEqual(['fade 11', 'dispose']);
+    vi.advanceTimersByTime(60_000);
+    expect(log).toEqual(['fade 11', 'dispose']);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('fades a part in or out at the moment of the audio clock', () => {
+    const { clock, log, stage } = desk();
+    const playback = run(clock, stage, timeline);
+    clock.currentTime = 12;
+    playback.setPart('harp', 0);
+    playback.setPart('harp', -3);
+    expect(log).toEqual(['harp 0 12', 'harp 0 12']);
+    playback.stop();
+  });
+
+  it('frees them at once when the context has been closed', () => {
+    const { clock, log, stage } = desk();
+    const playback = run(clock, stage, timeline);
+    clock.state = 'closed';
+    playback.stop();
+    vi.advanceTimersByTime(100);
+    expect(log).toEqual(['fade 10', 'dispose']);
+  });
+
+  it('frees a piece whose context was closed under it, and tells nobody that it ended', () => {
+    const { clock, log, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { onEnded: ended });
+    clock.currentTime = 11;
+    clock.state = 'closed';
+    vi.advanceTimersByTime(300);
+    expect(log).toEqual(['dispose']);
+    expect(playback.stopped).toBe(true);
+    // Its timer is gone: nothing more happens, however long the page stays open.
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(log).toEqual(['dispose']);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('stops once: a second stop does nothing, and neither does a part that is set afterwards', () => {
+    const { clock, log, stage } = desk();
+    const playback = run(clock, stage, timeline);
+    clock.currentTime = 11;
+    playback.stop();
+    playback.stop();
+    playback.setPart('harp', 0.5);
+    clock.currentTime = 11.3;
+    vi.advanceTimersByTime(100);
+    playback.stop();
+    playback.setPart('harp', 0.5);
+    vi.advanceTimersByTime(60_000);
+    expect(log).toEqual(['fade 11', 'dispose']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('can be stopped while it rings out: it fades, and it is not said to have ended', () => {
+    const { clock, log, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { onEnded: ended });
+    // The last bar line was at 14.12; the piece rings out until 15.12.
+    clock.currentTime = 14.6;
+    vi.advanceTimersByTime(300);
+    playback.stop();
+    clock.currentTime = 16;
+    vi.advanceTimersByTime(300);
+    expect(log).toEqual(['fade 14.6', 'dispose']);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('ends after the round in which its loop is switched off, and goes round again when it is switched on in the last round', () => {
+    const { clock, played, stage } = desk();
+    const ended = vi.fn();
+    const playback = run(clock, stage, timeline, { loop: true, onEnded: ended });
+    const to = (seconds: number): void => {
+      clock.currentTime = seconds;
+      vi.advanceTimersByTime(300);
+    };
+    // The second round is from 14.12 to 18.12. The loop is switched off before that round's last note is handed
+    // on, which is when the player decides whether to go round again.
+    to(13);
+    playback.setLoop(false);
+    for (let seconds = 14; seconds <= 19; seconds++) to(seconds);
+    expect(played).toHaveLength(8);
+    expect(ended).not.toHaveBeenCalled();
+    to(19.13);
+    expect(ended).toHaveBeenCalledTimes(1);
+
+    // A piece that is in its only round is asked to go round after all.
+    const second = desk();
+    const again = run(second.clock, second.stage, timeline);
+    second.clock.currentTime = 13;
+    vi.advanceTimersByTime(300);
+    expect(second.played).toHaveLength(4);
+    second.clock.currentTime = 13.5;
+    again.setLoop(true);
+    second.clock.currentTime = 15;
+    vi.advanceTimersByTime(300);
+    expect(second.played.length).toBeGreaterThan(4);
+    expect((second.played[4]?.at ?? 0) - (second.played[0]?.at ?? 0)).toBeCloseTo(timeline.length, 6);
+    again.stop();
+  });
+
+  it('drops a note whose moment has passed while the page slept, but gives the pipe every note', () => {
+    const { clock, played, stage } = desk();
+    const both = buildTimeline({ id: 'test.piece', tempo: 60, meter: 4, bars: [{ section: 's', harp: ['G3:1 A3:1 Bb3:1 C4:1'], pipe: 'G4:1 A4:1 Bb4:1 C5:1' }, { section: 's', harp: ['G3:4'], pipe: 'G4:4' }], tail: 1, seed: 1 });
+    const playback = run(clock, stage, both);
+    // The timers did not run for four seconds.
+    clock.currentTime = 14;
+    vi.advanceTimersByTime(300);
+    const of = (part: string): number[] => played.filter(({ event }) => event.part === part).map(({ event }) => Math.round(event.time));
+    expect(of('pipe')).toEqual([0, 1, 2, 3, 4]);
+    expect(of('harp')).toEqual([0, 1, 2, 4]);
+    playback.stop();
+  });
+});
+
+describe('the strings and the horns', () => {
+  const pitches = ['G2', 'D3', 'G3', 'D4', 'G4', 'D5', 'G5'].map((name) => frequencyOf(midiOf(name)));
+
+  it.each([
+    ['strings', STRINGS],
+    ['horns', HORNS],
+  ] as const)('%s: soft is dark and loud is bright, on every note', (_name, kind) => {
+    for (const pitch of pitches) {
+      expect(kind.bright(pitch, 0.9)).toBeGreaterThan(1.5 * kind.bright(pitch, 0.35));
+      expect(kind.bright(pitch, 0.35)).toBeGreaterThan(pitch);
+      expect(kind.bright(pitch, 1)).toBeLessThanOrEqual(9000);
+    }
+  });
+
+  it.each([
+    ['strings', STRINGS],
+    ['horns', HORNS],
+  ] as const)('%s: several players to a note, none in tune with another, each in a place of their own', (_name, kind) => {
+    expect(kind.players.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(kind.players.map((player) => player.cents)).size).toBe(kind.players.length);
+    expect(new Set(kind.players.map((player) => player.place)).size).toBe(kind.players.length);
+    expect(new Set(kind.players.map((player) => player.rate)).size).toBe(kind.players.length);
+    expect(Math.abs(kind.players.reduce((sum, player) => sum + player.cents, 0) / kind.players.length)).toBeLessThan(2);
+    for (const name of ['F2', 'G3', 'G4', 'D6']) {
+      for (const player of kind.players) expect(Math.abs(kind.seat(midiOf(name)) + player.place)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('seats the high strings to the left of the low strings', () => {
+    expect(STRINGS.seat(midiOf('G5'))).toBeLessThan(STRINGS.seat(midiOf('G3')));
+    expect(STRINGS.seat(midiOf('G3'))).toBeLessThan(STRINGS.seat(midiOf('G2')));
+  });
+
+  const note = (name: string, duration: number, velocity = 0.6, accent = false) => ({ midi: midiOf(name), duration, velocity, accent });
+
+  it('plays a short note detached and a long one for its whole length; a bow leaves the string sooner than a horn stops', () => {
+    for (const kind of [STRINGS, HORNS]) {
+      expect(shapeOf(kind, note('G4', 0.25)).duration).toBeLessThan(0.25);
+      expect(shapeOf(kind, note('G4', 2)).duration).toBe(2);
+    }
+    expect(shapeOf(STRINGS, note('G4', 0.25)).duration).toBeLessThan(shapeOf(HORNS, note('G4', 0.25)).duration);
+  });
+
+  it('lets a bow begin the shortest note sooner than a horn can, and a long note grow slowly, where a horn has spoken within a tenth of a second; an accent begins a note twice as fast', () => {
+    expect(shapeOf(STRINGS, note('G4', 0.1)).attack).toBeLessThan(shapeOf(HORNS, note('G4', 0.1)).attack);
+    expect(shapeOf(STRINGS, note('G4', 3)).attack).toBeGreaterThan(4 * shapeOf(STRINGS, note('G4', 0.25)).attack);
+    expect(shapeOf(STRINGS, note('G4', 3)).attack).toBeLessThan(0.3);
+    expect(shapeOf(HORNS, note('G4', 3)).attack).toBeLessThan(0.1);
+    for (const kind of [STRINGS, HORNS]) {
+      for (const length of [0.25, 1, 4]) {
+        const plain = shapeOf(kind, note('G4', length));
+        expect(shapeOf(kind, note('G4', length, 0.6, true)).attack).toBeCloseTo(plain.attack / 2, 9);
+        // Every note is begun and let go within its own time.
+        expect(plain.attack).toBeLessThan(length);
+        expect(plain.release).toBeLessThanOrEqual(0.4);
+      }
+      expect(shapeOf(kind, note('G4', 4)).release).toBeGreaterThan(shapeOf(kind, note('G4', 0.25)).release);
+    }
+  });
+
+  it.each([
+    ['strings', STRINGS],
+    ['horns', HORNS],
+  ] as const)('%s: louder is louder and brighter, a low note is helped a little, and more players are fuller but not louder', (_name, kind) => {
+    const soft = shapeOf(kind, note('G4', 2, 0.35));
+    const loud = shapeOf(kind, note('G4', 2, 0.9));
+    expect(loud.level).toBeGreaterThan(2 * soft.level);
+    expect(loud.open).toBeGreaterThan(soft.open);
+
+    const low = shapeOf(kind, note('G2', 2));
+    const high = shapeOf(kind, note('G5', 2));
+    expect(low.level).toBeGreaterThan(high.level);
+    expect(low.level / high.level).toBeLessThan(1.7);
+
+    // The players of a note together carry the power of one player who plays alone.
+    const alone = shapeOf({ ...kind, players: kind.players.slice(0, 1) }, note('G4', 2));
+    const together = shapeOf(kind, note('G4', 2));
+    expect(kind.players.length * together.level ** 2).toBeCloseTo(alone.level ** 2, 9);
+  });
+
+  it('starts a horn a little under its pitch, and a string on it', () => {
+    expect(STRINGS.scoop).toBe(0);
+    expect(HORNS.scoop).toBeGreaterThan(0);
+    expect(HORNS.scoop).toBeLessThan(30);
+  });
+});
