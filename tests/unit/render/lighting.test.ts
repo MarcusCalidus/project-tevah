@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ENV, HEMI, LIGHT_FADE, LightFader, lightFor, Ramp, SKY_FILL, strength } from '../../../src/render/lighting.ts';
+import { DEPTH_BIAS_MAX, ENV, HEMI, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from '../../../src/render/lighting.ts';
 import type { Light, LightLevel } from '../../../src/render/lighting.ts';
+import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../../../src/art/light.ts';
+import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
+import type { Rgb } from '../../../src/art/palette.ts';
 
 /** How much the light may rise from one frame to the next, as a share of what it was. */
 const SMALL_SHARE = 0.02;
@@ -90,5 +93,85 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
 
   it('takes at least four tenths of a second', () => {
     expect(LIGHT_FADE).toBeGreaterThanOrEqual(0.4);
+  });
+});
+
+/** A palette colour in linear light. */
+const lin = (c: Rgb): [number, number, number] => [srgbToLinear(((c >> 16) & 255) / 255), srgbToLinear(((c >> 8) & 255) / 255), srgbToLinear((c & 255) / 255)];
+const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
+
+/**
+ * The light a face with normal (east, up, south) gets at the low level, as three.js adds it up: the
+ * sun by the angle to it, the even fill, the hemisphere between its earth and its sky tone. The
+ * fill's tone is the one index.ts gives it (the pale sky a third of the way to paper).
+ */
+function lowLight(n: { east: number; up: number; south: number }): [number, number, number] {
+  const l = Math.hypot(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south);
+  const cos = Math.max(0, (n.east * SUN_FROM.east + n.up * SUN_FROM.up + n.south * SUN_FROM.south) / l);
+  const sun = lin(SUN_TONE);
+  const pale = lin(PALETTE.sky.pale);
+  const paper = lin(PALETTE.paper.base);
+  const fill = pale.map((v, i) => v + ((paper[i] as number) - v) * 0.35);
+  const w = 0.5 * n.up + 0.5;
+  const sky = lin(SKY_SHADE_TONE);
+  const bounce = lin(BOUNCE_TONE);
+  return [0, 1, 2].map((i) => (sun[i] as number) * SUN * cos + (fill[i] as number) * SKY_FILL + ((bounce[i] as number) + ((sky[i] as number) - (bounce[i] as number)) * w) * HEMI) as [number, number, number];
+}
+
+describe('a warm sun and a cool shade (art/light.ts, step 13a)', () => {
+  it('takes its colours from the palette: the sun warm, the sky in the shade cool', () => {
+    const sun = lin(SUN_TONE);
+    const sky = lin(SKY_SHADE_TONE);
+    expect(sun[0]).toBeGreaterThan(sun[2]);
+    expect(sky[2]).toBeGreaterThan(sky[0]);
+  });
+
+  it('separates lit and shaded faces at the low level, by how light they are and by their colour, with no cast shadow at all', () => {
+    const lit = lowLight({ east: 0, up: 0, south: 1 });
+    const away = lowLight({ east: 0, up: 0, south: -1 });
+    const top = lowLight({ east: 0, up: 1, south: 0 });
+    // A wall facing the sun is clearly lighter than one facing away, the ground lighter still.
+    expect(luma(lit) / luma(away)).toBeGreaterThan(1.6);
+    expect(luma(top) / luma(away)).toBeGreaterThan(1.9);
+    // The face in the sun is warmer (less blue for its red) than the face in the shade.
+    expect(lit[2] / lit[0]).toBeLessThan((away[2] / away[0]) * 0.85);
+    // And the shade is never dark: the sky lights it with more than a third of what lights the ground.
+    expect(luma(away) / luma(top)).toBeGreaterThan(0.35);
+  });
+});
+
+describe('the sun’s shadow fitted to the view (lighting.ts shadowTuning)', () => {
+  it('is crisp close up and soft from the middle zooms out, changing smoothly', () => {
+    expect(shadowTuning(0.002, 0, 8).radius).toBeCloseTo(SHADOW_SOFT_CLOSE, 9);
+    expect(shadowTuning(0.01, 0.53, 20).radius).toBeCloseTo(SHADOW_SOFT_FAR, 9);
+    expect(SHADOW_SOFT_CLOSE).toBeLessThan(SHADOW_SOFT_FAR);
+    let last = shadowTuning(0.004, 0, 10).radius;
+    for (let i = 1; i <= 100; i++) {
+      const r = shadowTuning(0.004, i / 100, 10).radius;
+      expect(r).toBeGreaterThanOrEqual(last);
+      expect(r - last).toBeLessThan(0.2);
+      last = r;
+    }
+  });
+
+  it('keeps a person’s shadow at the feet close up: the biases are a few centimetres, not the former 40', () => {
+    // Close up at the high level a texel is about 0.002 world units (4 cm).
+    const close = shadowTuning(0.002, 0, 8);
+    expect(close.normalBias).toBeLessThan(0.005);
+    expect(close.normalBias).toBeGreaterThanOrEqual(NORMAL_BIAS_MIN);
+    expect(-close.bias * 8).toBeLessThan(0.004);
+    expect(close.bias).toBeLessThan(0);
+  });
+
+  it('never goes beyond the former fixed biases far out, and never below the floor', () => {
+    for (const texel of [0.0005, 0.002, 0.01, 0.05, 0.2]) {
+      for (const zoom of [0, 0.3, 0.6, 1]) {
+        const t = shadowTuning(texel, zoom, 30);
+        expect(t.normalBias).toBeLessThanOrEqual(NORMAL_BIAS_MAX);
+        expect(t.normalBias).toBeGreaterThanOrEqual(NORMAL_BIAS_MIN);
+        expect(-t.bias).toBeLessThanOrEqual(DEPTH_BIAS_MAX);
+        expect(t.bias).toBeLessThanOrEqual(0);
+      }
+    }
   });
 });

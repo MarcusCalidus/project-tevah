@@ -21,10 +21,19 @@ export interface Light {
   readonly env: number;
 }
 
-/** The hemisphere's strength, the environment's, and the fill that stands in for the environment (as strong as it). */
-export const HEMI = 0.15;
-export const ENV = 0.5;
-export const SKY_FILL = 3.2;
+/**
+ * The sun's strength, the hemisphere's, the environment's, and the fill that stands in for the
+ * environment (as strong as it: the ratio SKY_FILL / ENV, 6.4, is the one the map had before and is
+ * kept). The balance: a strong, warm sun and a weaker shade light
+ * whose cool part is the hemisphere's sky (art/light.ts tones), so that lit and shaded faces separate
+ * clearly while sunlit flat ground is as light as before (step 13a: sun 3.2, hemisphere 0.15,
+ * environment 0.5, fill 3.2 had sunlit ground about 1.6 times as light as shaded ground; now about
+ * 1.8 times, and walls facing the sun about 1.8 times as light as walls facing away, from 1.5).
+ */
+export const SUN = 4.0;
+export const HEMI = 0.6;
+export const ENV = 0.28;
+export const SKY_FILL = 2.2;
 /** How long the fill and the environment take to change places, seconds. */
 export const LIGHT_FADE = 0.6;
 
@@ -109,4 +118,41 @@ export class Ramp {
     this.value = this.from + (this.target - this.from) * k;
     return this.t < 1;
   }
+}
+
+/**
+ * Shadow softness (the filter's radius in texels of the shadow map): crisp close up, where a texel is
+ * a few centimetres and people, jars, doorways and steps should throw clean shadows; soft from the
+ * middle zooms out, as before (step 13a). It changes smoothly over the zoom range up to SHADOW_SOFT_UNTIL.
+ */
+export const SHADOW_SOFT_CLOSE = 1.5;
+export const SHADOW_SOFT_FAR = 4;
+export const SHADOW_SOFT_UNTIL = 0.4;
+/**
+ * Bias against shadow acne, in texels of the fitted shadow map: the depth bias, and the normal bias,
+ * which grows with the filter's reach. Measured in texels so that, close up, a shadow begins right at
+ * a person's feet and a jar's foot and is not shortened (the former fixed normal bias, 0.02 world
+ * units or 40 cm, ate most of a jar's shadow and the lower part of everyone's); never more than the
+ * former fixed values, never less than a floor that keeps the land's coarse shadow caster
+ * (terrain.ts, sunk 0.012 under the land) off the ground it lies under.
+ */
+export const DEPTH_BIAS_TEXELS = 0.8;
+export const NORMAL_BIAS_TEXELS = 1;
+export const NORMAL_BIAS_PER_SOFT = 0.5;
+export const NORMAL_BIAS_MIN = 0.0025;
+export const NORMAL_BIAS_MAX = 0.02;
+export const DEPTH_BIAS_MAX = 0.0005;
+
+/**
+ * The sun's shadow settings for a fitted shadow map: `texel` is the size of one of its texels on the
+ * land (world units), `zoom` the view's zoom (0 closest, 1 farthest), `depthRange` the shadow
+ * camera's far minus near (world units). Returns the filter radius (texels), the normal bias (world
+ * units) and the depth bias (a share of the depth range, negative as three.js takes it).
+ */
+export function shadowTuning(texel: number, zoom: number, depthRange: number): { radius: number; normalBias: number; bias: number } {
+  const t = Math.min(1, Math.max(0, zoom / SHADOW_SOFT_UNTIL));
+  const radius = SHADOW_SOFT_CLOSE + (SHADOW_SOFT_FAR - SHADOW_SOFT_CLOSE) * t * t * (3 - 2 * t);
+  const normalBias = Math.min(NORMAL_BIAS_MAX, Math.max(NORMAL_BIAS_MIN, (NORMAL_BIAS_TEXELS + NORMAL_BIAS_PER_SOFT * radius) * Math.max(0, texel)));
+  const bias = -Math.min(DEPTH_BIAS_MAX, (DEPTH_BIAS_TEXELS * Math.max(0, texel)) / Math.max(0.01, depthRange));
+  return { radius, normalBias, bias };
 }

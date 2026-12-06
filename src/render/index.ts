@@ -34,13 +34,13 @@
  * or given up on), `data-selected` (the selected hex index, or empty),
  * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
  * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
- * triangles drawn, 0 without an ark) and `data-ark-detail` ('near', 'low' or 'far': which of the kit's
- * levels of detail shows).
+ * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
+ * levels of detail shows) and `data-shadow-texel` (the sun's shadow map texel on the land, world units).
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { AmbientLight, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
@@ -66,13 +66,14 @@ import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
 import { patchObject, shared } from './shaders.ts';
-import { ENV, HEMI, LightFader, lightFor, Ramp, SKY_FILL, strength } from './lighting.ts';
+import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
 import { ArkLayer } from './ark.ts';
 import { shownAt, shownHex } from './explored.ts';
-import { SUN_FROM } from '../art/light.ts';
+import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
+import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { Phase } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
@@ -161,6 +162,16 @@ const SHADOW_PROBES: readonly (readonly [number, number])[] = [
 ];
 /** How far the sun's shadow camera stands from the point the view looks at, world units. */
 const SUN_DISTANCE = 40;
+/**
+ * The sun's shadow camera is turned so that its x axis runs along the land's east-west as seen from
+ * the sun: the view's footprint (wide along east-west) then fills its square shadow map with less
+ * waste than with the camera's default up, about a sixth more texels on the land at every zoom.
+ */
+const SUN_UP = ((): Vector3 => {
+  const east = new Vector3(1, 0, 0);
+  const across = east.addScaledVector(SUN_DIR, -east.dot(SUN_DIR)).normalize();
+  return new Vector3().crossVectors(SUN_DIR, across).normalize();
+})();
 /** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
@@ -222,19 +233,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const rect = mapRect(map);
   shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
 
-  const sun = new DirectionalLight(tone('paper', 'base'), 3.2);
+  // A warm morning sun and a cool sky in the shade (art/light.ts): lit and shaded faces separate by colour too.
+  const sun = new DirectionalLight(new Color(SUN_TONE), SUN);
+  // Bias, normal bias and softness follow the shadow map's texel as it is fitted to the view (fitShadow).
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = SHADOW_SOFT_FAR;
   // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
   sun.shadow.intensity = 0.85;
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
-  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), HEMI);
+  const sky = new HemisphereLight(new Color(SKY_SHADE_TONE), new Color(BOUNCE_TONE), HEMI);
   /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
-  // Nearly neutral, as the sky picture is mostly cloud: the palette's pale sky towards its paper, as the haze.
-  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.5), SKY_FILL);
+  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a third of the way to its paper.
+  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.35), SKY_FILL);
   scene.add(sky, skyFill);
   // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
   // comes, takes the fill's place over a fade.
@@ -261,6 +274,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   };
   const applyShadow = (): void => {
     sun.castShadow = quality.shadowMap > 0;
+    // The contact shadows under people and animals are darker where the sun casts none (contact.ts).
+    setContactLevel(sun.castShadow);
     if (quality.shadowMap > 0 && sun.shadow.mapSize.x !== quality.shadowMap) {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
@@ -438,8 +453,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
    * map along the sun's direction and draw every tree on it into the shadow map.
    */
   const sunProbe = new OrthographicCamera();
+  sunProbe.up.copy(SUN_UP);
+  sun.shadow.camera.up.copy(SUN_UP);
   const corner = new Vector3();
-  function fitShadow(): void {
+  function fitShadow(zoom: number): void {
     const tgt = rig.target(cam);
     sun.target.position.copy(tgt);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
@@ -483,6 +500,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     c.near = Math.max(0.5, z0 - 3);
     c.far = z1 + 0.5;
     c.updateProjectionMatrix();
+    // Softness and bias follow the texel's size on the land (lighting.ts shadowTuning).
+    const texel = Math.max(c.right - c.left, c.top - c.bottom) / Math.max(1, sun.shadow.mapSize.x);
+    const tuned = shadowTuning(texel, zoom, c.far - c.near);
+    sun.shadow.radius = tuned.radius;
+    sun.shadow.normalBias = tuned.normalBias;
+    sun.shadow.bias = tuned.bias;
+    container.dataset['shadowTexel'] = texel.toFixed(5);
   }
 
   let last = performance.now();
@@ -519,7 +543,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       scene.fog.far = cam.dist * 3.4;
     }
     // The sun's shadow covers what is in view: sharp close up, still whole far out.
-    if (sun.castShadow) fitShadow();
+    if (sun.castShadow) fitShadow(zoom);
     // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
     // (in the haze) and at the far zooms, where a tree is a few pixels.
     objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
