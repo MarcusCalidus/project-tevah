@@ -105,12 +105,10 @@ function frontOf(t: ThingPlace): Point {
   return { x: Math.sin(-t.rotation), y: Math.cos(-t.rotation) };
 }
 
-/** The village people of one settlement. */
-export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
-  const h = map.hexes[hex];
-  if (!h || h.terrain !== 'settlement') return [];
+/** What stands in a settlement's yard, as rough rounds (world units): houses, tents, the smithy and its wares, the pen, the stalls. Nobody stands on them. */
+export function settlementPieces(map: GameMap, hex: number): { x: number; y: number; r: number }[] {
   const l = settlementLayout(map, hex);
-  const pieces = [
+  return [
     ...l.clusters.map((t) => ({ x: t.x, y: t.y - 0.14 * t.scale, r: 0.3 * t.scale })),
     ...l.dwellings.map((t) => ({ x: t.x, y: t.y, r: 0.14 })),
     ...l.tents.map((t) => ({ x: t.x, y: t.y, r: 0.16 })),
@@ -119,6 +117,14 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     ...(l.pen ? [{ x: l.pen.x, y: l.pen.y, r: 0.15 }] : []),
     ...l.stalls.map((t) => ({ x: t.x, y: t.y, r: 0.07 })),
   ];
+}
+
+/** The village people of one settlement. */
+export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
+  const h = map.hexes[hex];
+  if (!h || h.terrain !== 'settlement') return [];
+  const l = settlementLayout(map, hex);
+  const pieces = settlementPieces(map, hex);
   const placed: Point[] = [];
   const out: PersonPlace[] = [];
   const rounds = roundThingsAt(map, hex);

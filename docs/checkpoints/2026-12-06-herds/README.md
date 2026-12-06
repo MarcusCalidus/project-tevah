@@ -31,7 +31,7 @@ Screenshots of the built game at 1440×900 (desktop), 1180×820 (tablet) and 844
 
 ## What changed
 
-Taken with `npm run checkpoint -- herds --fixture midgame --map`. The settlements' pens hold animated herds (two or three sheep and goats, inside the pen, clear of its stones and of one another); the still animals are gone; the herder walks close beside the pen, never on its wall. The pictures are still (`?still=1`): every animal at rest at its first spot. The herd is in `midgame-settlement-desktop-en.png`.
+Taken with `npm run checkpoint -- herds --fixture midgame --map` and, from close above the pen at settlement 309, `npm run checkpoint -- herds --fixture midgame --name pen --query "still=1&quality=high&hex=309&zoom=0.12"` (`pen-*.png`). The settlements' pens hold animated herds (two or three sheep and goats, inside the pen, clear of its stones and of one another); one or two head of cattle graze on open ground beside the pen, near the herder; the still animals are no longer drawn; the herder walks close beside the pen, never on its wall. The family's home has no pen and no animals (it had none before either). The pictures are still (`?still=1`): every animal at rest at its first spot.
 
 
 ## What to look at

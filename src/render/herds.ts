@@ -21,7 +21,8 @@ import { AnimationMixer, Frustum, Group, Matrix4, Mesh, SkinnedMesh, Sphere, Vec
 import type { AnimationAction, AnimationClip, Camera, Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { ANIMAL_BODY, herdPose, herdsOf } from '../art/herds.ts';
+import { allHerdsOf } from '../art/cattle.ts';
+import { ANIMAL_BODY, herdPose } from '../art/herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip, HerdPose } from '../art/herds.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
@@ -42,7 +43,7 @@ const CALM_AT = 0.3;
 
 /** The herds shown for a view: on shown hexes, every spot clear of the mist's spill. */
 export function shownHerds(map: GameMap, view: PlayerView): HerdAnimalPlace[] {
-  return herdsOf(map).filter((a) => shownHex(map, view, a.hex) && a.spots.every((p) => shownAt(map, view, p.x, p.y)));
+  return allHerdsOf(map).filter((a) => shownHex(map, view, a.hex) && a.spots.every((p) => shownAt(map, view, p.x, p.y)));
 }
 
 /**

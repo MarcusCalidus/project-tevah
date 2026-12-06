@@ -234,3 +234,75 @@ describe('the herder', () => {
     }
   });
 });
+
+describe('the cattle beside the pen', () => {
+  it('graze on their own settlement’s open ground near the herder, clear of fields, paths, water, buildings, the pen’s stones, people and one another, in every fixture', async () => {
+    const { cattleAt, CATTLE_NEAR_HERDER } = await import('../../../src/art/cattle.ts');
+    const { groundModel, hexDistance, MAT, newSample, sampleGround } = await import('../../../src/art/ground.ts');
+    const { settlementPieces } = await import('../../../src/art/people.ts');
+    const { worldCentre } = await import('../../../src/art/hex.ts');
+    const { FIXTURES, fixtureState, playerView } = await import('../../../src/sim/index.ts');
+    const { shownHerds } = await import('../../../src/render/herds.ts');
+    const model = groundModel(map);
+    const sample = newSample();
+    let cattle = 0;
+    for (const s of herds) {
+      const herd = cattleAt(map, s);
+      expect(herd.length).toBeGreaterThanOrEqual(1);
+      expect(herd.length).toBeLessThanOrEqual(2);
+      const h = map.hexes[s] as { col: number; row: number };
+      const c = worldCentre(h.col, h.row);
+      const pen = settlementLayout(map, s).pen;
+      const pieces = settlementPieces(map, s).filter((p) => !pen || Math.hypot(p.x - pen.x, p.y - pen.y) > 1e-9);
+      const people = villageLayout(map, s);
+      const herder = people.find((p) => p.move === 'herd');
+      for (const a of herd) {
+        cattle++;
+        expect(['cow', 'bull']).toContain(a.animal);
+        const r = bodyRadius(a.animal);
+        const ps = [herdPose(a, 0.8, null)];
+        for (let t = 0; t <= 600; t += 0.5) ps.push(herdPose(a, 0.8, t));
+        for (const p of ps) {
+          // Within a short walk of the herder.
+          if (herder) expect(Math.hypot(p.x - herder.x, p.y - herder.y)).toBeLessThanOrEqual(CATTLE_NEAR_HERDER.max + 1e-9);
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            const q = { x: p.x + (Math.cos(ang) * r) / W, y: p.y + (Math.sin(ang) * r) / W };
+            // On their own hex, on open ground: never a field, a path, water or tar.
+            expect(hexDistance(q.x - c.x, q.y - c.y)).toBeLessThan(0.5);
+            sampleGround(model, q.x, q.y, 64, sample);
+            expect([MAT.meadow, MAT.hill, MAT.clay]).toContain(sample.mat);
+            expect(sample.wear).toBeLessThanOrEqual(0.05);
+            // Clear of the pen's stones, measured against the file.
+            expect(share(inPenFrame(s, q))).toBeGreaterThan(PEN_RING.outer);
+          }
+          for (const b of pieces) expect(Math.hypot(p.x - b.x, p.y - b.y)).toBeGreaterThanOrEqual(b.r + r / W - 1e-9);
+          for (const person of people) {
+            const pts = person.route && person.route.length >= 2 ? person.route : [{ x: person.x, y: person.y }];
+            for (const q of pts) expect(Math.hypot(p.x - q.x, p.y - q.y) * W).toBeGreaterThanOrEqual(r + 0.5);
+          }
+        }
+      }
+      // Never through one another, nor through the pen's animals.
+      const all = [...herdAt(map, s), ...herd];
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i] as HerdAnimalPlace;
+          const b = all[j] as HerdAnimalPlace;
+          let least = Infinity;
+          for (let t = 0; t <= 300; t += 1) {
+            for (let u = 0; u <= 300; u += 7) {
+              const p = herdPose(a, 0.6, t);
+              const q = herdPose(b, 0.6, u);
+              least = Math.min(least, Math.hypot(p.x - q.x, p.y - q.y) * W);
+            }
+          }
+          expect(least).toBeGreaterThanOrEqual(bodyRadius(a.animal) + bodyRadius(b.animal) - 1e-6);
+        }
+      }
+    }
+    expect(cattle).toBeGreaterThan(0);
+    // And in every fixture they stand where they are explored, with the pen's animals.
+    for (const f of FIXTURES) for (const a of shownHerds(map, playerView(fixtureState(f)))) expect(map.hexes[a.hex]?.terrain).toBe('settlement');
+  });
+});
