@@ -144,7 +144,8 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
 - [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
-- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:f7199c6f · de:574021c2
+- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:bb21a22e · de:fc7c90af
+- [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:c2f4477a · de:0ffca2d6
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
@@ -449,3 +450,13 @@ Genesis 6 read once in each language (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty
 
 - `note.assumption.build_order` (new; decision 91; `docs/tier1-rules.md`, sections 7 and 8): the fixed order of stages, and the entrance planned with the hull and built right after the hull frame, are a game assumption. Its own entry, so that `note.assumption.amounts` (amounts and the number of stages) and `note.assumption.entrance` (the entrance's look) each keep one matter. Genesis 6:14-16 is cited, not told again.
 - Read against decisions 89 to 91 and left as they are: `note.assumption.amounts` (eight stages is still the count for the commanded design with three decks; it names no amount), `note.assumption.lamech_timing` (the coating, which still starts the panel, is now stage 7 of 8, so "a late stage" still fits), `note.assumption.entrance` (it speaks of the look, not of when the entrance is built), `note.assumption.rest_comfort` (rest days stay a game assumption whether the plan starts with them or not), `worship.topic.ark_instructions` (it lists the instructions, not an order of building), the instruction panels, `failure.design_mismatch`, and every other entry: none puts the entrance last, gives an order of building, or names a number of beams or tar. Section 17 of the rules gained one item with this step: item 36, the order of building, which `note.assumption.build_order` tells.
+
+### 2026-12-06: the ark's corner timbers, roof edge, blocks and entrance (decision 134), `content` agent
+
+Five reads with the same fetch tool, one page each, each asking narrow yes-or-no questions; no text of the pages is recorded here.
+
+- Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6): verses 14 to 16, their footnotes and study notes say nothing of corner timbers, an edge or overhang of the roof, a frame of the entrance, a ramp or way up, or anything the ark stood on while it was built. The footnote's other reading of the window is a sloping roof, not an overhang. No divine name in verses 14 to 16. The German summary named „Lichtöffnung“ when asked for the side opening's word; „Eingang“ is kept as the fixed word (decision 57), as `instruction.door.body` already has it.
+- Genesis 7, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/7, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/7): in 7:16 Jehovah / Jehova shuts the door („Tür“); verses 1 to 16 describe neither the door's form nor its frame, a ramp, the corners, the roof's edge or what the ark stood on.
+- *Insight* "Ark", English (https://wol.jw.org/en/wol/d/r1/lp-e/1200000367): mentions none of the four parts and says nothing about supports while building; it does not describe the framing. Nothing in it is told in the entries, so the German article was not read again.
+- `note.assumption.ark_details` (new; decision 134): names the corner timbers, the roof's lip over the light gap and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names none of them and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
+- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once.
