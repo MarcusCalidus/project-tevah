@@ -168,9 +168,9 @@ describe('section 5: work and the tasks', () => {
     const result = resolveOk(scaffolding, plan({ shem: { task: 'join', hex: map.ark } }));
     expect(result.state.built.frame).toBeCloseTo(0.8 * 9 * 1.2 * 1.15, 9);
     expect(result.state.stock.beams).toBeCloseTo(100 - 0.8 * 9 * 1.2 * 1.15, 9);
-    const nearlyDone = patch(frame, { built: { ...frame.built, frame: 598 } });
+    const nearlyDone = patch(frame, { built: { ...frame.built, frame: 718 } });
     const capped = resolveOk(nearlyDone, plan({ shem: { task: 'join', hex: map.ark } }));
-    expect(capped.state.built.frame).toBe(600);
+    expect(capped.state.built.frame).toBe(720);
     expect(capped.state.stock.beams).toBeCloseTo(98, 9);
   });
 

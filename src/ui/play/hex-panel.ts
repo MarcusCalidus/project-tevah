@@ -3,6 +3,7 @@ import { t } from '../../i18n/index.ts';
 import { cargoKey, memberKey, orderKey, smithRepairKey, terrainKey } from '../../i18n/keys.ts';
 import { MEMBERS, getMap } from '../../sim/index.ts';
 import type { MemberId, Order, OrderCheck, PlayerView } from '../../sim/index.ts';
+import { missingLine } from '../design/missing.ts';
 import { button, h } from '../dom.ts';
 import type { Ctx } from './ctx.ts';
 import { shownAmount } from './logic.ts';
@@ -47,6 +48,11 @@ function orderRow(ctx: Ctx, member: MemberId, hex: number, order: Order, check: 
     if (ctx.host.isThreatened(hex) === true) row.append(h('span', 'order-detail order-warning', t('ui.hex.threatened_note')));
   } else {
     row.append(h('span', 'order-detail order-refusal', ctx.refusalText(check.reason)));
+    // A design that is not set: say which part, and offer the design screen.
+    if (check.reason === 'design_not_set') {
+      const which = missingLine(ctx.host.view()?.designMissing ?? [], { one: 'ui.design.missing_one', two: 'ui.design.missing_two' });
+      if (which !== null) row.append(h('span', 'order-detail', which));
+    }
   }
   if (set) row.append(h('span', 'order-detail order-set', t('ui.hex.ordered')));
   return row;
@@ -87,6 +93,7 @@ export function buildHexPanel(ctx: Ctx, view: PlayerView): HTMLElement[] {
   const stack = h('div', 'stack');
   for (const { order, check } of list) {
     stack.append(orderRow(ctx, ui.member, hex, order, check));
+    if (!check.ok && check.reason === 'design_not_set') stack.append(button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: `design:${order.task}` }));
   }
   orders.append(stack);
   if (ui.notice) orders.append(h('p', 'notice-line', ui.notice));

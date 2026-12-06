@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSET_BUDGET_BYTES, checkAssets, checkBuild, checkManifest, checkSource, checkStray } from '../../tools/asset-check/check.ts';
+import { ASSET_BUDGET_BYTES, checkAssets, checkBuild, checkFontLicences, checkManifest, checkSource, checkStray } from '../../tools/asset-check/check.ts';
 import { renderCredits } from '../../tools/assets/credits.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
@@ -323,5 +323,45 @@ describe('asset check: all parts together', () => {
     expect(checkAssets(root)).toEqual([expect.stringContaining('docs/assets.md')]); // the credits page is generated (decision 63)
     writeFileSync(join(root, 'docs', 'assets.md'), renderCredits(root));
     expect(checkAssets(root)).toEqual([]);
+  });
+});
+
+describe('fonts (decision 88): on record, SIL OFL, with the licence text beside them', () => {
+  const OFL = 'This Font Software is licensed under the SIL Open Font License, Version 1.1.';
+  const font = (change: Record<string, unknown> = {}) => entry('assets/fonts/f/F.woff2', 'font', change);
+
+  it('passes a font that is on record with the OFL and its licence text beside it', () => {
+    const root = repo({ 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/OFL.txt': OFL }, withFiles([font()]));
+    expect(checkManifest(root)).toEqual([]);
+    expect(checkFontLicences(root)).toEqual([]);
+  });
+
+  it('accepts the licence text under another usual name (LICENSE.md)', () => {
+    expect(checkFontLicences(repo({ 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/LICENSE.md': OFL }, withFiles([font()])))).toEqual([]);
+  });
+
+  it('fails a font with no licence text beside it, or a licence file that is not the OFL', () => {
+    expect(checkFontLicences(repo({ 'assets/fonts/f/F.woff2': 'font' }, withFiles([font()])))[0]).toContain('SIL Open Font License');
+    expect(checkFontLicences(repo({ 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/OFL.txt': 'all rights reserved' }, withFiles([font()])))[0]).toContain('SIL Open Font License');
+    // the aggregate check carries it
+    expect(checkAssets(repo({ 'assets/fonts/f/F.woff2': 'font' }, withFiles([font()]))).join('\n')).toContain('SIL Open Font License');
+  });
+
+  it('fails a font that is not on record', () => {
+    const root = repo({ 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/OFL.txt': OFL }, withFiles([]));
+    expect(problems(root)).toContain('assets/fonts/f/F.woff2: has no entry');
+  });
+
+  it('fails a font whose licence is not the OFL, and a font that claims to be our own', () => {
+    const files = { 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/OFL.txt': OFL };
+    expect(problems(repo(files, withFiles([font({ licence: 'CC0-1.0' })])))).toContain('not allowed for a font');
+    expect(problems(repo(files, withFiles([font({ licence: 'MIT' })])))).toContain('not allowed for a font');
+    expect(problems(repo({ ...files, 'tools/f.py': '#' }, withFiles([font({ licence: 'own', source: 'tools/f.py' })])))).toContain('a font is never "own"');
+  });
+
+  it('fails a font file in the build output that is not in the manifest, and a font outside assets/', () => {
+    const root = repo({ 'assets/fonts/f/F.woff2': 'font', 'assets/fonts/f/OFL.txt': OFL, 'dist/fonts/f/G.woff2': 'other' }, withFiles([font()]));
+    expect(checkBuild(join(root, 'dist'), root).join('\n')).toContain('dist/fonts/f/G.woff2: an asset in the build output that is not in');
+    expect(checkStray(repo({ 'src/ui/F.woff2': 'font' })).join('\n')).toContain('src/ui/F.woff2');
   });
 });

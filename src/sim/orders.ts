@@ -1,7 +1,7 @@
 import { FOOD_PER_SEASON } from './data/food.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SMITH_PRICE, TOOL_FULL } from './data/tools.ts';
-import { currentStage, stageAmount, stageFinished } from './design.ts';
+import { currentStage, stageFinished, stageReady } from './design.ts';
 import { HEX_COUNT, neighbours } from './hex.ts';
 import { TOOL_SETS } from './ids.ts';
 import type { MemberId, TaskId, TerrainId } from './ids.ts';
@@ -91,14 +91,15 @@ export function checkOrder(state: GameState, member: MemberId, given: Order): Or
     case 'join': {
       const stage = currentStage(state);
       if (!stage || STAGE_DEFS[stage].material !== 'beams') return { ok: false, reason: 'wrong_stage' };
-      if (stageAmount(state.design, stage) === null) return { ok: false, reason: 'design_not_set' };
+      // Section 8: every section the stage waits for is set (the frame: the hull and the entrance, decision 91).
+      if (!stageReady(state.design, stage)) return { ok: false, reason: 'design_not_set' };
       if (!hasSkill(state, 'carpentry') || !hasSkill(state, STAGE_DEFS[stage].skill)) return { ok: false, reason: 'skill_missing' };
       break;
     }
     case 'coat': {
       const stage = currentStage(state);
       if (stage !== 'coating') return { ok: false, reason: 'wrong_stage' };
-      if (stageAmount(state.design, stage) === null) return { ok: false, reason: 'design_not_set' };
+      if (!stageReady(state.design, stage)) return { ok: false, reason: 'design_not_set' };
       if (!hasSkill(state, 'hull_coating')) return { ok: false, reason: 'skill_missing' };
       break;
     }

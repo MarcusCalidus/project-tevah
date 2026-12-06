@@ -47,7 +47,7 @@ export { newGame } from './newgame.ts';
 export { resolveSeason } from './resolve.ts';
 /** What one member's order produced or is expected to produce. */
 export type { Output } from './resolve.ts';
-/** emptyPlan(): a plan with nothing set (no worship, no rest, everybody stays). */
+/** emptyPlan(): the plan a new season starts with: rest days kept (decision 89), no worship evening, everybody stays. */
 export { emptyPlan } from './api.ts';
 
 // The map (section 2).
@@ -64,8 +64,13 @@ export { hexIndex, neighbours, distance, hexesWithin } from './hex.ts';
 // The design (sections 7 and 8).
 /** setDesign(state, section, values): sets parameters of one section; refused once its check has passed. */
 export { setDesign } from './design.ts';
-/** stageAmount(design, stage), stageList(design), currentStage(source), designNeeded(source): stages and what must be set first. */
-export { stageAmount, stageList, currentStage, designNeeded } from './api.ts';
+/**
+ * stageAmount(design, stage), stageList(design), currentStage(source): the stages in build order
+ * (the entrance right after the frame, decision 91). designNeeded(source): the first section that
+ * must be set before the current stage can be worked on; designMissing(source): all of them, the
+ * hull first (the frame waits for the hull and the entrance).
+ */
+export { stageAmount, stageList, currentStage, designNeeded, designMissing } from './api.ts';
 export type { DesignResult, SectionValues } from './design.ts';
 /** Every design parameter with its section, options and commanded value. */
 export { DESIGN_PARAMETERS } from './data/design.ts';

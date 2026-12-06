@@ -113,6 +113,7 @@ export function serializePlan(campaign: Campaign, plan: SeasonPlan): string {
 
 /** The stored plan if it belongs to this campaign's season, fitted to it; otherwise an empty plan. */
 export function readPlan(text: string | null, campaign: Campaign): SeasonPlan {
+  // A plan stored before decision 89 (rest kept from the start) keeps the settings it was stored with, rest off included: it is the player's stored plan, not a new one.
   if (text === null) return emptyPlan();
   let data: unknown;
   try {

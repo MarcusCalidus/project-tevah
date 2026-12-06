@@ -72,7 +72,7 @@ export const SOURCE_FILE_EXTENSIONS: readonly string[] = ['blend', 'blend1', 'ps
 const isSourceFile = (file: string): boolean => SOURCE_FILE_EXTENSIONS.includes(ext(file));
 /** Licence and credit texts that travel with an asset; they need no manifest entry. */
 const LICENCE_FILE = /^(?:OFL[^/]*\.txt|LICEN[CS]E[^/]*|COPYING[^/]*|[^/]*\.licen[cs]e\.txt|CREDITS\.md)$/i;
-const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file));
+export const isLicenceFile = (file: string): boolean => LICENCE_FILE.test(basename(file));
 
 const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
 
@@ -227,8 +227,13 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
     else if (typeof page !== 'string' || !isHttpsAddress(page.trim())) fail('field "licencePage" is not an https address');
   }
   const kind = entry.kind;
+  if (licence === 'own' && kind === 'font') fail('a font is never "own": it comes from an open-licensed project, with the licence OFL-1.1 (CONTRIBUTING section 4)');
   if (licence !== '' && (kind === 'model' || kind === 'texture' || kind === 'font')) {
     if (licence === 'own') {
+      if (kind === 'font') {
+        // reported above
+        return problems;
+      }
       const source = typeof entry.source === 'string' ? entry.source.trim() : '';
       const full = resolve(root, source);
       const rel = relative(root, full);
@@ -318,6 +323,35 @@ export function checkManifest(root: string): string[] {
   }
   if (total > ASSET_BUDGET_BYTES) {
     problems.push(`${ASSETS_DIR}/ is ${(total / 1048576).toFixed(1)} MB, over the budget of ${(ASSET_BUDGET_BYTES / 1048576).toFixed(0)} MB (ASSET_BUDGET_BYTES in tools/asset-check/check.ts).`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------- the licence text beside a font
+
+/**
+ * The SIL Open Font License asks that the licence text travels with the font. Every font on record needs, in its own folder,
+ * a licence file (OFL*.txt, LICENSE*, COPYING*) that holds the text of the SIL Open Font License.
+ */
+export function checkFontLicences(root: string): string[] {
+  const manifestFile = join(root, MANIFEST_PATH);
+  if (!existsSync(manifestFile)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(manifestFile, 'utf8'));
+  } catch {
+    return []; // checkManifest reports it
+  }
+  if (!isObject(parsed) || !Array.isArray(parsed.files)) return [];
+  const problems: string[] = [];
+  const folders = new Set<string>();
+  for (const entry of parsed.files) {
+    if (isObject(entry) && entry.kind === 'font' && typeof entry.path === 'string') folders.add(posix(entry.path.slice(0, Math.max(0, entry.path.lastIndexOf('/')))));
+  }
+  for (const folder of folders) {
+    const full = join(root, folder);
+    const texts = existsSync(full) ? readdirSync(full).filter((name) => isLicenceFile(name)).map((name) => readFileSync(join(full, name), 'utf8')) : [];
+    if (!texts.some((text) => /SIL OPEN FONT LICENSE/i.test(text))) problems.push(`${folder}/: a font's folder must hold the text of the SIL Open Font License (OFL.txt or LICENSE.md) beside the font.`);
   }
   return problems;
 }
@@ -444,6 +478,7 @@ export function checkAssets(root: string): string[] {
   const e2e = join(root, 'dist-e2e');
   return [
     ...checkManifest(root),
+    ...checkFontLicences(root),
     ...checkStray(root),
     ...checkBuild(join(root, 'dist'), root),
     ...(existsSync(e2e) ? checkBuild(e2e, root) : []),

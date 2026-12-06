@@ -1,10 +1,11 @@
 /** The plan: eight members and their orders, the worship evening, rest, the forecast, and the end of the season. */
 import { t } from '../../i18n/index.ts';
-import { forecastNotes, lineText, memberKey, orderKey, prepareTopicKeys, refusalKey, sectionKey, seasonKey, skillKey, worshipFormatKey } from '../../i18n/keys.ts';
+import { forecastNotes, lineText, memberKey, orderKey, prepareTopicKeys, refusalKey, seasonKey, skillKey, worshipFormatKey } from '../../i18n/keys.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import { MEMBERS, PREPARE_TOPICS, WORSHIP_FORMATS, getMap } from '../../sim/index.ts';
 import type { MemberId, Output, PlayerView, PrepareTopic, SkillId, WorshipFormat } from '../../sim/index.ts';
 import { button, h, select } from '../dom.ts';
+import { missingLine } from '../design/missing.ts';
 import { createCheckMark } from '../mark.ts';
 import type { Ctx } from './ctx.ts';
 import { endangered as endangeredBy, idleMembers, orderHex, shownAmount, suggestedPlaces } from './logic.ts';
@@ -192,10 +193,10 @@ export function buildPlanPanel(ctx: Ctx, view: PlayerView): HTMLElement[] {
 
   const body = h('div', 'sheet-body');
   body.dataset['scroll'] = 'plan';
-  const needed = host.designNeeded();
+  const needed = missingLine(view.designMissing, { one: 'ui.plan.design_needed', two: 'ui.plan.design_needed_two' });
   if (needed !== null) {
     const note = h('section', 'group note');
-    note.append(h('p', undefined, t('ui.plan.design_needed', { section: t(sectionKey(needed)) })), button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: 'open-design' }));
+    note.append(h('p', undefined, needed), button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: 'open-design' }));
     body.append(note);
   }
   const rows = h('section', 'group');

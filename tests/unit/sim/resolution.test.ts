@@ -58,7 +58,7 @@ describe('section 16: order of one season’s resolution', () => {
     const frame = learn(atStage(exploreAll(quietGame()), 'frame'), 'carpentry');
     const state = patch(frame, {
       design: { ...frame.design, hull_width: 40 },
-      built: { ...frame.built, frame: 560 },
+      built: { ...frame.built, frame: 672 },
       passed: [],
       stock: { ...frame.stock, beams: 50, larder: 0 },
     });
@@ -104,11 +104,13 @@ describe('section 16: order of one season’s resolution', () => {
 
 describe('section 19: the end of tier 1', () => {
   const finished = (stores: number): GameState => {
-    const all = atStage(learn(exploreAll(newGame(quietSeed(100))), 'field_care', 'food_drying', 'store_keeping'), 'door');
+    const all = atStage(learn(exploreAll(newGame(quietSeed(100))), 'field_care', 'food_drying', 'store_keeping'), 'window');
+    // Decision 91: the window is the last stage; the entrance was built second.
     const last = stageList(all.design).at(-1)!;
+    expect(last).toBe('window');
     return patch(all, {
       turn: 100,
-      built: { ...all.built, [last]: 50 },
+      built: { ...all.built, [last]: 36 },
       passed: [...all.passed],
       stock: { ...all.stock, stores, larder: 100 },
     });
@@ -116,6 +118,7 @@ describe('section 19: the end of tier 1', () => {
 
   it('is complete when every section has passed its check and the stores hold at least 240', () => {
     const almost = resolveOk(finished(STORES_TARGET - 10), plan({}));
+    expect(almost.state.passed).toContain('window');
     expect(almost.state.passed).toContain('door');
     expect(almost.state.complete).toBe(false);
     const done = resolveOk(finished(STORES_TARGET), plan({ shem: { task: 'store', hex: map.home }, ham: { task: 'store', hex: map.home } }));

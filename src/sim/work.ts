@@ -102,9 +102,12 @@ export function normalizePlan(state: GameState, plan: SeasonPlan): SeasonPlan {
   };
 }
 
-/** A plan with nothing set: no worship, no rest, everybody stays. */
+/**
+ * Section 4: the plan a new season starts with: rest days kept (decision 89), no worship evening
+ * (a choice the player makes each season), no talk, no comfort, no focus, everybody stays.
+ */
 export function emptyPlan(): SeasonPlan {
-  return { worship: 'none', prepareTopic: null, rest: false, talk: false, comfort: false, focusSkill: null, orders: {} };
+  return { worship: 'none', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: {} };
 }
 
 /** Section 5: the plan factor of one member (1 minus the costs of section 4). Expects a normalized plan. */

@@ -37,6 +37,7 @@ const FIXTURE_WALK = spec('pseudo-walk'); // every fixture in the pseudo-languag
 const TITLE = spec('title');
 const PLAY = spec('play'); // the play screen: the three sizes of the gate only
 const CLOSING = spec('closing'); // the finished ark behind the closing: every project that shows the map and the screens
+const FONTS = spec('fonts'); // the two typefaces: no change of face in view, and where each kind of text takes which face
 const PLAY_NARROW = spec('play-narrow'); // the play screen on an upright tablet and in narrow windows: the three layout projects only
 const INTERFACE = [spec('screens'), spec('design'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
 const ROTATE_SCREENS = spec('rotate-screens'); // the upright phone only
@@ -79,12 +80,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [PLAY, CLOSING, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
+    testIgnore: [PLAY, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [PLAY, PLAY_NARROW, CLOSING, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
+    testIgnore: [PLAY, PLAY_NARROW, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },

@@ -1,9 +1,84 @@
+/*
+ * The game's two typefaces (decision 88; both SIL Open Font License, in assets/fonts/, on record in assets/manifest.json and
+ * docs/assets.md). They are served from the game's own address: the files are copied from assets/ to the root of the build
+ * (`/fonts/...` is Vite's public folder), and nothing is fetched from another host.
+ *
+ * Text never changes face in view (CONTRIBUTING section 4). Before the first screen is drawn, `src/app/fonts.ts` asks for both
+ * files and waits for them for at most about a second and a half. If they arrived, the root gets the class `fonts-loaded` and the
+ * whole visit is set in the two faces from the first picture on; if not, the visit stays in the system fonts below and the
+ * files, which go on loading, are used from the next visit on (they are then in the browser's cache). No text names a face
+ * before that decision, so the browser has nothing to hold back and nothing to swap. The page asks for no file ahead of use:
+ * the asset check refuses every preload tag in the page.
+ */
+@font-face {
+  font-family: 'Source Sans 3';
+  src: url('/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2') format('woff2');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Literata';
+  src: url('/fonts/literata/Literata-VF.woff2') format('woff2');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: block;
+}
+
 :root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* The system fonts stand until the files have arrived in time; each is in the order of its family's kind. */
+  --font-text: Georgia, 'Times New Roman', serif;
+  --font-control: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* The control face is the page's face: the bar, buttons, option cards, labels, numbers and the plan's rows. */
+  font-family: var(--font-control);
+  /* Figures of one width, so that an amount does not change the width of its cell. */
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   /* A phone turned sideways must not enlarge the text on its own. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+:root.fonts-loaded {
+  --font-text: 'Literata', Georgia, 'Times New Roman', serif;
+  --font-control: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* A control that does not take its font from the page (a browser's own default) takes the control face. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/*
+ * The text face: headings and titles, the texts of events and reports, the commission and the instruction panels, the
+ * entries of the notes, the failure's text, and the closing's panels. Everything else keeps the control face. The one list.
+ */
+h1,
+h2,
+h3,
+.sheet-title,
+.popover-title,
+.params-title,
+.cost-title,
+.menu-heading,
+.text-panel,
+.commission-body,
+.report-lines,
+.notes-entry p,
+.aside-failure .aside-panel p,
+.aside-complete p {
+  font-family: var(--font-text);
+}
+
+/* The "not yet checked" mark is a label, also inside a text panel. */
+.check-mark,
+.text-meta,
+.commission-meta {
+  font-family: var(--font-control);
 }
 
 html,

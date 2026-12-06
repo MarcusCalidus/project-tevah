@@ -723,7 +723,12 @@ export function forecastNotes(forecast: ForecastNotesInput): readonly Line[] {
   if (stage === null) {
     notes.push(line('ui.forecast.all_stages_done'));
   } else if (stage.remaining === null) {
-    notes.push(line('ui.forecast.stage_needs_design', { stage: name(stageKey(stage.stage)) }));
+    const [first, second] = stage.designMissing;
+    notes.push(
+      first !== undefined && second !== undefined
+        ? line('ui.forecast.stage_needs_design_two', { stage: name(stageKey(stage.stage)), first: name(sectionKey(first)), second: name(sectionKey(second)) })
+        : line('ui.forecast.stage_needs_design', { stage: name(stageKey(stage.stage)), part: first !== undefined ? name(sectionKey(first)) : '' }),
+    );
   } else if (stage.remaining > 0) {
     notes.push(
       line(stage.material === 'beams' ? 'ui.forecast.stage_needs.beams' : 'ui.forecast.stage_needs.pitch', {

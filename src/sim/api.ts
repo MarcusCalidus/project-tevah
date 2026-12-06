@@ -5,7 +5,7 @@ import { checkOrder as check, ordersAt as ordersOn } from './orders.ts';
 import { forecast as forecastOf, isThreatened as threatened, skillStatus as skillsOf, stageStatus as stagesOf, unityWord as wordOf } from './queries.ts';
 import type { Forecast, SkillInfo, StageInfo } from './queries.ts';
 import type { DesignValues, GameState, Order, OrderCheck, SeasonPlan } from './types.ts';
-import { designNeeded as neededOf, playerView as viewOf, talkPossible as talkOf } from './view.ts';
+import { designMissing as missingOf, designNeeded as neededOf, playerView as viewOf, talkPossible as talkOf } from './view.ts';
 import type { PlayerView } from './view.ts';
 import { comfortPossible as comfortOf, emptyPlan as empty } from './work.ts';
 import { deepFreeze, owned, pathTo as pathOf } from './world.ts';
@@ -73,6 +73,14 @@ export function designNeeded(source: Source): SectionId | null {
   return neededOf(stateOf(source));
 }
 
+/**
+ * Section 8: every section that must still be set before the current stage can be worked on, the
+ * hull first; empty when it can be. While the frame waits: the hull, the entrance, or both (decision 91).
+ */
+export function designMissing(source: Source): readonly SectionId[] {
+  return deepFreeze(missingOf(stateOf(source)));
+}
+
 /** Section 4: whether `comfort` can be chosen this season. */
 export function comfortPossible(source: Source): boolean {
   return comfortOf(stateOf(source));
@@ -98,7 +106,7 @@ export function stageList(design: DesignValues): readonly StageId[] {
   return deepFreeze(listOf(design));
 }
 
-/** A plan with nothing set: no worship, no rest, everybody stays. */
+/** Section 4: the plan a new season starts with: rest days kept (decision 89), no worship evening, everybody stays. */
 export function emptyPlan(): SeasonPlan {
   return deepFreeze(empty());
 }

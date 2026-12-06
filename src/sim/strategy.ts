@@ -34,7 +34,7 @@ import {
 import { BASE_WORK, BOIL_FACTOR, COAT_FACTOR, HAUL_BASE, HAUL_DISTANCE, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from './data/work.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { SMITH_PRICE } from './data/tools.ts';
-import { commandedDesign, currentStage, sectionIsSet, setDesign, stageAmount, stageList } from './design.ts';
+import { commandedDesign, currentStage, designMissingFor, setDesign, stageAmount, stageList } from './design.ts';
 import type { SectionValues } from './design.ts';
 import type { DesignOption } from './data/design.ts';
 import { distance, neighbours } from './hex.ts';
@@ -163,18 +163,15 @@ function cheapestValues(section: SectionId): SectionValues {
   return values;
 }
 
-/** Design changes the reference strategy makes before planning: the current stage's section (and the hull). */
+/**
+ * Design changes the reference strategy makes before planning: every section the current stage
+ * waits for (section 8; the frame waits for the hull and the entrance, decision 91), the hull first.
+ */
 function designChanges(state: GameState, options: ReferenceOptions): DesignChange[] {
   const valuesFor = options.design === 'cheapest' ? cheapestValues : commandedValues;
-  const changes: DesignChange[] = [];
   const stage = currentStage(state);
-  if (!stage) return changes;
-  for (const section of ['hull', STAGE_DEFS[stage].section] as const) {
-    if (!sectionIsSet(state.design, section) && !changes.some((c) => c.section === section)) {
-      changes.push({ section, values: valuesFor(section) });
-    }
-  }
-  return changes;
+  if (!stage) return [];
+  return designMissingFor(state.design, stage).map((section) => ({ section, values: valuesFor(section) }));
 }
 
 class Planner {

@@ -21,6 +21,7 @@ import {
   TIMBER_MIN,
 } from '../../../src/sim/data/map.ts';
 import { commandedDesign, stageAmount, stageList } from '../../../src/sim/design.ts';
+import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from '../../../src/sim/data/forest.ts';
 import { STAGE_DEFS } from '../../../src/sim/data/stages.ts';
 import { axialQ, axialR, distance, hexesWithin, neighbours } from '../../../src/sim/hex.ts';
 import { REGIONS } from '../../../src/sim/ids.ts';
@@ -173,7 +174,7 @@ describe('section 2: map', () => {
     }
   });
 
-  it('holds enough timber for the whole ark within reach through protected regions only', () => {
+  it('holds enough timber for the whole ark within reach through protected regions only, with one regrowth', () => {
     const protectedOnly = costField(map.ark, (i) => {
       const h = map.hexes[i]!;
       return REGION_DEFS[h.region as RegionId].protected ? TERRAIN_COST[h.terrain] : null;
@@ -184,11 +185,15 @@ describe('section 2: map', () => {
     const need = stageList(design)
       .filter((s) => STAGE_DEFS[s].material === 'beams')
       .reduce((sum, s) => sum + (stageAmount(design, s) ?? 0), 0);
-    expect(need).toBe(1730);
+    expect(need).toBe(2076);
     // Decision 54: each hex can be felled once from full and then gives at most its regrowth, which
-    // never takes it above half (tested in food.test.ts). The full amounts alone cover the ark,
-    // without counting any regrowth (today 1915 logs on 32 hexes against 1730 beams).
-    expect(timber).toBeGreaterThanOrEqual(need);
+    // never takes it above half (tested in food.test.ts). Since decision 90 (every amount times 1.2)
+    // the full amounts alone no longer cover the ark (1915 logs on 32 hexes against 2076 beams, as
+    // the balance report of 2026-12-06 measured); with each hex grown back once to half after it was
+    // felled (34 seasons at 1.5% a season) they do, with room to spare.
+    expect(timber).toBeLessThan(need);
+    expect(timber * (1 + FOREST_REGROWTH_CAP)).toBeGreaterThanOrEqual(need);
+    expect(Math.ceil(FOREST_REGROWTH_CAP / FOREST_REGROWTH)).toBe(34);
   });
 
   it('section 2 fog: hexes within 3 steps of home and the ark footprint are explored at the start, and no others', () => {

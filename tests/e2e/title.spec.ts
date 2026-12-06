@@ -1,4 +1,4 @@
-import { expect, languages, openGame, test, text } from './fixtures.ts';
+import { expect, expectFontsFromOwnOrigin, languages, openGame, test, text } from './fixtures.ts';
 
 for (const lang of languages) {
   test(`title and prototype notice are shown in ${lang}`, async ({ page }) => {
@@ -38,5 +38,11 @@ test.describe('browser language', () => {
   test('German browser starts in German', async ({ page }) => {
     await page.goto('/?nosave=1');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+  });
+});
+
+test("the title loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  await expectFontsFromOwnOrigin(page, 'lang=en', ['Literata', 'Source Sans 3'], async () => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });

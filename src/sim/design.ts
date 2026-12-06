@@ -76,10 +76,15 @@ export function sizeFactor(design: DesignValues): number | null {
  * or `null` while the hull or the stage's own section is not set.
  */
 export function stageAmount(design: DesignValues, stage: StageId): number | null {
+  return amountFrom(design, stage, STAGE_DEFS[stage].amount);
+}
+
+/** Section 8: `stageAmount` for a stage whose commanded amount is `base` (the save migration reads old amounts through it). */
+export function amountFrom(design: DesignValues, stage: StageId, base: number): number | null {
   const def = STAGE_DEFS[stage];
   const size = sizeFactor(design);
   if (size === null || design.hull_material === null || !sectionIsSet(design, def.section)) return null;
-  let amount = def.amount * size;
+  let amount = base * size;
   if (def.material === 'beams' && design.hull_material === 'any_wood') amount *= ANY_WOOD_FACTOR;
   if (stage === 'compartments' && design.compartments_layout === 'open_holds') amount *= OPEN_HOLDS_FACTOR;
   if (stage === 'coating' && design.coating_sides !== 'both') amount *= ONE_SIDE_FACTOR;
@@ -95,6 +100,20 @@ export function stageFinished(state: GameState, stage: StageId): boolean {
 /** Section 7: the first stage that is not finished, or `null` when all are. */
 export function currentStage(state: GameState): StageId | null {
   return stageList(state.design).find((s) => !stageFinished(state, s)) ?? null;
+}
+
+/**
+ * Section 8: the design sections that must still be set before a stage can be worked on, in the
+ * order of `STAGE_DEFS[stage].needs` (the hull first). The frame waits for the hull and the
+ * entrance (decision 91). Empty when the stage can be worked on.
+ */
+export function designMissingFor(design: DesignValues, stage: StageId): SectionId[] {
+  return STAGE_DEFS[stage].needs.filter((section) => !sectionIsSet(design, section));
+}
+
+/** Section 8: whether every section a stage waits for is set, so that it can be worked on. */
+export function stageReady(design: DesignValues, stage: StageId): boolean {
+  return designMissingFor(design, stage).length === 0 && stageAmount(design, stage) !== null;
 }
 
 /** Result of a design change. */

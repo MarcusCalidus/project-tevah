@@ -34,9 +34,27 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
   roof_1                        stage window, first step              position z = H' - g', scale (1, W'/W, g'/C)
   roof_2, roof_3                stage window, west half then east     position z = H', scale (1, W'/W, 1)
   roof_tar                      with roof_3 done, if outside coated   position z = H', scale (1, W'/W, 1)
-  door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in one middle bay
+  door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in the middle bay
+                                (the frame's lining, the open leaf, the earth ramp with its planks)
   door_end (ark_bay_end)        stage door, door_position = end       scale (1, W'/W, s), in the west end bay
-  door_top (ark_bay_mid)        stage door, door_position = top       position z = H', scale (1, W'/W, 1)
+  door_top (ark_bay_mid)        stage door, door_position = top, once position z = H', scale (1, W'/W, 1)
+                                roof_2_door stands in its bay
+
+  The entrance is built with the walls (decision 91: it is set before the frame starts, and its stage
+  follows the frame). In the entrance's bay a `_door` variant takes the place of these nodes, with the
+  same transform, from the first frame step on:
+    door_position = side  (the middle bay, from ark_bay_mid):  frame_2..4, tar_out_1..3, tar_in_1..2
+    door_position = end   (the west end bay, ark_bay_end):     frame_2..4, tar_out_1..3, tar_in_1..2
+    door_position = top   (the middle bay, from ark_bay_mid):  roof_2, roof_3, roof_tar
+  A wall variant leaves the opening (4 m wide, from the top of the lowest course to the foot of course
+  8): two door posts at its sides in place of the uprights that would stand in it, a head beam over
+  it with its ends on the door posts (in frame_3), every course over it stopping at the door posts.
+  A roof variant leaves the hatch (4 m along the ridge, two courses down each slope): two rafters at
+  its sides in place of those that would cross it, a header under each long edge between them, the
+  covering and the ridge board stopping at it. While no entrance is set, the walls are not drawn at
+  all (no place is guessed). The low-detail files have the same variants; the far stand-ins leave the
+  opening out: far_shell and far_coat are whole, and the entrance's own node (door_side or
+  door_end, a low-detail bay node in the far view) stands over its place.
 
   Width is the only stretch across a bay; nothing in a bay is round, so W'/W (0.8 or 1.2) does not show.
   The positions in the files are the commanded design's (decks for n = 3, deck 4 for n = 4).
@@ -84,8 +102,18 @@ MAX_ARK_BYTES = 4 * 1024 * 1024
 SOURCE = "tools/blender/models_ark.py"
 
 
+def base_of(n):
+    return n[: -len(A.DOOR)] if n.endswith(A.DOOR) else n
+
+
 def compatible(n, name):
-    """Whether node n is in place when node `name` is built (for the shade baked into `name`)."""
+    """Whether node n is in place when node `name` is built (for the shade baked into `name`). A `_door`
+    node stands in its base node's place: with the other `_door` nodes, never beside its base."""
+    door_bay = name.endswith(A.DOOR)
+    if n.endswith(A.DOOR) and not door_bay:
+        return False
+    if door_bay and not n.endswith(A.DOOR) and (n + A.DOOR) in VARIANTS:
+        return False
     if n.startswith("deck4") and not name.startswith("deck4"):
         return False
     if name.startswith("deck4") and (n.startswith("deck2") or n.startswith("deck3")):
@@ -97,6 +125,9 @@ def compatible(n, name):
     if n.startswith("door") and n != name:
         return False
     return True
+
+
+VARIANTS = set()
 
 
 def world_faces(kit, name):
@@ -111,9 +142,12 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
     and the ground. Written into the faces' corner colours."""
     dirs = T._hemisphere(rays)
     order = node_order(kit)
+    VARIANTS.clear()
+    VARIANTS.update(n for n in order if n.endswith(A.DOOR))
+    rank = {n: order.index(base_of(n)) + (0.5 if n.endswith(A.DOOR) else 0.0) for n in order}
     cache = {}
     for name in order:
-        ctx = tuple(n for n in order[: order.index(name) + 1] if compatible(n, name))
+        ctx = tuple(n for n in order if rank[n] <= rank[name] and compatible(n, name))
         verts, polys = [], []
         for n in ctx:
             if n not in cache:

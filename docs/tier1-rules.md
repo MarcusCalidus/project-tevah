@@ -72,6 +72,8 @@ Each season the player sets, for the whole household:
 
 and gives each member one order (section 5). Design changes (section 8) take effect at once and are not part of the season's resolution.
 
+- **A new season's plan starts with rest days kept** (decision 89): `rest` on, `worship` `none`, `talk`, `comfort` off, no `focusSkill`, every member on `stay`. The worship evening stays a choice the player makes each season. "Same as last season" copies the orders only.
+
 ## 5. Orders
 
 A member's **work** in a season is
@@ -91,7 +93,7 @@ A member's **work** in a season is
 | `fell` | a `forest` hex | | `work` logs, limited by the hex's timber, added to the pile on that hex |
 | `haul` | a hex with a pile | | Brings `30 × practice × team × unity × plan × skill ÷ (1 + 0.25 × d)` units from that pile to the site. The order names the cargo: logs or raw tar |
 | `hew` | `ark` | | Turns `work` logs at the site into the same number of beams |
-| `join` | `ark` | the current stage's skill | Builds `0.8 × work` beams into the current timber stage |
+| `join` | `ark` | the current stage's skill; every design section the stage waits for is set (section 8) | Builds `0.8 × work` beams into the current timber stage |
 | `gather_tar` | a `tarpit` hex | | `0.6 × work` raw tar, added to the pile on that hex |
 | `boil_tar` | `ark` | `tar_boiling` | Turns `0.8 × work` raw tar at the site into pitch |
 | `coat` | `ark` | `hull_coating`, current stage is the coating | Applies `0.6 × work` pitch to the coating stage |
@@ -115,7 +117,7 @@ The household learns one skill at a time, the `focusSkill`. In each season it ga
 | Skill | Earlier skill | Practice tasks | Cost | Effect |
 | --- | --- | --- | --- | --- |
 | `carpentry` | | `hew` | 6 | Allows the frame stage and the `join` task |
-| `joinery` | `carpentry` | `hew`, `join` | 14 | Allows the deck stages, the compartments and the door. `join` × 1.2 |
+| `joinery` | `carpentry` | `hew`, `join` | 14 | Allows the entrance, the deck stages and the compartments. `join` × 1.2 |
 | `scaffolding` | `joinery` | `join`, `hew` | 18 | Allows the third deck and the window. `join` × 1.15 on top |
 | `felling_craft` | | `fell` | 8 | `fell` × 1.25 |
 | `log_sledges` | `felling_craft` | `haul` | 12 | `haul` × 1.4 |
@@ -131,27 +133,30 @@ The tree has four branches (building, timber, tar, food) and is drawn left to ri
 
 ## 7. Build stages
 
-The ark is built in this fixed order. Each stage needs one skill and one material. The amounts are for the commanded design; a different design changes them (section 8).
+The ark is built in this fixed order. Each stage needs one skill and one material. The amounts are for the commanded design; a different design changes them (section 8). They are those of decision 90 (every amount times 1.2 on 2026-12-06; it lifts decision 53). The entrance is the second stage, right after the hull's frame (decision 91).
 
-| # | Stage | Skill | Material | Amount | Design section |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `frame` | `carpentry` | beams | 600 | hull |
-| 2 | `deck_1` | `joinery` | beams | 230 | decks |
-| 3 | `deck_2` | `joinery` | beams | 230 | decks |
-| 4 | `deck_3` | `scaffolding` | beams | 230 | decks |
-| 5 | `compartments` | `joinery` | beams | 360 | compartments |
-| 6 | `coating` | `hull_coating` | pitch | 400 | coating |
-| 7 | `window` | `scaffolding` | beams | 30 | window |
-| 8 | `door` | `joinery` | beams | 50 | door |
+| # | Stage | Skill | Material | Amount | Design section | Waits for the sections |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `frame` | `carpentry` | beams | 720 | hull | hull, door |
+| 2 | `door` | `joinery` | beams | 60 | door | hull, door |
+| 3 | `deck_1` | `joinery` | beams | 276 | decks | hull, decks |
+| 4 | `deck_2` | `joinery` | beams | 276 | decks | hull, decks |
+| 5 | `deck_3` | `scaffolding` | beams | 276 | decks | hull, decks |
+| 6 | `compartments` | `joinery` | beams | 432 | compartments | hull, compartments |
+| 7 | `coating` | `hull_coating` | pitch | 480 | coating | hull, coating |
+| 8 | `window` | `scaffolding` | beams | 36 | window | hull, window |
 
 - The number of deck stages follows the design: a design with 2 decks has 2 deck stages, one with 4 has 4. Every deck above the second needs `scaffolding`.
 - A stage is finished when the material built into it reaches its amount. Amounts are rounded to whole units.
+- The current stage is the first stage in this order that is not finished. **The hull's frame waits for the hull and the entrance** (decision 91): it cannot be worked on until both sections are set, so the walls always go up with the opening left out. The entrance itself (its frame, panel and ramp) is the stage right after the frame.
+- The entrance keeps `joinery` (the lead's reading of decision 91, not decided by the maintainer). Measured with the reference strategy on 60 seeds, `joinery` is learned 33 to 36 seasons before the frame is finished, and no season passes with the entrance current and `joinery` not learned; a careful player does not wait idle after the frame. A player who never makes `joinery` the focus waits, as before for the decks.
 - The concept calls stage 1 "keel and frame". The lookup of 2026-12-05 found that *Insight on the Scriptures*, "Ark", describes a chest-like vessel with a flat bottom and does not mention a keel (`docs/history-notes.md`, B1). The id stays `frame`. The name shown to the player is "hull frame", German „Rumpfrahmen“ (decision 17).
-- Stage 8 builds what Genesis 6:16 calls the entrance in the side (German „Eingang“). Genesis 7:16 has "door" (German „Tür“). The id stays `door`; the name shown follows the commission.
+- Stage 2 builds what Genesis 6:16 calls the entrance in the side (German „Eingang“). Genesis 7:16 has "door" (German „Tür“). The id stays `door`; the name shown follows the commission.
+- **Campaigns saved before decisions 90 and 91** (save format 4 and older) load with each stage's built share kept: a frame built to 300 of 600 is built to 360 of 720, a finished stage stays finished, and every section that was checked stays checked. The stage order alone then places the campaign: one that built past the frame without an entrance has the entrance as its current stage, to be set if it is not and then built, and its later stages wait with what they hold. Until the entrance is built, such a campaign holds what the rules never make otherwise: material in stages after the current one, and sections checked after the entrance's. Lamech's death, if it was told, is not told again.
 
 ## 8. The design step
 
-Before a stage can be worked on, the player sets the parameters of its design section on the build-design screen. The screen shows the commission as a text panel with its reference and a link to Genesis 6 on wol.jw.org, next to the parameters.
+Before a stage can be worked on, the player sets the parameters of the design sections it waits for (section 7: the hull and its own section; the frame waits for the hull and the entrance) on the build-design screen. The sections are listed in the order hull, entrance, decks, compartments, coating, window (decision 91). The screen shows the commission as a text panel with its reference and a link to Genesis 6 on wol.jw.org, next to the parameters.
 
 | Section | Parameter | Options | As commanded | Reference | Effect of the option on cost |
 | --- | --- | --- | --- | --- | --- |
@@ -159,17 +164,19 @@ Before a stage can be worked on, the player sets the parameters of its design se
 | hull | `hull_length` (cubits) | 200, 250, 300, 350 | 300 | Genesis 6:15 | see below |
 | hull | `hull_width` (cubits) | 40, 50, 60 | 50 | Genesis 6:15 | see below |
 | hull | `hull_height` (cubits) | 20, 30, 40 | 30 | Genesis 6:15 | see below |
+| door | `door_position` | `side`, `end`, `top` | `side` | Genesis 6:16 | none |
 | decks | `deck_count` | 1, 2, 3, 4 | 3 | Genesis 6:16 | One deck stage per deck |
 | compartments | `compartments_layout` | `compartments`, `open_holds` | `compartments` | Genesis 6:14 | `open_holds`: amount × 0.4 |
 | coating | `coating_sides` | `inside`, `outside`, `both` | `both` | Genesis 6:14 | One side only: amount × 0.5 |
 | window | `window_gap` (cubits) | 1, 2, 3 | 1 | Genesis 6:16 | none |
-| door | `door_position` | `side`, `end`, `top` | `side` | Genesis 6:16 | none |
 
 - The size factor is the mean of `length ÷ 300`, `width ÷ 50` and `height ÷ 30`. It multiplies every timber amount and the pitch amount.
 - The point of the cost effects: a smaller or simpler ark is cheaper, so the player is tempted to cut corners. The check below is what stops that. The lesson is the concept's: obedience in detail, not speed.
 - **The check.** When the last stage of a design section is finished, the section is compared with the commanded values. If any parameter differs, the season fails with `design_mismatch` (section 15). The message names the section, not the parameter, and opens the design screen with the commission panel.
 - The footnote on Genesis 6:16 gives two readings of the window (an opening for light, or a roof sloping about one cubit). The parameter `window_gap` stays, and its label is worded to fit both: it speaks of the window and a number of cubits and does not say "below the top" (decision 19; `docs/history-notes.md`, B1). The notes view names both readings.
 - A section can be changed until its check has passed. After that it is locked. Changing a section whose stage is under way recalculates the amount; material already built in is kept up to the new amount, and any excess is lost.
+- **The hull's check does not look at the entrance**, and the entrance's check comes when its own stage is finished (decision 91).
+- What follows for the entrance (the lead's reading of decision 91, in the spirit of the rule above): every stage's amount follows the hull's size, the entrance's too. A changed hull changes the entrance's amount; while the frame is under way the entrance holds nothing, so nothing of it is lost. If the frame is finished with a hull that is not as commanded, the season fails (`design_mismatch`) and changes nothing, the entrance included. The entrance's place (`door_position`) changes no amount: changing it while the frame is being built keeps every beam of the frame (the walls are closed where the opening was and left open where it now is, at no cost), and changing it while the entrance is being built keeps what the entrance holds. Once set, a section cannot be unset, so the frame never waits again after it has begun.
 
 ## 9. Food
 
@@ -326,6 +333,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 33. A level of violence that keeps rising through the campaign.
 34. Rest days, and time set aside to comfort one another after a death.
 35. The building site: that the ark was built on open ground beside the household's home, with room to work along both its long sides. The account gives the ark's size (Genesis 6:15) and does not describe where or how the site was laid out.
+36. The order of building: that the ark is built in a fixed order of stages, with the entrance planned together with the hull and built right after the hull's frame, so that the walls go up with the opening left out (decision 91). The account names the entrance among the ark's parts (Genesis 6:16) and gives no order of building.
 
 ## 18. Randomness
 
@@ -341,7 +349,8 @@ When, at a season's end, every design section has passed its check and the ark s
 ## 20. What the simulation tells the interface
 
 The simulation holds no text. A season's result is a list of entries, each an id with parameters, for example `{ id: "felled", params: { member: "shem", logs: 12 } }`. The interface looks a report entry up as `report.<id>` and an event as `event.<id>` in the translation files. A few events have their texts under other keys (the response to a warning under `response.<kind>.<variant>`, a worship evening under `worship.*`); the interface maps every id to its keys in one place. The forecast for a plan says, as yes or no, whether two or more of its `warn` orders are possible while the household is not prepared for ridicule in that season (decision 64); a `prepare` evening in the same plan does not change it, because it prepares for the seasons after it. Ids for events, instruction panels, worship topics and notes are listed in `src/content/` with their references and their check status.
-- **An unset design section tells nothing.** While a design section is not set, nothing the simulation tells the interface depends on its commanded values. Its stages have no amount. While the deck count is not set, the list of stages holds one deck stage, `deck_1`, which every design on offer has; the further deck stages appear once the count is set. The years the build still takes count a section that is not set at the most any of its options would need.
+- **An unset design section tells nothing.** While a design section is not set, nothing the simulation tells the interface depends on its commanded values. Its stages have no amount.
+- **Which sections a stage waits for** (decision 91) is told as ids, never as text: `designMissing` lists the sections that must still be set before the current stage can be worked on, the hull first, in the player's view, in the forecast's `stage`, and for every stage in `stageStatus`. While the frame waits it is `["hull", "door"]`, `["hull"]` or `["door"]`. `designNeeded` is its first entry. A `join` order on a stage that waits is refused with `design_not_set`. While the deck count is not set, the list of stages holds one deck stage, `deck_1`, which every design on offer has; the further deck stages appear once the count is set. The years the build still takes count a section that is not set at the most any of its options would need.
 
 ## 21. What the player may see
 

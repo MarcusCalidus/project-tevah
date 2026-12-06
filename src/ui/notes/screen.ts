@@ -51,6 +51,20 @@ function groupOf(item: ContentItem): GroupId | null {
 }
 
 /** Every entry of the notes view, in the order of the content index, by group. */
+/** The instruction panels in the order of the design (the account's reason first, the household, the animals and the food last). */
+const INSTRUCTION_ORDER: readonly string[] = [
+  'instruction.reason',
+  'instruction.hull',
+  'instruction.door',
+  'instruction.decks',
+  'instruction.compartments',
+  'instruction.coating',
+  'instruction.window',
+  'instruction.household',
+  'instruction.animals',
+  'instruction.food',
+];
+
 export function noteEntries(): readonly Entry[] {
   const out: Entry[] = [];
   for (const item of contentItems) {
@@ -60,7 +74,11 @@ export function noteEntries(): readonly Entry[] {
     if (group === 'glossary') out.push({ id: item.id, group, title: 'ui.notes.glossary_entry', paragraphs: keys, references: item.references });
     else if (keys[0]) out.push({ id: item.id, group, title: keys[0], paragraphs: keys.slice(1), references: item.references });
   }
-  return out;
+  const rank = (id: string): number => {
+    const at = INSTRUCTION_ORDER.indexOf(id);
+    return at < 0 ? INSTRUCTION_ORDER.length : at;
+  };
+  return [...out.filter((e) => e.group !== 'instructions'), ...out.filter((e) => e.group === 'instructions').sort((a, b) => rank(a.id) - rank(b.id))];
 }
 
 export function mountNotes(host: HTMLElement, deps: NotesDeps): Mounted {

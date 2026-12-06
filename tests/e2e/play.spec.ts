@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -148,6 +148,10 @@ test('orders by hex first and by member first, the worship evening, the forecast
   await expect(page.locator('#worship-topic')).toBeVisible();
   await page.locator('#worship-format').selectOption({ index: 0 });
   await expect(page.locator('#worship-topic')).toHaveCount(0);
+  // Rest days are kept from the start of a plan (decision 89); the switch turns them off and on again.
+  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'false');
   await page.locator('.plan-sheet .switch').first().click();
   await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.plan-sheet .forecast li').first()).toBeVisible();
@@ -338,7 +342,8 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
   await readAndClose(page);
   await openPlan(page);
   await expect(page.locator('#worship-format')).toHaveValue('3');
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
+  // Rest was turned off before the reload, and stays off.
+  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'false');
 });
 
 test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {
@@ -408,7 +413,9 @@ test('after a failed design the screen offers to look at the design, read only, 
   await failure.locator('[data-role="design"]').click();
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect(page.locator('.step[aria-current="step"]')).toHaveAttribute('data-section', 'decks');
-  await expect(page.locator('.locked-note')).toHaveText(text('ui.controller_refusal.season_failed'));
+  await expect(page.locator('.locked-note', { hasText: text('ui.controller_refusal.season_failed') })).toHaveCount(1);
+  // The part that still has to be set is named too.
+  await expect(page.locator('.locked-note', { hasText: text('ui.design.missing_one').replace(': {part}.', '') })).toHaveCount(1);
   for (const option of await page.locator('.option').all()) await expect(option).toHaveAttribute('aria-disabled', 'true');
   // Read only: pressing a choice changes nothing.
   const sketch = await page.locator('.plan-art').innerHTML();
@@ -443,28 +450,33 @@ test('the unity control shows a word and no digit, and no text of the play scree
   }
 });
 
-test('a new plan says that no evening and no rest days are planned, in words, and the lines go when the plan has them', async ({ page }) => {
+test('a new plan keeps rest days and says that no evening is planned; the line about rest comes when rest is turned off', async ({ page }) => {
   await openFixture(page, 'early');
   await openPlan(page);
   const risks = page.locator('.plan-sheet .fact-risk');
-  await expect(risks).toHaveCount(2);
-  await expect(risks.nth(0)).toHaveText(text('ui.forecast.no_worship'));
-  await expect(risks.nth(1)).toHaveText(text('ui.forecast.no_rest'));
-  // Words only: no number, no count.
-  for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
-  await expectLayout(page, 'the plan with both lines');
-  // They stand first among the forecast's notes.
-  expect(await page.locator('.plan-sheet .forecast ul.facts').last().locator('li').first().getAttribute('class')).toContain('fact-risk');
-  // An evening planned: the first line goes. Rest on: the second.
-  await page.locator('#worship-format').selectOption({ index: 3 });
-  await expect(risks).toHaveCount(1);
-  await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
-  await page.locator('.plan-sheet .switch').first().click();
-  await expect(risks).toHaveCount(0);
-  await page.locator('#worship-format').selectOption({ index: 0 });
+  // A new plan starts with rest on (decision 89) and no evening: one line.
+  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
   await expect(risks).toHaveCount(1);
   await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
+  // Words only: no number, no count.
+  for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
   await expectLayout(page, 'the plan with one line');
+  // They stand first among the forecast's notes.
+  expect(await page.locator('.plan-sheet .forecast ul.facts').last().locator('li').first().getAttribute('class')).toContain('fact-risk');
+  // An evening planned: the line goes.
+  await page.locator('#worship-format').selectOption({ index: 3 });
+  await expect(risks).toHaveCount(0);
+  // Rest turned off: the second line comes, and goes again when it is turned on.
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
+  await expectLayout(page, 'the plan with the line about rest');
+  await page.locator('#worship-format').selectOption({ index: 0 });
+  await expect(risks).toHaveCount(2);
+  await expectLayout(page, 'the plan with both lines');
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
 });
 
 for (const lang of ['en', 'de']) {
@@ -490,10 +502,46 @@ for (const lang of ['en', 'de']) {
   }
 }
 
+test("the play screen loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  await expectFontsFromOwnOrigin(page, 'lang=en&fixture=midgame&quality=low', ['Source Sans 3'], async () => {
+    await expect(page.locator('.play-screen')).toBeVisible();
+    await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
+  });
+});
+
+// The bar's compact threshold is 1,280 px: from there the whole bar stands in one row, in both languages, with the plan open and
+// closed. (With the bundled typefaces its width is the same on every system.)
+for (const lang of ['en', 'de']) {
+  for (const closed of [false, true]) {
+    // The test makes its own window of each width, so that it asks the same in every project.
+    test(`the full bar is one row at 1180, 1280, 1366 and 1440 px, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ browser }) => {
+      for (const width of [1180, 1280, 1366, 1440]) {
+        const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
+        const page = await context.newPage();
+        await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
+        await expect(page.locator('.bar')).toBeVisible();
+        await page.waitForFunction(() => document.fonts.status === 'loaded');
+        const found = await page.evaluate(() => {
+          const bar = document.querySelector('.bar') as HTMLElement;
+          const parts = [...bar.children].filter((n) => n.getBoundingClientRect().height > 0).map((n) => n.getBoundingClientRect());
+          const rows = new Set(parts.map((r) => Math.round((r.top + r.height / 2) / 24))).size;
+          return { rows, over: bar.scrollWidth - bar.clientWidth, height: bar.getBoundingClientRect().height, compact: document.querySelector<HTMLElement>('.play-screen')?.dataset['compact'] };
+        });
+        const where = `${width} px, ${lang}, plan ${closed ? 'closed' : 'open'}`;
+        expect(found.compact, `${where}: compact`).toBe(width >= 1280 ? 'false' : 'true');
+        expect(found.over, `${where}: bar wider than its box`).toBeLessThanOrEqual(0);
+        expect(found.rows, `${where}: rows of the bar`).toBe(1);
+        expect(found.height, `${where}: height of the bar`).toBeLessThanOrEqual(60);
+        await context.close();
+      }
+    });
+  }
+}
+
 test('where the bar cuts the stage line short, its full text can be read after a tap and after Enter', async ({ page }) => {
   await openGame(page, 'lang=de&fixture=midgame&quality=low');
   const { width } = page.viewportSize() ?? { width: 0 };
-  if (width < 1440) {
+  if (width < 1280) {
     // The compact bar has no stage line of its own: the "more" panel holds it.
     await page.locator('[data-focus="more"]').click();
     await expect(page.locator('.popover-stage')).toBeVisible();
@@ -519,6 +567,26 @@ test('where the bar cuts the stage line short, its full text can be read after a
   await expect(page.locator('.popover')).toBeHidden();
   await expect(stage).toBeFocused();
   await expectLayout(page, 'the bar with the stage control');
+});
+
+test('a join order that waits for the design says which parts to set, in the bar, the plan and the order, and offers the design', async ({ page }) => {
+  await openFixture(page, 'start');
+  await readAndClose(page);
+  const both = text('ui.design.missing_two').replace('{first}', text('design.section.hull')).replace('{second}', text('design.section.door'));
+  // The plan names both parts.
+  await openPlan(page);
+  await expect(page.locator('.plan-sheet .note')).toContainText(text('design.section.hull'));
+  await expect(page.locator('.plan-sheet .note')).toContainText(text('design.section.door'));
+  // The order that is refused names them and offers the design screen.
+  await memberInPlan(page, 'noah').click();
+  await page.locator('.plan-sheet .place-row').first().click();
+  const join = page.locator('.hex-sheet .order-row[data-task="join"]');
+  await expect(join).toHaveAttribute('data-possible', 'false');
+  await expect(join).toContainText(text('ui.refusal.design_not_set'));
+  await expect(join).toContainText(both);
+  await page.locator('.hex-sheet [data-focus="design:join"]').click();
+  await expect(page.locator('.design-screen')).toBeVisible();
+  await expect(page.locator('.step[data-state="needed"]')).toHaveCount(2);
 });
 
 test.describe('in the pseudo-language', () => {

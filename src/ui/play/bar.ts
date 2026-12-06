@@ -1,9 +1,10 @@
 /** The top bar and the panels that hang from it (unity, the "more" control, the saving state). */
 import { savingKey } from '../controller-keys.ts';
-import { resourceKey, seasonKey, stageKey, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
+import { resourceKey, seasonKey, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
 import { t } from '../../i18n/index.ts';
 import type { PlayerView } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
+import { stageLine } from './stage-line.ts';
 import { number } from '../text.ts';
 import type { Ctx } from './ctx.ts';
 import { shownAmount } from './logic.ts';
@@ -19,14 +20,6 @@ function cell(name: string, value: HTMLElement | string, className = 'cell'): HT
 function openYears(ctx: Ctx): void {
   ctx.ui.popover = null;
   ctx.openScreen('restore');
-}
-
-/** The line about the stage under way and how far it is. */
-export function stageLine(view: PlayerView): string {
-  const stage = view.stages.find((s) => s.current);
-  if (!stage) return t('ui.bar.stage_none');
-  if (stage.amount === null) return t('ui.bar.stage_design', { stage: t(stageKey(stage.stage)) });
-  return t('ui.bar.stage_progress', { stage: t(stageKey(stage.stage)), built: Math.floor(stage.built), amount: stage.amount });
 }
 
 export function buildBar(ctx: Ctx, view: PlayerView): HTMLElement {

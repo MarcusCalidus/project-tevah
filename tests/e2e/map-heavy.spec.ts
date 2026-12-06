@@ -78,8 +78,65 @@ test('the ark stands as the view has built it, in full detail close up and as it
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'far');
   expect(Number(await data(page, 'ark'))).toBeLessThan(close / 10);
+  // At the low level (every phone) the opening view draws the low-detail ark, not the far stand-ins:
+  // the far ones take over from the same zoom at every level.
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&zoom=0.53');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-ark-detail', 'low');
+  const low = Number(await data(page, 'ark'));
+  expect(low).toBeGreaterThan(0);
+  expect(low).toBeLessThanOrEqual(7_000);
   // Without a hull size there is no ark.
   await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark', '0');
+});
+
+test('the light never steps: the sky fades in at the medium level, and a change of level fades to its light', async ({ page }, testInfo) => {
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=203&zoom=0.53');
+  /**
+   * Samples the map's light (data-light: what fills the shade, data-light-sky: the sky's share) every
+   * frame, for at least `ms` and then until the sky's share is `until` (a software renderer draws few
+   * frames a second, and each frame moves a fade on by at most a tenth of a second).
+   */
+  const sample = (ms: number, until: number | null = null): Promise<{ light: number; sky: number }[]> =>
+    page.evaluate(
+      ([wait, goal]) =>
+        new Promise<{ light: number; sky: number }[]>((done) => {
+          const el = document.querySelector('.map-view') as HTMLElement;
+          const out: { light: number; sky: number }[] = [];
+          const start = performance.now();
+          const tick = (): void => {
+            const now = { light: Number(el.dataset['light']), sky: Number(el.dataset['lightSky']) };
+            out.push(now);
+            const waited = performance.now() - start;
+            if (waited < wait || (goal !== null && now.sky !== goal && waited < 120_000)) requestAnimationFrame(tick);
+            else done(out);
+          };
+          tick();
+        }),
+      [ms, until] as const,
+    );
+  const rises = (s: { light: number }[]): number => Math.max(0, ...s.slice(1).map((x, i) => (x.light - (s[i]?.light ?? x.light)) / (s[i]?.light || 1)));
+  // From the first frame shown until the sky has come and faded in.
+  const first = await sample(500);
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
+  const arrived = await sample(1500, 1);
+  const all = [...first, ...arrived];
+  expect(all.every((x) => Number.isFinite(x.light) && x.light > 0)).toBe(true);
+  expect(rises(all)).toBeLessThan(0.02);
+  expect(arrived[arrived.length - 1]?.sky).toBe(1);
+  // A change of level: to the low level's light (no sky), by a fade; and back.
+  await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('low'));
+  const low = await sample(1500, 0);
+  expect(rises(low)).toBeLessThan(0.02);
+  expect(low[low.length - 1]?.sky).toBe(0);
+  // Some frames on the way, not one jump.
+  expect(new Set(low.map((x) => x.sky.toFixed(2))).size).toBeGreaterThan(2);
+  await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('high'));
+  const high = await sample(1500, 1);
+  expect(rises(high)).toBeLessThan(0.02);
+  expect(high[high.length - 1]?.sky).toBe(1);
+  // The same light as a fresh start at that level.
+  expect(high[high.length - 1]?.light).toBeCloseTo(first[0]?.light ?? NaN, 3);
 });

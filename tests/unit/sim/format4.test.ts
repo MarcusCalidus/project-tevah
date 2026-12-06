@@ -75,16 +75,17 @@ describe('the map of formats 1 to 3, as recorded', () => {
 });
 
 describe('save format 3 to 4 (decision 79): an old campaign is re-seated on today’s map', () => {
-  it('a real format-3 save loads as format 4, every state valid; the save itself is not changed', () => {
-    expect(sim.FORMAT_VERSION).toBe(4);
-    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2', '3']);
+  it('a real format-3 save loads, through format 4, as today’s format; every state valid; the save itself is not changed', () => {
+    // Format 5 (decisions 90 and 91) follows; format5.test.ts tests that migration.
+    expect(sim.FORMAT_VERSION).toBe(5);
+    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2', '3', '4']);
     const text = SAVE_3;
     const before = old();
     expect(before.formatVersion).toBe(3);
     // On today's map the old save is not valid as it stands: its fields are the old ones.
     expect(invalidStateField(before.current, 'current')).toMatch(/^current\.fields/);
     const campaign = load(text);
-    expect(campaign.formatVersion).toBe(4);
+    expect(campaign.formatVersion).toBe(5);
     expect(campaign.restorePoints).toHaveLength(6);
     for (const s of [campaign.current, campaign.seasonStart, ...campaign.restorePoints]) expect(invalidStateField(s)).toBeNull();
     expect(SAVE_3).toBe(text);
@@ -133,14 +134,17 @@ describe('save format 3 to 4 (decision 79): an old campaign is re-seated on toda
         if (p.logs > 0) expect(map.hexes[p.hex]!.terrain).toBe('forest');
         if (p.rawTar > 0) expect(map.hexes[p.hex]!.terrain).toBe('tarpit');
       }
+      // Format 4 to 5 (decision 90): each stage keeps its built share (the save's frame is under way).
+      expect(now.built.frame).toBeCloseTo(was.built.frame * 1.2, 9);
       // Everything else is as it was.
       const rest = (s: Json) => {
         const copy = { ...s };
-        for (const k of ['members', 'timber', 'fields', 'explored', 'piles']) delete copy[k];
+        for (const k of ['members', 'timber', 'fields', 'explored', 'piles', 'built']) delete copy[k];
         return copy;
       };
       expect(rest(now)).toEqual(rest(was));
     }
+    expect(before.current.built.frame).toBeGreaterThan(0);
     // The real save has a member on a field that is now building ground, and a sown and tended field that is gone.
     expect(before.current.members.some((m: Json) => m.position === 174)).toBe(true);
     expect(map.arkFootprint).toContain(174);
