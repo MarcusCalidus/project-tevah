@@ -558,7 +558,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "06e203bf03844c9b0e510ecfe6a676d04ceb5a997dd4854d2f63df5ab47eb81d"
+      "sha256": "3ebe916ea94ab2d39d1bbcde68260f160314f00a25e28b6af56b2be856f49b93"
     },
     {
       "path": "assets/models/dwelling_a_lod1.glb",
@@ -568,7 +568,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "bdd3db59b590eb232d78cd8466549e0592bf8a7596e7b2da93238b0b7c035ee3"
+      "sha256": "8d615e9cc75aa1dc5087bdb31883d8899c575f64afe48e3f4ed9fc4e3a18adf4"
     },
     {
       "path": "assets/models/dwelling_b.glb",
@@ -578,7 +578,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "ea43bbb7de79c766ef8ec8149135728bc037760154169b603561a814c1374605"
+      "sha256": "502bdca7d65d49c500c25ecd3df78ee4e2c7cf5025b6298aea79de791676e00c"
     },
     {
       "path": "assets/models/dwelling_b_lod1.glb",
@@ -588,7 +588,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "7bf97972102f2368cb29b874e4274a01958b570c234f194b130d77b993fd405f"
+      "sha256": "7ed9c72fd508deb9a44fec0859620794b858f1af587d9034c5855179939d11b9"
     },
     {
       "path": "assets/models/dwelling_c.glb",
@@ -598,7 +598,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "533343e04c2eefdcff1610c2e8ce8e21425c195da008d797115598f382f2c978"
+      "sha256": "ade7026a6d0c5a1a3f6f24e538a8e5b8b50ab1558863e02a90694849beb05ce0"
     },
     {
       "path": "assets/models/dwelling_c_lod1.glb",
@@ -608,7 +608,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "874f9706b6262bb47d96f201fed902b641cc9908545f136a6a588a6f9f30ba91"
+      "sha256": "9ddcf6023ccc7f7e79e97a3575b6cf9cf58e532b2957092e215266be10d54c05"
     },
     {
       "path": "assets/models/dwelling_d.glb",
@@ -618,7 +618,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "935d3bf0dbaf97f1b8499e51072d7b1b5cd56e5ec94b54cadfd2f4b68f16a9c8"
+      "sha256": "dc25f505ea8ef124d100d40aeaf70e5d70b24171e4facd0ae1929fe79cc76970"
     },
     {
       "path": "assets/models/dwelling_d_lod1.glb",
@@ -628,7 +628,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "cbee52bc9d990ea68dfe038761a9a08d91084730f17b1545999cb930ac5beb3c"
+      "sha256": "361d9feff72883d229f4701a346bfa4e1d7361c8a83734eee77063c044e2b10c"
     },
     {
       "path": "assets/models/fence_end.glb",
@@ -1502,7 +1502,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "9ac3dfe958f034e0c7b12e548ee85657affda2163442ff196f56ea1e8b470b1e"
+      "sha256": "7a97c5df7ed7d18100d8c1caf865e89793cdd0334ff65180a445f9a4fb1b5979"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -1512,7 +1512,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "e5aa808e50026b6cced9c35cba3b991bf35989a28ee6db25aa28d67ba0474cf1"
+      "sha256": "0f6b771e6b574821603bbbb6935d7bdbb4dd8c8388b1cfc934707508885a9865"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -1826,7 +1826,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "8e001b0d4e805307daaefeb01f5fd741bd6dd23a68c20107f5975b0952261800"
+      "sha256": "9adc1b576e74d5d1a8452e9806ddef4e4b5fb999a9e19a3715e9c51452f7a8c8"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
@@ -1836,7 +1836,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "d4ed1a9298211902436121f0b6fafe7800a4807eeb77e0b0fd5ec492a57a1ca8"
+      "sha256": "872f3b41af435aec03dd894325f01745f540ee9bc6a3c1c0db5dfc6cbb05bf72"
     },
     {
       "path": "assets/models/sheep_grazing.glb",
@@ -1897,8 +1897,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3a9cf2c92c021b6dffaf98f69f6efc8c26c07daea02ab0b3247ef0d37d2d5d60"
+      "date": "2026-12-06",
+      "sha256": "ab25d24a4e8bdcb7f50f298571cc6b2fdf34c29d59de460562376b783db6a46d"
     },
     {
       "path": "assets/models/store_home.glb",
@@ -1908,7 +1908,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "4ec5cd526d5e8eef51a0f49078fdf4402dec0fd5a01dc353cb5c7413df8bce85"
+      "sha256": "c19488ba0db1aab5a16972a432573570ef2641a2081acd5f569c372f6e120ea6"
     },
     {
       "path": "assets/models/tar_heap.glb",
@@ -2627,8 +2627,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "9d66360c37a178a28dc7ecd72d6c65f9c0915d03f6f6bb844ec841fdd1072108"
+      "date": "2026-12-06",
+      "sha256": "d1998ab696887b3efef5331aedcc61c551ee3dbd9ea14082b70c5bc4cfea926f"
     },
     {
       "path": "assets/models/wall_gap.glb",
@@ -2637,8 +2637,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "42da578e8399d52f22ffed6b1eac1181623aa5fdfb9250a91cdc979ca37e3bab"
+      "date": "2026-12-06",
+      "sha256": "458a509fb6a4a417b5c4cb0eeaae343f42fd413e039deb748c17d0045af8fd41"
     },
     {
       "path": "assets/models/wall_straight.glb",
@@ -2647,8 +2647,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "b8bf87be4aebb576b51b86e605f09f51e55a9ae4f43d62765ee046c12a66b409"
+      "date": "2026-12-06",
+      "sha256": "32abd0a71375d1aac839c269291012cd7fa5233ee9267b51dc93b3f0345a0f5d"
     },
     {
       "path": "assets/textures/bark_conifer/bark_conifer_color.webp",

@@ -80,9 +80,9 @@ def wall_col(seed, white=False, finish=None):
         # lighter higher up, where neither splash nor hands reach
         c = col_scale(c, 0.94 + 0.08 * smooth01((p.z - 0.6) / 1.6))
         # the foot: darker where rain splashes and feet pass, deepest at the ground (a soft band, never a line)
-        g = smooth01(1 - p.z / 0.75)
+        g = smooth01(1 - p.z / 0.95)
         g = g * (0.85 + 0.3 * (0.5 + 0.5 * n3(p, 2.0, seed + 5)))
-        return col_mix(c, STAIN, min(0.8, 0.75 * g))
+        return col_mix(c, STAIN, min(0.85, 0.9 * g))
 
     return f
 
@@ -958,8 +958,8 @@ for _n in ("dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "store_home")
 
 # The houses take a stronger ambient occlusion than the rest (build.py): darker at the wall's foot,
 # in the yard's inner corners, under the lintels and the outside steps, so the mud houses stand off
-# the trodden earth round them. It stays a soft falloff, never an outline round the house.
-AO_STRENGTH = {n: 0.85 for n in ("home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "settlement_cluster_a", "settlement_cluster_b")}
+# the trodden earth round them. It stays a soft falloff over most of a metre, never an outline round the house.
+AO_STRENGTH = {n: 0.95 for n in ("home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d", "settlement_cluster_a", "settlement_cluster_b")}
 for _n in list(AO_STRENGTH):
     if _n + "_lod1" in CATEGORY:
         AO_STRENGTH[_n + "_lod1"] = AO_STRENGTH[_n]
