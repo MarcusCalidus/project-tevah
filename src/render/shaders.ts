@@ -78,12 +78,15 @@ vec2 hexRound(vec2 p) {
   return rc.xy;
 }
 vec2 hexCentre(vec2 a) { return vec2(a.x + a.y * 0.5, 1.5 * HEX_R * a.y); }
-// R: region status (0 safe, 0.5 threatened, 1 unsafe); G: explored (1) or not (0). Off the map: explored, safe.
+// R: region status (0 safe, 0.5 threatened, 1 unsafe); G: explored (1) or not (0). Off the map: safe,
+// and explored as the rim hex nearest in rows and columns is (explored.ts sideHex), so the mist over a
+// hidden rim hex goes on beyond the rim and nothing of the land or the river shows there.
 vec4 hexInfo(vec2 a) {
   float row = a.y;
   float col = a.x + (row - mod(row, 2.0)) * 0.5;
-  if (row < 0.0 || col < 0.0 || row > uHexSize.y - 1.0 || col > uHexSize.x - 1.0) return vec4(0.0, 1.0, 0.0, 1.0);
-  return texelFetch(uHexData, ivec2(int(col), int(row)), 0);
+  bool off = row < 0.0 || col < 0.0 || row > uHexSize.y - 1.0 || col > uHexSize.x - 1.0;
+  vec4 t = texelFetch(uHexData, ivec2(int(clamp(col, 0.0, uHexSize.x - 1.0)), int(clamp(row, 0.0, uHexSize.y - 1.0))), 0);
+  return off ? vec4(0.0, t.g, 0.0, 1.0) : t;
 }
 // Distance from a local point (relative to the hex centre) to the hex's nearest edge; 0 on the edge.
 float hexEdge(vec2 l) {
@@ -91,6 +94,36 @@ float hexEdge(vec2 l) {
   float b = abs(dot(l, vec2(0.5, 0.8660254)));
   float c = abs(dot(l, vec2(-0.5, 0.8660254)));
   return 0.5 - max(a, max(b, c));
+}
+// How much of the low mist over unexplored land lies on ground point p: 1 inside it (opaque), 0 on
+// explored land, with a soft and uneven edge that spills a little onto explored land (explored.ts
+// MIST_SPILL keeps everything that stands clear of it). The edge is measured to the borders a hex
+// shares with explored hexes. "reach" moves the whole edge that far further onto explored land
+// (world units): the river's water, which lies above the ground, uses it to be gone before the
+// ground's mist begins, so seen at a slant it never lies over the mist.
+float mistCover(vec2 p, float reach) {
+  vec2 a = hexRound(p);
+  vec2 l = p - hexCentre(a);
+  float toExplored = 9.0;
+  float toHidden = 9.0;
+  for (int i = 0; i < 6; i++) {
+    vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
+    vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
+    float d = 0.5 - dot(l, w);
+    if (hexInfo(a + dir).g > 0.5) toExplored = min(toExplored, d);
+    else toHidden = min(toHidden, d);
+  }
+  float wob = (vnoise(p * 2.7 + 5.0) - 0.5) * 0.12 + (vnoise(p * 8.0 + 1.0) - 0.5) * 0.04;
+  // Signed: negative inside the mist, positive on explored land.
+  float sd = (hexInfo(a).g < 0.5 ? -toExplored : toHidden) + wob - reach;
+  return 1.0 - smoothstep(-0.14, 0.12, sd);
+}
+// The mist's lightness at p (a factor on its colour): broad, soft banks of cloud, lighter on their
+// crowns and a little darker between them, never lit from a side. Still: it does not move.
+float mistTone(vec2 p) {
+  float banks = vnoise(p * 0.42 + 11.0) * 0.65 + vnoise(p * 1.05 + 3.7) * 0.35;
+  float soft = smoothstep(0.2, 0.8, banks);
+  return 0.84 + 0.22 * soft;
 }
 `;
 
@@ -274,27 +307,10 @@ float gRough = 1.0;
   float cover = 1.0 - smoothstep(halfPx - 0.5, halfPx + 0.5, onEdge);
   gLine = cover * mask * mix(0.78, 0.62, smoothstep(0.4, 0.85, uZoom));
 
-  // Unexplored land lies under a bank of low mist: flat, unlit, grey-blue, opaque inside, with a
-  // soft and uneven edge that spills a little onto explored land. Its edge is measured to the
-  // borders it shares with explored hexes.
-  {
-    vec2 l = p - hexCentre(a);
-    float toExplored = 9.0;
-    float toHidden = 9.0;
-    for (int i = 0; i < 6; i++) {
-      vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
-      vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
-      float d = 0.5 - dot(l, w);
-      if (hexInfo(a + dir).g > 0.5) toExplored = min(toExplored, d);
-      else toHidden = min(toHidden, d);
-    }
-    float wob = (vnoise(p * 2.7 + 5.0) - 0.5) * 0.12 + (vnoise(p * 8.0 + 1.0) - 0.5) * 0.04;
-    // Signed: negative inside the mist, positive on explored land.
-    float sd = (me.g < 0.5 ? -toExplored : toHidden) + wob;
-    gFogA = 1.0 - smoothstep(-0.14, 0.12, sd);
-    // Slow, faint swirls in the mist, never a lit bump.
-    gFogTone = 0.94 + 0.08 * vnoise(p * 0.8 + 11.0);
-  }
+  // Unexplored land lies under a bank of low cloud: unlit, a warm pale tone, opaque inside, with a
+  // soft and uneven edge (mistCover) and broad, still banks of lighter and darker cloud (mistTone).
+  gFogA = mistCover(p, 0.0);
+  if (gFogA > 0.0) gFogTone = mistTone(p);
 
   // The painted region washes and rims (threatened, unsafe) lie on explored ground.
   vec4 ov = texture2D(uOverlay, (p - uOverlayRect.xy) / uOverlayRect.zw);
@@ -384,8 +400,15 @@ export function patchWater(material: Material): void {
     patchVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform float uTime;`)
-      // Unexplored water lies under the fog like the land: not drawn over it.
-      .replace('#include <map_fragment>', '#include <map_fragment>\n  if (hexInfo(hexRound(vWorld.xz)).g < 0.5) discard;')
+      // Unexplored water lies under the mist like the land: it fades out by the same soft edge, a
+      // little ahead of the ground's mist (mistCover), so it never stands over the mist with a hard cut.
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+  float wMist = mistCover(vWorld.xz, 0.2);
+  if (wMist > 0.98) discard;
+  diffuseColor.a *= 1.0 - wMist;`,
+      )
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>
