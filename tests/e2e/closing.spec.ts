@@ -98,8 +98,10 @@ for (const lang of LANGS) {
     await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title', lang));
     await expect(map(page)).toHaveAttribute('data-ark-detail', /^(near|low|far)$/);
     await expect(page.locator('.play-screen')).toHaveAttribute('data-closing', 'true');
-    // The camera eases to the ark; once it has arrived, every hex of the ark is in view and clear of the panel.
-    await expect.poll(() => arkProblems(page, '.aside-complete .panel-wrap'), { timeout: 15_000 }).toEqual([]);
+    // The closing has put the camera on the ark and the map has drawn a frame with it (openClosing waited for the mark):
+    // every hex of the ark is in view and clear of the panel. Measured once, with no time limit of its own: a short poll
+    // cannot tell a slow measurement on a loaded machine from a camera that is off the ark.
+    expect(await arkProblems(page, '.aside-complete .panel-wrap')).toEqual([]);
     // The panel's own text stays inside its box.
     const box = await page.locator('.aside-complete .aside-panel').evaluate((n) => ({ w: n.scrollWidth - n.clientWidth }));
     expect(box.w).toBeLessThanOrEqual(1);
@@ -109,7 +111,11 @@ for (const lang of LANGS) {
 test('under reduced motion the camera is on the ark at once and stays there', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClosing(page, 'en');
-  await expect.poll(() => arkProblems(page, '.aside-complete .panel-wrap'), { timeout: 3_000 }).toEqual([]);
+  // The mark says the camera was put on the ark and the map has drawn a frame with it: with reduced motion that is all
+  // there is to wait for. Measure once, with no time limit of its own: on a loaded machine the page's main thread is
+  // busy with the map's next frames and a single measurement can take ten seconds, which a short poll cannot tell from
+  // a camera that is off the ark.
+  expect(await arkProblems(page, '.aside-complete .panel-wrap')).toEqual([]);
   const first = await map(page).getAttribute('data-centre-hex');
   await page.waitForTimeout(400);
   expect(await map(page).getAttribute('data-centre-hex')).toBe(first);
@@ -134,8 +140,10 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await expect(map(page)).toHaveAttribute('aria-label', text('ui.map.label_look'));
   await expect(page.locator('[aria-live="polite"]')).toHaveText('');
 
-  // The ark is framed in the whole window again, below the bar.
-  await expect.poll(() => arkProblems(page, null), { timeout: 15_000 }).toEqual([]);
+  // The ark is framed in the whole window again, below the bar. Leaving the panels takes the mark back and sets it again
+  // once the map has drawn a frame with the new framing: wait for the mark, then measure once.
+  await expect(play).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  expect(await arkProblems(page, null)).toEqual([]);
 
   // No plan, no hex panel, no order; the bar has only the way back, the notes and the menu.
   await expect(page.locator('[data-focus="plan-toggle"]')).toHaveCount(0);
