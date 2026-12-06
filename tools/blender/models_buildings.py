@@ -145,13 +145,16 @@ def block(b, lo, hi, col, mat="mud_wall", radius=0.09, amp=0.025, seed=0.0, cell
     b.rounded_box(c, half, radius, res, mat, col, deform=dfm)
 
 
-def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8), max_proud=None):
+def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8), max_proud=None, ragged_ends=(0.0, 0.0)):
     """Rough stones laid in courses on the face of a foot between p0 and p1 (ground points on the
     face), proud of it toward `outward`. Each stone is one flat face, uneven in outline and tilted a
     little its own way, so that each catches the sun differently; a thin dark joint of earth shows
     round it (the face behind is mortar-dark). One flat face per stone, so no line runs across a
-    stone, and joints are staggered from course to course and stop at the course's own edges
-    (CONTRIBUTING section 3: no joints lining up across courses into a grid)."""
+    stone, and joints are staggered from course to course and stop at the course's own edges: every
+    joint keeps at least a third of the shortest stone away from each joint of the course below and
+    above, so four stones never meet in one point (CONTRIBUTING section 3). `ragged_ends` lets each
+    course start and end at its own place (up to that far beyond the run's start and end), for runs that meet another
+    run at a slant, as the pen's segments do, so their ends do not line up either."""
     p0, p1 = Vector(p0), Vector(p1)
     p0.z = p1.z = 0.0
     out = Vector(outward).normalized()
@@ -165,13 +168,35 @@ def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8)
     up = Vector((0, 0, 1))
     ch = (z1 - z0) / courses
     gap = 0.024
+    keep = length[0] / 3  # least distance between joints of neighbouring courses
+    lo_u, hi_u = 0.0, L
+    below = []  # joints (and ends) of the course below
     for r in range(courses):
         za, zb = z0 + ch * r + gap / 2, z0 + ch * (r + 1) - gap / 2
-        u = -rng.uniform(0.25, 0.6) * length[0] if r % 2 else 0.0
-        while u < L - 0.08:
+        start = -rng.uniform(0.0, ragged_ends[0]) if ragged_ends[0] else 0.0
+        end = L + rng.uniform(0.0, ragged_ends[1]) if ragged_ends[1] else L
+        u = start - (rng.uniform(0.25, 0.6) * length[0] if r % 2 else 0.0)
+        cuts = [start]
+        while u < end - 0.08:
             sl = rng.uniform(*length)
-            ua, ub = max(0.0, u) + gap / 2, min(L, u + sl) - gap / 2
+            # move the joint along until it is clear of every joint of the course below
+            for _try in range(12):
+                j = u + sl
+                if j >= end - 0.08 or all(abs(j - q) >= keep for q in below):
+                    break
+                sl += keep * 0.5
             u += sl
+            cuts.append(min(end, u))
+        if cuts[-1] < end:
+            cuts.append(end)
+        # no sliver of a stone at either end of a course: a short end piece joins its neighbour
+        if len(cuts) > 2 and cuts[-1] - cuts[-2] < 0.2:
+            del cuts[-2]
+        if len(cuts) > 2 and cuts[1] - max(cuts[0], start) < 0.2:
+            del cuts[1]
+        below = cuts[1:-1] + ([start] if start != 0.0 else []) + ([end] if end != L else [])
+        for ua, ub in zip(cuts, cuts[1:]):
+            ua, ub = max(ua, start) + gap / 2, min(ub, end) - gap / 2
             if ub - ua < 0.14:
                 continue
             tone = rng.random()
