@@ -368,29 +368,113 @@ def frame_bottom(kit):
                 poly(b, [(xa, a0, Z_SLEEPER), (xa, a1, Z_SLEEPER), (xa, a1, Z_BOTTOM), (xa, a0, Z_BOTTOM)], MAT, col, (-1, 0, 0), (0, 1, 0))
 
 
-def frame_uprights(kit):
+# ----- the entrance's opening ----------------------------------------------------------------------
+#
+# The entrance is set before the frame starts (decision 91), so the wall that has it goes up with its
+# opening left out from the first course of planking. The opening is 4 m wide (about nine cubits),
+# centred on the bay's middle (side) or on the end wall (end), and runs from the top of the lowest
+# course to the foot of course 8. Two door posts stand at its sides from the bottom to the wall plate,
+# in place of the two uprights that would stand in the doorway; a head beam lies across the top of the
+# opening with its ends on the door posts. The courses of planking stop at the door posts. The door's
+# own nodes (door_side, door_end) fit into this opening. An entrance on top leaves the walls whole and
+# its opening in the roof instead (roof_2_door, roof_3_door, roof_tar_door).
+OPEN_HALF = 2.0  # half the opening's width
+DOOR_POST = OPEN_HALF + POST_X / 2  # where the door posts stand
+OPEN_COURSES = (1, 8)  # courses left out over the opening
+Z_OPEN0 = Z_SLEEPER + OPEN_COURSES[0] * COURSE_H  # the opening's foot (0.72)
+Z_OPEN1 = Z_SLEEPER + OPEN_COURSES[1] * COURSE_H  # its head (3.66)
+HATCH_Y = 1.6  # half the roof hatch's depth across the ridge (its x extent is OPEN_HALF)
+DOOR = "_door"  # suffix of the nodes that differ in the entrance's bay
+
+
+def wall_posts(side, op):
+    """The posts of a wall along it: the uprights, with the door posts in place of the two that would
+    stand in the opening when `op` (the side with the entrance, or None) is this wall."""
+    posts = list(U) if side != "west" else list(END_POSTS)
+    if op == side:
+        posts = [p for p in posts if abs(p) > DOOR_POST + 0.2] + [-DOOR_POST, DOOR_POST]
+        posts.sort()
+    return posts
+
+
+def wall_slots(side, op):
+    """Where the joints of a wall's courses may fall (over its posts, the corner posts left out)."""
+    posts = wall_posts(side, op)
+    return posts if side != "west" else posts[1:-1]
+
+
+def open_course(op, side, c):
+    return op == side and OPEN_COURSES[0] <= c < OPEN_COURSES[1]
+
+
+def clip_opening(pieces, on):
+    """Split course pieces (a0, a1, cut0, cut1) round the opening: (a0, a1, cut0, cut1, open0, open1),
+    open = the piece ends at the opening (at a door post) rather than at a joint."""
+    if not on:
+        return [(a0, a1, c0, c1, False, False) for a0, a1, c0, c1 in pieces]
+    out = []
+    for a0, a1, c0, c1 in pieces:
+        if a1 <= -OPEN_HALF or a0 >= OPEN_HALF:
+            out.append((a0, a1, c0, c1, False, False))
+            continue
+        if a0 < -OPEN_HALF:
+            out.append((a0, -OPEN_HALF, c0, True, False, True))
+        if a1 > OPEN_HALF:
+            out.append((OPEN_HALF, a1, True, c1, True, False))
+    return out
+
+
+def rect_minus(r, hole):
+    """Rectangle r = (a0, a1, z0, z1) without the rectangle `hole`, as up to four rectangles."""
+    a0, a1, z0, z1 = r
+    if hole is None:
+        return [r]
+    h0, h1, hz0, hz1 = hole
+    if h1 <= a0 or h0 >= a1 or hz1 <= z0 or hz0 >= z1:
+        return [r]
+    out = []
+    if hz0 > z0:
+        out.append((a0, a1, z0, hz0))
+    if hz1 < z1:
+        out.append((a0, a1, hz1, z1))
+    zm0, zm1 = max(z0, hz0), min(z1, hz1)
+    if h0 > a0:
+        out.append((a0, h0, zm0, zm1))
+    if h1 < a1:
+        out.append((h1, a1, zm0, zm1))
+    return [q for q in out if q[1] - q[0] > 1e-4 and q[3] - q[2] > 1e-4]
+
+
+def frame_uprights(kit, op=None, suffix=""):
     """The uprights of both side walls at the beam positions (and, in the end bay, of the end wall,
     with corner posts) rise with the planking: each frame step carries them up to the top of its own
     courses, and the deep wall plate comes with the last step. So a wall never stands as an open grid of
     posts: from the side at eye level the far wall's edges would show through it as lines across the
-    posts."""
+    posts. With an opening (`op`), its wall has the door posts and the head beam (see above)."""
     rng = rng_for(kit.kind + "_uprights")
     z_top = HW - PLATE_H
     tones = {}
     for name, c0, c1 in FRAME_STEPS:
-        b = kit.node(name)
+        b = kit.node(name + suffix)
         za = Z_BOTTOM if c0 == 0 else course_z(c0)[0]
         zb = z_top if c1 == COURSES else course_z(c1 - 1)[1]
         for side, sgn in (("south", -1), ("north", 1)):
-            for i, x in enumerate(U):
+            for i, x in enumerate(wall_posts(side, op)):
                 y0, y1 = sorted((sgn * Y_IN, sgn * Y_POST))
                 col = wood_col(tones.setdefault((sgn, i), fresh_wood(rng)), i + 10 * sgn)
                 abox(b, (x - POST_X / 2, y0, za), (x + POST_X / 2, y1, zb), 2, col, skip=[(0, sgn, 0), (0, 0, 1), (0, 0, -1)])
+            if op == side and c0 <= OPEN_COURSES[1] < c1:
+                y0, y1 = sorted((sgn * Y_IN, sgn * Y_POST))
+                col = wood_col(fresh_wood(rng), 31)
+                abox(b, (-OPEN_HALF, y0, Z_OPEN1), (OPEN_HALF, y1, Z_OPEN1 + COURSE_H), 0, col, skip=[(0, sgn, 0), (1, 0, 0), (-1, 0, 0)])
         if kit.end:
-            for j, y in enumerate(END_POSTS):
+            for j, y in enumerate(wall_posts("west", op)):
                 col = wood_col(tones.setdefault(("end", j), fresh_wood(rng)), 40 + j)
                 abox(b, (X_IN, y - POST_Y / 2, za), (X_IN + POST_Y, y + POST_Y / 2, zb), 2, col, skip=[(-1, 0, 0), (0, 0, 1), (0, 0, -1)])
-    b = kit.node("frame_4")
+            if op == "west" and c0 <= OPEN_COURSES[1] < c1:
+                col = wood_col(fresh_wood(rng), 32)
+                abox(b, (X_IN, -OPEN_HALF, Z_OPEN1), (X_IN + POST_Y, OPEN_HALF, Z_OPEN1 + COURSE_H), 1, col, skip=[(-1, 0, 0), (0, 1, 0), (0, -1, 0)], ends=False)
+    b = kit.node("frame_4" + suffix)
     for sgn in (-1, 1):
         y0, y1 = sorted((sgn * Y_IN, sgn * Y_POST))
         xa = X_IN if kit.end else -BAY / 2
@@ -415,19 +499,23 @@ def wall_plank(b, wall, a0, a1, z0, z1, cut0, cut1, top, col):
         poly(b, [P(a0, z1, TILT), P(a1, z1, TILT), P(a1, z1, PLANK_T), P(a0, z1, PLANK_T)], MAT, col, (0, 0, 1), al)
 
 
-def planking(kit):
-    """The planks of the walls in courses from the bottom up, joints staggered over the uprights."""
+def wall_pattern(wall):
+    if wall.side == "west":
+        return joint_pattern(rng_for("end_wall_joints"), COURSES, 10, cyclic=False, min_gap=3, max_gap=6, lo_gap=1)
+    return joint_pattern(rng_for("side_joints_" + wall.side), COURSES, 6, cyclic=True)
+
+
+def planking(kit, op=None, suffix=""):
+    """The planks of the walls in courses from the bottom up, joints staggered over the uprights. With
+    an opening, the courses over it stop at the door posts (their ends there flush with the posts' faces)."""
     rng = rng_for(kit.kind + "_planks")
     walls = [Wall("south"), Wall("north")] + ([Wall("west")] if kit.end else [])
     for wall in walls:
-        if wall.side == "west":
-            slots = END_POSTS[1:-1]
-            pattern = joint_pattern(rng_for("end_wall_joints"), COURSES, len(slots), cyclic=False, min_gap=3, max_gap=6, lo_gap=1)
-        else:
-            slots = U
-            pattern = joint_pattern(rng_for("side_joints_" + wall.side), COURSES, 6, cyclic=True)
+        slots = wall_slots(wall.side, op)
+        pattern = wall_pattern(wall)
+        P = wall.P
         for name, c0, c1 in FRAME_STEPS:
-            b = kit.node(name)
+            b = kit.node(name + suffix)
             for c in range(c0, c1):
                 z0, z1 = course_z(c)
                 joints = [slots[j] for j in pattern[c]]
@@ -436,75 +524,91 @@ def planking(kit):
                     pieces = [(a0, a1, cut0 and a0 > -Y_IN + 0.01, cut1 and a1 < Y_IN - 0.01) for a0, a1, cut0, cut1 in pieces]
                 else:
                     pieces = course_pieces(joints, -BAY / 2, BAY / 2, kit.end)
-                for a0, a1, cut0, cut1 in pieces:
-                    s0, s1 = shrink(a0, a1, cut0, cut1)
+                for a0, a1, cut0, cut1, o0, o1 in clip_opening(pieces, open_course(op, wall.side, c)):
+                    s0, s1 = shrink(a0, a1, cut0 and not o0, cut1 and not o1)
                     if kit.end and wall.side != "west" and a0 <= -BAY / 2 + 1e-6:
                         s0 = X_END  # the true end at the corner shows its end grain
                     col = wood_col(fresh_wood(rng), c * 3.1 + a0)
                     wall_plank(b, wall, s0, s1, z0, z1, cut0, cut1, c == c1 - 1, col)
-                # the inner face of the course, one piece per bay (only the step's inner faces show from
-                # above, and the decks hide most of it)
+                if op == wall.side and c == OPEN_COURSES[0] - 1:
+                    # the top of the course under the opening: its sill
+                    col = wood_col(fresh_wood(rng), 7)
+                    poly(b, [P(-OPEN_HALF, z1, TILT), P(OPEN_HALF, z1, TILT), P(OPEN_HALF, z1, PLANK_T), P(-OPEN_HALF, z1, PLANK_T)], MAT, col, (0, 0, 1), wall.along)
+                if op == wall.side and c == OPEN_COURSES[1]:
+                    # the underside of the course over the opening
+                    col = wood_col(fresh_wood(rng), 8)
+                    poly(b, [P(-OPEN_HALF, z0, 0), P(OPEN_HALF, z0, 0), P(OPEN_HALF, z0, PLANK_T), P(-OPEN_HALF, z0, PLANK_T)], MAT, col, (0, 0, -1), wall.along)
+                # the inner face of the course, one piece per bay (the opening left out)
                 lo = -Y_IN if wall.side == "west" else (X_IN if kit.end else -BAY / 2)
                 hi = Y_IN if wall.side == "west" else BAY / 2
                 col = col_scale(wood_col(fresh_wood(rng), c)(Vector((0, 0, 5))), 0.92)
-                P = wall.P
-                poly(b, [P(lo, z0, PLANK_T), P(hi, z0, PLANK_T), P(hi, z1, PLANK_T), P(lo, z1, PLANK_T)], MAT, col, -wall.out, wall.along)
+                spans = [(lo, -OPEN_HALF), (OPEN_HALF, hi)] if open_course(op, wall.side, c) else [(lo, hi)]
+                for a, b_ in spans:
+                    poly(b, [P(a, z0, PLANK_T), P(b_, z0, PLANK_T), P(b_, z1, PLANK_T), P(a, z1, PLANK_T)], MAT, col, -wall.out, wall.along)
 
 
-def tar_outside(kit):
+def tar_outside(kit, op=None, suffix=""):
     """tar_out_1..3: the coat of tar over the outside, course by course from the bottom up, as thin
     shells standing off the planks, one piece to a plank (split at the plank's joints, so that the
     staggered joints show as a change of tone). Each course leans in more than its planks, which
-    deepens the step under every course; see tar_coat_col for the shading painted in."""
+    deepens the step under every course; see tar_coat_col for the shading painted in. With an opening,
+    the coat stops at its edges and turns in onto the planks' ends."""
     rng = rng_for(kit.kind + "_tar_out")
     walls = [Wall("south"), Wall("north")] + ([Wall("west")] if kit.end else [])
     for wall in walls:
         P = wall.P
         if wall.side == "west":
             lo, hi = -YH - TAR, YH + TAR
-            slots = END_POSTS[1:-1]
-            pattern = joint_pattern(rng_for("end_wall_joints"), COURSES, len(slots), cyclic=False, min_gap=3, max_gap=6, lo_gap=1)
         else:
             lo = X_END - TAR if kit.end else -BAY / 2
             hi = BAY / 2
-            slots = U
-            pattern = joint_pattern(rng_for("side_joints_" + wall.side), COURSES, 6, cyclic=True)
+        slots = wall_slots(wall.side, op)
+        pattern = wall_pattern(wall)
         seed = {"south": 3.0, "north": 5.0, "west": 9.0}[wall.side]
         for name, c0, c1 in TAR_OUT_STEPS:
-            b = kit.node(name)
+            b = kit.node(name + suffix)
             for c in range(c0, c1):
                 z0, z1 = course_z(c)
                 if c == 0:
                     z0 -= 0.06
                 cuts = [lo] + sorted(slots[j] for j in pattern[c]) + [hi]
-                for a0, a1 in zip(cuts, cuts[1:]):
+                pieces = [(a0, a1, False, False) for a0, a1 in zip(cuts, cuts[1:])]
+                for a0, a1, _c0, _c1, o0, o1 in clip_opening(pieces, open_course(op, wall.side, c)):
                     col = tar_coat_col(rng.random(), z0, z1, seed)
                     poly(b, [P(a0, z0, -TAR), P(a1, z0, -TAR), P(a1, z1, TILT_TAR - TAR), P(a0, z1, TILT_TAR - TAR)], "tar_coat", col, wall.out, wall.along)
                     poly(b, [P(a0, z0, -TAR), P(a1, z0, -TAR), P(a1, z0, TILT_TAR - TAR), P(a0, z0, TILT_TAR - TAR)], "tar_coat", col, (0, 0, -1), wall.along)
+                    for a, o, flag in ((a0, -wall.along, o0), (a1, wall.along, o1)):
+                        if flag:
+                            poly(b, [P(a, z0, -TAR), P(a, z1, TILT_TAR - TAR), P(a, z1, TILT), P(a, z0, 0)], "tar_coat", col, o)
+                if op == wall.side and c == OPEN_COURSES[0] - 1:
+                    col = tar_coat_col(0.5, z0, z1, seed)
+                    poly(b, [P(-OPEN_HALF, z1, TILT_TAR - TAR), P(OPEN_HALF, z1, TILT_TAR - TAR), P(OPEN_HALF, z1, TILT), P(-OPEN_HALF, z1, TILT)], "tar_coat", col, (0, 0, 1), wall.along)
             # the top edge of the coat where the step ends
             z = course_z(c1 - 1)[1]
             col = tar_coat_col(0.5, z - 1, z, seed)
             poly(b, [P(lo, z, TILT_TAR - TAR), P(hi, z, TILT_TAR - TAR), P(hi, z, TILT), P(lo, z, TILT)], "tar_coat", col, (0, 0, 1), wall.along)
 
 
-def tar_inside(kit):
-    """tar_in_1..2: the coat on the inside, on the planking and on the uprights, lower half then upper."""
+def tar_inside(kit, op=None, suffix=""):
+    """tar_in_1..2: the coat on the inside, on the planking and on the uprights, lower half then upper;
+    with an opening, round it."""
+    hole = (-OPEN_HALF, OPEN_HALF, Z_OPEN0, Z_OPEN1)
     for name, c0, c1 in TAR_IN_STEPS:
-        b = kit.node(name)
+        b = kit.node(name + suffix)
         za, zb = course_z(c0)[0], course_z(c1 - 1)[1]
         if c0 == 0:
             za = Z_BOTTOM
         col = tar_col(7.0, ground=False)
         zs = [za + (zb - za) * k / 3 for k in range(4)]
-        walls = [("south", -1), ("north", 1)]
-        for side, sgn in walls:
+        for side, sgn in (("south", -1), ("north", 1)):
             y = sgn * (Y_IN - TAR_IN)
             xs = [X_IN if kit.end else -BAY / 2, -3.3, 0.6, 3.9, BAY / 2]
             for z0, z1 in zip(zs, zs[1:]):
                 for x0, x1 in zip(xs, xs[1:]):
-                    poly(b, [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], "tar_coat", col, (0, -sgn, 0), (1, 0, 0))
+                    for a0, a1, q0, q1 in rect_minus((x0, x1, z0, z1), hole if op == side else None):
+                        poly(b, [(a0, y, q0), (a1, y, q0), (a1, y, q1), (a0, y, q1)], "tar_coat", col, (0, -sgn, 0), (1, 0, 0))
             # the uprights' three inner faces
-            for x in U:
+            for x in wall_posts(side, op):
                 zt = min(zb, HW - PLATE_H)
                 yi = sgn * (Y_POST - TAR_IN)
                 yw = sgn * (Y_IN - TAR_IN)
@@ -517,7 +621,8 @@ def tar_inside(kit):
             ys = [-Y_IN, -3.7, 2.9, Y_IN]
             for z0, z1 in zip(zs, zs[1:]):
                 for y0, y1 in zip(ys, ys[1:]):
-                    poly(b, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], "tar_coat", col, (1, 0, 0), (0, 1, 0))
+                    for a0, a1, q0, q1 in rect_minus((y0, y1, z0, z1), hole if op == "west" else None):
+                        poly(b, [(x, a0, q0), (x, a1, q0), (x, a1, q1), (x, a0, q1)], "tar_coat", col, (1, 0, 0), (0, 1, 0))
 
 
 # ----- decks ---------------------------------------------------------------------------------------
@@ -531,21 +636,22 @@ REGION_1 = (0, 3)
 JOINT_CYCLE = ((1,), (2,), ())  # course c of step 1 has its joint at U[1], U[2], or none (a long plank)
 
 
-def region_joints(c, step, phase):
+def region_joints(c, step, phase, beams=U):
     """Joint positions of course c in the laid part `step` (1 or 2), staggered by course."""
     k = (c + phase) % 3
     if step == 1:
-        return [U[i] for i in JOINT_CYCLE[k]]
-    return [U[i + 3] for i in JOINT_CYCLE[(k + 1) % 3]]
+        return [beams[i] for i in JOINT_CYCLE[k]]
+    return [beams[i + 3] for i in JOINT_CYCLE[(k + 1) % 3]]
 
 
-def laid_pieces(kit, c, phase, lo=X_IN):
-    """(x0, x1, step) of the pieces of course c in this bay, split at the bay border without a joint."""
+def laid_pieces(kit, c, phase, lo=X_IN, beams=U):
+    """(x0, x1, step) of the pieces of course c in this bay, split at the bay border without a joint.
+    `beams`: the six beams (or rafters) of the bay the pieces rest on."""
     out = []
-    a, b_ = U[REGION_1[0]], U[REGION_1[1]]
-    stops = [a] + region_joints(c, 1, phase) + [b_]
+    a, b_ = beams[REGION_1[0]], beams[REGION_1[1]]
+    stops = [a] + region_joints(c, 1, phase, beams) + [b_]
     out += [(x0, x1, 1) for x0, x1 in zip(stops, stops[1:])]
-    stops = [b_] + region_joints(c, 2, phase) + [a + BAY]
+    stops = [b_] + region_joints(c, 2, phase, beams) + [a + BAY]
     for x0, x1 in zip(stops, stops[1:]):
         if x1 <= BAY / 2 + 1e-6:
             out.append((x0, x1, 2))
@@ -774,16 +880,23 @@ def roof_point(x, y, h):
     return Vector((x, y, EAVE_H + RAFTER + RISE * t + h))
 
 
-def roof(kit):
+def roof(kit, hatch=False, suffix=""):
     """roof_2, roof_3: the roof. Step 1 (roof_2) sets every rafter of the bay, each straight on the two
     posts of the light gap at its ends and bent once at the ridge, with short blocks between the rafter
     ends that close the eaves, and covers the part from rafter U[0] to U[3]; step 2 (roof_3) covers the
     rest. The covering is planks in courses along the ark that lap like shingles from the ridge down,
     and a ridge board; each laid part ends in a straight line on a rafter. No overhang. The end bay
-    closes the end with a rafter and a low gable of planks on the end wall's gap posts. Origin: HW + GAP."""
+    closes the end with a rafter and a low gable of planks on the end wall's gap posts. Origin: HW + GAP.
+
+    With `hatch` (an entrance on top, nodes roof_2_door and roof_3_door): the two rafters that would
+    cross the hatch stand at its sides instead (like the door posts of a wall), two short headers lie
+    between them under the hatch's long edges with their ends on the rafters, and the courses and the
+    ridge board stop at the hatch, which lies in the first laid part."""
     rng = rng_for(kit.kind + "_roof")
     origin = (0.0, 0.0, HW + GAP)
-    b1, b2 = kit.node("roof_2", origin), kit.node("roof_3", origin)
+    b1, b2 = kit.node("roof_2" + suffix, origin), kit.node("roof_3" + suffix, origin)
+    beams = wall_posts("south", "south") if hatch else list(U)
+    hy = YE * 2 / ROOF_COURSES  # the hatch reaches over the two courses at the ridge
     z0 = HW + GAP
     xlo = X_END + TILT if kit.end else -BAY / 2
     nc = ROOF_COURSES
@@ -793,7 +906,22 @@ def roof(kit):
             ye = sgn * YE * (1 - c / nc)
             yr = sgn * YE * (1 - (c + 1) / nc)
             lo_h = ROOF_T + LAP  # the course's lower edge (toward the eave) stands proud
-            for s0, s1, step in laid_pieces(kit, c + (0 if sgn < 0 else 1), 7, lo=xlo):
+            pieces = laid_pieces(kit, c + (0 if sgn < 0 else 1), 7, lo=xlo, beams=beams)
+            if hatch and abs(yr) < hy + 1e-6:
+                cut = []
+                for s0, s1, step in pieces:
+                    if s1 <= -OPEN_HALF or s0 >= OPEN_HALF:
+                        cut.append((s0, s1, step))
+                        continue
+                    if s0 < -OPEN_HALF:
+                        cut.append((s0, -OPEN_HALF, step))
+                    if s1 > OPEN_HALF:
+                        cut.append((OPEN_HALF, s1, step))
+                    for xe, o in ((-OPEN_HALF, 1), (OPEN_HALF, -1)):
+                        end = [roof_point(xe, ye, 0.0), roof_point(xe, yr, 0.0), roof_point(xe, yr, ROOF_T), roof_point(xe, ye, ROOF_T + LAP)]
+                        poly(b1, [p + Vector((0, 0, z0)) for p in end], END, WOOD_END, (o, 0, 0))
+                pieces = cut
+            for s0, s1, step in pieces:
                 b = b1 if step == 1 else b2
                 col = wood_col(fresh_wood(rng), k * 1.3 + s0, ground=False)
                 pts = [roof_point(s0, ye, lo_h), roof_point(s1, ye, lo_h), roof_point(s1, yr, ROOF_T), roof_point(s0, yr, ROOF_T)]
@@ -807,14 +935,20 @@ def roof(kit):
                     poly(b, [p + Vector((0, 0, z0)) for p in end], END, WOOD_END, (-1, 0, 0))
             k += 1
     # the open edges of step 1, on rafters U[0] and U[3]: one end face down each slope
-    for x, o in ((U[REGION_1[0]], -1), (U[REGION_1[1]], 1)):
+    for x, o in ((beams[REGION_1[0]], -1), (beams[REGION_1[1]], 1)):
         for sgn in (-1, 1):
             q = [roof_point(x, sgn * YE, 0.0), roof_point(x, 0.0, 0.0), roof_point(x, 0.0, ROOF_T), roof_point(x, sgn * YE, ROOF_T + LAP)]
             poly(b1, [p + Vector((0, 0, z0)) for p in q], END, WOOD_END, (o, 0, 0))
     # rafters, all in step 1, and the blocks between their ends at the eaves
-    xs = list(U)
+    xs = list(beams)
     if kit.end:
         xs = [xlo + RAFTER / 2] + xs
+    if hatch:
+        # the headers under the hatch's long edges, between the two rafters at its sides
+        for sgn in (-1, 1):
+            y = sgn * (hy - 0.1)
+            zt = roof_point(0, y, 0.0).z + z0
+            abox(b1, (-DOOR_POST + RAFTER / 2, y - 0.1, zt - RAFTER), (DOOR_POST - RAFTER / 2, y + 0.1, zt), 0, wood_col(fresh_wood(rng), 70 + sgn, ground=False), skip=[(0, 0, 1), (1, 0, 0), (-1, 0, 0)])
     for i, x in enumerate(xs):
         col = wood_col(fresh_wood(rng), 80 + i, ground=False)
         for sgn in (-1, 1):
@@ -833,8 +967,11 @@ def roof(kit):
                     continue
                 abox(b1, (pa_, ya, z0), (pb_, yb, z0 + RAFTER), 0, col, skip=[(0, 0, 1), (0, -sgn, 0), (1, 0, 0), (-1, 0, 0)])
     # ridge board, one piece to each laid part, its joints on the rafters at the parts' edges
-    a, b_ = U[REGION_1[0]], U[REGION_1[1]]
-    for xa, xb_, step in ((a, b_, 1), (b_, BAY / 2, 2), (xlo, a, 2)):
+    a, b_ = beams[REGION_1[0]], beams[REGION_1[1]]
+    ridge_parts = [(a, b_, 1), (b_, BAY / 2, 2), (xlo, a, 2)]
+    if hatch:
+        ridge_parts = [(a, -OPEN_HALF, 1), (OPEN_HALF, b_, 1), (b_, BAY / 2, 2), (xlo, a, 2)]
+    for xa, xb_, step in ridge_parts:
         b = b1 if step == 1 else b2
         col = wood_col(fresh_wood(rng), 99 + xa, ground=False)
         top = z0 + RAFTER + RISE + ROOF_T + 0.07
@@ -853,10 +990,11 @@ def roof(kit):
             poly(b1, [q + Vector((RAFTER, 0, 0)) for q in tri], MAT, gcol, (1, 0, 0), (0, 1, 0))
 
 
-def roof_tar(kit):
+def roof_tar(kit, hatch=False, suffix=""):
     """roof_tar: the coat of tar over the roof and the gable (shown once roof_3 is done, if the design
-    coats the outside). Origin: HW + GAP."""
-    b = kit.node("roof_tar", (0.0, 0.0, HW + GAP))
+    coats the outside); with `hatch` (roof_tar_door) it leaves the hatch open. Origin: HW + GAP."""
+    b = kit.node("roof_tar" + suffix, (0.0, 0.0, HW + GAP))
+    hy = YE * 2 / ROOF_COURSES
     z0 = HW + GAP
     xlo = X_END + TILT - TAR if kit.end else -BAY / 2
     xs = [xlo, BAY / 2]
@@ -867,7 +1005,10 @@ def roof_tar(kit):
             ye = sgn * (YE * (1 - c / nc) + (TAR if c == 0 else 0.0))
             yr = sgn * YE * (1 - (c + 1) / nc)
             lo_h = ROOF_T + LAP + TAR
-            for xa, xb_ in zip(xs, xs[1:]):
+            spans = list(zip(xs, xs[1:]))
+            if hatch and abs(yr) < hy + 1e-6:
+                spans = [(xs[0], -OPEN_HALF), (OPEN_HALF, xs[-1])]
+            for xa, xb_ in spans:
                 pts = [roof_point(xa, ye, lo_h), roof_point(xb_, ye, lo_h), roof_point(xb_, yr, ROOF_T + TAR), roof_point(xa, yr, ROOF_T + TAR)]
                 lip = col_mix(col(pts[0] + Vector((0, 0, z0))), linear("tar_crust"), 0.45)
                 top = col_mix(col(pts[2] + Vector((0, 0, z0))), linear("tar"), 0.5)
@@ -878,8 +1019,9 @@ def roof_tar(kit):
         # the ridge board
         top = z0 + EAVE_H + RAFTER + RISE + ROOF_T + 0.07 + TAR
         y1 = sgn * (0.32 + TAR)
-        poly(b, [(xlo, 0, top), (BAY / 2, 0, top), (BAY / 2, y1, top - 0.03), (xlo, y1, top - 0.03)], "tar_coat", col, (0, 0.1 * sgn, 1), (1, 0, 0))
-        poly(b, [(xlo, y1, top - 0.1), (BAY / 2, y1, top - 0.1), (BAY / 2, y1, top - 0.03), (xlo, y1, top - 0.03)], "tar_coat", col, (0, sgn, 0), (1, 0, 0))
+        for ra, rb in ([(xlo, -OPEN_HALF), (OPEN_HALF, BAY / 2)] if hatch else [(xlo, BAY / 2)]):
+            poly(b, [(ra, 0, top), (rb, 0, top), (rb, y1, top - 0.03), (ra, y1, top - 0.03)], "tar_coat", col, (0, 0.1 * sgn, 1), (1, 0, 0))
+            poly(b, [(ra, y1, top - 0.1), (rb, y1, top - 0.1), (rb, y1, top - 0.03), (ra, y1, top - 0.03)], "tar_coat", col, (0, sgn, 0), (1, 0, 0))
     if kit.end:
         x = xlo
         for sgn in (-1, 1):
@@ -892,8 +1034,8 @@ def roof_tar(kit):
 
 # ----- the entrances --------------------------------------------------------------------------------
 
-DOOR_W = 18 * CUBIT / 2  # 4.0 m
-DOOR_H = 6.5 * CUBIT  # 2.9 m
+DOOR_W = 2 * OPEN_HALF  # 4.0 m, the opening's width
+DOOR_H = Z_OPEN1 - Z1  # 2.78 m, from the lowest deck to the head beam
 JAMB = 0.32
 
 
@@ -925,9 +1067,10 @@ def leaf(b, frame, rng, seed):
 
 
 def doorway(b, at, out, along, rng, seed, sill_z):
-    """The frame of an entrance on a wall: two jambs and a lintel resting on their tops, a sill, and the
-    dark of the opening. at: the opening's foot centre on the wall face; out: outward; along: along
-    the wall. Returns nothing; the leaf and ramp are added by the caller."""
+    """The frame of an entrance, fitted into the opening the wall was built with: two jambs and a lintel
+    resting on their tops outside, boards lining the opening's sides and head, and a threshold from the
+    course under the opening up to the deck. at: the opening's foot centre on the coat's face; out:
+    outward; along: along the wall. The leaf and the ramp are added by the caller."""
     at, out, along = Vector(at), Vector(out), Vector(along)
     up = Vector((0, 0, 1))
     hw = DOOR_W / 2
@@ -935,14 +1078,20 @@ def doorway(b, at, out, along, rng, seed, sill_z):
     def P(a, z, d):
         return at + along * a + up * z + out * d
 
-    # the dark of the opening, just in front of the coat of tar
-    poly(b, [P(-hw, sill_z, 0.07), P(hw, sill_z, 0.07), P(hw, sill_z + DOOR_H, 0.07), P(-hw, sill_z + DOOR_H, 0.07)], "void", col_scale(linear("tar"), 0.6), out, up)
     col = wood_col(fresh_wood(rng), seed, ground=False)
+    deep = TAR + PLANK_T + POST_Y  # from the coat's face in to the posts' inner faces
+    # the lining: a board on each side of the opening and one under the head beam, wall-deep
+    lin = wood_col(fresh_wood(rng), seed + 5, ground=False)
+    for s in (-1, 1):
+        a = s * (hw - 0.02)
+        obox(b, P(a, Z_OPEN0, -deep / 2 + 0.02), P(a, Z_OPEN1, -deep / 2 + 0.02), 0.04, deep + 0.04, lin, up=out)
+    obox(b, P(-hw + 0.04, Z_OPEN1 - 0.02, -deep / 2 + 0.02), P(hw - 0.04, Z_OPEN1 - 0.02, -deep / 2 + 0.02), deep + 0.04, 0.04, lin, up=up, ends=False)
+    # the threshold, from the course under the opening up to the lowest deck
+    obox(b, P(-hw + 0.04, (Z_OPEN0 + sill_z) / 2, -deep / 2 + 0.12), P(hw - 0.04, (Z_OPEN0 + sill_z) / 2, -deep / 2 + 0.12), deep + 0.2, sill_z - Z_OPEN0, wood_col(fresh_wood(rng), seed + 3), up=up, ends=False)
     for s in (-1, 1):
         a0, a1 = sorted((s * hw, s * (hw + JAMB)))
         obox(b, P((a0 + a1) / 2, sill_z - 0.15, 0.05 + 0.15), P((a0 + a1) / 2, sill_z + DOOR_H, 0.05 + 0.15), JAMB, 0.3, col, up=out, skip=[-out])
     obox(b, P(-hw - JAMB, sill_z + DOOR_H + 0.16, 0.2), P(hw + JAMB, sill_z + DOOR_H + 0.16, 0.2), 0.3, 0.32, col, up=up, skip=[-out])
-    obox(b, P(-hw, sill_z - 0.07, 0.2), P(hw, sill_z - 0.07, 0.2), 0.3, 0.14, wood_col(fresh_wood(rng), seed + 3), up=up, skip=[-out], ends=False)
     return P
 
 
@@ -1026,15 +1175,15 @@ def entrance_end(kit):
 
 
 def entrance_top(kit):
-    """door_top: the entrance in the roof, astride the ridge in the middle of the bay: a frame of four
-    beams meeting at its corners, the dark of the opening, and the leaf of planks thrown back onto the
-    roof on the south side. Origin: HW + GAP."""
+    """door_top: the entrance in the roof, astride the ridge in the middle of the bay, over the hatch the
+    roof's steps leave open (roof_2_door): a frame of four beams meeting at its corners round the
+    opening, and the leaf of planks thrown back onto the roof on the south side. Origin: HW + GAP."""
     origin = (0.0, 0.0, HW + GAP)
     b = kit.node("door_top", origin)
     rng = rng_for("door_top")
     z0 = HW + GAP
     ridge = z0 + EAVE_H + RAFTER + RISE + ROOF_T + 0.07 + TAR
-    hx, hy = DOOR_W / 2, 1.45
+    hx, hy = DOOR_W / 2, YE * 2 / ROOF_COURSES - 0.25
     top = ridge + 0.35
     col = wood_col(fresh_wood(rng), 1.0, ground=False)
     # the coaming: long sides along x carry the short sides between them (corners meet, no crossing)
@@ -1044,7 +1193,6 @@ def entrance_top(kit):
         obox(b, (-hx - 0.3, yb, (zb + top) / 2), (hx + 0.3, yb, (zb + top) / 2), 0.3, top - zb, col, skip=[(0, 0, -1)])
         xb_ = s * (hx + 0.15)
         obox(b, (xb_, -hy, (ridge - 0.1 + top) / 2), (xb_, hy, (ridge - 0.1 + top) / 2), 0.3, top - ridge + 0.1, col, skip=[(0, 0, -1)], ends=False)
-    poly(b, [(-hx, -hy, top - 0.05), (hx, -hy, top - 0.05), (hx, hy, top - 0.05), (-hx, hy, top - 0.05)], "void", col_scale(linear("tar"), 0.6), (0, 0, 1))
     # the leaf, thrown back to lie on the south slope (its inner face up), planks along x
     planks = 6
     w = (2 * hy) / planks
@@ -1065,10 +1213,16 @@ def entrance_top(kit):
 
 # ----- assembly -------------------------------------------------------------------------------------
 
+# The nodes that have a `_door` variant in the entrance's bay: the walls (side: ark_bay_mid; end:
+# ark_bay_end) and, for an entrance on top, the roof (ark_bay_mid).
+WALL_DOOR_NODES = ("frame_2", "frame_3", "frame_4", "tar_out_1", "tar_out_2", "tar_out_3", "tar_in_1", "tar_in_2")
+ROOF_DOOR_NODES = ("roof_2", "roof_3", "roof_tar")
+
 ORDER = (
     ["frame_1", "frame_2", "frame_3", "frame_4", "deck1_1", "deck1_2", "deck2_1", "deck2_2", "deck3_1", "deck3_2", "deck4_1", "deck4_2"]
     + ["rooms_a_1", "rooms_a_2", "rooms_a_3", "rooms_b_1", "tar_out_1", "tar_out_2", "tar_out_3", "tar_in_1", "tar_in_2"]
     + ["roof_1", "roof_2", "roof_3", "roof_tar", "door_side", "door_end", "door_top"]
+    + [n + DOOR for n in WALL_DOOR_NODES + ROOF_DOOR_NODES]
 )
 
 
@@ -1078,11 +1232,20 @@ def deck_level(k, decks=3, s=1.0):
 
 
 def bay(kind):
-    """All nodes of one kind of bay ("mid" or "end"), as a Kit. Node origins: see ark_build.py."""
+    """All nodes of one kind of bay ("mid" or "end"), as a Kit. Node origins: see ark_build.py. The
+    entrance's bay has `_door` variants of the nodes that differ there (DOOR_NODES)."""
     kit = Kit(kind)
     frame_bottom(kit)
     frame_uprights(kit)
     planking(kit)
+    op = "south" if kind == "mid" else "west"
+    frame_uprights(kit, op, DOOR)
+    planking(kit, op, DOOR)
+    tar_outside(kit, op, DOOR)
+    tar_inside(kit, op, DOOR)
+    if kind == "mid":
+        roof(kit, True, DOOR)
+        roof_tar(kit, True, DOOR)
     deck_one(kit)
     for k in (2, 3, 4):
         kit.node(f"deck{k}_1", (0.0, 0.0, deck_level(k, 4 if k == 4 else 3)))
