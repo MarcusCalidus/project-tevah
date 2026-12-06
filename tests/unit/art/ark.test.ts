@@ -31,7 +31,9 @@ function viewOf(design: Partial<Design>, built: Partial<Record<StageId, number>>
     door: d.door_position !== null,
   };
   let current = false;
-  const stages: StageInfo[] = (Object.keys(has) as StageId[]).map((stage) => {
+  // The stages in the simulation's own order (as its view lists them), never in one fixed here.
+  const order = [...base.stages.map((st) => st.stage), ...(Object.keys(has) as StageId[])].filter((id, i, all) => all.indexOf(id) === i);
+  const stages: StageInfo[] = order.map((stage) => {
     const amount = has[stage] ? 100 : null;
     const share = built[stage] ?? 0;
     const finished = amount !== null && share >= 1;
@@ -122,14 +124,14 @@ describe('the ark from the view (art/ark.ts)', () => {
     const some = arkPlan(map, viewOf(COMMANDED, { frame: (n + 3) / (4 * n) }));
     expect(some?.pieces.filter((p) => p.node === 'frame_2').map((p) => p.bay)).toEqual([0, 1, 2]);
     expect(some?.work).toMatchObject({ stage: 'frame', step: 1, bay: 3 });
-    const roof = arkPlan(map, viewOf(COMMANDED, { ...ALL_DONE, window: (n + 3) / (3 * n), door: 0 }));
+    const roof = arkPlan(map, viewOf(COMMANDED, { ...ALL_DONE, window: (n + 3) / (3 * n) }));
     expect(roof && nodes(roof.pieces, 'roof_1').length).toBe(n);
     expect(roof?.pieces.filter((p) => p.node === 'roof_2').map((p) => p.bay)).toEqual([0, 1]);
     expect(roof?.pieces.filter((p) => p.node === 'roof_3').map((p) => p.bay)).toEqual([0]);
     expect(roof?.pieces.filter((p) => p.node === 'roof_tar').map((p) => p.bay)).toEqual([0]);
     expect(roof?.work).toMatchObject({ stage: 'window', bay: 1 });
     // Coating both sides: the outside course by course, then the inside.
-    const coat = arkPlan(map, viewOf(COMMANDED, { frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, compartments: 1, coating: 3.5 / 5 }));
+    const coat = arkPlan(map, viewOf(COMMANDED, { frame: 1, door: 1, deck_1: 1, deck_2: 1, deck_3: 1, compartments: 1, coating: 3.5 / 5 }));
     expect(coat && nodes(coat.pieces, 'tar_out_3').length).toBe(n);
     expect(coat && nodes(coat.pieces, 'tar_in_1').length).toBeGreaterThan(0);
     expect(coat && nodes(coat.pieces, 'tar_in_2').length).toBe(0);
@@ -145,11 +147,32 @@ describe('the ark from the view (art/ark.ts)', () => {
     // Rooms need decks; a layout set without decks shows nothing.
     const rooms = arkPlan(map, viewOf({ ...hull, compartments_layout: 'compartments' }, { frame: 1, compartments: 1 }));
     expect(rooms?.pieces.some((p) => p.node.startsWith('rooms'))).toBe(false);
-    // The fixtures: early has the hull only, midgame the decks, late no window or door.
-    const early = arkPlan(map, playerView(fixtureState('early')));
-    expect(early?.pieces.every((p) => p.stage === 'frame')).toBe(true);
-    const late = arkPlan(map, playerView(fixtureState('late')));
-    expect(late?.pieces.some((p) => p.stage === 'window' || p.stage === 'door')).toBe(false);
+    // The fixtures, read as they are: the plan draws the stages whose sections are set, as far as they
+    // are built and in the simulation's own order (a stage shows only once every set stage before it in
+    // `view.stages` is finished), and nothing of a stage not set or not begun. Every finished stage shows
+    // (the entrance on top waits for its roof).
+    for (const f of ['early', 'midgame', 'late', 'complete'] as const) {
+      const v = playerView(fixtureState(f));
+      const plan = arkPlan(map, v);
+      if (!plan) throw new Error(`no plan for ${f}`);
+      const shown = new Set(plan.pieces.map((p) => p.stage));
+      const set = v.stages.filter((st) => st.amount !== null);
+      for (const st of v.stages) {
+        if (st.amount === null || st.built <= 0) expect(shown.has(st.stage)).toBe(false);
+        if (shown.has(st.stage)) for (const before of set.slice(0, set.indexOf(st))) expect(before.finished).toBe(true);
+        if (st.finished && !(st.stage === 'door' && v.design.door_position === 'top' && !shown.has('window'))) expect(shown.has(st.stage)).toBe(true);
+      }
+      // A frame whose entrance is set has the opening in the entrance's bay from its first wall step on.
+      if (v.design.door_position === 'side' || v.design.door_position === 'end') {
+        const bay = v.design.door_position === 'end' ? 0 : plan.shape.doorBay;
+        for (const p of plan.pieces) if (/^frame_[2-4]/.test(p.node)) expect(p.node.endsWith(DOOR_VARIANT)).toBe(p.bay === bay);
+      }
+    }
+    // A frame whose entrance is not yet set (the view names it missing): the hull's bottom only.
+    const missing = { ...viewOf({ ...COMMANDED, door_position: null }, { frame: 0.6 }), designMissing: ['door'] } as PlayerView;
+    const bottom = arkPlan(map, missing);
+    expect(bottom?.pieces.length).toBeGreaterThan(0);
+    expect(bottom?.pieces.every((p) => p.node === 'frame_1')).toBe(true);
   });
 
   it('gives the same scene for the same view', () => {
@@ -263,6 +286,38 @@ describe('the entrance is built with the walls (decision 91)', () => {
   });
 });
 
+describe('the work at the entrance, which follows the frame', () => {
+  it('puts the work, the gear and the people at the entrance\'s bay while the door is the stage being built', () => {
+    for (const at of ['side', 'end', 'top'] as const) {
+      const v = viewOf({ ...COMMANDED, door_position: at }, { frame: 1 });
+      const plan = arkPlan(map, v);
+      if (!plan) throw new Error('no plan');
+      const bay = at === 'end' ? 0 : plan.shape.doorBay;
+      expect(plan.work).toMatchObject({ stage: 'door', bay, level: 0 });
+      const site = siteWork(map, v);
+      // No staging for work at the foot of the hull; the stacks and trestles stand by.
+      expect(site.gear.some((g) => g.kind === 'scaffold')).toBe(false);
+      expect(site.gear.some((g) => g.kind === 'hewing')).toBe(true);
+      const join = site.spots.filter((p) => p.doing === 'join');
+      expect(join.length).toBe(3);
+      if (at === 'end') {
+        // Off the end wall, facing it.
+        for (const p of join) {
+          expect(p.x).toBeLessThan(plan.shape.west);
+          expect(p.rotation).toBeCloseTo(Math.PI / 2, 9);
+        }
+      } else {
+        // At the south wall by the entrance's bay, facing it.
+        const x = plan.shape.bayX[bay] as number;
+        for (const p of join) {
+          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5);
+          expect(p.rotation).toBeCloseTo(Math.PI, 9);
+        }
+      }
+    }
+  });
+});
+
 describe('the far ark shows what the near ark shows', () => {
   const key = (p: ArkPiece): string => `${p.node}@${p.bay}:${p.y.toFixed(5)}:${p.sy.toFixed(5)}:${p.sz.toFixed(5)}`;
   const has = (far: readonly ArkPiece[], node: string): boolean => far.some((p) => p.node === node);
@@ -286,7 +341,7 @@ describe('the far ark shows what the near ark shows', () => {
           [350, 60, 40],
         ] as const) {
           const design: Partial<Design> = { ...COMMANDED, deck_count, window_gap, hull_length, hull_width, hull_height, door_position: 'side' };
-          for (const built of [{ frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, deck_4: 1, compartments: 0.4 }, ALL_DONE]) {
+          for (const built of [{ frame: 1, door: 1, deck_1: 1, deck_2: 1, deck_3: 1, deck_4: 1, compartments: 0.4 }, ALL_DONE]) {
             const plan = arkPlan(map, viewOf(design, built));
             if (!plan) throw new Error('no plan');
             const near = new Set(plan.pieces.map(key));
@@ -355,11 +410,11 @@ describe('the gear and the people at the work', () => {
     expect(levels).toEqual([1, 2, 3]);
     // Frame step 4 lays courses 19–30 on walls already 19 courses high.
     for (const l of levels) expect(2.8 * l - 0.24).toBeLessThanOrEqual((HW * 19) / 30 + 1e-6);
-    expect(at({ frame: 1, deck_1: 0.5 }).gear.some((g) => g.kind === 'scaffold')).toBe(false);
-    expect(at({ frame: 1, deck_1: 1, deck_2: 0.5 }).gear.some((g) => g.kind === 'scaffold')).toBe(true);
-    const roof = at({ ...ALL_DONE, window: 0.5, door: 0 });
+    expect(at({ frame: 1, door: 1, deck_1: 0.5 }).gear.some((g) => g.kind === 'scaffold')).toBe(false);
+    expect(at({ frame: 1, door: 1, deck_1: 1, deck_2: 0.5 }).gear.some((g) => g.kind === 'scaffold')).toBe(true);
+    const roof = at({ ...ALL_DONE, window: 0.5 });
     expect(Math.max(...roof.gear.filter((g) => g.kind === 'scaffold').map((g) => g.level))).toBe(4);
-    const coat = at({ frame: 1, deck_1: 1, deck_2: 1, deck_3: 1, compartments: 1, coating: 0.1 });
+    const coat = at({ frame: 1, door: 1, deck_1: 1, deck_2: 1, deck_3: 1, compartments: 1, coating: 0.1 });
     expect(coat.gear.some((g) => g.kind === 'tarPot')).toBe(true);
     expect(coat.gear.some((g) => g.kind === 'hewing')).toBe(false);
     expect(at(ALL_DONE).gear).toEqual([]);
