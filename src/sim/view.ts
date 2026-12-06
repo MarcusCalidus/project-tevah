@@ -1,5 +1,4 @@
-import { STAGE_DEFS } from './data/stages.ts';
-import { currentStage, sectionIsSet } from './design.ts';
+import { currentStage, designMissingFor } from './design.ts';
 import { PRACTICE_GROUPS, TOOL_SETS } from './ids.ts';
 import type {
   HusbandId,
@@ -54,8 +53,13 @@ export interface PlayerView {
   readonly design: DesignValues;
   /** Sections whose check has passed; they can no longer be changed. */
   readonly lockedSections: readonly SectionId[];
-  /** The section that must be set before the current stage can be worked on, or null. */
+  /** The first section that must be set before the current stage can be worked on (the hull first), or null. */
   readonly designNeeded: SectionId | null;
+  /**
+   * Every section that must still be set before the current stage can be worked on, the hull first;
+   * empty when it can be worked on. While the frame waits: the hull, the entrance, or both (decision 91).
+   */
+  readonly designMissing: readonly SectionId[];
   readonly currentStage: StageId | null;
   readonly stages: readonly StageInfo[];
   readonly skills: readonly SkillInfo[];
@@ -73,14 +77,18 @@ export interface PlayerView {
   readonly lastEvents: readonly GameEvent[];
 }
 
-/** The section that must be set before the current stage can be worked on (the hull first), or null. */
-export function designNeeded(state: GameState): SectionId | null {
+/**
+ * Section 8: every section that must still be set before the current stage can be worked on, the
+ * hull first. While the frame waits, this is the hull, the entrance, or both (decision 91).
+ */
+export function designMissing(state: GameState): SectionId[] {
   const stage = currentStage(state);
-  if (!stage) return null;
-  for (const section of ['hull', STAGE_DEFS[stage].section] as const) {
-    if (!sectionIsSet(state.design, section)) return section;
-  }
-  return null;
+  return stage ? designMissingFor(state.design, stage) : [];
+}
+
+/** The first section that must be set before the current stage can be worked on (the hull first), or null. */
+export function designNeeded(state: GameState): SectionId | null {
+  return designMissing(state)[0] ?? null;
 }
 
 /** Section 4: whether `talk` can be chosen this season (a disagreement is open). */
@@ -111,6 +119,7 @@ export function playerView(state: GameState): PlayerView {
     design: { ...state.design },
     lockedSections: [...state.passed],
     designNeeded: designNeeded(state),
+    designMissing: designMissing(state),
     currentStage: currentStage(state),
     stages: stageStatus(state),
     skills: skillStatus(state),

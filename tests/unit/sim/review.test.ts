@@ -31,16 +31,16 @@ describe('section 5: only the stage current at the season’s start is worked on
   }
 
   for (const n of [2, 3]) {
-    it(`frame into deck_1 (${n} members): leftover joining builds nothing; the beams stay`, () => {
+    it(`frame into the entrance (${n} members): leftover joining builds nothing; the beams stay`, () => {
       const r = resolveOk(nearlyDone('frame', ['carpentry', 'joinery']), plan(team(n, join)));
-      expect(r.state.built.frame).toBe(600);
-      expect(r.state.built.deck_1).toBe(0);
+      expect(r.state.built.frame).toBe(720);
+      expect(r.state.built.door).toBe(0);
       expect(r.state.stock.beams).toBeCloseTo(195, 9);
     });
 
     it(`deck_2 into deck_3 without scaffolding (${n} members)`, () => {
       const r = resolveOk(nearlyDone('deck_2', ['carpentry', 'joinery']), plan(team(n, join)));
-      expect(r.state.built.deck_2).toBe(230);
+      expect(r.state.built.deck_2).toBe(276);
       expect(r.state.built.deck_3).toBe(0);
       expect(r.state.stock.beams).toBeCloseTo(195, 9);
     });
@@ -48,7 +48,7 @@ describe('section 5: only the stage current at the season’s start is worked on
     it(`compartments into coating (${n} members): no beams in the coating, no pitch used`, () => {
       const state = nearlyDone('compartments', [...ALL_SKILLS]);
       const r = resolveOk(state, plan(team(n, join)));
-      expect(r.state.built.compartments).toBe(360);
+      expect(r.state.built.compartments).toBe(432);
       expect(r.state.built.coating).toBe(0);
       expect(r.state.stock.pitch).toBe(200);
       expect(r.state.stock.beams).toBeCloseTo(195, 9);
@@ -58,7 +58,7 @@ describe('section 5: only the stage current at the season’s start is worked on
 
     it(`coating into window (${n} members): leftover coating builds nothing; no beams used`, () => {
       const r = resolveOk(nearlyDone('coating', [...ALL_SKILLS]), plan(team(n, coat)));
-      expect(r.state.built.coating).toBe(400);
+      expect(r.state.built.coating).toBe(480);
       expect(r.state.built.window).toBe(0);
       expect(r.state.stock.beams).toBe(200);
       expect(r.state.stock.pitch).toBeCloseTo(195, 9);
@@ -104,7 +104,7 @@ describe('section 12: halved drops are rounded towards zero; unity is a whole nu
 
   it('Lamech’s death is never halved', () => {
     const base = learn(atStage(patch(game(quietSeed(20)), { turn: 20, unity: 60 }), 'compartments'), 'carpentry', 'joinery');
-    const state = patch(base, { built: { ...base.built, compartments: 355 }, stock: { ...base.stock, beams: 50 } });
+    const state = patch(base, { built: { ...base.built, compartments: 427 }, stock: { ...base.stock, beams: 50 } });
     const without = patch(base, { stock: { ...base.stock, beams: 0 } });
     const p = plan({ shem: join });
     expect(unityAfter(without, p) - unityAfter(state, p)).toBe(20);
@@ -144,7 +144,7 @@ describe('section 12: prepare without a topic', () => {
 describe('section 15: design changes during a failed season', () => {
   it('are kept after the failure; restartSeason discards them', () => {
     const base = learn(atStage(game(), 'frame'), 'carpentry');
-    const state = patch(base, { built: { ...base.built, frame: 595 }, stock: { ...base.stock, beams: 50 }, passed: [] });
+    const state = patch(base, { built: { ...base.built, frame: 715 }, stock: { ...base.stock, beams: 50 }, passed: [] });
     const campaign = sim.campaignFromState(state);
     const changed = sim.changeDesign(campaign, 'hull', { hull_width: 40 });
     if (!changed.ok) throw new Error('refused');
@@ -438,7 +438,7 @@ describe('the reference strategy’s options', () => {
     };
   };
 
-  it('defaults give the 40 recorded campaigns (baseline regenerated in round 2f: the map makes room for the ark footprint, decision 79)', () => {
+  it('defaults give the 40 recorded campaigns (baseline regenerated in step 9: amounts times 1.2 and the entrance second, decisions 90 and 91)', () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(fingerprint(seed, sim.REFERENCE_DEFAULTS), `seed ${seed}`).toEqual((baseline as Record<string, unknown>)[seed]);
     }

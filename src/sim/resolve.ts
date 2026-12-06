@@ -55,7 +55,7 @@ import {
   TASK_GROUP,
   TASK_ORDER,
 } from './data/work.ts';
-import { currentStage, sectionMatches, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
+import { currentStage, sectionMatches, sectionStages, stageAmount, stageFinished, stageList, stageReady } from './design.ts';
 import { distance, hexesWithin } from './hex.ts';
 import { DESIGN_SECTIONS, HUSBANDS, MEMBERS, TOOL_SETS, VARIANT_COUNT, WORSHIP_TOPICS } from './ids.ts';
 import type { EventId, FailureId, HusbandId, MemberId, PrepareTopic, RegionId, TaskId } from './ids.ts';
@@ -246,7 +246,8 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
         case 'coat': {
           // Section 5: only the stage that was current at the season's start is worked on.
           const stage = seasonStage;
-          const amount = stage ? stageAmount(s.design, stage) : null;
+          // Section 8: nothing is built into a stage while a section it waits for is not set (decision 91).
+          const amount = stage && stageReady(s.design, stage) ? stageAmount(s.design, stage) : null;
           if (!stage || amount === null) break;
           const material = STAGE_DEFS[stage].material;
           const stock = material === 'beams' ? s.stock.beams : s.stock.pitch;

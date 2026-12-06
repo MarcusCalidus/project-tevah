@@ -1,19 +1,21 @@
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { TOOL_FULL } from './data/tools.ts';
-import { setDesign } from './design.ts';
+import { STAGE_EPSILON } from './data/stages.ts';
+import { FORMAT4_STAGE_AMOUNTS } from './data/stages-format4.ts';
+import { amountFrom, setDesign, stageAmount } from './design.ts';
 import type { SectionValues } from './design.ts';
-import { TOOL_SETS } from './ids.ts';
+import { STAGES, TOOL_SETS } from './ids.ts';
 import type { DesignRefusal, LoadRefusal, SeasonRefusal, SectionId } from './ids.ts';
 import { invalidStateField } from './validate.ts';
 import { clone, deepFreeze, owned } from './world.ts';
 import { newGame } from './newgame.ts';
 import { resolveSeason } from './resolve.ts';
 import { reseat } from './reseat.ts';
-import type { Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './types.ts';
+import type { DesignValues, Failure, GameEvent, GameState, ReportEntry, SeasonPlan } from './types.ts';
 import { yearOf } from './world.ts';
 
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 5;
 
 /**
  * A campaign: plain data. `current` is the state the player works on (design changes go here),
@@ -145,12 +147,49 @@ function addTools(state: unknown): unknown {
  *   stood if that is now water or building ground (they stand at home). Piles that no longer lie on
  *   fitting terrain are moved, not lost. Reports and events of the last season keep the hex indices
  *   they named.
+ * - 4 to 5: decision 90 multiplied every stage amount by 1.2, and decision 91 moved the entrance
+ *   (`door`) from the last stage to the second, right after the frame, and lets the frame start only
+ *   once the hull and the entrance are set. Every state, the restore points included, keeps each
+ *   stage's built share (`rescaleBuilt`): a frame built to 300 of 600 is built to 360 of 720, and a
+ *   finished stage stays finished; checked sections stay checked. Nothing else changes, so the
+ *   stage order alone places an old campaign: one that built past the frame without an entrance has
+ *   the entrance as its current stage (to be set, if it is not, and built), and its later stages wait
+ *   with what they hold. Such a campaign holds what the new rules never make: material in stages
+ *   after the current one, and sections checked (decks, compartments, coating, window) while the
+ *   entrance is not. Both go once the entrance is built.
  */
 export const MIGRATIONS: Readonly<Record<number, (data: Record<string, unknown>) => Record<string, unknown>>> = deepFreeze({
   1: (data: Record<string, unknown>) => eachState(clone(data), addTools),
   2: (data: Record<string, unknown>) => eachState(clone(data), nameWarner),
   3: (data: Record<string, unknown>) => eachState(clone(data), reseat),
+  4: (data: Record<string, unknown>) => eachState(clone(data), rescaleBuilt),
 });
+
+/**
+ * Format 4 to 5 for one state (decision 90): each stage's built material becomes the same share of
+ * its new amount, for the design as it is set. A finished stage is built to its new amount exactly.
+ * A stage whose amount is not known (its section or the hull not set) keeps what it holds, which is
+ * nothing in a state the game wrote. Anything that does not have a state's shape is left for the checks.
+ */
+function rescaleBuilt(state: unknown): unknown {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  const record = state as Record<string, unknown>;
+  const built = record.built;
+  const design = record.design;
+  if (!built || typeof built !== 'object' || Array.isArray(built) || !design || typeof design !== 'object' || Array.isArray(design)) return state;
+  const old = built as Record<string, unknown>;
+  const values = design as DesignValues;
+  const next: Record<string, unknown> = { ...old };
+  for (const stage of STAGES) {
+    const amount = old[stage];
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) continue;
+    const before = amountFrom(values, stage, FORMAT4_STAGE_AMOUNTS[stage]);
+    const after = stageAmount(values, stage);
+    if (before === null || after === null || before <= 0) continue;
+    next[stage] = amount >= before - STAGE_EPSILON ? after : (amount * after) / before;
+  }
+  return { ...record, built: next };
+}
 
 /** A campaign record with `change` applied to each of its states (anything that is not a list of states is left for the checks). */
 function eachState(copy: Record<string, unknown>, change: (state: unknown) => unknown): Record<string, unknown> {

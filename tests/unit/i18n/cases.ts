@@ -182,10 +182,10 @@ export function paramCases(): Case[] {
   }
   const stages = [
     null,
-    { stage: 'frame' as const, material: 'beams' as const, amount: null, built: 0, remaining: null },
-    { stage: 'frame' as const, material: 'beams' as const, amount: 100, built: 20, remaining: 80 },
-    { stage: 'coating' as const, material: 'pitch' as const, amount: 100, built: 20, remaining: 80 },
-    { stage: 'door' as const, material: 'beams' as const, amount: 10, built: 10, remaining: 0 },
+    { stage: 'frame' as const, material: 'beams' as const, amount: null, built: 0, remaining: null, designMissing: ['hull' as const, 'door' as const] },
+    { stage: 'frame' as const, material: 'beams' as const, amount: 100, built: 20, remaining: 80, designMissing: [] },
+    { stage: 'coating' as const, material: 'pitch' as const, amount: 100, built: 20, remaining: 80, designMissing: [] },
+    { stage: 'door' as const, material: 'beams' as const, amount: 10, built: 10, remaining: 0, designMissing: [] },
   ];
   for (const stage of stages) {
     for (const lastsToHarvest of [true, false]) {

@@ -54,7 +54,7 @@ function failureCases(): Record<FailureId, { state: GameState; fails: SeasonPlan
   const frame = learn(atStage(base, 'frame'), 'carpentry');
   const mismatch = patch(frame, {
     design: { ...frame.design, hull_length: 250 },
-    built: { ...frame.built, frame: 560 },
+    built: { ...frame.built, frame: 673 },
     passed: [],
     stock: { ...frame.stock, beams: 50 },
   });

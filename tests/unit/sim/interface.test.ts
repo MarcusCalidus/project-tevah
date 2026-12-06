@@ -123,7 +123,8 @@ describe('section 20: what the simulation tells the interface', () => {
   it('shows the years left at the pace of the last four seasons', () => {
     const state = patch(exploreAll(sim.newGame(1)), { design: sim.fixtureState('midgame').design, recentBuilt: [10, 10, 10, 10] });
     const left = sim.forecast(state, plan()).yearsLeft!;
-    expect(left).toBeCloseTo(2130 / 40, 1);
+    // Decision 90: the frame 720, the entrance 60, three decks of 276, and the unset sections at their most: 432, 480, 36.
+    expect(left).toBeCloseTo(2556 / 40, 1);
     expect(sim.forecast(patch(state, { recentBuilt: [10, 10] }), plan()).yearsLeft).toBeNull();
   });
 

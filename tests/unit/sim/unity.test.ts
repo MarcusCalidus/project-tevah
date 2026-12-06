@@ -270,7 +270,7 @@ describe('section 14: the death of Lamech', () => {
   it('is told at the end of the season in which the coating becomes the current stage, once; unity −20', () => {
     const all = learn(game(quietSeed(20), 60), 'carpentry', 'joinery', 'scaffolding');
     const state = patch(atStage(patch(all, { turn: 20 }), 'compartments'), { stock: { ...all.stock, beams: 50 } });
-    const nearly = patch(state, { built: { ...state.built, compartments: 355 } });
+    const nearly = patch(state, { built: { ...state.built, compartments: 427 } });
     const result = resolveOk(nearly, plan({ shem: { task: 'join', hex: map.ark } }));
     expect(result.events).toContainEqual({ id: 'lamech_death', params: {} });
     expect(result.state.lamechDeathTurn).toBe(20);
