@@ -42,25 +42,6 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
-## 2026-12-06 · Afternoon: the skill in focus carries over (decision 123)
-
-Until now each new season's plan started with no skill in focus, so a player who did not set it again learned nothing that season. The writer of the how-to-play guide found it; Marco decided that it carries over.
-
-**In this step** (`step/12-focus-keeps`)
-
-- A new season's plan keeps last season's skill in focus until it is learned or the player changes it (`seasonPlan` in `src/sim`). A skill learned in the season just ended is dropped and no other is picked for the player. The worship evening is still chosen each season; rest days stay on (decision 89).
-- Saves stay at format 5: the plan record written after each season already holds the focus.
-- The season's resolution is untouched; the 40-campaign baseline is identical.
-- `docs/tier1-rules.md` sections 4 and 6 and `docs/development.md` say the new rule.
-
-**The lead's reading in this step, for Marco's review**
-
-| # | What came up | What was done | Where to look |
-| --- | --- | --- | --- |
-| R16 | A return to an earlier year | The plan of that year starts with the focus it had, by the same rule. Marco's words covered the next season; this follows from them and is labelled as a reading in the rules | `src/app/controller/controller.ts`, `docs/tier1-rules.md` section 4 |
-
-**Test status:** lint, type check and the quick campaign pass; the unit tests of the change pass (77 in the five files it touches). The whole gate runs in CI on the pull request.
-
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
