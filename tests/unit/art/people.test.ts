@@ -4,6 +4,7 @@ import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout, villagersOf } from '../../../src/art/people.ts';
 import { siteLayout } from '../../../src/art/placement.ts';
+import { siteWork } from '../../../src/art/ark.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { shownPeople } from '../../../src/render/figures.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
@@ -48,6 +49,27 @@ describe('the ark’s footprint is one building ground', () => {
       expect(p.x).toBeLessThan(g.x1);
       expect(p.y).toBeGreaterThan(g.y0);
       expect(p.y).toBeLessThan(g.y1);
+      // The work and its gear stand on trodden earth, not on the wandering edge's grass.
+      sampleGround(model, p.x, p.y, 64, s);
+      expect(s.mat).toBe(MAT.site);
+    }
+  });
+
+  it('carries the whole hull on trodden earth, right up to its walls and ends (step 13a: the edge wanders, the hull does not)', () => {
+    const model = groundModel(map);
+    const s = newSample();
+    for (const fixture of FIXTURES) {
+      const hull = siteWork(map, playerView(fixtureState(fixture))).hull;
+      if (!hull) continue;
+      const IN = 0.01;
+      for (let i = 0; i <= 40; i++) {
+        for (let j = 0; j <= 4; j++) {
+          const x = hull.x0 + IN + ((hull.x1 - hull.x0 - 2 * IN) * i) / 40;
+          const y = hull.y0 + IN + ((hull.y1 - hull.y0 - 2 * IN) * j) / 4;
+          sampleGround(model, x, y, 64, s);
+          expect(s.mat, `${fixture} at ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
+        }
+      }
     }
   });
 });
