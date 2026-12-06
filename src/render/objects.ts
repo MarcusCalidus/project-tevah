@@ -24,6 +24,8 @@ import type { BuildingPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, T
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
+import { ContactShadows } from './contact.ts';
+import type { ContactSpot } from './contact.ts';
 import { hexAtPoint } from './coords.ts';
 import { shownAt, shownHex, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
@@ -96,7 +98,12 @@ export class ObjectLayer {
     this.heights = heights;
     this.quality = quality;
     this.group.name = 'objects';
+    this.contacts = new ContactShadows(heights, 32);
+    this.group.add(this.contacts.mesh);
   }
+
+  /** The soft contact shadows under the animals (contact.ts), by owner like the instances. */
+  private readonly contacts: ContactShadows;
 
   // ----- Batches -----
 
@@ -174,6 +181,7 @@ export class ObjectLayer {
     const list = this.owners.get(owner);
     if (!list) return;
     for (const p of list) p.mesh.deleteInstance(p.id);
+    this.contacts.clear(owner);
     const gone = new Set(list);
     for (let i = this.trees.length - 1; i >= 0; i--) if (gone.has(this.trees[i] as Placed)) this.trees.splice(i, 1);
     for (let i = this.lodTrees.length - 1; i >= 0; i--) if (gone.has((this.lodTrees[i] as LodTree).far[0] as Placed)) this.lodTrees.splice(i, 1);
@@ -510,7 +518,18 @@ export class ObjectLayer {
     if (this.library.fromFile('tent')) for (const t of s.tents) this.thing(owner, 'tent', Math.floor(t.variation * 31), t, 0.004);
     if (this.library.fromFile('stall')) for (const t of s.stalls) this.thing(owner, 'stall', Math.floor(t.variation * 37), t, 0.004);
     if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
-    if (this.library.fromFile('animal')) for (const a of s.animals) this.thing(owner, 'animal', this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next()), a);
+    if (this.library.fromFile('animal')) {
+      const spots: ContactSpot[] = [];
+      for (const a of s.animals) {
+        const variant = this.variantWith('animal', a.grazing ? 'grazing' : 'standing', v.next());
+        this.thing(owner, 'animal', variant, a);
+        // A soft contact shadow under each animal, as long and as broad as its body (most of it).
+        const model = this.library.get('animal', variant);
+        const k = model ? (model.metric ? M : 1) * a.scale * 0.5 * 0.8 : 0;
+        if (model && shownAt(this.map, this.view, a.x, a.y)) spots.push({ x: a.x, z: a.y, rx: model.size.x * k, rz: model.size.z * k, yaw: -a.rotation });
+      }
+      this.contacts.set(owner, spots);
+    }
   }
 
   /** A field's edge (banks and a hedge of the model set) and, on a ripe field, sheaves. */
@@ -795,6 +814,7 @@ export class ObjectLayer {
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
     this.owners.clear();
+    this.contacts.dispose();
     // The posed tools' geometries are this layer's own (the library keeps the model set's).
     for (const g of this.toolGeometries) g.dispose();
     this.toolGeometries.length = 0;
