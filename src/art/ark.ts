@@ -512,8 +512,12 @@ export const COURSE_FOOT = 0.3;
 export const COURSE_H = (HW - COURSE_FOOT) / COURSES;
 /** How far a course's end may stray from the front's average place before it goes to the nearest joint, metres. */
 const COAT_STRAY = 2.4;
-/** The farthest a course's end can lie from the front: the stray and the longest piece of coat between two joints (4 of 6 slots of a bay). */
-const COAT_REACH = COAT_STRAY + (BAY_M * 4) / 6 / 2 + 0.1;
+/** The longest wall plank, so the longest piece of coat between two joints, metres (models_ark.py: one bay, 13 m at the seam). */
+const LONGEST_PLANK = 13;
+/** The farthest a course's end can lie from the front: the stray and half the longest piece of coat (the nearest joint is never farther). */
+const COAT_REACH = COAT_STRAY + LONGEST_PLANK / 2 + 0.1;
+/** The farthest a course's end lies beyond the end of the course below it, metres (where the joints allow). */
+export const COAT_STEP = 6.5;
 /** Seed of the strays (a fixed number: the same ark gives the same front). */
 const COAT_SEED = 0x7a31;
 
@@ -545,51 +549,64 @@ export type CourseJoints = readonly (readonly number[])[];
  * Where each course of the coat's front ends, by reached bay and wall: the local x (metres, east
  * positive, in the bay's own frame) up to which the course is coated; −Infinity where the course has
  * none of this step's coat in that bay, +Infinity where it has all of it. Each course ends at one of
- * its own plank joints (from `joints(bay, wall)`, the joints of the bay's node as placed), the one
- * nearest the front's place moved by a stray of its own; or at the ark's end. A course never ends
- * where one of the two courses below it ended, so no end lines up with its neighbours'.
+ * its own plank joints (from `joints(bay, wall)`, the joints of the bay's node as placed), or at the
+ * ark's end, near the front's place moved by a stray of its own. A course never ends where one of the
+ * two courses below it ended, so no end lines up with its neighbours', and lies no more than about
+ * COAT_STEP from the course below, so the front steps rather than reaching out in long tongues.
  */
 export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, wall: 'south' | 'north') => CourseJoints | null): Map<number, { south: number[]; north: number[] }> {
   const total = bays * BAY_M;
   const out = new Map<number, { south: number[]; north: number[] }>();
   for (const b of front.reach) out.set(b, { south: [], north: [] });
+  const atEnd = (c: number): boolean => c <= 1e-6 || c >= total - 1e-6;
+  const same = (p: number, q: number): boolean => Math.abs(p - q) < 0.05 && !atEnd(p);
   for (const wall of ['south', 'north'] as const) {
-    const cuts: number[] = [];
-    // Each course's miss (the joint it ends at against where it aimed) is carried into the next
-    // course's aim, so the front as a whole stays round the coated share where joints are sparse.
-    let carry = 0;
+    // Each course's places: its own joints in the reached bays, and the ark's ends where reached.
+    const places: number[][] = [];
+    const targets: number[] = [];
     for (let j = 0; j < front.count; j++) {
-      const course = front.first + j;
-      const stray = ((hashInts(course, COAT_SEED) >>> 8) / 16777216 - 0.5) * 2 * COAT_STRAY;
-      const target = front.at + stray - carry;
-      const candidates: number[] = [];
-      if (front.reach.includes(0)) candidates.push(0);
-      if (front.reach.includes(bays - 1)) candidates.push(total);
-      for (const b of front.reach) {
-        const js = joints(b, wall)?.[j] ?? [];
-        for (const x of js) candidates.push((b + 0.5) * BAY_M + x);
+      const c: number[] = [];
+      if (front.reach.includes(0)) c.push(0);
+      if (front.reach.includes(bays - 1)) c.push(total);
+      for (const b of front.reach) for (const x of joints(b, wall)?.[j] ?? []) c.push((b + 0.5) * BAY_M + x);
+      places.push(c.length > 0 ? c : [front.at]);
+      targets.push(front.at + ((hashInts(front.first + j, COAT_SEED) >>> 8) / 16777216 - 0.5) * 2 * COAT_STRAY);
+    }
+    // The whole wall's ends at once (by course, keeping the two below): each course as near its own
+    // place as it can be (squared, so no one course strays far and the front keeps to the coated
+    // share), never where one of the two courses below ended, and never more than COAT_STEP from the
+    // course below (either only where nothing else can be had, at a high price).
+    type State = { cost: number; path: number[] };
+    let states = new Map<string, State>([['', { cost: 0, path: [] }]]);
+    for (let j = 0; j < front.count; j++) {
+      const next = new Map<string, State>();
+      const here = places[j] as number[];
+      const target = targets[j] as number;
+      for (const st of states.values()) {
+        const p1 = st.path.length > 0 ? (places[j - 1] as number[])[st.path.at(-1) as number] : undefined;
+        const p2 = st.path.length > 1 ? (places[j - 2] as number[])[st.path.at(-2) as number] : undefined;
+        here.forEach((x, i) => {
+          let cost = st.cost + (x - target) ** 2;
+          if ((p1 !== undefined && same(x, p1)) || (p2 !== undefined && same(x, p2))) cost += 1e6;
+          if (p1 !== undefined) cost += 1e3 * Math.max(0, Math.abs(x - p1) - COAT_STEP);
+          const key = `${st.path.at(-1) ?? ''},${i}`;
+          const old = next.get(key);
+          if (!old || cost < old.cost - 1e-9) next.set(key, { cost, path: [...st.path, i] });
+        });
       }
-      // Not where either of the two courses below ended (the ark's ends aside), as the kit's joints.
-      const below = cuts.slice(-2).filter((c) => c > 1e-6 && c < total - 1e-6);
-      const free = candidates.filter((c) => !below.some((b) => Math.abs(b - c) < 0.05));
-      let cut = front.at;
-      let best = Infinity;
-      for (const c of free.length > 0 ? free : candidates) {
-        const d = Math.abs(c - target);
-        if (d < best - 1e-9) {
-          best = d;
-          cut = c;
-        }
-      }
-      cuts.push(cut);
-      carry = cut - target;
+      states = next;
+    }
+    let best: State | undefined;
+    for (const st of states.values()) if (!best || st.cost < best.cost - 1e-9) best = st;
+    (best?.path ?? []).forEach((i, j) => {
+      const cut = (places[j] as number[])[i] as number;
       for (const b of front.reach) {
         const local = cut - (b + 0.5) * BAY_M;
         const ends = out.get(b);
         if (!ends) continue;
         ends[wall].push(cut <= 1e-6 || local <= -BAY_M / 2 + 1e-6 ? -Infinity : cut >= total - 1e-6 || local >= BAY_M / 2 - 1e-6 ? Infinity : local);
       }
-    }
+    });
   }
   return out;
 }
@@ -604,7 +621,9 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
   const out = { south: Array.from({ length: count }, () => new Set<number>()), north: Array.from({ length: count }, () => new Set<number>()) };
   const tris = (index ? index.length : pos.length / 3) / 3;
   const v = (t: number, k: number): number => (index ? (index[t * 3 + k] as number) : t * 3 + k);
-  const inner = BAY_M / 2 - 0.05;
+  // Joints lie at least 0.93 m inside a bay's ends (models_ark.py, SIDE_SLOTS): what ends nearer is the
+  // bay's own end or the coat round a corner timber.
+  const inner = BAY_M / 2 - 0.5;
   for (let t = 0; t < tris; t++) {
     const a = v(t, 0);
     const b = v(t, 1);
@@ -806,13 +825,18 @@ export type CoatCuts = { readonly south: readonly number[]; readonly north: read
 /** Numbers of a vertex for `trimCoat`: position, normal, uv, colour (rgba). */
 export const COAT_STRIDE = 12;
 
+/** The corner timbers' coat (models_ark.py, corner_coat): within this of a bay's end and of the hull's side, metres. */
+const CORNER_X = 0.45;
+const CORNER_Z = 0.2;
+
 /**
  * A coat step's triangles cut back to the coat's front (`coatEnds`): each course of the step keeps its
  * coat up to its own end, so the edge between tar and bare timber steps from course to course at the
  * planks' joints. Triangles are clipped to each course's band of height (a band of the low-detail
  * file, which draws several courses as one, is cut into its courses) and to the course's end; a level
  * face (a course's lip, the step's top edge) goes with the course it belongs to. The end wall of an
- * end bay is coated once its course has started (west) or has reached it (east). `vertex(t, k)` gives
+ * end bay is coated once its course has started (west) or has reached it (east); a corner timber's
+ * coat once every course of the step is coated past it (whole or not at all). `vertex(t, k)` gives
  * corner k of triangle t (COAT_STRIDE numbers, in the node's own frame); the result is the kept
  * triangles' corners, flat.
  */
@@ -852,6 +876,16 @@ export function trimCoat(triangles: number, vertex: (t: number, k: number) => re
     const cz = tri.reduce((sum, v) => sum + (v[2] as number), 0) / 3;
     const ends = cz > 0 ? cuts.south : cuts.north;
     const keepEnd = (cut: number): boolean => ((xs[0] as number) < 0 ? cut > -Infinity : cut === Infinity);
+    // The coat of a corner timber (end bay) is one piece from foot to top: whole once every course of
+    // the step is coated past it, else not at all, so no bands of tar and bare wood run across it.
+    // (every corner of the face near the same end and the same side: a top edge runs past both)
+    const zs = tri.map((v) => (v[2] as number) * Math.sign(cz));
+    const ax = xs.map((x) => x * Math.sign(xs[0] as number));
+    if (Math.min(...ax) > half - CORNER_X && Math.min(...zs) > FILE_W / 2 - CORNER_Z) {
+      const far = Math.max(...xs);
+      if (Array.from({ length: count }, (_, j) => ends[j] ?? Infinity).every((cut) => cut >= far - 1e-6)) emit(tri);
+      continue;
+    }
     if (Math.max(...ys) - Math.min(...ys) < 1e-4) {
       // A level face: the course it lies on (a lip under its course, the top edge over it).
       const y = (ys[0] as number) - (tri[0]?.[4] as number) * 0.01;
