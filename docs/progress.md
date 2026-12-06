@@ -42,6 +42,24 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Afternoon: the living world, planned (decisions 124 to 132)
+
+Marco asked for a living map with the game staying turn-based. Nothing is built yet. A survey of the code on 2026-12-06 found what exists and what is missing; the phases below were put to him and he chose all of them, each published when green.
+
+**What exists:** the eight figures with looping movements (stand, walk, carry with a sack, fell with an axe, hew with an adze, stoop, two ways of sitting), placed from the last report (`src/art/family.ts`); work spots on the building ground (`src/art/ark.ts`); a path network from home to nearby fields, the ark, the nearest forest and a ford (`src/art/features.ts`); forest piles that follow the view; frames drawn on demand at 30 a second (20 at the low level) and stopped for reduced motion, `?still=1`, a hidden page, the planning view and a software renderer (`src/render/index.ts`).
+
+**What is missing:** walking between hexes; a playback sequencer; movements for joining, coating and stirring tar; a sledge, a dragged log, a shouldered beam, a boiling place at the tar pits; piles at the building ground that follow the stocks; the report's hex for site and home work and the way between two places (read-only additions, decision 131); work sounds on `main`.
+
+| Phase | What the player sees | Order |
+| --- | --- | --- |
+| 0 | Herds graze and walk at the settlements | With the animals' step (already planned) |
+| 1 | Each member works at the place ordered, as soon as the order is given; piles at the ark follow the stocks; the family sits together at home for rest and worship | After the rebuilt interface and the herds |
+| 2 | Members walk the worn paths to their places and back; logs dragged, beams shouldered, a sledge once learned | After 1 |
+| 3 | Ending a season plays its work in about eight seconds, then the report; skippable; a setting | After 2 |
+| 4 | Axe, adze and mallet blows follow the figures | When the music session's work sounds are on `main` |
+
+**Held to, beyond CONTRIBUTING's existing rules:** a playback is computed by a pure function from the view before, the report and the view after, so it is tested without a graphics card; browser tests never wait for it; a phone that cannot keep 20 frames a second skips it by itself.
+
 ## 2026-12-06 · Midday: step 10, recordings for music and ambient sound (decisions 110 to 121)
 
 Marco decided that recorded instruments may replace synthesized ones, and, asked how far that goes, answered "Music and ambient sound". He accepted version C of the recorded music in the session that ran the listening test. Step 10 (`step/10-recordings-rule`) changes the rule and the check; it adds no audio file.
