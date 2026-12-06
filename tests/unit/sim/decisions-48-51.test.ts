@@ -187,14 +187,14 @@ describe('section 9 (decision 51): food is stored in the ark only once the compa
 
   it('store needs the compartments stage finished and its design check passed; a refusal reason of its own', () => {
     const base = learn(game(), 'food_drying');
-    for (const stage of ['frame', 'deck_2', 'compartments'] as const) {
+    for (const stage of ['frame', 'door', 'deck_2', 'compartments'] as const) {
       expect(sim.checkOrder(atStage(base, stage), 'shem', store), stage).toEqual({ ok: false, reason: 'compartments_not_built' });
     }
     const at = atStage(base, 'compartments');
     const finishedNotPassed = patch(at, { built: { ...at.built, compartments: sim.stageAmount(at.design, 'compartments')! } });
     expect(storeAllowed(finishedNotPassed)).toBe(false);
     expect(sim.checkOrder(finishedNotPassed, 'shem', store)).toEqual({ ok: false, reason: 'compartments_not_built' });
-    for (const stage of ['coating', 'window', 'door'] as const) expect(sim.checkOrder(atStage(base, stage), 'shem', store).ok, stage).toBe(true);
+    for (const stage of ['coating', 'window'] as const) expect(sim.checkOrder(atStage(base, stage), 'shem', store).ok, stage).toBe(true);
     // The skill is checked first.
     expect(sim.checkOrder(atStage(game(), 'frame'), 'shem', store)).toEqual({ ok: false, reason: 'skill_missing' });
     expect(sim.REFUSAL_REASONS).toContain('compartments_not_built');
@@ -342,7 +342,7 @@ describe('saving: the new fields of section 22 and unknown fields', () => {
       if (!r.ok) throw new Error('failed');
       c = r.campaign;
     }
-    expect(sim.FORMAT_VERSION).toBe(4);
+    expect(sim.FORMAT_VERSION).toBe(5);
     const old = JSON.parse(sim.serializeCampaign(c)) as Json;
     old.formatVersion = 2;
     let stripped = 0;
@@ -361,7 +361,7 @@ describe('saving: the new fields of section 22 and unknown fields', () => {
     expect(loaded.campaign.formatVersion).toBe(sim.FORMAT_VERSION);
     expect(loaded.campaign).toEqual(c);
     expect(JSON.stringify(old)).toBe(v2);
-    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2', '3']);
+    expect(Object.keys(sim.MIGRATIONS).sort()).toEqual(['1', '2', '3', '4']);
     // A format-1 save still loads through both migrations.
     const v1 = JSON.parse(v2) as Json;
     v1.formatVersion = 1;

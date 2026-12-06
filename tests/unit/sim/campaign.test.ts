@@ -37,7 +37,7 @@ function cases(): Record<FailureId, { state: GameState; fails: SeasonPlan; passe
   const frame = learn(atStage(base, 'frame'), 'carpentry');
   const mismatch = patch(frame, {
     design: { ...frame.design, hull_length: 250 },
-    built: { ...frame.built, frame: 560 },
+    built: { ...frame.built, frame: 673 },
     passed: [],
     stock: { ...frame.stock, beams: 50 },
   });
@@ -153,7 +153,7 @@ describe('saving: versioned JSON with a place for migrations', () => {
       const result = referenceSeason(campaign);
       if (result.ok) campaign = result.campaign;
     }
-    expect(FORMAT_VERSION).toBe(4);
+    expect(FORMAT_VERSION).toBe(5);
     const old = JSON.parse(serializeCampaign(campaign)) as Record<string, unknown> & { current: Record<string, unknown>; seasonStart: Record<string, unknown>; restorePoints: Record<string, unknown>[] };
     old.formatVersion = 1;
     for (const s of [old.current, old.seasonStart, ...old.restorePoints]) {

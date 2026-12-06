@@ -4,7 +4,7 @@ import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { DESIGN_PARAMETERS } from './data/design.ts';
-import { currentStage, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
+import { currentStage, designMissingFor, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
 import { DESIGN_SECTIONS, MEMBERS, SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
 import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, ToolSet, UnityWord } from './ids.ts';
 import { getMap } from './mapgen.ts';
@@ -58,6 +58,11 @@ export interface StageInfo {
   readonly built: number;
   readonly finished: boolean;
   readonly current: boolean;
+  /**
+   * Section 8: the sections that must still be set before the stage can be worked on, the hull
+   * first; empty once it can be. The frame waits for the hull and the entrance (decision 91).
+   */
+  readonly designMissing: readonly SectionId[];
 }
 
 /** Section 7: the stages of the current design, with their progress; `current` marks the stage being built. */
@@ -72,6 +77,7 @@ export function stageStatus(state: GameState): StageInfo[] {
     built: state.built[stage],
     finished: stageFinished(state, stage),
     current: stage === current,
+    designMissing: designMissingFor(state.design, stage),
   }));
 }
 
@@ -107,6 +113,8 @@ export interface Forecast {
     readonly amount: number | null;
     readonly built: number;
     readonly remaining: number | null;
+    /** Section 8: the sections that must still be set before it can be worked on, the hull first (decision 91: the frame waits for the hull and the entrance). */
+    readonly designMissing: readonly SectionId[];
   } | null;
   /** Years the build still takes at the pace of the last four seasons; `null` without four seasons of progress. */
   readonly yearsLeft: number | null;
@@ -218,6 +226,7 @@ export function forecast(state: GameState, plan: SeasonPlan): Forecast {
         amount,
         built: after.built[current],
         remaining: amount === null ? null : Math.max(0, amount - after.built[current]),
+        designMissing: designMissingFor(after.design, current),
       }
     : null;
 

@@ -39,7 +39,10 @@ async function coreWith(commanded: Partial<Record<DesignParameterId, string | nu
   return import('../../../src/sim/index.ts');
 }
 
-/** Everything the player is shown about the build, with `section` unset, before and after the frame is finished. */
+/**
+ * Everything the player is shown about the build, with `section` unset, before and after the frame
+ * is finished (and the entrance after it, unless the entrance is the section that is unset: decision 91).
+ */
 function shown(sim: typeof Sim, section: SectionId): string {
   const out: unknown[] = [];
   for (const frameDone of [false, true]) {
@@ -50,7 +53,11 @@ function shown(sim: typeof Sim, section: SectionId): string {
     const state: Sim.GameState = {
       ...start,
       design,
-      built: { ...start.built, frame: frameDone && section !== 'hull' ? 600 : 100 },
+      built: {
+        ...start.built,
+        frame: frameDone && section !== 'hull' ? 720 : 100,
+        door: frameDone && section !== 'hull' && section !== 'door' ? 60 : 0,
+      },
       recentBuilt: [20, 20, 20, 20],
       stock: { ...start.stock, beams: 40 },
     };
@@ -60,6 +67,7 @@ function shown(sim: typeof Sim, section: SectionId): string {
       stages: sim.stageStatus(state),
       list: sim.stageList(design),
       needed: sim.designNeeded(state),
+      missing: sim.designMissing(state),
       current: sim.currentStage(state),
       amounts: sim.STAGES.map((s) => sim.stageAmount(design, s)),
     });

@@ -141,7 +141,17 @@ describe('decision 60: ridicule after warning weighs once a season', () => {
           delete rest.timber;
           delete rest.fields;
           const members = all.members.map((m) => ({ ...m, position: m.position === map.home ? 'home' : m.position }));
-          hash.update(JSON.stringify({ report: words(r.report), events: r.events, state: { ...rest, members }, lastReport: words(lastReport) }));
+          // Step 9 (decision 91) moved the entrance second: the stages and the design parameters are
+          // hashed in the order their keys had before. Their values are what they were.
+          const inOrder = <T,>(record: Readonly<Record<string, T>>, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, record[k]]));
+          const built = inOrder(all.built, ['frame', 'deck_1', 'deck_2', 'deck_3', 'deck_4', 'compartments', 'coating', 'window', 'door']);
+          const design = inOrder(all.design, [
+            'hull_material', 'hull_length', 'hull_width', 'hull_height', 'deck_count', 'compartments_layout', 'coating_sides', 'window_gap', 'door_position',
+          ]);
+          const hashed = { ...rest, members, design, built };
+          // The key order of the state itself stays as it was.
+          const ordered = inOrder(hashed as Record<string, unknown>, Object.keys({ ...rest, members }));
+          hash.update(JSON.stringify({ report: words(r.report), events: r.events, state: ordered, lastReport: words(lastReport) }));
           // Before decision 60 each ridicule cost 3; now the season's first one does.
           const n = r.events.filter((e) => e.id === 'warn_response' && e.params.kind === 'ridicule').length;
           unity.push(u - Math.max(0, n - 1) * 3);

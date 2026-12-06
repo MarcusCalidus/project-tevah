@@ -1,11 +1,11 @@
 import { newCampaign } from './campaign.ts';
 import type { Campaign } from './campaign.ts';
 import { FIXTURE_EARLY_TURN, FIXTURE_SEED, REFERENCE_TURN_LIMIT } from './data/fixtures.ts';
-import { STAGE_DEFS } from './data/stages.ts';
-import { currentStage, sectionIsSet } from './design.ts';
+import { currentStage } from './design.ts';
 import type { FixtureName } from './ids.ts';
 import { referenceSeason } from './strategy.ts';
 import type { GameState } from './types.ts';
+import { designNeeded } from './view.ts';
 
 const isDeck = (state: GameState): boolean => {
   const stage = currentStage(state);
@@ -18,10 +18,7 @@ const MATCHERS: Readonly<Record<FixtureName, (state: GameState) => boolean>> = {
   early: (s) => s.turn === FIXTURE_EARLY_TURN,
   midgame: (s) =>
     isDeck(s) && s.regions.some((r) => r.status === 'unsafe') && s.regions.some((r) => r.status === 'threatened'),
-  design: (s) => {
-    const stage = currentStage(s);
-    return s.turn > 0 && stage !== null && !sectionIsSet(s.design, STAGE_DEFS[stage].section);
-  },
+  design: (s) => s.turn > 0 && designNeeded(s) !== null,
   late: (s) => currentStage(s) === 'coating' && s.built.coating > 0,
   complete: (s) => s.complete,
 };
@@ -46,8 +43,9 @@ function referenceHistory(): Campaign[] {
 
 /**
  * A named prepared campaign, played with the reference strategy from a fixed seed: `start`
- * (turn 0), `early` (year 3), `midgame` (decks under way, a region unsafe and one threatened),
- * `design` (a stage waiting for its design), `late` (coating under way), `complete`.
+ * (turn 0), `early` (year 3, the frame under way), `midgame` (the frame and the entrance built,
+ * decks under way, a region unsafe and one threatened), `design` (a stage waiting for its design:
+ * after the entrance, the decks), `late` (coating under way), `complete`.
  */
 export function fixtureCampaign(name: FixtureName): Campaign {
   const match = MATCHERS[name];

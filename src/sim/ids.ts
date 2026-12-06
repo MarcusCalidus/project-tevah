@@ -119,9 +119,13 @@ export type SkillId = (typeof SKILLS)[number];
 export const SKILL_BRANCHES = Object.freeze(['building', 'timber', 'tar', 'food'] as const);
 export type SkillBranch = (typeof SKILL_BRANCHES)[number];
 
-/** Section 7: every build stage that a design can have (deck_4 only with four decks). */
+/**
+ * Section 7: every build stage that a design can have (deck_4 only with four decks), in build
+ * order. The entrance (`door`) comes right after the hull's frame (decision 91).
+ */
 export const STAGES = Object.freeze([
   'frame',
+  'door',
   'deck_1',
   'deck_2',
   'deck_3',
@@ -129,12 +133,11 @@ export const STAGES = Object.freeze([
   'compartments',
   'coating',
   'window',
-  'door',
 ] as const);
 export type StageId = (typeof STAGES)[number];
 
-/** Section 8: the design sections, in the order of their stages. */
-export const DESIGN_SECTIONS = Object.freeze(['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const);
+/** Section 8: the design sections, in the order of their stages (the entrance second, decision 91). */
+export const DESIGN_SECTIONS = Object.freeze(['hull', 'door', 'decks', 'compartments', 'coating', 'window'] as const);
 export type SectionId = (typeof DESIGN_SECTIONS)[number];
 
 /** Section 8: the design parameters. Their options are in `DESIGN_PARAMETERS` (data/design.ts). */
@@ -143,11 +146,11 @@ export const DESIGN_PARAMETER_IDS = Object.freeze([
   'hull_length',
   'hull_width',
   'hull_height',
+  'door_position',
   'deck_count',
   'compartments_layout',
   'coating_sides',
   'window_gap',
-  'door_position',
 ] as const);
 export type DesignParameterId = (typeof DESIGN_PARAMETER_IDS)[number];
 

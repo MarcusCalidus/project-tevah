@@ -23,8 +23,9 @@ const all = learn(exploreAll(quietGame()), 'carpentry', 'joinery', 'scaffolding'
 describe('section 7: build stages', () => {
   it('builds in the fixed order with the commanded amounts', () => {
     const design = commandedDesign();
-    expect(stageList(design)).toEqual(['frame', 'deck_1', 'deck_2', 'deck_3', 'compartments', 'coating', 'window', 'door']);
-    expect(stageList(design).map((s) => stageAmount(design, s))).toEqual([600, 230, 230, 230, 360, 400, 30, 50]);
+    // Decision 91: the entrance right after the frame. Decision 90: every amount times 1.2.
+    expect(stageList(design)).toEqual(['frame', 'door', 'deck_1', 'deck_2', 'deck_3', 'compartments', 'coating', 'window']);
+    expect(stageList(design).map((s) => stageAmount(design, s))).toEqual([720, 60, 276, 276, 276, 432, 480, 36]);
   });
 
   it('has one deck stage per deck; every deck above the second needs scaffolding', () => {
@@ -38,11 +39,11 @@ describe('section 7: build stages', () => {
 
   it('finishes a stage when the material built in reaches its amount; the next becomes current', () => {
     const state = patch(atStage(all, 'frame'), { stock: { ...all.stock, beams: 100 } });
-    const nearly = patch(state, { built: { ...state.built, frame: 595 } });
+    const nearly = patch(state, { built: { ...state.built, frame: 715 } });
     const result = resolveOk(nearly, plan({ shem: { task: 'join', hex: map.ark } }));
     expect(result.report).toContainEqual({ id: 'stage_finished', params: { stage: 'frame' } });
     expect(result.report).toContainEqual({ id: 'section_passed', params: { section: 'hull' } });
-    expect(currentStage(result.state)).toBe('deck_1');
+    expect(currentStage(result.state)).toBe('door');
   });
 });
 
@@ -53,11 +54,11 @@ describe('section 8: the design step', () => {
       ['hull_length', 300],
       ['hull_width', 50],
       ['hull_height', 30],
+      ['door_position', 'side'],
       ['deck_count', 3],
       ['compartments_layout', 'compartments'],
       ['coating_sides', 'both'],
       ['window_gap', 1],
-      ['door_position', 'side'],
     ]);
     for (const p of DESIGN_PARAMETERS) expect(p.options).toContain(p.commanded);
   });
@@ -72,25 +73,25 @@ describe('section 8: the design step', () => {
     const design = { ...commandedDesign(), hull_length: 200, hull_width: 40, hull_height: 20 };
     const size = (200 / 300 + 40 / 50 + 20 / 30) / 3;
     expect(sizeFactor(design)).toBeCloseTo(size, 12);
-    expect(stageAmount(design, 'frame')).toBe(Math.round(600 * size));
-    expect(stageAmount(design, 'coating')).toBe(Math.round(400 * size));
-    expect(stageAmount(design, 'door')).toBe(Math.round(50 * size));
+    expect(stageAmount(design, 'frame')).toBe(Math.round(720 * size));
+    expect(stageAmount(design, 'coating')).toBe(Math.round(480 * size));
+    expect(stageAmount(design, 'door')).toBe(Math.round(60 * size));
   });
 
   it('any_wood: timber × 0.85; open_holds: compartments × 0.4; one coated side: coating × 0.5; window and door: no effect', () => {
     const c = commandedDesign();
-    expect(stageAmount({ ...c, hull_material: 'any_wood' }, 'frame')).toBe(510);
-    expect(stageAmount({ ...c, hull_material: 'any_wood' }, 'coating')).toBe(400);
-    expect(stageAmount({ ...c, compartments_layout: 'open_holds' }, 'compartments')).toBe(144);
-    expect(stageAmount({ ...c, coating_sides: 'inside' }, 'coating')).toBe(200);
-    expect(stageAmount({ ...c, coating_sides: 'outside' }, 'coating')).toBe(200);
-    expect(stageAmount({ ...c, window_gap: 3 }, 'window')).toBe(30);
-    expect(stageAmount({ ...c, door_position: 'top' }, 'door')).toBe(50);
+    expect(stageAmount({ ...c, hull_material: 'any_wood' }, 'frame')).toBe(612);
+    expect(stageAmount({ ...c, hull_material: 'any_wood' }, 'coating')).toBe(480);
+    expect(stageAmount({ ...c, compartments_layout: 'open_holds' }, 'compartments')).toBe(173);
+    expect(stageAmount({ ...c, coating_sides: 'inside' }, 'coating')).toBe(240);
+    expect(stageAmount({ ...c, coating_sides: 'outside' }, 'coating')).toBe(240);
+    expect(stageAmount({ ...c, window_gap: 3 }, 'window')).toBe(36);
+    expect(stageAmount({ ...c, door_position: 'top' }, 'door')).toBe(60);
   });
 
   it('takes effect at once; refuses values that are not options of the section', () => {
     const result = setDesign(quietGame(), 'hull', { hull_material: 'resinous', hull_length: 300, hull_width: 50, hull_height: 30 });
-    expect(result.ok && stageAmount(result.state.design, 'frame')).toBe(600);
+    expect(result.ok && stageAmount(result.state.design, 'frame')).toBe(720);
     expect(setDesign(quietGame(), 'hull', { hull_length: 310 })).toEqual({ ok: false, reason: 'invalid_value' });
     expect(setDesign(quietGame(), 'hull', { deck_count: 3 })).toEqual({ ok: false, reason: 'invalid_value' });
   });
@@ -98,7 +99,7 @@ describe('section 8: the design step', () => {
   it('recalculates a stage under way: material built in is kept up to the new amount, the excess is lost', () => {
     const state = patch(atStage(all, 'compartments'), { built: { ...atStage(all, 'compartments').built, compartments: 200 } });
     const smaller = setDesign(state, 'compartments', { compartments_layout: 'open_holds' });
-    expect(smaller.ok && smaller.state.built.compartments).toBe(144);
+    expect(smaller.ok && smaller.state.built.compartments).toBe(173);
     const deck = patch(atStage(all, 'deck_3'), { built: { ...atStage(all, 'deck_3').built, deck_3: 100 } });
     const fewer = setDesign(patch(deck, { passed: deck.passed.filter((s) => s !== 'decks') }), 'decks', { deck_count: 2 });
     expect(fewer.ok && fewer.state.built.deck_3).toBe(0);
@@ -159,7 +160,7 @@ describe('section 8: the design step', () => {
   }
 
   it('passes the check for a section set as commanded and continues', () => {
-    const state = patch(atStage(all, 'frame'), { built: { ...all.built, frame: 599 }, stock: { ...all.stock, beams: 10 } });
+    const state = patch(atStage(all, 'frame'), { built: { ...all.built, frame: 719 }, stock: { ...all.stock, beams: 10 } });
     const result = resolveOk(state, plan({ shem: { task: 'join', hex: map.ark } }));
     expect(result.state.passed).toContain('hull');
     expect(newCampaign(1).current.passed).toEqual([]);
