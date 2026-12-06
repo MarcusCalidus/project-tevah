@@ -42,6 +42,42 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Afternoon: step 13a, the map's polish drawn in code
+
+Marco gave a brief for a polish pass on the map with no change to the simulation (decisions 133 to 136), to another session (noahs-ark-da); this entry is that session's. It runs in four batches: pictures from `main`; 13a, everything drawn in code (`src/render`, `src/art`); 13b, the models, after the herds and the portraits are merged; 13c, the ark. This entry is 13a, pull request 35. Worker poses at the ark are left to the living world (decision 135).
+
+**What changed**
+
+- **Light:** a warm morning sun, a little lower (about 38°, still in the south-east, so every shadow falls north-west and the hull's shadow stays off the home's yard), and a cool shade. Sun and shade at medium and high now differ about twofold in brightness on ground and walls, where before they differed by 1.3 to 1.6; the whole picture is as bright as before. Shadow softness and bias follow the shadow texel at the current zoom, so close up, jars, doorways, stairs and people cast clean shadows (the old fixed bias of about 40 cm ate most of them).
+- **Contact shadows** under every person and today's animals, at every quality level (`src/render/contact.ts`): a soft filled disc flat on the ground, never a ring.
+- **Mist** over unexplored land in a warm cloud tone with broad still banks; it no longer reads as a lake. The river fades out under the mist, and things that stood in the mist after "Earlier years" hid a neighbour are placed again; nobody stands or walks in the mist's spill (two people at one settlement are left out in three fixtures).
+- **Region borders:** a feathered wash, strongest at the outline, and a thinner line. Threatened: one light dash in the middle of each edge, gaps at the corners; unsafe: a solid dark line and a darker inside; one rule in `src/art/rims.ts`, and the planning view draws the rims itself at 3 CSS px, so the two states differ in pattern and lightness at every zoom.
+- **Building ground:** one organic, wandering edge with worn grass and tufts, worn work tracks that part as forks, and wood chips near the hewing. Trodden earth is kept under every hull design and round every piece of the work (tested in every fixture and for every length and width).
+- **Fields:** wandering plot edges, rows that rise and fall clump by clump with small gaps, still parallel, kept out of the mist's spill.
+- **The coat's front:** while the outer coat is laid, each plank course ends its coat at one of its own joints, never where either course below ended; no line runs across courses.
+
+**Marco approved the after-pictures** (decision 137).
+
+**Review:** verdict merge, with five points, all fixed before the merge: the threatened dashes too faint and the unsafe inside too light; the coat front not yet seen in a picture (now `docs/checkpoints/2026-12-06-coat-front/`); a height check moved inward needlessly (back at 0.06); the longest hull's west end partly on grass; straight stretches in the building ground's edge.
+
+**Test status:** `npm run gate` passes on the branch with `main` at 664eeda merged: lint, type check, strings, the content check, 1,722 unit tests, the quick campaign, the build, and 1,459 browser tests at the three sizes in English and German.
+
+**Pictures:** `docs/checkpoints/2026-12-06-polish-before/` (from `main`), `docs/checkpoints/2026-12-06-polish-after/`, `docs/checkpoints/2026-12-06-coat-front/`. Before/after page for Marco: https://claude.ai/artifact/6ZmzmjWivDQ83KFCbh4hBX
+
+**That session's readings in this step, for Marco's review**
+
+- The test that the building ground is trodden across the footprint samples 0.34 in from the levelled rectangle, because the edge wanders; stricter tests were added (every hull design, and every piece of the work).
+- The building ground's wandering edge may reach 0.14 beyond the levelled rectangle's south side (its own feathered margin), where a test allowed 0.12.
+- The planning view's rims leave gaps where a worn path crosses, as the 3D map's rims do, though the planning view draws no paths.
+
+**Open, for later steps**
+
+- The planning view's flat painting (`src/art/painter.ts`) still draws land beyond the map's rim and a faint trace of the river at the mist's thin edge.
+- At the low level the low-detail models of the dwellings and of the hull do not seem to take the sun, so their walls facing the camera read as shade: to be looked at with the models in 13b.
+- The herder at a settlement stands on the pen's wall, and one cow at the home's pen stands across its wall (R19): with the pens in 13b.
+- The work ramp at the ark has a post under its slope: to be checked for a T shape in 13c.
+- Before the sky's picture has loaded, medium and high are lit as low; when it arrives, the shade deepens over 0.6 s (allowed: no step, over more than 0.4 s).
+
 ## 2026-12-06 · Afternoon: the figures' heads, and portraits for the interface (decisions 117 and 118)
 
 Marco noticed brown bits beside Noah's white hair: the ends of a head band, which read as stubs or small horns. He chose to remove the band (decision 118). The figures themselves stay as approved (decision 117; two trials of new bodies and heads were put aside and nothing of them is in the game).
