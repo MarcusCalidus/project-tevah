@@ -446,8 +446,12 @@ const GEAR_SIZE: Readonly<Record<Exclude<GearKind, 'scaffold'>, { x: number; y: 
   hewing: { x: 3.6, y: 1.1 },
   climbPole: { x: 0.7, y: 0.15 },
 };
-/** How the tools lie (radians, placement.ts): the axe's handle runs along its model's x, the adze's and the mallet's along z; each turned well off both. */
-const TOOL_SLANT = [0.75, -0.7, 0.65] as const;
+/**
+ * How the tools are turned (radians, placement.ts). Their handles lie in the view's direction (the
+ * axe's comes down towards the viewer, the adze's and the mallet's rise away on to their logs;
+ * render/tools.ts sets them at a slant), turned a little off it so none is seen end on.
+ */
+const TOOL_SLANT = [0.4, -0.4, 0.35] as const;
 /** A pile of four or five logs (the map's log pile at its scale), half length and depth, metres. */
 const LOGS_SIZE = { x: 2.4, y: 1.4 };
 /** Where the staging stands off the wall (its middle, metres), and the row of the stacks and trestles. */
