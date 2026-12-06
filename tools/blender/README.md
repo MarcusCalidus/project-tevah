@@ -1,10 +1,14 @@
 # Blender model scripts
 
 Every model in `assets/models/` is built by the Python scripts in this folder, run by Blender 5.3
-without its window. Nothing is modelled by hand. The one third-party source is the CC0 base body
-under the family figures (decision 61): "Human Basemeshes" by pistachio,
-https://opengameart.org/content/human-basemeshes, kept as data in `base/human_basemeshes.json`
-(written from the downloaded .blend by `figures_base.py -- --extract`).
+without its window. Nothing is modelled by hand. Two third-party sources, both CC0 and both by
+pistachio on OpenGameArt, stand under the figures (decisions 61 and 80): the base body "Human
+Basemeshes", https://opengameart.org/content/human-basemeshes, kept as data in
+`base/human_basemeshes.json` (written from the downloaded .blend by `figures_base.py -- --extract`),
+and the head "2 Human Head Basemeshes", https://opengameart.org/content/2-human-head-basemeshes,
+kept as `base/human_heads.json` (written from the two .obj files by `figures_base.py -- --extract-heads`).
+Both base files are on record in `assets/manifest.json` under `buildInputs`, and every figure's entry
+names both sources in its `builtOn` list.
 
 ## Commands
 

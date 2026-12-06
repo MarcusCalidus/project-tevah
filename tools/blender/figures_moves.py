@@ -432,7 +432,7 @@ def sit_b(u):
 VILLAGE_MOVES = [("smith", 1.0), ("talk_a", 4.0), ("talk_b", 5.0), ("eat", 4.0), ("sell", 4.0), ("browse", 5.0), ("carry_jar", 1.25), ("herd", 1.5),
                  ("stand_heavy", 5.0), ("walk_heavy", 1.5)]
 VILLAGE_PROPS = {"smith": {"grip_r": "prop_hammer", "grip_l": "prop_tongs"}, "eat": {"grip_l": "prop_bowl"}, "sell": {"grip_r": "prop_pot"},
-                 "carry_jar": {"load": "prop_jar"}, "herd": {"grip_r": "prop_staff"}}
+                 "carry_jar": {"grip_r": "prop_jar"}, "herd": {"grip_r": "prop_staff"}}
 BOWL_HAND = E(-70.0, 0.0, 0.0)  # the left hand's turn while it holds the bowl (the prop is made for it)
 
 
@@ -586,23 +586,29 @@ def browse(u):
     return L, root
 
 
+# The water jar is carried in front of the body in both arms, below the chest (never on the shoulder
+# beside or behind the head, where a round jar would read as a ring round it): its centre in the body's
+# frame, and the right hand's turn while it holds it (figure_props' prop_jar is made for this turn).
+JAR_CENTRE = Vector((0.0, -0.25, 0.93))
+JAR_HAND = E(-50.0, 0.0, 0.0)
+JAR_GRIP_R = JAR_CENTRE + Vector((-0.16, 0.0, 0.03))
+JAR_GRIP_L = JAR_CENTRE + Vector((0.16, 0.0, 0.03))
+
+
 def carry_jar(u):
-    """Walking with a water jar upright on the right shoulder, the right hand steadying it in front."""
+    """Walking with a water jar held in front of the body in both arms, below the chest; the elbows
+    down at the sides (no arm raised, none out to the side)."""
     L = {}
-    walk_legs(L, u, 13.0, 0.9)
-    L["spine"] = L["spine"] @ E(1.0, 4.0, 0)
-    L["neck"] = E(0, -6.0, 0)
-    a = 0.6 * 13.0 * math.cos(2 * math.pi * ((u + 0.5) % 1.0))
-    L["upper_arm_l"] = E(-a, -3.0, 0)
-    L["forearm_l"] = E(-12, 0, 0)
-    S, _ = fk(L)
-    J = skeleton()
-    load = S["load"] @ Vector(J["load"])
-    # the hand at the front of the jar's belly, the elbow down in front of the shoulder (no arm out)
-    Rf = arm_ik(L, "_r", load + Vector((0.01, -0.12, 0.1)), (-0.3, -0.6, -0.75))
-    S, Rw = fk(L)
-    hand_to(L, "_r", Rf, Rw["chest"] @ E(-160, 0, -15))
-    return L, plant(L)
+    walk_legs(L, u, 12.0, 0.85)
+    L["spine"] = L["spine"] @ E(-3.0, 0, 0)  # leaning back a little against the weight
+    L["neck"] = E(2.0, 0, 0)
+    root = plant(L)
+    bob = Vector((0.0, 0.0, 0.01 * math.sin(4 * math.pi * u)))
+    Rf = arm_ik(L, "_r", wrist_for("_r", JAR_GRIP_R + bob, JAR_HAND), (-0.4, 0.5, -0.75))
+    hand_to(L, "_r", Rf, JAR_HAND)
+    Rl = arm_ik(L, "_l", wrist_for("_l", JAR_GRIP_L + bob, JAR_HAND), (0.4, 0.5, -0.75))
+    hand_to(L, "_l", Rl, JAR_HAND)
+    return L, root
 
 
 def herd(u):

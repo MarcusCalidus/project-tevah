@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCredits } from '../assets/credits.ts';
+import { checkCreditLinks, checkCredits } from '../assets/credits.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
@@ -83,7 +83,71 @@ const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'
  * `licencePage`: the address of the licence page read on the day of download (required for every entry whose licence is not `own`,
  * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
  */
-const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion'] as const;
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn'] as const;
+/** The fields of each item of `builtOn`: a third-party source a file is built on. */
+export const BUILT_ON_FIELDS = ['name', 'author', 'page', 'licence', 'licencePage'] as const;
+/** Third-party data the build reads, kept outside `assets/`: every file here is on record under `buildInputs`. */
+export const BUILD_INPUT_DIR = 'tools/blender/base';
+const BUILD_INPUT_FIELDS = ['path', 'title', 'source', 'author', 'licence', 'licencePage', 'date', 'note', 'sha256'] as const;
+
+/** Problems with a `builtOn` list: every item an object with all five fields, the two addresses https. */
+export function checkBuiltOn(value: unknown, name: string): string[] {
+  const problems: string[] = [];
+  const fail = (text: string) => problems.push(`${MANIFEST_PATH}: ${name}: ${text}`);
+  if (!Array.isArray(value) || value.length === 0) return [`${MANIFEST_PATH}: ${name}: "builtOn" must be a non-empty list`];
+  value.forEach((item, i) => {
+    if (!isObject(item)) {
+      fail(`builtOn[${i}] is not an object`);
+      return;
+    }
+    for (const key of Object.keys(item)) if (!(BUILT_ON_FIELDS as readonly string[]).includes(key)) fail(`builtOn[${i}]: unknown key "${key}"`);
+    for (const key of BUILT_ON_FIELDS) {
+      const v = item[key];
+      if (typeof v !== 'string' || v.trim() === '') fail(`builtOn[${i}]: missing field "${key}"`);
+    }
+    if (typeof item.page === 'string' && item.page.trim() !== '' && !isPageAddress(item.page)) fail(`builtOn[${i}]: "page" must be an https address of the source's own page`);
+    if (typeof item.licencePage === 'string' && item.licencePage.trim() !== '' && !isHttpsAddress(item.licencePage)) fail(`builtOn[${i}]: "licencePage" is not an https address`);
+  });
+  return problems;
+}
+
+/** Problems with the build inputs: each entry complete, its file present with the recorded checksum, and every file under
+ * tools/blender/base/ on record. */
+export function checkBuildInputs(root: string, value: unknown): string[] {
+  const problems: string[] = [];
+  const list = value === undefined ? [] : value;
+  if (!Array.isArray(list)) return [`${MANIFEST_PATH}: "buildInputs" must be a list`];
+  const recorded = new Set<string>();
+  list.forEach((item, i) => {
+    const name = isObject(item) && typeof item.path === 'string' && item.path !== '' ? item.path : `buildInputs[${i}]`;
+    const fail = (text: string) => problems.push(`${MANIFEST_PATH}: ${name}: ${text}`);
+    if (!isObject(item)) {
+      fail('not an object');
+      return;
+    }
+    for (const key of Object.keys(item)) if (!(BUILD_INPUT_FIELDS as readonly string[]).includes(key)) fail(`unknown key "${key}"`);
+    for (const key of BUILD_INPUT_FIELDS) {
+      const v = item[key];
+      if (typeof v !== 'string' || v.trim() === '') fail(`missing field "${key}"`);
+    }
+    if (typeof item.source === 'string' && item.source !== '' && !isPageAddress(item.source)) fail('"source" must be an https address of the source\'s own page');
+    if (typeof item.licencePage === 'string' && item.licencePage !== '' && !isHttpsAddress(item.licencePage)) fail('"licencePage" is not an https address');
+    if (typeof item.licence === 'string' && item.licence !== '' && item.licence !== 'CC0-1.0') fail(`licence "${item.licence}" is not CC0-1.0`);
+    if (typeof item.date === 'string' && item.date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) fail(`date "${item.date}" is not YYYY-MM-DD`);
+    if (typeof item.path === 'string' && item.path !== '') {
+      recorded.add(item.path);
+      if (!item.path.startsWith(`${BUILD_INPUT_DIR}/`)) fail(`a build input lives under ${BUILD_INPUT_DIR}/`);
+      const full = join(root, item.path);
+      if (!existsSync(full)) fail('is on record but the file does not exist');
+      else if (typeof item.sha256 === 'string' && item.sha256 !== sha256(full)) fail('the checksum does not match the file');
+    }
+  });
+  for (const file of walk(join(root, BUILD_INPUT_DIR))) {
+    const rel = posix(relative(root, file));
+    if (!recorded.has(rel)) problems.push(`${rel}: third-party data the build reads, with no entry in the "buildInputs" of ${MANIFEST_PATH}`);
+  }
+  return problems;
+}
 
 /** An `https` address with a host and a path beyond the site's root: a link to the asset's own page, not to a home page. */
 export function isPageAddress(value: string): boolean {
@@ -139,6 +203,7 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   if (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.trim() === '')) fail('field "note" is empty or not a string');
   if (entry.conversion !== undefined && (typeof entry.conversion !== 'string' || entry.conversion.trim() === '')) fail('field "conversion" is empty or not a string');
   if (entry.decision !== undefined && decisionOf(entry) === undefined) fail('field "decision" is not a decision number');
+  if (entry.builtOn !== undefined) problems.push(...checkBuiltOn(entry.builtOn, name));
   if (typeof entry.kind === 'string' && entry.kind.trim() !== '' && !(KINDS as readonly string[]).includes(entry.kind)) fail(`kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
   if (typeof entry.date === 'string' && entry.date.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(`date "${entry.date}" is not YYYY-MM-DD`);
   if (typeof entry.sha256 === 'string' && entry.sha256.trim() !== '' && !/^[0-9a-f]{64}$/.test(entry.sha256)) fail('sha256 is not 64 lower-case hex digits');
@@ -208,8 +273,9 @@ export function checkManifest(root: string): string[] {
       return [`${MANIFEST_PATH} is not valid JSON: ${(error as Error).message}`];
     }
     if (!isObject(parsed) || !Array.isArray(parsed.files)) return [`${MANIFEST_PATH} must be an object with a "files" array.`];
-    for (const key of Object.keys(parsed)) if (key !== 'files') problems.push(`${MANIFEST_PATH}: unknown top-level key "${key}"`);
+    for (const key of Object.keys(parsed)) if (key !== 'files' && key !== 'buildInputs') problems.push(`${MANIFEST_PATH}: unknown top-level key "${key}"`);
     entries = parsed.files;
+    problems.push(...checkBuildInputs(root, parsed.buildInputs));
   }
 
   const decisions = decisionRows(root);
@@ -383,5 +449,6 @@ export function checkAssets(root: string): string[] {
     ...(existsSync(e2e) ? checkBuild(e2e, root) : []),
     ...checkSource(root),
     ...checkCredits(root),
+    ...checkCreditLinks(root),
   ];
 }

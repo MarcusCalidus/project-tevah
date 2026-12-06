@@ -19,8 +19,14 @@
  *         "licencePage": "https://...",                 third-party files only: the licence page read on the day
  *         "date": "2026-12-05",                         day of download, or of the last change for our own files
  *         "conversion": "cwebp -q 82 ...",              optional: how an original was converted
+ *         "builtOn": [ { "name", "author", "page",       optional: every third-party source a file is built on,
+ *                        "licence", "licencePage" } ],   each with its page and its licence's page (all five fields)
  *         "sha256": "..."                               hex SHA-256 of the file as committed
  *       }
+ *     ],
+ *     "buildInputs": [                                  third-party data the build reads, kept outside assets/
+ *       { "path": "tools/blender/base/...", "title", "source", "author", "licence", "licencePage",
+ *         "date", "note", "sha256" }                    every file under tools/blender/base/ is listed here
  *     ]
  *   }
  *
@@ -45,12 +51,37 @@ export interface AssetEntry {
   licencePage?: string;
   date: string;
   conversion?: string;
+  builtOn?: BuiltOn[];
+  sha256: string;
+}
+
+export interface BuiltOn {
+  name: string;
+  author: string;
+  page: string;
+  licence: string;
+  licencePage: string;
+}
+
+export interface BuildInput {
+  path: string;
+  title: string;
+  source: string;
+  author: string;
+  licence: string;
+  licencePage: string;
+  date: string;
+  note: string;
   sha256: string;
 }
 
 export interface Manifest {
   files: AssetEntry[];
+  buildInputs?: BuildInput[];
 }
+
+/** The folder of third-party data that the build reads (it never ships). */
+export const BUILD_INPUT_DIR = 'tools/blender/base';
 
 const KINDS: readonly string[] = ['model', 'texture', 'font'];
 const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'] as const;
@@ -109,6 +140,27 @@ export function updateManifest(root: string, manifest: Manifest, today: string, 
       const standard = entry.kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
       if (entry.licence !== standard) problems.push(`${entry.path}: licence "${entry.licence}" is not "own" or ${standard}`);
       if (!entry.licencePage) problems.push(`${entry.path}: a third-party file needs "licencePage"`);
+    }
+  }
+  // the build inputs: every file under tools/blender/base/ on record, with its checksum
+  const inputs = manifest.buildInputs ?? [];
+  const inputPaths = new Set(inputs.map((input) => input.path));
+  for (const path of walk(join(root, BUILD_INPUT_DIR)).map((file) => relative(root, file).split(sep).join('/'))) {
+    if (!inputPaths.has(path)) problems.push(`${path}: no entry in the "buildInputs" of assets/manifest.json`);
+  }
+  for (const input of inputs) {
+    const full = join(root, input.path);
+    if (!existsSync(full)) {
+      problems.push(`${input.path}: build input without a file`);
+      continue;
+    }
+    const sum = sha256(full);
+    if (input.sha256 !== sum) {
+      if (check) problems.push(`${input.path}: checksum in the manifest is out of date (run npm run assets:manifest)`);
+      else {
+        input.sha256 = sum;
+        changed = true;
+      }
     }
   }
   const sorted = [...manifest.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
