@@ -80,6 +80,8 @@ export const WATER_HALF = 0.12;
 const WATER_HALF_VARY = 0.3;
 const WET_EDGE = 0.025;
 const BANK = 0.06;
+/** Beyond the bank's sand, a fringe of damp, darker grass (world units). */
+const DAMP_FRINGE = 0.035;
 const RIVER_DEPTH = 0.07;
 const CHANNEL_DEPTH = 0.04;
 /** A ford: how much wider, and how far along the river the widening reaches. */
@@ -590,10 +592,12 @@ export interface Sample {
   chipTone: number;
   /** Grass round the building ground: how much of the ground's trodden earth lies on it (0–1). */
   dust: number;
+  /** Grass just beyond the river's bank: how damp it is, darker and lusher near the water (0–1). */
+  damp: number;
 }
 
 export function newSample(): Sample {
-  return { mat: MAT.meadow, aux: 0, shoal: 0, bar: 0, wear: 0, mass: 0, slope: 0, field: -1, wood: 0, chip: 0, chipTone: 0, dust: 0 };
+  return { mat: MAT.meadow, aux: 0, shoal: 0, bar: 0, wear: 0, mass: 0, slope: 0, field: -1, wood: 0, chip: 0, chipTone: 0, dust: 0, damp: 0 };
 }
 
 /**
@@ -621,6 +625,7 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
   s.chip = 0;
   s.chipTone = 0;
   s.dust = 0;
+  s.damp = 0;
 
   const hills = f.hills[own] ?? [];
   if (hills.length > 0) {
@@ -722,8 +727,15 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       s.mat = MAT.wet;
       s.aux = 1 - (d - half) / WET_EDGE;
       s.wear = 0;
-    } else if (d < half + BANK * (0.6 + 0.7 * fbm(wx * 5, wy * 5, NOISE.water + 3, 2, minWave)) && s.mat !== MAT.forest && s.mat !== MAT.soil) {
-      s.mat = MAT.sand;
+    } else {
+      const bank = BANK * (0.6 + 0.7 * fbm(wx * 5, wy * 5, NOISE.water + 3, 2, minWave));
+      if (d < half + bank && s.mat !== MAT.forest && s.mat !== MAT.soil) {
+        s.mat = MAT.sand;
+        // How near the water: the bank is wet and dark at the water's edge, dry and pale further up.
+        s.aux = 1 - (d - half - WET_EDGE) / Math.max(1e-3, bank - WET_EDGE);
+      } else if ((s.mat === MAT.meadow || s.mat === MAT.hill) && d < half + bank + DAMP_FRINGE) {
+        s.damp = 1 - Math.max(0, d - half - bank) / DAMP_FRINGE;
+      }
     }
   }
 }
@@ -918,6 +930,8 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       if (s.mass > 0) mixInto(col, col, C.hill, hillShare(s.mass));
       // Towards a wood the grass darkens with its shade and first needles.
       if (s.wood > 0) mixInto(col, col, C.forest, woodShare(s.wood));
+      // Beside the river's bank the grass is damp: darker and lusher.
+      if (s.damp > 0) mixInto(col, col, C.damp, s.damp * s.damp * 0.5);
       break;
     case MAT.forest: {
       // The meadow fades into the wood's floor over a stretch, never at a line.
@@ -998,10 +1012,14 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       step = grain * 0.06;
       break;
     case MAT.wet:
-      mixInto(col, C.sand, C.wet, 0.45 + s.aux * 0.5);
+      // Wet earth at the water's edge: the sand's darkest tone, darker still with the earth's shade.
+      mixInto(col, C.sand, C.wet, 0.6 + s.aux * 0.4);
+      mixInto(col, col, C.litter, 0.2 + 0.3 * s.aux + grain * 0.08);
       break;
     case MAT.sand:
       mixInto(col, C.sand, C.sandLight, smoothstep(-0.2, 0.4, grain) * 0.5);
+      // Damp towards the water: it darkens over the lower part of the bank, unevenly.
+      mixInto(col, col, C.wet, Math.max(0, s.aux) ** 1.5 * (0.55 + 0.2 * grain));
       break;
     case MAT.tar:
       // A skin with wrinkles at close detail; the dull gloss comes from the roughness map and the light.
@@ -1045,7 +1063,7 @@ export function roughnessOf(s: Sample, wx: number, wy: number): number {
     case MAT.wet:
       return 0.45;
     case MAT.sand:
-      return 0.75;
+      return 0.75 - 0.2 * Math.max(0, s.aux);
     case MAT.stain:
       return 0.8 - s.aux * 0.3;
     default:
