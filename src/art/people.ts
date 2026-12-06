@@ -197,10 +197,14 @@ export function nephilimOf(map: GameMap, view: PlayerView): PersonPlace[] {
       const body = NEPHILIM[(salt + i) % NEPHILIM.length] as string;
       const walk = f.v.next() < 0.5;
       if (walk) {
-        // A slow walk to and fro along a short stretch, across the hex.
+        // A slow walk to and fro along a short stretch, across the hex: clear at every point of it
+        // (in the hex, off paths, fields and water).
         const a = f.v.range(0, Math.PI);
         const q = { x: p.x + Math.cos(a) * 0.16, y: p.y + Math.sin(a) * 0.16 };
-        if (f.clear(q.x, q.y) && f.clear((p.x + q.x) / 2, (p.y + q.y) / 2)) {
+        const steps = 8;
+        let free = true;
+        for (let k = 1; k <= steps && free; k++) free = f.clear(p.x + ((q.x - p.x) * k) / steps, p.y + ((q.y - p.y) * k) / steps, 0);
+        if (free) {
           out.push({ key: `neph:${h.index}`, body, hex: h.index, move: 'walk_heavy', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, rotation: Math.atan2(q.x - p.x, q.y - p.y), route: [p, q], phase: f.v.next() });
           return;
         }

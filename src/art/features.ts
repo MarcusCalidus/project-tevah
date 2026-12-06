@@ -362,7 +362,7 @@ function pathCurves(map: GameMap): Curve[] {
 }
 
 /** How far apart forks are set where more than three ways would meet in one point (world units; a path is about 0.06 wide). */
-const FORK_STEP = 0.12;
+const FORK_STEP = 0.22;
 
 /** The worn paths as one network: points and the edges between them (indices into `points`). */
 export interface PathNetwork {

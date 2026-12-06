@@ -142,7 +142,9 @@ export function homeShots(fixture: FixtureName): MapShot[] {
   const gear = site.gear.find((g) => g.kind === 'hewing');
   const at = gear ? hexAtWorld(gear.x, gear.y) : null;
   const work = at ? at.row * map.cols + at.col : -1;
-  const toward = work >= 0 && distance(map, work, map.home) <= 2 ? work : map.ark;
+  // Else the building ground's hex beside home on the south side (where the work is set out).
+  const beside = (map.arkFootprint ?? []).filter((h) => distance(map, h, map.home) === 1).sort((a, b) => (map.hexes[b]?.row ?? 0) - (map.hexes[a]?.row ?? 0))[0];
+  const toward = work >= 0 && distance(map, work, map.home) <= 1 ? work : (beside ?? map.ark);
   const shots: MapShot[] = [{ name: 'home', query: `${q(map.home, ZOOM.home)}&toward=${toward}`, everyViewport: true }];
   const market = marketHex(map, view);
   if (market !== null) shots.push({ name: 'market', query: q(market, ZOOM.people), everyViewport: false });

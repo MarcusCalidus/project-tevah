@@ -15,6 +15,7 @@
 import { DataArrayTexture, EquirectangularReflectionMapping, FileLoader, FloatType, ImageLoader, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, PMREMGenerator, RepeatWrapping, RGBAFormat, SRGBColorSpace, TextureLoader } from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Material, MeshStandardMaterial, Texture, WebGLRenderer } from 'three';
+import { tameCoals } from './coals.ts';
 import { catalogFrom } from './catalog.ts';
 import type { Catalog, TextureSet } from './catalog.ts';
 
@@ -290,8 +291,7 @@ export async function dressMaterial(material: Material, store: TextureStore): Pr
     m.transparent = false;
     return { mean: card.mean };
   }
-  // The smith's coals glow dull red in daylight, never white (the model's emissive at full would read as a lamp).
-  if (m.name === 'coals' && 'emissiveIntensity' in m) m.emissiveIntensity = 0.25;
+  if (m.name === 'coals') tameCoals(m);
   const set = await store.set(m.name);
   if (!set) return null;
   if (set.colour) m.map = set.colour;

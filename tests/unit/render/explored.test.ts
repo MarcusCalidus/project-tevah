@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hexAtPoint } from '../../../src/render/coords.ts';
-import { shownHex } from '../../../src/render/explored.ts';
+import { hexAtPoint, hexCentre } from '../../../src/render/coords.ts';
+import { MIST_SPILL, shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { standInLibrary } from '../../../src/render/models.ts';
 import { ObjectLayer } from '../../../src/render/objects.ts';
@@ -21,18 +21,30 @@ describe('nothing of an unexplored hex is drawn', () => {
     expect(shownHex(map, null, map.home)).toBe(true);
   });
 
-  it('places no object (trees, rocks, stones, shrubs, ford stones, settlement pieces) on an unexplored hex', () => {
+  it('places no object (trees, rocks, pebbles, shrubs, stumps, ford stones, settlement pieces) on an unexplored hex or in the mist at its edge, at every quality level', () => {
     const r = mapRect(map);
     const heights = HeightGrid.forMap(map, { x0: r.x0 - 1, z0: r.z0 - 1, x1: r.x1 + 1, z1: r.z1 + 1 }, 0.2);
-    for (const fixture of ['start', 'midgame'] as const) {
+    for (const fixture of ['start', 'midgame', 'late'] as const) {
       const view = playerView(fixtureState(fixture));
-      const layer = new ObjectLayer(map, standInLibrary(), heights, QUALITIES.low);
-      layer.buildStatic();
-      layer.update(view);
-      const positions = layer.positions();
-      expect(positions.length).toBeGreaterThan(50);
-      for (const p of positions) expect(shownHex(map, view, hexAtPoint(map, p.x, p.z))).toBe(true);
-      layer.dispose();
+      for (const quality of [QUALITIES.low, QUALITIES.medium, QUALITIES.high]) {
+        const layer = new ObjectLayer(map, standInLibrary(), heights, quality);
+        layer.buildStatic();
+        layer.update(view);
+        const positions = layer.positions();
+        expect(positions.length).toBeGreaterThan(50);
+        for (const p of positions) {
+          const hex = hexAtPoint(map, p.x, p.z);
+          expect(shownHex(map, view, hex)).toBe(true);
+          // Clear of the mist that spills over the border of every hidden neighbour.
+          const c = hexCentre(map, hex);
+          for (let k = 0; k < 6; k++) {
+            const a = (k * Math.PI) / 3;
+            const n = hexAtPoint(map, c.x + Math.cos(a), c.z + Math.sin(a));
+            if (n >= 0 && !shownHex(map, view, n)) expect(0.5 - ((p.x - c.x) * Math.cos(a) + (p.z - c.z) * Math.sin(a))).toBeGreaterThanOrEqual(MIST_SPILL);
+          }
+        }
+        layer.dispose();
+      }
     }
   });
 });

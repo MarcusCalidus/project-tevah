@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildingGround, groundModel, heightAt, MAT, newSample, sampleGround } from '../../../src/art/ground.ts';
+import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout, villagersOf } from '../../../src/art/people.ts';
 import { siteLayout } from '../../../src/art/placement.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { shownPeople } from '../../../src/render/figures.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { features } from '../../../src/art/features.ts';
+import { hexAtWorld } from '../../../src/art/hex.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 
 const map = getMap();
@@ -97,5 +100,78 @@ describe('the village people and the Nephilim follow the view', () => {
     const before = shownPeople(map, mid).filter((p) => p.hex === s && !p.body.startsWith('figure_'));
     const after = shownPeople(map, visit).filter((p) => p.hex === s && !p.body.startsWith('figure_'));
     expect(after).toEqual(before);
+  });
+});
+
+describe('the Nephilim keep the rule (CONTRIBUTING section 2), for every fixture and every region’s danger', () => {
+  const f = features(map);
+  const segments = f.paths.flatMap((c) => Array.from({ length: c.xs.length - 1 }, (_, i) => [c.xs[i] as number, c.ys[i] as number, c.xs[i + 1] as number, c.ys[i + 1] as number] as const));
+  const toPath = (x: number, y: number): number => {
+    let best = Infinity;
+    for (const [x1, y1, x2, y2] of segments) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(x - x1 - dx * t, y - y1 - dy * t));
+    }
+    return best;
+  };
+  const footprint = new Set(map.arkFootprint ?? []);
+  const hexOf = (x: number, y: number): number => {
+    const h = hexAtWorld(x, y);
+    return h.row * map.cols + h.col;
+  };
+  /** Every point where a figure stands, or every point of its walk. */
+  const pointsOf = (g: { x: number; y: number; route: readonly { x: number; y: number }[] | null }): { x: number; y: number }[] => {
+    if (!g.route || g.route.length < 2) return [{ x: g.x, y: g.y }];
+    const out: { x: number; y: number }[] = [];
+    for (let i = 0; i + 1 < g.route.length; i++) {
+      const a = g.route[i] as { x: number; y: number };
+      const b = g.route[i + 1] as { x: number; y: number };
+      for (let k = 0; k <= 20; k++) out.push({ x: a.x + ((b.x - a.x) * k) / 20, y: a.y + ((b.y - a.y) * k) / 20 });
+    }
+    return out;
+  };
+  const check = (view: PlayerView): number => {
+    const giants = nephilimOf(map, view);
+    for (const g of giants) {
+      for (const p of pointsOf(g)) {
+        const hex = hexOf(p.x, p.y);
+        for (const m of view.members) expect(hexSteps(map, m.position, hex)).toBeGreaterThan(2);
+        for (const s of map.settlements) expect(hexSteps(map, s, hex)).toBeGreaterThan(1);
+        expect(footprint.has(hex)).toBe(false);
+        expect(toPath(p.x, p.y)).toBeGreaterThan(PATH_WIDTH / 2);
+      }
+    }
+    return giants.length;
+  };
+  const hexesAt = (from: number, d: number): number[] => map.hexes.filter((h) => hexSteps(map, from, h.index) === d).map((h) => h.index);
+
+  it('no figure stands or walks within two hexes of a member, on or beside a settlement, on the footprint or on a path', () => {
+    let seen = 0;
+    for (const fixture of FIXTURES) {
+      const base = playerView(fixtureState(fixture));
+      for (const status of ['threatened', 'unsafe'] as const) {
+        const danger: PlayerView = { ...base, regions: base.regions.map((r) => ({ ...r, status })) };
+        // The family far away (all in one corner hex), then each figure's hex approached at 0, 1, 2 and 3 steps.
+        const corner = map.hexes.reduce((a, h) => (hexSteps(map, map.home, h.index) > hexSteps(map, map.home, a.index) ? h : a)).index;
+        const far: PlayerView = { ...danger, members: danger.members.map((m) => ({ ...m, position: corner })) };
+        const giants = nephilimOf(map, far);
+        seen += check(far) + check(danger);
+        for (const g of giants.slice(0, 3)) {
+          for (const d of [0, 1, 2, 3]) {
+            const at = hexesAt(g.hex, d)[0];
+            if (at === undefined) continue;
+            const near: PlayerView = { ...far, members: far.members.map((m, i) => (i === 0 ? { ...m, position: at } : m)) };
+            check(near);
+            // Within two steps the figure is gone; three steps away it stays where it was.
+            const again = nephilimOf(map, near).find((x) => x.key === g.key);
+            if (d <= 2) expect(again).toBeUndefined();
+            else expect(again).toEqual(g);
+          }
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 });
