@@ -25,7 +25,7 @@ import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint } from './coords.ts';
-import { shownAt, shownHex } from './explored.ts';
+import { shownAt, shownHex, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
@@ -467,7 +467,8 @@ export class ObjectLayer {
     this.looks = looks;
     for (const hex of this.map.hexes) {
       const explored = shownHex(this.map, view, hex.index);
-      let key = explored ? 'e' : 'u';
+      // With the hidden neighbours: a hex whose neighbour is hidden again (an earlier year) is placed anew.
+      let key = shownKey(this.map, view, hex.index);
       const level = hex.terrain === 'forest' ? timberLevel((timber.get(hex.index) ?? hex.fullTimber) / (hex.fullTimber || 1)) : 0;
       if (hex.terrain === 'forest') key += `:t${level}`;
       if (hex.terrain === 'field') key += `:f${looks.get(hex.index) ?? 'bare'}`;

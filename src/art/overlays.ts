@@ -4,9 +4,9 @@
  *
  * `threatened` and `unsafe` differ in pattern and in lightness, not only in hue, so that a player
  * who does not tell red from green still tells them apart:
- *   - threatened: a light amber wash with diagonal stripes, all in one direction, that stop short of
- *     every edge, and a thin amber rim; the terrain shows clearly between the stripes;
- *   - unsafe: a dark, solid wash with a heavy dark rim: a region closed off.
+ *   - threatened: a light amber wash, stronger along the region's outline and fading inward, and a
+ *     thin dashed amber rim;
+ *   - unsafe: a darker wash, stronger along the outline and fading inward, and a thin solid dark rim.
  * The rims are drawn only along the edges given in `edges`, so a region gets one outline round it.
  * All overlays are still: nothing pulses or flashes, so there is nothing to stop for reduced motion.
  */
@@ -15,7 +15,7 @@ import { edgeCorners, hexOutline, UNIT_CORNERS, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hash2 } from './noise.ts';
 import { NOISE } from './noise.ts';
-import { cssColour, cssRgba, mix, PALETTE } from './palette.ts';
+import { cssColour, cssRgba, MIST, PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { LIGHT_ON_MAP } from './light.ts';
 import { Pen } from './pen.ts';
@@ -37,14 +37,11 @@ function hexPath(ctx: Ctx, cx: number, cy: number, scale: number): void {
   ctx.closePath();
 }
 
-/**
- * The colour of the low mist over unexplored land, the same in the 3D map and the planning view: the
- * palette's fog tone mixed towards the sky, a soft grey-blue that reads as cloud, never as snow.
- */
-export const MIST: Rgb = mix(PALETTE.fog.shade, PALETTE.sky.shade, 0.35);
+/** The colour of the low mist over unexplored land (palette.ts), the same in the 3D map and the planning view. */
+export { MIST };
 /** How far the mist thins in from an edge it shares with explored land (hex widths), and how see-through it is at that edge. */
-const MIST_EDGE = 0.2;
-const MIST_RIM_CLEAR = 0.45;
+const MIST_EDGE = 0.16;
+const MIST_RIM_CLEAR = 0.35;
 
 /**
  * Low mist over the unexplored hex centred at (cx, cy): one flat, unlit fill, no banks and no light
@@ -141,21 +138,65 @@ function rim(pen: Pen, edges: readonly boolean[], t: number, colour: Rgb, alpha:
   });
 }
 
+/** How far a region's wash is stronger in from its outline (hex widths): it fades inward over this depth. */
+const WASH_FEATHER = 0.26;
+
+/**
+ * A region's wash on one hex: an even, light tint of `colour` over the whole hex (`inner`), and along
+ * the edges in `edges` (the region's outline) a stronger tint (`border` at the edge) that fades inward
+ * over WASH_FEATHER. Each band is a gradient across the whole edge line, clipped to the hex, so the
+ * bands of two hexes of a region meet without a seam where the outline turns, like a fade measured
+ * from the outline.
+ */
+function featheredWash(pen: Pen, edges: readonly boolean[], colour: Rgb, inner: number, border: number): void {
+  const ctx = pen.ctx;
+  ctx.save();
+  hexPath(ctx, pen.x, pen.y, pen.w);
+  ctx.clip();
+  pen.fill(hexOutline(0, 0, 1), colour, inner);
+  const k = 1 - WASH_FEATHER / APOTHEM;
+  edges.forEach((on, d) => {
+    if (!on) return;
+    const [ia, ib] = edgeCorners(d);
+    const a = UNIT_CORNERS[ia] as Point;
+    const b = UNIT_CORNERS[ib] as Point;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const g = ctx.createLinearGradient(pen.x + mx * pen.w, pen.y + my * pen.w, pen.x + mx * k * pen.w, pen.y + my * k * pen.w);
+    // Eased: most of the fade lies near the outline, the last of it trails off.
+    g.addColorStop(0, cssRgba(colour, border));
+    g.addColorStop(0.35, cssRgba(colour, border * 0.5));
+    g.addColorStop(0.7, cssRgba(colour, border * 0.15));
+    g.addColorStop(1, cssRgba(colour, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(pen.x - pen.w, pen.y - pen.w, 2 * pen.w, 2 * pen.w);
+  });
+  ctx.restore();
+}
+
 /** Dashes per edge of a threatened rim, and the share of each edge they cover. */
 const DASHES = 2;
 const DASH_SHARE = 0.62;
 
 /**
- * A `threatened` region on the hex centred at (cx, cy): a light amber wash and a broken amber rim
- * along the region's outline (`edges`: E, NE, NW, W, SW, SE). The dashes run along the edges and
- * stop short of every corner, so no line meets or crosses another; no stripes are laid over the
- * land, where they would cross furrows and trunks.
+ * Width of a region's boundary stroke (hex widths), and at least this many pixels of the overlay
+ * picture, so that it stays a clear line where the picture is coarse (low quality, the planning view).
+ */
+const THREAT_RIM = 0.036;
+const UNSAFE_RIM = 0.04;
+const RIM_MIN_PX = 2;
+
+/**
+ * A `threatened` region on the hex centred at (cx, cy): a light amber wash, stronger along the
+ * region's outline and fading inward, and a thin broken amber rim along the outline (`edges`: E, NE,
+ * NW, W, SW, SE). The dashes run along the edges and stop short of every corner, so no line meets or
+ * crosses another; no stripes are laid over the land, where they would cross furrows and trunks.
  */
 export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
-  if (part !== 'rim') pen.fill(hexOutline(0, 0, 1), PALETTE.threat.base, 0.24);
+  if (part !== 'rim') featheredWash(pen, edges, PALETTE.threat.base, 0.14, 0.24);
   if (part === 'wash') return;
-  const t = Math.max(0.045, 3 / scale);
+  const t = Math.max(THREAT_RIM, RIM_MIN_PX / scale);
   const k = 1 - t / APOTHEM;
   edges.forEach((on, d) => {
     if (!on) return;
@@ -168,16 +209,19 @@ export function paintThreatened(ctx: Ctx, cx: number, cy: number, scale: number,
       const s1 = s0 + slot * DASH_SHARE;
       const p0 = { x: a.x + (b.x - a.x) * s0, y: a.y + (b.y - a.y) * s0 };
       const p1 = { x: a.x + (b.x - a.x) * s1, y: a.y + (b.y - a.y) * s1 };
-      pen.fill([p0.x, p0.y, p1.x, p1.y, p1.x * k, p1.y * k, p0.x * k, p0.y * k], PALETTE.threat.base, 0.95);
+      pen.fill([p0.x, p0.y, p1.x, p1.y, p1.x * k, p1.y * k, p0.x * k, p0.y * k], PALETTE.threat.shade, 0.95);
     }
   });
 }
 
-/** An `unsafe` region on the hex centred at (cx, cy): a dark solid wash and a heavy dark rim. */
+/**
+ * An `unsafe` region on the hex centred at (cx, cy): a dark wash, stronger along the region's outline
+ * and fading inward, and a thin solid dark rim along the outline: a region closed off.
+ */
 export function paintUnsafe(ctx: Ctx, cx: number, cy: number, scale: number, edges: readonly boolean[] = ALL_EDGES, part: OverlayPart = 'all'): void {
   const pen = new Pen(ctx, cx, cy, scale);
-  if (part !== 'rim') pen.fill(hexOutline(0, 0, 1), PALETTE.unsafe.base, 0.55);
-  if (part !== 'wash') rim(pen, edges, Math.max(0.07, 3 / scale), PALETTE.unsafe.deep, 0.92);
+  if (part !== 'rim') featheredWash(pen, edges, PALETTE.unsafe.base, 0.3, 0.42);
+  if (part !== 'wash') rim(pen, edges, Math.max(UNSAFE_RIM, RIM_MIN_PX / scale), PALETTE.unsafe.deep, 0.92);
 }
 
 /**
