@@ -72,7 +72,8 @@ Each season the player sets, for the whole household:
 
 and gives each member one order (section 5). Design changes (section 8) take effect at once and are not part of the season's resolution.
 
-- **A new season's plan starts with rest days kept** (decision 89): `rest` on, `worship` `none`, `talk`, `comfort` off, no `focusSkill`, every member on `stay`. The worship evening stays a choice the player makes each season. "Same as last season" copies the orders only.
+- **A new season's plan starts with rest days kept** (decision 89): `rest` on, `worship` `none`, `talk`, `comfort` off, every member on `stay`. The worship evening stays a choice the player makes each season. "Same as last season" copies the orders only.
+- **The skill in focus stays** (decision 123): a new season's plan keeps last season's `focusSkill` until that skill is learned or the player changes it. When it was learned in the season just ended, the new plan has no focus, and no other skill is chosen for the player. A new campaign starts with none. A season begun again (after "not yet as commanded", or by hand) keeps the plan it had, its focus included. A return to an earlier year keeps the skill in focus if it can be the focus in that year (the lead's reading). Skills already learned are never lost.
 
 ## 5. Orders
 
@@ -112,7 +113,7 @@ A member's **work** in a season is
 
 ## 6. Know-how: ten skills
 
-The household learns one skill at a time, the `focusSkill`. In each season it gains one learning point for every member whose task is one of the skill's practice tasks and whose work produced something. A skill is learned when its points reach its cost, and its earlier skill must be learned first.
+The household learns one skill at a time, the `focusSkill`, which stays in focus from season to season until it is learned or the player changes it (section 4, decision 123). In each season it gains one learning point for every member whose task is one of the skill's practice tasks and whose work produced something. A skill is learned when its points reach its cost, and its earlier skill must be learned first.
 
 | Skill | Earlier skill | Practice tasks | Cost | Effect |
 | --- | --- | --- | --- | --- |
