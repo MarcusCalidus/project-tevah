@@ -56,9 +56,17 @@ Marco gave a brief for a polish pass on the map with no change to the simulation
 - **Fields:** wandering plot edges, rows that rise and fall clump by clump with small gaps, still parallel.
 - **The coat's front:** while the outer coat is laid, each plank course ends its coat at one of its own joints, never where either course below ended; no line runs across courses.
 
+**After the review** (the reviewer's verdict was merge, with five points; all fixed before the merge, because a merge publishes)
+
+- The threatened region's dashes had become too faint to make out at the planning zoom, and the unsafe inside too light. Now one light dash in the middle of each edge (gaps at the corners) and a solid dark line, one rule in `src/art/rims.ts`; the planning view draws the rims itself at 3 CSS px; the unsafe inside is clearly darker again. A test pins the pattern difference.
+- The tar coat's front had not been seen in a picture: shot in the `late` fixture and looked at (`docs/checkpoints/2026-12-06-coat-front/`).
+- The height check of the building ground had moved inward with the trodden-earth check: back at 0.06.
+- Every hull design, the longest too, now stands on trodden earth; the test loops over every length and width.
+- The building ground's edge had straight stretches where it met the hull's strip and the ground kept round the work: one wandering edge now, tested over every 8 m window. Crop rows are kept out of the mist's spill (they reached into it in the first season).
+
 **Test status**
 
-Lint, type check and 1,699 unit tests pass. The map's browser specs pass with two workers; two tests that timed out under the machine's load passed when run alone. The full gate: see below.
+The gate passed before the review's fixes (1,699 unit tests, 1,459 browser tests). After them: see the gate run before the merge.
 
 **Pictures**
 
@@ -67,7 +75,8 @@ Lint, type check and 1,699 unit tests pass. The map's browser specs pass with tw
 **The lead's readings in this step, for Marco's review**
 
 - The test that the building ground is trodden across the footprint now samples 0.34 in from the levelled rectangle, because the edge wanders; two stricter tests were added (the whole hull, and every piece of the work).
-- At the phone's planning-view size the threatened region's dashes are too small to make out; the two states are still told apart there by lightness.
+- The building ground's wandering edge may reach 0.14 beyond the levelled rectangle's south side (its own feathered margin), where a test allowed 0.12.
+- The planning view's rims leave gaps where a worn path crosses, as the 3D map's rims do, though the planning view draws no paths.
 
 **Open, for later steps**
 
