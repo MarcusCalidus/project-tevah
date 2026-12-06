@@ -37,6 +37,8 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U27 | The ark's far stand-in had the commanded one-cubit light gap built into its roof | The far model's roof and gap are separate parts placed by the design; while no gap is set, the far view shows neither | `tools/blender/models_ark_lod.py`, `src/art/ark.ts` |
 | U28 | Blocking checkpoint 2, second half: the ark's build stages on the map | Put on a page on the lead's verdict. Not approved. Page: https://claude.ai/artifact/6JnVCSmvomMgJc7ToE6LcS | `docs/checkpoints/2026-12-06-ark/` |
 | U29 | A modelling agent's report was held back by its own wait loop from hours before, which polled with a command that cannot succeed on macOS and only slept | The lead stopped that one loop (a `sleep` in a shell, nothing else), checked the agent's change itself with the checks and the ark's browser test, and committed it | none |
+| U30 | CI cancelled the first run of pull request 24 at its limit of 20 minutes, with 728 of 1,321 browser tests done: with the 3D map the gate takes about half an hour on CI's runner | The job's limit is 60 minutes. It guards against a hung run and is not a check. Splitting the browser tests over parallel jobs would shorten it; not done | `.github/workflows/ci.yml` |
+| U31 | That first CI run showed three failures that no local run can show: the design screen overflowed at the phone size in English. The interface uses the system's font, which is narrow on a Mac and wider on Linux, Android and Windows | The layout is fixed, and every overflow and 44 px check of the screens runs a second time with a wide font forced on the page. A bundled font of the game's own would end the difference for good; that waits for the interface's own look | `src/ui/design/design.css`, `tests/e2e/fixtures.ts` (`withWideFont`) |
 
 ## 2026-12-06 · Night: step 7, a campaign playable in the browser
 
@@ -55,10 +57,10 @@ Marco's priority for the night (decision 85): a campaign that can be played in t
 - The map branch was reviewed twice by two `reviewer` agents, one for code and tests and one for models, assets and pictures. First round: two blockers in code (a check dropped from four window sizes, U19; the far ark showing commanded values, U20) and one in the asset records (U23), with further points on the Nephilim's tests, unexplored land, the smith's coals, a jar behind a head and two missing notes entries. Second round: one new blocker, from the night's own rework of the tests (the rotate screen's 46 tests ran in no project, because a pattern matched two files); every earlier finding fixed. That blocker is fixed, with a unit test that every spec runs in at least one project.
 - The three new notes entries (the building site, the ark's shape, the entrance) were read by the `reviewer` agent for their shape before the push. Nobody but the maintainer can say whether they are true to the sources: they are `needs-check`.
 
-**Test status** (the gate on 87d72af, 2026-12-06)
+**Test status** (the gate on 9c792c2, 2026-12-06)
 
 - Lint, type check, strings, the content check, the campaign harness, the build of both outputs and the asset check pass.
-- 1,260 unit tests and 1,321 browser tests pass, in nine projects.
+- 1,260 unit tests and 1,339 browser tests pass, in nine projects.
 - The gate now removes both build outputs and builds them fresh before the asset check (a build left from an earlier run had failed it once).
 
 **Checkpoints**
