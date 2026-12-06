@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
@@ -58,6 +58,7 @@ const KIND = /HTML(?:Audio|Video|Media)Element|createMediaElementSource|MediaEle
 /** Its constructor on a page, called or not, on whatever it is reached; and in a script that is no TypeScript, its name. */
 const CONSTRUCTED = /\bnew\s+(?:[\w$]+\s*\.\s*)*Audio\b|\bAudio\s*\(/;
 const NAMED = /\bAudio\b/;
+const SCRIPT = /\.(?:[cm]?jsx?|[cm]ts|tsx)$/;
 /** Its tag, in whatever case: as markup, alone, and alone in quotes. */
 const TAG_MARKUP = /<(?:audio|video)\b/i;
 const TAG = /^\s*(?:audio|video)\s*$/i;
@@ -65,9 +66,12 @@ const TAG_QUOTED = /['"`]\s*(?:audio|video)\s*['"`]/i;
 
 /**
  * The calls that make an element or find one by its tag, each with the places of the tag among what the call
- * is given; and every function that hands one of its own parameters on to such a call at such a place, which
- * makes it one of them: `el(tag, className)` round `document.createElement(tag)`, and a function round `el`.
- * They go by name: a function of that name anywhere is taken for one.
+ * is given. First the browser's own, under their names with a dot before: they are members, and a member call
+ * of such a name on anything is taken for one. Then the game's: every function that hands one of its own
+ * parameters on to a maker at the tag's place is a maker too, at that parameter's place (`el(tag, className)`
+ * round `document.createElement(tag)`, and a function round `el`). Those go by the file they are declared in
+ * and their name there, and a call is one of them only by a plain name that the calling file declares itself
+ * or brings in by name: a method called `get` somewhere makes no maker of every `.get(…)` in the game.
  */
 type Makers = ReadonlyMap<string, ReadonlySet<number>>;
 const BROWSER: readonly (readonly [string, number])[] = [
@@ -77,50 +81,86 @@ const BROWSER: readonly (readonly [string, number])[] = [
   ['querySelectorAll', 0],
   ['getElementsByTagName', 0],
 ];
-/** The name a call goes by: `make(…)`, `page.make(…)`, `page['make'](…)`, `new Make(…)`. */
-function called(call: ts.CallExpression | ts.NewExpression): string {
-  const callee = call.expression;
-  if (ts.isIdentifier(callee)) return callee.text;
-  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
-  if (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression)) return callee.argumentExpression.text;
-  return '';
+/** What is handed on, behind `as`, `!`, `satisfies` and brackets. */
+function plain(given: ts.Expression): ts.Expression {
+  let at = given;
+  while (ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isNonNullExpression(at) || ts.isSatisfiesExpression(at) || ts.isTypeAssertionExpression(at)) at = at.expression;
+  return at;
 }
-/** The function a call stands in, if it has a name: its name and its parameters. */
-function holder(call: ts.Node): { readonly name: string; readonly parameters: readonly ts.ParameterDeclaration[] } | undefined {
-  for (let at: ts.Node | undefined = call.parent; at; at = at.parent) {
+/** The name a function goes by where it is declared: a function, a constant that holds one, a class for its constructor. */
+function nameOf(made: ts.SignatureDeclaration): string | undefined {
+  if (ts.isFunctionDeclaration(made)) return made.name?.text;
+  if (ts.isConstructorDeclaration(made)) return made.parent.name?.text;
+  if (!ts.isArrowFunction(made) && !ts.isFunctionExpression(made)) return undefined;
+  let kept: ts.Node = made.parent;
+  while (ts.isParenthesizedExpression(kept) || ts.isAsExpression(kept) || ts.isSatisfiesExpression(kept)) kept = kept.parent;
+  return ts.isVariableDeclaration(kept) && ts.isIdentifier(kept.name) ? kept.name.text : undefined;
+}
+/** The nearest function round a place in the code that has a parameter of this name, and the parameter's place there. */
+function parameterAt(from: ts.Node, name: string): { readonly holder: ts.SignatureDeclaration; readonly index: number } | undefined {
+  for (let at: ts.Node | undefined = from.parent; at; at = at.parent) {
     if (!ts.isFunctionLike(at)) continue;
-    let name: ts.Node | undefined = at.name;
-    if (!name && (ts.isArrowFunction(at) || ts.isFunctionExpression(at))) {
-      const kept = at.parent;
-      if (ts.isVariableDeclaration(kept) || ts.isPropertyAssignment(kept) || ts.isPropertyDeclaration(kept)) name = kept.name;
-    }
-    return name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? { name: name.text, parameters: [...at.parameters] } : undefined;
+    const index = at.parameters.findIndex((parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === name);
+    if (index >= 0) return { holder: at, index };
   }
   return undefined;
 }
+/** What a file calls by a plain name: its own functions and classes, and what it brings in from another file by name. */
+function boundIn(path: string, file: ts.SourceFile): ReadonlyMap<string, string> {
+  const bound = new Map<string, string>();
+  const walk = (node: ts.Node): void => {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) bound.set(node.name.text, `${path}#${node.name.text}`);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const held = plain(node.initializer);
+      if (ts.isArrowFunction(held) || ts.isFunctionExpression(held)) bound.set(node.name.text, `${path}#${node.name.text}`);
+    }
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith('.')) {
+      const from = posix.join(posix.dirname(path), node.moduleSpecifier.text);
+      const named = node.importClause?.namedBindings;
+      if (named && ts.isNamedImports(named)) for (const one of named.elements) bound.set(one.name.text, `${from}#${(one.propertyName ?? one.name).text}`);
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(file);
+  return bound;
+}
+/** The places of the tag in a call, if the call is a maker's. */
+function placesOf(call: ts.CallExpression | ts.NewExpression, bound: ReadonlyMap<string, string>, makers: Makers): ReadonlySet<number> | undefined {
+  let callee: ts.Expression = call.expression;
+  while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+  if (ts.isIdentifier(callee)) return makers.get(bound.get(callee.text) ?? `.${callee.text}`);
+  if (ts.isPropertyAccessExpression(callee)) return makers.get(`.${callee.name.text}`);
+  if (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression)) return makers.get(`.${callee.argumentExpression.text}`);
+  return undefined;
+}
 function makersOf(sources: readonly { readonly path: string; readonly text: string }[]): Makers {
-  const places = new Map<string, Set<number>>(BROWSER.map(([name, place]) => [name, new Set([place])]));
-  const files = sources.map(({ path, text }) => parsed(path, text));
+  const makers = new Map<string, Set<number>>(BROWSER.map(([name, place]) => [`.${name}`, new Set([place])]));
+  const files = sources.map(({ path, text }) => {
+    const file = parsed(path, text);
+    return { path, file, bound: boundIn(path, file) };
+  });
   // Round and round until no function is added: a function round a function round the browser's call is one too.
   for (let grew = true; grew; ) {
     grew = false;
-    const walk = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-        for (const place of [...(places.get(called(node)) ?? [])]) {
-          const given = node.arguments?.[place];
-          if (!given || !ts.isIdentifier(given)) continue;
-          const inside = holder(node);
-          const index = inside ? inside.parameters.findIndex((parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === given.text) : -1;
-          if (!inside || index < 0 || places.get(inside.name)?.has(index)) continue;
-          places.set(inside.name, (places.get(inside.name) ?? new Set<number>()).add(index));
-          grew = true;
+    for (const { path, file, bound } of files) {
+      const walk = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+          for (const place of [...(placesOf(node, bound, makers) ?? [])]) {
+            const given = node.arguments?.[place];
+            const handed = given ? plain(given) : undefined;
+            const from = handed && ts.isIdentifier(handed) ? parameterAt(node, handed.text) : undefined;
+            const name = from ? nameOf(from.holder) : undefined;
+            if (!from || name === undefined || makers.get(`${path}#${name}`)?.has(from.index)) continue;
+            makers.set(`${path}#${name}`, (makers.get(`${path}#${name}`) ?? new Set<number>()).add(from.index));
+            grew = true;
+          }
         }
-      }
-      ts.forEachChild(node, walk);
-    };
-    files.forEach(walk);
+        ts.forEachChild(node, walk);
+      };
+      walk(file);
+    }
   }
-  return places;
+  return makers;
 }
 /** The makers of the game as it stands. */
 const MAKERS = makersOf(
@@ -129,37 +169,73 @@ const MAKERS = makersOf(
     .map((file) => ({ path: rel(file), text: read(file) })),
 );
 
-/** Whether an identifier stands for a value: not for a type, and not where a type is declared, brought in or handed on. */
-function valued(node: ts.Identifier): boolean {
+/** The page's own names for itself, on which the constructor can be reached. */
+const ITSELF = /^(?:window|globalThis|self|top|parent|frames)$/;
+const EITHER = [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken];
+/** Whether a name is where a value of that name is declared or brought in: the file has one of its own then. */
+function declares(node: ts.Identifier): boolean {
   const parent = node.parent;
-  if (ts.isPartOfTypeNode(node)) return false;
-  if ((ts.isInterfaceDeclaration(parent) || ts.isTypeAliasDeclaration(parent)) && parent.name === node) return false;
-  return !(ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isImportClause(parent));
+  if (ts.isImportSpecifier(parent)) return parent.name === node && !parent.isTypeOnly && !parent.parent.parent.isTypeOnly;
+  if (ts.isImportClause(parent)) return parent.name === node && !parent.isTypeOnly;
+  if (ts.isNamespaceImport(parent)) return !parent.parent.isTypeOnly;
+  const declared = ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isEnumDeclaration(parent) || ts.isModuleDeclaration(parent) || ts.isBindingElement(parent);
+  return declared && parent.name === node;
 }
 /**
- * Whether TypeScript makes an audio element. It does by the constructor, however that is reached by its name
- * (`new Audio`, `globalThis.Audio`, `window['Audio']`, `{ Audio: Player } = window`): the game's own `Audio` is
- * a type and is never a value. It does by the tag handed to a maker at the tag's place, written out, in
- * whatever case and with whatever escapes, or kept under a name in the same file. And it does by markup in any
- * string. A string that is the tag and is handed to no maker is a word: the name of a tab, a setting, a class.
+ * Whether TypeScript makes an audio element.
+ *  - By the constructor. `Audio` where a value stands is the browser's, unless the file has a value of its own
+ *    by that name (the game's own `Audio` is a type and is never a value); and so is `Audio` taken from the
+ *    page itself (`globalThis.Audio`, `window['Audio']`, `{ Audio: Player } = window`). A member of that name
+ *    on anything else, the name of a member or of a key, is a name.
+ *  - By the tag handed to a maker at the tag's place: written out, in whatever case and with whatever escapes,
+ *    on either side of a choice, or kept under a name that the same file gives it. A string that is the tag
+ *    and is handed to no maker is a word: the name of a tab, a setting, a class.
+ *  - By markup in any string.
  */
 function made(path: string, source: string, makers: Makers): boolean {
   const file = parsed(path, source);
+  const bound = boundIn(path, file);
   const tags = new Set<string>();
-  const tagged = (node: ts.Node): boolean => (ts.isStringLiteralLike(node) && TAG.test(node.text)) || (ts.isIdentifier(node) && tags.has(node.text)) || ts.forEachChild(node, tagged) === true;
-  const names = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && tagged(node.initializer)) tags.add(node.name.text);
-    ts.forEachChild(node, names);
+  let own = false;
+  const tagged = (given: ts.Expression): boolean => {
+    const node = plain(given);
+    if (ts.isStringLiteralLike(node)) return TAG.test(node.text);
+    // A name that the file gives a tag, unless it is a parameter here: that is followed through the makers.
+    if (ts.isIdentifier(node)) return tags.has(node.text) && !parameterAt(node, node.text);
+    if (ts.isConditionalExpression(node)) return tagged(node.whenTrue) || tagged(node.whenFalse);
+    if (ts.isBinaryExpression(node) && EITHER.includes(node.operatorToken.kind)) return tagged(node.left) || tagged(node.right);
+    return false;
   };
-  names(file);
+  const first = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && tagged(node.initializer)) tags.add(node.name.text);
+    if (ts.isIdentifier(node) && node.text === 'Audio' && declares(node)) own = true;
+    ts.forEachChild(node, first);
+  };
+  first(file);
+  const itself = (given: ts.Expression): boolean => {
+    const node = plain(given);
+    return (ts.isIdentifier(node) && ITSELF.test(node.text)) || (ts.isPropertyAccessExpression(node) && ITSELF.test(node.name.text) && itself(node.expression));
+  };
+  const constructor = (node: ts.Identifier): boolean => {
+    const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return itself(parent.expression);
+    if (ts.isBindingElement(parent)) {
+      const kept = parent.parent.parent;
+      const from = ts.isVariableDeclaration(kept) || ts.isParameter(kept) ? kept.initializer : undefined;
+      return (parent.propertyName ?? parent.name) === node && from !== undefined && itself(from);
+    }
+    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ('name' in parent && parent.name === node) || ts.isPartOfTypeNode(node)) return false;
+    return !own;
+  };
   const breach = (node: ts.Node): boolean => {
-    if (ts.isIdentifier(node) && node.text === 'Audio' && valued(node)) return true;
+    if (ts.isIdentifier(node) && node.text === 'Audio' && constructor(node)) return true;
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       if (TAG_MARKUP.test(node.text)) return true;
-      if (node.text === 'Audio' && ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node) return true;
+      const keyed = node.parent;
+      if (node.text === 'Audio' && ts.isElementAccessExpression(keyed) && keyed.argumentExpression === node && itself(keyed.expression)) return true;
     }
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      for (const place of makers.get(called(node)) ?? []) {
+      for (const place of placesOf(node, bound, makers) ?? []) {
         const given = node.arguments?.[place];
         if (given && tagged(given)) return true;
       }
@@ -170,11 +246,11 @@ function made(path: string, source: string, makers: Makers): boolean {
 }
 /** Whether a file makes an audio element, by the code or the markup it has. */
 function element(path: string, source: string, makers: Makers = MAKERS): boolean {
-  // Data and a style sheet make no element by a name, and a word in them is a word: only markup counts there.
-  if (/\.(?:json|css)$/.test(path)) return TAG_MARKUP.test(source);
-  if (KIND.test(source)) return true;
-  if (path.endsWith('.ts')) return made(path, source, makers);
-  return (/\.html?$/.test(path) ? CONSTRUCTED : NAMED).test(source) || TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
+  if (path.endsWith('.ts')) return KIND.test(source) || made(path, source, makers);
+  if (/\.html?$/.test(path)) return KIND.test(source) || CONSTRUCTED.test(source) || TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
+  if (SCRIPT.test(path)) return KIND.test(source) || NAMED.test(source) || TAG_MARKUP.test(source) || TAG_QUOTED.test(source);
+  // Data, a style sheet, a picture, a note: they make no element by a name, and a word in them is a word. Only markup counts.
+  return TAG_MARKUP.test(source);
 }
 /**
  * Markup written as text. Nowhere in src/audio: its one page makes its elements one by one, so that no element
@@ -183,9 +259,10 @@ function element(path: string, source: string, makers: Makers = MAKERS): boolean
 const WRITTEN = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|HTMLUnsafe|srcdoc/;
 /**
  * The page. The sound of the game touches none: only the audition page, which is one, does. Without the
- * document no element is made. (The word `window` is left out on purpose: the ark has one, and a piece is named for it.)
+ * document no element is made, but for the few that have a constructor. (The word `window` is left out on
+ * purpose: the ark has one, and a piece is named for it.)
  */
-const PAGE = /\bdocument\b|\bHTML\w*Element\b|createElement/;
+const PAGE = /\bdocument\b|\bHTML\w*Element\b|createElement|\bnew\s+(?:Image|Option)\b/;
 /** Sound taken in while the game runs: a microphone, a stream, a recorder. Nowhere. */
 const TAKEN = /getUserMedia|mediaDevices|createMediaStreamSource|MediaRecorder/;
 /**
@@ -206,6 +283,8 @@ const REQUEST =
 /**
  * An address given to an element, which loads it: a request too. As a property that is set, under its name in
  * brackets, as an attribute in whatever case, and as a key of what is laid on an element (`Object.assign`).
+ * Held against the audition page only: the rest of src/audio touches no page and so has no element, and a
+ * `src` there is a buffer that is copied from.
  */
 const GIVEN = /\.src(?:object|set)?\s*=(?!=)|\[\s*['"`]src(?:set|object)?['"`]\s*\]|setAttribute(?:NS)?\([^)]*['"`]\s*src(?:set)?\s*['"`]/i;
 const ADDRESS = /^src(?:set|object|doc)?$/i;
@@ -222,9 +301,10 @@ function breaches(path: string, source: string): string[] {
   const found: string[] = [];
   if (element(path, source)) found.push('an audio element');
   if (WRITTEN.test(source)) found.push('markup written as text');
-  if (!path.startsWith('src/audio/audition/') && PAGE.test(source)) found.push('the page touched outside the audition page');
+  const page = path.startsWith('src/audio/audition/');
+  if (!page && PAGE.test(source)) found.push('the page touched outside the audition page');
   if (TAKEN.test(source)) found.push('sound taken in');
-  if (REQUEST.test(source) || GIVEN.test(source) || addressed(path, source)) found.push('a request');
+  if (REQUEST.test(source) || (page && (GIVEN.test(source) || addressed(path, source)))) found.push('a request');
   if (OTHER_DECODER.test(source)) found.push('another decoder');
   const unpacked = source.match(UNPACKED)?.length ?? 0;
   if (path === DECODER ? unpacked !== 1 : unpacked > 0) found.push(path === DECODER ? 'not the one call that unpacks' : 'a recording unpacked outside the decoder');
@@ -277,9 +357,8 @@ describe('the sound follows its rules', () => {
   it('is a game without an audio or a video element, and without an audio session setting: nowhere in its source, and not on its page', () => {
     expect(everything.length).toBeGreaterThan(150);
     expect(everything.map(rel)).toContain('index.html');
-    // The functions round the browser's creating call are known, by the names they have in the game today.
-    expect(MAKERS.get('el')?.has(0)).toBe(true);
-    expect(MAKERS.get('h')?.has(0)).toBe(true);
+    // The functions round the browser's creating call are known, where the game has them today.
+    for (const maker of ['src/ui/dom.ts#h', 'src/ui/panels/base.ts#el', 'src/ui/design/screen.ts#el', 'src/audio/audition/audition.ts#el']) expect([...(MAKERS.get(maker) ?? [])], maker).toEqual([0]);
     for (const file of everything) {
       const source = code(file);
       expect(element(rel(file), source), rel(file)).toBe(false);
@@ -364,8 +443,8 @@ describe('the sound follows its rules', () => {
   });
 
   it('the test of forbidden ways sees an audio element however it is made, and takes no word for one', () => {
-    // By its constructor, however that is reached by its name; by its type; by its tag at a maker, in whatever
-    // case and with whatever escapes; and as markup in a string.
+    // By its constructor, however that is reached by its name; by its type; by its tag at the browser's creating
+    // calls, in whatever case and with whatever escapes; and as markup in a string.
     for (const way of [
       "new Audio('a.mp3')",
       'new Audio()',
@@ -374,6 +453,7 @@ describe('the sound follows its rules', () => {
       'new globalThis.Audio(address)',
       'const P = globalThis.Audio;\nexport const p = new P();',
       "const { Audio: P } = window;\nnew P('a');",
+      'const { Audio } = self;\nnew Audio();',
       'Reflect.construct(Audio, [address]);',
       "const P = window['Audio'];",
       'class Player extends Audio {}',
@@ -386,11 +466,11 @@ describe('the sound follows its rules', () => {
       "document.createElement('\\u0061udio')",
       "document.createElement('\\x61udio')",
       "document['createElement']('audio')",
+      "(document.createElement)('audio')",
       "document.createElement(loud ? 'audio' : 'div')",
+      "document.createElement(chosen ?? 'video')",
       "document.createElement('audio' as const)",
-      "const a = el('audio'); a.setAttribute('src', u);",
-      'const v = h(`video`, undefined, label);',
-      "const tag = 'audio';\nconst a = el(tag);",
+      "const tag = 'audio';\nconst a = document.createElement(tag);",
       "document.querySelector(' audio ')",
       "host.getElementsByTagName('video')",
       "host.insertAdjacentHTML('beforeend', '<audio controls>');",
@@ -401,13 +481,30 @@ describe('the sound follows its rules', () => {
       expect(element('src/ui/player.ts', way), way).toBe(true);
       expect(breaches('src/audio/audition/audition.ts', way), way).toContain('an audio element');
     }
-    // A word is no element: the name of a tab, of a setting, of a class; and the game's own `Audio` is a type.
+    // By its tag at a function of the game that is round a creating call, brought in by its name or by another.
+    for (const way of [
+      "import { h } from './dom.ts';\nconst v = h(`video`, undefined, label);",
+      "import { h as build } from './dom.ts';\nconst v = build('AUDIO');",
+      "import { el } from './panels/base.ts';\nconst a = el('audio');\na.setAttribute('src', u);",
+      "import { el } from './panels/base.ts';\nconst tag = 'video';\nconst a = el(tag);",
+    ]) {
+      expect(element('src/ui/player.ts', way), way).toBe(true);
+    }
+    // The audition page has such a function of its own, and the test knows it there.
+    const planted = "function el(tag: string): HTMLElement {\n  return document.createElement(tag);\n}\nconst a = el('audio');\na.setAttribute('src', u);";
+    expect(breaches('src/audio/audition/audition.ts', planted)).toEqual(['an audio element', 'a request']);
+    expect(breaches('src/audio/audition/audition.ts', planted.replace("el('audio')", "el('div', 'audio')").replace("a.setAttribute('src', u);", ''))).toEqual([]);
+    // A word is no element: the name of a tab, of a setting, of a class, of a member; and the game's own `Audio` is a type.
     for (const fine of [
       "export type Tab = 'audio' | 'graphics';",
       "const TABS = ['audio', 'video'] as const;",
       "switch (tab) {\n  case 'audio':\n    break;\n}",
-      "const row = el('div', 'audio');",
+      "import { h } from './dom.ts';\nconst row = h('div', 'audio');",
+      "import { h } from './dom.ts';\nconst group = h(tab === 'audio' ? 'fieldset' : 'div');",
+      "import { h } from './dom.ts';\nconst kind = 'audio';\nexport function cell(kind: 'div' | 'p'): HTMLElement {\n  return h(kind);\n}",
+      "const made = el('audio');",
       "button.classList.add('audio');",
+      "const volume = volumes.get('audio') ?? 1;",
       "const settings = { 'audio': true, sound: 'audio' };",
       "selectTab('audio');",
       "const tag = 'audio';",
@@ -419,8 +516,12 @@ describe('the sound follows its rules', () => {
       "export type { Audio } from './index.ts';",
       'export interface Audio {\n  unlock(): Promise<void>;\n}',
       'function wire(audio: Audio): Promise<Audio> {\n  return Promise.resolve(audio);\n}',
+      'class Wired implements Audio {}',
       'const audio = createAudio();',
       'const ready = wire(createAudio()) as Promise<Audio>;',
+      'enum Tab {\n  Map,\n  Audio,\n  Graphics,\n}\nconst open = Tab.Audio;',
+      "const titles = { Audio: 'options.audio' };\nconst title = titles.Audio;",
+      "import * as Audio from '../audio/index.ts';\nconst audio = Audio.createAudio();",
       'if (index < audio.length && index<video.length) return;',
       "createElement('canvas')",
       "input.accept = 'audio/*';",
@@ -428,35 +529,60 @@ describe('the sound follows its rules', () => {
       expect(element('src/ui/options.ts', fine), fine).toBe(false);
       expect(breaches('src/audio/audition/audition.ts', fine), fine).toEqual([]);
     }
-    // On a page and in a script that is no TypeScript the same holds; in data and style only markup is an element.
+    // On a page and in a script that is no TypeScript the same holds; in data, style and whatever else only markup is an element.
     expect(element('src/audio/audition/index.html', '<body><Audio src="a"></Audio></body>')).toBe(true);
     expect(element('index.html', '<video autoplay muted></video>')).toBe(true);
     expect(element('index.html', '<script>const ring = new Audio;</script>')).toBe(true);
     expect(element('src/app/player.js', "document.createElement('audio')")).toBe(true);
-    expect(element('src/app/player.js', 'const P = globalThis.Audio; new P();')).toBe(true);
+    expect(element('src/app/player.mjs', 'const P = globalThis.Audio; new P();')).toBe(true);
     expect(element('src/lang/en/ui.json', '{ "options.sound": "Audio", "options.film": "Video", "options.note": "Audio (music and sounds)" }')).toBe(false);
     expect(element('src/lang/en/ui.json', '{ "options.sound": "<audio src=a>" }')).toBe(true);
     expect(element('src/ui/style.css', '.audio, .video { content: "audio"; }')).toBe(false);
+    expect(element('src/ui/icon.svg', '<svg><title>Audio</title></svg>')).toBe(false);
+    expect(element('src/ui/icon.svg', '<svg><foreignObject><audio src="a"></audio></foreignObject></svg>')).toBe(true);
   });
 
-  it('the test of forbidden ways knows a function round a creating call by what it hands on, and one round that', () => {
+  it('the test of forbidden ways knows a function round a creating call by what it hands on, and one round that, and no other by its name', () => {
     const own = makersOf([
-      { path: 'a.ts', text: "export function make<K extends string>(kind: K, label = ''): HTMLElement {\n  const node = document.createElement(kind);\n  node.textContent = label;\n  return node;\n}" },
       {
-        path: 'b.ts',
-        text: "const row = (label: string, kind: string): HTMLElement => make(kind, label);\nclass Page {\n  cell(kind: string): HTMLElement {\n    return row('', kind);\n  }\n}\nconst find = (selector: string) => document.querySelector(selector);\nconst drawn = (space: string, kind: string) => document.createElementNS(space, kind);",
+        path: 'src/ui/make.ts',
+        text: "export function make<K extends string>(kind: K, label = ''): HTMLElement {\n  const node = document.createElement(kind as keyof HTMLElementTagNameMap);\n  node.textContent = label;\n  return node;\n}\nexport const many = (kind: string, count: number): HTMLElement[] => Array.from({ length: count }, () => document.createElement(kind));\nexport class Panel {\n  readonly host: HTMLElement;\n  constructor(label: string, kind: string) {\n    this.host = make(kind, label);\n  }\n}\nexport const get = (selector: string): Element | null => document.querySelector(selector);",
+      },
+      {
+        path: 'src/ui/rows.ts',
+        text: "import { make as build } from './make.ts';\nexport const row = (label: string, kind: string): HTMLElement => build(kind, label);\nexport const drawn = (space: string, kind: string) => document.createElementNS(space, kind);\nexport function level(volumes: Map<string, number>, name: string): number {\n  return volumes.get(name) ?? 1;\n}\nexport function listed(names: string[]): HTMLElement[] {\n  return names.map((name) => build(name));\n}",
       },
     ]);
-    const places = (name: string): number[] => [...(own.get(name) ?? [])];
-    expect(places('make')).toEqual([0]);
-    expect(places('row')).toEqual([1]);
-    expect(places('cell')).toEqual([0]);
-    expect(places('find')).toEqual([0]);
-    expect(places('drawn')).toEqual([1]);
-    expect(places('createElementNS')).toEqual([1]);
-    for (const way of ["make('audio')", "row('heard', 'Video')", "new Page().cell('audio')", "find('audio')", "page['make']('AUDIO')", "drawn(XHTML, 'video')"]) expect(element('src/ui/x.ts', way, own), way).toBe(true);
-    // The tag's place is the one that counts: a class or a label of that name is a word.
-    for (const fine of ["make('div', 'audio')", "row('audio', 'div')", "drawn('audio', 'g')", "choose('audio')"]) expect(element('src/ui/x.ts', fine, own), fine).toBe(false);
+    // A member called `get` on a map is no call of the function `get`, and makes no maker of what hands a name
+    // on to it; and a name that is a parameter of a function without a name leads nowhere.
+    const game = [...own].filter(([name]) => name.includes('#')).map(([name, places]) => `${name} ${[...places].join(',')}`);
+    expect(game.sort()).toEqual(['src/ui/make.ts#Panel 1', 'src/ui/make.ts#get 0', 'src/ui/make.ts#make 0', 'src/ui/make.ts#many 0', 'src/ui/rows.ts#drawn 1', 'src/ui/rows.ts#row 1']);
+    for (const way of [
+      "import { make } from './make.ts';\nmake('audio');",
+      "import { make } from './make.ts';\nconst tag = 'audio';\nmake(tag);",
+      "import { make } from './make.ts';\nmake(loud ? 'div' : 'video');",
+      "import { many as some } from './make.ts';\nsome('AUDIO', 2);",
+      "import { Panel } from './make.ts';\nnew Panel('heard', 'audio');",
+      "import { get } from './make.ts';\nget('audio');",
+      "import { row } from './rows.ts';\nrow('heard', 'Video');",
+      "import { drawn } from './rows.ts';\ndrawn(XHTML, 'video');",
+    ]) {
+      expect(element('src/ui/x.ts', way, own), way).toBe(true);
+    }
+    // The tag's place is the one that counts, and the function is the one that was brought in, not one of its name.
+    for (const fine of [
+      "import { make } from './make.ts';\nmake('div', 'audio');",
+      "import { row } from './rows.ts';\nrow('audio', 'div');",
+      "import { drawn } from './rows.ts';\ndrawn('audio', 'g');",
+      "import { Panel } from './make.ts';\nnew Panel('audio', 'div');",
+      "import { level } from './rows.ts';\nlevel(volumes, 'audio');",
+      "import { make } from '../app/make.ts';\nmake('audio');",
+      "const volume = volumes.get('audio') ?? 1;",
+      "get('audio');",
+      "choose('audio');",
+    ]) {
+      expect(element('src/ui/x.ts', fine, own), fine).toBe(false);
+    }
   });
 
   it('the test of forbidden ways sees a request, markup written as text and a page touched, and lets the game\'s own names through', () => {
@@ -479,7 +605,7 @@ describe('the sound follows its rules', () => {
     ]) {
       expect(way).toMatch(REQUEST);
     }
-    // An address given to an element is a request, however it is given.
+    // An address given to an element is a request, however it is given: on the audition page, which has elements.
     for (const way of [
       "a.setAttribute('src', u);",
       "a.setAttribute('SRC', u);",
@@ -499,8 +625,18 @@ describe('the sound follows its rules', () => {
       expect(breaches('src/audio/audition/audition.ts', way), way).toContain('markup written as text');
     }
     // The sound of the game touches no page: only the audition page does, which is one.
-    for (const way of ["const host = document.createElement('div');", 'document.addEventListener(name, wake);', 'const page = globalThis.document;', 'export function show(host: HTMLElement): void {}', 'const make = createElement;']) {
+    for (const way of [
+      "const host = document.createElement('div');",
+      'document.addEventListener(name, wake);',
+      'const page = globalThis.document;',
+      'export function show(host: HTMLElement): void {}',
+      'const make = createElement;',
+      'new Image().src = address;',
+      "host.append(Object.assign(document.createElement('iframe'), { src: URL.createObjectURL(new Blob([bytes])) }));",
+    ]) {
       expect(breaches('src/audio/engine/ambience.ts', way), way).toEqual(['the page touched outside the audition page']);
+    }
+    for (const way of ["const host = document.createElement('div');", 'document.addEventListener(name, wake);', 'export function show(host: HTMLElement): void {}', "sound.append(new Option(entry.id, entry.id));"]) {
       expect(breaches('src/audio/audition/audition.ts', way), way).toEqual([]);
     }
     for (const fine of [
@@ -511,6 +647,7 @@ describe('the sound follows its rules', () => {
       'const source = context.createBufferSource();',
       'if (a.src === b.src) return;',
       'export function copy(src: Float32Array, dst: Float32Array): void {\n  dst.set(src);\n}',
+      'copy({ src, dst });\nthis.src = samples;',
       'const timer = globalThis.setInterval(pump, TICK_MS);',
       "import { window } from './music/window.ts';\nexport const light = window.piece;",
     ]) {
