@@ -39,6 +39,26 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U29 | A modelling agent's report was held back by its own wait loop from hours before, which polled with a command that cannot succeed on macOS and only slept | The lead stopped that one loop (a `sleep` in a shell, nothing else), checked the agent's change itself with the checks and the ark's browser test, and committed it | none |
 | U30 | CI cancelled the first run of pull request 24 at its limit of 20 minutes, with 728 of 1,321 browser tests done: with the 3D map the gate takes about half an hour on CI's runner | The job's limit is 90 minutes. It guards against a hung run and is not a check. CI's runners differ in speed by a factor of two from run to run (the gate took 25 minutes in one run and 49 in the next); on the slow run one test of the look state ran into the default limit of 60 seconds, so the specs that open the play screen now set the limit the map specs have. Splitting the browser tests over parallel jobs would shorten the gate; not done | `.github/workflows/ci.yml`, `tests/e2e/closing.spec.ts`, `play.spec.ts`, `play-narrow.spec.ts` |
 | U31 | That first CI run showed three failures that no local run can show: the design screen overflowed at the phone size in English. The interface uses the system's font, which is narrow on a Mac and wider on Linux, Android and Windows | The layout is fixed, and every overflow and 44 px check of the screens runs a second time with a wide font forced on the page. A bundled font of the game's own would end the difference for good; that waits for the interface's own look | `src/ui/design/design.css`, `tests/e2e/fixtures.ts` (`withWideFont`) |
+| U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
+| U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
+
+## 2026-12-06 · Early morning: step 7 published; step 8, follow-ups
+
+**Published.** Pull request 24 (step 7) was merged after three reviews, a green local gate and a green CI run on its exact head. CI on `main` passed the gate and deployed: the game with the 3D map, the family, the ark and the whole interface is at the published address, in English and German. Sound is not in it.
+
+**Step 8** (`step/08-followups`)
+
+- The plan's two lines on worship and rest (U32) and the bar on one row (U33).
+- The second balance pass: `docs/balance/2026-12-06-second-pass.md`. Nothing but the report changed. Careful play finishes on all 60 seeds without a failure, in years 33 to 37; scripted newcomers take 34 to 45.
+
+**For the maintainer, from the balance pass** (nothing was changed for any of these)
+
+- Should a new season's plan start with rest on, or carry the worship evening and rest over from the season before?
+- Nothing on screen says that an evening in a different form than the last one does more than the same form again. Should the game say so, and where?
+- `REST_NEGLECT` [4, 5, 6] to [5, 6, 7] would end a small free win: skipping rest one season in four finishes about a third of a year sooner.
+- All stage amounts times 1.2 would bring careful play to about year 40 and newcomers to 42 to 47. Measured and held back by decision 53.
+- A hull set smaller than commanded costs about one season when corrected; one set larger costs about four years, because the material above the commanded amount is lost. Is that difference wanted?
+- Delay costs one year per year and no more; violence does not make late play harder. Should it?
 
 ## 2026-12-06 · Night: step 7, a campaign playable in the browser
 

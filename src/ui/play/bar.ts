@@ -72,7 +72,18 @@ export function buildBar(ctx: Ctx, view: PlayerView): HTMLElement {
   });
   bar.append(unity);
 
-  if (!compact) bar.append(h('span', 'bar-stage', stageLine(view)));
+  if (!compact) {
+    // On one line the stage's text may be cut short with an ellipsis. It is a control like the unity word: a tap, a click or
+    // Enter shows the whole line in a small panel (and the title, for the mouse). Hover is never the only way to read it.
+    const line = stageLine(view);
+    const stage = button(line, () => {
+      ui.popover = ui.popover === 'stage' ? null : 'stage';
+      ctx.render();
+    }, { className: 'btn bar-stage', focus: 'stage' });
+    stage.title = line;
+    stage.setAttribute('aria-expanded', String(ui.popover === 'stage'));
+    bar.append(stage);
+  }
 
   const saving = ctx.host.saving();
   if (saving !== 'ok') {
@@ -125,6 +136,8 @@ export function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
   box.setAttribute('role', 'region');
   if (ui.popover === 'unity') {
     box.append(h('h2', 'popover-title', t(UNITY_TITLE_KEY)), h('p', 'popover-word', t(unityKey(view.unity))), h('p', undefined, t(unityHintKey(view.unity))));
+  } else if (ui.popover === 'stage') {
+    box.append(h('p', 'popover-stage', stageLine(view)));
   } else if (ui.popover === 'saving') {
     const saving = ctx.host.saving();
     box.append(h('h2', 'popover-title', t('ui.bar.saving_title')), h('p', undefined, t(savingKey(saving))));

@@ -77,7 +77,8 @@ async function expectLayout(page: Page, where: string): Promise<void> {
       if (!visible(node)) continue;
       const r = node.getBoundingClientRect();
       const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+      // The stage line in the bar is cut short with an ellipsis on purpose; its control shows the whole line.
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline' && !node.classList.contains('bar-stage')) out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
       if (r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) {
         // A button inside a panel that scrolls may be out of sight; only its panel must be inside the window.
         if (!node.closest('.sheet-body')) out.push(`${label} is outside the window`);
@@ -440,6 +441,84 @@ test('the unity control shows a word and no digit, and no text of the play scree
     await expectNoCounting(`report ${season}`);
     await readAndClose(page);
   }
+});
+
+test('a new plan says that no evening and no rest days are planned, in words, and the lines go when the plan has them', async ({ page }) => {
+  await openFixture(page, 'early');
+  await openPlan(page);
+  const risks = page.locator('.plan-sheet .fact-risk');
+  await expect(risks).toHaveCount(2);
+  await expect(risks.nth(0)).toHaveText(text('ui.forecast.no_worship'));
+  await expect(risks.nth(1)).toHaveText(text('ui.forecast.no_rest'));
+  // Words only: no number, no count.
+  for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
+  await expectLayout(page, 'the plan with both lines');
+  // They stand first among the forecast's notes.
+  expect(await page.locator('.plan-sheet .forecast ul.facts').last().locator('li').first().getAttribute('class')).toContain('fact-risk');
+  // An evening planned: the first line goes. Rest on: the second.
+  await page.locator('#worship-format').selectOption({ index: 3 });
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(risks).toHaveCount(0);
+  await page.locator('#worship-format').selectOption({ index: 0 });
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
+  await expectLayout(page, 'the plan with one line');
+});
+
+for (const lang of ['en', 'de']) {
+  for (const closed of [false, true]) {
+    test(`the bar is one row at the desktop and tablet sizes, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ page }) => {
+      await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
+      await expect(page.locator('.bar')).toBeVisible();
+      const oneRow = (): Promise<{ rows: number; over: number }> =>
+        page.evaluate(() => {
+          const bar = document.querySelector('.bar') as HTMLElement;
+          const direct = [...bar.querySelectorAll<HTMLElement>('.bar-season, .bar-stocks, .bar-unity, .bar-actions')].map((n) => Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2));
+          const rows = new Set(direct.map((y) => Math.round(y / 24))).size;
+          return { rows, over: bar.scrollWidth - bar.clientWidth };
+        });
+      const { width } = page.viewportSize() ?? { width: 0 };
+      for (const run of [() => oneRow(), () => withWideFont(page, oneRow)]) {
+        const found = await run();
+        expect(found.over).toBeLessThanOrEqual(0);
+        // At the desktop and tablet sizes everything stands in one row; the phone's bar has its own rules (it is one line too, but is not asked here).
+        if (width >= 1100) expect(found.rows).toBe(1);
+      }
+    });
+  }
+}
+
+test('where the bar cuts the stage line short, its full text can be read after a tap and after Enter', async ({ page }) => {
+  await openGame(page, 'lang=de&fixture=midgame&quality=low');
+  const { width } = page.viewportSize() ?? { width: 0 };
+  if (width < 1440) {
+    // The compact bar has no stage line of its own: the "more" panel holds it.
+    await page.locator('[data-focus="more"]').click();
+    await expect(page.locator('.popover-stage')).toBeVisible();
+    return;
+  }
+  const stage = page.locator('[data-focus="stage"]');
+  await expect(stage).toBeVisible();
+  const full = await stage.getAttribute('title');
+  expect(full ?? '').not.toBe('');
+  const box = await stage.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+  // A tap or click.
+  await stage.click();
+  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
+  await stage.click();
+  await expect(page.locator('.popover')).toBeHidden();
+  // Enter, with the focus coming back to the control.
+  await stage.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
+  await expect(stage).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.popover')).toBeHidden();
+  await expect(stage).toBeFocused();
+  await expectLayout(page, 'the bar with the stage control');
 });
 
 test.describe('in the pseudo-language', () => {

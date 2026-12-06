@@ -570,9 +570,33 @@
     --sheet-w: 360px;
   }
 
-  /* Room enough for six amounts side by side, or the amounts take a line of their own. */
+  /* One line: the amounts share what is left (their words wrap), and the stage's line is cut short with an ellipsis. */
+  .bar {
+    flex-wrap: nowrap;
+  }
+
+  /* A cell is as wide as its label and its number need (the label breaks between words only): cells are never squeezed. If the row does not fit, the bar is compact (the "more" control) instead. */
   .bar-stocks {
-    flex: 1 1 440px;
+    flex: 1 1 0;
+    min-width: min-content;
+  }
+
+  .stock {
+    min-width: min-content;
+  }
+
+  .stock .cell-name {
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+
+  .bar-stage {
+    flex: 0 1 auto;
+    min-width: 44px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -669,4 +693,10 @@
     width: auto;
     margin: 0;
   }
+}
+
+/* A line that says the plan puts the family's unity at risk: set apart, and still. */
+.fact-risk {
+  padding-left: 6px;
+  border-left: 4px solid var(--tevah-ink);
 }
