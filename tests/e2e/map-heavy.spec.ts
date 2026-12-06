@@ -140,3 +140,16 @@ test('the light never steps: the sky fades in at the medium level, and a change 
   // The same light as a fresh start at that level.
   expect(high[high.length - 1]?.light).toBeCloseTo(first[0]?.light ?? NaN, 3);
 });
+
+test('the herds stand in their pens on the map and hold still for reduced motion', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&hex=309&zoom=0.1');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
+  await expect.poll(async () => Number(await data(page, 'herds'))).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  expect(await data(page, 'herds-moving')).toBe('0');
+  const frames = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+  expect(await data(page, 'herds-moving')).toBe('0');
+});

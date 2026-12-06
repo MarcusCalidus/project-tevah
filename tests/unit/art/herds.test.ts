@@ -1,0 +1,236 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ANIMAL_BODY, ANIMAL_GAP, bodyRadius, besidePen, herdAt, herdPose, herdsOf, WALL_CLEAR } from '../../../src/art/herds.ts';
+import type { HerdAnimal, HerdAnimalPlace } from '../../../src/art/herds.ts';
+import { villageLayout } from '../../../src/art/people.ts';
+import { settlementLayout } from '../../../src/art/placement.ts';
+import { PEN_RING } from '../../../src/art/rounds.ts';
+import { getMap } from '../../../src/sim/index.ts';
+
+/**
+ * The herds at the pens (art/herds.ts): inside the pen, clear of its stones, never through one
+ * another, at their own times; the herder beside the pen, never on its wall. The pen's numbers and
+ * the animals' bodies are checked against the model files themselves.
+ */
+
+const map = getMap();
+const W = 20;
+
+/** Every vertex position of a model file (glTF axes: x across, y up, z to the front). */
+function vertices(file: string): [number, number, number][] {
+  const b = readFileSync(join('assets', 'models', `${file}.glb`));
+  const len = b.readUInt32LE(12);
+  const json = JSON.parse(b.subarray(20, 20 + len).toString()) as { meshes: { primitives: { attributes: { POSITION: number } }[] }[]; accessors: { bufferView: number; byteOffset?: number; count: number }[]; bufferViews: { byteOffset?: number }[] };
+  const bin = b.subarray(20 + len + 8);
+  const out: [number, number, number][] = [];
+  for (const m of json.meshes) {
+    for (const p of m.primitives) {
+      const a = json.accessors[p.attributes.POSITION];
+      if (!a) continue;
+      const o = (json.bufferViews[a.bufferView]?.byteOffset ?? 0) + (a.byteOffset ?? 0);
+      for (let i = 0; i < a.count; i++) out.push([bin.readFloatLE(o + i * 12), bin.readFloatLE(o + i * 12 + 4), bin.readFloatLE(o + i * 12 + 8)]);
+    }
+  }
+  return out;
+}
+
+/** The pen's stones in a pen's own frame: their reach inward and outward as shares of PEN_RING's extents, from the file. */
+const penStones = vertices('pen_stone');
+const reach = penStones.map(([x, , z]) => Math.hypot((x - PEN_RING.cx) / PEN_RING.rx, (z - PEN_RING.cz) / PEN_RING.rz));
+
+/** A world point in a pen's own frame (metres from the ring's middle at full size, as the file has it). */
+function inPenFrame(hex: number, p: { x: number; y: number }): { x: number; z: number } {
+  const pen = settlementLayout(map, hex).pen;
+  if (!pen) throw new Error('no pen');
+  const yaw = -pen.rotation;
+  const dx = (p.x - pen.x) * W;
+  const dz = (p.y - pen.y) * W;
+  // Undo the turn, then the scale.
+  const x = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / pen.scale;
+  const z = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / pen.scale;
+  return { x, z };
+}
+
+/** The share of PEN_RING's extents at which a pen-frame point lies (1 on the ellipse of the extents). */
+const share = (q: { x: number; z: number }): number => Math.hypot((q.x - PEN_RING.cx) / PEN_RING.rx, (q.z - PEN_RING.cz) / PEN_RING.rz);
+
+/** Every point the animal's body footprint (a round of its turning radius) covers at a pose, on its rim. */
+function rim(hex: number, pose: { x: number; y: number }, r: number): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    out.push(inPenFrame(hex, { x: pose.x + (Math.cos(a) * r) / W, y: pose.y + (Math.sin(a) * r) / W }));
+  }
+  return out;
+}
+
+const herds = map.settlements.filter((s) => settlementLayout(map, s).pen !== null);
+
+describe('the pen and the animals as the files have them', () => {
+  it('PEN_RING says how far in and out the stones reach (pen_stone.glb)', () => {
+    expect(Math.min(...reach)).toBeCloseTo(PEN_RING.inner, 2);
+    expect(Math.max(...reach)).toBeCloseTo(PEN_RING.outer, 2);
+    const xs = penStones.map((v) => v[0]);
+    const zs = penStones.map((v) => v[2]);
+    expect((Math.max(...xs) - Math.min(...xs)) / 2).toBeCloseTo(PEN_RING.rx, 2);
+    expect((Math.max(...zs) - Math.min(...zs)) / 2).toBeCloseTo(PEN_RING.rz, 2);
+  });
+
+  it('ANIMAL_BODY is each animal’s reach forward, back and to the side (herd_<animal>.glb, facing +X)', () => {
+    for (const animal of Object.keys(ANIMAL_BODY) as HerdAnimal[]) {
+      const v = vertices(`herd_${animal}`);
+      const b = ANIMAL_BODY[animal];
+      expect(Math.max(...v.map((p) => p[0]))).toBeCloseTo(b.front, 1);
+      expect(-Math.min(...v.map((p) => p[0]))).toBeCloseTo(b.back, 1);
+      expect(Math.max(...v.map((p) => Math.abs(p[2])))).toBeCloseTo(b.half, 1);
+    }
+  });
+});
+
+describe('the herds stand and walk inside their pens', () => {
+  it('there is a herd at every pen, of two or three animals', () => {
+    expect(herds.length).toBeGreaterThan(0);
+    for (const s of herds) {
+      const h = herdAt(map, s);
+      expect(h.length).toBeGreaterThanOrEqual(2);
+      expect(h.length).toBeLessThanOrEqual(3);
+    }
+    // No herd where there is no pen.
+    for (const s of map.settlements.filter((x) => !herds.includes(x))) expect(herdAt(map, s)).toEqual([]);
+  });
+
+  /** Poses along each animal's own timetable: every half second for ten minutes. */
+  const poses = (a: HerdAnimalPlace): { x: number; y: number; rotation: number; walking: boolean }[] => {
+    const speed = 0.5;
+    const out = [herdPose(a, speed, null)];
+    for (let t = 0; t <= 600; t += 0.5) out.push(herdPose(a, speed, t));
+    return out;
+  };
+
+  it('every animal, at every moment, stands wholly inside the stones’ inner edge with room to spare', () => {
+    for (const s of herds) {
+      for (const a of herdAt(map, s)) {
+        const r = bodyRadius(a.animal) + WALL_CLEAR * 0.99;
+        for (const p of poses(a)) for (const q of rim(s, p, r)) expect(share(q)).toBeLessThanOrEqual(PEN_RING.inner + 1e-6);
+      }
+    }
+  });
+
+  it('no two animals ever come within reach of one another, whenever each is in its own time', () => {
+    for (const s of herds) {
+      const h = herdAt(map, s);
+      for (let i = 0; i < h.length; i++) {
+        for (let j = i + 1; j < h.length; j++) {
+          const a = h[i] as HerdAnimalPlace;
+          const b = h[j] as HerdAnimalPlace;
+          const pa = poses(a);
+          const pb = poses(b);
+          let least = Infinity;
+          for (const p of pa) for (const q of pb) least = Math.min(least, Math.hypot(p.x - q.x, p.y - q.y) * W);
+          expect(least).toBeGreaterThanOrEqual(bodyRadius(a.animal) + bodyRadius(b.animal) + ANIMAL_GAP - 1e-6);
+        }
+      }
+    }
+  });
+
+  /** How long after `t0` (within half a second) the animal sets off on a walk, to a twentieth of a second. */
+  const findStart = (a: HerdAnimalPlace, t0: number): number => {
+    let was = herdPose(a, 0.5, t0).walking;
+    for (let d = 0.05; d <= 0.5 + 1e-9; d += 0.05) {
+      const w = herdPose(a, 0.5, t0 + d).walking;
+      if (w && !was) return d - 0.5;
+      was = w;
+    }
+    return 0;
+  };
+
+  it('turns where it stands before it walks, walks straight and calmly, and goes to and fro, never round', () => {
+    for (const a of herdsOf(map)) {
+      const ps = poses(a);
+      let walks = 0;
+      for (let i = 1; i < ps.length; i++) {
+        const p = ps[i - 1] as (typeof ps)[number];
+        const q = ps[i] as (typeof ps)[number];
+        if (q.walking && p.walking) {
+          // The same facing all the way, and no faster than its pace (0.5 m a second here).
+          expect(Math.abs(Math.atan2(Math.sin(q.rotation - p.rotation), Math.cos(q.rotation - p.rotation)))).toBeLessThan(1e-9);
+          expect(Math.hypot(q.x - p.x, q.y - p.y) * W).toBeLessThanOrEqual(0.5 * 0.5 + 1e-9);
+        }
+        if (q.walking && !p.walking) {
+          walks++;
+          // It faced the way it walks just before it set off (a twentieth of a second earlier).
+          const before = herdPose(a, 0.5, (i - 2) * 0.5 + 0.5 - 0.05 + findStart(a, (i - 2) * 0.5));
+          const at = herdPose(a, 0.5, (i - 2) * 0.5 + 0.5 + findStart(a, (i - 2) * 0.5));
+          expect(Math.abs(Math.atan2(Math.sin(at.rotation - before.rotation), Math.cos(at.rotation - before.rotation)))).toBeLessThan(0.05);
+        }
+        // Standing, it never slides.
+        if (!q.walking && !p.walking && ps.indexOf(q) > 1) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThan(1e-9);
+      }
+      expect(walks).toBeGreaterThan(3);
+      // Its spots are a short line of its own (to and fro), a few steps apart.
+      for (let k = 1; k < a.spots.length; k++) {
+        const d = Math.hypot((a.spots[k] as { x: number }).x - (a.spots[k - 1] as { x: number }).x, (a.spots[k] as { y: number }).y - (a.spots[k - 1] as { y: number }).y) * W;
+        expect(d).toBeGreaterThan(0.3);
+        expect(d).toBeLessThan(0.85);
+      }
+    }
+  });
+
+  it('keeps its own times: the animals of a herd never walk in step', () => {
+    for (const s of herds) {
+      const h = herdAt(map, s);
+      const starts = h.map((a) => {
+        const out: number[] = [];
+        let was = false;
+        for (let t = 0; t <= 600; t += 0.25) {
+          const w = herdPose(a, 0.5, t).walking;
+          if (w && !was) out.push(t);
+          was = w;
+        }
+        return out;
+      });
+      for (let i = 0; i < starts.length; i++) {
+        for (let j = i + 1; j < starts.length; j++) {
+          const mine = starts[i] ?? [];
+          const together = mine.filter((t) => (starts[j] ?? []).some((u) => Math.abs(u - t) < 1)).length;
+          // Now and then by chance, never as a rule.
+          expect(together).toBeLessThan(Math.max(2, mine.length / 3));
+        }
+      }
+      // Their own rests and offsets differ.
+      expect(new Set(h.map((a) => a.offset.toFixed(3))).size).toBe(h.length);
+    }
+  });
+
+  it('is the same every time: from the map’s hashes and each animal’s index, not from a clock or chance', () => {
+    const first = JSON.stringify(herdsOf(map));
+    expect(JSON.stringify(herdsOf(map))).toBe(first);
+    // A copy of the map (no cache shared) gives the same herds.
+    const copy = { ...map, hexes: [...map.hexes] };
+    expect(JSON.stringify(herdsOf(copy))).toBe(first);
+    const a = herdsOf(map)[0] as HerdAnimalPlace;
+    expect(herdPose(a, 0.5, 123.4)).toEqual(herdPose(a, 0.5, 123.4));
+  });
+});
+
+describe('the herder', () => {
+  it('stands and walks beside the pen at every point of the walk, never on its wall nor inside its stones', () => {
+    for (const s of herds) {
+      const pen = settlementLayout(map, s).pen;
+      const herder = villageLayout(map, s).find((p) => p.move === 'herd');
+      expect(herder).toBeDefined();
+      if (!pen || !herder?.route) continue;
+      const [a, b] = herder.route as [{ x: number; y: number }, { x: number; y: number }];
+      for (let k = 0; k <= 20; k++) {
+        const p = { x: a.x + ((b.x - a.x) * k) / 20, y: a.y + ((b.y - a.y) * k) / 20 };
+        expect(besidePen(pen, p, 0.5)).toBe(true);
+        // Measured against the file's stones: beyond their outermost reach.
+        expect(share(inPenFrame(s, p))).toBeGreaterThan(PEN_RING.outer);
+      }
+      // Close by: within a few metres of the pen.
+      const mid = inPenFrame(s, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      expect(share(mid)).toBeLessThan(PEN_RING.outer * 1.6);
+    }
+  });
+});

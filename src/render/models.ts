@@ -250,3 +250,14 @@ export function standInLibrary(): ModelLibrary & { useFiles(loaded: readonly { k
 }
 
 export type { MaterialName };
+
+// ----- The herds (render/herds.ts) -----
+
+/**
+ * The animated herd files (decision 102): `herd_<animal>` and its `_lod1`, and `herd_moves` with the
+ * clips. They are no kind of the static library (`kindOfFile` leaves them alone): render/herds.ts
+ * loads and plays them as figures.ts does the people. The still animals (`cattle_`, `sheep_`,
+ * `goat_`, kind `animal`) are no longer drawn where the herds stand.
+ */
+export const HERD_FILE = /^herd_(cow|bull|ewe|lamb|nanny|billy)$/;
+export const HERD_MOVES_FILE = 'herd_moves';
