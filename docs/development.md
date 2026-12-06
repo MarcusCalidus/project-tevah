@@ -203,6 +203,7 @@ Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Development server |
+| `npm run clean` | Removes the build outputs `dist/` and `dist-e2e/`; the gate runs it first, then `build` and `build:e2e`, so the asset check compares the models in both outputs with the manifest on files this gate has just built, never on a left-over from an earlier run |
 | `npm run build` | Production build into `dist/` |
 | `npm run build:e2e` | The same build with `--mode e2e` into `dist-e2e/`, the only difference being that `?lang=xx` works; used by the browser tests |
 | `npm run preview` | Serves `dist/` |

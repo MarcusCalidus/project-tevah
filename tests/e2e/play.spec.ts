@@ -417,22 +417,22 @@ test('the unity control shows a word and no digit, and no text of the play scree
   test.slow();
   await openFixture(page, 'early');
   const counted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
-  const scan = async (where: string): Promise<void> => {
+  const expectNoCounting = async (where: string): Promise<void> => {
     expect(await page.locator('.bar-unity').innerText(), where).not.toMatch(/\d/);
     const seen = await page.locator('.play-screen').innerText();
     expect(seen, where).not.toMatch(counted);
   };
-  await scan('start');
+  await expectNoCounting('start');
   for (let season = 0; season < 10; season++) {
     if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
     await openPlan(page);
     await page.locator('#worship-format').selectOption({ index: 1 + (season % 4) });
-    await scan(`plan ${season}`);
+    await expectNoCounting(`plan ${season}`);
     await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
     if (await page.locator('.plan-sheet .foot-text').first().isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').first().click();
     await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
     if (await page.locator('.aside-failure').isVisible()) break;
-    await scan(`report ${season}`);
+    await expectNoCounting(`report ${season}`);
     await readAndClose(page);
   }
 });

@@ -73,6 +73,7 @@ test('the gaps between the skill cards of different branches never line up, in E
         return cards.slice(1).map((card, i) => ({ from: (cards[i] as DOMRect).right, to: card.left, top: card.top })).filter((gap) => gap.to > gap.from);
       }),
     );
+    expect(gaps.length, `${lang}: the skill view has its branches`).toBeGreaterThan(0);
     // Cards that stand in one column (a narrow window) have no vertical gap between them.
     for (let a = 0; a < gaps.length; a++) {
       for (let b = a + 1; b < gaps.length; b++) {
