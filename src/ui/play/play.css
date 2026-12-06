@@ -220,6 +220,13 @@
   background: color-mix(in srgb, var(--tevah-soil) 55%, transparent);
 }
 
+.hud-num,
+.hud-unity b,
+.hud-season-chip {
+  white-space: nowrap;
+  hyphens: none;
+}
+
 .hud-num {
   font-family: var(--font-control);
   font-variant-numeric: tabular-nums;
@@ -835,7 +842,7 @@ svg.glyph .glyph-dashed {
 
 .hud-season {
   width: 290px;
-  max-height: 340px;
+  max-height: 440px;
 }
 
 .hud-season .frame-body {

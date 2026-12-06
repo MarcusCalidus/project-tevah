@@ -1,14 +1,14 @@
 /** The top strip: the stocks with their pictures, the year and its turn, the unity word, and the round buttons. */
 import { savingKey } from '../controller-keys.ts';
-import { memberKey, resourceKey, seasonKey, STORES_NOTE_KEY, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
+import { memberKey, resourceKey, STORES_NOTE_KEY, unityHintKey, unityKey, UNITY_TITLE_KEY } from '../../i18n/keys.ts';
 import { t } from '../../i18n/index.ts';
 import type { PlayerView, ResourceId } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { number } from '../text.ts';
 import type { Ctx } from './ctx.ts';
-import { glyph, turnGlyph } from './glyphs.ts';
+import { glyph } from './glyphs.ts';
 import { shownAmount } from './logic.ts';
-import { roundButton } from './parts.ts';
+import { roundButton, seasonDisplay } from './parts.ts';
 import { stockIcon } from './stock-icons.ts';
 import { buildPlanLines, buildSeasonCard } from './season.ts';
 
@@ -22,19 +22,6 @@ function amountOf(view: PlayerView, id: ResourceId): number {
 function openYears(ctx: Ctx): void {
   ctx.ui.popover = null;
   ctx.openScreen('restore');
-}
-
-function seasonChip(view: PlayerView): HTMLElement {
-  const full = t('ui.bar.season', { year: view.year, season: t(seasonKey(view.season)) });
-  const chip = h('div', 'hud-season-chip');
-  chip.dataset['season'] = view.season;
-  // Where the strip is short only the year is shown; the whole line (with the turn) is the name of the group.
-  chip.setAttribute('role', 'group');
-  chip.setAttribute('aria-label', full);
-  chip.append(glyph(turnGlyph(view.season)));
-  // The whole line where there is room; the year alone where there is not (the turn's glyph stays).
-  chip.append(h('span', 'chip-full', full), h('span', 'chip-short', t('ui.hud.year', { year: view.year })));
-  return chip;
 }
 
 function stocks(ctx: Ctx, view: PlayerView): HTMLElement {
@@ -75,7 +62,7 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
   if (ctx.viewing) {
     // The ark stands and the map is only looked at: the way back to the closing, the notes and the menu.
     time.append(
-      seasonChip(view),
+      seasonDisplay(view),
       roundButton('back', t('ui.bar.back_to_closing'), () => ctx.openScreen('complete'), 'closing'),
       roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'),
       roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'),
@@ -84,7 +71,7 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
     return top;
   }
   top.append(stocks(ctx, view));
-  time.append(seasonChip(view), unityButton(ctx, view));
+  time.append(seasonDisplay(view), unityButton(ctx, view));
   const saving = ctx.host.saving();
   if (saving !== 'ok') {
     time.append(

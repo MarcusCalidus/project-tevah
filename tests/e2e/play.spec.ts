@@ -526,22 +526,44 @@ test('the tracker has two cards: what is being built with its progress and years
   await expect(page.locator('.design-screen')).toBeVisible();
 });
 
-test('a refusal comes as a notice at the edge, stays until it is tapped, and the report of the last season can be opened again', async ({ page }) => {
+test('the report of the last season can be opened again from its notice at the edge, which is not there before a season has ended', async ({ page }) => {
   await openFixture(page, 'start');
   await readAndClose(page);
   await expect(page.locator('.hud-notice')).toHaveCount(0);
-  // An order that waits for the design is refused: its reason is the notice.
-  await tapMapCentre(page);
-  await tile(page, 'noah').click();
-  const refused = selection(page).locator('.order-row[data-possible="false"]').first();
-  await expect(refused).toBeVisible();
-  await refused.click({ force: true });
-  await selection(page).locator('.hud-close').click();
   await endSeason(page);
   await readAndClose(page);
-  await expect(page.locator('[data-focus="notice-report"]')).toBeVisible();
+  const notice = page.locator('[data-focus="notice-report"]');
+  await expect(notice).toBeVisible();
   await expectLayout(page, 'a notice');
+  await notice.click();
+  await expect(dialog(page, 'report')).toBeVisible();
+  await readAndClose(page);
+  await expect(notice).toBeVisible();
 });
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the numbers of the strip and the unity word never break across lines, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'late', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    const lines = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .hud-season-chip span, .hud-building .figs')) {
+          if (node.getBoundingClientRect().width === 0) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+          if (rows > 1) out.push(`"${node.textContent}" is on ${rows} lines`);
+        }
+        return out;
+      });
+    expect(await lines()).toEqual([]);
+    expect(await withWideFont(page, lines)).toEqual([]);
+    // There are numbers and a word to look at: six stocks and the unity word.
+    expect(await page.locator('.hud-top .hud-stock .hud-num').count()).toBe(6);
+    await expect(page.locator('.hud-unity b')).not.toHaveText('');
+  });
+}
 
 test.describe('the folds of each layout', () => {
   test('the layout is named on the screen, and what it folds away can still be reached', async ({ page }) => {

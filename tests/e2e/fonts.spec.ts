@@ -53,7 +53,9 @@ const KINDS: readonly { readonly name: string; readonly query: string; readonly 
   { name: 'the failure\'s text', query: 'lang=en&fixture=design&failure=design_mismatch&quality=low', selector: '.aside-failure .aside-panel p', face: TEXT_FACE },
   { name: 'a notes entry', query: 'lang=en&fixture=start&screen=notes', selector: '.notes-entry p', face: TEXT_FACE },
   { name: 'the closing\'s panel', query: 'lang=en&fixture=complete&quality=low', selector: '.aside-complete p', face: TEXT_FACE },
-  { name: 'the bar (amounts and buttons)', query: 'lang=en&fixture=midgame&quality=low', selector: '.bar .btn', face: CONTROL_FACE },
+  { name: 'the strip (amounts)', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-top .hud-stock .hud-num', face: CONTROL_FACE },
+  { name: 'the strip\'s unity word', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-unity b', face: TEXT_FACE },
+  { name: 'the heading of a card over the map', query: 'lang=en&fixture=midgame&quality=low', selector: '.hud-building .hud-h', face: TEXT_FACE },
 ];
 
 for (const kind of KINDS) {
@@ -67,9 +69,8 @@ for (const kind of KINDS) {
 test('the lines of a season\'s report are set in the text face', async ({ page }) => {
   await openGame(page, 'lang=en&fixture=early&quality=low');
   await expect(page.locator('.play-screen')).toBeVisible();
-  if (!(await page.locator('.plan-sheet').isVisible())) await page.locator('[data-focus="plan-toggle"]').click();
-  await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-  await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+  await page.locator('.hud-end').click();
+  await page.locator('.hud-confirm .btn-primary').click();
   await expect(page.locator('.report-lines li').first()).toBeVisible();
   expect(await face(page, '.report-lines li')).toBe(TEXT_FACE);
 });

@@ -68,6 +68,7 @@ export function buildSeasonCard(ctx: Ctx, bare = false): HTMLElement {
     box.append(band);
   }
   const body = h('div', 'frame-body');
+  body.dataset['scroll'] = 'season';
   body.append(button(t('ui.plan.same_as_last'), () => void sameAsLast(ctx), { className: 'btn', focus: 'same-as-last', disabled: host.lastPlan() === null }));
   const mark = createCheckMark('worship.formats');
   const formats: readonly (WorshipFormat | 'none')[] = ['none', ...WORSHIP_FORMATS];
