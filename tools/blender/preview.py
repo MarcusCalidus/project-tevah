@@ -371,6 +371,10 @@ def camera(sc, kind, lo, hi):
         return co
     if kind == "low":
         el, az = math.radians(8), math.radians(20)
+    elif kind == "side":
+        el, az = math.radians(PITCH_CLOSE), math.radians(90)
+    elif kind == "back":
+        el, az = math.radians(PITCH_CLOSE), math.radians(180)
     elif kind == "far":
         el, az = math.radians(PITCH_PHONE), 0.0
     else:
@@ -422,8 +426,9 @@ def compose(paths, out):
 
 
 def render_each(names):
-    """One picture per model: the game's closest and phone tilts, a low side view and the top view
-    side by side, close up."""
+    """One picture per model: the game's closest and phone tilts, a low view, the closest tilt from
+    the side and from behind, and the top view side by side, close up. A shape is checked from every
+    side the camera can reach (CONTRIBUTING section 4), not from the front alone."""
     out_dir = os.path.join(OUT, "each")
     os.makedirs(out_dir, exist_ok=True)
     for name in names:
@@ -435,7 +440,7 @@ def render_each(names):
         ground(max(hi.x - lo.x, hi.y - lo.y) * 4 + 30, (lo + hi) / 2)
         size = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
         parts = []
-        for kind in ("tilt", "far", "low", "top"):
+        for kind in ("tilt", "far", "low", "side", "back", "top"):
             co = camera(sc, kind, lo, hi)
             co.data.ortho_scale = size * 1.35 + 0.4
             p = os.path.join(out_dir, f"_{name}_{kind}.png")
