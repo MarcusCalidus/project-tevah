@@ -55,7 +55,10 @@ LOD_TRIS = 300
 CC0_DEED = "https://creativecommons.org/publicdomain/zero/1.0/"
 SRC = animals_base.SOURCE
 BUILT_ON = [{"name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)", "author": "Quaternius", "page": SRC["source"], "licence": "CC0-1.0", "licencePage": CC0_DEED}]
-NOTE = "The licence is stated on the pack's page (licence field: CC0, linking the CC0 deed) and in the License.txt of the pack's download folder (CC0 1.0 Universal); both read 2026-12-06."
+NOTE = ("Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. "
+        "The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. "
+        "The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). "
+        "Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.")
 STILLS = [
     ("cattle_standing", "cow", "idle", "Cattle, standing: the cow of the pack, in a frame of its idle clip"),
     ("cattle_grazing", "cow", "eating", "Cattle, grazing: the cow of the pack, head down in its eating clip"),
@@ -78,12 +81,25 @@ def entry(name, title, animal):
         conv += f"; reduced to at most {LOD_TRIS} triangles"
     if name in dict((s[0], s) for s in STILLS):
         conv += "; posed by the pack's clip and written as a still model"
+    if own:
+        # our own sheep and goats: our script made them, on the pack's skeleton and clips
+        return {
+            "path": f"assets/models/{name}.glb",
+            "kind": "model",
+            "title": title,
+            "source": "tools/blender/models_animals.py",
+            "author": "Project Tevah (own Blender script)",
+            "licence": "own",
+            "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). " + NOTE,
+            "conversion": conv,
+            "builtOn": BUILT_ON,
+        }
     return {
         "path": f"assets/models/{name}.glb",
         "kind": "model",
         "title": title,
         "source": SRC["source"],
-        "author": "Quaternius" + (" (skeleton and clips); body, wool or hair, horns: Project Tevah" if own else "; colours, reduction and conversion: Project Tevah"),
+        "author": "Quaternius; colours, reduction and conversion: Project Tevah",
         "licence": "CC0-1.0",
         "licencePage": CC0_DEED,
         "note": NOTE,
