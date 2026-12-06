@@ -1211,7 +1211,11 @@ svg.glyph .glyph-dashed {
 }
 
 .play-screen[data-layout='phone'] .hud-select {
-  max-height: 200px;
+  max-height: 224px;
+}
+
+.play-screen[data-layout='phone'] .sel-id .tile {
+  --tile: 44px;
 }
 
 /* On the phone the selection panel has no band: only its close button stays, at the corner. */
@@ -1668,6 +1672,38 @@ svg.glyph .glyph-dashed {
     width: 46px;
     height: 46px;
   }
+}
+
+/* Under 700 px wide the two cards of the tracker lie side by side and are short, so that the middle of the map stays free. */
+.play-screen[data-layout='narrow'] .hud-tracker {
+  flex-direction: row;
+  width: calc(100% - 16px);
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.play-screen[data-layout='narrow'] .hud-tracker .hud-card:nth-child(n) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.play-screen[data-layout='narrow'] .hud-card .years,
+.play-screen[data-layout='narrow'] .learn-row svg.tool-pic {
+  display: none;
+}
+
+.play-screen[data-layout='narrow'] .hud-card .what {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='narrow'] .hud-card .frame-body {
+  padding: 6px 8px 8px;
+}
+
+.play-screen[data-layout='narrow'] svg.ark-pic {
+  width: 100%;
 }
 
 /* The tracker: two cards laid a little askew, overlapping; the ark fills with planks; the skill's tool and its pebbles. */
@@ -2174,6 +2210,8 @@ svg.glyph .glyph-fill {
 }
 
 .play-screen[data-layout='phone'] .hud-top {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   min-height: 56px;
   border-radius: 0 0 22px 22px;
 }
@@ -2240,8 +2278,16 @@ svg.glyph .glyph-fill {
   gap: 5px;
 }
 
+.play-screen[data-layout='phone'] .hud-head {
+  max-height: calc(100% - 62px);
+}
+
 .play-screen[data-layout='phone'] .hud-tracker {
   width: 206px;
+  min-height: 0;
+  padding-bottom: 8px;
+  overflow-y: auto;
+  pointer-events: auto;
 }
 
 .play-screen[data-layout='phone'] .hud-card .frame-head {

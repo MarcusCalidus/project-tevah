@@ -582,7 +582,10 @@ test.describe('the folds of each layout', () => {
       await expect(page.locator('.hud-plan')).toBeVisible();
       await expect(page.locator('.hud-season')).toBeVisible();
       await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
-      await expect(page.locator('.chip-text i')).toBeVisible();
+      // The turn's name under the year where the strip has room for it (1280 px or more).
+      if ((page.viewportSize()?.width ?? 0) >= 1280) await expect(page.locator('.chip-text i')).toBeVisible();
+      else await expect(page.locator('.chip-text i')).toBeHidden();
+      await expect(page.locator('.chip-text b')).toBeVisible();
       for (const focus of ['design', 'skills', 'notes', 'menu']) await expect(page.locator(`.hud-buttons [data-focus="${focus}"]`)).toBeVisible();
     } else {
       // The landscape phone: the plan's lines and "this season" are one card behind a round button; the year's turn is its glyph.

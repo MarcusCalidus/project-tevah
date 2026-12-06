@@ -62,6 +62,8 @@ function learning(ctx: Ctx): HTMLElement {
 
 export function buildTracker(ctx: Ctx, view: PlayerView): HTMLElement {
   const tracker = h('div', 'hud-tracker');
+  // On the landscape phone, with the longest texts, the two cards scroll inside themselves rather than reach over the family row.
+  tracker.dataset['scroll'] = 'tracker';
   tracker.append(building(ctx, view), learning(ctx));
   return tracker;
 }

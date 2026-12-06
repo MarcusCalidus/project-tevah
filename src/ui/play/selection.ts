@@ -103,9 +103,15 @@ export function buildSelection(ctx: Ctx, view: PlayerView): HTMLElement | null {
   const shown = orderHex(order);
   if (shown !== null && shown !== hex) actions.append(button(t('ui.plan.show_on_map'), () => ctx.showOnMap(shown), { focus: `show:${member}` }));
   if (order) actions.append(button(t('ui.plan.clear_order'), () => void ctx.act({ type: 'clear_order', member }), { focus: `clear:${member}` }));
-  body.append(actions);
 
   if (hex !== null && mapHex) {
+    // The orders come first, so that as many as possible are in view; what the hex is, and the ways to choose a place, follow.
+    const stack = h('div', 'stack orders');
+    for (const { order: candidate, check } of host.ordersAt(member, hex) ?? []) {
+      stack.append(orderRow(ctx, member, hex, candidate, check));
+      if (!check.ok && check.reason === 'design_not_set') stack.append(button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: `design:${candidate.task}` }));
+    }
+    body.append(stack, actions);
     const explored = isExplored(view, hex);
     const region = regionTexts(view, hex);
     if (region) body.append(h('p', 'region-line', explored ? t('ui.hex.region', { region: region.name, state: region.state }) : region.state), h('p', 'hint', region.hint));
@@ -115,13 +121,8 @@ export function buildSelection(ctx: Ctx, view: PlayerView): HTMLElement | null {
       list.append(...lies);
       body.append(list);
     }
-    const stack = h('div', 'stack orders');
-    for (const { order: candidate, check } of host.ordersAt(member, hex) ?? []) {
-      stack.append(orderRow(ctx, member, hex, candidate, check));
-      if (!check.ok && check.reason === 'design_not_set') stack.append(button(t('ui.plan.open_design'), () => ctx.openScreen('design'), { focus: `design:${candidate.task}` }));
-    }
-    body.append(stack);
   } else {
+    body.append(actions);
     const places = suggestedPlaces(plan, host.lastPlan(), member, [getMap().ark, getMap().home]);
     if (places.length > 0) {
       body.append(h('p', 'hint', t('ui.plan.suggested')));
