@@ -234,7 +234,7 @@ export class ArkLayer {
     // The vertex colours carry the tar's own tone: the material's colour shifts it towards the warmer one.
     this.tarTone = new Color(ch(warm, 16) / ch(raw, 16), ch(warm, 8) / ch(raw, 8), ch(warm, 0) / ch(raw, 0));
     this.tar = m;
-    m.color = this.tarTone.clone().multiplyScalar(this.skyLit ? 1 : TAR_WITHOUT_SKY);
+    m.color = this.tarTone.clone().multiplyScalar(TAR_WITHOUT_SKY + (1 - TAR_WITHOUT_SKY) * this.skyShare);
     m.roughness = 0.45;
     m.metalness = 0;
     // The wall towards the viewer lies in the sun's shade: the sky lights it a little more than it
@@ -244,15 +244,18 @@ export class ArkLayer {
 
   private tar: MeshStandardMaterial | null = null;
   private tarTone = new Color(1, 1, 1);
-  private skyLit = true;
+  private skyShare = 1;
 
   /**
-   * Whether the sky lights the scene (its environment map; not at the low level). Without it the
-   * tarred wall towards the viewer, in the sun's shade, would be black: its tone is lifted instead.
+   * How much of the sky's environment lights the scene (0 to 1; lighting.ts fades it in and out).
+   * Where it does not, the tarred wall towards the viewer, in the sun's shade, would be black: its
+   * tone is lifted instead, in step with the fade.
    */
-  setSkyLit(lit: boolean): void {
-    this.skyLit = lit;
-    if (this.tar) this.tar.color.copy(this.tarTone).multiplyScalar(lit ? 1 : TAR_WITHOUT_SKY);
+  setSkyLit(share: number): void {
+    const k = Math.min(1, Math.max(0, share));
+    if (k === this.skyShare) return;
+    this.skyShare = k;
+    if (this.tar) this.tar.color.copy(this.tarTone).multiplyScalar(TAR_WITHOUT_SKY + (1 - TAR_WITHOUT_SKY) * k);
   }
 
   // ----- Batches -----

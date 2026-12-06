@@ -42,6 +42,49 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
+
+Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
+
+**In this step**
+
+- **Decision 91, the entrance second.** The design's order is hull, entrance, decks, compartments, coating, window; the frame cannot start until hull and entrance are both set; the door is the stage right after the frame. The ark's models leave the doorway open from the first course of planking. The design screen, the bar, the plan and the forecast name the parts still unset.
+- **Decision 90, every stage amount times 1.2.** Careful play now ends about year 40 on 60 seeds (39.7 on average, 38.5 to 42).
+- **Decision 89, rest days kept in a new plan.**
+- **Saves:** format 5 with a migration from 4. Each stage keeps its built share, checked stays checked, and a campaign that had built past the frame without an entrance gets the entrance as its next stage.
+- **Decision 88, the typeface:** Literata and Source Sans 3, bundled as their makers' own files, on record with their licences.
+- **A fault found on the way:** at the lowest quality level, which every phone uses, the half-built hull was drawn near black (no sky light on the walls facing the camera, and the far stand-in used closer than the opening view). Corrected, with tests.
+- **Notes view:** a new entry on the order of building (`note.assumption.build_order`), `needs-check`; item 36 in the rules' list of game assumptions.
+- **Decisions recorded but not built in this step:** 87 (the ark's look approved; the closing not yet), 92 to 95 and 97 (the music: where it plays, silence during instruction panels, sound on, more and longer music with ambient sound, a short opening), 96 and 99 (a look of the period: clay and reed colours and an interface built round the map; a mock is with Marco), 98 and 100 (licences: CC BY and other attribution-only free licences for instrument samples and for models of animals and people; whether samples are used at all is open), 101 (a trial of two figures on a new base body), 102 (animals from a free pack with our own sheep and goats).
+
+**The lead's readings in this step, for Marco's review** (where the work went beyond what he chose)
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R1 | Which skill the entrance's stage needs, now that it comes before any deck | Kept `joinery`. On 60 seeds the careful player has learned it long before the frame is done, so nobody waits for it | `src/sim/data/stages.ts`, `docs/tier1-rules.md` section 7 |
+| R2 | A design changed while its stage is under way | The entrance's place may be changed while the frame is built; the frame keeps every beam. A set part cannot be unset, so a frame that has begun never waits again | `docs/tier1-rules.md` section 8 |
+| R3 | An old save that had built past the frame without an entrance | It loads with the entrance as its current stage. Until that is built it holds material in later stages and later parts already checked, which a new campaign can never have | `src/sim/campaign.ts`, `tests/unit/sim/format5.test.ts` |
+| R4 | With amounts times 1.2 the commanded ark needs 2,076 beams; the protected forest holds 1,915 logs when full | Still enough, because felled forest grows back to half: the test now counts one regrowth. A player who clears the protected forest early and waits for nothing would run short and has to fell in regions that can turn unsafe. Whether that is wanted is Marco's to say | `tests/unit/sim/map.test.ts`, `docs/tier1-rules.md` |
+| R5 | Decision 93 says the instruction panels are read in silence | Read as the whole sound: the ambient sound will stop under an instruction panel too, not only the music | the wiring step, not yet built |
+| R6 | "Other free licences with attribution" (decision 100) | Read as: no NonCommercial, NoDerivatives or ShareAlike condition, no custom store licence, nothing that forbids passing the file on in the repository. Each licence other than CC BY is named here the first time it is used | `CONTRIBUTING.md` section 4 |
+| R7 | CI on `main` failed after the sound merge (pull request 22) on one test of the closing that timed the camera from before the map's first frame; the merge was not published | The lead's first correction (wait for the first frame counted) did nothing: the reviewer showed that the frame count and the map's ready mark are set in the same frame, and CI had passed by luck. The correction that stands (pull request 26, merged): the play screen sets a mark, `data-ark-framed`, once a frame has been drawn after the camera was put on the ark, and the test waits for that mark and then checks as before. No assertion changed | `src/ui/play/screen.ts`, `tests/e2e/closing.spec.ts` |
+
+**Test status** (the gate on 908bdb9, before two commits that change `docs/` and `CONTRIBUTING.md` only)
+
+- Lint, type check, strings, the content check, the campaign harness, both builds and the asset check pass.
+- 1,630 unit tests and 1,459 browser tests pass.
+
+**Pictures:** `docs/checkpoints/2026-12-06-typeface/` and `docs/checkpoints/2026-12-06-rules/` were taken before the fault of the lowest quality level was corrected, so their pictures at the phone's size show the half-built hull near black. They are not taken again: step 11 rebuilds the play screen (decisions 104 and 107) and replaces both sets.
+
+**Found in the last review of this step, not corrected in it** (the reviewer said merge; these go into step 11)
+
+- `src/render/index.ts`: a map that starts at the lowest quality level never loads the sky when the level is raised later. Today only a test hook raises the level; the light itself does not step.
+- `src/lang/de/ui.json`, the line for a frame that waits for the design: „Erst dann geht der Bau weiter“ points back to nothing. Step 11 rewrites the place the line stands in.
+- The tests that the light never steps measure the model's own number (`data-light`), not pixels.
+- `src/ui/play/stage-line.ts`: a stage with no amount shows only its name; no test covers it. Step 11 replaces the stage line.
+
+**Decided later in the morning, recorded with this step, built in later steps:** 103 (the people: correct the trial pair, then switch all), 104 (build the interface round the map), 105 (the animal pack's own CC0 counts), 106 and 107 (the interface more playful; the playful suggestion is built), 108 and 109 (one more round on the trial pair, then: leave the people as they are for now).
+
 ## 2026-12-06 · Early morning: step 7 published; step 8, follow-ups
 
 **Published.** Pull request 24 (step 7) was merged after three reviews, a green local gate and a green CI run on its exact head. CI on `main` passed the gate and deployed: the game with the 3D map, the family, the ark and the whole interface is at the published address, in English and German. Sound is not in it.
