@@ -322,12 +322,13 @@ def lobe_centre(P):
     return c
 
 
-def lobe_core(b, P, subdiv, colour):
+def lobe_core(b, P, subdiv, colour, shrink=1.0):
     """The second top: a blunt, rounded mass beside the first, lower than it."""
     L = P["lobe"]
     c = lobe_centre(P)
-    hz = (L["top"] - cypress_axis(P, L["start_t"]).z) / 2
-    b.blob(c, (L["r"], L["r"] * 0.9, hz), "needles", lambda p, d, r: colour(0, 0, p), subdiv=subdiv, amp=0.15, freq=1.5, seed=P["sd"] + 3, rot=rot_xyz(0, 0.15, 0), smooth=True)
+    hz = (L["top"] - cypress_axis(P, L["start_t"]).z) / 2 * (0.5 + 0.5 * shrink)
+    r = L["r"] * shrink
+    b.blob(c, (r, r * 0.9, hz), "needles", lambda p, d, rr: colour(0, 0, p), subdiv=subdiv, amp=0.15, freq=1.5, seed=P["sd"] + 3, rot=rot_xyz(0, 0.15, 0), smooth=shrink >= 1.0)
 
 
 def core_col(P):
@@ -335,16 +336,22 @@ def core_col(P):
     return lambda i, k, p: col_scale(DEEP, 0.75 + 0.2 * (0.5 + 0.5 * n3(p, 1.5, sd)))
 
 
-def tuft(b, rng, P, axis, out, r, t, top_part):
+def deep_col(P):
+    """The full model's core: the shade between the tufts, darker than the low-detail core."""
+    sd = P["sd"]
+    return lambda i, k, p: col_scale(DEEP, 0.45 + 0.2 * (0.5 + 0.5 * n3(p, 3.0, sd)))
+
+
+def tuft(b, rng, P, axis, out, r, t, top_part, scale=1.0):
     """A needle tuft hugging the column: pointing up and a little out, or outward near the top so
     the top stays round."""
     R = P["rmax"]
-    base = axis + out * r * rng.uniform(0.55, 0.88) - Vector((0, 0, R * 0.3))
-    lift = rng.uniform(0.35, 0.8) if not top_part else rng.uniform(0.9, 1.5)
+    base = axis + out * r * rng.uniform(0.62, 0.92) - Vector((0, 0, R * 0.3))
+    lift = rng.uniform(0.3, 0.7) if not top_part else rng.uniform(0.9, 1.5)
     up = (Vector((0, 0, 1)) + out * lift).normalized()
     roll = rng.uniform(-0.7, 0.7)
     face = out * math.cos(roll) + out.cross(Vector((0, 0, 1))) * math.sin(roll)
-    L = R * rng.uniform(0.75, 1.12) * (0.75 + 0.4 * min(1.0, r / R)) * (0.7 if top_part else 1.0)
+    L = R * rng.uniform(0.75, 1.12) * (0.75 + 0.4 * min(1.0, r / R)) * (0.7 if top_part else 1.0) * scale
     c_tip = col_mix(MID, LIGHT, rng.uniform(0.2, 0.7) * (0.6 + 0.4 * min(1.0, r / R)))
     card(b, base, up, face, L, L * 0.5, "cypress_card", col_mix(DEEP, MID, 0.3), c_tip)
 
@@ -360,24 +367,28 @@ def spray(b, rng, P, axis, out, r):
     card(b, base, up, face, L, L * 0.55, "cypress_card", col_mix(DEEP, MID, 0.35), col_mix(MID, LIGHT, rng.uniform(0.3, 0.8)))
 
 
-def cypress(name, height, rmax, lean, top, cards=300, young=False, sprays=60):
+def cypress(name, height, rmax, lean, top, cards=420, young=False, sprays=60):
     P = cypress_plan(name, height, rmax, lean, top, young)
     rng, sd, pts = P["rng"], P["sd"], P["pts"]
     b = Builder()
     trunk(b, pts[:4], (0.2 if not young else 0.07) * height / 10 + 0.03, 0.12 * height / 10, sd, red=0.35, sides=6)
-    # the core a little inside the outline (and in rings close enough to carry its lumps), so the
-    # needle tufts and sprays, not the smooth core, make the column's edge
-    ts = [i / 17 * 0.86 for i in range(18)] + [0.91, 0.95, 0.98, 1.0]
-    cypress_core(b, P, ts, 10, core_col(P), shrink=0.86)
+    # the core deep inside the outline and darker than the needles, flat-shaded in short rings: it
+    # only shades the gaps between the tufts, which lie over it like shingles and make both the
+    # column's face and its edge, so no smooth surface shows anywhere
+    # it stops below the top: the top is made by tufts alone
+    ts = [i / 11 * 0.8 for i in range(12)] + [0.86, 0.9]
+    cypress_core(b, P, ts, 7, deep_col(P), shrink=0.55, smooth=False)
     if P["lobe"]:
-        lobe_core(b, P, 2, core_col(P))
+        lobe_core(b, P, 1, deep_col(P), shrink=0.62)
     gap_t, gap_az = P["gap"]
     for k in range(cards):
         while True:
             t = rng.random()
             if rng.random() < cypress_radius(P, t, rng.uniform(0, 6.3)) / (P["rmax"] * 1.1):
                 break
-        a = rng.uniform(0, 2 * math.pi)
+        # round the column by the golden angle (jittered): every side gets its share of tufts, with
+        # no bare stretch where the core would show
+        a = k * 2.39996 + rng.uniform(-0.35, 0.35)
         if abs(t - gap_t) < 0.06 and _ang(a, gap_az) < 0.7:
             continue
         r = cypress_radius(P, t, a)
@@ -393,6 +404,15 @@ def cypress(name, height, rmax, lean, top, cards=300, young=False, sprays=60):
         for j in range(rng.choice((2, 3))):
             aj = a + rng.uniform(-0.25, 0.25)
             spray(b, rng, P, cypress_axis(P, t + rng.uniform(-0.02, 0.02)), unit_h(aj), r)
+    # the crown: tufts rising from inside the top, nearly upright, fanned round it
+    R = P["rmax"]
+    for k in range(10):
+        a = k * 2.39996 + rng.uniform(-0.3, 0.3)
+        out = unit_h(a)
+        base = cypress_axis(P, rng.uniform(0.8, 0.88)) + out * R * rng.uniform(0.05, 0.25)
+        up = (Vector((0, 0, 1)) + out * rng.uniform(0.15, 0.45)).normalized()
+        L = R * rng.uniform(0.9, 1.2)
+        card(b, base, up, out, L, L * 0.5, "cypress_card", col_mix(DEEP, MID, 0.35), col_mix(MID, LIGHT, rng.uniform(0.3, 0.7)))
     if P["lobe"]:
         c = lobe_centre(P)
         hz = (P["lobe"]["top"] - cypress_axis(P, P["lobe"]["start_t"]).z) / 2
@@ -408,17 +428,20 @@ def cypress_lod(name, height, rmax, lean, top, young=False):
     rng, sd, pts = P["rng"], P["sd"], P["pts"]
     b = Builder()
     trunk(b, [pts[0], pts[3]], (0.2 if not young else 0.07) * height / 10 + 0.03, 0.12 * height / 10, sd, red=0.35, sides=5)
-    # flat-shaded in short rings, so its lumps break the outline as the pine's low-detail masses do
-    cypress_core(b, P, [0.0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.7, 0.8, 0.88, 0.95, 1.0], 5, core_col(P), foot=0.6, smooth=False)
+    # flat-shaded in short rings, a little inside the outline and dark, so its lumps only shade the
+    # gaps: large needle tufts over all of it make the face and the edge (no smooth surface shows)
+    cypress_core(b, P, [0.0, 0.16, 0.34, 0.52, 0.7, 0.85, 1.0], 5, deep_col(P), foot=0.6, shrink=0.75, smooth=False)
     if P["lobe"]:
-        lobe_core(b, P, 1, core_col(P))
-    # a few needle tufts at the outline, so the edge is not smooth
+        lobe_core(b, P, 1, deep_col(P), shrink=0.75)
     gap_t, gap_az = P["gap"]
     n_cards = (LOD_MAX_TRIS - b.triangles()) // 2
-    for k in range(max(0, min(8, n_cards))):
-        t = 0.15 + 0.7 * (k + rng.random()) / 8
-        a = rng.uniform(0, 2 * math.pi)
-        tuft(b, rng, P, cypress_axis(P, t), unit_h(a), cypress_radius(P, t, a), t, False)
+    for k in range(max(0, n_cards)):
+        # spread evenly over height and round the column (golden angle), bigger than the full model's
+        t = 0.08 + 0.84 * (k + rng.random()) / n_cards
+        a = k * 2.39996 + rng.uniform(-0.3, 0.3)
+        if abs(t - gap_t) < 0.05 and _ang(a, gap_az) < 0.6:
+            a += math.pi
+        tuft(b, rng, P, cypress_axis(P, t), unit_h(a), cypress_radius(P, t, a), t, t > 0.88, scale=1.45)
     return b
 
 
@@ -430,7 +453,7 @@ PINES = [("a", 10.5, 4.0, 0.05), ("b", 12.0, 4.3, 0.08), ("c", 9.0, 3.4, 0.11), 
 # (the leans gentler since 2026-12-06: a cypress grows nearly straight)
 CYPRESSES = [("a", 11.5, 1.0, 0.025, "round"), ("b", 9.2, 0.9, 0.045, "bent"), ("c", 12.0, 1.08, 0.02, "fork"), ("d", 8.3, 0.85, 0.05, "round"), ("e", 10.4, 0.95, 0.03, "fork"), ("f", 10.9, 0.92, 0.035, "bent")]
 YOUNG_PINES = [("a", 4.0, 2.0, 0.06), ("b", 5.5, 2.5, 0.1)]
-YOUNG_CYPRESSES = [("a", 3.5, 0.42, 0.03, "round", 170), ("b", 5.0, 0.52, 0.04, "bent", 220)]
+YOUNG_CYPRESSES = [("a", 3.5, 0.42, 0.03, "round", 230), ("b", 5.0, 0.52, 0.04, "bent", 290)]
 
 MODELS = []
 for s, h, w, l in PINES:

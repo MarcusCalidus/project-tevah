@@ -95,7 +95,8 @@ def sprig(rng):
         prev = base
         for s in range(1, steps + 1):
             p = base + d * length * s / steps
-            w = (0.03, 0.022, 0.016)[depth] * (1 - 0.5 * s / steps)
+            # broad sprays, so a card covers most of its picture and the column reads dense
+            w = (0.042, 0.034, 0.027)[depth] * (1 - 0.4 * s / steps)
             side = Vector((-d.y, d.x, 0)) * w
             i = len(verts)
             verts.extend([tuple(prev - side), tuple(p - side * 0.85), tuple(p + side * 0.85), tuple(prev + side)])
@@ -104,7 +105,7 @@ def sprig(rng):
             prev = p
             if depth < 2 and s < steps:
                 for sgn in (1, -1):
-                    if depth == 1 and rng.random() < 0.35:
+                    if depth == 1 and rng.random() < 0.12:
                         continue
                     turn = math.radians(rng.uniform(30, 50)) * sgn
                     nd = Vector((d.x * math.cos(turn) - d.y * math.sin(turn), d.x * math.sin(turn) + d.y * math.cos(turn), 0))
@@ -148,24 +149,24 @@ def _curve(base, d, length, bend, steps):
 
 
 def grass(rng):
-    """A tuft of grass blades rising from one root, the outer ones lower and bent further out, the
-    lengths uneven. Bases and angles are in order across the tuft, so no blade crosses another. The
-    blades are broad for their size, so that they still read when the card is a few pixels high."""
+    """A loose tuft of thin grass blades, upright in the middle and arching out at the sides, the
+    lengths uneven, a few dry ones lighter. The roots are spread along the card's foot (no dense,
+    dark middle), and bases and angles are in order across the tuft, so no blade crosses another."""
     verts, faces, shades = [], [], []
-    n = 11
+    n = 17
     for i in range(n):
-        u = (i + rng.uniform(0.3, 0.7)) / n
-        a = math.radians((u - 0.5) * 2 * 26)
-        base = Vector((-0.06 + 0.12 * u, -0.49, 0))
+        u = (i + rng.uniform(0.25, 0.75)) / n
+        a = math.radians((u - 0.5) * 2 * 30)
+        base = Vector((-0.15 + 0.3 * u, -0.49, 0))
         d = Vector((math.sin(a), math.cos(a), 0))
         outer = abs(u - 0.5) * 2
-        L = (0.95 - 0.35 * outer ** 1.2) * rng.uniform(0.5, 1.0) ** 0.6
-        bend = -math.copysign(1, u - 0.5) * (0.04 + 0.35 * outer ** 1.5) * rng.uniform(0.6, 1.3) * (0.6 + 0.6 * L)
-        pts = _curve(base, d, L, bend, 7)
-        w = rng.uniform(0.04, 0.05)
-        widths = [w * min(1.0, (1 - k / 7) * 2.2) ** 0.8 for k in range(8)]
-        dry = rng.random() < 0.15
-        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.22, 0.32), (rng.uniform(0.85, 1.0) if dry else rng.uniform(0.6, 0.85)), rng.uniform(0, 1))
+        L = (0.95 - 0.4 * outer ** 1.3) * rng.uniform(0.55, 1.0) ** 0.7
+        bend = -math.copysign(1, u - 0.5) * (0.05 + 0.6 * outer ** 1.4) * rng.uniform(0.6, 1.3) * (0.5 + 0.6 * L)
+        pts = _curve(base, d, L, bend, 8)
+        w = rng.uniform(0.016, 0.024)
+        widths = [w * min(1.0, (1 - k / 8) * 1.6) ** 0.9 for k in range(9)]
+        dry = rng.random() < 0.3
+        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.72, 0.8), (rng.uniform(0.95, 1.0) if dry else rng.uniform(0.85, 0.95)), rng.uniform(0, 1))
     return verts, faces, shades
 
 
