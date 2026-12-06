@@ -1,8 +1,10 @@
 /**
- * The portrait of a family member, for the tiles of the family row. THE SEAM: rendered portraits (heads and shoulders
- * from the figures' own models, made by a script of ours and put on record in `assets/manifest.json`) replace the body of
- * `portrait()` and nothing else: it hands back an element that fills its tile. Until then a plain bust is drawn here, in
- * the members' colours (the three sons differ in hair colour and skin, the wives may differ too: CONTRIBUTING section 4).
+ * The portrait of a family member, for the tiles of the family row. THE SEAM: `portrait()` hands back an element that fills
+ * its tile. It is the rendered portrait (heads and shoulders from the figures' own models, `assets/textures/portraits/`, on
+ * record in `assets/manifest.json`, served from the game's own address like every other asset) where that picture has arrived,
+ * and until then, or if it never does, a plain bust drawn here in the members' colours (the three sons differ in hair colour and
+ * skin, the wives may differ too: CONTRIBUTING section 4). The interface is drawn again after every change, so a picture that has
+ * arrived once is shown at once on every later drawing: nothing flashes from the bust to the picture.
  *
  * No halo and no ring: the tile behind the bust is a flat colour with a straight edge, nothing round lies behind the head.
  */
@@ -49,7 +51,43 @@ function bust(look: Look): string {
   return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="portrait-bust" preserveAspectRatio="xMidYMax slice">${body}${head}${face}${beard}${hair}${cover}</svg>`;
 }
 
-/** The picture that fills a member's tile. */
-export function portrait(member: MemberId): SVGSVGElement {
-  return svg(bust(LOOKS[member]));
+/** Which rendered portraits have arrived (the browser then has them in memory). */
+const arrived = new Set<MemberId>();
+const failed = new Set<MemberId>();
+
+/** The game's own address of a member's rendered portrait (a relative address: `assets/` is the build's root). */
+const portraitUrl = (member: MemberId): string => `./textures/portraits/portrait_${member}.webp`;
+
+function startLoading(member: MemberId): void {
+  if (arrived.has(member) || failed.has(member)) return;
+  const probe = new Image();
+  probe.addEventListener('load', () => {
+    arrived.add(member);
+    // Tiles that are on the screen now take the picture without waiting for the next drawing.
+    for (const node of document.querySelectorAll<HTMLElement>(`.portrait[data-member="${member}"]:not(.has-picture)`)) showPicture(node, member);
+  });
+  probe.addEventListener('error', () => failed.add(member));
+  probe.src = portraitUrl(member);
+}
+
+function showPicture(box: HTMLElement, member: MemberId): void {
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'sync';
+  img.draggable = false;
+  img.src = portraitUrl(member);
+  img.className = 'portrait-picture';
+  box.classList.add('has-picture');
+  box.append(img);
+}
+
+/** The picture that fills a member's tile: the rendered portrait over the drawn bust, which stays as the fallback. */
+export function portrait(member: MemberId): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'portrait';
+  box.dataset['member'] = member;
+  box.append(svg(bust(LOOKS[member])));
+  if (arrived.has(member)) showPicture(box, member);
+  else startLoading(member);
+  return box;
 }

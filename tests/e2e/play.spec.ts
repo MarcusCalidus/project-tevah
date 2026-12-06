@@ -523,6 +523,44 @@ test('every tile carries a sign on its badge: the dashed square for no order, th
   expect(after.filter((sign) => sign.includes('glyph-dashed'))).toHaveLength(7);
 });
 
+test('every tile shows its rendered portrait from the game\'s own files, the drawn bust stays only as the fallback, and nothing round lies behind a head', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await openFixture(page, 'midgame');
+  const own = new URL(page.url()).origin;
+  const pictures = page.locator('.hud-family .tile .portrait-picture');
+  await expect(pictures).toHaveCount(8);
+  for (const img of await pictures.all()) {
+    await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth)).toBe(256);
+  }
+  expect(requests.filter((url) => /portraits\//.test(url)).every((url) => new URL(url).origin === own)).toBe(true);
+  expect(requests.filter((url) => /portraits\//.test(url)).length).toBeGreaterThan(0);
+  // The picture has taken the bust's place; the face of a tile is a soft square, and the picture fills it.
+  const found = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const tile of document.querySelectorAll<HTMLElement>('.hud-family .tile')) {
+      const face = tile.querySelector<HTMLElement>('.tile-face');
+      const img = tile.querySelector<HTMLImageElement>('.portrait-picture');
+      const bust = tile.querySelector<SVGElement>('svg.portrait-bust');
+      if (!face || !img) { out.push('no picture'); continue; }
+      if (bust && getComputedStyle(bust).display !== 'none') out.push('the bust shows beside the picture');
+      const f = face.getBoundingClientRect();
+      const i = img.getBoundingClientRect();
+      if (Math.abs(f.width - i.width) > 1 || Math.abs(f.height - i.height) > 1) out.push('the picture does not fill the face');
+      if (getComputedStyle(face).borderRadius.includes('50%')) out.push('a round face');
+      // The order badge lies at the corner, away from the head (the head stands in the upper middle of the picture).
+      const b = tile.querySelector<HTMLElement>('.badge')?.getBoundingClientRect();
+      if (b) {
+        const cx = (b.left + b.width / 2 - f.left) / f.width;
+        const cy = (b.top + b.height / 2 - f.top) / f.height;
+        if (cx < 0.7 || cy < 0.7) out.push('the badge is near the head');
+      }
+    }
+    return out;
+  });
+  expect(found).toEqual([]);
+});
+
 test('the tracker has two cards: what is being built with its progress and years in words, and what is being learned', async ({ page }) => {
   await openFixture(page, 'midgame');
   const building = page.locator('.hud-building');
@@ -753,7 +791,7 @@ test('the skill view has one name: the button, the view\'s heading and the refus
   expect(text('ui.refusal.skill_missing')).toContain(name);
 });
 
-test('when a skill could be learned and none is in focus the plan says so; the focus comes back with "Same as last season"; rest switched off is warned', async ({ page }) => {
+test('when a skill could be learned and none is in focus the plan says so; a skill in focus stays in focus into the next season (decision 123); rest switched off is warned', async ({ page }) => {
   test.slow();
   await openFixture(page, 'midgame');
   const lines = await openPlanLines(page);
@@ -767,15 +805,16 @@ test('when a skill could be learned and none is in focus the plan says so; the f
   await page.locator('[data-focus="rest"]').click();
   await expect(lines.locator('.fact-risk', { hasText: text('ui.forecast.no_rest') })).toHaveCount(1);
   await page.locator('[data-focus="rest"]').click();
-  // A season later the plan starts without a focus (the line returns); "Same as last season" gives it back.
+  // A season later the focus is still the same skill (the plan keeps it until it is learned or changed), and the line stays away.
   await orderByMember(page, 'noah');
   await endSeason(page);
   await readAndClose(page);
   await openSeason(page);
-  await expect(page.locator('.hud-plan .fact-focus')).toHaveText(text('ui.forecast.no_focus'));
-  await page.locator('[data-focus="same-as-last"]').click();
   await expect(page.locator('#focus-skill')).toHaveValue(chosen);
   await expect(page.locator('.hud-plan .fact-focus')).toHaveCount(0);
+  // Changed to none, the line says so again.
+  await page.locator('#focus-skill').selectOption({ index: 0 });
+  await expect(page.locator('.hud-plan .fact-focus')).toHaveText(text('ui.forecast.no_focus'));
 });
 
 test.describe('the folds of each layout', () => {

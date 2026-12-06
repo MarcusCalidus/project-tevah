@@ -53,10 +53,6 @@ async function sameAsLast(ctx: Ctx): Promise<void> {
     const check = ctx.host.checkOrder(member, order);
     if (check?.ok) await ctx.host.dispatch({ type: 'set_order', member, order });
   }
-  // The skill in focus last season comes back too, where it can be the focus now (the plan starts each season without one).
-  if (last.focusSkill !== null && ctx.host.skillStatus()?.find((info) => info.skill === last.focusSkill)?.canFocus === true) {
-    await ctx.host.dispatch({ type: 'set_focus', skill: last.focusSkill });
-  }
   ctx.ui.notice = null;
   ctx.render();
 }
