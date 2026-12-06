@@ -157,6 +157,11 @@ function forecastGroup(ctx: Ctx): HTMLElement | null {
   if (list.childElementCount === 0) list.append(h('li', 'fact', t('ui.plan.forecast_nothing')));
   group.append(list);
   const notes = h('ul', 'facts');
+  // What puts the family's unity at risk comes first: a season without an evening together, or without rest days.
+  // Words only, from the plan as it stands; each goes away when the plan has it.
+  const plan = ctx.host.plan();
+  if (plan.worship === 'none') notes.append(h('li', 'fact fact-risk', t('ui.forecast.no_worship')));
+  if (!plan.rest) notes.append(h('li', 'fact fact-risk', t('ui.forecast.no_rest')));
   for (const note of forecastNotes(forecast)) notes.append(h('li', 'fact', lineText(note)));
   group.append(notes);
   return group;

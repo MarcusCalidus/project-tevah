@@ -72,7 +72,12 @@ export function buildBar(ctx: Ctx, view: PlayerView): HTMLElement {
   });
   bar.append(unity);
 
-  if (!compact) bar.append(h('span', 'bar-stage', stageLine(view)));
+  if (!compact) {
+    // On one line the stage's text may be cut short with an ellipsis; its full text is the title and stays in the page.
+    const stage = h('span', 'bar-stage', stageLine(view));
+    stage.title = stage.textContent ?? '';
+    bar.append(stage);
+  }
 
   const saving = ctx.host.saving();
   if (saving !== 'ok') {
