@@ -605,6 +605,7 @@ describe('controller: hidden values stay inside', () => {
       status: controller.status(),
       checkOrder: controller.checkOrder('shem', { task: 'fell', hex: homeForest }),
       ordersAt: map.hexes.map((_, i) => controller.ordersAt('shem', i)),
+      outlookAt: controller.outlookAt('shem', { task: 'fell', hex: homeForest }),
       forecast: controller.forecast(),
       skillStatus: controller.skillStatus(),
       stageStatus: controller.stageStatus(),

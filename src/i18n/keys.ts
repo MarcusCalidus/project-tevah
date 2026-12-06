@@ -21,6 +21,9 @@ import type {
   MaterialId,
   MemberId,
   DesignRefusal,
+  OutlookAmount,
+  OutlookLimit,
+  OutlookResource,
   PrepareTopic,
   RefusalReason,
   RegionId,
@@ -741,4 +744,49 @@ export function forecastNotes(forecast: ForecastNotesInput): readonly Line[] {
   }
   notes.push(forecast.yearsLeft === null ? line('ui.forecast.years_unknown') : line('ui.forecast.years_left', { years: forecast.yearsLeft }));
   return notes;
+}
+
+// ---------------------------------------------------------------- The outlook of an order
+
+const OUTLOOK_KEYS: Readonly<Record<OutlookResource, TextKey>> = {
+  logs: 'ui.outlook.res.logs',
+  beams: 'ui.outlook.res.beams',
+  raw_tar: 'ui.outlook.res.raw_tar',
+  pitch: 'ui.outlook.res.pitch',
+  larder: 'ui.outlook.res.larder',
+  stores: 'ui.outlook.res.stores',
+  pile_logs: 'ui.outlook.res.pile_logs',
+  pile_raw_tar: 'ui.outlook.res.pile_raw_tar',
+  timber: 'ui.outlook.res.timber',
+  sown: 'ui.outlook.res.sown',
+  tended: 'ui.outlook.res.tended',
+  crop: 'ui.outlook.res.crop',
+  explored: 'ui.outlook.res.explored',
+  stage: 'ui.outlook.res.stage',
+  tools_repaired: 'ui.outlook.res.tools_repaired',
+  skill_points: 'ui.outlook.res.skill_points',
+};
+/** The sentence part for one amount that an order gives or takes ("{amount} logs"). */
+export const outlookKey = (resource: OutlookResource): TextKey => OUTLOOK_KEYS[resource];
+
+const OUTLOOK_LIMIT_KEYS: Readonly<Record<OutlookLimit, TextKey>> = {
+  timber: 'ui.outlook.limit.timber',
+  pile: 'ui.outlook.limit.pile',
+  stock: 'ui.outlook.limit.stock',
+  stage: 'ui.outlook.limit.stage',
+  field: 'ui.outlook.limit.field',
+  price: 'ui.outlook.limit.price',
+};
+/** What cut an order's yield, in words. */
+export const outlookLimitKey = (limit: OutlookLimit): TextKey => OUTLOOK_LIMIT_KEYS[limit];
+
+/** One amount of an outlook as a phrase; "about" is said only where the amount is not exact. Names stand without an article. */
+export function outlookText(amount: OutlookAmount): string {
+  const phrase = t(outlookKey(amount.resource), {
+    amount: Math.round(amount.amount * 10) / 10,
+    stage: amount.stage ? t(stageKey(amount.stage)) : '',
+    set: amount.set ? t(toolSetKey(amount.set)) : '',
+    skill: amount.skill ? t(skillKey(amount.skill)) : '',
+  });
+  return amount.exact ? phrase : t('ui.outlook.about', { line: phrase });
 }

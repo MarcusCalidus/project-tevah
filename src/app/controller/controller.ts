@@ -15,6 +15,7 @@ import {
   forecast,
   isThreatened,
   newCampaign,
+  orderOutlook,
   ordersAt,
   pathTo,
   playerView,
@@ -528,6 +529,10 @@ export async function createController(options: ControllerOptions): Promise<Cont
     ordersAt: (member, hex) => {
       const c = held();
       return c ? ordersAt(c, member, hex) : null;
+    },
+    outlookAt: (member, order) => {
+      const c = held();
+      return c ? orderOutlook(c, model.plan, member, order) : null;
     },
     forecast: () => {
       const c = held();

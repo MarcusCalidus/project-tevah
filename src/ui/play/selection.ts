@@ -4,7 +4,7 @@
  * chosen it offers "Choose on the map" and the suggested places, so that orders can be given member first as well.
  */
 import { t } from '../../i18n/index.ts';
-import { cargoKey, memberKey, orderKey, smithRepairKey, terrainKey } from '../../i18n/keys.ts';
+import { cargoKey, memberKey, orderKey, outlookLimitKey, outlookText, smithRepairKey, terrainKey, toolSetKey } from '../../i18n/keys.ts';
 import { getMap } from '../../sim/index.ts';
 import type { MemberId, Order, OrderCheck, PlayerView } from '../../sim/index.ts';
 import { missingLine } from '../design/missing.ts';
@@ -54,6 +54,21 @@ function orderRow(ctx: Ctx, member: MemberId, hex: number, order: Order, check: 
   if (order.task === 'haul') main.append(h('span', 'order-detail', t(cargoKey(order.cargo))));
   if (order.task === 'visit_smith') for (const set of order.sets) main.append(h('span', 'order-detail', t(smithRepairKey(set))));
   if (check.ok) {
+    // What the order gives and takes this season: the simulation's own arithmetic, said in words and numbers from keys.
+    const outlook = ctx.host.outlookAt(member, order);
+    if (outlook?.ok) {
+      const view = outlook.outlook;
+      for (const [title, amounts, kind] of [[t('ui.outlook.gives_title'), view.gives, 'gives'], [t('ui.outlook.takes_title'), view.takes, 'takes']] as const) {
+        const shown = amounts.filter((amount) => amount.amount > 0);
+        if (shown.length === 0) continue;
+        const group = h('span', `order-detail outlook ${kind}`);
+        group.append(h('b', 'outlook-title', title));
+        for (const amount of shown) group.append(h('span', 'outlook-amount', outlookText(amount)));
+        main.append(group);
+      }
+      if (view.wears) main.append(h('span', 'order-detail outlook-wears', t('ui.outlook.wears', { set: t(toolSetKey(view.wears)) })));
+      if (view.limit) main.append(h('span', 'order-detail outlook-limit', t(outlookLimitKey(view.limit))));
+    }
     if (order.task !== 'stay') main.append(h('span', 'order-detail', t('ui.hex.travel', { cost: shownAmount(check.cost) })));
     if (ctx.host.isThreatened(hex) === true) main.append(h('span', 'order-detail order-warning', t('ui.hex.threatened_note')));
   } else {

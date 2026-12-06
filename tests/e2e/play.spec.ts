@@ -844,6 +844,27 @@ test('with a member chosen, enough orders are in view: three rows on a wide wind
   expect(inView).toBeGreaterThanOrEqual(layout === 'phone' ? 2 : 3);
 });
 
+test('a possible order says what it gives and takes this season, from the simulation, in words and numbers; a refused order says why and gives nothing', async ({ page }) => {
+  await openFixture(page, 'early');
+  await tile(page, 'noah').click();
+  await selection(page).locator('.place-row').first().click();
+  const possible = selection(page).locator('.order-row[data-possible="true"]');
+  await expect(possible.first()).toBeVisible();
+  // Some order gives something: its amounts carry a number and a word, and "Gives" is a title, not a count.
+  const gives = selection(page).locator('.order-row[data-possible="true"] .outlook.gives .outlook-amount');
+  await expect.poll(() => gives.count()).toBeGreaterThan(0);
+  for (const text of await gives.allInnerTexts()) expect(text).toMatch(/\d.*\S/);
+  await expect(selection(page).locator('.order-row[data-possible="true"] .outlook-title').first()).toHaveText(text('ui.outlook.gives_title'));
+  // What the worship, prayers or warnings come to is never in an outlook.
+  expect(await selection(page).innerText()).not.toMatch(/(?:worship|prayer|warn)\w*\s*[:(]?\s*\d/i);
+  // A refused order has a reason and no outlook.
+  const refused = selection(page).locator('.order-row[data-possible="false"]');
+  expect(await refused.count()).toBeGreaterThan(0);
+  await expect(refused.first().locator('.order-refusal')).toBeVisible();
+  await expect(refused.first().locator('.outlook')).toHaveCount(0);
+  await expectLayout(page, 'orders with their outlook');
+});
+
 test.describe('in the pseudo-language', () => {
   test.use({ baseURL: pseudoUrl });
 

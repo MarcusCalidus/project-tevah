@@ -633,7 +633,7 @@ svg.glyph .glyph-dashed {
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
-  width: 470px;
+  width: 490px;
   max-height: calc(100% - 150px);
   pointer-events: none;
 }
@@ -752,6 +752,22 @@ svg.glyph .glyph-dashed {
 }
 
 .order-warning {
+  font-weight: 700;
+}
+
+/* What an order gives and takes: a title and its amounts, each amount its own piece, with a gap between. */
+.outlook {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.outlook-title {
+  font-weight: 700;
+}
+
+.outlook-limit {
+  font-style: normal;
   font-weight: 700;
 }
 
@@ -1971,7 +1987,7 @@ svg.tool-pic {
   min-height: 52px;
   max-width: 210px;
   margin-right: -34px;
-  padding: 10px 46px 10px 18px;
+  padding: 10px 40px 10px 14px;
   font-size: 1.0625rem;
   border-width: 4px;
   border-radius: 26px 0 0 28px / 28px 0 0 26px;
@@ -1985,12 +2001,17 @@ svg.tool-pic {
 
 .hud-season {
   flex: 0 0 auto;
-  width: 262px;
+  width: 250px;
   transform: rotate(0.6deg);
 }
 
 .hud-bottom {
   flex: 0 0 auto;
+}
+
+.hud-season .select {
+  padding-left: 8px;
+  font-size: 0.8125rem;
 }
 
 .hud-select {
