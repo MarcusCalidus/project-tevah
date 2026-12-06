@@ -225,7 +225,7 @@ Probes that build nothing for the first 3, 5 or 10 years (they farm, warn and wo
 
 ## Proposals
 
-Measured on throwaway copies, 60 seeds per strategy. ★ marks the one to apply now.
+Measured on throwaway copies, 60 seeds per strategy. ★ marks the one this report recommends first. Both are rule values (`docs/tier1-rules.md` sections 7, 8 and 12): neither is applied, and applying either is the maintainer's decision.
 
 | # | Value, file | Now | Proposed | What it changes (measured) | Confirming run after applying |
 | --- | --- | --- | --- | --- | --- |
@@ -247,7 +247,7 @@ These cannot be fixed by a number. Each describes the problem and the options; I
 
 1. **Delay costs one year per year, not more.** The concept says every year of delay costs more work because nearby forest is used up. In the game the forest is used up by felling, whenever it happens, so a late start finds it whole; violence, which does rise with time, costs a careful player half a year in all. Options: keep it, and let the concept's sentence say that delay costs time and nothing more; or a rule under which the near forest thins with the years whatever the household does (for example, the people of the settlements fell too), which would be new and touches scope.
 2. **A wrong design costs one season if it is smaller, years if it is larger.** Material built in is kept up to the new amount and the excess is lost (section 8). So cutting corners teaches by one restarted season, and building larger "to be safe" loses up to 370 beams (4 years). Options: keep it; or let a corrected section keep no material, or all material, either way the same for both directions.
-3. **The plan for a new season starts with no worship and rest off.** Rules section 4 says the player sets both each season; the interface resets them, and "Same as last season" carries only orders. The game's most likely first failure is therefore an untouched plan (unity lost in the eighth season). Whether the settings carry over from the last season is the lead's call for the interface, unless the maintainer sees it as a rule; I list it here because it decides how most new players first meet the unity rules.
+3. **The plan for a new season starts with no worship and rest off.** Rules section 4 says the player sets both each season; the interface resets them, and "Same as last season" carries only orders. The game's most likely first failure is therefore an untouched plan (unity lost in the eighth season). Whether the settings carry over from the last season, or a new plan starts with rest on, is for the maintainer: it decides how most new players first meet the unity rules. (The lead has since made the plan say in words when neither is planned, and left the defaults as they are: `docs/progress.md`, U32.)
 
 For the lead's awareness, not a decision: the hints for the unity words do not say that the form of the evening matters (section 6). Saying how the rule works is not a counter or a reward.
 
