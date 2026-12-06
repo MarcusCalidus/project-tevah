@@ -187,11 +187,18 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
             for k, p in enumerate(pts):
                 # pull the sample point a little into the face, off its edges
                 centre = sum(pts, Vector()) / len(pts)
-                origin = p + (centre - p) * 0.04 + nrm * 0.01
+                pull = centre - p
+                # A side wall's corner on a bay border (planks, coat, plate) meets the next bay's (as it is or mirrored, of
+                # another kind, or the entrance's): it sees the ground only and is pulled up or down
+                # its face but not along it, so both sides of the border get the same shade.
+                border = abs(abs(p.x) - A.BAY / 2) < 1e-4 and abs(p.y) > A.Y_POST - 0.06 and not (kit.end and p.x < 0)
+                if border:
+                    pull.x = 0.0
+                origin = p + pull * 0.04 + nrm * 0.01
                 hit = 0.0
                 for d in dirs:
                     w = basis @ d
-                    loc, _n, _i, dist = tree.ray_cast(origin, w, max_dist)
+                    loc, _n, _i, dist = (None, None, None, None) if border else tree.ray_cast(origin, w, max_dist)
                     if loc is not None:
                         hit += 1 - 0.5 * (dist / max_dist)
                     elif w.z < -1e-4 and origin.z > -0.01:

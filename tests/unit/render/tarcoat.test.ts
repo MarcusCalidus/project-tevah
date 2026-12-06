@@ -111,8 +111,9 @@ describe('the coat of tar: seams where planks meet', () => {
     // The drawn joints move on by bandStep of a plank from course to course (each course's offset strays
     // by up to half of bandJitter, so two courses' by up to bandJitter), and each joint strays by up to
     // half of jointJitter: a joint stays at least a sixth of a plank (over half a metre) clear of every
-    // joint of the course below, and a twelfth (about a third of a metre) clear of those two and three
-    // courses below, so no joint lines up with one below (half a plank would line up every other course).
+    // joint of the course below, and a twelfth (about a third of a metre) clear of those two to five
+    // courses below, so no joint lines up with one below (half a plank would line up every other course,
+    // 0.4 every fifth).
     const step = TAR_SURFACE.bandStep;
     const spread = TAR_SURFACE.bandJitter + TAR_SURFACE.jointJitter;
     const clear = (k: number): number => {
@@ -120,8 +121,7 @@ describe('the coat of tar: seams where planks meet', () => {
       return Math.min(d, 1 - d) - spread;
     };
     expect(clear(1)).toBeGreaterThanOrEqual(1 / 6);
-    expect(clear(2)).toBeGreaterThanOrEqual(1 / 12);
-    expect(clear(3)).toBeGreaterThanOrEqual(1 / 12);
+    for (const k of [2, 3, 4, 5]) expect(clear(k), `${k} courses below`).toBeGreaterThanOrEqual(1 / 12);
     expect((1 / 6) * TAR_SURFACE.plank).toBeGreaterThan(0.5);
     expect((1 / 12) * TAR_SURFACE.plank).toBeGreaterThan(0.3);
     // No drawn joint just short of a band's end (a bay border): no sliver of another tone and no seam there.

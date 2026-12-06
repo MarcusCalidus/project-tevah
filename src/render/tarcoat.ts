@@ -41,13 +41,13 @@ export const TAR_SURFACE = {
   /**
    * How far a band's joints move on from one course to the next, as a share of a plank, how much that
    * varies, and how far each joint strays on its own: a joint stays well clear of every joint of the
-   * course below and clear of those two and three courses below (tests/unit/render/tarcoat.test.ts),
-   * so no joint lines up with one below. (Half a plank would bring every other course's joints back
-   * over each other.)
+   * course below and clear of those two to five courses below (tests/unit/render/tarcoat.test.ts),
+   * so no joint lines up with one below. Three sevenths of a plank comes back only seven courses down
+   * (half a plank would line up every other course, 0.4 every fifth).
    */
-  bandStep: 0.4,
-  bandJitter: 0.06,
-  jointJitter: 0.05,
+  bandStep: 3 / 7,
+  bandJitter: 0.03,
+  jointJitter: 0.025,
   /** No joint is drawn into a band nearer than this to the band's end, metres. */
   endClear: 0.4,
   /** Width of the dark core of a seam, metres. */

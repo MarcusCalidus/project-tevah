@@ -167,6 +167,26 @@ def tar_coat_col(tone, z0, z1, seed, ground=True):
     return f
 
 
+def border_fold(f, west, east):
+    """A side wall piece's colour that runs on over a bay border (`west`: it reaches -BAY/2, `east`:
+    +BAY/2): its pattern is laid out by the distance from that border, so the half in the next bay,
+    as it is or mirrored, has the same colour where the two meet."""
+    if not (west or east):
+        return f
+
+    def g(p):
+        d = min(([p.x + BAY / 2] if west else []) + ([BAY / 2 - p.x] if east else []))
+        return f(Vector((d, p.y, p.z)))
+
+    return g
+
+
+def border_rng(what, side, c):
+    """The random tone of a side wall piece that runs over a bay border: from its wall and course only,
+    so both halves of the plank (or of its coat) in two bays get the same."""
+    return rng_for(f"ark_border_{what}_{side}_{c}")
+
+
 def tar_col(seed, ground=True):
     """Tar: near black with a dull sheen; runs are slow vertical streaks of thicker, glossier tar."""
 
@@ -577,7 +597,8 @@ def frame_uprights(kit, op=None, suffix=""):
     for sgn in (-1, 1):
         y0, y1 = sorted((sgn * Y_IN, sgn * Y_POST))
         xa = X_IN if kit.end else -BAY / 2
-        col = wood_col(fresh_wood(rng), 3 + sgn)
+        # the plate runs on into the next bay: its tone from its wall (see border_fold)
+        col = border_fold(wood_col(fresh_wood(border_rng("plate", "south" if sgn < 0 else "north", 0)), 3 + sgn), not kit.end, True)
         abox(b, (xa, y0, z_top), (BAY / 2, y1, HW), 0, col, skip=[(0, sgn, 0), (1, 0, 0)] + ([] if kit.end else [(-1, 0, 0)]))
     if kit.end:
         col = wood_col(fresh_wood(rng), 77)
@@ -789,7 +810,12 @@ def planking(kit, op=None, suffix=""):
                     s0, s1 = shrink(a0, a1, cut0 and not o0, cut1 and not o1)
                     if kit.end and wall.side != "west" and a0 <= -BAY / 2 + 1e-6:
                         s0 = X_END  # the true end at the corner shows its end grain
-                    col = wood_col(fresh_wood(rng), c * 3.1 + a0)
+                    west = wall.side != "west" and not kit.end and a0 <= -BAY / 2 + 1e-6
+                    east = wall.side != "west" and a1 >= BAY / 2 - 1e-6
+                    if west or east:
+                        col = border_fold(wood_col(fresh_wood(border_rng("plank", wall.side, c)), c * 3.1), west, east)
+                    else:
+                        col = wood_col(fresh_wood(rng), c * 3.1 + a0)
                     wall_plank(b, wall, s0, s1, z0, z1, cut0, cut1, c == c1 - 1, col)
                 if op == wall.side and c == OPEN_COURSES[0] - 1:
                     # the top of the course under the opening: its sill
@@ -802,7 +828,9 @@ def planking(kit, op=None, suffix=""):
                 # the inner face of the course, one piece per bay (the opening left out)
                 lo = -Y_IN if wall.side == "west" else (X_IN if kit.end else -BAY / 2)
                 hi = Y_IN if wall.side == "west" else BAY / 2
-                col = col_scale(wood_col(fresh_wood(rng), c)(Vector((0, 0, 5))), 0.92)
+                # (a side wall's inner face runs on into the next bay: its tone from wall and course)
+                inner_rng = rng if wall.side == "west" else border_rng("inner", wall.side, c)
+                col = col_scale(wood_col(fresh_wood(inner_rng), c)(Vector((0, 0, 5))), 0.92)
                 spans = [(lo, -OPEN_HALF), (OPEN_HALF, hi)] if open_course(op, wall.side, c) else [(lo, hi)]
                 for a, b_ in spans:
                     poly(b, [P(a, z0, PLANK_T), P(b_, z0, PLANK_T), P(b_, z1, PLANK_T), P(a, z1, PLANK_T)], MAT, col, -wall.out, wall.along)
@@ -834,7 +862,12 @@ def tar_outside(kit, op=None, suffix=""):
                 cuts = [lo] + sorted(pattern[c]) + [hi]
                 pieces = [(a0, a1, False, False) for a0, a1 in zip(cuts, cuts[1:])]
                 for a0, a1, _c0, _c1, o0, o1 in clip_opening(pieces, open_course(op, wall.side, c)):
-                    col = tar_coat_col(rng.random(), z0, z1, seed)
+                    west = wall.side != "west" and not kit.end and a0 <= -BAY / 2 + 1e-6
+                    east = wall.side != "west" and a1 >= BAY / 2 - 1e-6
+                    if west or east:
+                        col = border_fold(tar_coat_col(border_rng("coat", wall.side, c).random(), z0, z1, seed), west, east)
+                    else:
+                        col = tar_coat_col(rng.random(), z0, z1, seed)
                     poly(b, [P(a0, z0, -TAR), P(a1, z0, -TAR), P(a1, z1, TILT_TAR - TAR), P(a0, z1, TILT_TAR - TAR)], "tar_coat", col, wall.out, wall.along)
                     poly(b, [P(a0, z0, -TAR), P(a1, z0, -TAR), P(a1, z0, TILT_TAR - TAR), P(a0, z0, TILT_TAR - TAR)], "tar_coat", col, (0, 0, -1), wall.along)
                     for a, o, flag in ((a0, -wall.along, o0), (a1, wall.along, o1)):
@@ -846,6 +879,8 @@ def tar_outside(kit, op=None, suffix=""):
             # the top edge of the coat where the step ends
             z = course_z(c1 - 1)[1]
             col = tar_coat_col(0.5, z - 1, z, seed)
+            if wall.side != "west":
+                col = border_fold(col, not kit.end, True)
             poly(b, [P(lo, z, TILT_TAR - TAR), P(hi, z, TILT_TAR - TAR), P(hi, z, TILT), P(lo, z, TILT)], "tar_coat", col, (0, 0, 1), wall.along)
 
 

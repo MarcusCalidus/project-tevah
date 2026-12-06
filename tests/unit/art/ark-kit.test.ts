@@ -33,7 +33,7 @@ interface Glb {
   nodes: { name: string; mesh?: number; translation?: number[] }[];
   meshes: { primitives: { indices: number; material?: number; attributes: Record<string, number> }[] }[];
   materials?: { name: string }[];
-  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number }[];
+  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; type?: string }[];
   bufferViews: { byteOffset?: number; byteStride?: number }[];
 }
 
@@ -54,6 +54,8 @@ interface Prim {
   pos: Float32Array;
   nor: Float32Array;
   index: Uint32Array;
+  /** Vertex colours, RGB 0..1 (empty where the primitive has none). */
+  col: Float32Array;
 }
 
 /** Every primitive of a node: material name, positions and normals (in the node's frame), indices. */
@@ -79,7 +81,24 @@ function prims(name: string, node: string): Prim[] {
     const index = new Uint32Array(ia.count);
     for (let i = 0; i < ia.count; i++) index[i] = ia.componentType === 5125 ? g.bin.readUInt32LE(io + i * 4) : g.bin.readUInt16LE(io + i * 2);
     const material = prim.material !== undefined ? (g.json.materials?.[prim.material]?.name ?? '') : '';
-    return { material, pos: vec3(prim.attributes.POSITION as number), nor: vec3(prim.attributes.NORMAL as number), index };
+    const col = new Float32Array(0);
+    const ca = prim.attributes.COLOR_0 !== undefined ? g.json.accessors[prim.attributes.COLOR_0] : undefined;
+    if (ca) {
+      const v = g.json.bufferViews[ca.bufferView];
+      const n = ca.type === 'VEC4' ? 4 : 3;
+      const size = ca.componentType === 5126 ? 4 : ca.componentType === 5123 ? 2 : 1;
+      const stride = v?.byteStride ?? n * size;
+      const o = (v?.byteOffset ?? 0) + (ca.byteOffset ?? 0);
+      const out = new Float32Array(ca.count * 3);
+      for (let i = 0; i < ca.count; i++) {
+        for (let k = 0; k < 3; k++) {
+          const at = o + i * stride + k * size;
+          out[i * 3 + k] = size === 4 ? g.bin.readFloatLE(at) : size === 2 ? g.bin.readUInt16LE(at) / 65535 : (g.bin[at] as number) / 255;
+        }
+      }
+      return { material, pos: vec3(prim.attributes.POSITION as number), nor: vec3(prim.attributes.NORMAL as number), index, col: out };
+    }
+    return { material, pos: vec3(prim.attributes.POSITION as number), nor: vec3(prim.attributes.NORMAL as number), index, col };
   });
 }
 
@@ -186,6 +205,57 @@ describe('the plank joints of the side walls (models_ark.py, wall_pattern)', () 
         });
       }
     }
+  });
+});
+
+describe('the side walls over the bay borders', () => {
+  /** The colours of a node's vertices that lie on one of its bay's borders, on a side wall, by place and facing. */
+  function borderColours(file: string, node: string, mirror: boolean, east: boolean): Map<string, number[]> {
+    const out = new Map<string, number[]>();
+    for (const g of prims(file, node)) {
+      if (g.col.length === 0) continue;
+      for (let i = 0; i < g.pos.length / 3; i++) {
+        const x = (mirror ? -1 : 1) * (g.pos[i * 3] as number);
+        const z = g.pos[i * 3 + 2] as number;
+        if (Math.abs(x - (east ? 1 : -1) * (BAY_M / 2)) > 1e-3 || Math.abs(z) < (50 * 0.445) / 2 - 0.4) continue;
+        const nx = (mirror ? -1 : 1) * (g.nor[i * 3] as number);
+        const key = [g.pos[i * 3 + 1], z, nx, g.nor[i * 3 + 1], g.nor[i * 3 + 2]].map((v) => (v as number).toFixed(3)).join(',');
+        out.set(key, [g.col[i * 3] as number, g.col[i * 3 + 1] as number, g.col[i * 3 + 2] as number]);
+      }
+    }
+    return out;
+  }
+
+  it('have planks and their coat of one colour where two bays meet, at every kind of border, full and low detail', () => {
+    let pairs = 0;
+    for (const d of DESIGNS) {
+      const view = playerView(fixtureState('complete'));
+      const plan = arkPlan(getMap(), { ...view, design: { ...view.design, ...d } });
+      if (!plan) throw new Error('no plan');
+      for (const step of ['frame_2', 'frame_3', 'frame_4', ...COAT_STEPS]) {
+        const pieces = plan.pieces.filter((p) => stepNode(p.node) === step);
+        for (let b = 0; b + 1 < plan.shape.bays; b++) {
+          const w = pieces.find((p) => p.bay === b);
+          const e = pieces.find((p) => p.bay === b + 1);
+          if (!w || !e) throw new Error(`no ${step} in bay ${b} or ${b + 1}`);
+          for (const low of ['', '_lod1']) {
+            const file = (p: ArkPiece): string => (p.file === 'end' ? 'ark_bay_end' : 'ark_bay_mid') + low;
+            // The west bay's east border and the east bay's west border, as placed.
+            const a = borderColours(file(w), w.node, w.mirror, true);
+            const c = borderColours(file(e), e.node, e.mirror, false);
+            expect(a.size, `${d.hull_length} ${d.door_position} ${step}${low} bays ${b}|${b + 1}`).toBeGreaterThan(0);
+            for (const [key, ca] of a) {
+              const cb = c.get(key);
+              if (!cb) continue;
+              pairs++;
+              const diff = Math.max(...ca.map((v, k) => Math.abs(v - (cb[k] as number))));
+              expect(diff, `${d.hull_length} ${d.door_position} ${step}${low} bays ${b}|${b + 1} (${w.mirror ? 'mirrored' : 'as is'}|${e.mirror ? 'mirrored' : 'as is'}) at ${key}`).toBeLessThan(0.01);
+            }
+          }
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(1000);
   });
 });
 
