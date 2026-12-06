@@ -66,7 +66,7 @@ Marco gave a brief for a polish pass on the map with no change to the simulation
 
 **Test status**
 
-The gate passed before the review's fixes (1,699 unit tests, 1,459 browser tests). After them: see the gate run before the merge.
+`npm run gate` passes on the branch with today's `main` merged (664eeda): lint, type check, strings, the content check, 1,722 unit tests, the quick campaign, the build, and 1,459 browser tests at the three sizes in English and German (13 minutes with three workers). It also passed once before the review's fixes.
 
 **Pictures**
 
