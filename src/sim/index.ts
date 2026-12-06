@@ -47,8 +47,14 @@ export { newGame } from './newgame.ts';
 export { resolveSeason } from './resolve.ts';
 /** What one member's order produced or is expected to produce. */
 export type { Output } from './resolve.ts';
-/** emptyPlan(): the plan a new season starts with: rest days kept (decision 89), no worship evening, everybody stays. */
+/** emptyPlan(): a plan with only rest days kept (decision 89): no worship evening, no focus, everybody stays. */
 export { emptyPlan } from './api.ts';
+/**
+ * seasonPlan(source, previous): the plan a new season starts with (decision 123): emptyPlan() with
+ * the skill in focus of `previous` kept while it can still be the focus (not yet learned). Null
+ * `previous`: no focus. Never picks a skill of its own.
+ */
+export { seasonPlan } from './api.ts';
 
 // The map (section 2).
 /**
