@@ -16,8 +16,17 @@ import { checkCreditLinks, checkCredits, isCcBy } from '../assets/credits.ts';
 
 export const ASSETS_DIR = 'assets';
 export const MANIFEST_PATH = 'assets/manifest.json';
-/** The size budget for everything under `assets/` (the manifest itself not counted). One constant. */
-export const ASSET_BUDGET_BYTES = 25 * 1024 * 1024;
+/**
+ * The two size limits (CONTRIBUTING section 4). Each counts the files it names and nothing else; the manifest, licence texts and
+ * `.gitkeep` count in neither (they are excluded before any sum, as they always were: a licence text that lies under
+ * `assets/audio/` is a few kilobytes of text that must travel with its files and needs no entry).
+ *
+ * - `ASSET_BUDGET_BYTES`: 32 MiB (decision 133) for every counted file under `assets/` that is not under `assets/audio/`: models, textures, fonts.
+ * - `AUDIO_BUDGET_BYTES`: 40 MiB (decision 121) for every counted file under `assets/audio/`. A file there that is no sound file is refused.
+ */
+export const ASSET_BUDGET_BYTES = 32 * 1024 * 1024;
+export const AUDIO_BUDGET_BYTES = 40 * 1024 * 1024;
+export const AUDIO_DIR = `${ASSETS_DIR}/audio/`;
 
 export const TEXTURE_EXTENSIONS: readonly string[] = [
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'apng', 'cur', 'jxl', 'psd', 'jfif', 'jp2', 'ktx', 'ktx2', 'basis', 'dds', 'hdr', 'exr', 'tga', 'xcf', 'kra',
@@ -345,15 +354,30 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   return problems;
 }
 
+/** The files under `assets/` that count: not the manifest, not `.gitkeep`, not a licence text (a text by its name and its bytes). */
+function countedFiles(root: string): string[] {
+  const dir = join(root, ASSETS_DIR);
+  return walk(dir)
+    .map((file) => posix(relative(root, file)))
+    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !(isLicenceFile(file) && !isAudioByContent(join(root, file))));
+}
+
+/** The two sums the limits are checked against, in bytes: files under `assets/audio/`, and every other counted file under `assets/`. */
+export function assetSizes(root: string): { audio: number; other: number } {
+  const sizes = { audio: 0, other: 0 };
+  for (const file of countedFiles(root)) sizes[file.startsWith(AUDIO_DIR) ? 'audio' : 'other'] += statSync(join(root, file)).size;
+  return sizes;
+}
+
+const mib = (bytes: number): string => `${(bytes / 1048576).toFixed(2)} MiB (${bytes} bytes)`;
+
 /** Problems with `assets/` and its manifest. With no `assets/` folder there are none. */
 export function checkManifest(root: string): string[] {
   const dir = join(root, ASSETS_DIR);
   if (!existsSync(dir)) return [];
   const problems: string[] = [];
   const manifestFile = join(root, MANIFEST_PATH);
-  const files = walk(dir)
-    .map((file) => posix(relative(root, file)))
-    .filter((file) => file !== MANIFEST_PATH && !file.endsWith('/.gitkeep') && !(isLicenceFile(file) && !isAudioByContent(join(root, file))));
+  const files = countedFiles(root);
 
   let entries: unknown[] = [];
   if (!existsSync(manifestFile)) {
@@ -381,9 +405,10 @@ export function checkManifest(root: string): string[] {
     }
   });
 
-  let total = 0;
   for (const file of files) {
-    total += statSync(join(root, file)).size;
+    if (file.startsWith(AUDIO_DIR) && !isAudio(file) && !isAudioByContent(join(root, file))) {
+      problems.push(`${file}: ${AUDIO_DIR} holds sound files only (instrument samples, ambient recordings, narration clips); a model, texture or font goes elsewhere under ${ASSETS_DIR}/ and counts against its own limit (CONTRIBUTING section 4).`);
+    }
     if (isAudio(file) || isAudioByContent(join(root, file))) {
       if (!isAudio(file)) {
         problems.push(`${file}: its first bytes are an audio container but its name says otherwise; audio is allowed only with an audio extension, on record (CONTRIBUTING section 4).`);
@@ -427,8 +452,12 @@ export function checkManifest(root: string): string[] {
   for (const path of listed.keys()) {
     if (!existsSync(join(root, path))) problems.push(`${path}: is in ${MANIFEST_PATH} but the file does not exist.`);
   }
-  if (total > ASSET_BUDGET_BYTES) {
-    problems.push(`${ASSETS_DIR}/ is ${(total / 1048576).toFixed(1)} MB, over the budget of ${(ASSET_BUDGET_BYTES / 1048576).toFixed(0)} MB (ASSET_BUDGET_BYTES in tools/asset-check/check.ts).`);
+  const sizes = assetSizes(root);
+  if (sizes.other > ASSET_BUDGET_BYTES) {
+    problems.push(`${ASSETS_DIR}/ outside ${AUDIO_DIR} (models, textures, fonts) is ${mib(sizes.other)}, over the budget of ${mib(ASSET_BUDGET_BYTES)} (ASSET_BUDGET_BYTES in tools/asset-check/check.ts; decision 133, CONTRIBUTING section 4).`);
+  }
+  if (sizes.audio > AUDIO_BUDGET_BYTES) {
+    problems.push(`${AUDIO_DIR} (sound) is ${mib(sizes.audio)}, over the budget of ${mib(AUDIO_BUDGET_BYTES)} (AUDIO_BUDGET_BYTES in tools/asset-check/check.ts; decision 121, CONTRIBUTING section 4).`);
   }
   return problems;
 }

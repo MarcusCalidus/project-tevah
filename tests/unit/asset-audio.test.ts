@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkBuild, checkManifest, checkStray, isLicenceFile, looksLikeAudio } from '../../tools/asset-check/check.ts';
+import { ASSET_BUDGET_BYTES, AUDIO_BUDGET_BYTES, assetSizes, checkBuild, checkManifest, checkStray, isLicenceFile, looksLikeAudio } from '../../tools/asset-check/check.ts';
 import { renderCredits } from '../../tools/assets/credits.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
@@ -231,5 +232,76 @@ describe('the review\'s three tightenings', () => {
     for (const page of ['https://creativecommons.org/licenses/by/4.0-anything', 'https://creativecommons.org/licenses/by/4.0/evil', 'https://creativecommons.org/licenses/by/4.0/legalcode.x', 'https://creativecommons.org/licenses/by/4.01', 'https://creativecommons.org/licenses/by/4.0?x=1', 'https://creativecommons.org/licenses/by/4.0#a', 'https://creativecommons.org/licenses/by/4x0/', 'https://creativecommons.org/licenses/by/3.0/', 'http://creativecommons.org/licenses/by/4.0/', 'https://creativecommons.org/licenses/by-sa/4.0/']) {
       expect(one(SAMPLE, 'sample', { ...CCBY, licencePage: page }), page).toContain('licencePage');
     }
+  });
+});
+
+describe('the two size limits (decisions 133 and 121)', () => {
+  const MIB = 1024 * 1024;
+  /** A repository with one file of this size per path, each on record. */
+  function sized(files: Record<string, { size: number; kind: string; extra?: Record<string, unknown> }>): string {
+    const root = repo({}, []);
+    const entries: unknown[] = [];
+    mkdirSync(join(root, 'assets'), { recursive: true });
+    for (const [path, { size, kind, extra }] of Object.entries(files)) {
+      const body = Buffer.alloc(size, 1);
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), body);
+      entries.push(entry(path, '', kind, { sha256: createHash('sha256').update(body).digest('hex'), ...extra }));
+    }
+    writeFileSync(join(root, 'assets/manifest.json'), JSON.stringify({ files: entries }));
+    return root;
+  }
+  const text = (root: string): string => checkManifest(root).join('\n');
+
+  it('has 32 MiB for models, textures and fonts and 40 MiB for audio', () => {
+    expect(ASSET_BUDGET_BYTES).toBe(32 * MIB);
+    expect(AUDIO_BUDGET_BYTES).toBe(40 * MIB);
+  });
+
+  it('passes exactly at each limit and fails one byte over it, each on its own', () => {
+    expect(text(sized({ 'assets/models/a.glb': { size: ASSET_BUDGET_BYTES, kind: 'model' } }))).toBe('');
+    expect(text(sized({ 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES, kind: 'sample' } }))).toBe('');
+    const over = text(sized({ 'assets/models/a.glb': { size: ASSET_BUDGET_BYTES + 1, kind: 'model' } }));
+    expect(over).toContain('over the budget of 32.00 MiB');
+    expect(over).toContain('ASSET_BUDGET_BYTES');
+    expect(over).toContain('decision 133');
+    expect(over).not.toContain('AUDIO_BUDGET_BYTES');
+    const overAudio = text(sized({ 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES + 1, kind: 'sample' } }));
+    expect(overAudio).toContain('over the budget of 40.00 MiB');
+    expect(overAudio).toContain('AUDIO_BUDGET_BYTES');
+    expect(overAudio).toContain('decision 121');
+    expect(overAudio).not.toContain('ASSET_BUDGET_BYTES');
+  });
+
+  it('does not count audio against the 32 MiB, nor models against the 40 MiB', () => {
+    const both = sized({ 'assets/models/a.glb': { size: ASSET_BUDGET_BYTES, kind: 'model' }, 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES, kind: 'sample' } });
+    expect(text(both)).toBe('');
+    expect(assetSizes(both)).toEqual({ audio: AUDIO_BUDGET_BYTES, other: ASSET_BUDGET_BYTES });
+    expect(text(sized({ 'assets/models/a.glb': { size: 33 * MIB, kind: 'model' } }))).toContain('over the budget');
+    expect(text(sized({ 'assets/models/a.glb': { size: 31 * MIB, kind: 'model' }, 'assets/audio/samples/v/a.ogg': { size: 39 * MIB, kind: 'sample' } }))).toBe('');
+  });
+
+  it('can name both when both are over', () => {
+    const found = text(sized({ 'assets/models/a.glb': { size: ASSET_BUDGET_BYTES + 1, kind: 'model' }, 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES + 1, kind: 'sample' } }));
+    expect(found).toContain('ASSET_BUDGET_BYTES');
+    expect(found).toContain('AUDIO_BUDGET_BYTES');
+  });
+
+  it('refuses a non-audio file under assets/audio/, and counts it with the models', () => {
+    const root = sized({ 'assets/audio/samples/v/cover.png': { size: 100, kind: 'texture' }, 'assets/audio/narration/en/a.glb': { size: 100, kind: 'model' } });
+    expect(text(root)).toContain('assets/audio/ holds sound files only');
+    expect(text(root)).toContain('cover.png');
+    expect(text(root)).toContain('a.glb');
+    const big = sized({ 'assets/audio/samples/v/big.glb': { size: ASSET_BUDGET_BYTES + 1, kind: 'model' } });
+    expect(text(big)).toContain('holds sound files only');
+  });
+
+  it('counts a licence text, the manifest and .gitkeep nowhere, also under assets/audio/', () => {
+    const root = sized({ 'assets/models/a.glb': { size: 10, kind: 'model' } });
+    mkdirSync(join(root, 'assets/audio/samples/v'), { recursive: true });
+    writeFileSync(join(root, 'assets/audio/samples/v/LICENSE.txt'), 'x'.repeat(5000));
+    writeFileSync(join(root, 'assets/audio/.gitkeep'), '');
+    expect(assetSizes(root)).toEqual({ audio: 0, other: 10 });
+    expect(text(root)).toBe('');
   });
 });

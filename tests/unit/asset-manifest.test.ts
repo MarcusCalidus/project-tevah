@@ -213,7 +213,7 @@ describe('asset manifest check (decisions 36 to 38)', () => {
   });
 
   it('fails when assets/ is over the size budget', () => {
-    expect(ASSET_BUDGET_BYTES).toBe(25 * 1024 * 1024);
+    expect(ASSET_BUDGET_BYTES).toBe(32 * 1024 * 1024);
     const root = repo({}, withFiles([]));
     const big = Buffer.alloc(ASSET_BUDGET_BYTES + 1, 1);
     mkdirSync(join(root, 'assets'), { recursive: true });
