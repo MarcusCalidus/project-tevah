@@ -9,7 +9,7 @@ import type { Forecast, SkillInfo, StageInfo } from './queries.ts';
 import type { DesignValues, GameState, Order, OrderCheck, SeasonPlan } from './types.ts';
 import { designMissing as missingOf, designNeeded as neededOf, playerView as viewOf, talkPossible as talkOf } from './view.ts';
 import type { PlayerView } from './view.ts';
-import { comfortPossible as comfortOf, emptyPlan as empty } from './work.ts';
+import { comfortPossible as comfortOf, emptyPlan as empty, seasonPlan as seasonPlanOf } from './work.ts';
 import { deepFreeze, owned, pathTo as pathOf } from './world.ts';
 
 /*
@@ -116,7 +116,16 @@ export function stageList(design: DesignValues): readonly StageId[] {
   return deepFreeze(listOf(design));
 }
 
-/** Section 4: the plan a new season starts with: rest days kept (decision 89), no worship evening, everybody stays. */
+/** Section 4: a plan with only rest days kept (decision 89): no worship evening, no focus, everybody stays. */
 export function emptyPlan(): SeasonPlan {
   return deepFreeze(empty());
+}
+
+/**
+ * Section 4: the plan a new season starts with, after `previous` (decision 123): rest days kept, no
+ * worship evening, everybody stays, and the skill in focus kept from `previous` until it is learned
+ * or the player changes it. With `previous` null (a new campaign), no focus.
+ */
+export function seasonPlan(source: Source, previous: SeasonPlan | null): SeasonPlan {
+  return deepFreeze(seasonPlanOf(stateOf(source), previous));
 }

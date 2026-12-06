@@ -42,6 +42,89 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Afternoon: the living world, planned (decisions 124 to 132)
+
+Marco asked for a living map with the game staying turn-based. Nothing is built yet. A survey of the code on 2026-12-06 found what exists and what is missing; the phases below were put to him and he chose all of them, each published when green.
+
+**What exists:** the eight figures with looping movements (stand, walk, carry with a sack, fell with an axe, hew with an adze, stoop, two ways of sitting), placed from the last report (`src/art/family.ts`); work spots on the building ground (`src/art/ark.ts`); a path network from home to nearby fields, the ark, the nearest forest and a ford (`src/art/features.ts`); forest piles that follow the view; frames drawn on demand at 30 a second (20 at the low level) and stopped for reduced motion, `?still=1`, a hidden page, the planning view and a software renderer (`src/render/index.ts`).
+
+**What is missing:** walking between hexes; a playback sequencer; movements for joining, coating and stirring tar; a sledge, a dragged log, a shouldered beam, a boiling place at the tar pits; piles at the building ground that follow the stocks; the report's hex for site and home work and the way between two places (read-only additions, decision 131); work sounds on `main`.
+
+| Phase | What the player sees | Order |
+| --- | --- | --- |
+| 0 | Herds graze and walk at the settlements | With the animals' step (already planned) |
+| 1 | Each member works at the place ordered, as soon as the order is given; piles at the ark follow the stocks; the family sits together at home for rest and worship | After the rebuilt interface and the herds |
+| 2 | Members walk the worn paths to their places and back; logs dragged, beams shouldered, a sledge once learned | After 1 |
+| 3 | Ending a season plays its work in about eight seconds, then the report; skippable; a setting | After 2 |
+| 4 | Axe, adze and mallet blows follow the figures | When the music session's work sounds are on `main` |
+
+**Held to, beyond CONTRIBUTING's existing rules:** a playback is computed by a pure function from the view before, the report and the view after, so it is tested without a graphics card; browser tests never wait for it; a phone that cannot keep 20 frames a second skips it by itself.
+
+## 2026-12-06 · Midday: step 10, recordings for music and ambient sound (decisions 110 to 121)
+
+Marco decided that recorded instruments may replace synthesized ones, and, asked how far that goes, answered "Music and ambient sound". He accepted version C of the recorded music in the session that ran the listening test. Step 10 (`step/10-recordings-rule`) changes the rule and the check; it adds no audio file.
+
+**In this step**
+
+- **The rule:** `CONTRIBUTING.md` section 4 (Assets, Every asset is on record, Music, Narration) and `AGENTS.md`. Instrument and choir samples and ambient recordings under CC0 or CC BY 4.0 may ship, each on record. Every other audio file stays refused, as before.
+- **The asset check** follows the rule exactly as far as it goes: an audio file passes only under `assets/audio/` (`samples/<instrument>/`, `ambience/<name>/`, `narration/<lang>/`), with one manifest entry per file, of a kind that matches its folder, under a licence its kind allows. A CC BY file of any kind needs title, author, source, licence page and whether it was changed; `docs/assets.md` has a Credits section generated from that.
+- **Documents and agent briefs** that still said no audio file ships are corrected (`docs/rules-extract.md` V15, `docs/development.md`, `README.md`, three files in `.claude/agents/`).
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R8 | How far "recorded instruments" and "ambient sound" go | Read narrowly: single notes and strokes recorded by others, never a recording of a finished piece of music; effects (tool blows, interface sounds) stay synthesized; synthesized instruments stay as the fallback; an ambient recording carries no speech that can be understood, no music, no modern sound, no rain. The check refuses a sample marked as our own | `CONTRIBUTING.md` section 4, decision 110 |
+| R9 | Scarce memory, and what is not built yet | Marco chose the full set, unpacked piece by piece, with a fallback to synthesized music (decision 115), and 40 MiB for audio beside 32 MiB for everything else (decisions 121 and 133); both limits are in the asset check. The fallback is read as four parts: phones synthesized, a device reporting little memory synthesized, a piece not unpacked in time played synthesized, a switch on the title that the game turns off after a forced reload. None of the fallback is built, and no recording is in the repository | decisions 112 to 115, 121, 133 |
+| R10 | A narration clip's licence in the manifest (decision 72 does not say) | Recorded as our own, with the text-to-speech model named as what it was built on. Nothing in the check records whether Marco has cleared a clip by ear | `tools/asset-check/check.ts` |
+| R11 | `CONTRIBUTING.md` section 1 said "Everything is drawn and synthesized in code", untrue since assets were allowed on 2026-12-05 | Reworded to what is true. Because the line stands in the section on jw.org's terms of use, the terms page was read again on 2026-12-06: what the section says of it still holds. One point for Marco: the page read today speaks of "this website" and does not name subdomains; the section keeps treating wol.jw.org as covered, which is the cautious reading | `CONTRIBUTING.md` section 1 |
+| R12 | The concept document (line 161) still says Web Audio synthesis only | Not edited: it is Marco's document. Decisions 110 and 111 are what holds | `docs/`, the concept |
+
+**Test status of step 10**
+
+- Lint, type check, strings, the content check, the unit tests (1,685 at the time), the quick campaign, both builds and the asset check passed in the branch's gate run of 2026-12-06.
+- That run was not green: of 1,459 browser tests one failed, `closing.spec.ts:109` in the `desktop-narrow` project. The same test failed two other gate runs that day, each on a machine loaded by several test runs at once, and on `main` too.
+- **The lead misread the cause at first.** He took it for a fault in the game (the closing placing the camera before the map is ready) and told Marco so. An agent reproduced the failure with logging and showed otherwise: the camera is on the ark every time; one measurement of where the ark is on screen takes about ten seconds on a loaded machine, and the test's 3 s poll cannot tell that from a camera in the wrong place. The test is corrected in its own pull request (29): it waits for the play screen's mark and measures once. No game code changed.
+- That gate run was on commit ee2dcef. The commits after it (the two size limits, the three holes closed in the asset check, records) were checked by lint, the type check, the unit tests (1,711), the asset check and two reviews, not by a second local run of the whole gate: the machine was loaded by several sessions' test runs at once, which is what made the closing test fail.
+- The branch is merged only after that correction is on `main` and CI has run the whole gate on its exact head.
+
+**Known limits of the asset check after this step** (found by the reviewer, none of them used by any file in the repository)
+
+- A check of a file's first bytes cannot see what follows them: a sound file's header with other data behind it passes as a sound.
+- Each licence text is capped at 64 KiB, but their total is not capped and they count against neither size limit.
+- A sound stored in an MP4 container with a general brand is not recognised outside `assets/` under another name.
+- To stop a model's data file from being taken for an MP3, an MPEG sound now needs two frame headers in a row: a single frame (under 2 KB, a fraction of a second) and the rare free-format MP3 pass under another name.
+
+**Measured for decision 115** (by the session that prepares the recordings; nothing of it is built into the game yet)
+
+- The set as it would ship: 458 files, 33.23 MiB, at the quality Marco accepted; the audio limit would be 34 MiB.
+- Memory once unpacked, per piece: 45 to 143 MB for most; 200 to 225 MB for the three pieces with the full orchestra (intro, finished ark, title theme in the fuller arrangement). Worst pair counted: title theme with intro, about 240 MB. The whole set at once would be 644 MB.
+- **One test on a tablet, by Marco, 2026-12-06:** an iPad with model number MNYE3FD/A (probably an iPad Pro 11-inch with an M2 chip; not checked against Apple's list), in the Claude app's web view. The title theme's notes loaded in 1.5 s and unpacked in 0.88 s; the intro was prepared on top (240 MB held) and played; no reload. Limits of the test: one of the strongest iPads, not Safari itself, and without the 3D map on screen. It says little about an iPad with 3 to 4 GB of memory.
+- Read from that: tablets get the recordings from the start, with the fallback of decision 115 as their net; phones stay synthesized (decision 113). The same pair is tried again with the map on screen once the recordings are in a build.
+
+## 2026-12-06 · Afternoon: animals that can move (decisions 100, 102 and 105)
+
+Marco allowed models of animals from free packs, chose cattle from a pack with our own sheep and goats, and decided that the pack's own CC0 statement counts although its author's site-wide licence text is stricter.
+
+**In this step** (`step/10-animals`)
+
+- **Cattle** (a cow and a bull) come from a free pack by Quaternius; **sheep and goats** (ewe, lamb, nanny, billy) are built by our own script on the pack's skeleton. Each has a low-detail file. One file of movements serves them all: `walk`, `idle`, `idle_headlow`, `eating`.
+- **The six still animals on the map are rebuilt** from the same models, so the herds at the settlements and the pen look a little different from before. Pictures: `docs/checkpoints/2026-12-06-animals/`.
+- **The map does not play the movements yet.** The renderer wires the herds in the next step; `docs/development.md` says what it needs.
+- **Records:** every file from the pack names its page, author, the CC0 licence and the day it was read, with a note that the author's site-wide text is stricter and that Marco decided the pack's own statement counts. Nothing else from the pack is in the repository (a donkey used for a proposal sheet was taken out again).
+- Assets: 23.82 of 25 MiB.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R17 | Seen from straight ahead at eye level, the bull's horns sit level across its face | Left as it is: the game's camera looks from 26° to 90° above the ground and never from there; a reviewer confirmed it from the camera's limits | `src/render/camera.ts` |
+| R18 | The sheep's and goats' ears stood out at right angles to the head seen from straight above | Turned back and down, so head and ears make no T from above | `tools/blender/models_animals.py` |
+| R19 | In the pen at the home, one cow stands across the pen's wall and two overlap | Not from this step: the placing of the still animals is as before. It goes to the step that makes the herds move | `docs/checkpoints/2026-12-06-animals/` |
+| R20 | Nobody could open the pack's page and licence text from here a second time | The art agent read them on the day of download and recorded what it read; the reviewer could not open them. A person should read the asset sources' licences once | `docs/assets.md` |
+
+**Test status:** lint, type check, strings, the content check, 1,646 unit tests, the quick campaign, both builds and the asset check pass. Of 1,459 browser tests 1,456 passed; the 3 that failed are the closing's measurements of the ark, which fail on a loaded machine on `main` too and are corrected in their own pull request. Run alone, that spec passed.
+
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.

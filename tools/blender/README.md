@@ -21,6 +21,7 @@ names both sources in its `builtOn` list.
 | `blender ... --python tools/blender/preview.py -- --each a,b` | One close-up per model in `tools/out/models/each/`: the 36 and 62 degree views, a low and a top view side by side. Use this to check shapes. |
 | `blender ... --python tools/blender/preview.py -- --stand` | **The picture that matters for the trees.** Forty trees of mixed habits on one 20 m hex, planted as the game plants a wood, seen with the game's perspective camera at three distances side by side (close at 36 degrees, middle at 50, phone at 62 with the hex 44 px wide, enlarged 4x): `stand_full.png` with the full models, `stand_lod.png` with the low-detail ones. |
 | `blender ... --python tools/blender/preview.py -- --only trees,houses` | Only the named pages (`trees`, `wood`, `houses`, `settlement`, `camp`, `animals`, `walls`, `ground`, `props`, `nature`). |
+| `blender --background --factory-startup --python tools/blender/portraits.py` | Renders the portrait tile of each family member from its figure model (`assets/textures/portraits/portrait_<member>.webp`, 256 px, three-quarter view, on the palette's `forestFloor` read from `src/art/palette.ts`) and puts the files on record in `assets/manifest.json`; run `npm run assets:manifest` after it for the checksums. `-- --only noah,shem` for some members, `-- --out DIR --png` for a look outside `assets/`. |
 
 Run them from the repository root.
 
@@ -34,13 +35,18 @@ Run them from the repository root.
 | `models_trees.py` | Stump, felled trunk, pile of logs, and the bark and trunk helpers. |
 | `textures.py` | Textures our own scripts paint: the needle cards (`assets/textures/needle_cards/`), built as geometry and rendered with Workbench onto a transparent background. |
 | `models_buildings.py` | Mud houses, the home, the store, settlement clusters, walls, wattle fence, smithy and the smith's wares, the building ground's furniture. |
-| `models_camp.py` | Tents, sheep, goats, cattle, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
+| `models_camp.py` | Tents, a stone pen, three market stalls (cloth awnings sagging between four corner poles; pots, bowls and baskets on a low board and on the ground). |
+| `animals_base.py`, `base/quaternius_animals.json` | The CC0 animal pack under the herd (decision 102): Quaternius's "Ultimate Animated Animal Pack", https://quaternius.com/packs/ultimateanimatedanimals.html. The JSON keeps the cow's and the bull's meshes, weights and skeleton and the clips walk, idle, idle_headlow and eating; the script extracted it from the pack's glTF files (`-- --extract <folder>`). On record under `buildInputs`. |
+| `models_animals.py` | The herd: the pack's cow and bull recoloured to the palette; our own ewe, lamb, nanny and billy goat built in the pack's manner on its skeleton (the cow's joints); posing from the clips. |
+| `animals_build.py` | Writes the six still models the game loads (`cattle_`, `sheep_`, `goat_` + `standing`/`grazing`), the skinned `herd_<animal>.glb` and `_lod1`, and `herd_moves.glb` (one skeleton and four clips for every animal; each file holds its size in a joint `size`). **Its docstring is the renderer's contract for playing them.** |
+| `preview_animals.py` | `preview.py -- --animals`: the herd's sheets in `tools/out/models/animals/`. |
 | `models_props.py` | Tools (axe, adze, mallet), tar seep, tar heap, pot over a fire pit. |
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
 | `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
 | `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
 | `figures_moves.py` | The eight looping moves (stand, walk, carry, fell, hew, stoop, sit_a, sit_b), solved with forward and two-bone IK, written as `figure_moves.glb`. |
 | `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
+| `portraits.py` | The family's portrait tiles for the interface, rendered from the figure models with the preview's skinning (`preview.py` is imported for it). |
 | `glb_io.py` | A small glTF reader: the preview skins the figures from the files as the game will. |
 | `models_ark.py` | The ark as a kit of bays: every build step a node (frame, decks, compartments or open holds, tar outside and inside, light gap and roof, the three entrances). |
 | `models_ark_lod.py` | The kit in low detail (same nodes) and the far stand-ins. |
@@ -71,7 +77,7 @@ Run them from the repository root.
 
 - No model above 20,000 triangles.
 - A tree has 300 to 1,500 triangles; its low-detail version (`<name>_lod1`, for distance) at most 150, with the same outline and tones.
-- All of `assets/` stays under 25 MB.
+- Everything under `assets/` outside `assets/audio/` stays under 32 MiB, and audio under 40 MiB on its own. The numbers are in `tools/asset-check/limits.json`, which the asset check and `build.py` both read; `build.py` enforces the first.
 - The ark (`ark_build.py`): the commanded ark complete at full detail, without gear, at most 70,000 triangles; in low detail at most 7,000; all ark files together under 4 MB.
 
 The build fails when one of these is broken. `tools/out/models/build-report.json` lists every model's triangles, bytes and size.

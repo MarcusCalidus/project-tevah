@@ -244,15 +244,19 @@ describe('the stored plan record', () => {
     expect(again.view()!.turn).toBe(state.turn);
   });
 
-  it('lastPlan is the plan of the last resolved season; it is never applied', async () => {
+  it('lastPlan is the plan of the last resolved season; it is never applied (only its skill in focus stays, decision 123)', async () => {
     const stores = memorySaveStores();
     const controller = await newController(stores, 6);
     expect(controller.lastPlan()).toBeNull();
     await applyPlan(controller, referenceTurn(newCampaign(6).current).plan);
     const played = controller.plan();
+    expect(played.focusSkill).not.toBeNull();
     await controller.dispatch({ type: 'end_season' });
     expect(controller.lastPlan()).toEqual(played);
-    expect(controller.plan()).toEqual(emptyPlan());
+    expect(controller.plan()).toEqual({ ...emptyPlan(), focusSkill: played.focusSkill });
+    // The plan record written after the season holds it, so a reload starts with it too.
+    await controller.flush();
+    expect((await createController({ stores })).plan()).toEqual(controller.plan());
   });
 });
 

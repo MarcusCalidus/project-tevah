@@ -82,6 +82,15 @@ export interface Timeline {
   readonly parts: readonly PartId[];
 }
 
+/**
+ * Whether two timelines keep the same time: every bar line at the same moment, and the same ring at the end. Only
+ * then can one be played in the other's place, as the fuller arrangement of a piece is in the place of the piece.
+ */
+export function sameBars(one: Timeline, other: Timeline): boolean {
+  if (one.barTimes.length !== other.barTimes.length || one.piece.tail !== other.piece.tail) return false;
+  return one.barTimes.every((time, index) => Math.abs(time - (other.barTimes[index] ?? Number.NaN)) < 1e-9) && Math.abs(one.length - other.length) < 1e-9;
+}
+
 const DEFAULT_LEVEL = 0.6;
 const ACCENT = 0.14;
 /** Seconds between the strings of a rolled chord. */

@@ -23,6 +23,10 @@ files' own joints and inverse bind matrices, as the game will do it.
     blender ... --python tools/blender/preview.py -- --ark [a,b,c,d,e,f]
 writes the ark's sheets into tools/out/models/ark/ (tools/blender/preview_ark.py says which).
 
+    blender ... --python tools/blender/preview.py -- --animals
+writes the herd animals' sheets into tools/out/models/animals/ (tools/blender/preview_animals.py says
+which; set TEVAH_OLD_ANIMALS to a folder with the earlier still models for the comparison).
+
     blender ... --python tools/blender/preview.py -- --stand
 writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
 20 m hex, planted as the game plants a wood (a 2.6 m grid with 0.9 m jitter, a clearing in the
@@ -100,7 +104,7 @@ PAGES = [
     ("houses", ["home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d"]),
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
-    ("animals", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "animal"]),
+    ("animals", ["cattle_standing", "cattle_grazing", "sheep_standing", "sheep_grazing", "goat_standing", "goat_grazing"]),
     ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
     ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
@@ -1068,6 +1072,16 @@ def main():
         which = argv[i + 1].split(",") if i + 1 < len(argv) and not argv[i + 1].startswith("--") else None
         preview_ark.run(types.SimpleNamespace(**globals()), which)
         return
+    if "--animals" in argv or "--animals-check" in argv:
+        import types
+
+        import preview_animals
+
+        if "--animals-check" in argv:
+            preview_animals.run_check(types.SimpleNamespace(**globals()))
+        else:
+            preview_animals.run(types.SimpleNamespace(**globals()))
+        return
     if "--stand" in argv:
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
@@ -1141,4 +1155,5 @@ def main():
         print("page", page, "done")
 
 
-main()
+if __name__ == "__main__":
+    main()

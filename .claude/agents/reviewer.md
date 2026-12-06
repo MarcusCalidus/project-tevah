@@ -28,7 +28,7 @@ Read the code and the texts themselves. Do not rely on the commit messages or on
 - Every game rule that scripture does not state has its entry in the notes view.
 - No player-facing text in code; German and English both present for every key.
 - `src/sim` has no DOM, no clock, no `Math.random`; state is plain data.
-- Assets: no audio file; no picture from an image generator; every model, texture and font is in `assets/` and listed in `assets/manifest.json` with source, author, licence, date and checksum; third-party models and textures are CC0 and fonts are under the SIL Open Font License, or the maintainer approved the exception in `docs/decisions.md`; nothing from another game or from jw.org; nothing is loaded from a server while the game runs. You cannot open the sources: list the third-party assets for a person to check, and say so.
+- Assets: no audio file except those CONTRIBUTING section 4 allows (narration clips; recorded instrument samples and ambient recordings under CC0 or CC BY 4.0, in `assets/audio/`, on record, a CC BY one with its credit); no picture from an image generator; every model, texture and font is in `assets/` and listed in `assets/manifest.json` with source, author, licence, date and checksum; third-party models and textures are CC0 and fonts are under the SIL Open Font License, or the maintainer approved the exception in `docs/decisions.md`; nothing from another game or from jw.org; nothing is loaded from a server while the game runs. You cannot open the sources: list the third-party assets for a person to check, and say so.
 - Nothing taken from Civilization: names, icons, layouts, fonts, music, art.
 - No call to a language model at run time. No request to jw.org or wol.jw.org from the game or from any tool.
 
