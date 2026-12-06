@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCreditLinks, checkCredits } from '../assets/credits.ts';
+import { checkCreditLinks, checkCredits, isCcBy } from '../assets/credits.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
  *
- * Models, textures and fonts may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
- * Audio files, and any asset outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
+ * Models, textures, fonts and recorded sound may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
+ * Sound is of three kinds only (CONTRIBUTING section 4, decisions 72, 98, 110): `sample` (a recorded note or stroke of an instrument
+ * or a choir), `ambience` (an ambient recording) and `narration` (a pre-made speech clip). Any other audio file, and any asset
+ * outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
  * images are allowed there, and must not reach the build.
  */
 
@@ -23,19 +25,34 @@ export const TEXTURE_EXTENSIONS: readonly string[] = [
 export const MODEL_EXTENSIONS: readonly string[] = ['glb', 'gltf', 'bin', 'obj', 'mtl', 'fbx', 'stl', 'dae', 'usdz', 'usd', 'usda', 'usdc', '3ds', 'blend', 'blend1', 'ply', 'drc', 'abc', 'vrm'];
 export const FONT_EXTENSIONS: readonly string[] = ['woff', 'woff2', 'ttf', 'otf', 'eot', 'ttc'];
 export const VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'];
-/** Never allowed, anywhere (all sound is synthesized with the Web Audio API). */
+/** Sound files. Allowed only under `assets/audio/`, on record, as one of the AUDIO_KINDS; a score file (`mid`, `midi`) never. */
 export const AUDIO_EXTENSIONS: readonly string[] = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'aac', 'm4a', 'aif', 'aiff', 'mid', 'midi', 'weba', 'wma', 'amr'];
 /** Manifests that name icons and so pull in image files. Never allowed. */
 const ICON_MANIFESTS: readonly string[] = ['webmanifest'];
 
-export type AssetKind = 'model' | 'texture' | 'font';
-export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font'];
+export type AudioKind = 'sample' | 'ambience' | 'narration';
+export type AssetKind = 'model' | 'texture' | 'font' | AudioKind;
+export const AUDIO_KINDS: readonly AudioKind[] = ['sample', 'ambience', 'narration'];
+export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font', ...AUDIO_KINDS];
+/** Where each audio kind lives: one folder per instrument, ambience or language below it. */
+export const AUDIO_DIRS: Readonly<Record<AudioKind, string>> = {
+  sample: 'assets/audio/samples/',
+  ambience: 'assets/audio/ambience/',
+  narration: 'assets/audio/narration/',
+};
+/** The licences of a recorded sample and of an ambient recording (decisions 98, 110). No decision lifts this. */
+export const RECORDING_LICENCES: readonly string[] = ['CC0-1.0', 'CC-BY-4.0'];
+/** A model of one of these is allowed under CC BY (any version), credited (decision 100). */
+export const CREDITED_SUBJECTS: readonly string[] = ['animal', 'person'];
+const isAudioKind = (kind: unknown): kind is AudioKind => (AUDIO_KINDS as readonly unknown[]).includes(kind);
 
 /** Every extension that counts as an asset file. */
 export const ASSET_EXTENSIONS: readonly string[] = [...TEXTURE_EXTENSIONS, ...MODEL_EXTENSIONS, ...FONT_EXTENSIONS, ...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS, ...ICON_MANIFESTS];
 
 const ext = (file: string): string => extname(file).slice(1).toLowerCase();
 export const isAudio = (file: string): boolean => AUDIO_EXTENSIONS.includes(ext(file));
+/** A score file is audio by extension but is never a recording: scores are written in code. */
+const isScoreFile = (file: string): boolean => ['mid', 'midi'].includes(ext(file));
 export const isAssetFile = (file: string): boolean => ASSET_EXTENSIONS.includes(ext(file));
 const posix = (path: string): string => path.split(sep).join('/');
 
@@ -82,8 +99,11 @@ const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'
 /**
  * `licencePage`: the address of the licence page read on the day of download (required for every entry whose licence is not `own`,
  * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
+ * `changed` (true or false): whether the file differs from the source's original; required for a CC BY file, which must be credited
+ * with author, title, link to the source, link to the licence and this. `subject` ("animal" or "person"): what a model shows; a CC BY
+ * model is allowed only for those two (decision 100).
  */
-const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn'] as const;
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn', 'changed', 'subject'] as const;
 /** The fields of each item of `builtOn`: a third-party source a file is built on. */
 export const BUILT_ON_FIELDS = ['name', 'author', 'page', 'licence', 'licencePage'] as const;
 /** Third-party data the build reads, kept outside `assets/`: every file here is on record under `buildInputs`. */
@@ -204,6 +224,8 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   if (entry.conversion !== undefined && (typeof entry.conversion !== 'string' || entry.conversion.trim() === '')) fail('field "conversion" is empty or not a string');
   if (entry.decision !== undefined && decisionOf(entry) === undefined) fail('field "decision" is not a decision number');
   if (entry.builtOn !== undefined) problems.push(...checkBuiltOn(entry.builtOn, name));
+  if (entry.changed !== undefined && typeof entry.changed !== 'boolean') fail('field "changed" must be true or false');
+  if (entry.subject !== undefined && !(typeof entry.subject === 'string' && CREDITED_SUBJECTS.includes(entry.subject))) fail(`field "subject" must be one of ${CREDITED_SUBJECTS.join(', ')}`);
   if (typeof entry.kind === 'string' && entry.kind.trim() !== '' && !(KINDS as readonly string[]).includes(entry.kind)) fail(`kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
   if (typeof entry.date === 'string' && entry.date.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) fail(`date "${entry.date}" is not YYYY-MM-DD`);
   if (typeof entry.sha256 === 'string' && entry.sha256.trim() !== '' && !/^[0-9a-f]{64}$/.test(entry.sha256)) fail('sha256 is not 64 lower-case hex digits');
@@ -228,6 +250,33 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
   }
   const kind = entry.kind;
   if (licence === 'own' && kind === 'font') fail('a font is never "own": it comes from an open-licensed project, with the licence OFL-1.1 (CONTRIBUTING section 4)');
+
+  // A file under CC BY must be credited as the licence asks: author, title, link to the source, link to the licence, and whether it was changed.
+  if (isCcBy(licence)) {
+    const version = /^CC-BY-(\d\.\d)$/.exec(licence)?.[1] ?? '';
+    if (entry.changed === undefined) fail(`a CC BY file must be credited as the licence asks: field "changed" (true or false: whether the file differs from the original) is missing`);
+    else if (entry.changed === true && !['conversion', 'note'].some((key) => typeof entry[key] === 'string' && (entry[key] as string).trim() !== '')) fail('"changed" is true: say what was changed in "conversion" or "note"');
+    const page = typeof entry.licencePage === 'string' ? entry.licencePage.trim() : '';
+    if (page !== '' && !page.startsWith(`https://creativecommons.org/licenses/by/${version}`)) fail(`a CC BY file's "licencePage" must be the licence's page at https://creativecommons.org/licenses/by/${version}/`);
+  }
+  if (isAudioKind(kind)) {
+    const dir = AUDIO_DIRS[kind];
+    if (typeof entry.path === 'string' && entry.path.trim() !== '' && !entry.path.startsWith(dir)) fail(`a ${kind} file lives under ${dir} (CONTRIBUTING section 4)`);
+    if (kind === 'narration') {
+      // A narration clip is made by our own script from a cleared text with a text-to-speech model (decision 72): the model is on record as the source it is built on.
+      if (licence !== 'own') fail('a narration clip is made by this project\'s own script: licence "own", with the model it was made with under "builtOn" (decision 72)');
+      else {
+        if (entry.builtOn === undefined) fail('a narration clip needs "builtOn": the text-to-speech model it was made with, with its licence page (decision 72)');
+        const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+        const full = resolve(root, source);
+        const rel = relative(root, full);
+        if (source === '' || isAbsolute(source) || /^[a-z][a-z0-9+.-]*:/i.test(source) || rel.startsWith('..') || rel === '' || !existsSync(full)) fail(`licence "own" needs "source" to be a path inside the repository that exists (got "${source}")`);
+      }
+    } else if (licence !== '' && !RECORDING_LICENCES.includes(licence)) {
+      fail(`licence "${licence}" is not allowed for ${kind === 'sample' ? 'an instrument sample' : 'an ambient recording'}: recordings need ${RECORDING_LICENCES.join(' or ')}, and no decision lifts that (CONTRIBUTING section 4, decisions 98 and 110)`);
+    }
+    return problems;
+  }
   if (licence !== '' && (kind === 'model' || kind === 'texture' || kind === 'font')) {
     if (licence === 'own') {
       if (kind === 'font') {
@@ -241,13 +290,14 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
       if (!inside || !existsSync(full)) fail(`licence "own" needs "source" to be a path inside the repository that exists (got "${source}")`);
     } else {
       const standard = kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
-      if (licence !== standard) {
+      const creditedModel = kind === 'model' && isCcBy(licence) && typeof entry.subject === 'string' && CREDITED_SUBJECTS.includes(entry.subject);
+      if (licence !== standard && !creditedModel) {
         const decision = decisionOf(entry);
         const row = decision === undefined ? undefined : decisions.get(decision);
         const path = typeof entry.path === 'string' ? entry.path.trim() : '';
         const source = typeof entry.source === 'string' ? entry.source.trim() : '';
         if (row === undefined) {
-          fail(`licence "${licence}" is not allowed for a ${kind} (allowed: ${standard}, or "own"); another licence needs "decision" naming a decision in docs/decisions.md`);
+          fail(`licence "${licence}" is not allowed for a ${kind} (allowed: ${standard}${kind === 'model' ? ', CC BY for a model with "subject" animal or person (decision 100)' : ''}, or "own"); another licence needs "decision" naming a decision in docs/decisions.md`);
         } else if (!(path !== '' && row.includes(path)) && !(source !== '' && row.includes(source))) {
           fail(`decision ${decision} does not name this asset: its row in docs/decisions.md must contain the path "${path}" or the source "${source}"`);
         }
@@ -297,14 +347,28 @@ export function checkManifest(root: string): string[] {
   for (const file of files) {
     total += statSync(join(root, file)).size;
     if (isAudio(file)) {
-      problems.push(`${file}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
+      if (isScoreFile(file)) {
+        problems.push(`${file}: a MIDI file is not a recording; scores are written in code. Audio is allowed only as an instrument sample, an ambient recording or a narration clip, under ${ASSETS_DIR}/audio/ and on record (CONTRIBUTING section 4).`);
+        continue;
+      }
+      const sound = listed.get(file);
+      if (!sound) {
+        problems.push(`${file}: an audio file with no entry in ${MANIFEST_PATH}; audio is allowed only on record, as one of ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4, decisions 72, 110).`);
+        continue;
+      }
+      if (typeof sound.kind === 'string' && (KINDS as readonly string[]).includes(sound.kind) && !isAudioKind(sound.kind)) {
+        problems.push(`${file}: an audio file listed as "${sound.kind}"; audio must be kind ${AUDIO_KINDS.join(', ')} (CONTRIBUTING section 4).`);
+      }
+      if (typeof sound.sha256 === 'string' && /^[0-9a-f]{64}$/.test(sound.sha256) && sound.sha256 !== sha256(join(root, file))) {
+        problems.push(`${file}: the checksum in ${MANIFEST_PATH} does not match the file.`);
+      }
       continue;
     }
     if (isSourceFile(file)) {
       problems.push(`${file}: a source file does not ship; the game loads .glb, and sources belong to the scripts in tools/blender/ (not in ${ASSETS_DIR}/).`);
       continue;
     }
-    if (kindOfFile(file) === undefined) problems.push(`${file}: not a model, texture or font file (or a licence or credit text); ${ASSETS_DIR}/ holds those only.`);
+    if (kindOfFile(file) === undefined) problems.push(`${file}: not a model, texture or font file, a sound file on record, or a licence or credit text; ${ASSETS_DIR}/ holds those only.`);
     const entry = listed.get(file);
     if (!entry) {
       problems.push(`${file}: has no entry in ${MANIFEST_PATH}.`);
@@ -358,14 +422,14 @@ export function checkFontLicences(root: string): string[] {
 
 // ---------------------------------------------------------------- files outside assets/
 
-/** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); an audio file fails everywhere. */
+/** An asset file anywhere but `assets/` fails (screenshots under docs/checkpoints are the one exception); that includes every audio file: sound lives under `assets/audio/` only. */
 export function checkStray(root: string): string[] {
   const problems: string[] = [];
   for (const file of walk(root, skipFolder(root))) {
     if (!isAssetFile(file)) continue;
     const rel = posix(relative(root, file));
     if (rel.startsWith(`${ASSETS_DIR}/`)) continue; // judged by checkManifest, audio included
-    else if (isAudio(file)) problems.push(`${rel}: audio files are never allowed (all sound is synthesized with the Web Audio API).`);
+    else if (isAudio(file)) problems.push(`${rel}: an audio file outside ${ASSETS_DIR}/; audio is allowed only under ${ASSETS_DIR}/audio/, on record in ${MANIFEST_PATH} (CONTRIBUTING section 4).`);
     else if (rel.startsWith('docs/checkpoints/') && kindOfFile(file) === 'texture') continue;
     else problems.push(`${rel}: an image, model, font or video file outside ${ASSETS_DIR}/ (only ${ASSETS_DIR}/ may hold one, and docs/checkpoints/ images).`);
   }
@@ -378,12 +442,12 @@ export function checkStray(root: string): string[] {
 export function checkBuild(distDir: string, root: string = resolve(distDir, '..')): string[] {
   if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first.`];
   const manifestFile = join(root, MANIFEST_PATH);
-  const listed = new Map<string, string>();
+  const listed = new Map<string, { sha: string; kind: string }>();
   if (existsSync(manifestFile)) {
     try {
       const parsed: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
       if (isObject(parsed) && Array.isArray(parsed.files)) {
-        for (const entry of parsed.files) if (isObject(entry) && typeof entry.path === 'string') listed.set(entry.path, typeof entry.sha256 === 'string' ? entry.sha256 : '');
+        for (const entry of parsed.files) if (isObject(entry) && typeof entry.path === 'string') listed.set(entry.path, { sha: typeof entry.sha256 === 'string' ? entry.sha256 : '', kind: typeof entry.kind === 'string' ? entry.kind : '' });
       }
     } catch {
       // checkManifest reports it
@@ -395,9 +459,11 @@ export function checkBuild(distDir: string, root: string = resolve(distDir, '..'
     if (!isAssetFile(file)) continue;
     const rel = posix(relative(distDir, file));
     const manifestPath = `${ASSETS_DIR}/${rel}`;
-    if (isAudio(file)) problems.push(`${name}/${rel}: an audio file in the build output.`);
+    const on = listed.get(manifestPath);
+    if (isAudio(file) && (isScoreFile(file) || !on)) problems.push(`${name}/${rel}: an audio file in the build output that ${MANIFEST_PATH} does not carry (audio reaches the build from ${ASSETS_DIR}/audio/ only, on record).`);
+    else if (isAudio(file) && !isAudioKind(on?.kind)) problems.push(`${name}/${rel}: an audio file in the build output that ${MANIFEST_PATH} lists as "${on?.kind}", not as ${AUDIO_KINDS.join(', ')}.`);
     else if (!listed.has(manifestPath)) problems.push(`${name}/${rel}: an asset in the build output that is not in ${MANIFEST_PATH} (assets reach the build from ${ASSETS_DIR}/ only).`);
-    else if (listed.get(manifestPath) !== sha256(file)) problems.push(`${name}/${rel}: differs from the checksum in ${MANIFEST_PATH}.`);
+    else if (on?.sha !== sha256(file)) problems.push(`${name}/${rel}: differs from the checksum in ${MANIFEST_PATH}.`);
   }
   return problems;
 }

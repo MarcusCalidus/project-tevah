@@ -209,7 +209,7 @@ Lines marked **(lead's reading)** are consequences I drew myself. They are not i
 | D4 | Paul: prayer never changes the game's state (P5). Tevah: the concept lists prayer among the practices that restore family unity, shown in words and without a number. | The concept, which decided this. Listed here so that the difference is a known one. |
 | D5 | Paul: buttons at least 32 points tall (V13). Tevah: hit targets of 44 to 48 px. | The concept. |
 | D6 | Paul: hidden treasures, an installable offline app and humour are part of the game (P13, C3, P4). Tevah: none of them is in the tier 1 list. | Not built in tier 1 unless Marco says so. |
-| D7 | Paul: no image or audio files; everything is painted and synthesized in code (V15). Tevah: since 2026-12-05 the map is true 3D, and models, textures and fonts may be shipped under the policy in `docs/decisions.md` (decisions 35 to 38). Sound is still synthesized. | Marco's decisions 35 to 38. |
+| D7 | Paul: no image or audio files; everything is painted and synthesized in code (V15). Tevah: since 2026-12-05 the map is true 3D, and models, textures and fonts may be shipped under the policy in `docs/decisions.md` (decisions 35 to 38). Sound: since 2026-12-06 recorded instrument and choir notes and ambient recordings may be shipped under CC0 or CC BY 4.0, each on record (decisions 98, 110); effects stay synthesized. | Marco's decisions 35 to 38. |
 
 ## 7. Open points from this extract
 

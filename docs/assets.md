@@ -1,6 +1,6 @@
 # Assets and their sources
 
-This page lists the models, textures and fonts that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project's own scripts.
+This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project's own scripts.
 
 ## From others
 
@@ -20,6 +20,10 @@ This page lists the models, textures and fonts that ship with the game. It is ge
 | Rough weathered wood grain | texture | Rob Tuytel (All), Poly Haven | [polyhaven.com/a/rough_wood](https://polyhaven.com/a/rough_wood) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/wood_hewn/wood_hewn_color.webp`<br>`assets/textures/wood_hewn/wood_hewn_normal.webp`<br>`assets/textures/wood_hewn/wood_hewn_rough.webp` |
 | Source Sans 3 | font | Paul D. Hunt, Adobe | [github.com/adobe-fonts/source-sans/releases/tag/3.052R](https://github.com/adobe-fonts/source-sans/releases/tag/3.052R) | [OFL-1.1](https://github.com/adobe-fonts/source-sans/blob/3.052R/LICENSE.md) | 2026-12-06 | none | `assets/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2` |
 | Trodden, compacted earth | texture | Christopher Melani (All), Poly Haven | [polyhaven.com/a/park_dirt](https://polyhaven.com/a/park_dirt) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/earth_trodden/earth_trodden_color.webp`<br>`assets/textures/earth_trodden/earth_trodden_normal.webp`<br>`assets/textures/earth_trodden/earth_trodden_rough.webp` |
+
+## Credits
+
+No file under a licence that asks for credit (Creative Commons Attribution) is used.
 
 ## Build inputs
 

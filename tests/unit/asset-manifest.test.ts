@@ -154,16 +154,19 @@ describe('asset manifest check (decisions 36 to 38)', () => {
       expect(one('assets/a.glb', { licence: 'cc0-1.0' })).toContain('not allowed');
     });
 
+    // A CC BY file is credited as its licence asks: the fields of that are in these entries.
+    const CCBY = { licence: 'CC-BY-4.0', licencePage: 'https://creativecommons.org/licenses/by/4.0/', changed: false };
+
     it('allows another licence only with a decision number that is in docs/decisions.md', () => {
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36 })).toBe('');
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: '37' })).toBe('');
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 99 })).toContain('not allowed');
+      expect(one('assets/a.glb', { ...CCBY, decision: 36 })).toBe('');
+      expect(one('assets/a.glb', { ...CCBY, decision: '37' })).toBe('');
+      expect(one('assets/a.glb', { ...CCBY, decision: 99 })).toContain('not allowed');
       // the row must name this asset by path or by source address
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 38 })).toContain('does not name this asset');
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36, source: 'https://other.example/x' })).toBe('');
-      expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 36 })).toContain('does not name this asset');
-      expect(one('assets/b.png', { licence: 'CC-BY-4.0', decision: 37 })).toBe('');
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 3 })).toContain('not allowed');
+      expect(one('assets/a.glb', { ...CCBY, decision: 38 })).toContain('does not name this asset');
+      expect(one('assets/a.glb', { ...CCBY, decision: 36, source: 'https://other.example/x' })).toBe('');
+      expect(one('assets/b.png', { ...CCBY, decision: 36 })).toContain('does not name this asset');
+      expect(one('assets/b.png', { ...CCBY, decision: 37 })).toBe('');
+      expect(one('assets/a.glb', { ...CCBY, decision: 3 })).toContain('not allowed');
     });
 
     it('needs a licence page, an https address, for a third-party file', () => {
@@ -181,8 +184,8 @@ describe('asset manifest check (decisions 36 to 38)', () => {
     });
 
     it('needs the licence page for an approved other licence too', () => {
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36, licencePage: undefined })).toContain('missing field "licencePage"');
-      expect(one('assets/a.glb', { licence: 'CC-BY-4.0', decision: 36 })).toBe('');
+      expect(one('assets/a.glb', { ...CCBY, decision: 36, licencePage: undefined })).toContain('missing field "licencePage"');
+      expect(one('assets/a.glb', { ...CCBY, decision: 36 })).toBe('');
     });
 
     it('forbids a licence page for an "own" file', () => {
