@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HORNS, STRINGS, shapeOf } from '../../../src/audio/engine/ensemble-kinds.ts';
-import { run } from '../../../src/audio/engine/transport.ts';
+import { fadeConstant, glideConstant, run } from '../../../src/audio/engine/transport.ts';
 import type { Stage } from '../../../src/audio/engine/transport.ts';
 import { buildTimeline } from '../../../src/audio/music/timeline.ts';
 import type { TimedEvent } from '../../../src/audio/music/timeline.ts';
@@ -112,10 +112,86 @@ describe('the player goes by the audio clock', () => {
   it('frees them at once when the context has been closed', () => {
     const { clock, log, stage } = desk();
     const playback = run(clock, stage, timeline);
+    clock.currentTime = 11;
     clock.state = 'closed';
-    playback.stop();
+    playback.stop(4);
+    expect(playback.fadeLeft()).toBe(0);
     vi.advanceTimersByTime(100);
-    expect(log).toEqual(['fade 10 0.25', 'dispose']);
+    expect(log).toEqual(['fade 11 4', 'dispose']);
+  });
+
+  it('is silent at once when it is stopped before its first note: what was handed out already does not sound into a fade', () => {
+    const { clock, log, played, stage } = desk();
+    const playback = run(clock, stage, timeline, { delay: 0.9 });
+    // Its first notes are with the instruments already; the first is due at 11.02.
+    expect(played.length).toBeGreaterThan(0);
+    clock.currentTime = 10.9;
+    playback.stop(4);
+    expect(log).toEqual(['dispose']);
+    expect(playback.fadeLeft()).toBe(0);
+    expect(playback.stopped).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // From its first note on it fades as it is told.
+    const sounding = desk();
+    const second = run(sounding.clock, sounding.stage, timeline, { delay: 0.9 });
+    sounding.clock.currentTime = 11.02;
+    second.stop(4);
+    expect(sounding.log).toEqual(['fade 11.02 4']);
+  });
+
+  it('says how much of its fade is left, by the audio clock', () => {
+    const { clock, stage } = desk();
+    const playback = run(clock, stage, timeline, { loop: true });
+    clock.currentTime = 11;
+    expect(playback.fadeLeft()).toBe(0);
+    playback.stop(1.5);
+    expect(playback.fadeLeft()).toBe(1.5);
+    // The page waits, the audio clock stands still: nothing of the fade has been heard.
+    vi.advanceTimersByTime(60_000);
+    expect(playback.fadeLeft()).toBe(1.5);
+    clock.currentTime = 12;
+    expect(playback.fadeLeft()).toBe(0.5);
+    clock.currentTime = 13;
+    expect(playback.fadeLeft()).toBe(0);
+
+    // A piece that has rung out by itself did not fade.
+    const whole = desk();
+    const ended = run(whole.clock, whole.stage, timeline);
+    whole.clock.currentTime = 15.2;
+    vi.advanceTimersByTime(300);
+    expect(ended.stopped).toBe(true);
+    expect(ended.fadeLeft()).toBe(0);
+  });
+
+  it('is 60 dB down when the time of a fade is over, which is when the instruments are freed; a part has all but arrived', () => {
+    for (const seconds of [0.02, 0.25, 1.2, 4]) {
+      expect(-20 * Math.log10(Math.exp(-seconds / fadeConstant(seconds)))).toBeGreaterThanOrEqual(60);
+      expect(Math.exp(-seconds / glideConstant(seconds))).toBeLessThan(0.02);
+      // Not much sooner either: halfway through, a fade can still be heard, and a part is still on its way.
+      expect(-20 * Math.log10(Math.exp(-seconds / 2 / fadeConstant(seconds)))).toBeLessThan(40);
+      expect(Math.exp(-seconds / 2 / glideConstant(seconds))).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('takes what is no number as if nothing had been said', () => {
+    const { clock, log, played, stage } = desk();
+    const playback = run(clock, stage, timeline, { delay: Number.NaN, from: Number.NaN, parts: { harp: Number.NaN, drum: 0.5 } });
+    expect(log).toEqual(['drum 0.5 10 0']);
+    expect(played[0]?.at).toBeCloseTo(10.12, 1);
+    expect(playback.position()).toBe(0);
+    clock.currentTime = 11;
+    playback.setPart('harp', Number.NaN);
+    playback.setPart('harp', 0.5, Number.NaN);
+    playback.stop(Number.NaN);
+    expect(log).toEqual(['drum 0.5 10 0', 'harp 0.5 11 0.15', 'fade 11 0.25']);
+    expect(playback.fadeLeft()).toBe(0.25);
+
+    const endless = desk();
+    const second = run(endless.clock, endless.stage, timeline);
+    endless.clock.currentTime = 11;
+    second.stop(Number.POSITIVE_INFINITY);
+    expect(endless.log).toEqual(['fade 11 0.25']);
   });
 
   it('fades for as long as it is asked to, and frees the instruments only then', () => {
@@ -176,7 +252,7 @@ describe('the player goes by the audio clock', () => {
       bars: [
         { section: 'a', harp: ['G3:2 A3:2'], pipe: 'G4:4' },
         { section: 'a', harp: ['Bb3:2 C4:2'], pipe: 'A4:4~' },
-        { section: 'b', harp: ['D4:2 E4:2'], pipe: 'Bb4:2 C5:2' },
+        { section: 'b', harp: ['D4:2 E4:2'], pipe: 'Bb4:2~ C5:2' },
       ],
       tail: 1,
       seed: 1,
@@ -191,6 +267,9 @@ describe('the player goes by the audio clock', () => {
     const first = played.find(({ event }) => event.part === 'pipe')?.event;
     expect(first?.part === 'pipe' && first.slurred).toBe(false);
     expect(three.events.find((event) => event.part === 'pipe' && event.bar === 3)).toMatchObject({ slurred: true });
+    // Only that one: the slur onto the bar's second note is played, in this round as in every other.
+    const next = played.filter(({ event }) => event.part === 'pipe')[1]?.event;
+    expect(next?.part === 'pipe' && next.slurred).toBe(true);
     expect(playback.position()).toBeCloseTo(8.38, 2);
 
     // The next round is the whole piece, and in it the slur is played as it is written.
@@ -204,7 +283,29 @@ describe('the player goes by the audio clock', () => {
     expect(second).toContain('harp bar 3 at 12');
     const again = played.filter(({ event }) => event.part === 'pipe' && event.bar === 3)[2]?.event;
     expect(again?.part === 'pipe' && again.slurred).toBe(true);
+    // In later rounds the position counts from the top of the piece again: round two began at 14.12.
+    expect(playback.position()).toBeCloseTo(5.88, 2);
+    clock.currentTime = 27;
+    expect(playback.position()).toBeCloseTo(0.88, 2);
     playback.stop();
+  });
+
+  it('ends a piece that began at a later bar when what was played of it has rung out', () => {
+    const { clock, log, stage } = desk();
+    const ended = vi.fn();
+    const two = buildTimeline({ id: 'test.piece', tempo: 60, meter: 4, bars: [{ section: 's', harp: ['G3:4'] }, { section: 's', harp: ['A3:4'] }], tail: 1, seed: 1 });
+    const playback = run(clock, stage, two, { from: 4, onEnded: ended });
+    // One bar of four seconds from 10.12 on, and one second of ringing out.
+    clock.currentTime = 14.5;
+    vi.advanceTimersByTime(300);
+    expect(playback.position()).toBeCloseTo(8.38, 2);
+    clock.currentTime = 15.1;
+    vi.advanceTimersByTime(300);
+    expect(ended).not.toHaveBeenCalled();
+    clock.currentTime = 15.13;
+    vi.advanceTimersByTime(300);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(log).toEqual(['dispose']);
   });
 
   it('begins at the next bar line when it is asked for a moment inside a bar, and at the top when asked for more than there is', () => {
@@ -215,11 +316,14 @@ describe('the player goes by the audio clock', () => {
     expect(inside.played.map(({ event }) => event.bar)).toEqual([2]);
     playback.stop();
 
-    const beyond = desk();
-    const whole = run(beyond.clock, beyond.stage, two, { from: 99 });
-    expect(whole.position()).toBe(0);
-    expect(beyond.played.map(({ event }) => event.bar)).toEqual([1]);
-    whole.stop();
+    // The end of the piece is no bar line to begin at, and neither is a moment before its beginning.
+    for (const from of [99, 8, -3]) {
+      const beyond = desk();
+      const whole = run(beyond.clock, beyond.stage, two, { from });
+      expect(whole.position()).toBe(0);
+      expect(beyond.played.map(({ event }) => event.bar)).toEqual([1]);
+      whole.stop();
+    }
   });
 
   it('frees a piece whose context was closed under it, and tells nobody that it ended', () => {

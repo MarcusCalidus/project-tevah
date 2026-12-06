@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BREATH, CHANGE_FADE, PART_GLIDE, createProgram } from '../../../src/audio/engine/program.ts';
+import { BREATH, CHANGE_FADE, FADE_OVER, PART_GLIDE, createProgram } from '../../../src/audio/engine/program.ts';
 import type { Start } from '../../../src/audio/engine/program.ts';
+import { fadeConstant } from '../../../src/audio/engine/transport.ts';
 import type { PlayOptions, Playback } from '../../../src/audio/engine/transport.ts';
 import { buildTimeline } from '../../../src/audio/music/timeline.ts';
 
@@ -13,22 +14,28 @@ interface Started {
   readonly options: PlayOptions;
   readonly log: string[];
   at: number;
+  /** Whether its first note has sounded: a piece that is stopped before that is silent at once. */
+  heard: boolean;
   /** The piece rings out by itself. */
   end(): void;
 }
 
 /** Instruments that play nothing and remember every piece that was started on them. */
 function stand() {
+  /** The audio clock, moved by hand. */
+  const clock = { now: 0 };
   const started: Started[] = [];
   const start: Start = (id, options) => {
     if (id === 'music.none') return undefined;
     let stopped = false;
+    let gone: number | undefined;
     const log: string[] = [];
     const piece: Started = {
       id,
       options,
       log,
       at: options.from ?? 0,
+      heard: true,
       end() {
         stopped = true;
         options.onEnded?.();
@@ -40,21 +47,23 @@ function stand() {
       position: () => piece.at,
       setPart: (part, level, seconds) => log.push(`${part} ${level} ${seconds}`),
       setLoop: (loop) => log.push(`loop ${loop}`),
-      stop: (seconds) => {
+      stop: (seconds = 0.25) => {
         if (stopped) return;
         stopped = true;
         log.push(`stop ${seconds}`);
+        if (piece.heard) gone = clock.now + seconds;
       },
       get stopped() {
         return stopped;
       },
+      fadeLeft: () => (gone === undefined ? 0 : Math.max(0, gone - clock.now)),
     };
     return playback;
   };
   const program = createProgram();
   /** The pieces in the order they were started, each with what it was started with. */
   const order = (): string[] => started.map(({ id, options }) => `${id} loop ${options.loop ?? false} delay ${options.delay ?? 0} from ${options.from ?? 0}`);
-  return { program, start, started, order };
+  return { program, start, started, order, clock };
 }
 
 describe('which piece plays', () => {
@@ -69,16 +78,70 @@ describe('which piece plays', () => {
     expect(order()).toHaveLength(1);
   });
 
-  it('lets the piece before fade, and begins the next after a breath: two pieces never sound together', () => {
+  /** Decibels by which a piece is down when the given share of its fade of `seconds` is over. */
+  const down = (seconds: number, share: number): number => -20 * Math.log10(Math.exp((-share * seconds) / fadeConstant(seconds)));
+
+  it('lets the piece before fade, and begins the next when that one is more than 45 dB down', () => {
     const { program, start, started, order } = stand();
     program.open(start);
     program.playMusic('music.title', { loop: true });
     program.playMusic('music.seasons', { loop: true });
     expect(started[0]?.log).toEqual([`stop ${CHANGE_FADE}`]);
     expect(order()[1]).toBe(`music.seasons loop true delay ${BREATH} from 0`);
-    // The fade is nearly over when the next piece begins.
-    expect(BREATH).toBeGreaterThan(0.6 * CHANGE_FADE);
-    expect(BREATH).toBeLessThanOrEqual(CHANGE_FADE);
+    expect(BREATH).toBe(CHANGE_FADE * FADE_OVER);
+    for (const seconds of [0.25, CHANGE_FADE, 1.5, 4]) expect(down(seconds, FADE_OVER)).toBeGreaterThan(45);
+  });
+
+  it('waits for the fade of a stop as well, however soon the next piece is asked for', () => {
+    const { program, start, started, clock } = stand();
+    program.open(start);
+    program.playMusic('music.seasons', { loop: true });
+    clock.now = 20;
+    program.stopMusic({ fadeMs: 4000 });
+    // One second into a fade of four: the next piece begins when three of them are over.
+    clock.now = 21;
+    program.playMusic('music.title');
+    expect(started[1]?.options.delay).toBe(2);
+
+    // Asked for in the same moment as the stop.
+    clock.now = 100;
+    program.stopMusic({ fadeMs: 1500 });
+    program.playMusic('music.seasons', { loop: true });
+    expect(started[2]?.options.delay).toBe(1.5 * FADE_OVER);
+
+    // A tenth of a second after a stop that names no length.
+    clock.now = 200;
+    program.stopMusic();
+    clock.now = 200.1;
+    program.playMusic('music.title');
+    expect(started[3]?.options.delay).toBeCloseTo(0.25 * FADE_OVER - 0.1, 6);
+  });
+
+  it('waits for the longest of the fades that are running, and for none that is over', () => {
+    const { program, start, started, clock } = stand();
+    program.open(start);
+    program.playMusic('music.seasons', { loop: true });
+    clock.now = 20;
+    program.playMusic('music.title');
+    // The title piece has not sounded yet when all music is stopped: only the first piece is still fading.
+    (started[1] as Started).heard = false;
+    clock.now = 20.5;
+    program.stopMusic({ fadeMs: 4000 });
+    program.playMusic('music.danger', { loop: true });
+    expect(started[2]?.options.delay).toBeCloseTo(BREATH - 0.5, 6);
+    clock.now = 60;
+    program.playMusic('music.market');
+    expect(started[3]?.options.delay).toBeCloseTo(BREATH, 6);
+  });
+
+  it('does not wait for a piece that was stopped before its first note', () => {
+    const { program, start, started } = stand();
+    program.open(start);
+    program.playMusic('music.title');
+    (started[0] as Started).heard = false;
+    program.playMusic('music.seasons', { loop: true });
+    expect(started[0]?.log).toEqual([`stop ${CHANGE_FADE}`]);
+    expect(started[1]?.options.delay).toBe(0);
   });
 
   it('changes nothing but the loop when it is asked for the piece that plays', () => {
@@ -89,6 +152,19 @@ describe('which piece plays', () => {
     program.playMusic('music.seasons');
     expect(order()).toHaveLength(1);
     expect(started[0]?.log).toEqual(['loop true', 'loop false']);
+  });
+
+  it('begins a piece again that is asked for as a loop while it rings out; asked for once more, it rings out', () => {
+    const { program, start, started, order } = stand();
+    program.open(start);
+    program.playMusic('music.title');
+    // Past its last bar line, which is at 16.
+    (started[0] as Started).at = 16.4;
+    program.playMusic('music.title');
+    expect(started[0]?.log).toEqual(['loop false']);
+    program.playMusic('music.title', { loop: true });
+    expect(started[0]?.log).toEqual(['loop false', `stop ${CHANGE_FADE}`]);
+    expect(order()[1]).toBe(`music.title loop true delay ${BREATH} from 0`);
   });
 
   it('plays a piece again that has ended by itself, without a wait', () => {
@@ -110,15 +186,27 @@ describe('which piece plays', () => {
   });
 
   it('stops with a fade as long as it is asked for, or within a quarter of a second', () => {
-    const { program, start, started } = stand();
+    const { program, start, started, clock } = stand();
     program.open(start);
     program.playMusic('music.title', { loop: true });
     program.stopMusic({ fadeMs: 1500 });
+    clock.now = 60;
     program.playMusic('music.title', { loop: true });
     program.stopMusic();
     expect(started.map((piece) => piece.log)).toEqual([['stop 1.5'], ['stop 0.25']]);
-    // After a stop nothing waits: the next piece begins at once.
+    // Long after a stop nothing is waited for: the next piece begins at once.
     expect(started[1]?.options.delay).toBe(0);
+  });
+
+  it('stops within a quarter of a second when the length of the fade is no number, and at once for less than nothing', () => {
+    const { program, start, started, clock } = stand();
+    program.open(start);
+    for (const fadeMs of [Number.NaN, Number.POSITIVE_INFINITY, -200]) {
+      clock.now += 60;
+      program.playMusic('music.title', { loop: true });
+      program.stopMusic({ fadeMs });
+    }
+    expect(started.map((piece) => piece.log)).toEqual([['stop 0.25'], ['stop 0.25'], ['stop 0']]);
   });
 });
 
@@ -134,10 +222,11 @@ describe('a piece in between', () => {
   };
 
   it('lets the music fade and wait, and when it has rung out the music goes on from the bar it had reached', () => {
-    const { program, started, order, seasons } = playing();
+    const { program, started, order, seasons, clock } = playing();
     program.playInterlude('music.warning');
     expect(seasons.log).toEqual([`stop ${CHANGE_FADE}`]);
     expect(order()[1]).toBe(`music.warning loop false delay ${BREATH} from 0`);
+    clock.now = 30;
     started[1]?.end();
     expect(order()[2]).toBe('music.seasons loop true delay 0 from 8');
     expect(order()).toHaveLength(3);
@@ -173,10 +262,11 @@ describe('a piece in between', () => {
   });
 
   it('is replaced by a second one, and the music still goes on where it was', () => {
-    const { program, started, order } = playing();
+    const { program, started, order, clock } = playing();
     program.playInterlude('music.warning');
     program.playInterlude('music.market');
     expect(started[1]?.log).toEqual([`stop ${CHANGE_FADE}`]);
+    clock.now = 30;
     started[2]?.end();
     expect(order().slice(2)).toEqual([`music.market loop false delay ${BREATH} from 0`, 'music.seasons loop true delay 0 from 8']);
   });
@@ -209,10 +299,37 @@ describe('a piece in between', () => {
     expect(ended.order()).toEqual(['music.title loop false delay 0 from 0', 'music.warning loop false delay 0 from 0']);
   });
 
-  it('plays nothing in between for an id that names no piece: the music goes on from its bar', () => {
-    const { program, order } = playing();
+  it('changes nothing for an id that names no piece: the music plays on, and so does a piece in between', () => {
+    const { program, started, order, seasons, clock } = playing();
     program.playInterlude('music.none');
-    expect(order()[1]).toBe(`music.seasons loop true delay ${BREATH} from 8`);
+    expect(order()).toHaveLength(1);
+    expect(seasons.log).toEqual([]);
+
+    program.playInterlude('music.warning');
+    program.playInterlude('music.none');
+    expect(started[1]?.log).toEqual([]);
+    // The piece in between is still the one that brings the music back.
+    clock.now = 30;
+    started[1]?.end();
+    expect(order()[2]).toBe('music.seasons loop true delay 0 from 8');
+  });
+
+  it('begins later than a breath when a longer fade is still running', () => {
+    const { program, start, started, clock } = stand();
+    program.open(start);
+    program.playMusic('music.seasons', { loop: true });
+    program.stopMusic({ fadeMs: 4000 });
+    clock.now = 1;
+    program.playInterlude('music.warning');
+    expect(started[1]?.options.delay).toBe(2);
+  });
+
+  it('goes on to the music when what was asked for in between, before sound was possible, names no piece', () => {
+    const { program, start, order } = stand();
+    program.playMusic('music.seasons', { loop: true });
+    program.playInterlude('music.none');
+    program.open(start);
+    expect(order()).toEqual(['music.seasons loop true delay 0 from 0']);
   });
 
   it('asked for before sound is possible, it is played first and the music after it', () => {
@@ -237,13 +354,27 @@ describe('the parts of a piece', () => {
     program.setPart('music.seasons', 'drum', 1);
     program.setPart('music.seasons', 'pipe', -2);
     program.setPart('music.danger', 'pipe', 0);
-    expect(started[0]?.log).toEqual([`drum 1 ${PART_GLIDE}`, `pipe -2 ${PART_GLIDE}`]);
+    expect(started[0]?.log).toEqual([`drum 1 ${PART_GLIDE}`, `pipe 0 ${PART_GLIDE}`]);
 
     // Another piece is not touched by them, and the first has them again when it comes back.
     program.playMusic('music.title');
     expect(started[1]?.options.parts).toEqual({});
     program.playMusic('music.seasons', { loop: true });
     expect(started[2]?.options.parts).toEqual({ drum: 1, voices: 0.5, pipe: 0 });
+  });
+
+  it('lie between silent and as mixed; a level that is no number is ignored', () => {
+    const { program, start, started } = stand();
+    program.open(start);
+    program.setPart('music.seasons', 'harp', 5);
+    program.setPart('music.seasons', 'drum', Number.NaN);
+    program.setPart('music.seasons', 'voices', 0.4);
+    program.setPart('music.seasons', 'voices', Number.POSITIVE_INFINITY);
+    program.playMusic('music.seasons', { loop: true });
+    expect(started[0]?.options.parts).toEqual({ harp: 1, voices: 0.4 });
+    program.setPart('music.seasons', 'harp', Number.NaN);
+    program.setPart('music.seasons', 'pipe', 3);
+    expect(started[0]?.log).toEqual([`pipe 1 ${PART_GLIDE}`]);
   });
 
   it('reach a piece in between as well', () => {
