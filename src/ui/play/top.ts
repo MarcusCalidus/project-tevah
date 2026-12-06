@@ -34,6 +34,7 @@ function stocks(ctx: Ctx, view: PlayerView): HTMLElement {
       ctx.render();
     }, { className: 'hud-stock', focus: `stock:${id}` });
     node.setAttribute('aria-expanded', String(open));
+    node.dataset['stock'] = id;
     node.append(stockIcon(id), h('span', 'name', t(resourceKey(id))), h('span', 'hud-num', number(shownAmount(amountOf(view, id)))));
     item.append(node);
     list.append(item);

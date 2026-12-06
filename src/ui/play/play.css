@@ -367,13 +367,7 @@ svg.glyph .glyph-dashed {
   box-shadow: inset 0 2px 3px var(--ui-shadow);
 }
 
-.hud-season-chip svg.glyph {
-  color: var(--tevah-forest-floor-shade);
-}
 
-.chip-short {
-  display: none;
-}
 
 .hud-unity {
   display: flex;
@@ -529,22 +523,7 @@ svg.glyph .glyph-dashed {
   border-radius: var(--ui-r-small);
 }
 
-.progress {
-  height: 12px;
-  margin-top: 2px;
-  overflow: hidden;
-  background: var(--tevah-clay-pale);
-  border-radius: 7px;
-  box-shadow: inset 0 2px 3px var(--ui-shadow);
-}
 
-.progress > i {
-  display: block;
-  height: 100%;
-  background: var(--ui-fired);
-  border-radius: 7px;
-  box-shadow: inset 0 2px 0 var(--tevah-household);
-}
 
 /* The dock: the family row, the notices, and the right column with the selection, the plan's lines and the end button. */
 .hud-dock {
@@ -1004,14 +983,7 @@ svg.glyph .glyph-dashed {
   margin-left: 0;
 }
 
-.play-screen:not([data-layout='full']) .chip-full,
-.play-screen[data-layout='full'] .chip-short {
-  display: none;
-}
 
-.play-screen:not([data-layout='full']) .chip-short {
-  display: inline;
-}
 
 .play-screen[data-layout='mid'] .hud-tracker {
   flex-direction: row;
@@ -1468,6 +1440,890 @@ svg.glyph .glyph-dashed {
 }
 
 /*
+ * ---- THE PLAYFUL LOOK (decision 107): the same arrangement, shaped more by hand ----
+ * Larger, unequal radii; a degree or two of tilt on tokens (chips, tiles, short cards), never on a paragraph and never more than
+ * 2.5 degrees; pieces that overlap a little; pictures that are fuller and coloured; the season, the end button and the chosen member
+ * are strong, the rest quiet. Colours are the palette's: terracotta means "end the season" and "chosen" only; ochre, reed green,
+ * soil brown and water blue colour the buttons and the badges. No glow and no ray: shadows are plain offset drops.
+ * Every movement is inside `prefers-reduced-motion: no-preference`; none flashes, loops or pulses.
+ * One section per piece: tokens, frames, strip, tracker, family, selection, end button and cards, round buttons and badges, notices,
+ * movement, and the layouts that have less room.
+ */
+:root {
+  --p-terra: var(--tevah-household-shade);
+  --p-terra-hi: var(--tevah-household);
+  --p-ochre: var(--tevah-grain-deep);
+  --p-ochre-hi: var(--tevah-grain);
+  --p-reed: var(--tevah-forest-floor);
+  --p-soil: var(--tevah-soil);
+  --p-water: var(--tevah-water-shade);
+  --p-stone: var(--tevah-stone);
+  --ui-r: 22px 28px 20px 26px / 26px 20px 28px 22px;
+  --ui-r-small: 14px 18px 13px 17px / 16px 13px 18px 14px;
+  --tile: 80px;
+}
+
+@media (max-width: 1279px) {
+  :root {
+    --tile: 70px;
+  }
+}
+
+/* Frames. */
+.frame {
+  border-width: 6px;
+  box-shadow: inset 0 0 0 3px var(--ui-lip), inset 0 10px 12px -10px var(--ui-shadow), 0 3px 0 var(--ui-rim-deep), 0 10px 18px var(--ui-shadow);
+}
+
+.frame-head {
+  min-height: 34px;
+  margin: -6px -6px 0;
+  padding: 6px 12px 5px 16px;
+  border-radius: 17px 23px 0 0 / 21px 15px 0 0;
+}
+
+.hud-h {
+  font-size: 1.0625rem;
+  letter-spacing: 0.07em;
+  color: var(--p-terra);
+}
+
+.hud-h::after {
+  height: 2px;
+  background: color-mix(in srgb, var(--p-terra) 45%, transparent);
+  border-radius: 1px;
+}
+
+/* The strip: it floats, rounded below; the stocks are pebbles, each its own warm tint, a degree off true and overlapping a little. */
+.hud-top {
+  min-height: 70px;
+  gap: 6px;
+  border-bottom: 5px solid var(--p-terra);
+  border-radius: 0 0 30px 30px / 0 0 22px 22px;
+}
+
+.hud-stocks {
+  gap: 0;
+}
+
+.hud-stock {
+  --c: var(--tevah-parchment-light);
+  min-height: 54px;
+  gap: 4px;
+  margin-left: -4px;
+  padding: 2px 18px 2px 4px;
+  background: var(--c);
+  border-radius: 52% 48% 50% 50% / 60% 55% 45% 40%;
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tevah-soil) 20%, transparent), 0 3px 4px var(--ui-shadow);
+}
+
+.hud-stocks li:first-child .hud-stock {
+  margin-left: 0;
+}
+
+.hud-stocks li:nth-child(odd) .hud-stock {
+  transform: rotate(-1.4deg);
+}
+
+.hud-stocks li:nth-child(even) .hud-stock {
+  transform: rotate(1.2deg) translateY(1px);
+}
+
+.hud-stock[data-stock='logs'],
+.hud-stock[data-stock='larder'] {
+  --c: var(--tevah-wood-pale);
+}
+
+.hud-stock[data-stock='beams'] {
+  --c: var(--tevah-sand);
+}
+
+.hud-stock[data-stock='raw_tar'] {
+  --c: var(--tevah-stone);
+}
+
+.hud-stock[data-stock='pitch'] {
+  --c: var(--tevah-clay-light);
+}
+
+.hud-stock[data-stock='stores'] {
+  --c: var(--tevah-wall-light);
+}
+
+.hud-stock svg.stock-icon {
+  width: 40px;
+  height: 40px;
+  transform: rotate(-2deg);
+}
+
+.hud-stock .hud-num {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.hud-season-chip {
+  gap: 10px;
+  min-height: 56px;
+  padding: 3px 22px 3px 4px;
+  background: var(--ui-plaster);
+  border: 3px solid var(--p-terra);
+  border-radius: 40px 34px 36px 42px / 36px 40px 34px 38px;
+  box-shadow: 0 4px 0 var(--p-terra), 0 7px 10px var(--ui-shadow);
+  transform: rotate(-1deg);
+}
+
+.hud-season-chip svg.medal {
+  flex: 0 0 auto;
+  width: 50px;
+  height: 50px;
+  margin: -2px 0;
+}
+
+.hud-season-chip svg.medal .medal-picture {
+  color: var(--tevah-paper);
+  stroke-width: 2;
+}
+
+.hud-season-chip svg.medal .glyph-fill {
+  fill-opacity: 0.45;
+}
+
+.chip-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.chip-text b {
+  font-family: var(--font-text);
+  font-size: 1.375rem;
+}
+
+.chip-text i {
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  color: var(--p-terra);
+}
+
+.hud-unity {
+  min-height: 52px;
+  padding: 2px 18px;
+  border-radius: 30px 26px 28px 32px / 28px 30px 26px 30px;
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--tevah-soil) 20%, transparent), 0 3px 4px var(--ui-shadow);
+  transform: rotate(0.8deg);
+}
+
+.hud-unity b {
+  font-size: 1.1875rem;
+}
+
+/* Where the window is under 1280 px wide the strip is tighter, so that it stays one row with a wide font too. */
+@media (max-width: 1279px) {
+  .play-screen[data-layout='full'] .hud-stock {
+    padding-right: 12px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stock svg.stock-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stock .hud-num {
+    font-size: 1.0625rem;
+  }
+
+  .play-screen[data-layout='full'] .hud-season-chip {
+    padding-right: 14px;
+  }
+
+  .play-screen[data-layout='full'] .hud-season-chip svg.medal {
+    width: 42px;
+    height: 42px;
+  }
+
+  .play-screen[data-layout='full'] .chip-text b {
+    font-size: 1.125rem;
+  }
+
+  .play-screen[data-layout='full'] .chip-text i {
+    display: none;
+  }
+
+  .play-screen[data-layout='full'] .hud-unity {
+    padding: 2px 12px;
+  }
+
+  .play-screen[data-layout='full'] .hud-unity small {
+    display: none;
+  }
+
+  .play-screen[data-layout='full'] .hud-buttons {
+    gap: 6px;
+  }
+
+  .play-screen[data-layout='full'] .hud-round {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+/* The tracker: two cards laid a little askew, overlapping; the ark fills with planks; the skill's tool and its pebbles. */
+.hud-tracker {
+  gap: 0;
+  width: 290px;
+}
+
+.hud-tracker .hud-card:nth-child(1) {
+  transform: rotate(-1deg);
+}
+
+.hud-tracker .hud-card:nth-child(2) {
+  width: calc(100% - 10px);
+  margin-top: -8px;
+  margin-left: 10px;
+  transform: rotate(0.9deg);
+}
+
+.hud-card .frame-body {
+  padding: 8px 14px 10px;
+}
+
+.hud-card .what {
+  font-family: var(--font-text);
+  font-size: 1.125rem;
+}
+
+.hud-card .years {
+  color: var(--tevah-soil);
+}
+
+.hud-card .go {
+  background: var(--p-reed);
+  border-color: var(--tevah-forest-floor-deep);
+  border-radius: var(--ui-r-small);
+}
+
+svg.ark-pic {
+  display: block;
+  width: 210px;
+  max-width: 100%;
+  height: auto;
+  margin: 2px auto 6px;
+}
+
+.learn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.learn-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+svg.tool-pic {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  transform: rotate(-2deg);
+}
+
+.pebbles {
+  display: flex;
+  gap: 5px;
+}
+
+.pebbles i {
+  width: 16px;
+  height: 11px;
+  background: var(--tevah-clay-pale);
+  border-radius: 50% 50% 48% 52% / 58% 55% 45% 42%;
+  box-shadow: inset 0 2px 3px var(--ui-shadow);
+}
+
+.pebbles i.on {
+  background: var(--p-ochre-hi);
+  box-shadow: inset 0 -2px 0 var(--p-ochre), 0 1px 0 var(--ui-rim-deep);
+}
+
+/* The family: larger tiles laid like tokens, the chosen one lifted and larger, a name on a small tag where there is room. */
+.hud-family {
+  gap: 6px;
+  padding-bottom: 40px;
+}
+
+.tile {
+  margin-left: 0;
+  border-width: 5px;
+  border-radius: 22px 26px 20px 24px / 24px 20px 26px 22px;
+}
+
+.hud-family .tile:nth-child(odd) {
+  transform: rotate(-2.2deg);
+}
+
+.hud-family .tile:nth-child(even) {
+  transform: rotate(1.6deg) translateY(2px);
+}
+
+.hud-family .tile:nth-child(3n) {
+  transform: rotate(-0.8deg) translateY(-2px);
+}
+
+.tile-face {
+  border-radius: 15px 19px 14px 18px / 17px 14px 19px 15px;
+}
+
+.hud-family .tile:hover {
+  z-index: 2;
+  transform: rotate(0) translateY(-6px);
+}
+
+.hud-family .tile.is-selected {
+  z-index: 3;
+  border-color: var(--p-terra);
+  box-shadow: 0 4px 0 var(--ui-fired-deep), 0 12px 16px var(--ui-shadow);
+  transform: rotate(0) translateY(-14px) scale(1.18);
+}
+
+.tile .badge {
+  z-index: 2;
+  right: -12px;
+  bottom: -10px;
+  width: 36px;
+  height: 36px;
+  color: var(--tevah-paper);
+  background: var(--k, var(--p-soil));
+  border: 3px solid var(--tevah-paper);
+  box-shadow: 0 2px 3px var(--ui-shadow);
+}
+
+.tile .badge svg.glyph {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.1;
+}
+
+.tile .badge.is-empty {
+  color: var(--tevah-soil);
+  background: var(--ui-plaster);
+  border: 2px dashed var(--ui-line);
+}
+
+.tile .tag {
+  display: none;
+}
+
+/* Tags only where there is room for them: the wide layout. A tag is no wider than its tile, so it never lies under a neighbour's. */
+.play-screen[data-layout='full'] .tile .tag {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--tile);
+  padding: 1px 6px 2px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--ui-text);
+  background: var(--ui-plaster);
+  border: 2px solid var(--ui-rim);
+  border-radius: 12px 14px 11px 13px;
+  box-shadow: 0 2px 3px var(--ui-shadow);
+  transform: translateX(-50%) rotate(-1.5deg);
+  hyphens: manual;
+}
+
+.play-screen[data-layout='full'] .tile.is-selected .tag {
+  color: var(--tevah-paper);
+  background: var(--p-terra);
+  border-color: var(--ui-fired-deep);
+}
+
+/* The selection: the chosen member larger, orders as soft pills with coloured pictures. */
+.sel-id .tile {
+  --tile: 68px;
+  transform: rotate(-2deg);
+}
+
+.sel-name h3 {
+  font-size: 1.5rem;
+}
+
+.order-row {
+  min-height: 56px;
+  padding: 4px 14px 4px 6px;
+  border-radius: 26px 30px 24px 28px / 28px 24px 30px 26px;
+}
+
+.order-row .ico {
+  width: 42px;
+  height: 42px;
+  color: var(--tevah-paper);
+  background: var(--k, var(--p-soil));
+  border-color: var(--tevah-paper);
+  box-shadow: 0 2px 3px var(--ui-shadow);
+}
+
+.order-row .ico svg.glyph {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+
+.order-row[aria-pressed='true'] .ico {
+  color: var(--tevah-paper);
+}
+
+/* The colours of the orders and their badges (one family): the heavy work soil brown, shaping ochre, tar black, fields and stores
+ * reed green, walking and speaking water blue, staying at home sand. Terracotta is not among them. */
+[data-task='fell'],
+[data-task='haul'] {
+  --k: var(--p-soil);
+}
+
+[data-task='hew'],
+[data-task='join'] {
+  --k: var(--p-ochre);
+}
+
+[data-task='gather_tar'],
+[data-task='boil_tar'],
+[data-task='coat'] {
+  --k: var(--tevah-tar);
+}
+
+[data-task='farm'],
+[data-task='store'] {
+  --k: var(--p-reed);
+}
+
+[data-task='explore'],
+[data-task='warn'],
+[data-task='visit_smith'] {
+  --k: var(--p-water);
+}
+
+[data-task='stay'] {
+  --k: var(--p-stone);
+}
+
+.tile .badge[data-task='stay'],
+.order-row[data-task='stay'] .ico {
+  color: var(--ui-text);
+}
+
+/* The end button and the cards at the right: the biggest piece, in fired clay. */
+.hud-right {
+  gap: 12px;
+}
+
+.hud-end .disc {
+  width: 124px;
+  height: 124px;
+  background: radial-gradient(circle at 38% 28%, var(--p-terra-hi) 0, var(--p-terra) 66%);
+  border-width: 6px;
+  box-shadow: inset 0 4px 0 color-mix(in srgb, var(--tevah-paper) 30%, transparent), 0 6px 0 var(--ui-fired-deep);
+}
+
+.hud-end .disc svg.glyph {
+  width: 60px;
+  height: 60px;
+  stroke-width: 2.4;
+}
+
+.hud-end .label {
+  min-height: 52px;
+  max-width: 210px;
+  margin-right: -34px;
+  padding: 10px 46px 10px 18px;
+  font-size: 1.0625rem;
+  border-width: 4px;
+  border-radius: 26px 0 0 28px / 28px 0 0 26px;
+  transform: rotate(-1.5deg);
+}
+
+.hud-end.is-ready .label {
+  background: var(--tevah-clay-pale);
+  border-color: var(--p-ochre);
+}
+
+.hud-season {
+  width: 300px;
+  transform: rotate(0.6deg);
+}
+
+.hud-plan {
+  transform: rotate(-0.4deg);
+}
+
+/* Round buttons: one family of coloured discs, the picture in paper. */
+.hud-round {
+  --k: var(--p-soil);
+  width: 50px;
+  height: 50px;
+  min-width: 44px;
+  color: var(--tevah-paper);
+  background: var(--k);
+  border: 3px solid var(--tevah-paper);
+  box-shadow: 0 4px 0 var(--ui-rim-deep), 0 6px 8px var(--ui-shadow);
+}
+
+.hud-round svg.glyph {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.1;
+}
+
+.hud-round[data-k='design'],
+.hud-round[data-k='season'] {
+  --k: var(--p-reed);
+}
+
+.hud-round[data-k='skills'] {
+  --k: var(--p-soil);
+}
+
+.hud-round[data-k='notes'] {
+  --k: var(--p-water);
+}
+
+.hud-round[data-k='menu'] {
+  --k: var(--p-ochre);
+}
+
+.hud-round[data-k='years'],
+.hud-round[data-k='more'],
+.hud-round[data-k='closing'] {
+  --k: var(--p-stone);
+  color: var(--ui-text);
+}
+
+.hud-round[data-k='hex-close'] {
+  --k: var(--tevah-parchment);
+  color: var(--ui-text);
+}
+
+.hud-round:hover {
+  filter: brightness(1.08);
+}
+
+.hud-round:active,
+.hud-round[aria-pressed='true'],
+.hud-round.is-open {
+  background: var(--k);
+  border-color: var(--tevah-paper);
+  box-shadow: inset 0 3px 5px var(--tevah-dusk);
+}
+
+.hud-buttons {
+  gap: 10px;
+}
+
+/* Notices: a little askew, the icon ochre. */
+.hud-notice {
+  border-radius: 24px 30px 22px 28px / 28px 22px 30px 24px;
+  transform: rotate(1.2deg);
+}
+
+.hud-notice + .hud-notice {
+  transform: rotate(-1deg);
+}
+
+.hud-notice .ico {
+  color: var(--tevah-paper);
+  background: var(--p-ochre);
+  border-color: var(--tevah-paper);
+}
+
+.hud-notice.is-refusal .ico {
+  background: var(--p-soil);
+}
+
+svg.glyph .glyph-fill {
+  fill-opacity: 0.38;
+}
+
+/* Movement: small and gentle; every brightening takes at least 0.4 s; nothing flashes, loops or pulses; none for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn,
+  .hud-round,
+  .hud-end .disc,
+  .hud-stock {
+    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+  }
+
+  .btn:active,
+  .hud-round:active {
+    transform: translateY(3px) scale(0.96);
+  }
+
+  .hud-end:active .disc {
+    transform: translateY(4px) scale(0.96);
+  }
+
+  .hud-family .tile {
+    transition: transform 0.28s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.28s ease-out;
+  }
+
+  svg.ark-pic .ark-clip {
+    transition: y 0.9s ease-in-out, height 0.9s ease-in-out;
+  }
+
+  .hud-notice.is-new {
+    animation: notice-in 0.5s ease-out both;
+  }
+
+  @keyframes notice-in {
+    from {
+      opacity: 0;
+      transform: translateX(34px) rotate(3deg);
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* The layouts that have less room. */
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) {
+  --tile: 48px;
+}
+
+.play-screen[data-layout='mid'] .hud-family .tile,
+.play-screen[data-layout='narrow'] .hud-family .tile {
+  border-width: 4px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-family {
+  padding-bottom: 8px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .tile .badge {
+  right: -8px;
+  bottom: -8px;
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .tile .badge svg.glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock {
+  padding: 2px;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock .hud-num {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='narrow'] .hud-stock svg.stock-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .disc {
+  width: 96px;
+  height: 96px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .disc svg.glyph {
+  width: 46px;
+  height: 46px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .label {
+  margin-right: -28px;
+  padding-right: 38px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-season-chip {
+  min-height: 48px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-season-chip svg.medal {
+  width: 42px;
+  height: 42px;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .chip-text i {
+  display: none;
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-round {
+  width: 46px;
+  height: 46px;
+}
+
+/* The landscape phone: the same pieces, smaller; no tags; the rows of orders as high as before; the label stays clear of the disc. */
+.play-screen[data-layout='phone'] {
+  --tile: 46px;
+}
+
+.play-screen[data-layout='phone'] .hud-top {
+  min-height: 56px;
+  border-radius: 0 0 22px 22px;
+}
+
+.play-screen[data-layout='phone'] .hud-stock {
+  min-height: 46px;
+  gap: 2px;
+  padding: 1px 12px 1px 2px;
+  margin-left: -3px;
+}
+
+.play-screen[data-layout='phone'] .hud-stock svg.stock-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.play-screen[data-layout='phone'] .hud-stock .hud-num {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='phone'] .hud-season-chip {
+  gap: 6px;
+  min-height: 46px;
+  padding-right: 12px;
+}
+
+.play-screen[data-layout='phone'] .hud-season-chip svg.medal {
+  width: 38px;
+  height: 38px;
+}
+
+.play-screen[data-layout='phone'] .chip-text b {
+  font-size: 1rem;
+}
+
+.play-screen[data-layout='phone'] .chip-text i {
+  display: none;
+}
+
+.play-screen[data-layout='phone'] .hud-unity {
+  min-height: 46px;
+  padding: 2px 12px;
+}
+
+.play-screen[data-layout='phone'] .hud-unity small {
+  display: none;
+}
+
+.play-screen[data-layout='phone'] .hud-unity b {
+  font-size: 1rem;
+}
+
+.play-screen[data-layout='phone'] .hud-round {
+  width: 46px;
+  height: 46px;
+}
+
+.play-screen[data-layout='phone'] .hud-round svg.glyph {
+  width: 22px;
+  height: 22px;
+}
+
+.play-screen[data-layout='phone'] .hud-buttons {
+  gap: 5px;
+}
+
+.play-screen[data-layout='phone'] .hud-tracker {
+  width: 206px;
+}
+
+.play-screen[data-layout='phone'] .hud-card .frame-head {
+  min-height: 26px;
+  padding: 2px 8px 1px 12px;
+}
+
+.play-screen[data-layout='phone'] .hud-card .frame-body {
+  padding: 4px 10px 6px;
+}
+
+.play-screen[data-layout='phone'] .hud-card .what {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='phone'] svg.ark-pic {
+  width: 130px;
+  margin: 0 0 2px;
+}
+
+.play-screen[data-layout='phone'] svg.tool-pic {
+  width: 30px;
+  height: 30px;
+}
+
+.play-screen[data-layout='phone'] .learn-row {
+  gap: 8px;
+}
+
+.play-screen[data-layout='phone'] .hud-tracker .hud-card:nth-child(2) {
+  margin-top: -6px;
+}
+
+.play-screen[data-layout='phone'] .hud-family {
+  padding-bottom: 0;
+}
+
+.play-screen[data-layout='phone'] .tile .badge {
+  right: -7px;
+  bottom: -6px;
+  width: 24px;
+  height: 24px;
+  border-width: 2px;
+}
+
+.play-screen[data-layout='phone'] .tile .badge svg.glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.play-screen[data-layout='phone'] .hud-family .tile.is-selected {
+  transform: rotate(0) translateY(-6px) scale(1.1);
+}
+
+.play-screen[data-layout='phone'] .order-row {
+  min-height: 46px;
+  padding: 2px 10px 2px 4px;
+}
+
+.play-screen[data-layout='phone'] .order-row .ico {
+  width: 34px;
+  height: 34px;
+}
+
+.play-screen[data-layout='phone'] .hud-end .disc {
+  width: 84px;
+  height: 84px;
+}
+
+.play-screen[data-layout='phone'] .hud-end .disc svg.glyph {
+  width: 38px;
+  height: 38px;
+}
+
+.play-screen[data-layout='phone'] .hud-end .label {
+  min-height: 44px;
+  margin-right: -22px;
+  padding: 6px 32px 6px 12px;
+  font-size: 0.875rem;
+}
+
+/*
  * The closing over the map: the map stays behind, the camera frames the finished ark in the part the panel leaves free.
  * The panel sits low (a fixed share of the height, so that the camera can count on it); on a low window it stands at the
  * right side instead. The rest of the window belongs to the map: touches pass through.
@@ -1512,8 +2368,4 @@ svg.glyph .glyph-dashed {
   }
 }
 
-/* A line that says the plan puts the family's unity at risk: set apart, and still. */
-.fact-risk {
-  padding-left: 6px;
-  border-left: 4px solid var(--tevah-ink);
-}
+

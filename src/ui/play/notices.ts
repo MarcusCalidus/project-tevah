@@ -6,16 +6,23 @@ import type { Ctx } from './ctx.ts';
 import { glyph } from './glyphs.ts';
 import type { GlyphName } from './glyphs.ts';
 
+/** The notices that were there at the last drawing: only a new one slides in. */
+let before = new Set<string>();
+
 function notice(kind: string, name: GlyphName, title: string, line: string, go: () => void, focus: string): HTMLElement {
-  const node = button('', go, { className: `frame hud-notice ${kind}`, focus });
+  const node = button('', go, { className: `frame hud-notice ${kind}${before.has(focus) ? '' : ' is-new'}`, focus });
+  seen.add(focus);
   const icon = h('span', 'ico');
   icon.append(glyph(name));
   node.append(icon, h('b', undefined, title), h('span', 't', line));
   return node;
 }
 
+let seen = new Set<string>();
+
 export function buildNotices(ctx: Ctx, view: PlayerView): HTMLElement {
   const { ui, host } = ctx;
+  seen = new Set<string>();
   const box = h('div', 'hud-notices');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', t('ui.hud.notices_label'));
@@ -37,5 +44,6 @@ export function buildNotices(ctx: Ctx, view: PlayerView): HTMLElement {
       }, 'notice-report'),
     );
   }
+  before = seen;
   return box;
 }

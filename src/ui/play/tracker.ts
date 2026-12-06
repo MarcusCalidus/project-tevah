@@ -6,7 +6,9 @@ import { button, h } from '../dom.ts';
 import { number } from '../text.ts';
 import type { Ctx } from './ctx.ts';
 import { glyph } from './glyphs.ts';
-import { progress, stageOf } from './parts.ts';
+import { arkProgress, pebbles } from './ark-progress.ts';
+import { stageOf } from './parts.ts';
+import { toolPicture } from './tools.ts';
 import { stageLine } from './stage-line.ts';
 
 function head(name: Parameters<typeof glyph>[0], text: string): HTMLElement {
@@ -26,10 +28,11 @@ function building(ctx: Ctx, view: PlayerView): HTMLElement {
     body.append(h('p', 'what', t('ui.bar.stage_none')));
   } else if (stage.designMissing.length > 0 || stage.amount === null) {
     // The frame waits for its design: which parts are still to set, and the way to the design screen.
-    body.append(h('p', 'what', stageLine(view)), h('span', 'go', t('ui.plan.open_design')));
+    // Until the hull is set only the plain footprint: the picture tells nothing of the design.
+    body.append(arkProgress(t('ui.hud.building'), 0, false), h('p', 'what', stageLine(view)), h('span', 'go', t('ui.plan.open_design')));
   } else {
+    body.append(arkProgress(t(stageKey(stage.stage)), stage.amount > 0 ? stage.built / stage.amount : 0, true));
     body.append(h('p', 'what', t(stageKey(stage.stage))));
-    body.append(progress(t(stageKey(stage.stage)), stage.amount > 0 ? stage.built / stage.amount : 0));
     body.append(h('p', 'figs', t('ui.hud.stage_figs', { built: Math.floor(stage.built), amount: stage.amount })));
     const forecast = ctx.host.forecast();
     if (forecast) body.append(h('p', 'years', forecast.yearsLeft === null ? t('ui.forecast.years_unknown') : t('ui.forecast.years_left', { years: forecast.yearsLeft })));
@@ -47,7 +50,11 @@ function learning(ctx: Ctx): HTMLElement {
   if (!info) {
     body.append(h('p', 'what', t('ui.hud.skill_none_line')));
   } else {
-    body.append(h('p', 'what', t(skillKey(info.skill))), progress(t(skillKey(info.skill)), info.cost > 0 ? info.points / info.cost : 0));
+    const row = h('div', 'learn-row');
+    const words = h('div', 'learn-words');
+    words.append(h('p', 'what', t(skillKey(info.skill))), pebbles(t(skillKey(info.skill)), info.cost > 0 ? info.points / info.cost : 0));
+    row.append(toolPicture(info.skill), words);
+    body.append(row);
   }
   node.append(body);
   return node;

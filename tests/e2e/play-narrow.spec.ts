@@ -178,8 +178,8 @@ test('the layout is named, and what it folds away is behind the "more" card', as
   expect(layout).toBe(width >= 700 ? 'mid' : 'narrow');
   await expect(page.locator('[data-focus="season"]')).toBeVisible();
   await expect(page.locator('.hud-plan')).toHaveCount(0);
-  await expect(page.locator('.chip-short')).toBeVisible();
-  await expect(page.locator('.chip-full')).toBeHidden();
+  await expect(page.locator('.chip-text b')).toBeVisible();
+  await expect(page.locator('.chip-text i')).toBeHidden();
   if (layout === 'mid') {
     await expect(page.locator('.hud-buttons [data-focus="skills"]')).toBeVisible();
     await expect(page.locator('.hud-buttons [data-focus="notes"]')).toBeVisible();
@@ -205,7 +205,7 @@ test('the numbers of the strip and the unity word never break across lines in th
     const lines = (): Promise<string[]> =>
       page.evaluate(() => {
         const out: string[] = [];
-        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .hud-season-chip span')) {
+        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .chip-text b, .chip-text i')) {
           if (node.getBoundingClientRect().width === 0) continue;
           const range = document.createRange();
           range.selectNodeContents(node);

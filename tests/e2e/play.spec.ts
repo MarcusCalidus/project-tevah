@@ -537,6 +537,9 @@ test('the report of the last season can be opened again from its notice at the e
   await readAndClose(page);
   const notice = page.locator('[data-focus="notice-report"]');
   await expect(notice).toBeVisible();
+  // It slides in over half a second; the layout is judged once it has arrived.
+  await expect.poll(() => notice.evaluate((node) => getComputedStyle(node).opacity)).toBe('1');
+  await page.waitForTimeout(150);
   await expectLayout(page, 'a notice');
   await notice.click();
   await expect(dialog(page, 'report')).toBeVisible();
@@ -551,7 +554,7 @@ for (const lang of ['en', 'de'] as const) {
     const lines = (): Promise<string[]> =>
       page.evaluate(() => {
         const out: string[] = [];
-        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .hud-season-chip span, .hud-building .figs')) {
+        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .chip-text b, .chip-text i, .hud-building .figs')) {
           if (node.getBoundingClientRect().width === 0) continue;
           const range = document.createRange();
           range.selectNodeContents(node);
@@ -579,14 +582,14 @@ test.describe('the folds of each layout', () => {
       await expect(page.locator('.hud-plan')).toBeVisible();
       await expect(page.locator('.hud-season')).toBeVisible();
       await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
-      await expect(page.locator('.chip-full')).toBeVisible();
+      await expect(page.locator('.chip-text i')).toBeVisible();
       for (const focus of ['design', 'skills', 'notes', 'menu']) await expect(page.locator(`.hud-buttons [data-focus="${focus}"]`)).toBeVisible();
     } else {
       // The landscape phone: the plan's lines and "this season" are one card behind a round button; the year's turn is its glyph.
       await expect(page.locator('.hud-plan')).toHaveCount(0);
       await expect(page.locator('.hud-season')).toHaveCount(0);
-      await expect(page.locator('.chip-full')).toBeHidden();
-      await expect(page.locator('.chip-short')).toBeVisible();
+      await expect(page.locator('.chip-text i')).toBeHidden();
+      await expect(page.locator('.chip-text b')).toBeVisible();
       await expect(page.locator('[data-focus="years"]')).toHaveCount(0);
       await page.locator('[data-focus="season"]').click();
       await expect(page.locator('.popover-season .hud-plan')).toBeVisible();
@@ -620,7 +623,8 @@ for (const lang of ['en', 'de'] as const) {
         expect(found.layout, `${where}: layout`).toBe('full');
         expect(found.over, `${where}: strip wider than its box`).toBeLessThanOrEqual(0);
         expect(found.rows, `${where}: rows of the strip`).toBe(1);
-        expect(found.height, `${where}: height of the strip`).toBeLessThanOrEqual(64);
+        // One row is about 85 px with the medallion; a second row would make it 140 or more.
+        expect(found.height, `${where}: height of the strip`).toBeLessThanOrEqual(96);
       }
       await context.close();
     }
@@ -658,6 +662,183 @@ test('a join order that waits for the design says which parts to set, in the tra
   await selection(page).locator('[data-focus="design:join"]').click();
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect(page.locator('.step[data-state="needed"]')).toHaveCount(2);
+});
+
+test('the ark that fills with planks shows only a dashed footprint while the hull is not set, and the same footprint whatever the player chose', async ({ page }) => {
+  await openFixture(page, 'start');
+  await readAndClose(page);
+  const footprint = page.locator('.hud-building .ark-pic');
+  await expect(footprint).toHaveClass(/is-footprint/);
+  // Nothing of a design: no planks, no courses, no clip, one dashed outline.
+  expect(await footprint.locator('rect').count()).toBe(1);
+  expect(await footprint.locator('clipPath, path, g').count()).toBe(0);
+  await expect(page.locator('.hud-building [role="progressbar"]')).toHaveCount(0);
+  const first = await footprint.evaluate((node) => node.outerHTML);
+  // The fixture whose stage waits for its design draws the very same footprint.
+  await openFixture(page, 'design');
+  const second = await page.locator('.hud-building .ark-pic').evaluate((node) => node.outerHTML);
+  expect(second).toBe(first);
+});
+
+test('the ark fills in proportion to what is built over what is needed, and has no keel, no pointed bow, no sail', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const ark = page.locator('.hud-building .ark-pic');
+  await expect(ark).toHaveAttribute('role', 'progressbar');
+  const figures = (await page.locator('.hud-building .figs').innerText()).match(/(\d[\d.,]*)\D+(\d[\d.,]*)/);
+  expect(figures).not.toBeNull();
+  const built = Number((figures?.[1] ?? '0').replace(/[.,]/g, ''));
+  const amount = Number((figures?.[2] ?? '1').replace(/[.,]/g, ''));
+  const expected = built / amount;
+  expect(Math.abs(Number(await ark.getAttribute('data-fill')) - expected)).toBeLessThan(0.01);
+  expect(Math.abs(Number(await ark.getAttribute('aria-valuenow')) - Math.round(expected * 100))).toBeLessThanOrEqual(1);
+  // The planks reach as high as the fraction says (the drawing is 22 units high), once it has filled.
+  await expect.poll(async () => Number.parseFloat(await ark.locator('.ark-clip').evaluate((node) => getComputedStyle(node).height))).toBeGreaterThan(expected * 22 - 0.6);
+  expect(Number.parseFloat(await ark.locator('.ark-clip').evaluate((node) => getComputedStyle(node).height))).toBeLessThan(expected * 22 + 0.6);
+  // The outline is a box with a flat bottom and a roof of slight slope: its path has no curve and no point below.
+  const outline = await ark.locator('path').first().getAttribute('d');
+  expect(outline).not.toMatch(/[CcQqAaSs]/);
+  expect(outline).toMatch(/H6 Z$/);
+});
+
+test('under reduced motion no element of the screen has an animation or a transition with a duration, and without it the pieces move', async ({ browser }) => {
+  const durations = (): string => `
+    const out = [];
+    for (const node of document.querySelectorAll('.hud, .hud *, .overlay *')) {
+      const style = getComputedStyle(node);
+      const longest = (list) => Math.max(0, ...list.split(',').map((part) => { const value = parseFloat(part); return part.includes('ms') ? value / 1000 : value; }));
+      const transition = longest(style.transitionDuration);
+      const animation = style.animationName === 'none' ? 0 : longest(style.animationDuration);
+      if (transition > 0 || animation > 0) out.push(node.className + ' ' + transition + ' ' + animation);
+    }
+    return out;`;
+  const check = async (reduced: boolean): Promise<string[]> => {
+    const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    const page = await context.newPage();
+    await openGame(page, 'lang=en&fixture=midgame&quality=low');
+    await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+    await tile(page, 'noah').click();
+    const found = (await page.evaluate(`(() => { ${durations()} })()`)) as string[];
+    await context.close();
+    return found;
+  };
+  expect(await check(true)).toEqual([]);
+  expect((await check(false)).length).toBeGreaterThan(0);
+});
+
+test('every tilt is at most 2.5 degrees, at rest and with a member chosen', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const tilts = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const out: string[] = [];
+      for (const node of document.querySelectorAll('.hud, .hud *')) {
+        // The drawings inside a picture are the picture's own business; a piece laid on the screen is what is tilted.
+        if ((node as SVGElement).ownerSVGElement) continue;
+        const transform = getComputedStyle(node).transform;
+        if (transform === 'none') continue;
+        const m = new DOMMatrix(transform);
+        const angle = Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI);
+        if (angle > 2.5) out.push(`${node.className} ${angle.toFixed(1)} degrees`);
+      }
+      return out;
+    });
+  expect(await tilts()).toEqual([]);
+  await tile(page, 'ham').click();
+  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600);
+  expect(await tilts()).toEqual([]);
+});
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the name tags are inside the window, under no other piece and under no neighbour's tag, and the end button's label stays clear of its disc, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    const layout = await page.locator('.play-screen').getAttribute('data-layout');
+    const found = await page.evaluate(() => {
+      const out: string[] = [];
+      const rect = (node: Element): DOMRect => node.getBoundingClientRect();
+      const tags = [...document.querySelectorAll<HTMLElement>('.hud-family .tag')].filter((node) => rect(node).width > 0);
+      const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
+      const others = [...document.querySelectorAll<HTMLElement>('.hud-right > *, .hud-right .frame, .hud-notices > *')].filter((node) => rect(node).width > 0);
+      const apart = (a: DOMRect, b: DOMRect): boolean => a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5;
+      tags.forEach((tag, i) => {
+        const r = rect(tag);
+        if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) out.push(`tag ${i} is outside the window`);
+        tags.forEach((other, j) => { if (j > i && !apart(r, rect(other))) out.push(`tags ${i} and ${j} overlap`); });
+        tiles.forEach((box, j) => { if (j !== i && !apart(r, rect(box))) out.push(`tag ${i} lies on tile ${j}`); });
+        others.forEach((box) => { if (!apart(r, rect(box))) out.push(`tag ${i} lies under ${box.className}`); });
+      });
+      const end = document.querySelector('.hud-end');
+      const label = end?.querySelector('.label');
+      const disc = end?.querySelector('.disc');
+      if (label && disc) {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect();
+        if (text.right > rect(disc).left + 0.5) out.push(`the label's text reaches under the disc: ${text.right} > ${rect(disc).left}`);
+      }
+      return out.concat(tags.length === 0 ? ['no tag is shown'] : []);
+    });
+    // Tags are shown where there is room (the wide layout) and are not in the others.
+    if (layout === 'full') expect(found).toEqual([]);
+    else expect(found).toEqual(['no tag is shown']);
+    await expect(page.locator('.hud-family .tag')).toHaveCount(8);
+  });
+}
+
+test('the coloured round buttons and the order badges keep their picture at least three times as light or dark as their disc, and no text stands on ochre', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  await tile(page, 'noah').click();
+  await selection(page).locator('.place-row').first().click();
+  const found = await page.evaluate(() => {
+    const out: string[] = [];
+    const channel = (value: number): number => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const luminance = (colour: string): number => { const [r = 0, g = 0, b = 0] = colour.match(/[\d.]+/g)?.map(Number) ?? []; return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
+    const ratio = (a: string, b: string): number => { const x = luminance(a); const y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    let seen = 0;
+    for (const node of document.querySelectorAll<HTMLElement>('.hud-round, .tile .badge:not(.is-empty), .order-row .ico')) {
+      if (node.getBoundingClientRect().width === 0) continue;
+      seen++;
+      const style = getComputedStyle(node);
+      const r = ratio(style.color, style.backgroundColor);
+      if (r < 3) out.push(`${node.className} ${node.getAttribute('data-k') ?? ''}: ${r.toFixed(2)}`);
+    }
+    // Text stands on flat plaster or on the fired clay of a button, never on ochre (the two ochres of the palette are what the buttons and the pebbles use).
+    const resolved = (variable: string): string => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${variable})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    const ochres = [resolved('--p-ochre'), resolved('--p-ochre-hi')];
+    const backgroundOf = (node: Element): string => {
+      for (let n: Element | null = node; n; n = n.parentElement) {
+        const colour = getComputedStyle(n).backgroundColor;
+        if (colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent') return colour;
+      }
+      return 'none';
+    };
+    let texts = 0;
+    for (const node of document.querySelectorAll<HTMLElement>('.hud *')) {
+      if (node.getBoundingClientRect().width === 0 || ![...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '')) continue;
+      texts++;
+      if (ochres.includes(backgroundOf(node))) out.push(`text on ochre: ${node.className} "${node.textContent?.slice(0, 20)}"`);
+    }
+    if (texts < 10) out.push(`only ${texts} texts were looked at`);
+    return out.concat(seen < 5 ? [`only ${seen} pieces were measured`] : []);
+  });
+  expect(found).toEqual([]);
+});
+
+test('with a member chosen, enough orders are in view: three rows on a wide window, two on the landscape phone', async ({ page }) => {
+  await openFixture(page, 'early');
+  await tapMapCentre(page);
+  const inView = await selection(page).locator('.order-row').evaluateAll((rows) => {
+    const panel = rows[0]?.closest('[data-scroll]')?.getBoundingClientRect();
+    return rows.filter((row) => { const r = row.getBoundingClientRect(); return panel !== undefined && r.top >= panel.top - 0.5 && r.bottom <= panel.bottom + 0.5; }).length;
+  });
+  const layout = await page.locator('.play-screen').getAttribute('data-layout');
+  expect(inView).toBeGreaterThanOrEqual(layout === 'phone' ? 2 : 3);
 });
 
 test.describe('in the pseudo-language', () => {
