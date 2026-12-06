@@ -47,21 +47,70 @@ const PALETTE_OF: Readonly<Record<'cypress' | 'pine', Readonly<Record<string, Mi
   },
 };
 
+/**
+ * The ground's dressing (tools/blender/models_plants.py), by the start of its file name: its cards
+ * brought to the tones of the ground they grow on, so a tuft of grass is the meadow's own green and
+ * not a paler one: grass a step darker than the meadow (its blades shade one another), with some of
+ * the damp grass of the forest floor's tone and of the hill's dry grass; scrub and its dark core
+ * the forest floor's olive, ferns the forest floor a step lighter, reeds between meadow and hill.
+ */
+const DRESSING: Readonly<Record<string, Readonly<Record<string, Mix>>>> = {
+  grass_patch_: {
+    grass_card: [
+      ['meadow', 'shade', 0.55],
+      ['forestFloor', 'base', 0.3],
+      ['hill', 'base', 0.15],
+    ],
+  },
+  scrub_: {
+    scrub_card: [
+      ['forestFloor', 'base', 0.5],
+      ['meadow', 'base', 0.5],
+    ],
+    shrub: [['forestFloor', 'shade', 1]],
+  },
+  fern_: {
+    fern_card: [
+      ['forestFloor', 'light', 0.6],
+      ['meadow', 'base', 0.4],
+    ],
+  },
+  reeds_: {
+    reed_card: [
+      ['meadow', 'base', 0.55],
+      ['hill', 'base', 0.45],
+    ],
+  },
+};
+
 /** Which habit a model of the set is, by its file name (conifer_cypress_…, conifer_pine_…). */
 function habitOf(name: string): 'cypress' | 'pine' | null {
   return name.includes('cypress') ? 'cypress' : name.includes('pine') ? 'pine' : null;
+}
+
+/** The tones a part of a model of the set is brought to, and the group it is measured in, or null. */
+function mixOf(name: string, material: string): { mix: Mix; key: string } | null {
+  const habit = habitOf(name);
+  if (habit && name.startsWith('conifer_')) {
+    const mix = PALETTE_OF[habit][material];
+    return mix ? { mix, key: `${habit}:${material}` } : null;
+  }
+  for (const [prefix, table] of Object.entries(DRESSING)) {
+    if (!name.startsWith(prefix)) continue;
+    const mix = table[material];
+    return mix ? { mix, key: `${prefix}:${material}` } : null;
+  }
+  return null;
 }
 
 export function toPalette(models: readonly { readonly name?: string; readonly parts: readonly ModelPart[] }[]): void {
   const colours = sceneColours();
   const groups = new Map<string, { mix: Mix; parts: ModelPart[] }>();
   for (const m of models) {
-    const habit = habitOf(m.name ?? '');
-    if (!habit) continue;
     for (const p of m.parts) {
-      const mix = PALETTE_OF[habit][p.material.name];
-      if (!mix) continue;
-      const key = `${habit}:${p.material.name}`;
+      const found = mixOf(m.name ?? '', p.material.name);
+      if (!found) continue;
+      const { mix, key } = found;
       const g = groups.get(key) ?? { mix, parts: [] };
       g.parts.push(p);
       groups.set(key, g);

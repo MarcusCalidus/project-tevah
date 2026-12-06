@@ -12,7 +12,7 @@ Output, 256 x 512 px, the stem running from the bottom centre to the top:
   assets/textures/needle_cards/cypress_sprig.png
 
 The plant cards (models_plants.py) are made the same way, each with its base at the bottom centre:
-  assets/textures/plant_cards/grass_tuft.png    256 x 256  a tuft of grass blades fanning up and
+  assets/textures/plant_cards/grass_tuft.png    128 x 256  a tuft of grass blades fanning up and
                                                            out from one root, none crossing another
   assets/textures/plant_cards/scrub_sprig.png   256 x 256  a woody sprig of low scrub, forking, with
                                                            small oval leaves
@@ -34,7 +34,7 @@ from tevah_lib import Vector
 
 SIZE = (256, 512)
 # picture size of each plant card (px), and its orthographic frame (width, height) in card units
-PLANT_SIZES = {"grass": (256, 256), "scrub": (256, 256), "fern": (128, 512), "reed": (256, 512)}
+PLANT_SIZES = {"grass": (128, 256), "scrub": (256, 256), "fern": (128, 512), "reed": (256, 512)}
 
 
 def _mesh(name, verts, faces, shades):
@@ -149,22 +149,23 @@ def _curve(base, d, length, bend, steps):
 
 def grass(rng):
     """A tuft of grass blades rising from one root, the outer ones lower and bent further out, the
-    lengths uneven. Bases and angles are in order across the tuft, so no blade crosses another."""
+    lengths uneven. Bases and angles are in order across the tuft, so no blade crosses another. The
+    blades are broad for their size, so that they still read when the card is a few pixels high."""
     verts, faces, shades = [], [], []
-    n = 36
+    n = 11
     for i in range(n):
-        u = (i + rng.uniform(0.25, 0.75)) / n
-        a = math.radians((u - 0.5) * 2 * 34)
-        base = Vector((-0.09 + 0.18 * u, -0.49, 0))
+        u = (i + rng.uniform(0.3, 0.7)) / n
+        a = math.radians((u - 0.5) * 2 * 26)
+        base = Vector((-0.06 + 0.12 * u, -0.49, 0))
         d = Vector((math.sin(a), math.cos(a), 0))
         outer = abs(u - 0.5) * 2
-        L = (0.95 - 0.35 * outer ** 1.2) * rng.uniform(0.45, 1.0) ** 0.7
-        bend = -math.copysign(1, u - 0.5) * (0.05 + 0.6 * outer ** 1.5) * rng.uniform(0.6, 1.3) * (0.6 + 0.6 * L)
+        L = (0.95 - 0.35 * outer ** 1.2) * rng.uniform(0.5, 1.0) ** 0.6
+        bend = -math.copysign(1, u - 0.5) * (0.04 + 0.35 * outer ** 1.5) * rng.uniform(0.6, 1.3) * (0.6 + 0.6 * L)
         pts = _curve(base, d, L, bend, 7)
-        w = rng.uniform(0.014, 0.021)
-        widths = [w * (1 - k / 7) ** 0.8 for k in range(8)]
+        w = rng.uniform(0.04, 0.05)
+        widths = [w * min(1.0, (1 - k / 7) * 2.2) ** 0.8 for k in range(8)]
         dry = rng.random() < 0.15
-        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.28, 0.4), (rng.uniform(0.85, 1.0) if dry else rng.uniform(0.55, 0.85)), rng.uniform(0, 1))
+        _ribbon(verts, faces, shades, pts, widths, rng.uniform(0.22, 0.32), (rng.uniform(0.85, 1.0) if dry else rng.uniform(0.6, 0.85)), rng.uniform(0, 1))
     return verts, faces, shades
 
 

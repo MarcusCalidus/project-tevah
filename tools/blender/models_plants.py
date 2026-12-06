@@ -85,13 +85,13 @@ def tuft(b, rng, c, h, dry):
         # the outer cards stand to the sides, the middle one before or behind them: no common centre
         sgn = 1 if rng.random() < 0.5 else -1
         shift = w * off * rng.uniform(0.04, 0.08) + n * (sgn * rng.uniform(0.03, 0.06) if k == 1 else rng.uniform(-0.02, 0.02))
-        base = Vector(c) + shift + Vector((0, 0, -0.02))
+        base = Vector(c) + shift + Vector((0, 0, -0.07))  # the root, where the blades crowd, sits in the ground
         # each leans forward or back about its own width, and a little out to its side
-        lean = math.radians(rng.uniform(10, 28))
+        lean = math.radians(rng.uniform(4, 14))
         fwd = sgn if k == 1 else (1 if rng.random() < 0.5 else -1)
         up = (UP * math.cos(lean) + n * fwd * math.sin(lean) + w * off * 0.15).normalized()
         hh = h * rng.uniform(0.85, 1.1)
-        width = hh * rng.uniform(0.95, 1.15)
+        width = hh * rng.uniform(0.5, 0.6)  # the card's picture is twice as high as it is wide
         tip = col_mix(col_mix(linear("grass"), linear("grass_dry"), min(1.0, dry + rng.uniform(0, 0.3))), linear("needle_young"), 0.15 * (1 - dry))
         strip(b, base, [base + up * hh], w, [width, width], "grass_card", [base_col, tip])
 
@@ -107,11 +107,11 @@ def grass_patch(name, n_tufts, radius, dry):
         a = rng.uniform(0, 2 * math.pi)
         r = radius * math.sqrt(rng.random())
         p = Vector((math.cos(a) * r, math.sin(a) * r * 0.8, 0))
-        if any((p - q).length < 0.42 for q in spots):
+        if any((p - q).length < 0.3 for q in spots):
             continue
         spots.append(p)
     for p in spots:
-        tuft(b, rng, p, rng.uniform(0.28, 0.55), min(1.0, dry + rng.uniform(-0.15, 0.25)))
+        tuft(b, rng, p, rng.uniform(0.4, 0.75), min(1.0, dry + rng.uniform(-0.15, 0.25)))
     return b
 
 
@@ -312,9 +312,9 @@ def finish(obj):
 
 
 MODELS = [
-    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 9, 1.5, 0.15)),
-    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 6, 1.4, 0.4)),
-    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 7, 1.3, 0.75)),
+    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 14, 1.5, 0.15)),
+    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 10, 1.4, 0.4)),
+    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 11, 1.3, 0.75)),
     ("scrub_a", "Low scrub, a rounded clump of leafy sprigs on woody stems", lambda: scrub("scrub_a", 1.5, 0.85, 56)),
     ("scrub_b", "Low scrub, small", lambda: scrub("scrub_b", 1.05, 0.6, 42)),
     ("scrub_c", "Low scrub, broad", lambda: scrub("scrub_c", 2.0, 1.1, 68)),

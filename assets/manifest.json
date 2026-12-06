@@ -238,7 +238,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "dc2be59bd13bd5c7675a9da9a373cda8ae9c773f6c04655da416482669ee6e4d"
+      "sha256": "ca887445d5489cf5fadf30566d293c5fe06a2461a741047b5ebb9b6b553dc953"
     },
     {
       "path": "assets/models/conifer_cypress_a_lod1.glb",
@@ -248,7 +248,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "b2119a048801a9e49e269b5fd146ef92b096510203e83221ee904bc88a05175b"
+      "sha256": "272adedfe2b41d4720f1c4748a734936942ca2df258b9680fdb0b3c0726eff0b"
     },
     {
       "path": "assets/models/conifer_cypress_b.glb",
@@ -258,7 +258,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "e89b0e8e32199b2778676b59628caab75da0063e438e51c145d473ed1b8e97f5"
+      "sha256": "c5d151f0a592ef59d4db2288385b7f7db2af08823177f37040c83184a9ce9aa3"
     },
     {
       "path": "assets/models/conifer_cypress_b_lod1.glb",
@@ -268,7 +268,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "c23d6bcec6a1e632a595f3e3538cb924111e6ca481657efe23ece5593521af39"
+      "sha256": "663c81ffcaf6c725507073fcc8d0c22a64e76a302baec9101c4af4b25e53719b"
     },
     {
       "path": "assets/models/conifer_cypress_c.glb",
@@ -278,7 +278,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "446d93851fa00dd8693d8916b19ee1ec20d6226ede15472b647b574154047167"
+      "sha256": "2818f488bd2614cae098b9774ee64c1aa95523e2ff05d2d39814cb142986cbcf"
     },
     {
       "path": "assets/models/conifer_cypress_c_lod1.glb",
@@ -288,7 +288,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "a9bb32baeda144d8c699f5165267eb06d509d35ec0df7fcc63c770345134b572"
+      "sha256": "af15055f40711c93d865ff56ac581d15a6186ea53903231bfb7a504d89f9b2c2"
     },
     {
       "path": "assets/models/conifer_cypress_d.glb",
@@ -298,7 +298,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "b32ad0502f93408a64257b8f87572ded728ae1b51688b94046a233ebab8b9c01"
+      "sha256": "d15263f902090c443730e261b0b4562a1744bbd032122fde9aac71271eaa11bd"
     },
     {
       "path": "assets/models/conifer_cypress_d_lod1.glb",
@@ -308,7 +308,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "3e551e4c67fbf571a131f179b229e87fa8bdfdfa62e0aa8ff712f93abb989e03"
+      "sha256": "9c6490c66d460052f5fdfea39b4bb6976cfe498f4df94fbe371b2593dbe1fa2d"
     },
     {
       "path": "assets/models/conifer_cypress_e.glb",
@@ -318,7 +318,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "f91c5c4fb0f1d0a72d6ac43cf2cc80dccc082ae9a5624bf4207b74ff7b8056f2"
+      "sha256": "b78f6c8da6280731b65b42c86710004aef51968f3a65c67dd431adac213a4605"
     },
     {
       "path": "assets/models/conifer_cypress_e_lod1.glb",
@@ -328,7 +328,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "440a71c61b0c38df8263854e9088ffdb9ac8e5d51154c2d2a9fff73b648e1d3c"
+      "sha256": "548078d0a26c7b5bfb8f732e54fc548d68e6b2b227950ec5fe6b45504509fdb8"
     },
     {
       "path": "assets/models/conifer_cypress_f.glb",
@@ -338,7 +338,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "498d12a09b7e2d5f7cb0575d95d8a52445d03d04533aff9eeea365964dfee1ab"
+      "sha256": "19565cea76c2374d0430230d4632d71d8b49fe35c8564cb5af214050af297e17"
     },
     {
       "path": "assets/models/conifer_cypress_f_lod1.glb",
@@ -348,7 +348,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "212f8cf05c9b5e7a1ddd7c87bb8b459f0b0339cb42c0938d93ac837344c2d30d"
+      "sha256": "27079ee9d3af924821fbd48c6abc6c3b1b39ad77c9cb340c52ec4ef586e3339d"
     },
     {
       "path": "assets/models/conifer_cypress_young_a.glb",
@@ -358,7 +358,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "4ad7965cd1676f4b9c6e698bfccdafe582a749eaf63cc8e1028c83ac7ac8eaf4"
+      "sha256": "e86d98181c1fad741d90f8a819ae538e048918ce016a843f7b6c3c5c240eb465"
     },
     {
       "path": "assets/models/conifer_cypress_young_a_lod1.glb",
@@ -368,7 +368,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "d8ba89c284a8911798b1c9e57302812da19822b777cd08da707c39ca114c96ff"
+      "sha256": "763ba2d54e8db7ccd60e1c6a3173ae9eab02b442c457d85d79a4eaa79e6e4a73"
     },
     {
       "path": "assets/models/conifer_cypress_young_b.glb",
@@ -378,7 +378,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "8e1e31374dd4d517fb8b37822e059c8ac73a81b22087a18855726eda0a5689df"
+      "sha256": "b06aadb5af1adfce5226919fe6493fe770cbceafa1288af253b5a821490ca249"
     },
     {
       "path": "assets/models/conifer_cypress_young_b_lod1.glb",
@@ -388,7 +388,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "28392dd3b2c1381621e310ee67fb324166ddaa09ac813827b38aa9ff78b16e20"
+      "sha256": "da62d91426f80c6998c661b0da16b1dc5641ea078de8e8ffbf2351bc80cfa6a7"
     },
     {
       "path": "assets/models/conifer_pine_a.glb",
@@ -1244,7 +1244,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "05fc1050fd8ce738db65a591af212872f3619efb649bf4f761efa8e75a1044f1"
+      "sha256": "36ee5f47513bd99362ba8d80d477c6a4853f86cbe9824e45879848c81b876ba8"
     },
     {
       "path": "assets/models/grass_patch_b.glb",
@@ -1254,7 +1254,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "129364346a79f72e1bfa6cbe53c5fa0f4b09262b60d83897e8b5822cced2b3f2"
+      "sha256": "192a83c50df95d3064fc4347412cdf773641f76cd5fc94edd8254e60a90361b8"
     },
     {
       "path": "assets/models/grass_patch_c.glb",
@@ -1264,7 +1264,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "4a43919b2b0e880baea7a10a489484e12106ebfd16208338c5db9fb0e9e4c5e1"
+      "sha256": "f7ab0deb73c2b6f39fd5abae0fb736e9d43d8e7978c28dd8d4a01129e909ba3e"
     },
     {
       "path": "assets/models/herd_billy.glb",
@@ -3048,7 +3048,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "7ebfd849e274282dc9f0b10bdcaa7e1fc5317beda3e905a9550a0b32820055cc"
+      "sha256": "3d6b874b0ab95032878093989d63fe37ede2e9eb434c1141136067ab875ca4e2"
     },
     {
       "path": "assets/textures/plant_cards/reed_stems.png",

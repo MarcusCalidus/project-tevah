@@ -123,6 +123,14 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   toolAdze: 0,
   toolMallet: 0,
   stall: 0,
+  // The ground's dressing: from the model files only.
+  grass: 0,
+  scrub: 0,
+  fern: 0,
+  forestRock: 0,
+  oldStump: 0,
+  reeds: 0,
+  pebbles: 0,
 };
 
 /** Where the doorway sits along the front for each house variant; the last variant has it at the back. */

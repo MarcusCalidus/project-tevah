@@ -15,10 +15,11 @@
 import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
-import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
 import { arkExtent } from './ark.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
-import { worldCentre } from './hex.ts';
+import { hexAtWorld, worldCentre } from './hex.ts';
+import { fbm } from './noise.ts';
 
 // ----- Trees -----
 
@@ -647,6 +648,183 @@ export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
       out.push({ kind, x, y, rotation: v.range(0, Math.PI * 2), size, variation: v.next(), seed: hashInts(i, j, SALT.scatter, 7) });
     }
   }
+  return out;
+}
+
+// ----- The ground's dressing -----
+
+/**
+ * Low things that dress the ground (tools/blender/models_plants.py): grass and now and then low
+ * scrub on open meadow and hill;
+ * ferns, mossy rocks and old broken stumps on a forest's floor; reeds and pebbles along the river's
+ * banks. `dry` asks for the drier grass of a hill. Rotations stay small for the plant cards, which
+ * face the map's camera (it never turns).
+ */
+export type CoverKind = 'grass' | 'scrub' | 'fern' | 'forestRock' | 'oldStump' | 'reeds' | 'pebbles';
+
+export interface CoverPlace {
+  readonly kind: CoverKind;
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  /** Size as a share of the model's own (real) size. */
+  readonly size: number;
+  readonly variation: number;
+  readonly dry: boolean;
+}
+
+/** Grid of candidate spots for grass on open ground and for the forest floor's dressing (world units). */
+const GRASS_CELL = 0.1;
+/** Share of the grass cells on open ground that hold low scrub instead. */
+const SCRUB_SHARE = 0.035;
+const FLOOR_CELL = 0.07;
+/** Nothing of the dressing at a hex's middle, where a figure stands. */
+const COVER_MIDDLE = 0.1;
+/** How far the forest floor's dressing keeps from a tree's foot (any planting spot), world units. */
+const TRUNK_CLEAR = 0.04;
+/** Along the river: the step between candidate spots, and how far out of the water reeds and pebbles stand. */
+const SHORE_STEP = 0.022;
+const REED_OUT = [0.004, 0.02] as const;
+const PEBBLE_OUT = [0.012, 0.05] as const;
+
+/** Whether a ground point is free for the dressing: no path, no yard's or building ground's earth, no field's plot or bank. */
+function freeGround(map: GameMap, index: number, x: number, y: number, s: ReturnType<typeof newSample>): boolean {
+  if (s.wear > 0.02 || s.dust > 0 || s.chip > 0) return false;
+  if (s.mat === MAT.site || s.mat === MAT.clay || s.mat === MAT.soil || s.mat === MAT.bank || s.mat === MAT.tar || s.mat === MAT.stain || s.mat === MAT.cut) return false;
+  const g = buildingGround(map);
+  if (g && onBuildingGround(g, x, y)) return false;
+  const hex = map.hexes[index];
+  if (hex?.terrain === 'field') {
+    const c = worldCentre(hex.col, hex.row);
+    if (plotDistance(x - c.x, y - c.y, features(map).plots[index]) < FIELD_EDGE + 0.1) return false;
+  }
+  return true;
+}
+
+/** Whether a local point lies inside its hex (apothem 0.5) and outside its middle. */
+function inHex(lx: number, ly: number): boolean {
+  return Math.max(Math.abs(lx), Math.abs(lx * 0.5 + ly * 0.8660254), Math.abs(-lx * 0.5 + ly * 0.8660254)) <= 0.5 && Math.hypot(lx, ly) >= COVER_MIDDLE;
+}
+
+/** Grass on the open meadow and hill ground of hex `index`, in patches, lusher in some stretches than in others. */
+function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
+  const hex = map.hexes[index];
+  if (!hex || NO_SCATTER.has(hex.terrain)) return;
+  const c = worldCentre(hex.col, hex.row);
+  const model = groundModel(map);
+  const s = newSample();
+  for (let j = Math.floor((c.y - 0.6) / GRASS_CELL); j <= Math.ceil((c.y + 0.6) / GRASS_CELL); j++) {
+    for (let i = Math.floor((c.x - 0.5) / GRASS_CELL); i <= Math.ceil((c.x + 0.5) / GRASS_CELL); i++) {
+      const v = new Variation(hashInts(i, j, SALT.scatter, 31));
+      const x = (i + 0.1 + v.next() * 0.8) * GRASS_CELL;
+      const y = (j + 0.1 + v.next() * 0.8) * GRASS_CELL;
+      if (!inHex(x - c.x, y - c.y)) continue;
+      // Lush and bare stretches of meadow, by a broad noise: grass is never an even carpet.
+      const lush = 0.5 + 0.5 * fbm(x * 2.2, y * 2.2, 517, 2);
+      const scrub = v.next() < SCRUB_SHARE;
+      if (!scrub && v.next() > 0.15 + 0.6 * lush) continue;
+      sampleGround(model, x, y, 64, s);
+      if (s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
+      if (!freeGround(map, index, x, y, s)) continue;
+      const dry = s.mat === MAT.hill || s.mass > 0.4;
+      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: v.range(-0.25, 0.25), size: scrub ? v.range(0.6, 1.0) : v.range(0.8, 1.2), variation: v.next(), dry });
+    }
+  }
+}
+
+/** Ferns, mossy rocks and now and then an old broken stump on the floor of forest hex `index`, clear of the trees' feet. */
+function forestFloorAt(map: GameMap, index: number, out: CoverPlace[]): void {
+  const hex = map.hexes[index];
+  if (!hex || hex.terrain !== 'forest') return;
+  const c = worldCentre(hex.col, hex.row);
+  const trunks = spots(map, index);
+  const model = groundModel(map);
+  const s = newSample();
+  for (let j = Math.floor((c.y - 0.6) / FLOOR_CELL); j <= Math.ceil((c.y + 0.6) / FLOOR_CELL); j++) {
+    for (let i = Math.floor((c.x - 0.5) / FLOOR_CELL); i <= Math.ceil((c.x + 0.5) / FLOOR_CELL); i++) {
+      const v = new Variation(hashInts(i, j, SALT.trees, 41));
+      const x = (i + 0.1 + v.next() * 0.8) * FLOOR_CELL;
+      const y = (j + 0.1 + v.next() * 0.8) * FLOOR_CELL;
+      if (!inHex(x - c.x, y - c.y)) continue;
+      const roll = v.next();
+      const kind: CoverKind | null = roll < 0.26 ? 'fern' : roll < 0.31 ? 'forestRock' : roll < 0.35 ? 'oldStump' : null;
+      if (!kind) continue;
+      const clear = kind === 'fern' ? TRUNK_CLEAR : TRUNK_CLEAR * 1.4;
+      if (trunks.some((t) => Math.abs(t.x - x) < clear && Math.hypot(t.x - x, t.y - y) < clear)) continue;
+      sampleGround(model, x, y, 64, s);
+      if (s.mat !== MAT.forest && s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
+      if (!freeGround(map, index, x, y, s)) continue;
+      const size = kind === 'fern' ? v.range(1.0, 1.5) : kind === 'forestRock' ? v.range(0.7, 1.3) : v.range(0.8, 1.1);
+      out.push({ kind, x, y, rotation: kind === 'fern' ? v.range(0, Math.PI * 2) : v.range(0, Math.PI * 2), size, variation: v.next(), dry: false });
+    }
+  }
+}
+
+const shoreCache = new WeakMap<GameMap, Map<number, CoverPlace[]>>();
+
+/**
+ * Reeds and pebbles along every river of the map, by hex: walking each river's course on both banks,
+ * a clump of reeds now and then just at the water's wet edge, pebbles on the bank's sand a little
+ * further out. None at a ford (the way across), on a path, on the building ground or a field.
+ */
+function shore(map: GameMap): Map<number, CoverPlace[]> {
+  let byHex = shoreCache.get(map);
+  if (byHex) return byHex;
+  byHex = new Map();
+  const f = features(map);
+  const model = groundModel(map);
+  const s = newSample();
+  f.river.forEach((curve, ci) => {
+    let next = 0;
+    for (let i = 1; i < curve.xs.length - 1; i++) {
+      const sAt = curve.s[i] as number;
+      if (sAt < next) continue;
+      next = sAt + SHORE_STEP;
+      const dx = (curve.xs[i + 1] as number) - (curve.xs[i - 1] as number);
+      const dy = (curve.ys[i + 1] as number) - (curve.ys[i - 1] as number);
+      const len = Math.hypot(dx, dy) || 1;
+      const half = riverHalfWidth(f, ci, sAt);
+      for (const side of [-1, 1]) {
+        const v = new Variation(hashInts(ci, Math.round(sAt * 1000), side, SALT.water, 53));
+        const roll = v.next();
+        const kind: CoverKind | null = roll < 0.24 ? 'reeds' : roll < 0.36 ? 'pebbles' : null;
+        if (!kind) continue;
+        const outBy = kind === 'reeds' ? v.range(REED_OUT[0], REED_OUT[1]) : v.range(PEBBLE_OUT[0], PEBBLE_OUT[1]);
+        const along = v.range(-0.5, 0.5) * SHORE_STEP;
+        const x = (curve.xs[i] as number) + (dx / len) * along + (-dy / len) * side * (half + outBy);
+        const y = (curve.ys[i] as number) + (dy / len) * along + (dx / len) * side * (half + outBy);
+        const { col, row } = hexAtWorld(x, y);
+        if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
+        const index = row * map.cols + col;
+        const hex = map.hexes[index];
+        if (!hex || hex.terrain === 'ford') continue;
+        sampleGround(model, x, y, 64, s);
+        if (s.mat === MAT.bed) continue;
+        if (kind === 'reeds' && s.mat !== MAT.wet && s.mat !== MAT.sand) continue;
+        if (kind === 'pebbles' && s.mat !== MAT.sand && s.mat !== MAT.wet) continue;
+        if (!freeGround(map, index, x, y, s)) continue;
+        const c = worldCentre(hex.col, hex.row);
+        if (Math.hypot(x - c.x, y - c.y) < COVER_MIDDLE) continue;
+        const list = byHex.get(index) ?? [];
+        list.push({ kind, x, y, rotation: kind === 'reeds' ? v.range(-0.3, 0.3) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.2, 1.8), variation: v.next(), dry: false });
+        byHex.set(index, list);
+      }
+    }
+  });
+  shoreCache.set(map, byHex);
+  return byHex;
+}
+
+/**
+ * The dressing of hex `index`: grass on open ground, the forest floor's ferns, rocks and old stumps,
+ * reeds and pebbles on the river's banks. Each spot belongs to the hex it lies in. Never at the hex's
+ * middle, on a path, a yard, the building ground, a field's plot or bank, or in the water.
+ */
+export function coverAt(map: GameMap, index: number): CoverPlace[] {
+  const out: CoverPlace[] = [];
+  grassAt(map, index, out);
+  forestFloorAt(map, index, out);
+  out.push(...(shore(map).get(index) ?? []));
   return out;
 }
 
