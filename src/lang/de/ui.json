@@ -385,14 +385,14 @@
   "ui.outlook.limit.price": ["Die Nahrung in der Vorratskammer deckt den Preis des Schmieds nicht.", "524d96e2"],
   "ui.forecast.no_focus": ["In dieser Jahreszeit ist keine Fertigkeit im Schwerpunkt, also wird nichts gelernt.", "312663f8"],
   "ui.plan.choose_evening": ["Familienstudierabend wählen", "811fa2ef"],
-  "ui.outlook.limit.stock_named": ["Nicht genug {stock}, den Verbrauch der anderen in dieser Jahreszeit mitgerechnet.", "8f3e52a1"],
+  "ui.outlook.limit.stock_named": ["Zu wenig vorhanden: {stock}. Der Verbrauch der anderen in dieser Jahreszeit ist mitgerechnet.", "8f3e52a1"],
   "ui.outlook.stock.logs": ["Stämme", "cf02b886"],
   "ui.outlook.stock.beams": ["Balken", "efd552ab"],
   "ui.outlook.stock.raw_tar": ["Teer (roh)", "41b4dcea"],
   "ui.outlook.stock.pitch": ["Teer (gekocht)", "4f1384f7"],
   "ui.outlook.stock.larder": ["Nahrung", "3d5073c9"],
-  "ui.outlook.stock_help.logs": ["Zuerst Bäume fällen oder Stämme transportieren.", "967ce055"],
+  "ui.outlook.stock_help.logs": ["Zuerst Bäume fällen, dann die Stämme transportieren.", "f561f40a"],
   "ui.outlook.stock_help.beams": ["Zuerst Balken behauen.", "b90ee5ed"],
-  "ui.outlook.stock_help.raw_tar": ["Zuerst Teer sammeln.", "488bfee7"],
-  "ui.outlook.stock_help.pitch": ["Zuerst Teer kochen.", "c3a620b8"]
+  "ui.outlook.stock_help.raw_tar": ["Zuerst Teer sammeln, dann den rohen Teer transportieren.", "3feec072"],
+  "ui.outlook.stock_help.pitch": ["Zuerst rohen Teer kochen.", "d69e420a"]
 }
