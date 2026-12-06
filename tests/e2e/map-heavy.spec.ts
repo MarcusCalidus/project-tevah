@@ -78,6 +78,14 @@ test('the ark stands as the view has built it, in full detail close up and as it
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'far');
   expect(Number(await data(page, 'ark'))).toBeLessThan(close / 10);
+  // At the low level (every phone) the opening view draws the low-detail ark, not the far stand-ins:
+  // the far ones take over from the same zoom at every level.
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&zoom=0.53');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-ark-detail', 'low');
+  const low = Number(await data(page, 'ark'));
+  expect(low).toBeGreaterThan(0);
+  expect(low).toBeLessThanOrEqual(7_000);
   // Without a hull size there is no ark.
   await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
