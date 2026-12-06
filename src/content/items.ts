@@ -757,8 +757,8 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.entrance.title', 'instruction.door.body', 'note.assumption.entrance.body'],
     references: ['Genesis 6:16', 'Genesis 7:16'],
   },
-  // Decision 134: corner timbers, the roof's lip over the light gap, and the blocks the hull rests on while it
-  // is built. The entrance's frame and ramp stand in `note.assumption.entrance`. Genesis 6:14-16 is cited, not told again.
+  // Decision 134: corner timbers and the blocks the hull rests on while it is built. The roof's lip stands in
+  // `note.assumption.roof_window`, the entrance's frame and ramp in `note.assumption.entrance`. Genesis 6:14-16 is cited only.
   {
     id: 'note.assumption.ark_details',
     kind: 'note',

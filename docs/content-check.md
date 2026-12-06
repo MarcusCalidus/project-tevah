@@ -142,10 +142,10 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:d232737f · de:78a510f0
 - [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
 - [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:bb21a22e · de:fc7c90af
-- [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:c2f4477a · de:0ffca2d6
+- [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
@@ -455,8 +455,9 @@ Genesis 6 read once in each language (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty
 
 Five reads with the same fetch tool, one page each, each asking narrow yes-or-no questions; no text of the pages is recorded here.
 
-- Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6): verses 14 to 16, their footnotes and study notes say nothing of corner timbers, an edge or overhang of the roof, a frame of the entrance, a ramp or way up, or anything the ark stood on while it was built. The footnote's other reading of the window is a sloping roof, not an overhang. No divine name in verses 14 to 16. The German summary named „Lichtöffnung“ when asked for the side opening's word; „Eingang“ is kept as the fixed word (decision 57), as `instruction.door.body` already has it.
+- Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6): verses 14 to 16, their footnotes and study notes say nothing of corner timbers, an edge or overhang of the roof, a frame of the entrance, a ramp or way up, or anything the ark stood on while it was built. The footnote's other reading of the window is a sloping roof, not an overhang. No divine name in verses 14 to 16. The German verse 16 has „Lichtöffnung“ for the window and „Eingang“ for the opening in the side, the words the game's texts already use (decision 57).
 - Genesis 7, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/7, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/7): in 7:16 Jehovah / Jehova shuts the door („Tür“); verses 1 to 16 describe neither the door's form nor its frame, a ramp, the corners, the roof's edge or what the ark stood on.
 - *Insight* "Ark", English (https://wol.jw.org/en/wol/d/r1/lp-e/1200000367): mentions none of the four parts and says nothing about supports while building; it does not describe the framing. Nothing in it is told in the entries, so the German article was not read again.
-- `note.assumption.ark_details` (new; decision 134): names the corner timbers, the roof's lip over the light gap and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names none of them and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
-- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once.
+- `note.assumption.ark_details` (new; decision 134): names the corner timbers and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names neither and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
+- `note.assumption.roof_window` (changed; decision 134): the roof's edge now juts out a little over the light gap, so that the look of roof and window is labelled in one entry; the rest says the same as before.
+- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once (`docs/tier1-rules.md`, section 17, items 25, 36 and 37).
