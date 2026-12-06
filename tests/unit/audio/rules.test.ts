@@ -24,7 +24,10 @@ const REQUEST = /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimp
 interface Sound {
   unlock(): Promise<void>;
   playMusic(id: string, options?: { readonly loop?: boolean }): void;
-  stopMusic(): void;
+  playInterlude(id: string): void;
+  endInterlude(): void;
+  stopMusic(options?: { readonly fadeMs?: number }): void;
+  setPart(id: string, part: 'harp' | 'drum', level: number): void;
   setVolume(volume: number): void;
   pause(): Promise<void>;
   resume(): Promise<void>;
@@ -80,6 +83,11 @@ describe('the sound follows its rules', () => {
       audio.setVolume(0.5);
       audio.stopMusic();
       audio.playMusic('music.seasons');
+      audio.setPart('music.seasons', 'drum', 0);
+      audio.playInterlude('music.warning');
+      audio.endInterlude();
+      audio.stopMusic({ fadeMs: 1500 });
+      audio.playMusic('music.seasons', { loop: true });
       await audio.pause();
       await audio.resume();
       expect(made).toBe(0);
