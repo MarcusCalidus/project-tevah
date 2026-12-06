@@ -85,8 +85,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   let opener: string | undefined;
   /** Where the earlier-years screen goes back to when it is closed without a return. */
   let restoreFrom: ScreenName = 'play';
-  // Sound is on by default (the lead wires it); the title's switch is where the player turns it off.
-  let sound = true;
+  let sound = false;
   let play: PlayScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen } | null = null;
 

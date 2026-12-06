@@ -66,5 +66,5 @@ const SCENE =
 
 /** The picture, to put at the top of the title screen. */
 export function titlePicture(): SVGSVGElement {
-  return svg(`<svg viewBox="0 0 400 150" aria-hidden="true" focusable="false" class="title-picture-art" preserveAspectRatio="xMidYMid slice">${SCENE}</svg>`);
+  return svg(`<svg viewBox="0 0 400 150" aria-hidden="true" focusable="false" class="title-picture-art" preserveAspectRatio="xMidYMid meet">${SCENE}</svg>`);
 }

@@ -504,6 +504,23 @@ test('a tile is a soft-cornered square with a small order picture at its corner:
   expect(found).toEqual([]);
 });
 
+test('every tile carries a sign on its badge: the dashed square for no order, the order\'s own picture for an order', async ({ page }) => {
+  await openFixture(page, 'early');
+  const signs = (): Promise<string[]> => page.locator('.hud-family .tile .badge').evaluateAll((nodes) => nodes.map((n) => (n.querySelector('svg.glyph') ? n.querySelector('svg.glyph')?.innerHTML ?? '' : '')));
+  const before = await signs();
+  expect(before).toHaveLength(8);
+  for (const sign of before) expect(sign.length, 'a badge without a sign').toBeGreaterThan(10);
+  // Without an order every badge shows the same sign, and it is the dashed one.
+  expect(new Set(before).size).toBe(1);
+  expect(before[0]).toContain('glyph-dashed');
+  await orderByMember(page, 'ham');
+  const after = await signs();
+  for (const sign of after) expect(sign.length, 'a badge without a sign').toBeGreaterThan(10);
+  expect(after[4]).not.toBe(before[4]);
+  expect(after[4]).not.toContain('glyph-dashed');
+  expect(after.filter((sign) => sign.includes('glyph-dashed'))).toHaveLength(7);
+});
+
 test('the tracker has two cards: what is being built with its progress and years in words, and what is being learned', async ({ page }) => {
   await openFixture(page, 'midgame');
   const building = page.locator('.hud-building');
