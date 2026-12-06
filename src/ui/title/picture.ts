@@ -37,11 +37,11 @@ const cypress = (x: number, base: number, height: number): string =>
   `<ellipse cx="${x}" cy="${base - height / 2}" rx="${height / 6}" ry="${height / 2}" style="fill:${v('needle')};${stroke}"/>`;
 
 const tree = (x: number, base: number): string =>
-  `<path d="M${x - 2} ${base} L${x - 1.5} ${base - 12} H${x + 1.5} L${x + 2} ${base}" style="fill:${v('bark')};${stroke}"/>` +
+  `<path data-part="trunk" d="M${x - 2} ${base} L${x - 1.5} ${base - 12} H${x + 1.5} L${x + 2} ${base}" style="fill:${v('bark')};${stroke}"/>` +
   `<ellipse cx="${x}" cy="${base - 20}" rx="12" ry="11" style="fill:${v('meadow')};${stroke}"/>`;
 
 const log = (x: number, y: number): string =>
-  `<path d="M${x} ${y} H${x + 22} A4 5.5 0 0 1 ${x + 22} ${y + 11} H${x} A4 5.5 0 0 1 ${x} ${y} Z" style="fill:${v('bark')};${stroke}"/>` +
+  `<path data-part="log" d="M${x} ${y} H${x + 22} A4 5.5 0 0 1 ${x + 22} ${y + 11} H${x} A4 5.5 0 0 1 ${x} ${y} Z" style="fill:${v('bark')};${stroke}"/>` +
   `<ellipse cx="${x + 22}" cy="${y + 5.5}" rx="4" ry="5.5" style="fill:${v('wood-light')};${stroke}"/>` +
   `<ellipse cx="${x + 22}" cy="${y + 5.5}" rx="1.6" ry="2.3" style="fill:none;stroke:${v('wall-shade')};stroke-width:.9"/>`;
 
@@ -49,20 +49,25 @@ const SCENE =
   `<rect x="0" y="0" width="400" height="150" style="fill:${v('sky-light')}"/>` +
   `<path d="M0 74 C40 58 80 66 120 60 C170 52 210 70 260 62 C310 54 350 66 400 58 V150 H0 Z" style="fill:${v('hill')}"/>` +
   `<path d="M0 90 H400 V150 H0 Z" style="fill:${v('meadow')}"/>` +
-  `<path d="M0 126 C80 118 140 134 210 128 C290 122 340 132 400 126 V138 C340 144 290 134 210 140 C140 146 80 130 0 138 Z" style="fill:${v('water')};stroke:${v('water-deep')};stroke-width:1"/>` +
+  `<path data-part="river" d="M0 137 C80 133 140 141 210 137 C290 133 340 139 400 135 V147 C340 150 290 143 210 147 C140 151 80 143 0 147 Z" style="fill:${v('water')};stroke:${v('water-deep')};stroke-width:1"/>` +
   // The ark: a long box on its ground, a roof of slight slope, courses of planks, the entrance in its side.
-  `<path d="M70 70 L78 64 H322 L330 70 Z" style="fill:${v('wall-light')};${stroke}"/>` +
-  planksOf(70, 70, 260, 5, 8) +
+  `<path data-part="roof" d="M70 70 L78 64 H322 L330 70 Z" style="fill:${v('wall-light')};${stroke}"/>` +
+  // The window of Genesis 6:16: a light gap one cubit high along the top of the walls, under the roof's edge; the roof rests on posts at the two ends.
+  `<rect data-part="window-gap" x="70" y="70" width="260" height="3.5" style="fill:${v('sky-light')}"/>` +
+  `<rect x="70" y="70" width="4" height="3.5" style="fill:${v('wood')}"/>` +
+  `<rect x="326" y="70" width="4" height="3.5" style="fill:${v('wood')}"/>` +
+  planksOf(70, 73.5, 260, 5, 8) +
   `<rect x="236" y="92" width="14" height="18" rx="1.5" style="fill:${v('tar')}"/>` +
   `<rect x="60" y="110" width="280" height="6" rx="3" style="fill:${v('clay')};${stroke}"/>` +
-  house(18, 98, 30, 22) +
+  house(30, 98, 28, 22) +
   house(354, 100, 28, 20) +
-  cypress(58, 124, 44) +
+  cypress(64, 124, 44) +
   cypress(344, 128, 40) +
-  tree(30, 138) +
-  log(120, 122) +
-  log(146, 126) +
-  log(130, 134);
+  tree(14, 122) +
+  // The logs lie on the bank, one end of each in view, in a small pile of three.
+  log(120, 121) +
+  log(144, 121) +
+  log(132, 110);
 
 /** The picture, to put at the top of the title screen. */
 export function titlePicture(): SVGSVGElement {

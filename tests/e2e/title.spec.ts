@@ -100,3 +100,29 @@ for (const lang of languages) {
     expect(found).toEqual([]);
   });
 }
+
+test('the title\'s picture: the tree and the logs stand on the bank, clear of the river, and the ark has its light gap under the roof', async ({ page }) => {
+  await openGame(page, 'lang=en');
+  const art = page.locator('.title-picture-art');
+  await expect(art).toBeVisible();
+  const boxes = await art.evaluate((node) => {
+    const box = (selector: string): { top: number; bottom: number; left: number; right: number }[] =>
+      [...node.querySelectorAll<SVGGraphicsElement>(selector)].map((n) => {
+        const b = n.getBBox();
+        return { top: b.y, bottom: b.y + b.height, left: b.x, right: b.x + b.width };
+      });
+    return { river: box('[data-part="river"]'), trunk: box('[data-part="trunk"]'), log: box('[data-part="log"]'), gap: box('[data-part="window-gap"]'), roof: box('[data-part="roof"]') };
+  });
+  expect(boxes.river.length).toBe(1);
+  expect(boxes.trunk.length, 'a tree stands in the picture').toBeGreaterThan(0);
+  expect(boxes.log.length, 'logs lie in the picture').toBeGreaterThan(0);
+  // The river's top edge at its highest point; nothing that stands or lies on the bank reaches down into the river's band.
+  const river = boxes.river[0]!;
+  for (const trunk of boxes.trunk) expect(trunk.bottom, 'a trunk does not run down across the river').toBeLessThan(river.top);
+  for (const log of boxes.log) expect(log.bottom, 'a log does not lie in the water').toBeLessThanOrEqual(river.top);
+  // The light gap: one band along the whole top of the walls, directly under the roof's edge.
+  expect(boxes.gap.length).toBe(1);
+  expect(boxes.roof.length).toBe(1);
+  expect(boxes.gap[0]!.top).toBeCloseTo(boxes.roof[0]!.bottom, 0);
+  expect(boxes.gap[0]!.right - boxes.gap[0]!.left).toBeGreaterThan((boxes.roof[0]!.right - boxes.roof[0]!.left) * 0.95);
+});
