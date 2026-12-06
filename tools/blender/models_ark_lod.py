@@ -107,10 +107,16 @@ def bay(kind):
             b = kit.node(name + suffix)
             if c1 == COURSES:
                 for s in (-1, 1):
-                    poly(b, [(xlo, s * Y_POST, HW), (BAY / 2, s * Y_POST, HW), (BAY / 2, s * Y_IN, HW), (xlo, s * Y_IN, HW)], MAT, wood(s), (0, 0, 1), (1, 0, 0))
+                    plate = A.border_fold(wood_col(fresh_wood(A.border_rng("plate", "south" if s < 0 else "north", 0)), s), not kit.end, True)
+                    poly(b, [(xlo, s * Y_POST, HW), (BAY / 2, s * Y_POST, HW), (BAY / 2, s * Y_IN, HW), (xlo, s * Y_IN, HW)], MAT, plate, (0, 0, 1), (1, 0, 0))
             for wall in walls(kit):
                 lo, hi = wall_span(kit, wall)
-                band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, *_z, c0=c0: wood_col(fresh_wood(rng), c0 + k), MAT, hole=hole_of(wall, op))
+                if wall.side == "west":
+                    band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, *_z, c0=c0: wood_col(fresh_wood(rng), c0 + k), MAT, hole=hole_of(wall, op))
+                else:
+                    # a side wall's bands run on into the next bay: tone from wall and band, pattern
+                    # from the distance to the bay border (A.border_fold), so neighbours meet alike
+                    band_wall(b, wall, lo, hi, c0, c1, 3, lambda k, *_z, c0=c0, side=wall.side: A.border_fold(wood_col(fresh_wood(A.border_rng("band", side, c0 + k)), c0 + k), not kit.end, True), MAT, hole=hole_of(wall, op))
 
     frame_part(None, "")
     lod_corners(kit, "", False)
