@@ -333,6 +333,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 33. A level of violence that keeps rising through the campaign.
 34. Rest days, and time set aside to comfort one another after a death.
 35. The building site: that the ark was built on open ground beside the household's home, with room to work along both its long sides. The account gives the ark's size (Genesis 6:15) and does not describe where or how the site was laid out.
+36. The order of building: that the ark is built in a fixed order of stages, with the entrance planned together with the hull and built right after the hull's frame, so that the walls go up with the opening left out (decision 91). The account names the entrance among the ark's parts (Genesis 6:16) and gives no order of building.
 
 ## 18. Randomness
 
