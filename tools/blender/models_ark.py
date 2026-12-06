@@ -23,8 +23,10 @@ Section 3 of CONTRIBUTING, as it bears on the kit:
   - floors and the roof are laid in two parts over beams that are all set in the first step: the bare
     part shows beams one way only, wall to wall; each laid part is planked tight and ends in one straight
     line on the middle of a beam, so no plank lies loose across a beam or ends in mid-span;
-  - plank joints sit over an upright or a beam, stop at the edge of their own course, and are staggered
-    from course to course (never at the same place in two neighbouring courses, nor two courses apart);
+  - plank joints sit over an upright or a beam (in the walls also midway between two uprights, over a
+    butt block inside), stop at the edge of their own course, and are staggered from course to course:
+    a wall's joints keep JOINT_SEP clear of the joints one to four courses below, so no column of
+    joints runs up the wall;
   - nothing is laid across the planks of the hull or of a door; the entrances' leaves are pivot-hung
     (a pin at the top and the foot of the hinge plank), so they need no strap;
   - the partitions of the stalls are staggered from side to side across the passage, so no four corners
@@ -109,8 +111,11 @@ TAR_OUT_STEPS = (("tar_out_1", 0, 10), ("tar_out_2", 10, 20), ("tar_out_3", 20, 
 TAR_IN_STEPS = (("tar_in_1", 0, 15), ("tar_in_2", 15, 30))
 
 # Stalls (layout `compartments`): partitions stand at the beams with these indices, different on the
-# two sides of the passage so that they never line up across it (and repeat bay after bay).
-PARTITIONS = {"mid": {"south": (0, 2, 3), "north": (1, 4, 5)}, "end": {"south": (1, 4), "north": (1, 3, 5)}}
+# two sides of the passage so that they never line up across it (and repeat bay after bay; a mirrored
+# bay has them at 5 - i, still apart). In a middle bay no partition stands at U[2] or U[3]: those lie
+# inside the side entrance's opening (x within 2 m of the bay's middle), where a partition seen
+# receding from the doorway reads as a dark wedge standing in it.
+PARTITIONS = {"mid": {"south": (1, 4), "north": (0, 3)}, "end": {"south": (1, 4), "north": (1, 3, 5)}}
 
 MAT = "wood_adzed"
 END = "wood_end"
@@ -286,6 +291,8 @@ def course_pieces(joints, lo, hi, end_lo, cyclic=True):
     bay border is cut there without an end (the neighbouring bay goes on with it); `end_lo` makes the
     low end a true end (the end bay's end wall)."""
     js = sorted(joints)
+    if not js:  # a course without a joint in this bay (beside the entrance's opening)
+        return [(lo, hi, end_lo, not cyclic)]
     out = [(lo, js[0], end_lo, True)]
     for a_, b_ in zip(js, js[1:]):
         out.append((a_, b_, True, True))
@@ -494,12 +501,6 @@ def wall_posts(side, op):
     return posts
 
 
-def wall_slots(side, op):
-    """Where the joints of a wall's courses may fall (over its posts, the corner posts left out)."""
-    posts = wall_posts(side, op)
-    return posts if side != "west" else posts[1:-1]
-
-
 def open_course(op, side, c):
     return op == side and OPEN_COURSES[0] <= c < OPEN_COURSES[1]
 
@@ -596,10 +597,132 @@ def wall_plank(b, wall, a0, a1, z0, z1, cut0, cut1, top, col):
         poly(b, [P(a0, z1, TILT), P(a1, z1, TILT), P(a1, z1, PLANK_T), P(a0, z1, PLANK_T)], MAT, col, (0, 0, 1), al)
 
 
-def wall_pattern(wall):
+# How far a joint of a wall stays from the joints of the courses below it, metres: the course right
+# below, two, three and four courses down. Joints stand on a grid of 0.93 m (the uprights and the
+# midpoints between them); one and two courses down they keep two steps of it clear (1.85 m, about a
+# quarter of a plank of some 7.5 m), three and four courses down one step, so no joint ever stands over
+# another within four courses and no column of joints runs up the wall. (A third of a plank against all
+# of courses 2 to 4 below cannot be had: each joint would shut out two thirds of a plank, and three
+# courses' joints would shut out the whole wall. Wider steps one course down leave almost every course
+# with a single joint, planks a whole bay long.)
+JOINT_SEP = (1.8, 1.8, 0.9, 0.9)
+PIECE_SHORT = 1.2  # the shortest piece beside the entrance's opening
+EDGE_SEP = (1.6, 1.2, 0.9, 0.9)  # how far a joint stays from the opening's edges in the courses round it
+
+
+def stagger(rng, n, slots, lo, hi, cyclic, piece_min, piece_max, sizes, fixed, self_images=False, extra=None):
+    """Joint positions (metres) for n courses: each course takes `sizes[k]` joints out of `slots`, its
+    pieces between piece_min and piece_max long (cyclic: the wall repeats every hi - lo), and every joint
+    keeps JOINT_SEP from the joints of the four courses below and above that are already set (fixed
+    joints, `fixed[c]`, are the edges of the entrance's opening: they count as joints but are not
+    returned, and the span between them is the opening, no piece). `self_images`: the wall repeats in
+    the bays on both sides, as it is or mirrored, so the joints keep clear of those copies too; `extra`:
+    joints of the neighbouring bays (per course, in this bay's coordinates) to keep clear of. Depth-first
+    with a seeded order, so the same seed gives the same wall."""
+    import itertools
+
+    period = hi - lo
+
+    def dist(a, b):
+        d = abs(a - b)
+        if self_images:
+            # the next bay on either side, as it is (b +- period) or mirrored (+-period - b)
+            d = min(d, abs(a - b - period), abs(a - b + period), abs(a - (period - b)), abs(a - (-period - b)))
+        return d
+
+    def pieces_ok(js, c):
+        cuts = sorted(list(js) + list(fixed[c]))
+        if not cuts:
+            return False
+        segs = []
+        if cyclic:
+            segs.append((cuts[-1], cuts[0] + period))
+        else:
+            segs += [(lo, cuts[0]), (cuts[-1], hi)]
+        segs += list(zip(cuts, cuts[1:]))
+        for a, b in segs:
+            ln = b - a
+            at_edge = any(abs(a - f) < 1e-6 or abs(b - f) < 1e-6 for f in fixed[c])
+            if fixed[c] and abs(a - min(fixed[c])) < 1e-6 and abs(b - max(fixed[c])) < 1e-6:
+                continue  # the opening
+            if ln < (PIECE_SHORT if at_edge else piece_min) - 1e-6 or ln > piece_max + 1e-6:
+                return False
+        return True
+
+    cands = {c: [] for c in range(n)}
+    for c in range(n):
+        # beside the opening a course may run from its edge to the next bay without a joint
+        for k in tuple(sizes) + ((0,) if fixed[c] else ()):
+            for js in itertools.combinations(slots, k):
+                if all(abs(j - f) > PIECE_SHORT - 1e-6 for j in js for f in fixed[c]) and not any(min(fixed[c]) < j < max(fixed[c]) for j in js if fixed[c]):
+                    if pieces_ok(js, c):
+                        cands[c].append(js)
+    out = []
+
+    def ok(js, c):
+        for k, sep in enumerate(JOINT_SEP):
+            for cc in (c - 1 - k, c + 1 + k):
+                if cc < 0 or cc >= n:
+                    continue
+                near = (list(out[cc]) if cc < len(out) else []) + (list(extra[cc]) if extra else [])
+                if any(dist(j, q) < sep - 1e-6 for j in js for q in near):
+                    return False
+                if any(abs(j - q) < EDGE_SEP[k] - 1e-6 for j in js for q in fixed[cc]):
+                    return False
+        return True
+
+    budget = [200000]
+
+    def dfs(c):
+        if c == n:
+            return True
+        budget[0] -= 1
+        if budget[0] < 0:
+            return False
+        order = cands[c][:]
+        rng.shuffle(order)
+        order.sort(key=lambda js: sizes.index(len(js)) if len(js) in sizes else len(sizes))
+        for js in order:
+            if ok(js, c):
+                out.append(js)
+                if dfs(c + 1):
+                    return True
+                out.pop()
+        return False
+
+    if not dfs(0):
+        raise RuntimeError("no staggered joint pattern found")
+    return [sorted(js) for js in out]
+
+
+_PATTERNS = {}
+
+
+def wall_pattern(wall, op=None):
+    """The joints of a wall, course by course, as positions along it (metres). Joints sit over an
+    upright or midway between two, where a short butt block inside joins the two ends (the inside face
+    of a course is drawn as one piece, so neither shows). Side walls repeat bay after bay; the end wall
+    spans the width. A wall with the entrance (op) keeps its joints off the opening's edges."""
+    door = op == wall.side
+    key = (wall.side, door)
+    if key in _PATTERNS:
+        return _PATTERNS[key]
+    fixed = [(-OPEN_HALF, OPEN_HALF) if door and OPEN_COURSES[0] <= c < OPEN_COURSES[1] else () for c in range(COURSES)]
     if wall.side == "west":
-        return joint_pattern(rng_for("end_wall_joints"), COURSES, 10, cyclic=False, min_gap=3, max_gap=6, lo_gap=1)
-    return joint_pattern(rng_for("side_joints_" + wall.side), COURSES, 6, cyclic=True)
+        posts = END_POSTS
+        slots = sorted(set(posts[1:-1]) | {(a + b) / 2 for a, b in zip(posts, posts[1:])})
+        pat = stagger(rng_for("end_wall_joints" + ("_door" if door else "")), COURSES, slots, -Y_IN, Y_IN, False, 3.4, 12.0, (2, 3, 1), fixed)
+    else:
+        slots = [-BAY / 2 + k * BAY / 12 for k in range(1, 12)]
+        if not door:
+            pat = stagger(rng_for("side_joints_" + wall.side), COURSES, slots, -BAY / 2, BAY / 2, True, 2.7, BAY + 0.01, (2, 1), fixed, self_images=True)
+        else:
+            # the entrance's bay stands between two ordinary bays, either of them mirrored or not
+            std = wall_pattern(wall, None)
+            extra = [[q + d for q in std[c] for d in (BAY, -BAY)] + [d - q for q in std[c] for d in (BAY, -BAY)] for c in range(COURSES)]
+            pat = stagger(rng_for("side_joints_" + wall.side + "_door"), COURSES, slots, -BAY / 2, BAY / 2, True, 2.7, BAY + 0.01, (2, 1), fixed, extra=extra)
+    _PATTERNS[key] = pat
+    return pat
 
 
 def planking(kit, op=None, suffix=""):
@@ -608,14 +731,13 @@ def planking(kit, op=None, suffix=""):
     rng = rng_for(kit.kind + "_planks")
     walls = [Wall("south"), Wall("north")] + ([Wall("west")] if kit.end else [])
     for wall in walls:
-        slots = wall_slots(wall.side, op)
-        pattern = wall_pattern(wall)
+        pattern = wall_pattern(wall, op)
         P = wall.P
         for name, c0, c1 in FRAME_STEPS:
             b = kit.node(name + suffix)
             for c in range(c0, c1):
                 z0, z1 = course_z(c)
-                joints = [slots[j] for j in pattern[c]]
+                joints = list(pattern[c])
                 if wall.side == "west":
                     pieces = course_pieces(joints, -Y_IN, Y_IN, False, cyclic=False)
                     pieces = [(a0, a1, cut0 and a0 > -Y_IN + 0.01, cut1 and a1 < Y_IN - 0.01) for a0, a1, cut0, cut1 in pieces]
@@ -659,8 +781,7 @@ def tar_outside(kit, op=None, suffix=""):
         else:
             lo = X_END - TAR if kit.end else -BAY / 2
             hi = BAY / 2
-        slots = wall_slots(wall.side, op)
-        pattern = wall_pattern(wall)
+        pattern = wall_pattern(wall, op)
         seed = {"south": 3.0, "north": 5.0, "west": 9.0}[wall.side]
         for name, c0, c1 in TAR_OUT_STEPS:
             b = kit.node(name + suffix)
@@ -668,7 +789,7 @@ def tar_outside(kit, op=None, suffix=""):
                 z0, z1 = course_z(c)
                 if c == 0:
                     z0 -= 0.06
-                cuts = [lo] + sorted(slots[j] for j in pattern[c]) + [hi]
+                cuts = [lo] + sorted(pattern[c]) + [hi]
                 pieces = [(a0, a1, False, False) for a0, a1 in zip(cuts, cuts[1:])]
                 for a0, a1, _c0, _c1, o0, o1 in clip_opening(pieces, open_course(op, wall.side, c)):
                     col = tar_coat_col(rng.random(), z0, z1, seed)
