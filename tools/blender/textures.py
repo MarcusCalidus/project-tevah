@@ -19,7 +19,7 @@ The plant cards (models_plants.py) are made the same way, each with its base at 
   assets/textures/plant_cards/fern_frond.png    128 x 512  a fern frond: a stem with leaflets set
                                                            alternately along it at a forward slant
   assets/textures/plant_cards/reed_stems.png    256 x 512  a few reed stems fanning at a slant, long
-                                                           leaves leaving them at sharp angles
+                                                           leaves leaning outward at sharp angles
 No two parts of a card meet at a right angle: blades, leaves and leaflets leave their stems at
 sharp angles and fan without crossing (CONTRIBUTING section 3).
 """
@@ -267,10 +267,13 @@ def reed(rng):
             j = min(9, int(t * 10))
             p = stem[j]
             sd = (stem[j + 1] - stem[j]).normalized()
-            sgn = out if (k % 2 == 0 or abs(u - 0.5) > 0.3) else -out
-            ld = _rot2(sd, -sgn * math.radians(rng.uniform(16, 26)))
+            # every leaf of a stem leans the same way, outward, at a sharp angle and bowing only a
+            # little: leaves never cross one another, and cross a neighbouring stem only at a
+            # shallow angle (no small X shapes)
+            sgn = out
+            ld = _rot2(sd, -sgn * math.radians(rng.uniform(10, 16)))
             L = rng.uniform(0.2, 0.3) * (1 - 0.35 * t)
-            pts = _curve(p, ld, L, -sgn * rng.uniform(0.25, 0.5), 6)
+            pts = _curve(p, ld, L, -sgn * rng.uniform(0.1, 0.22), 6)
             wmax = rng.uniform(0.014, 0.019)
             widths = [wmax * math.sin(math.pi * min(1.0, 0.25 + 0.75 * s / 6)) ** 0.7 * (1 - s / 6) ** 0.5 for s in range(7)]
             _ribbon(verts, faces, shades, pts, widths, 0.45, rng.uniform(0.75, 1.0), 0.4 + rng.uniform(0, 0.4))

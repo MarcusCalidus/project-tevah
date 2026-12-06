@@ -8,9 +8,11 @@ reaches and from above:
 
 - the cards of one tuft or clump never cross at right angles and never all meet in one centre
   point: each card stands a little off the tuft's middle, on its own side, and leans away from it;
-- grass, fern and reed cards face the game's camera (from the south, never turning) within about
-  40 degrees, fanned, so the tuft reads from the map's view and no two of its cards are square to
-  each other;
+- grass and reed cards face the game's camera (from the south, never turning) within about 40
+  degrees, so the tuft reads from the map's view and no two of its cards are square to each other;
+- a fern's fronds radiate all round its crown at uneven angles, each starting a little off the
+  crown's middle and arching over; the fern is turned freely on the map, as it looks alike from
+  every side;
 - reeds stand in clumps at a slant, never as a single upright stalk;
 - pebbles and small stones are angular, faceted lumps, never tiny round shapes.
 
@@ -230,10 +232,15 @@ def stump_old(name):
     mid = b.v(centre - Vector((0, 0, 0.08)), col_scale(weathered, 0.6))
     for k in range(len(top)):
         b.face([top[k], top[(k + 1) % len(top)], mid], "wood_end", None, smooth=False, cols=[weathered, weathered, col_scale(weathered, 0.6)])
-    for j in range(3):
-        az = j * 2 * math.pi / 3 + rng.uniform(-0.5, 0.5)
+    # three roots on one side of the trunk, within about 80 degrees, a long one, a middle one and a
+    # short one: no two run nearly opposite, and the two outer ones never stand out equally on both
+    # sides, so from no side does the trunk rise from the middle of a level bar (CONTRIBUTING
+    # section 3)
+    az0 = rng.uniform(0, 2 * math.pi)
+    for j, (turn, length) in enumerate(((0.0, (0.55, 0.7)), (0.7, (0.3, 0.42)), (1.4, (0.12, 0.2)))):
+        az = az0 + turn + rng.uniform(-0.15, 0.15)
         d = Vector((math.cos(az), math.sin(az), 0))
-        L = rng.uniform(0.4, 0.7)
+        L = rng.uniform(*length)
         rp = [d * 0.2 + Vector((0, 0, 0.1)), d * (0.2 + L * 0.5) + Vector((0, 0, 0.03)), d * (0.2 + L) + Vector((0, 0, -0.08))]
         b.sweep(rp, ring_profile(lambda i, s: [0.12, 0.07, 0.03][i], 5, sd + j, rough=0.1), "bark_conifer", bark_col(sd + j), cap0=False, cap1=True)
     return b

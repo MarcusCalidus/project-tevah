@@ -65,6 +65,8 @@ const LIGHT_CASTERS = /^(rock|stone|shrub|thatch|grass|soil)$/;
 const GRASS_LIGHT = 1.45;
 /** The same for low scrub, whose sprigs also shade one another. */
 const SCRUB_LIGHT = 1.7;
+/** The file name's mark of the dry grass patch, drawn on hills. */
+const DRY_PATCH = 'grass_patch_c';
 /** Materials of things too small to see beyond the close zooms, which are not drawn there at all (setCloseDetail): the grass tufts. */
 const CLOSE_ONLY = /^grass_card$/;
 
@@ -232,9 +234,17 @@ export class ObjectLayer {
 
   /** The variant of a kind whose file name contains `word` (an animal grazing or standing), chosen by `pick`. */
   private variantWith(kind: ModelKind, word: string, pick: number): number {
+    return this.variantWhere(kind, (name) => name.includes(word), pick);
+  }
+
+  /** A variant of `kind` whose file name passes `test`, chosen by `pick` (0–1); any variant if none does. */
+  private variantWhere(kind: ModelKind, test: (name: string) => boolean, pick: number): number {
     const n = this.library.variants(kind);
     const fitting: number[] = [];
-    for (let i = 0; i < n; i++) if (this.library.get(kind, i)?.name?.includes(word)) fitting.push(i);
+    for (let i = 0; i < n; i++) {
+      const name = this.library.get(kind, i)?.name;
+      if (name !== undefined && test(name)) fitting.push(i);
+    }
     return fitting.length > 0 ? (fitting[Math.floor(pick * fitting.length) % fitting.length] as number) : Math.floor(pick * Math.max(1, n));
   }
 
@@ -627,8 +637,8 @@ export class ObjectLayer {
   private coverOne(owner: string, p: CoverPlace): void {
     if (!this.library.fromFile(p.kind)) return;
     const pick = p.variation;
-    // Grass of a hill is the dry patch; elsewhere one of the others.
-    const variant = p.kind === 'grass' ? (p.dry ? this.variantWith('grass', 'patch_c', pick) : Math.floor(pick * 2)) : Math.floor(pick * 997);
+    // Grass of a hill is the dry patch (grass_patch_c); elsewhere one of the others, whatever their order.
+    const variant = p.kind === 'grass' ? this.variantWhere('grass', (name) => name.includes(DRY_PATCH) === p.dry, pick) : Math.floor(pick * 997);
     const model = this.library.get(p.kind, variant);
     if (!model) return;
     const s = M * p.size;
