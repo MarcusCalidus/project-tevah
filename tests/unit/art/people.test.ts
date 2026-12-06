@@ -27,12 +27,15 @@ describe('the ark’s footprint is one building ground', () => {
     const IN = 0.34;
     for (let i = 0; i <= 20; i++) {
       for (let j = 0; j <= 6; j++) {
-        // A little way in from the ground's wandering edge and the tufts of grass along it.
+        // Level right to the levelled rectangle's edge (the wandering painted edge changes no height).
+        const hx = g.x0 + 0.06 + ((g.x1 - g.x0 - 0.12) * i) / 20;
+        const hy = g.y0 + 0.06 + ((g.y1 - g.y0 - 0.12) * j) / 6;
+        expect(Math.abs(heightAt(map, hx, hy) - level)).toBeLessThan(1e-6);
+        // Trodden a little way in from the ground's wandering edge and the tufts of grass along it.
         const x = g.x0 + IN + ((g.x1 - g.x0 - 2 * IN) * i) / 20;
         const y = g.y0 + IN + ((g.y1 - g.y0 - 2 * IN) * j) / 6;
         sampleGround(model, x, y, 64, s);
         expect(s.mat).toBe(MAT.site);
-        expect(Math.abs(heightAt(map, x, y) - level)).toBeLessThan(1e-6);
       }
     }
     // The ark's row lies on it from the ark hex to the west end (whose outer half eases back to grass):
