@@ -31,6 +31,12 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U21 | With the sun a touch south of west, the hull's shadow falls across the home's yard | The lead asked the renderer to try the sun in the south-east, so that the shadow falls away from the home; all shadows still fall one way | `src/render/index.ts` |
 | U22 | Two things the map draws were not among the game's assumptions: the ark without rudder or sail, and the entrance's wooden panel with its earth ramp | Two notes view entries, `needs-check`. The first tells in its own words what *Insight on the Scriptures* says under "Ark"; the maintainer has not decided the rudder and sail question (CONTRIBUTING section 4) | `note.assumption.ark_shape`, `note.assumption.entrance` |
 | U23 | The credits page linked the free body the figures are built on, not the free head | Both sources are on record for every figure; the two base mesh files are on record as build inputs; the asset check fails on a missing source. A person should still read the licences on the source pages, which `docs/assets.md` links | `assets/manifest.json`, `docs/assets.md`, `tools/asset-check/` |
+| U24 | When the ark was complete, the game showed its two closing panels on a plain background and went back to the title: the finished ark was never seen | The closing lies over the map with the whole ark in view, and after the second panel the player may choose "Look at the ark": the map moves and zooms, nothing can be ordered. No fanfare, no score, no count. Page: https://claude.ai/artifact/6JnVCSmvomMgJc7ToE6LcS | `src/ui/panels/complete.ts`, `src/ui/play/`, `docs/checkpoints/2026-12-06-closing/` |
+| U25 | The play screen's tests ran only at the three gate sizes; on an upright tablet and in narrow windows they returned early and counted as passed | A spec of its own for 820 × 1180, 500 × 800 and 320 × 1180 with one full season played at each. The layout held; one bug in the bar's "More" panel was found and fixed | `tests/e2e/play-narrow.spec.ts` |
+| U26 | Unexplored land's hills could be made out under the mist | It lies level now. A small leak remains: hill masses and path routes are computed from the whole map, so explored land next to unexplored land can still carry a trace of it | `src/art/ground.ts`, `src/art/placement.ts` |
+| U27 | The ark's far stand-in had the commanded one-cubit light gap built into its roof | The far model's roof and gap are separate parts placed by the design; while no gap is set, the far view shows neither | `tools/blender/models_ark_lod.py`, `src/art/ark.ts` |
+| U28 | Blocking checkpoint 2, second half: the ark's build stages on the map | Put on a page on the lead's verdict. Not approved. Page: https://claude.ai/artifact/6JnVCSmvomMgJc7ToE6LcS | `docs/checkpoints/2026-12-06-ark/` |
+| U29 | A modelling agent's report was held back by its own wait loop from hours before, which polled with a command that cannot succeed on macOS and only slept | The lead stopped that one loop (a `sleep` in a shell, nothing else), checked the agent's change itself with the checks and the ark's browser test, and committed it | none |
 
 ## 2026-12-06 · Night: step 7, a campaign playable in the browser
 
@@ -53,7 +59,7 @@ Marco's priority for the night (decision 85): a campaign that can be played in t
 | Checkpoint | State |
 | --- | --- |
 | 1 The 3D map | Ground and overall look approved (decision 78) |
-| 2 Family and ark stages | Figures approved (decision 83). The home scene is on a page (U13). The ark's build stages on the map: page to follow |
+| 2 Family and ark stages | Figures approved (decision 83). The home scene is on a page (U13) and the ark's build stages are on a page (U28). Neither is approved |
 | 3 First full interface layout | Passed on the lead's verdict (U8). Not approved |
 | 4 The build-design screen | Passed on the lead's verdict (U7). Not approved |
 
