@@ -21,6 +21,7 @@ names both sources in its `builtOn` list.
 | `blender ... --python tools/blender/preview.py -- --each a,b` | One close-up per model in `tools/out/models/each/`: the 36 and 62 degree views, a low and a top view side by side. Use this to check shapes. |
 | `blender ... --python tools/blender/preview.py -- --stand` | **The picture that matters for the trees.** Forty trees of mixed habits on one 20 m hex, planted as the game plants a wood, seen with the game's perspective camera at three distances side by side (close at 36 degrees, middle at 50, phone at 62 with the hex 44 px wide, enlarged 4x): `stand_full.png` with the full models, `stand_lod.png` with the low-detail ones. |
 | `blender ... --python tools/blender/preview.py -- --only trees,houses` | Only the named pages (`trees`, `wood`, `houses`, `settlement`, `camp`, `animals`, `walls`, `ground`, `props`, `nature`). |
+| `blender --background --factory-startup --python tools/blender/portraits.py` | Renders the portrait tile of each family member from its figure model (`assets/textures/portraits/portrait_<member>.webp`, 256 px, three-quarter view, on the palette's `forestFloor` read from `src/art/palette.ts`) and puts the files on record in `assets/manifest.json`; run `npm run assets:manifest` after it for the checksums. `-- --only noah,shem` for some members, `-- --out DIR --png` for a look outside `assets/`. |
 
 Run them from the repository root.
 
@@ -41,6 +42,7 @@ Run them from the repository root.
 | `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
 | `figures_moves.py` | The eight looping moves (stand, walk, carry, fell, hew, stoop, sit_a, sit_b), solved with forward and two-bone IK, written as `figure_moves.glb`. |
 | `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
+| `portraits.py` | The family's portrait tiles for the interface, rendered from the figure models with the preview's skinning (`preview.py` is imported for it). |
 | `glb_io.py` | A small glTF reader: the preview skins the figures from the files as the game will. |
 | `models_ark.py` | The ark as a kit of bays: every build step a node (frame, decks, compartments or open holds, tar outside and inside, light gap and roof, the three entrances). |
 | `models_ark_lod.py` | The kit in low detail (same nodes) and the far stand-ins. |

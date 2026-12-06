@@ -1365,21 +1365,56 @@ def fit_head(cfg, body):
                 V[i] = anchor + np.array([q[0] * hs * jaw, q[1] * hs, q[2] * hs])
             else:
                 V[i] = anchor + np.array([q[0] * ns, q[1] * ns, q[2]])
-        # below the head the neck goes straight down into the collar: the slopes toward the shoulders,
-        # widened with it, stood out beside the collar as thin fins (the check of decision 118)
-        ring = V[(V[:, 2] > neck_z) & (V[:, 2] < neck_z + 0.03)]
-        if len(ring):
-            r_neck = float(np.percentile(np.hypot(ring[:, 0] - anchor[0], ring[:, 1] - anchor[1]), 60))
-            for i in range(len(V)):
-                if V[i, 2] < neck_z:
-                    d = np.array([V[i, 0] - anchor[0], V[i, 1] - anchor[1]])
-                    n = float(np.hypot(d[0], d[1]))
-                    if n > r_neck:
-                        V[i, 0], V[i, 1] = anchor[0] + d[0] * r_neck / n, anchor[1] + d[1] * r_neck / n
         top = float(V[:, 2].max())
         chin = neck_z + (chin - neck_z) * hs
         c = np.array([0.0, anchor[1] + (c[1] - anchor[1]) * hs, (top + chin) / 2])
         r = (r[0] * hs * 1.04, r[1] * hs, (top - chin) / 2)
+    # one plain neck down into the collar: the base head's neck below the chin is open and flares
+    # toward the shoulders, and its slopes stood out beside the collar as thin fins of skin with gaps
+    # between them (the check of decision 118). It is left out, and a plain neck takes its place: an
+    # oval tube from inside the jaw down past the collar, widening to just inside the garment's neck
+    # opening (measured as the tunic measures it), so no gap shows between neck and collar. Behind the
+    # ears the nape is held within the oval as it widens into the back of the skull.
+    BV, BW = body["V"], body["W"]
+    collar = J["neck"].z - 0.01
+    sel = (np.abs(BV[:, 2] - (collar - 0.01)) < 0.03) & (BW[:, BI["neck"]] > 0.3) & (BW[:, BI["head"]] < 0.25)
+    pts = BV[sel][:, :2]
+    ncy = float(np.median(pts[:, 1])) if len(pts) else float(J["neck"].y)
+    ex = float(np.abs(pts[:, 0]).max()) + 0.006 if len(pts) else 0.07 * k
+    ey = float((pts[:, 1].max() - pts[:, 1].min()) / 2) + 0.006 if len(pts) else 0.07 * k
+    ns_ = cfg.get("neck_scale", 1.0)
+    nx, ny = 0.058 * k * ns_, 0.062 * k * ns_
+    chin_z = c[2] - r[2]
+    nape_top = c[2] - 0.3 * r[2]
+    for i in range(len(V)):
+        x, y, z = V[i]
+        if z < nape_top and y > c[1] + 0.25 * r[1]:
+            w = smoothstep(chin_z, nape_top, z)
+            ax, ay = nx + (r[0] - nx) * w, ny + (r[1] - ny) * w
+            cy = ncy + (c[1] - ncy) * w
+            e = math.hypot(x / ax, (y - cy) / ay)
+            if e > 1.0:
+                V[i, 0], V[i, 1] = x / e, cy + (y - cy) / e
+    F = [f for f in F if float(np.mean([V[i][2] for i in f])) >= chin_z - 0.005]
+    used = sorted({i for f in F for i in f})
+    remap = {o: n for n, o in enumerate(used)}
+    V = V[used]
+    F = [[remap[i] for i in f] for f in F]
+    sides = 10
+    rings = ((c[2] - 0.45 * r[2], 0.92 * nx, 0.92 * ny), (chin_z, nx, ny), (collar, ex, ey), (collar - 0.06, ex, ey))
+    start = len(V)
+    tube_v = []
+    for z, ax, ay in rings:
+        for kk in range(sides):
+            ang = 2 * math.pi * kk / sides
+            tube_v.append((math.cos(ang) * ax, ncy + math.sin(ang) * ay, z))
+    V = np.concatenate([V, np.array(tube_v)])
+    for ri in range(len(rings) - 1):
+        for kk in range(sides):
+            k1 = (kk + 1) % sides
+            a0, a1 = start + ri * sides + kk, start + ri * sides + k1
+            b0, b1 = a0 + sides, a1 + sides
+            F.append([a0, b0, b1, a1])
     # the ears lie close to the skull: the base head's ears stand out from it as pointed fins, which
     # read as horns beside the head from the front and from above (the check of decision 118). Each
     # ear is brought in to half of what it stood out, and its top further, so it ends round.
@@ -1387,11 +1422,14 @@ def fit_head(cfg, body):
     ear = dx > r[0] * 0.97
     tt = (V[:, 2] - c[2]) / r[2]
     side = r[0] * 0.93
+    Vh = V.copy()
     for i in range(len(V)):
         if dx[i] > side and -0.7 < tt[i] < 0.6 and V[i, 1] > c[1] - 0.03:
             f = 0.5 * (1.0 - 0.6 * smoothstep(0.0, 0.45, tt[i]))
             V[i, 0] = c[0] + math.copysign(side + (dx[i] - side) * f, V[i, 0] - c[0])
+            Vh[i, 0] = c[0] + math.copysign(side, V[i, 0] - c[0])  # under the hair: flat to the skull
     N = vertex_normals(V, F)
+    Nh = vertex_normals(Vh, F)
     t = (V[:, 2] - c[2]) / r[2]
     a = np.arctan2(V[:, 0] - c[0], -(V[:, 1] - c[1]))
     # soft cavity shade from the mesh's own shape
@@ -1418,7 +1456,7 @@ def fit_head(cfg, body):
             u = min(1.0, (neck_z - z) / 0.07)
             W[i, BI["neck"]] = 1.0 - 0.7 * u
             W[i, BI["chest"]] = 0.7 * u
-    return {"V": V, "F": F, "N": N, "t": t, "a": a, "shade": shade, "W": W, "c": c, "r": r, "ear": ear}
+    return {"V": V, "F": F, "N": N, "t": t, "a": a, "shade": shade, "W": W, "c": c, "r": r, "ear": ear, "Vh": Vh, "Nh": Nh}
 
 
 def hair_and_beard(p, H, body, P, PW, cfg):
@@ -1435,17 +1473,14 @@ def hair_and_beard(p, H, body, P, PW, cfg):
     head = t >= -1.0
     # hair: a cap over the crown and the back of the head; it meets the forehead in a soft line high
     # on the brow and stops at the nape
-    # the ears stay skin: a layer of hair over them stood out beside the head like small horns
-    # (the check of decision 118)
-    ear = H["ear"]
-    scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45))) & ~ear
+    scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45)))
     thick = 0.018 if cfg["sex"] == "male" else 0.012
     rough = 0.012 if cfg.get("rough") else 0.003
 
     def off(i):
         return thick * (0.75 + 0.25 * max(0.0, -ca[i])) + rough * n3(Vector(H["V"][i] * 25), 1.0, seed)
 
-    shell(p, H["V"], H["F"], H["N"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), taper=True)
+    shell(p, H["Vh"], H["F"], H["Nh"], scalp, off, hcol, "hair", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), taper=True)
     if cfg["sex"] != "male":
         return
     # the beard grows from the cheeks below the cheekbones, round the jaw from ear to ear and under
@@ -1475,7 +1510,7 @@ def hair_and_beard(p, H, body, P, PW, cfg):
             W[i, BI["neck"]] = 0.4 * u
         return W
 
-    shell(p, H["V"], H["F"], H["N"], beard, boff, hcol, "hair", bweights, displace=disp, taper=True)
+    shell(p, H["Vh"], H["F"], H["Nh"], beard, boff, hcol, "hair", bweights, displace=disp, taper=True)
 
 
 def head_cover(p, H, body, P, PW, cfg, sm):
