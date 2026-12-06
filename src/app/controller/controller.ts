@@ -10,6 +10,7 @@ import {
   deserializeCampaign,
   designNeeded,
   emptyPlan,
+  seasonPlan,
   endSeason,
   fixtureCampaign,
   forecast,
@@ -424,8 +425,9 @@ export async function createController(options: ControllerOptions): Promise<Cont
       }
       case 'end_season': {
         const result = endSeason(campaign, plan);
-        // After a resolved season the plan is cleared; the one just played stays readable as lastPlan().
-        if (result.ok) return done(play(result.campaign, emptyPlan(), plan));
+        // After a resolved season a new plan begins (section 4): rest kept, and the skill in focus kept
+        // until it is learned (decision 123). The one just played stays readable as lastPlan().
+        if (result.ok) return done(play(result.campaign, seasonPlan(result.campaign, plan), plan));
         // Section 15: the campaign stays as it was, design changes of this season included. A failure is not saved.
         if ('failure' in result) return done(commit({ ...model, failure: result.failure }));
         return no(result.refusal);
@@ -442,7 +444,8 @@ export async function createController(options: ControllerOptions): Promise<Cont
         if (!back) return no('no_restore_point');
         // Returning from the completed campaign writes over the completed game: the token says so.
         if (campaign.current.complete && slot.known() && slot.text() !== null && !slot.license(action.token)) return no('save_conflict');
-        return done(play(back));
+        // Decision 123 (the lead's reading): the skill in focus now stays, where it can be the focus in that year.
+        return done(play(back, seasonPlan(back, plan)));
       }
     }
     return no('invalid_setting');

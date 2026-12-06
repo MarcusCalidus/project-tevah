@@ -14,6 +14,12 @@ import { WORSHIP_EVENING } from './music/worship-evening.ts';
 export interface CatalogEntry {
   readonly id: string;
   readonly kind: 'music' | 'sound';
+  /**
+   * The piece as an orchestra of recorded instruments plays it, where that is more than the piece as written:
+   * doubled lines, added strings and horns. It has the id of the piece and keeps its time bar for bar, and every
+   * rule for a piece holds for it. The synthesized instruments never play it.
+   */
+  readonly fuller?: Piece;
   readonly piece: Piece;
 }
 

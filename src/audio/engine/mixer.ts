@@ -3,20 +3,27 @@ import { HALL, renderImpulse } from '../dsp/room.ts';
 /**
  * The one place where everything that sounds comes together:
  *
- *   music ─┐
- *   sound ─┼─► sum ─► limiter ─► volume ─► loudspeakers
- *   room ──► convolution with the generated impulse response ─┘
+ *   music ───────────────────────────────────────┐
+ *   musicRoom ─► the room of the music ──────────┴─► the music's bus ─┐
+ *   sound ───────────────────────────────────────┐                    ├─► limiter ─► volume ─► loudspeakers
+ *   room ─► convolution with the generated room ─┴─► the sounds' bus ─┘
  *
- * An instrument sends its dry sound to `music` (or `sound`) and a share of it to `room`, so all of them stand in
- * the same space. The limiter holds back what would clip on a small loudspeaker (decision 30).
+ * An instrument sends its dry sound to `music` and a share of it to `musicRoom`; a single sound, which is
+ * anything that is no music, goes to `sound` and `room`. Today both stand in the same space: the music's room
+ * is the one room. The two buses are apart so that what is done to the music as a whole (a larger hall, a
+ * compressor over the orchestra) is not done to the single sounds, which nobody has listened to that way. Each
+ * bus takes the headroom off before anything else, so such an effect sees the level it would see on the sum.
+ * The limiter holds back what would clip on a small loudspeaker (decision 30).
  */
 export interface Mixer {
   readonly context: BaseAudioContext;
   /** Dry input for music. */
   readonly music: AudioNode;
-  /** Dry input for single sounds: work sounds, ambience. */
+  /** Input of the room the music stands in. */
+  readonly musicRoom: AudioNode;
+  /** Dry input for single sounds: whatever is no music. */
   readonly sound: AudioNode;
-  /** Input of the shared room. */
+  /** Input of the room the single sounds stand in. */
   readonly room: AudioNode;
   readonly limiter: DynamicsCompressorNode;
   /** The last node before the loudspeakers, for a level meter. */
@@ -44,7 +51,11 @@ export function createMixer(context: BaseAudioContext, destination: AudioNode = 
   const music = new GainNode(context, { gain: 1 });
   const sound = new GainNode(context, { gain: 1 });
   const room = new GainNode(context, { gain: 1 });
-  const sum = new GainNode(context, { gain: HEADROOM });
+  // One room for both today. A room of its own for the music would be a second convolution, returned to the
+  // music's bus.
+  const musicRoom = room;
+  const musicBus = new GainNode(context, { gain: HEADROOM });
+  const soundBus = new GainNode(context, { gain: HEADROOM });
   const impulse = renderImpulse({ ...HALL, sampleRate: context.sampleRate });
   const convolver = new ConvolverNode(context, { buffer: toBuffer(context, [impulse.left, impulse.right]), disableNormalization: true });
   const roomReturn = new GainNode(context, { gain: ROOM_RETURN });
@@ -52,18 +63,22 @@ export function createMixer(context: BaseAudioContext, destination: AudioNode = 
   const limiter = new DynamicsCompressorNode(context, { threshold: -3, knee: 2, ratio: 20, attack: 0.003, release: 0.25 });
   const volume = new GainNode(context, { gain: 1 });
 
-  music.connect(sum);
-  sound.connect(sum);
+  music.connect(musicBus);
+  sound.connect(soundBus);
   room.connect(convolver);
   convolver.connect(roomReturn);
-  roomReturn.connect(sum);
-  sum.connect(limiter);
+  // While the music shares the room, the room's return goes with the sounds: the sum is the same either way.
+  roomReturn.connect(soundBus);
+  // Anything that is done to the music as a whole belongs between its bus and the limiter.
+  musicBus.connect(limiter);
+  soundBus.connect(limiter);
   limiter.connect(volume);
   volume.connect(destination);
 
   return {
     context,
     music,
+    musicRoom,
     sound,
     room,
     limiter,
