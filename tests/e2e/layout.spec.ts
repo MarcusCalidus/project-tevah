@@ -11,8 +11,15 @@ async function expectNoHorizontalScroll(page: Page, lang: string) {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   expect(bodyScrollWidth).toBeLessThanOrEqual(clientWidth);
   // Also with a wide font (Linux, Android and Windows have wider ones than a Mac's).
-  const wide = await withWideFont(page, () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth));
-  expect(wide).toBeLessThanOrEqual(0);
+  const wide = await withWideFont(page, () =>
+    page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+    })),
+  );
+  expect(wide.scrollWidth).toBeLessThanOrEqual(wide.clientWidth);
+  expect(wide.bodyScrollWidth).toBeLessThanOrEqual(wide.clientWidth);
 }
 
 for (const lang of languages) {

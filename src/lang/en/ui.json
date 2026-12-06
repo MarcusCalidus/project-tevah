@@ -336,5 +336,7 @@
   "ui.map.label": "The map. Arrow keys move the selection, Enter opens the place.",
   "ui.complete.look": "Look at the ark",
   "ui.bar.back_to_closing": "Back",
-  "ui.map.label_look": "The map with the finished ark. Arrow keys move the view, plus and minus zoom."
+  "ui.map.label_look": "The map with the finished ark. Arrow keys move the view, plus and minus zoom.",
+  "ui.forecast.no_worship": "No evening together is planned this season. Without one, the family's unity wears thinner.",
+  "ui.forecast.no_rest": "No rest days are planned this season. Without rest, the family's unity wears thinner."
 }

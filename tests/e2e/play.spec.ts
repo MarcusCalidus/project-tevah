@@ -442,6 +442,53 @@ test('the unity control shows a word and no digit, and no text of the play scree
   }
 });
 
+test('a new plan says that no evening and no rest days are planned, in words, and the lines go when the plan has them', async ({ page }) => {
+  await openFixture(page, 'early');
+  await openPlan(page);
+  const risks = page.locator('.plan-sheet .fact-risk');
+  await expect(risks).toHaveCount(2);
+  await expect(risks.nth(0)).toHaveText(text('ui.forecast.no_worship'));
+  await expect(risks.nth(1)).toHaveText(text('ui.forecast.no_rest'));
+  // Words only: no number, no count.
+  for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
+  await expectLayout(page, 'the plan with both lines');
+  // They stand first among the forecast's notes.
+  expect(await page.locator('.plan-sheet .forecast ul.facts').last().locator('li').first().getAttribute('class')).toContain('fact-risk');
+  // An evening planned: the first line goes. Rest on: the second.
+  await page.locator('#worship-format').selectOption({ index: 3 });
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
+  await page.locator('.plan-sheet .switch').first().click();
+  await expect(risks).toHaveCount(0);
+  await page.locator('#worship-format').selectOption({ index: 0 });
+  await expect(risks).toHaveCount(1);
+  await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
+  await expectLayout(page, 'the plan with one line');
+});
+
+for (const lang of ['en', 'de']) {
+  for (const closed of [false, true]) {
+    test(`the bar is one row at the desktop and tablet sizes, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ page }) => {
+      await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
+      await expect(page.locator('.bar')).toBeVisible();
+      const oneRow = (): Promise<{ rows: number; over: number }> =>
+        page.evaluate(() => {
+          const bar = document.querySelector('.bar') as HTMLElement;
+          const direct = [...bar.querySelectorAll<HTMLElement>('.bar-season, .bar-stocks, .bar-unity, .bar-actions')].map((n) => Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2));
+          const rows = new Set(direct.map((y) => Math.round(y / 24))).size;
+          return { rows, over: bar.scrollWidth - bar.clientWidth };
+        });
+      const { width } = page.viewportSize() ?? { width: 0 };
+      for (const run of [() => oneRow(), () => withWideFont(page, oneRow)]) {
+        const found = await run();
+        expect(found.over).toBeLessThanOrEqual(0);
+        // At the desktop and tablet sizes everything stands in one row; the phone's bar has its own rules (it is one line too, but is not asked here).
+        if (width >= 1100) expect(found.rows).toBe(1);
+      }
+    });
+  }
+}
+
 test.describe('in the pseudo-language', () => {
   test.use({ baseURL: pseudoUrl });
 
