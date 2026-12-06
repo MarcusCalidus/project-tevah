@@ -51,8 +51,15 @@ Marco's priority for the night (decision 85): a campaign that can be played in t
 
 **Reviews**
 
-- The interface was reviewed twice by the `reviewer` agent. The first review found one blocker (an untrue warning for threatened regions, U14) and eleven further points; the second found no blocker and five small points. All are fixed.
-- The map branch's earlier blocker (a path crossing a region's rim at a right angle) is fixed: the rim leaves a gap where a path crosses.
+- The interface was reviewed three times by the `reviewer` agent. The first review found one blocker (an untrue warning for threatened regions, U14) and eleven further points; the second no blocker and five small points; the third, of the closing with the finished ark, no blocker and three small points. All are fixed.
+- The map branch was reviewed twice by two `reviewer` agents, one for code and tests and one for models, assets and pictures. First round: two blockers in code (a check dropped from four window sizes, U19; the far ark showing commanded values, U20) and one in the asset records (U23), with further points on the Nephilim's tests, unexplored land, the smith's coals, a jar behind a head and two missing notes entries. Second round: one new blocker, from the night's own rework of the tests (the rotate screen's 46 tests ran in no project, because a pattern matched two files); every earlier finding fixed. That blocker is fixed, with a unit test that every spec runs in at least one project.
+- The three new notes entries (the building site, the ark's shape, the entrance) were read by the `reviewer` agent for their shape before the push. Nobody but the maintainer can say whether they are true to the sources: they are `needs-check`.
+
+**Test status** (the gate on 87d72af, 2026-12-06)
+
+- Lint, type check, strings, the content check, the campaign harness, the build of both outputs and the asset check pass.
+- 1,260 unit tests and 1,321 browser tests pass, in nine projects.
+- The gate now removes both build outputs and builds them fresh before the asset check (a build left from an earlier run had failed it once).
 
 **Checkpoints**
 
@@ -67,9 +74,14 @@ Marco's priority for the night (decision 85): a campaign that can be played in t
 
 - Sound is not wired in: pull request 22 waits for the music session's commit (U1).
 - No browser test walks into a threatened region or through a real design failure; the logic of both has unit tests (U14, U18).
-- The interface uses the system's font and plain panels. A look of its own, with bundled fonts, is still to come.
+- Under the mist a player cannot tell what an unexplored hex holds, but a path that runs into the mist shows that something lies that way, and the slopes at its edge and the river's course come from the whole map (U26).
+- In the half-laid decks thin dark lines meet at a slant (a post and its shadow); there is no plus shape. For a later pass on the kit.
+- The lint rule against tests that assert nothing cannot see an assertion hidden in a helper that is not named `expect…`, or a loop over a computed list.
+- The interface uses the system's font and plain panels. A look of its own, with bundled fonts, is still to come. The bar wraps to two lines on a desktop screen when the plan is closed.
+- The finished ark is a very large dark-brown block with little to break it up; three workers at the wall stand in the same pose.
 - Narration clips (decision 72) wait for cleared texts.
 - Balance after real play; speed and touch on Marco's iPad, Android tablet and iPhone.
+- A person should read the licences on the source pages that `docs/assets.md` links (U23).
 
 ## 2026-12-05 · Late evening: saves, figures, the ark's scale, sound
 
