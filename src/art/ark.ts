@@ -60,10 +60,18 @@ export type ArkFile = 'mid' | 'end' | 'far';
 const WALL_DOOR_NODES: ReadonlySet<string> = new Set(['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2']);
 const ROOF_DOOR_NODES: ReadonlySet<string> = new Set(['roof_2', 'roof_3', 'roof_tar']);
 export const DOOR_VARIANT = '_door';
+/**
+ * The walls of the bay at the seam (the entrance's bay, whose east neighbour is mirrored; see
+ * `mirrored`) when the entrance is not in the side: their `_seam` variant has the plank joints set for
+ * that border (models_ark.py, SEAM_NODES).
+ */
+const SEAM_NODES: ReadonlySet<string> = new Set(['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3']);
+export const SEAM_VARIANT = '_seam';
 
-/** The build step a node stands for (its `_door` variant stands for the same step). */
+/** The build step a node stands for (its `_door` or `_seam` variant stands for the same step). */
 export function stepNode(node: string): string {
-  return node.endsWith(DOOR_VARIANT) ? node.slice(0, -DOOR_VARIANT.length) : node;
+  for (const v of [DOOR_VARIANT, SEAM_VARIANT]) if (node.endsWith(v)) return node.slice(0, -v.length);
+  return node;
 }
 
 /** One node of the kit, placed. */
@@ -282,11 +290,14 @@ function atUnit(s: StageSteps, u: number): { step: number; i: number } {
   return { step: Math.floor(u / n), i: u % n };
 }
 
-/** The bays whose file is mirrored: the east end bay, and every other middle bay (never the entrance's). */
+/**
+ * The bays whose file is mirrored: every bay east of the entrance's bay, the east end bay with them.
+ * So two bays of a kind always meet the same way round, and the walls' plank joints (set in the kit
+ * for that) stay staggered across every border; the one border where a bay as it is meets a mirrored
+ * one, east of the entrance's bay, is the seam, planned for in that bay's own walls.
+ */
 function mirrored(shape: ArkShape, b: number): boolean {
-  if (b === shape.bays - 1) return true;
-  if (b === 0) return false;
-  return b % 2 === 0 && b !== shape.doorBay;
+  return b > shape.doorBay;
 }
 
 /** Position and scales of a bay node (the contract's table); a `_door` variant as its step's node. */
@@ -307,11 +318,12 @@ function nodeFrame(fileNode: string, shape: ArkShape, storey: number): { y: numb
   return { y: 0, sy: s };
 }
 
-/** The node of the kit's file that stands for `node` in `bay`: in the entrance's bay, its `_door` variant where there is one. */
+/** The node of the kit's file that stands for `node` in `bay`: in the entrance's bay, its `_door` variant where there is one, else at the seam its `_seam` variant. */
 function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView): string {
   const at = view.design.door_position;
   if ((at === 'side' && bay === shape.doorBay) || (at === 'end' && bay === 0)) return WALL_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
-  if (at === 'top' && bay === shape.doorBay) return ROOF_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
+  if (at === 'top' && bay === shape.doorBay) return ROOF_DOOR_NODES.has(node) ? node + DOOR_VARIANT : SEAM_NODES.has(node) ? node + SEAM_VARIANT : node;
+  if (bay === shape.doorBay && bay > 0 && bay < shape.bays - 1) return SEAM_NODES.has(node) ? node + SEAM_VARIANT : node;
   return node;
 }
 

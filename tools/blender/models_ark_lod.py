@@ -203,6 +203,13 @@ def bay(kind):
     lod_corners(kit, A.DOOR, False)
     tar_part(op, A.DOOR)
     lod_corners(kit, A.DOOR, True)
+    if kind == "mid":
+        # the seam's walls: in low detail the same bands as any middle bay (they draw no joints)
+        frame_part(A.SEAM_OP, A.SEAM)
+        tar_part(A.SEAM_OP, A.SEAM)
+        for name, _c0, _c1 in A.TAR_IN_STEPS:  # the inside coat has no seam variant (no joints)
+            kit.nodes.pop(name + A.SEAM, None)
+            kit.origins.pop(name + A.SEAM, None)
     # the light gap: the posts' outer and inner faces
     b = kit.node("roof_1", (0.0, 0.0, HW))
     for s in (-1, 1):

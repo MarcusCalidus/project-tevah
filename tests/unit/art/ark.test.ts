@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, siteWork, stepNode } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
@@ -223,8 +223,10 @@ describe('the entrance is built with the walls (decision 91)', () => {
           expect(here.map((p) => p.node)).toEqual([`frame_${k}${DOOR_VARIANT}`]);
           expect(here[0]?.file).toBe(at === 'end' ? 'end' : 'mid');
           expect(here[0]?.mirror).toBe(false);
-          // Every other bay has the whole wall.
-          for (const p of nodes(plan.pieces, `frame_${k}`)) if (p.bay !== bay) expect(p.node).toBe(`frame_${k}`);
+          // Every other bay has the whole wall (at the seam, the entrance's bay of the side, its `_seam` variant).
+          for (const p of nodes(plan.pieces, `frame_${k}`)) {
+            if (p.bay !== bay) expect(p.node).toBe(p.bay === plan.shape.doorBay ? `frame_${k}${SEAM_VARIANT}` : `frame_${k}`);
+          }
           expect(nodes(plan.pieces, `frame_${k}`).length).toBe(plan.shape.bays);
         }
         for (let k = steps + 1; k <= 4; k++) expect(nodes(plan.pieces, `frame_${k}`).length).toBe(0);
