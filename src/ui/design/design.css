@@ -110,7 +110,8 @@ html.design-page body {
 
 .work {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  /* The choices get most of the width: their words (and a wide system font) then wrap least, and the rows stay low. */
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 8px;
   min-height: 0;
 }

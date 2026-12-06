@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 /**
  * The play screen: from the stand-in title to a finished season, orders both ways round, the worship evening, the
@@ -59,7 +59,7 @@ const memberInPlan = (page: Page, member: string): Locator => page.locator(`.pla
 
 /** Everything that must hold at every moment: no scrolling page, no cut-off, a hit target of 44 px. */
 async function expectLayout(page: Page, where: string): Promise<void> {
-  const problems = await page.evaluate(() => {
+  const measure = (): Promise<string[]> => page.evaluate(() => {
     const out: string[] = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
@@ -92,7 +92,9 @@ async function expectLayout(page: Page, where: string): Promise<void> {
     }
     return out;
   });
-  expect(problems, where).toEqual([]);
+  expect(await measure(), where).toEqual([]);
+  // The same with a wide font (Linux, Android and Windows have wider ones than a Mac's).
+  expect(await withWideFont(page, measure), `${where}, wide font`).toEqual([]);
 }
 
 test('a new game: the title, the commission, and the map', async ({ page }) => {

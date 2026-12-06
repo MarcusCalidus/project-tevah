@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { contentItems, isChecked } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, pseudoUrl, test } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { openScreen } from './screens-harness.ts';
 
 /**
@@ -22,7 +22,7 @@ function text(_lang: 'en', key: string): string {
 }
 
 /** Problems with the box model of what is on the page now. */
-async function layoutProblems(page: Page): Promise<string[]> {
+async function measureLayout(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     const root = document.documentElement;
@@ -41,6 +41,13 @@ async function layoutProblems(page: Page): Promise<string[]> {
     }
     return out;
   });
+}
+
+/** The same with the system's own font and with a wide one (Linux, Android and Windows have wider fonts than a Mac). */
+async function layoutProblems(page: Page): Promise<string[]> {
+  const narrow = await measureLayout(page);
+  const wide = await withWideFont(page, () => measureLayout(page));
+  return [...narrow, ...wide.map((problem) => `wide font: ${problem}`)];
 }
 
 for (const screen of SCREENS) {

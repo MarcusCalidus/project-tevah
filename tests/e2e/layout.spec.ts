@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, languages, openGame, pseudoUrl, test } from './fixtures.ts';
+import { expect, languages, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 async function expectNoHorizontalScroll(page: Page, lang: string) {
   await openGame(page, `lang=${lang}`);
@@ -10,6 +10,9 @@ async function expectNoHorizontalScroll(page: Page, lang: string) {
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   expect(bodyScrollWidth).toBeLessThanOrEqual(clientWidth);
+  // Also with a wide font (Linux, Android and Windows have wider ones than a Mac's).
+  const wide = await withWideFont(page, () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth));
+  expect(wide).toBeLessThanOrEqual(0);
 }
 
 for (const lang of languages) {

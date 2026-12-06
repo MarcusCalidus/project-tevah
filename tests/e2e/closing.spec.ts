@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getMap } from '../../src/sim/index.ts';
-import { expect, openGame, test } from './fixtures.ts';
+import { expect, openGame, test, withWideFont } from './fixtures.ts';
 
 /**
  * The finished ark. The closing's panels stand over the map, which stays behind them with the camera on the whole ark
@@ -56,7 +56,36 @@ async function arkProblems(page: Page, covered: string | null): Promise<string[]
   );
 }
 
+/** The closing's panel: inside the window, its text inside its box, every button 44 px, and the page does not scroll. */
+async function panelProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth || root.scrollHeight > root.clientHeight) out.push('the page scrolls');
+    const panel = document.querySelector<HTMLElement>('.aside-complete .aside-panel');
+    if (!panel) return ['no panel'];
+    const r = panel.getBoundingClientRect();
+    if (r.left < -0.5 || r.top < -0.5 || r.right > window.innerWidth + 0.5 || r.bottom > window.innerHeight + 0.5) out.push('the panel is outside the window');
+    if (panel.scrollWidth > panel.clientWidth + 1) out.push('the panel is wider than its box');
+    for (const node of panel.querySelectorAll<HTMLElement>('button, a')) {
+      const b = node.getBoundingClientRect();
+      if (b.height < 43.5 || b.width < 43.5) out.push(`${node.className} is ${Math.round(b.width)} x ${Math.round(b.height)}`);
+      if (node.scrollWidth > node.clientWidth + 1) out.push(`${node.className} is cut off`);
+    }
+    return out;
+  });
+}
+
 for (const lang of LANGS) {
+  test(`the closing's panels fit, with the system's font and with a wide one, in ${lang}`, async ({ page }) => {
+    await openClosing(page, lang);
+    expect(await panelProblems(page)).toEqual([]);
+    expect(await withWideFont(page, () => panelProblems(page))).toEqual([]);
+    await page.locator('[data-role="next"]').click();
+    expect(await panelProblems(page)).toEqual([]);
+    expect(await withWideFont(page, () => panelProblems(page))).toEqual([]);
+  });
+
   test(`the closing shows the map with the whole ark behind its first panel, in ${lang}`, async ({ page }) => {
     await openClosing(page, lang);
     await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title', lang));

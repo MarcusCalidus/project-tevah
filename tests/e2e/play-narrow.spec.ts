@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, openGame, test } from './fixtures.ts';
+import { expect, openGame, test, withWideFont } from './fixtures.ts';
 
 /**
  * The play screen on an upright tablet (820 x 1180), in a narrow desktop window (500 x 800) and in an iPad's Slide
@@ -50,7 +50,7 @@ const memberInPlan = (page: Page, member: string): Locator => page.locator(`.pla
 
 /** What must hold at every moment: no scrolling page, nothing cut off or outside the window, a hit target of 44 px. */
 async function expectLayout(page: Page, where: string): Promise<void> {
-  const problems = await page.evaluate(() => {
+  const measure = (): Promise<string[]> => page.evaluate(() => {
     const out: string[] = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
@@ -81,7 +81,9 @@ async function expectLayout(page: Page, where: string): Promise<void> {
     }
     return out;
   });
-  expect(problems, where).toEqual([]);
+  expect(await measure(), where).toEqual([]);
+  // The same with a wide font (Linux, Android and Windows have wider ones than a Mac's).
+  expect(await withWideFont(page, measure), `${where}, wide font`).toEqual([]);
 }
 
 /** Scrolls a panel that scrolls inside itself to its end, and says whether it moved. */

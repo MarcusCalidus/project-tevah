@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 /** The English line of a key: interface lines are in ui.json, the commission's in content.json. */
 function text(_lang: 'en', key: string): string {
@@ -113,7 +113,7 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
     await open(page, fixture, lang);
     for (const section of SECTIONS) {
       await step(page, section).click();
-      const problems = await page.evaluate(() => {
+      const measure = (): Promise<string[]> => page.evaluate(() => {
         const out: string[] = [];
         const root = document.documentElement;
         // In a narrow window the screen is one column that scrolls inside itself; it is the width that must hold.
@@ -141,7 +141,9 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
         }
         return out;
       });
-      expect(problems, `${fixture} / ${section}`).toEqual([]);
+      expect(await measure(), `${fixture} / ${section}`).toEqual([]);
+      // The same with a wide font (Linux, Android and Windows have wider ones than a Mac's).
+      expect(await withWideFont(page, measure), `${fixture} / ${section}, wide font`).toEqual([]);
     }
   });
 }
