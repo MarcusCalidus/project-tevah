@@ -51,6 +51,29 @@ export function bodyRadius(a: HerdAnimal): number {
   return (b.front + b.back) / 2;
 }
 
+/**
+ * The animals with horns. Seen from straight behind or in front, horns spread across the top of the
+ * head make a bar over the upright neck and body: a cross (CONTRIBUTING section 3). So a horned animal
+ * always stands and walks turned well to the side of the camera's view (which looks north): its
+ * facing at least HORNS_ASIDE off the north-south line.
+ */
+export const HORNED: ReadonlySet<HerdAnimal> = new Set(['cow', 'bull', 'nanny', 'billy']);
+export const HORNS_ASIDE = (40 * Math.PI) / 180;
+
+/** A direction on the ground (radians from east, towards south) for a walk: for a horned animal, east or west within the allowed turn. */
+export function walkDirection(v: Variation, animal: HerdAnimal): number {
+  if (!HORNED.has(animal)) return v.range(0, Math.PI * 2);
+  const spread = Math.PI / 2 - HORNS_ASIDE;
+  return (v.next() < 0.5 ? 0 : Math.PI) + v.range(-spread, spread);
+}
+
+/** A facing (as placement.ts: 0 faces south) for one standing still: for a horned animal, turned to the side. */
+export function standingFacing(v: Variation, animal: HerdAnimal): number {
+  if (!HORNED.has(animal)) return v.range(0, Math.PI * 2);
+  const spread = Math.PI / 2 - HORNS_ASIDE;
+  return (v.next() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + v.range(-spread, spread);
+}
+
 /** How far each animal's footprint stays from the stones' inner edge, and from another animal's, metres. */
 export const WALL_CLEAR = 0.15;
 /** How far an animal walks from one spot to the next, metres: a few steps. */
@@ -200,7 +223,7 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         for (let k = 0; k < 2 && spots.length === k + 1; k++) {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as { x: number; z: number };
-            const ang = a.range(0, Math.PI * 2);
+            const ang = walkDirection(a, animal);
             const step = a.range(STEP[0], STEP[1]);
             const next = { x: last.x + Math.cos(ang) * step, z: last.z + Math.sin(ang) * step };
             if (own(next.x) && insidePen(f, next.x, next.z, r, WALL_CLEAR)) {
@@ -217,7 +240,7 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         const world = spots.map((s) => toWorld(f, s.x, s.z));
         // Three stops: what it does at each, and how long; its own turn and its own place in time.
         const rests = world.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: a.range(6, 16) }));
-        out.push({ key: `${hex}:herd${i}`, hex, animal, spots: world, rests, turnSeconds: a.range(0.9, 1.4), offset: a.range(0, 60), facing: a.range(0, Math.PI * 2) });
+        out.push({ key: `${hex}:herd${i}`, hex, animal, spots: world, rests, turnSeconds: a.range(0.9, 1.4), offset: a.range(0, 60), facing: standingFacing(a, animal) });
         break;
       }
     });

@@ -145,6 +145,8 @@ test('the herds stand in their pens on the map and hold still for reduced motion
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&hex=309&zoom=0.1');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
+  // The sharp ground is painted in after the first frames, each picture asking for a frame: let it finish.
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
   await expect.poll(async () => Number(await data(page, 'herds'))).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   expect(await data(page, 'herds-moving')).toBe('0');

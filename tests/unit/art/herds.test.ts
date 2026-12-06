@@ -308,3 +308,23 @@ describe('the cattle beside the pen', () => {
     for (const f of FIXTURES) for (const a of shownHerds(map, playerView(fixtureState(f)))) expect(map.hexes[a.hex]?.terrain).toBe('settlement');
   });
 });
+
+describe('horns never make a cross', () => {
+  it('a horned animal stands and walks turned well to the side of the camera’s view, never straight towards or away from it', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    const { HORNED, HORNS_ASIDE } = await import('../../../src/art/herds.ts');
+    let checked = 0;
+    for (const a of allHerdsOf(map).filter((x) => HORNED.has(x.animal))) {
+      const ps = [herdPose(a, 0.6, null)];
+      for (let t = 0; t <= 600; t += 0.5) ps.push(herdPose(a, 0.6, t));
+      for (const p of ps) {
+        // While it turns in place it passes through other facings for a moment; at rest and walking, never.
+        if (p.clip === 'idle' && !p.walking && ps.indexOf(p) > 0 && herdPose(a, 0.6, (ps.indexOf(p) - 1) * 0.5 + 0.2).rotation !== p.rotation) continue;
+        // Facing (sin r, cos r): its share across the view is |sin r|. The pens may turn a little (a tenth of a radian).
+        expect(Math.abs(Math.sin(p.rotation))).toBeGreaterThanOrEqual(Math.sin(HORNS_ASIDE - 0.13));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+});

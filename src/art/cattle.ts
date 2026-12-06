@@ -16,7 +16,7 @@ import { groundModel, hexDistance, MAT, newSample, sampleGround } from './ground
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
-import { ANIMAL_GAP, besidePen, bodyRadius, herdAt } from './herds.ts';
+import { ANIMAL_GAP, besidePen, bodyRadius, herdAt, standingFacing, walkDirection } from './herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip } from './herds.ts';
 import { settlementPieces, villageLayout } from './people.ts';
 import { settlementLayout } from './placement.ts';
@@ -109,7 +109,7 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         for (let k = 0; k < 2 && spots.length === k + 1; k++) {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as Point;
-            const t = a.range(0, Math.PI * 2);
+            const t = walkDirection(a, animal);
             const step = a.range(STEP[0], STEP[1]) / W;
             const next = { x: last.x + Math.cos(t) * step, y: last.y + Math.sin(t) * step };
             const near = Math.hypot(next.x - herderAt.x, next.y - herderAt.y);
@@ -129,7 +129,7 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         if (!taken.every((tk) => mine.every(([p, q]) => tk.ways.every(([s, u]) => segmentGap(p, q, s, u) >= r + tk.r + ANIMAL_GAP / W)))) continue;
         taken.push({ r, ways: mine });
         const rests = spots.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: a.range(7, 18) }));
-        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: a.range(0, 60), facing: a.range(0, Math.PI * 2) });
+        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: a.range(0, 60), facing: standingFacing(a, animal) });
         break;
       }
     });
