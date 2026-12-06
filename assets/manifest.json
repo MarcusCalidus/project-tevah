@@ -7,8 +7,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "848d3162dc529bf8729b8c9744da5a5ce45364f0d7baf1d0ce51ff4e7a24d229"
+      "date": "2026-12-06",
+      "sha256": "ec6126ec96f803452846c8d73620b5269492ef000da3f645addcf5f059aa2c69"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -17,8 +17,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "7a53fb84acf7723b04ba031fbd53e1662ff20557397178dde4059a32c5c2b656"
+      "date": "2026-12-06",
+      "sha256": "6d46321a58e9ff12ba2e5ee654c365e377c5404be4dff53d8d97c047e1cb326d"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -27,8 +27,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1f57fe362f24407632c0d3a884f6c171fa6c5104b1471115161acb6b02a19f51"
+      "date": "2026-12-06",
+      "sha256": "ed6a7f6b731f152a317d0b74abea4c2eb90d489744b347467692990e7b4b4bab"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -37,8 +37,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "ea09c22d778478c8d5c2282e36ed58e403d3f0246afaf24d91daafcbf34c49a4"
+      "date": "2026-12-06",
+      "sha256": "e3d992a7b8b5422e7f8fdf4e16f1cf71d7aadb3cff10a3d31d65ecc7d9bd1ff6"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
@@ -77,8 +77,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "d5224a8004192f5cc9ceb7b944292a63d00d39261ebd8975b146e8613014aa11"
+      "date": "2026-12-06",
+      "sha256": "69f61097a2449337a725798f4e306ddb562d410df876d0a12bfa46cf49797cfa"
     },
     {
       "path": "assets/models/ark_hewing.glb",
@@ -107,8 +107,8 @@
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6ffd25b7ad229635cc47bc79ee6eac4fc4682fe9a5df9e31fb4b3733ced5b468"
+      "date": "2026-12-06",
+      "sha256": "640207a13e307a3fa4f6b081e730818a55a912dca0ee2ad62dfb16be4ecb0d9e"
     },
     {
       "path": "assets/models/ark_scaffold_2.glb",
@@ -117,8 +117,8 @@
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5af40194e5704460294cd3836fb6f3d7d4cecc38197df095eb0400dcd40a9912"
+      "date": "2026-12-06",
+      "sha256": "f857467b2795bb88e2dc950ad2291ba35925d58470c61ed10b7e6c7a8d34f6d4"
     },
     {
       "path": "assets/models/ark_scaffold_3.glb",
@@ -127,8 +127,8 @@
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "88fa18c0046b471c8fc9e4986e0b8774be574f40fb92f386f9a4209f0872cbdd"
+      "date": "2026-12-06",
+      "sha256": "cdd1537d2f994b237479f28ddbf1e7a7bbae0943cc68fb7cfb3739e8dd093df9"
     },
     {
       "path": "assets/models/ark_scaffold_4.glb",
@@ -137,8 +137,8 @@
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c77124eeeca1888fb7000cc785f6532b636366c3dc9cce3e321920f5c567f822"
+      "date": "2026-12-06",
+      "sha256": "79337661abf29ac05b677db991285e7714cfc40bb2951adcc4f4f6ef737cc53e"
     },
     {
       "path": "assets/models/ark_tar_pot.glb",
