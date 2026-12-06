@@ -4,6 +4,8 @@ import { createMixer } from '../engine/mixer.ts';
 import type { Mixer } from '../engine/mixer.ts';
 import { play, scheduleAll } from '../engine/player.ts';
 import type { Playback } from '../engine/player.ts';
+import { createAudio } from '../index.ts';
+import type { Audio } from '../index.ts';
 import type { PartId } from '../music/score.ts';
 import { buildTimeline, positionAt } from '../music/timeline.ts';
 import type { Timeline } from '../music/timeline.ts';
@@ -11,7 +13,8 @@ import { CHECKS } from './checks.ts';
 
 /**
  * The audition page (development only, see index.html beside this file): every track and sound with play, stop
- * and loop, the parts of a piece switched on and off, and a level reading. Its labels are for the developer.
+ * and loop, the parts of a piece switched on and off, a level reading, and the game's own sound to hear how one
+ * piece gives way to the next. Its labels are for the developer.
  */
 
 /** What each entry is, in a few words for whoever listens. */
@@ -45,6 +48,8 @@ const NOTES: Readonly<Record<string, string>> = {
 };
 
 const SAMPLE_RATE = 48000;
+/** The piece whose parts the game lets in one by one. */
+const SEASONS_ENTRY = CATALOG.find((entry) => entry.id === 'music.seasons') as CatalogEntry;
 
 let context: AudioContext | undefined;
 let mixer: Mixer | undefined;
@@ -199,22 +204,91 @@ function addRow(parent: HTMLElement, entry: CatalogEntry): void {
   rows.push(row);
 }
 
+/**
+ * The game's own sound, used as the controller uses it (`createAudio` in ../index.ts): one piece at a time, a
+ * fade and a breath between pieces, a piece in between, parts that come and go. It has an audio context of its
+ * own, so the level reading above does not show it.
+ */
+function addGame(parent: HTMLElement, game: Audio): void {
+  const music = CATALOG.filter((item) => item.kind === 'music');
+  const button = (text: string, action: () => void): HTMLButtonElement => {
+    const node = el('button', undefined, text);
+    node.type = 'button';
+    node.addEventListener('click', () => {
+      // Every click is a gesture: the first makes the sound possible, a later one wakes it.
+      void game.unlock();
+      action();
+    });
+    return node;
+  };
+  const pick = (): HTMLSelectElement => {
+    const select = el('select');
+    for (const entry of music) select.append(new Option(entry.id, entry.id));
+    return select;
+  };
+
+  let loop = true;
+  const piece = pick();
+  piece.value = 'music.seasons';
+  const change = el('div', 'row');
+  change.append(
+    el('div', 'name', 'Change to'),
+    piece,
+    button('Play', () => game.playMusic(piece.value, { loop })),
+    checkbox('Loop', loop, (checked) => {
+      loop = checked;
+    }),
+    button('Stop', () => game.stopMusic()),
+    button('Stop over 1.5 s', () => game.stopMusic({ fadeMs: 1500 })),
+    button('Stop over 4 s', () => game.stopMusic({ fadeMs: 4000 })),
+  );
+
+  const between = pick();
+  between.value = 'music.worship_evening';
+  const aside = el('div', 'row');
+  aside.append(
+    el('div', 'name', 'In between, once'),
+    between,
+    button('Play in between', () => game.playInterlude(between.value)),
+    button('End it, back to the music', () => game.endInterlude()),
+  );
+
+  const parts = el('div', 'row');
+  const boxes = el('div', 'parts');
+  for (const part of buildTimeline(SEASONS_ENTRY.piece).parts) {
+    boxes.append(
+      checkbox(part, true, (checked) => {
+        game.setPart(SEASONS_ENTRY.id, part, checked ? 1 : 0);
+      }),
+    );
+  }
+  parts.append(el('div', 'name', `Parts of ${SEASONS_ENTRY.id}, as the ark grows`), boxes);
+
+  parent.append(change, aside, parts);
+}
+
 function build(root: HTMLElement): void {
   root.append(
     el('h1', undefined, 'Audio audition'),
     el('p', undefined, 'Development only. Everything here is synthesized in the browser when it is played; nothing is a recording. Listen once on headphones and once on the loudspeakers of a phone or laptop.'),
   );
 
+  const game = createAudio();
+  game.setVolume(volume);
   const top = el('div', 'desk');
   const stopAll = el('button', undefined, 'Stop all');
   stopAll.type = 'button';
-  stopAll.addEventListener('click', () => rows.forEach(stop));
+  stopAll.addEventListener('click', () => {
+    rows.forEach(stop);
+    game.stopMusic();
+  });
   const meter = el('div', 'meter');
   top.append(
     stopAll,
     slider('Volume', volume, (value) => {
       volume = value;
       mixer?.setVolume(value);
+      game.setVolume(value);
     }),
     slider('Room', room, (value) => {
       room = value;
@@ -226,6 +300,11 @@ function build(root: HTMLElement): void {
 
   root.append(el('h2', undefined, 'Music'));
   for (const entry of CATALOG.filter((item) => item.kind === 'music')) addRow(root, entry);
+  root.append(
+    el('h2', undefined, 'As the game plays it'),
+    el('p', undefined, 'One piece at a time. A new piece lets the one before fade and begins after a breath. A piece in between plays once, and then the music goes on from the bar it had reached.'),
+  );
+  addGame(root, game);
   root.append(el('h2', undefined, 'Sounds'));
   const sounds = CATALOG.filter((item) => item.kind === 'sound');
   if (sounds.length === 0) root.append(el('p', undefined, 'None yet: ambience and work sounds come later.'));
@@ -253,7 +332,9 @@ function build(root: HTMLElement): void {
   }, 100);
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') rows.forEach(stop);
+    if (event.key !== 'Escape') return;
+    rows.forEach(stop);
+    game.stopMusic();
   });
 }
 

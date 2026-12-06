@@ -6,7 +6,7 @@ import { createHandDrum } from './hand-drum.ts';
 import { createHarp } from './harp.ts';
 import type { Mixer } from './mixer.ts';
 import { createPipe } from './pipe.ts';
-import { run } from './transport.ts';
+import { fadeConstant, glideConstant, run } from './transport.ts';
 import type { PlayOptions, Playback, Stage } from './transport.ts';
 import { createVoices } from './voices.ts';
 
@@ -78,12 +78,16 @@ function createStage(mixer: Mixer, timeline: Timeline): MixerStage {
       else if (event.part === 'drum') drum?.hit({ stroke: event.stroke, time, velocity: event.velocity });
       else (event.part === 'strings' ? strings : horns)?.play({ midi: event.midi, time, duration: event.duration, velocity: event.velocity, swell: event.swell, accent: event.accent });
     },
-    setPart(part, level, at) {
-      parts.get(part)?.gain.setTargetAtTime(level, at, 0.04);
+    setPart(part, level, at, seconds) {
+      const gain = parts.get(part)?.gain;
+      if (seconds <= 0) gain?.setValueAtTime(level, at);
+      else gain?.setTargetAtTime(level, at, glideConstant(seconds));
     },
-    fade(at) {
-      track.gain.setTargetAtTime(0, at, 0.025);
-      trackRoom.gain.setTargetAtTime(0, at, 0.025);
+    fade(at, seconds) {
+      // Even to the ear: the loudness falls by the same number of decibels in every moment, by 60 in all. What
+      // the room has already taken up rings out in it.
+      track.gain.setTargetAtTime(0, at, fadeConstant(seconds));
+      trackRoom.gain.setTargetAtTime(0, at, fadeConstant(seconds));
     },
     dispose() {
       harp?.dispose();
