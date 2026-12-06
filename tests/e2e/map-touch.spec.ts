@@ -30,7 +30,8 @@ test('two fingers pinching away from the middle keep the land between them in pl
   const box = await map(page).boundingBox();
   const w = box?.width ?? 800;
   const h = box?.height ?? 600;
-  const p = { x: c.x + w * 0.2, y: c.y + h * 0.1 };
+  // A place away from the middle, on the side where no card of the interface stands (the plan's lines and the selection lie at the right).
+  const p = { x: c.x - w * 0.15, y: c.y + h * 0.1 };
   const s = Math.min(70, w * 0.12);
   await page.touchscreen.tap(p.x, p.y);
   await expect(map(page)).not.toHaveAttribute('data-selected', '');
