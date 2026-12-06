@@ -41,8 +41,13 @@ const STALL_WARES: readonly (readonly [number, number, number])[] = (() => {
   return out;
 })();
 const SMITHY_POT: readonly [number, number, number] = [1.43, 0.28, 0.55];
-/** The pen's ring of stones: its middle, its half extents across and front to back, the wall's height. */
-const PEN_RING = { cx: 0.245, cz: -0.205, rx: 5.405, rz: 3.895, y: 0.5 } as const;
+/**
+ * The pen's ring of stones (pen_stone.glb, metres at full size): its middle, its half extents across
+ * and front to back, the wall's height, and how far in and out its stones reach as shares of those
+ * extents (the open middle where the animals stand; the stones' outermost reach). Measured from the file; tests/unit/art/herds.test.ts
+ * checks them against it.
+ */
+export const PEN_RING = { cx: 0.247, cz: -0.201, rx: 5.399, rz: 3.892, y: 0.5, inner: 0.733, outer: 1.153 } as const;
 
 const ground = (map: GameMap, x: number, y: number): number => heightAt(map, x, y) * RELIEF * W;
 

@@ -35,8 +35,10 @@
  * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
  * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
- * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units) and
- * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals).
+ * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
+ * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
+ * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
+ * last frame drawn: 0 while they hold still).
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
@@ -71,6 +73,7 @@ import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, S
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
+import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
 import { shownAt, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
@@ -340,6 +343,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const figures = new Figures(map, heights, quality);
   figures.setStill(still);
   ground.add(figures.group);
+  // The herds in the settlements' pens, moving under the same gates as the figures (herds.ts).
+  const herds = new Herds(map, heights, quality);
+  herds.setStill(still);
+  ground.add(herds.group);
   scene.add(ground);
   const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
   planning.setShown(shownNow, []);
@@ -573,7 +580,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // The ark: full detail for the bays round the view, low beyond, the far stand-ins far out.
     ark.setFocus(cam.x, cam.z, zoom, quality.name === 'high' ? Math.max(0.8, cam.dist * 1.2) : Math.max(0.5, cam.dist * 0.35));
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
-    const animating = figures.tick(dt, rig.camera, allowMotion);
+    const figuresMoving = figures.tick(dt, rig.camera, allowMotion);
+    herds.setStill(reduced() || !figuresMove);
+    herds.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    const herdsMoving = herds.tick(dt, rig.camera, allowMotion);
+    container.dataset['herdsMoving'] = String(herds.moving);
+    const animating = figuresMoving || herdsMoving;
     terrain.setFocus(cam.x, cam.z, zoom);
     if (still && queue.busy) queue.flush();
     renderer.render(scene, rig.camera);
@@ -646,7 +658,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const q = quality;
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
-    const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
+    // The still animals are not drawn: the herds (herds.ts) stand where they stood.
+    const skip = new Set<ModelKind>(['animal']);
+    const herdsDone = herds.load(catalog).then(() => {
+      if (lastView) herds.update(lastView);
+      container.dataset['herds'] = String(herds.count);
+      invalidate();
+    });
     const figuresDone = figures.load(catalog).then(() => {
       if (lastView) figures.update(lastView);
       container.dataset['figures'] = String(figures.count);
@@ -685,6 +703,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       objectsRef.current = fresh;
     }
     await figuresDone.catch(() => undefined);
+    await herdsDone.catch(() => undefined);
     await arkDone.catch(() => undefined);
     invalidate();
   };
@@ -731,6 +750,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       planning.setFields(looks, changed);
       objectsRef.current.update(view, looks);
       figures.update(view);
+      herds.update(view);
+      container.dataset['herds'] = String(herds.count);
       ark.update(view);
       const plan = ark.current;
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
@@ -780,6 +801,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       shared.uPixelRatio.value = renderer.getPixelRatio();
       terrain.setQuality(quality);
       figures.setQuality(quality);
+      herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
@@ -839,6 +861,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
+      herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
       queue.stop();
