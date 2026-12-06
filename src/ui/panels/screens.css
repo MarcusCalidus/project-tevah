@@ -374,6 +374,8 @@
   grid-template-columns: repeat(6, 92px);
   gap: 8px;
   padding-right: 50px;
+  /* Room for the buttons' own shadow under the last row, which the scrolling box would cut off. */
+  padding-bottom: 6px;
   max-height: max(110px, calc(100dvh - 14rem));
   overflow-y: auto;
   overscroll-behavior: contain;
