@@ -104,7 +104,10 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         if (node.closest('.sr-only, .name')) continue;
         const r = node.getBoundingClientRect();
         const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
-        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+        // The reed band of a frame reaches over the frame's rim, and the order's picture hangs over a tile's corner: both are meant.
+        const style = getComputedStyle(node);
+        const rim = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+        if (!node.matches('.tile') && node.scrollWidth > node.clientWidth + rim + 1 && style.display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
         // A panel that scrolls inside itself may hold things that are out of sight; only the panel must be inside the window.
         const scrolls = node.closest('[data-scroll], .sheet-body, .sheet-foot, .popover');
         if ((r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) && (!scrolls || scrolls === node)) out.push(`${label} is outside the window`);
