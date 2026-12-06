@@ -927,7 +927,7 @@ svg.glyph .glyph-dashed {
 /* Notices at the right edge. */
 .hud-notices {
   position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 62px);
+  top: calc(var(--strip-h, 62px) + 8px);
   right: max(12px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
@@ -1270,7 +1270,7 @@ svg.glyph .glyph-dashed {
 }
 
 .play-screen[data-layout='phone'] .hud-notices {
-  top: calc(max(3px, env(safe-area-inset-top)) + 56px);
+  top: calc(var(--strip-h, 56px) + 6px);
   right: max(8px, env(safe-area-inset-right));
   width: auto;
   gap: 6px;
@@ -2435,3 +2435,57 @@ svg.glyph .glyph-fill {
 }
 
 
+
+/* The landscape phone: the strip is tighter, so that it stays one row with the longest German texts and a year of three digits. */
+.play-screen[data-layout='phone'] .hud-stock {
+  min-height: 44px;
+  padding: 1px 9px 1px 2px;
+}
+
+.play-screen[data-layout='phone'] .hud-stock svg.stock-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.play-screen[data-layout='phone'] .hud-stock .hud-num {
+  font-size: 0.875rem;
+}
+
+.play-screen[data-layout='phone'] .hud-season-chip {
+  flex: 0 0 auto;
+  padding-right: 10px;
+}
+
+.play-screen[data-layout='phone'] .hud-season-chip svg.medal {
+  width: 34px;
+  height: 34px;
+}
+
+.play-screen[data-layout='phone'] .chip-text b {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='phone'] .hud-unity {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+}
+
+.play-screen[data-layout='phone'] .hud-unity b {
+  font-size: 0.9375rem;
+}
+
+.play-screen[data-layout='phone'] .hud-round {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+
+.play-screen[data-layout='phone'] .hud-buttons {
+  gap: 4px;
+}
+
+.hud-season-chip,
+.hud-unity,
+.hud-round {
+  flex-shrink: 0;
+}

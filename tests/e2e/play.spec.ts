@@ -588,6 +588,46 @@ for (const lang of ['en', 'de'] as const) {
   });
 }
 
+for (const lang of ['en', 'de'] as const) {
+  test(`the year in the strip is never cut or covered, with a year of one, two or three digits, with a notice open beside the strip, also with a wide font, in ${lang}`, async ({ page }) => {
+    // The `late` fixture has the report notice at the edge; the year's text is changed in the page to try one, two and three digits.
+    await openFixture(page, 'late', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expect(page.locator('.hud-notice').first()).toBeVisible();
+    const probe = (year: string): Promise<string[]> =>
+      page.evaluate((text) => {
+        const out: string[] = [];
+        const chip = document.querySelector<HTMLElement>('.hud-season-chip');
+        const word = chip?.querySelector<HTMLElement>('.chip-text b');
+        if (!chip || !word) return ['no year chip'];
+        word.textContent = text;
+        const c = chip.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+        const w = range.getBoundingClientRect();
+        if (rows > 1) out.push(`"${text}" is on ${rows} lines`);
+        if (w.right > c.right + 0.5 || w.left < c.left - 0.5) out.push(`"${text}" reaches outside its chip`);
+        if (chip.scrollWidth > chip.clientWidth + 1) out.push(`the chip is cut: ${chip.scrollWidth} > ${chip.clientWidth}`);
+        // Nothing lies over the year: the piece at its middle belongs to the chip.
+        const at = document.elementFromPoint(w.left + w.width / 2, w.top + w.height / 2);
+        if (!at || !chip.contains(at)) out.push(`"${text}" is covered by ${at?.className ?? 'nothing'}`);
+        // The notices hang under the strip, never over it.
+        const strip = document.querySelector('.hud-top')?.getBoundingClientRect();
+        for (const notice of document.querySelectorAll('.hud-notice')) {
+          const n = notice.getBoundingClientRect();
+          if (strip && n.width > 0 && n.top < strip.bottom - 0.5 && n.bottom > strip.top + 0.5 && n.left < strip.right && n.right > strip.left) out.push(`a notice lies over the strip (${Math.round(n.top)} < ${Math.round(strip.bottom)})`);
+        }
+        return out;
+      }, year);
+    for (const year of ['Y 1', 'Y 36', 'Y 123']) {
+      const text = year.replace('Y', lang === 'de' ? 'Jahr' : 'Year');
+      expect(await probe(text), text).toEqual([]);
+      expect(await withWideFont(page, () => probe(text)), `${text}, wide font`).toEqual([]);
+    }
+  });
+}
+
 test.describe('the folds of each layout', () => {
   test('the layout is named on the screen, and what it folds away can still be reached', async ({ page }) => {
     await openFixture(page, 'midgame');

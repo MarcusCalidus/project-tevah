@@ -94,6 +94,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let lastSelection: number | null | undefined;
   let lastPathKey = '';
   let mountedKey = '';
+  let stripWatch: ResizeObserver | undefined;
 
   const map = options.mountMap(mapHost);
 
@@ -350,6 +351,15 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
     if (failed) ui.popover = null;
     redraw(hudHost, () => (failed ? [] : buildHud(ctx, view)));
+    // The strip may be one row or (with the longest texts) two: what hangs under it starts where it ends.
+    const strip = hudHost.querySelector<HTMLElement>('.hud-top');
+    const setStripHeight = (): void => hudHost.style.setProperty('--strip-h', `${strip?.offsetHeight ?? 56}px`);
+    setStripHeight();
+    stripWatch?.disconnect();
+    if (strip && typeof ResizeObserver !== 'undefined') {
+      stripWatch = new ResizeObserver(setStripHeight);
+      stripWatch.observe(strip);
+    }
 
     const covered = renderOverlay(view);
     root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
@@ -528,6 +538,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     frameArk: (panel) => frameArk(panel),
     dispose() {
       stop();
+      stripWatch?.disconnect();
       document.removeEventListener('keydown', onKey);
       for (const query of queries) query.removeEventListener('change', onQuery);
       window.removeEventListener('resize', onQuery);
