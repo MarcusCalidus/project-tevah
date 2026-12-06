@@ -108,14 +108,22 @@ describe('the coat of tar: seams where planks meet', () => {
       expect(f.flags & (TAR_FLAG.startJoint | TAR_FLAG.endJoint)).toBe(0);
       expect(f.flags & TAR_FLAG.startBorder && f.flags & TAR_FLAG.endBorder).toBeTruthy();
     }
-    // The drawn joints move on by about half a plank from course to course (each course's offset strays
+    // The drawn joints move on by bandStep of a plank from course to course (each course's offset strays
     // by up to half of bandJitter, so two courses' by up to bandJitter), and each joint strays by up to
     // half of jointJitter: a joint stays at least a sixth of a plank (over half a metre) clear of every
-    // joint of the course below.
+    // joint of the course below, and a twelfth (about a third of a metre) clear of those two and three
+    // courses below, so no joint lines up with one below (half a plank would line up every other course).
     const step = TAR_SURFACE.bandStep;
     const spread = TAR_SURFACE.bandJitter + TAR_SURFACE.jointJitter;
-    expect(Math.min(step - spread, 1 - (step + spread))).toBeGreaterThanOrEqual(1 / 6);
+    const clear = (k: number): number => {
+      const d = (k * step) % 1;
+      return Math.min(d, 1 - d) - spread;
+    };
+    expect(clear(1)).toBeGreaterThanOrEqual(1 / 6);
+    expect(clear(2)).toBeGreaterThanOrEqual(1 / 12);
+    expect(clear(3)).toBeGreaterThanOrEqual(1 / 12);
     expect((1 / 6) * TAR_SURFACE.plank).toBeGreaterThan(0.5);
+    expect((1 / 12) * TAR_SURFACE.plank).toBeGreaterThan(0.3);
     // No drawn joint just short of a band's end (a bay border): no sliver of another tone and no seam there.
     expect(TAR_SURFACE.endClear).toBeGreaterThanOrEqual(0.25);
     expect(TAR_SURFACE.endClear).toBeLessThan(TAR_SURFACE.plank / 4);

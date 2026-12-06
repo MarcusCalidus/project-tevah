@@ -15,7 +15,10 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
 
   N  = hull_length / 25 bays (8, 10, 12 or 14). Bay b (0 = west) is centred at x = (b - (N-1)/2) * 11.125.
        Bay 0 is ark_bay_end as it is; bay N-1 is ark_bay_end mirrored (scale x = -1); the rest are
-       ark_bay_mid. (Mirroring every other middle bay is allowed and breaks the repeat of the joints.)
+       ark_bay_mid. Bays 1 .. N/2 (rounded down: the entrance's bay, D) stand as they are, the middle
+       bays east of D mirrored. So two bays of a kind always meet the same way round, and the plank
+       joints of the walls are staggered across every border; the one border where a bay as it is
+       meets a mirrored one (D's east side, the seam) is planned for in D's own walls (below).
   W' = hull_width * C, H' = hull_height * C, g' = window_gap * C, n = deck_count.
   HW = 12.905 (top of the walls as built), Z1 = 0.88 (top of the lowest deck), STOREY = 4.0083.
   s  = (H' - g') / HW  (the walls' height scale), r = s * (HW - Z1) / (n * STOREY).
@@ -51,6 +54,9 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
     door_position = side  (the middle bay, from ark_bay_mid):  frame_2..4, tar_out_1..3, tar_in_1..2
     door_position = end   (the west end bay, ark_bay_end):     frame_2..4, tar_out_1..3, tar_in_1..2
     door_position = top   (the middle bay, from ark_bay_mid):  roof_2, roof_3, roof_tar
+  and bay D, at the seam, has walls of its own: with an entrance in the side its `_door` variants
+  (above); otherwise a `_seam` variant takes the place of frame_2..4 and tar_out_1..3 (ark_bay_mid
+  and its low-detail file), the same walls with their joints set for the seam.
   A wall variant leaves the opening (4 m wide, from the top of the lowest course to the foot of course
   8): two door posts at its sides in place of the uprights that would stand in it, a head beam over
   it with its ends on the door posts (in frame_3), every course over it stopping at the door posts.
@@ -109,17 +115,24 @@ MAX_ARK_BYTES = 4 * 1024 * 1024
 SOURCE = "tools/blender/models_ark.py"
 
 
+def variant_of(n):
+    """The variant suffix of a node (`_door`, `_seam`) or ""."""
+    return next((v for v in (A.DOOR, A.SEAM) if n.endswith(v)), "")
+
+
 def base_of(n):
-    return n[: -len(A.DOOR)] if n.endswith(A.DOOR) else n
+    v = variant_of(n)
+    return n[: -len(v)] if v else n
 
 
 def compatible(n, name):
-    """Whether node n is in place when node `name` is built (for the shade baked into `name`). A `_door`
-    node stands in its base node's place: with the other `_door` nodes, never beside its base."""
-    door_bay = name.endswith(A.DOOR)
-    if n.endswith(A.DOOR) and not door_bay:
+    """Whether node n is in place when node `name` is built (for the shade baked into `name`). A variant
+    node (`_door`, `_seam`) stands in its base node's place: with the other nodes of its variant, never
+    beside its base."""
+    vn, vname = variant_of(n), variant_of(name)
+    if vn and vn != vname:
         return False
-    if door_bay and not n.endswith(A.DOOR) and (n + A.DOOR) in VARIANTS:
+    if vname and not vn and (n + vname) in VARIANTS:
         return False
     if n.startswith("deck4") and not name.startswith("deck4"):
         return False
@@ -150,8 +163,8 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
     dirs = T._hemisphere(rays)
     order = node_order(kit)
     VARIANTS.clear()
-    VARIANTS.update(n for n in order if n.endswith(A.DOOR))
-    rank = {n: order.index(base_of(n)) + (0.5 if n.endswith(A.DOOR) else 0.0) for n in order}
+    VARIANTS.update(n for n in order if variant_of(n))
+    rank = {n: order.index(base_of(n)) + (0.5 if variant_of(n) else 0.0) for n in order}
     cache = {}
     for name in order:
         ctx = tuple(n for n in order if rank[n] <= rank[name] and compatible(n, name))

@@ -489,6 +489,7 @@ Z_OPEN0 = Z_SLEEPER + OPEN_COURSES[0] * COURSE_H  # the opening's foot (0.72)
 Z_OPEN1 = Z_SLEEPER + OPEN_COURSES[1] * COURSE_H  # its head (3.66)
 HATCH_Y = 1.6  # half the roof hatch's depth across the ridge (its x extent is OPEN_HALF)
 DOOR = "_door"  # suffix of the nodes that differ in the entrance's bay
+SEAM = "_seam"  # suffix of the wall nodes of the bay at the seam, without a side entrance (wall_pattern)
 
 
 def wall_posts(side, op):
@@ -608,38 +609,53 @@ def wall_plank(b, wall, a0, a1, z0, z1, cut0, cut1, top, col):
 JOINT_SEP = (1.8, 1.8, 0.9, 0.9)
 PIECE_SHORT = 1.2  # the shortest piece beside the entrance's opening
 EDGE_SEP = (1.6, 1.2, 0.9, 0.9)  # how far a joint stays from the opening's edges in the courses round it
+PIECE_MIN = 2.7  # the shortest wall plank (away from the entrance's opening)
+SEAM_PIECE_MAX = 13.0  # the longest plank across the seam's borders (elsewhere one bay; see wall_pattern)
+SEAM_OP = "seam"  # `op` of the seam variant: the walls of the bay at the seam, with no opening
 
 
-def stagger(rng, n, slots, lo, hi, cyclic, piece_min, piece_max, sizes, fixed, self_images=False, extra=None):
-    """Joint positions (metres) for n courses: each course takes `sizes[k]` joints out of `slots`, its
-    pieces between piece_min and piece_max long (cyclic: the wall repeats every hi - lo), and every joint
-    keeps JOINT_SEP from the joints of the four courses below and above that are already set (fixed
-    joints, `fixed[c]`, are the edges of the entrance's opening: they count as joints but are not
-    returned, and the span between them is the opening, no piece). `self_images`: the wall repeats in
-    the bays on both sides, as it is or mirrored, so the joints keep clear of those copies too; `extra`:
-    joints of the neighbouring bays (per course, in this bay's coordinates) to keep clear of. Depth-first
-    with a seeded order, so the same seed gives the same wall."""
+def stagger(rng, n, slots, lo, hi, piece_min, piece_max, sizes, fixed, west=None, east=None):
+    """Joint positions (metres) for n courses of a side wall's bay, from `slots`: each course takes
+    `sizes[k]` joints, its pieces between piece_min and piece_max long, and every joint keeps JOINT_SEP
+    from the joints of the four courses below and above it, in this bay and in its neighbours. Fixed
+    joints (`fixed[c]`) are the edges of the entrance's opening: they count as joints but are not
+    returned, and the span between them is the opening, no piece.
+
+    `west` and `east` say what stands beyond each bay border, as lists of the neighbours the ark can
+    have there (any of them may be the one): "self" (this same bay, as it is), or a pattern (another
+    kit's joints per course) with a flag for mirrored. None: the wall ends there (the ark's end, or
+    a corner of the end wall), where the end piece starts or stops. A piece that runs over a border is
+    checked as the whole plank it makes with every such neighbour, and joints keep clear of theirs.
+    Depth-first with a seeded order, so the same seed gives the same wall."""
     import itertools
 
     period = hi - lo
 
-    def dist(a, b):
-        d = abs(a - b)
-        if self_images:
-            # the next bay on either side, as it is (b +- period) or mirrored (+-period - b)
-            d = min(d, abs(a - b - period), abs(a - b + period), abs(a - (period - b)), abs(a - (-period - b)))
-        return d
+    def beyond(side, js, c):
+        """The neighbours' joints on one side of the bay, in this bay's coordinates: one list each."""
+        out = []
+        for nb in (west if side < 0 else east) or ():
+            q = list(js) if nb == "self" else list(nb[0][c])
+            mirrored = nb != "self" and nb[1]
+            # a neighbour as it is shifts by a period; mirrored, it is turned round its middle first
+            out.append(sorted(side * period + (-x if mirrored else x) for x in q))
+        return out
 
     def pieces_ok(js, c):
         cuts = sorted(list(js) + list(fixed[c]))
         if not cuts:
             return False
-        segs = []
-        if cyclic:
-            segs.append((cuts[-1], cuts[0] + period))
-        else:
-            segs += [(lo, cuts[0]), (cuts[-1], hi)]
-        segs += list(zip(cuts, cuts[1:]))
+        segs = list(zip(cuts, cuts[1:]))
+        if west is None:
+            segs.append((lo, cuts[0]))
+        if east is None:
+            segs.append((cuts[-1], hi))
+        for q in beyond(-1, js, c):
+            if q:
+                segs.append((q[-1], cuts[0]))
+        for q in beyond(1, js, c):
+            if q:
+                segs.append((cuts[-1], q[0]))
         for a, b in segs:
             ln = b - a
             at_edge = any(abs(a - f) < 1e-6 or abs(b - f) < 1e-6 for f in fixed[c])
@@ -659,15 +675,28 @@ def stagger(rng, n, slots, lo, hi, cyclic, piece_min, piece_max, sizes, fixed, s
                         cands[c].append(js)
     out = []
 
+    def near(cc):
+        """The joints of course cc to keep clear of: this bay's (once set) and its neighbours'."""
+        own = list(out[cc]) if cc < len(out) else []
+        res = list(own)
+        for side in (-1, 1):
+            for nb in (west if side < 0 else east) or ():
+                if nb == "self":
+                    if cc < len(out):
+                        res += [side * period + x for x in own]
+                else:
+                    res += [side * period + (-x if nb[1] else x) for x in nb[0][cc]]
+        return res
+
     def ok(js, c):
         for k, sep in enumerate(JOINT_SEP):
             for cc in (c - 1 - k, c + 1 + k):
                 if cc < 0 or cc >= n:
                     continue
-                near = (list(out[cc]) if cc < len(out) else []) + (list(extra[cc]) if extra else [])
-                if any(dist(j, q) < sep - 1e-6 for j in js for q in near):
+                q = near(cc)
+                if any(abs(j - x) < sep - 1e-6 for j in js for x in q):
                     return False
-                if any(abs(j - q) < EDGE_SEP[k] - 1e-6 for j in js for q in fixed[cc]):
+                if any(abs(j - x) < EDGE_SEP[k] - 1e-6 for j in js for x in fixed[cc]):
                     return False
         return True
 
@@ -696,31 +725,44 @@ def stagger(rng, n, slots, lo, hi, cyclic, piece_min, piece_max, sizes, fixed, s
 
 
 _PATTERNS = {}
+SIDE_SLOTS = [-BAY / 2 + k * BAY / 12 for k in range(1, 12)]
 
 
-def wall_pattern(wall, op=None):
+def wall_pattern(wall, op=None, end=False):
     """The joints of a wall, course by course, as positions along it (metres). Joints sit over an
     upright or midway between two, where a short butt block inside joins the two ends (the inside face
-    of a course is drawn as one piece, so neither shows). Side walls repeat bay after bay; the end wall
-    spans the width. A wall with the entrance (op) keeps its joints off the opening's edges."""
+    of a course is drawn as one piece, so neither shows).
+
+    How the bays stand (art/ark.ts `mirrored`): the west end bay as it is, the middle bays up to the
+    entrance's bay as they are, every bay east of it mirrored, the east end bay too. So two bays of a
+    kind always meet the same way round: a middle bay's side wall repeats bay after bay, and the end
+    bay's side walls meet a middle bay as it is. The one border where a bay as it is meets a mirrored
+    one is on the east side of the entrance's bay (the seam): that bay's side walls have joints of
+    their own, between a middle bay as it is on the west and a mirrored one on the east; the walls
+    with the side entrance's opening (op = the side) keep them off its edges too, and without a side
+    entrance the seam variant (op = SEAM_OP) has them on both walls. The end wall spans the width."""
     door = op == wall.side
-    key = (wall.side, door)
+    seam = op is not None and not end and wall.side != "west"
+    key = (wall.side, door, seam, end and wall.side != "west")
     if key in _PATTERNS:
         return _PATTERNS[key]
     fixed = [(-OPEN_HALF, OPEN_HALF) if door and OPEN_COURSES[0] <= c < OPEN_COURSES[1] else () for c in range(COURSES)]
     if wall.side == "west":
         posts = END_POSTS
         slots = sorted(set(posts[1:-1]) | {(a + b) / 2 for a, b in zip(posts, posts[1:])})
-        pat = stagger(rng_for("end_wall_joints" + ("_door" if door else "")), COURSES, slots, -Y_IN, Y_IN, False, 3.4, 12.0, (2, 3, 1), fixed)
+        # the end wall runs from corner to corner: no neighbour on either side
+        pat = stagger(rng_for("end_wall_joints" + ("_door" if door else "")), COURSES, slots, -Y_IN, Y_IN, 3.4, 12.0, (2, 3, 1), fixed)
+    elif end:
+        mid = wall_pattern(wall, None)
+        pat = stagger(rng_for("end_side_joints_" + wall.side), COURSES, SIDE_SLOTS, X_END, BAY / 2, PIECE_MIN, BAY + 0.01, (2, 1), fixed, west=None, east=[(mid, False)])
+    elif not seam:
+        pat = stagger(rng_for("side_joints_" + wall.side), COURSES, SIDE_SLOTS, -BAY / 2, BAY / 2, PIECE_MIN, BAY + 0.01, (2, 1), fixed, west=["self"], east=["self"])
     else:
-        slots = [-BAY / 2 + k * BAY / 12 for k in range(1, 12)]
-        if not door:
-            pat = stagger(rng_for("side_joints_" + wall.side), COURSES, slots, -BAY / 2, BAY / 2, True, 2.7, BAY + 0.01, (2, 1), fixed, self_images=True)
-        else:
-            # the entrance's bay stands between two ordinary bays, either of them mirrored or not
-            std = wall_pattern(wall, None)
-            extra = [[q + d for q in std[c] for d in (BAY, -BAY)] + [d - q for q in std[c] for d in (BAY, -BAY)] for c in range(COURSES)]
-            pat = stagger(rng_for("side_joints_" + wall.side + "_door"), COURSES, slots, -BAY / 2, BAY / 2, True, 2.7, BAY + 0.01, (2, 1), fixed, extra=extra)
+        # at the seam the planks may run a little longer (up to 13 m, about 29 cubits) to reach a
+        # joint of either neighbour
+        mid = wall_pattern(wall, None)
+        name = "seam_joints_" + wall.side + ("_door" if door else "")
+        pat = stagger(rng_for(name), COURSES, SIDE_SLOTS, -BAY / 2, BAY / 2, PIECE_MIN, SEAM_PIECE_MAX, (2, 1), fixed, west=[(mid, False)], east=[(mid, True)])
     _PATTERNS[key] = pat
     return pat
 
@@ -731,7 +773,7 @@ def planking(kit, op=None, suffix=""):
     rng = rng_for(kit.kind + "_planks")
     walls = [Wall("south"), Wall("north")] + ([Wall("west")] if kit.end else [])
     for wall in walls:
-        pattern = wall_pattern(wall, op)
+        pattern = wall_pattern(wall, op, kit.end)
         P = wall.P
         for name, c0, c1 in FRAME_STEPS:
             b = kit.node(name + suffix)
@@ -781,7 +823,7 @@ def tar_outside(kit, op=None, suffix=""):
         else:
             lo = X_END - TAR if kit.end else -BAY / 2
             hi = BAY / 2
-        pattern = wall_pattern(wall, op)
+        pattern = wall_pattern(wall, op, kit.end)
         seed = {"south": 3.0, "north": 5.0, "west": 9.0}[wall.side]
         for name, c0, c1 in TAR_OUT_STEPS:
             b = kit.node(name + suffix)
@@ -1487,12 +1529,16 @@ def entrance_top(kit):
 # ark_bay_end) and, for an entrance on top, the roof (ark_bay_mid).
 WALL_DOOR_NODES = ("frame_2", "frame_3", "frame_4", "tar_out_1", "tar_out_2", "tar_out_3", "tar_in_1", "tar_in_2")
 ROOF_DOOR_NODES = ("roof_2", "roof_3", "roof_tar")
+# The nodes that have a `_seam` variant (ark_bay_mid): the walls' planking and outside coat, whose
+# joints there meet a middle bay as it is on the west and a mirrored one on the east (wall_pattern).
+SEAM_NODES = ("frame_2", "frame_3", "frame_4", "tar_out_1", "tar_out_2", "tar_out_3")
 
 ORDER = (
     ["frame_1", "frame_2", "frame_3", "frame_4", "deck1_1", "deck1_2", "deck2_1", "deck2_2", "deck3_1", "deck3_2", "deck4_1", "deck4_2"]
     + ["rooms_a_1", "rooms_a_2", "rooms_a_3", "rooms_b_1", "tar_out_1", "tar_out_2", "tar_out_3", "tar_in_1", "tar_in_2"]
     + ["roof_1", "roof_2", "roof_3", "roof_tar", "door_side", "door_end", "door_top"]
     + [n + DOOR for n in WALL_DOOR_NODES + ROOF_DOOR_NODES]
+    + [n + SEAM for n in SEAM_NODES]
 )
 
 
@@ -1503,7 +1549,8 @@ def deck_level(k, decks=3, s=1.0):
 
 def bay(kind):
     """All nodes of one kind of bay ("mid" or "end"), as a Kit. Node origins: see ark_build.py. The
-    entrance's bay has `_door` variants of the nodes that differ there (DOOR_NODES)."""
+    entrance's bay has `_door` variants of the nodes that differ there (DOOR_NODES), and a middle bay
+    `_seam` variants of its walls for the seam when the entrance is not in the side (SEAM_NODES)."""
     kit = Kit(kind)
     frame_bottom(kit)
     frame_uprights(kit)
@@ -1519,6 +1566,10 @@ def bay(kind):
     if kind == "mid":
         roof(kit, True, DOOR)
         roof_tar(kit, True, DOOR)
+        # the bay at the seam without a side entrance: the walls whole, the joints its own
+        frame_uprights(kit, SEAM_OP, SEAM)
+        planking(kit, SEAM_OP, SEAM)
+        tar_outside(kit, SEAM_OP, SEAM)
     deck_one(kit)
     for k in (2, 3, 4):
         kit.node(f"deck{k}_1", (0.0, 0.0, deck_level(k, 4 if k == 4 else 3)))
