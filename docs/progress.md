@@ -42,6 +42,40 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-06 · Afternoon: step 13a, the map's polish drawn in code
+
+Marco gave a brief for a polish pass on the map with no change to the simulation (decisions 133 to 136, recorded by the lead session on `step/10-recordings-rule`). It runs in four batches: pictures from `main`; 13a, everything drawn in code (`src/render`, `src/art`); 13b, the models, after the herds and the portraits are merged; 13c, the ark. This entry is 13a, branch `step/13-polish-render`. Worker poses at the ark are left to the living world (decision 135).
+
+**What changed**
+
+- **Light:** a warm morning sun, a little lower (about 38°, still in the south-east, so every shadow falls north-west and the hull's shadow stays off the home's yard), and a cool shade. Sun and shade at medium and high now differ about twofold in brightness on ground and walls, where before they differed by 1.3 to 1.6; the whole picture is as bright as before. Shadow softness and bias follow the shadow texel at the current zoom, so close up, jars, doorways, stairs and people cast clean shadows (the old fixed bias of about 40 cm ate most of them).
+- **Contact shadows** under every person and today's animals, at every quality level (`src/render/contact.ts`): a soft filled disc flat on the ground, never a ring.
+- **Mist** over unexplored land in a warm cloud tone with broad still banks; it no longer reads as a lake. The river fades out under the mist, and things that stood in the mist after "Earlier years" hid a neighbour are placed again; nobody stands or walks in the mist's spill (two people at one settlement are left out in three fixtures).
+- **Region borders:** a feathered wash, strongest at the outline, and a thinner line. Threatened stays light with dashes, unsafe darker with a solid line.
+- **Building ground:** an organic, wandering edge with worn grass and tufts, worn work tracks that part as forks, and wood chips near the hewing. Trodden earth is kept under the whole hull and round every piece of the work (tested in every fixture).
+- **Fields:** wandering plot edges, rows that rise and fall clump by clump with small gaps, still parallel.
+- **The coat's front:** while the outer coat is laid, each plank course ends its coat at one of its own joints, never where either course below ended; no line runs across courses.
+
+**Test status**
+
+Lint, type check and 1,699 unit tests pass. The map's browser specs pass with two workers; two tests that timed out under the machine's load passed when run alone. The full gate: see below.
+
+**Pictures**
+
+`docs/checkpoints/2026-12-06-polish-before/` (from `main`) and `docs/checkpoints/2026-12-06-polish-after/`: the map set for mid-game and the finished ark, the home and market scenes, and four views at the low quality level.
+
+**The lead's readings in this step, for Marco's review**
+
+- The test that the building ground is trodden across the footprint now samples 0.34 in from the levelled rectangle, because the edge wanders; two stricter tests were added (the whole hull, and every piece of the work).
+- At the phone's planning-view size the threatened region's dashes are too small to make out; the two states are still told apart there by lightness.
+
+**Open, for later steps**
+
+- The planning view's flat painting (`src/art/painter.ts`) still draws land beyond the map's rim and a faint trace of the river at the mist's thin edge.
+- At the low level the low-detail models of the dwellings and of the hull do not seem to take the sun, so their walls facing the camera read as shade: to be looked at with the models in 13b.
+- The herder at a settlement stands on the pen's wall: with the pens in 13b, after the herds.
+- Before the sky's picture has loaded, medium and high are lit as low; when it arrives, the shade deepens over 0.6 s (allowed: no step, over more than 0.4 s).
+
 ## 2026-12-06 · Morning: step 9, the maintainer's decisions 87 to 109
 
 Marco looked at the published game and decided a number of things in the course of the morning (`docs/decisions.md`, "2026-12-06: the morning after"). Step 9 (`step/09-decisions`) carries those that change the game now.
