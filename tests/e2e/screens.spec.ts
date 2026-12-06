@@ -21,14 +21,6 @@ function text(_lang: 'en', key: string): string {
   return entry;
 }
 
-/** A phone held upright shows only the request to turn it. */
-async function turnedAway(page: Page): Promise<boolean> {
-  if (test.info().project.metadata['rotateScreen'] !== true) return false;
-  await expect(page.locator('.rotate-screen')).toBeVisible();
-  await expect(page.locator('.aside-screen')).toBeHidden();
-  return true;
-}
-
 /** Problems with the box model of what is on the page now. */
 async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -55,7 +47,6 @@ for (const screen of SCREENS) {
   for (const fixture of FIXTURES) {
     test(`${screen} opens from the ${fixture} fixture, fits, and has big enough targets`, async ({ page }) => {
       await openScreen(page, screen, fixture);
-      if (await turnedAway(page)) return;
       await expect(page.locator(`.aside-${screen === 'menu' ? 'title' : screen}`)).toBeVisible();
       expect(await layoutProblems(page)).toEqual([]);
     });
@@ -67,7 +58,6 @@ for (const screen of SCREENS) {
   for (const fixture of ['start', 'late']) {
     test(`${screen} fits in German, from the ${fixture} fixture`, async ({ page }) => {
       await openScreen(page, screen, fixture, 'de');
-      if (await turnedAway(page)) return;
       expect(await layoutProblems(page)).toEqual([]);
     });
   }
@@ -76,7 +66,6 @@ for (const screen of SCREENS) {
 test('the gaps between the skill cards of different branches never line up, in English and German', async ({ page }) => {
   for (const lang of ['en', 'de']) {
     await openScreen(page, 'skills', 'late', lang);
-    if (await turnedAway(page)) return;
     const gaps = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('.skill-branch')].map((branch) => {
         const cards = [...branch.querySelectorAll<HTMLElement>('.skill-card')].map((card) => card.getBoundingClientRect());
@@ -104,7 +93,6 @@ test.describe('in the pseudo-language', () => {
   for (const screen of SCREENS) {
     test(`${screen} shows only translated text`, async ({ page }) => {
       await openScreen(page, screen, 'late', 'xx');
-      if (await turnedAway(page)) return;
       await expectOnlyTranslatedText(page, screen);
       expect(await layoutProblems(page)).toEqual([]);
     });
@@ -113,7 +101,6 @@ test.describe('in the pseudo-language', () => {
 
 test('the title shows the prototype notice, the stored game and the links; a new game asks first and then starts', async ({ page }) => {
   await openScreen(page, 'title', 'start');
-  if (await turnedAway(page)) return;
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
   await expect(page.locator('.prototype-notice')).toHaveText(text('en', 'ui.prototype_notice'));
   // The fixture's controller holds a game and has written it, so a game is stored; a new game replaces it only after the question.
@@ -129,7 +116,6 @@ test('the title shows the prototype notice, the stored game and the links; a new
 
 test('the menu offers the way back and the return to an earlier year, and asks before a new game replaces this one', async ({ page }) => {
   await openScreen(page, 'menu', 'late');
-  if (await turnedAway(page)) return;
   await expect(page.locator('[data-role="back"]')).toBeVisible();
   await expect(page.locator('[data-role="restore"]')).toBeVisible();
   await page.locator('[data-role="new_game"]').click();
@@ -144,7 +130,6 @@ test('the menu offers the way back and the return to an earlier year, and asks b
 
 test('the notes view lists every note of the content index, each with its mark when unchecked, and opens links in a new tab', async ({ page }) => {
   await openScreen(page, 'notes', 'start');
-  if (await turnedAway(page)) return;
   const notes = contentItems.filter((item) => item.kind === 'note');
   expect(notes.length).toBeGreaterThan(30);
   // The instruction panels have a group of their own (all but the one that belongs to the closing only).
@@ -171,7 +156,6 @@ test('the notes view lists every note of the content index, each with its mark w
 
 test('the skill view shows the ten skills in four branches, and its link lines are slanted and never meet', async ({ page }) => {
   await openScreen(page, 'skills', 'late');
-  if (await turnedAway(page)) return;
   await expect(page.locator('.skill-card')).toHaveCount(10);
   await expect(page.locator('.skill-branch')).toHaveCount(4);
   const segments = await page.evaluate(() =>
@@ -203,7 +187,6 @@ test('the skill view shows the ten skills in four branches, and its link lines a
 
 test('the skill view can be used by keyboard: a focus button sets the focus and the card says so', async ({ page }) => {
   await openScreen(page, 'skills', 'start');
-  if (await turnedAway(page)) return;
   const first = page.locator('.skill-focus').first();
   await first.focus();
   await page.keyboard.press('Enter');
@@ -213,7 +196,6 @@ test('the skill view can be used by keyboard: a focus button sets the focus and 
 
 test('the failure panel shows the fixed headline, the text with its link and mark, and the ways on', async ({ page }) => {
   await openScreen(page, 'failure', 'start');
-  if (await turnedAway(page)) return;
   await expect(page.locator('#failure-headline')).toHaveText(text('en', 'failure.headline'));
   await expect(page.locator('.aside-failure .aside-link')).toHaveAttribute('href', /wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
   await expect(page.locator('.aside-failure .check-mark')).toHaveCount(1);
@@ -222,7 +204,6 @@ test('the failure panel shows the fixed headline, the text with its link and mar
 
 test('the completion panels come in order: the event, then Genesis 6:22, then the way back to the title', async ({ page }) => {
   await openScreen(page, 'complete', 'complete');
-  if (await turnedAway(page)) return;
   await expect(page.locator('#complete-title')).toHaveText(text('en', 'event.complete.title'));
   await page.locator('[data-role="next"]').click();
   await expect(page.locator('#complete-title')).toHaveText(text('en', 'instruction.did_so.title'));
@@ -234,7 +215,6 @@ test('the completion panels come in order: the event, then Genesis 6:22, then th
 
 test('returning to an earlier year says what is lost and asks once; Escape leaves the question', async ({ page }) => {
   await openScreen(page, 'restore', 'late');
-  if (await turnedAway(page)) return;
   const years = page.locator('.year-button');
   expect(await years.count()).toBeGreaterThan(0);
   await years.first().click();

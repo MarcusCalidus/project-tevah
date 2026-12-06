@@ -19,21 +19,29 @@ if (process.env['TEST_WORKER_INDEX'] === undefined && process.env['VITEST'] === 
 
 const common = { browserName: 'chromium' as const, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' as const };
 
-// Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there.
-const MAP = /map\.spec/;
+// Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there, so that
+// every test that runs in a project asserts something there (no test ends early because it does not apply).
+const MAP = /map\.spec/; // camera, mouse, keys, stillness: where the map is shown
+const MAP_TOUCH = /map-touch\.spec/; // two fingers: touch screens only
+const MAP_PHONE = /map-phone\.spec/; // the landscape phone's opening zoom
+const MAP_ROTATE = /map-rotate\.spec/; // the upright phone: the rotate screen hides the map
 const MAP_HEAVY = /map-heavy\.spec/;
 const MAP_SMOKE = /map-smoke\.spec/;
-const FIXTURE_WALK = /pseudo\.spec/;
-const onlyGate = { testIgnore: [MAP_HEAVY, MAP_SMOKE] };
-// The extra layout projects keep the layout, rotate, title and pseudo-language specs; no map suite, no fixture walk.
-const layoutOnly = { testIgnore: [MAP, MAP_HEAVY, MAP_SMOKE, FIXTURE_WALK] };
+const FIXTURE_WALK = /pseudo-walk\.spec/; // every fixture in the pseudo-language: every project but phone-landscape-slow
+const TITLE = /title\.spec/;
+const PLAY = /play\.spec/; // the play screen: the three sizes of the gate only
+const INTERFACE = [/screens\.spec/, /design\.spec/, TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
+const ROTATE_SCREENS = /rotate-screens\.spec/; // the upright phone only
+const NOT_GATE = [MAP_HEAVY, MAP_SMOKE];
+// The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
+const layoutOnly = { testIgnore: [PLAY, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE] };
 
 const projects: Project[] = [
-  { name: 'desktop', ...onlyGate, use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
-  { name: 'tablet', ...onlyGate, use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
+  { name: 'desktop', testIgnore: [ROTATE_SCREENS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
+  { name: 'tablet', testIgnore: [ROTATE_SCREENS, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
   {
     name: 'phone-landscape',
-    ...onlyGate,
+    testIgnore: [ROTATE_SCREENS, MAP_ROTATE, ...NOT_GATE],
     use: { ...common, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: false },
   },
@@ -63,12 +71,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [/title\.spec/, MAP_HEAVY, MAP_SMOKE],
+    testIgnore: [PLAY, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [MAP, MAP_HEAVY, FIXTURE_WALK],
+    testIgnore: [PLAY, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },

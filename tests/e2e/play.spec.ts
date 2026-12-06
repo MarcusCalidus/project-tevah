@@ -6,7 +6,7 @@ import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test } from './f
 /**
  * The play screen: from the stand-in title to a finished season, orders both ways round, the worship evening, the
  * forecast, the report, the design screen and back, a failure, the finished ark, and the layout at the three sizes of
- * the gate. A phone held upright shows only the request to turn it.
+ * the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in rotate-screens.spec.ts.
  */
 
 /** The English line of a key: interface lines are in ui.json, the rest in content.json. */
@@ -18,29 +18,13 @@ function text(key: string): string {
   return entry;
 }
 
-const GATE_SIZES = ['desktop', 'tablet', 'phone-landscape'];
-
-/** The other projects (narrow windows, the slowed phone) are covered by the generic specs; here only the three sizes of the gate. */
-const gated = (): boolean => GATE_SIZES.includes(test.info().project.name);
-
 const map = (page: Page) => page.locator('.map-view');
 const dialog = (page: Page, kind: string) => page.locator(`.dialog[data-kind="${kind}"]`);
 
-async function turnedAway(page: Page): Promise<boolean> {
-  if (test.info().project.metadata['rotateScreen'] !== true) return false;
-  await expect(page.locator('.rotate-screen')).toBeVisible();
-  await expect(page.locator('.play-screen')).toBeHidden();
-  return true;
-}
-
-async function openFixture(page: Page, fixture: string, lang = 'en'): Promise<boolean> {
-  if (test.info().project.name === 'phone-landscape-slow') test.slow();
+async function openFixture(page: Page, fixture: string, lang = 'en'): Promise<void> {
   await openGame(page, `lang=${lang}&fixture=${fixture}&quality=low`);
-  if (await turnedAway(page)) return false;
-  if (!gated()) return false;
   await expect(page.locator('.play-screen')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  return true;
 }
 
 /** Closes the commission (or whatever must be read) so that the map can be reached. */
@@ -113,7 +97,6 @@ async function expectLayout(page: Page, where: string): Promise<void> {
 
 test('a new game: the title, the commission, and the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
-  if ((await turnedAway(page)) || !gated()) return;
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('ui.game_title'));
   await page.getByRole('button', { name: text('ui.title.new_game') }).click();
   await expect(dialog(page, 'commission')).toBeVisible();
@@ -127,7 +110,7 @@ test('a new game: the title, the commission, and the map', async ({ page }) => {
 });
 
 test('orders by hex first and by member first, the worship evening, the forecast, the end of the season and the report', async ({ page }) => {
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   const wide = await page.locator('.play-screen').getAttribute('data-wide');
 
   // Hex first: tap a hex, pick the member, pick an order.
@@ -178,7 +161,7 @@ test('orders by hex first and by member first, the worship evening, the forecast
 
 test('eight seasons on with "same as last season"', async ({ page }) => {
   test.slow();
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   await tapMapCentre(page);
   await page.locator('.hex-sheet .order-row[data-possible="true"]').first().click();
   await page.locator('.hex-sheet .btn-close').click();
@@ -197,7 +180,7 @@ test('eight seasons on with "same as last season"', async ({ page }) => {
 });
 
 test('the design screen: open it, leave it, and the plan is still there', async ({ page }) => {
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   await tapMapCentre(page);
   await page.locator('.hex-sheet .order-row[data-possible="true"]').first().click();
   await page.locator('.hex-sheet .btn-close').click();
@@ -216,7 +199,7 @@ test('the design screen: open it, leave it, and the plan is still there', async 
 });
 
 test('the design is offered when it is needed', async ({ page }) => {
-  if (!(await openFixture(page, 'start'))) return;
+  await openFixture(page, 'start');
   await readAndClose(page);
   await openPlan(page);
   await expect(page.locator('.plan-sheet .note')).toBeVisible();
@@ -226,7 +209,7 @@ test('the design is offered when it is needed', async ({ page }) => {
 
 test('a failure offers only to start the season again or to go back', async ({ page }) => {
   test.slow();
-  if (!(await openFixture(page, 'start'))) return;
+  await openFixture(page, 'start');
   await readAndClose(page);
   for (let season = 0; season < 16; season++) {
     if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
@@ -254,7 +237,6 @@ test('a failure offers only to start the season again or to go back', async ({ p
 
 test('the finished ark shows its two closing texts in order, then the menu', async ({ page }) => {
   await openGame(page, 'lang=en&fixture=complete&quality=low');
-  if ((await turnedAway(page)) || !gated()) return;
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title'));
   await expectLayout(page, 'complete');
@@ -270,7 +252,7 @@ test('the finished ark shows its two closing texts in order, then the menu', asy
 });
 
 test('the menu over a running game, and the way to an earlier year with its question', async ({ page }) => {
-  if (!(await openFixture(page, 'midgame'))) return;
+  await openFixture(page, 'midgame');
   const more = page.locator('.bar-actions .btn', { hasText: text('ui.bar.more') });
   if ((await more.count()) > 0) await more.click();
   await page.locator('.bar-actions .btn, .popover .btn', { hasText: text('ui.bar.menu') }).first().click();
@@ -290,7 +272,7 @@ test('the menu over a running game, and the way to an earlier year with its ques
 for (const fixture of ['start', 'midgame', 'late']) {
   for (const lang of ['en', 'de']) {
     test(`nothing overflows and every target is 44 px, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
-      if (!(await openFixture(page, fixture, lang))) return;
+      await openFixture(page, fixture, lang);
       if (await page.locator('.overlay').isVisible()) {
         await expectLayout(page, 'first panel');
         await readAndClose(page);
@@ -316,7 +298,7 @@ for (const fixture of ['start', 'midgame', 'late']) {
 }
 
 test('the keyboard: Escape closes the top panel, and the buttons show their focus', async ({ page }) => {
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   await tapMapCentre(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('.hex-sheet')).toBeHidden();
@@ -332,7 +314,6 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
   test.slow();
   await page.goto('/?lang=en&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  if ((await turnedAway(page)) || !gated()) return;
   await page.getByRole('button', { name: text('ui.title.new_game') }).click();
   await readAndClose(page);
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
@@ -355,7 +336,7 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
 });
 
 test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {
-  if (!(await openFixture(page, 'start'))) return;
+  await openFixture(page, 'start');
   const titles: string[] = [];
   for (let step = 0; step < 6; step++) {
     const panel = dialog(page, 'commission');
@@ -378,7 +359,7 @@ test('the start is a sequence of texts: the intro, then the four instruction pan
 });
 
 test('the keyboard reaches any hex: arrows move the selection, the place is announced, Enter opens it, and the focus comes back', async ({ page }) => {
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   await map(page).focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -401,7 +382,7 @@ test('the keyboard reaches any hex: arrows move the selection, the place is anno
 });
 
 test('the focus goes to the map when the start texts close, by button and by Escape', async ({ page }) => {
-  if (!(await openFixture(page, 'start'))) return;
+  await openFixture(page, 'start');
   await page.locator('.dialog .btn-primary').focus();
   await page.keyboard.press('Escape');
   await expect(page.locator('.overlay')).toBeHidden();
@@ -414,7 +395,6 @@ test('the focus goes to the map when the start texts close, by button and by Esc
 
 test('after a failed design the screen offers to look at the design, read only, and comes back to the failure', async ({ page }) => {
   await openGame(page, 'lang=en&fixture=design&failure=design_mismatch&quality=low');
-  if ((await turnedAway(page)) || !gated()) return;
   const failure = page.locator('.aside-failure');
   await expect(failure).toBeVisible();
   const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
@@ -435,7 +415,7 @@ test('after a failed design the screen offers to look at the design, read only, 
 
 test('the unity control shows a word and no digit, and no text of the play screen counts warnings, worship evenings or prayers, through ten seasons', async ({ page }) => {
   test.slow();
-  if (!(await openFixture(page, 'early'))) return;
+  await openFixture(page, 'early');
   const counted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
   const scan = async (where: string): Promise<void> => {
     expect(await page.locator('.bar-unity').innerText(), where).not.toMatch(/\d/);
@@ -462,7 +442,7 @@ test.describe('in the pseudo-language', () => {
 
   test('every visible text of the play screen is a translated string', async ({ page }) => {
     test.slow();
-    if (!(await openFixture(page, 'start', 'xx'))) return;
+    await openFixture(page, 'start', 'xx');
     await expectOnlyTranslatedText(page, 'commission');
     await readAndClose(page);
     await expectOnlyTranslatedText(page, 'map and bar');
@@ -487,7 +467,6 @@ test.describe('in the pseudo-language', () => {
 
   test('the finished ark and a failure show only translated text', async ({ page }) => {
     await openGame(page, 'lang=xx&fixture=complete&quality=low');
-    if ((await turnedAway(page)) || !gated()) return;
     await expectOnlyTranslatedText(page, 'complete');
   });
 });

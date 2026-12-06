@@ -146,6 +146,7 @@ The map's container (`.map-view`) carries data attributes for browser tests: `da
 | Hidden values stay hidden: `src/ui`, `src/render`, `src/art`, `src/audio` and `src/i18n` work from `PlayerView` (`playerView(state)`). They may not import `GameState`, `Campaign`, `resolveSeason`, `endSeason`, `newGame`, `newCampaign`, `fixtureState`, `fixtureCampaign` and the other names that hold the state (list in `tools/eslint-rules/hidden.ts`), and may not read `unity`, `violence`, `safeAfter`, `preparedUntil` or `lastWarnTurn`. `src/app` holds the campaign | ESLint `tevah/hidden`; `tests/unit/lint-hidden.test.ts` |
 | `import.meta.env` is read in `src/i18n/index.ts` only | ESLint `tevah/no-import-meta-env`; `tests/unit/two-builds.test.ts` builds `dist/` and `dist-e2e/` and proves they differ in that one flag |
 | No skipped test (`it.skip`, `it.todo`, `it.skipIf`, `it.runIf`, `describe.skip`, `test.skip`, `test.fixme`, `xit`, ...) | ESLint `tevah/no-skipped-tests`. The one way to allow a skip: the line before it is a comment such as `// allowed skip, docs/progress.md: "<entry>"`, where the quoted text (eight characters or more) occurs in `docs/progress.md` |
+| No browser test that can `return` before its first `expect` (`tests/e2e`): a test that does not apply to a project is left out of that project with `testIgnore` in `playwright.config.ts`, never ended early | ESLint `tevah/no-vacuous-tests` (`tools/eslint-rules/vacuous-tests.ts`) |
 | `// @ts-expect-error` and `// @ts-ignore` carry a reason on the same line | ESLint `@typescript-eslint/ban-ts-comment` |
 | Text that appears later in a browser test (a toast, delayed text, a changed attribute, a panel built hidden and shown later) | the recorder (`tests/e2e/recorder.ts`) that the shared fixture `tests/e2e/fixtures.ts` installs in every test that takes `test` from it. That is enforced by the lint rule `tevah/fixture-only`: in `tests/e2e/`, `test` and `expect` may not be imported from `@playwright/test` (exempt: `fixtures.ts` and `pseudo-check.ts`) |
 | The pseudo-language markers ⟦ ⟧ ⟪ ⟫ are made by `src/i18n/index.ts` only; numbers are marked only inside a template in `t()` | not exported; ESLint `tevah/no-marker-characters` for `src/` |
@@ -172,15 +173,24 @@ The gate starts servers: the browser tests use the base port and the base port p
 
 ## Browser tests: projects, workers and time limits
 
-Specs by project (Y = runs there; "before" was Y in all eight projects for every spec, except `title.spec` which was not in `phone-portrait`):
+A test runs only in a project where it asserts something: a spec that does not apply to a project is left out of it in `playwright.config.ts` (`testIgnore`), never ended early with a `return`. Specs by project (Y = runs there; "before" was Y in all eight projects for every spec, except `title.spec` which was not in `phone-portrait`):
 
 | Spec | desktop 1440×900 | tablet 1180×820 | phone-landscape 844×390 | phone-portrait 390×844 | tablet-portrait, desktop-narrow, tablet-slide-over | phone-landscape-slow (CPU ×6) | map-heavy (1440×900) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `map.spec.ts` (camera, input, stillness; first test in en and de) | Y | Y | Y | Y (rotate screen: map hidden) | no (before: yes) | no (before: yes) | no |
+| `map.spec.ts` (camera, mouse, keys, stillness; first test in en and de) | Y | Y | Y | no (see `map-rotate`) | no (before: yes) | no (before: yes) | no |
+| `map-touch.spec.ts` (two fingers; touch screens only) | no (no touch) | Y | Y | no | no | no | no |
+| `map-phone.spec.ts` (opening zoom on the landscape phone) | no | no | Y | no | no | no | no |
+| `map-rotate.spec.ts` (the rotate screen hides the map, en and de) | no | no | no | Y | no | no | no |
 | `map-smoke.spec.ts` (loads, ready, one tap selects) | no | no | no | no | no | Y | no |
 | `map-heavy.spec.ts` (medium-quality shimmer, region rim; serial) | no | no | no | no | no | no | Y (before: desktop only) |
-| `pseudo.spec.ts` (title screen, walk over all fixtures) | Y | Y | Y | Y | no (before: yes) | no (before: yes) | no |
-| `layout`, `rotate`, `title` (not in phone-portrait), `prod`, `pseudo-check` | Y | Y | Y | Y | Y | Y | no |
+| `pseudo.spec.ts` (title screen in the pseudo-language) | Y | Y | Y | Y | Y | Y | no |
+| `pseudo-walk.spec.ts` (walk over all fixtures, lowest quality, still map) | Y | Y | Y | Y | Y | no (same viewport as phone-landscape, where it runs unthrottled; which text is shown does not depend on the processor's speed: the lead's decision) | no |
+| `play.spec.ts` (the play screen; the three sizes of the gate only) | Y | Y | Y | no (see `rotate-screens`) | no | no | no |
+| `screens.spec.ts`, `design.spec.ts`, `title.spec.ts` | Y | Y | Y | no (see `rotate-screens`) | Y | Y | no |
+| `rotate-screens.spec.ts` (the rotate screen hides every screen the specs above open) | no | no | no | Y | no | no | no |
+| `layout`, `rotate`, `prod`, `pseudo-check` | Y | Y | Y | Y | Y | Y | no |
+
+Proof that no test disappeared when specs are moved: `npx playwright test --list --reporter=json > list.json` before and after, then `node tools/e2e-compare/compare.ts before.json after.json` prints every pair of project and test title that is in the first list and not in the second (each must be explained: moved to another spec, or not applicable for a written reason).
 
 Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 cores and draws in software) and half the cores locally. Run with `TEVAH_E2E_WORKERS=2` on a loaded machine. `retries` stays 0. Specs that open the 3D map set a time limit of 120 s (the heavy file 400 s, the smoke test 300 s) so that a software renderer cannot run into it; no test asserts on elapsed time. A wait that observes that nothing is drawn stays a wait on purpose.
 

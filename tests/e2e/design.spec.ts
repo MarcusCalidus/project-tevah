@@ -21,23 +21,12 @@ const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] 
 
 const open = (page: Page, fixture: string, lang = 'en') => openGame(page, `lang=${lang}&fixture=${fixture}&screen=design`);
 
-/**
- * A phone held upright shows only the request to turn it (CONTRIBUTING section 4). On such a project the screen's
- * own checks are replaced by that one; it returns true when it ran.
- */
-async function turnedAway(page: Page): Promise<boolean> {
-  if (test.info().project.metadata['rotateScreen'] !== true) return false;
-  await expect(page.locator('.rotate-screen')).toBeVisible();
-  await expect(page.locator('.design-screen')).toBeHidden();
-  return true;
-}
 const step = (page: Page, section: string) => page.locator(`.step[data-section="${section}"]`);
 const option = (page: Page, parameter: string, value: string | number) => page.locator(`.option[data-parameter="${parameter}"][data-value="${value}"]`);
 
 for (const fixture of FIXTURES_SHOWN) {
   test(`the screen opens from the ${fixture} fixture, with its six parts, the commission and the sketch`, async ({ page }) => {
     await open(page, fixture);
-    if (await turnedAway(page)) return;
     await expect(page.locator('.step')).toHaveCount(6);
     for (const section of SECTIONS) await expect(step(page, section)).toBeVisible();
     await expect(page.locator('.commission h2')).toBeVisible();
@@ -51,7 +40,6 @@ for (const fixture of FIXTURES_SHOWN) {
 
 test('the commission text of every part comes from the translation files', async ({ page }) => {
   await open(page, 'start');
-  if (await turnedAway(page)) return;
   for (const section of SECTIONS) {
     await step(page, section).click();
     await expect(page.locator('.commission h2')).toHaveText(text('en', `instruction.${section}.title`));
@@ -61,7 +49,6 @@ test('the commission text of every part comes from the translation files', async
 
 test('a choice changes the view, the state of the part, the sketch and the cost', async ({ page }) => {
   await open(page, 'start');
-  if (await turnedAway(page)) return;
   await expect(page.locator('.option[aria-pressed="true"]')).toHaveCount(0);
   await expect(step(page, 'hull')).toHaveAttribute('data-state', 'needed');
   const sketchBefore = await page.locator('.plan-art').innerHTML();
@@ -86,7 +73,6 @@ test('a choice changes the view, the state of the part, the sketch and the cost'
 
 test('a part whose check has passed shows its values and cannot be changed', async ({ page }) => {
   await open(page, 'midgame');
-  if (await turnedAway(page)) return;
   await expect(step(page, 'hull')).toHaveAttribute('data-state', 'locked');
   await step(page, 'hull').click();
   await expect(page.locator('.locked-note')).toHaveText(text('en', 'ui.refusal.design_section_locked'));
@@ -105,7 +91,6 @@ test('a part whose check has passed shows its values and cannot be changed', asy
 
 test('the keyboard reaches every control: the arrow keys move within a group and Enter chooses', async ({ page }) => {
   await open(page, 'start');
-  if (await turnedAway(page)) return;
   const first = option(page, 'hull_length', 200);
   await first.focus();
   await page.keyboard.press('ArrowRight');
@@ -126,7 +111,6 @@ test('the keyboard reaches every control: the arrow keys move within a group and
 for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
   test(`nothing overflows and every target is at least 44 px, in every part, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
     await open(page, fixture, lang);
-    if (await turnedAway(page)) return;
     for (const section of SECTIONS) {
       await step(page, section).click();
       const problems = await page.evaluate(() => {
@@ -164,7 +148,6 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
 
 test('the commanded option cannot be told apart: every option is built alike, in natural order, and none is chosen at the start', async ({ page }) => {
   await open(page, 'start');
-  if (await turnedAway(page)) return;
   for (const section of SECTIONS) {
     await step(page, section).click();
     const groups = await page.locator('.param').all();
@@ -214,7 +197,6 @@ test('the commanded option cannot be told apart: every option is built alike, in
 
 test('after a choice, the options that were not chosen are still alike, whichever one was chosen', async ({ page }) => {
   await open(page, 'start');
-  if (await turnedAway(page)) return;
   for (const value of [200, 250, 300, 350]) {
     await option(page, 'hull_length', value).click();
     const rest = await page.locator('.option[data-parameter="hull_length"][aria-pressed="false"]').evaluateAll((nodes) =>
@@ -235,7 +217,6 @@ test.describe('in the pseudo-language', () => {
   for (const fixture of FIXTURES_SHOWN) {
     test(`every visible text on the screen is a translated string, from the ${fixture} fixture`, async ({ page }) => {
       await open(page, fixture, 'xx');
-      if (await turnedAway(page)) return;
       for (const section of SECTIONS) {
         await step(page, section).click();
         await expectOnlyTranslatedText(page, `design screen, ${fixture}, ${section}`);
@@ -245,7 +226,6 @@ test.describe('in the pseudo-language', () => {
 
   test('a choice and a refusal show only translated text, and nothing overflows', async ({ page }) => {
     await open(page, 'midgame', 'xx');
-    if (await turnedAway(page)) return;
     await step(page, 'hull').click();
     await page.locator('.option[data-parameter="hull_length"][aria-pressed="false"]').first().click({ force: true });
     await expect(page.locator('.status.is-refusal')).toBeVisible();

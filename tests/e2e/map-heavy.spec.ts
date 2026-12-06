@@ -1,5 +1,5 @@
 import { expect, openGame, test } from './fixtures.ts';
-import { data, map, openFixture } from './map-helpers.ts';
+import { data, map, openFixtureShown } from './map-helpers.ts';
 
 /**
  * The full paints at medium quality and the long observations. They run in the project `map-heavy` only,
@@ -16,7 +16,7 @@ test('the water’s shimmer draws frames only while explored water is in view', 
     return Number(await data(page, 'frames'));
   };
   // No water and nobody of the family in view: no frames.
-  if (!(await openFixture(page, testInfo, 'fixture=midgame&quality=medium&hex=50&zoom=0.4'))) return;
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=50&zoom=0.4');
   let frames = await settle();
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
@@ -35,7 +35,7 @@ test('the water’s shimmer draws frames only while explored water is in view', 
 });
 
 test('a region’s rim is left out where a path or the river crosses it', async ({ page }, testInfo) => {
-  if (!(await openFixture(page, testInfo, 'fixture=midgame&quality=low&still=1'))) return;
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1');
   await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
   const result = await page.evaluate(() => {
     const view = (window as unknown as { __tevahMap: { probeOverlay(x: number, z: number): number; rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[] } }).__tevahMap;
@@ -63,7 +63,7 @@ test('a region’s rim is left out where a path or the river crosses it', async 
 });
 
 test('the ark stands as the view has built it, in full detail close up and as its far stand-ins far out', async ({ page }, testInfo) => {
-  if (!(await openFixture(page, testInfo, 'fixture=complete&quality=high&still=1&hex=200&zoom=0'))) return;
+  await openFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=200&zoom=0');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'near');
   const close = Number(await data(page, 'ark'));
@@ -74,12 +74,12 @@ test('the ark stands as the view has built it, in full detail close up and as it
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1200);
   expect(Number(await data(page, 'frames'))).toBe(frames);
-  if (!(await openFixture(page, testInfo, 'fixture=complete&quality=high&still=1&hex=199&zoom=0.8'))) return;
+  await openFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=199&zoom=0.8');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'far');
   expect(Number(await data(page, 'ark'))).toBeLessThan(close / 10);
   // Without a hull size there is no ark.
-  if (!(await openFixture(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3'))) return;
+  await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark', '0');
 });
