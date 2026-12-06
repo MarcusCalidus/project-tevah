@@ -16,6 +16,8 @@ export interface Hooks {
   readonly nosave: boolean;
   /** `failure=design_mismatch` with a fixture: the play screen opens on a failed season of that kind (`forced-failure.ts`). */
   readonly failure: 'design_mismatch' | undefined;
+  /** `refuse=save_conflict` with a fixture: every action is refused with that refusal (`forced-failure.ts`), to test the notice of a refusal. */
+  readonly refuse: 'save_conflict' | undefined;
   /** `panel=none` with a fixture: the play screen with the plan closed and no start texts; for the finished ark, the state "Look at the ark". */
   readonly panel: 'none' | undefined;
 }
@@ -33,5 +35,6 @@ export function parseHooks(search: string): Hooks {
     nosave: params.get('nosave') === '1',
     panel: params.get('panel') === 'none' ? 'none' : undefined,
     failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
+    refuse: params.get('refuse') === 'save_conflict' ? 'save_conflict' : undefined,
   };
 }

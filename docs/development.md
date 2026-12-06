@@ -128,6 +128,7 @@ The page accepts these query parameters, for the browser tests and the checkpoin
 | `screen=design` | With `fixture`: the build-design screen of that state (`src/ui/design/`, full-window) instead of the map. The fixtures `start` (nothing set), `design` (a stage waits for its design), `midgame` (hull locked) and `late` (coating under way) give four states. The page sets `data-ready="1"` once the screen is drawn |
 | `screen=title\|menu\|notes\|skills\|failure\|complete\|restore` | With `fixture`: that side screen alone, through `src/ui/preview.ts` (the real pieces with example `deps` made from the fixture's controller). `data-ready="1"` once it is drawn |
 | `failure=design_mismatch` | With `fixture`: the play screen shows a failed season of that kind (`src/app/forced-failure.ts`; `available()` is what the real controller says after a failure), to test the way to the design screen and to take its pictures. It is for tests and pictures only, needs `?fixture=`, lives in memory, and shows a failure the controller is not in: no action reaches the controller, so the failure screen's buttons do nothing but "Look at the design" and its way back. Never used in a game |
+| `refuse=save_conflict` | With `fixture`: every action is refused with that refusal (`withRefusals` in `src/app/forced-failure.ts`; reading is passed on), to test the play screen's notice of a refusal and its live region, which a browser test cannot otherwise raise (the screen offers only what is allowed). For tests only, needs `?fixture=`, lives in memory. Never used in a game |
 | `panel=none` | With `fixture`: the play screen with no start texts, and for the `complete` fixture the state "Look at the ark" at once (no closing panels). For pictures of the map, the ark and the home; the checkpoint tool uses it, and keeps one view per step without it (the screen as the player gets it) |
 | `nosave=1` | Does not read or write IndexedDB |
 | `still=1` | With `fixture`: no animation at all, and every picture of the map painted before it is shown (for screenshots) |
@@ -189,7 +190,7 @@ A test runs only in a project where it asserts something: a spec that does not a
 | Spec | desktop 1440×900 | tablet 1180×820 | phone-landscape 844×390 | phone-portrait 390×844 | tablet-portrait, desktop-narrow, tablet-slide-over | phone-landscape-slow (CPU ×6) | map-heavy (1440×900) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `map.spec.ts` (camera, mouse, keys, stillness; first test in en and de) | Y | Y | Y | no (see `map-rotate`) | no (before: yes) | no (before: yes) | no |
-| `map-touch.spec.ts` (two fingers; touch screens only) | no (no touch) | Y | Y | no | no | no | no |
+| `map-touch.spec.ts` (two fingers, and a finger resting on a round button; touch screens only) | no (no touch) | Y | Y | no | no | no | no |
 | `map-phone.spec.ts` (opening zoom on the landscape phone) | no | no | Y | no | no | no | no |
 | `map-rotate.spec.ts` (the rotate screen hides the map, en and de) | no | no | no | Y | no | no | no |
 | `map-smoke.spec.ts` (loads, ready, one tap selects) | no | no | no | no | no | Y | no |

@@ -9,7 +9,7 @@ import { arkPlan } from '../art/ark-plan.ts';
 import { paletteCssText } from '../art/palette.ts';
 import { showPreview } from '../ui/preview.ts';
 import { mountShell } from '../ui/shell.ts';
-import { withDesignMismatch } from './forced-failure.ts';
+import { withDesignMismatch, withRefusals } from './forced-failure.ts';
 import { settleFonts } from './fonts.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import './style.css';
@@ -64,7 +64,8 @@ async function start(app: HTMLElement): Promise<void> {
     ...(fixture ? { fixture } : {}),
   });
   await fonts;
-  const controller = fixture && hooks.failure === 'design_mismatch' ? withDesignMismatch(real) : real;
+  const failing = fixture && hooks.failure === 'design_mismatch' ? withDesignMismatch(real) : real;
+  const controller = fixture && hooks.refuse !== undefined ? withRefusals(failing, hooks.refuse) : failing;
   if (fixture && hooks.screen !== undefined && hooks.screen !== 'design') {
     // One of the side screens alone, for looking at it and for the browser tests.
     await controller.flush();
