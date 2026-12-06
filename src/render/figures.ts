@@ -38,6 +38,9 @@ import { patchObject } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+/** Movements whose round props are left out, and which props are round. */
+export const EMPTY_HANDED: ReadonlySet<string> = new Set(['sell']);
+export const ROUND_PROPS: ReadonlySet<string> = new Set(['prop_pot', 'prop_jar', 'prop_bowl']);
 
 /**
  * The calm frame of each movement, as a share of its length: for a still picture and for reduced
@@ -310,6 +313,9 @@ export class Figures {
     b.action = clip ? b.mixer.clipAction(clip) : null;
     b.action?.play();
     for (const [joint, prop] of Object.entries(loaded.propOf[move] ?? {})) {
+      // A seller shows the goods with an empty hand: a pot held up at chest height would stand
+      // round behind the head of a buyer in front (CONTRIBUTING section 3; art/rounds.ts).
+      if (EMPTY_HANDED.has(move) && ROUND_PROPS.has(prop)) continue;
       const node = loaded.props.get(prop);
       const at = b.root.getObjectByName(joint);
       if (!node || !at) continue;

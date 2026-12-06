@@ -22,6 +22,8 @@ import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { settlementLayout } from './placement.ts';
+import { heldThing, roundBehindHead, roundThingsAt } from './rounds.ts';
+import type { RoundThing } from './rounds.ts';
 import type { ThingPlace } from './placement.ts';
 
 /** A figure of the model set placed on the map: which body, which movement, where. */
@@ -47,6 +49,14 @@ const VILLAGERS = ['villager_man_a', 'villager_man_b', 'villager_man_c', 'villag
 const NEPHILIM = ['nephilim_a', 'nephilim_b', 'nephilim_c'] as const;
 /** Least distance between two people (world units; a hex is 20 m). */
 const APART = 0.04;
+/** A standing head's height (metres). */
+const STANDING_HEAD = 1.62;
+/** A buyer at a stall: out beyond the table's end, a little forward of its middle (world units at the stall's real size). */
+const BUYER_ASIDE = 0.105;
+const BUYER_FORWARD = 0.025;
+/** Round things held in the hands (forward of the figure and up, metres; radius): the bowl of one eating, the jar of one carrying it. */
+export const BOWL = { fwd: 0.3, up: 1.15, r: 0.1 } as const;
+export const JAR = { fwd: 0.3, up: 1.0, r: 0.16 } as const;
 
 /** Steps between two hexes. */
 export function hexSteps(map: GameMap, a: number, b: number): number {
@@ -59,7 +69,7 @@ export function hexSteps(map: GameMap, a: number, b: number): number {
 }
 
 /** A helper for one hex: clear ground (no plot, water, tar; none of the given pieces; nobody else) and a hash. */
-function spotFinder(map: GameMap, hex: number, salt: number, pieces: readonly { x: number; y: number; r: number }[], placed: Point[]) {
+function spotFinder(map: GameMap, hex: number, salt: number, pieces: readonly { x: number; y: number; r: number }[], placed: Point[], rounds: readonly RoundThing[] = []) {
   const h = map.hexes[hex] as { col: number; row: number };
   const c = worldCentre(h.col, h.row);
   const model = groundModel(map);
@@ -70,6 +80,8 @@ function spotFinder(map: GameMap, hex: number, salt: number, pieces: readonly { 
     sampleGround(model, x, y, 64, s);
     if (s.mat === MAT.soil || s.mat === MAT.bank || s.mat === MAT.bed || s.mat === MAT.wet || s.mat === MAT.tar || s.wear > 0.05) return false;
     if (pieces.some((p) => Math.hypot(x - p.x, y - p.y) < p.r)) return false;
+    // No jar, pot or ring just behind the head of whoever stands here (rounds.ts).
+    if (rounds.length > 0 && roundBehindHead(map, x, y, STANDING_HEAD, rounds)) return false;
     return !placed.some((p) => Math.hypot(x - p.x, y - p.y) < keep);
   };
   const around = (cx: number, cy: number, r0: number, r1: number): Point | null => {
@@ -106,7 +118,8 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
   ];
   const placed: Point[] = [];
   const out: PersonPlace[] = [];
-  const f = spotFinder(map, hex, 1, pieces, placed);
+  const rounds = roundThingsAt(map, hex);
+  const f = spotFinder(map, hex, 1, pieces, placed, rounds);
   const bodies = [...VILLAGERS].sort((a, b) => hashInts(hex, a.length + a.charCodeAt(a.length - 1)) - hashInts(hex, b.length + b.charCodeAt(b.length - 1)));
   let next = 0;
   const body = (): string => bodies[next++ % bodies.length] as string;
@@ -114,23 +127,37 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     placed.push({ x, y });
     out.push({ key: `${hex}:${key}`, body: b, hex, move, x, y, rotation, route, phase: f.v.next() });
   };
+  /** Whether a round thing in the hands of someone at `at`, facing `rotation`, would lie just behind a head already placed. */
+  const heldBehind = (at: Point, rotation: number, held: { fwd: number; up: number; r: number }): boolean => {
+    const thing = heldThing(map, at, rotation, held);
+    return placed.some((p) => roundBehindHead(map, p.x, p.y, STANDING_HEAD, [thing]));
+  };
   // The smith inside his open shelter, side-on to the view, at his anvil.
   if (l.smithy) {
     const fr = frontOf(l.smithy);
-    const x = l.smithy.x + fr.x * 0.05;
-    const y = l.smithy.y + fr.y * 0.05;
+    // At the anvil; if the water pot would lie behind his head, a step along the anvil.
+    let x = l.smithy.x + fr.x * 0.05;
+    let y = l.smithy.y + fr.y * 0.05;
+    for (const step of [-0.012, -0.024, -0.036]) {
+      if (!roundBehindHead(map, x, y, STANDING_HEAD, rounds)) break;
+      x = l.smithy.x + fr.x * 0.05 + fr.y * step;
+      y = l.smithy.y + fr.y * 0.05 - fr.x * step;
+    }
     put('smith', 'villager_smith', 'smith', x, y, Math.atan2(fr.x, fr.y) + Math.PI / 2);
   }
   // At each stall: the seller behind it, one or two at the goods in front.
   l.stalls.forEach((t, i) => {
     const fr = frontOf(t);
     put(`seller${i}`, body(), 'sell', t.x - fr.x * 0.055, t.y - fr.y * 0.055, Math.atan2(fr.x, fr.y));
+    // The buyers at the table's ends, beside the line from the camera to the seller (never on it,
+    // and never in front of the goods, which would then lie behind their heads), turned to the goods.
     const n = f.v.int(1, 2);
+    const first = f.v.sign();
     for (let k = 0; k < n; k++) {
-      const side = (k - (n - 1) / 2) * 0.05;
-      const x = t.x + fr.x * 0.075 + fr.y * side;
-      const y = t.y + fr.y * 0.075 - fr.x * side;
-      if (f.clear(x, y, 0.03)) put(`browse${i}.${k}`, body(), 'browse', x, y, Math.atan2(-fr.x, -fr.y));
+      const side = (k === 0 ? first : -first) * BUYER_ASIDE * t.scale;
+      const x = t.x + fr.x * BUYER_FORWARD + fr.y * side;
+      const y = t.y + fr.y * BUYER_FORWARD - fr.x * side;
+      if (f.clear(x, y, 0.03)) put(`browse${i}.${k}`, body(), 'browse', x, y, Math.atan2(t.x - x, t.y - y));
     }
   });
   // Two talking, turned to each other, side-on to the view.
@@ -143,9 +170,15 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     put('talk_a', body(), 'talk_a', talk.x, talk.y, Math.PI / 2);
     put('talk_b', body(), 'talk_b', talk.x + 0.035, talk.y, -Math.PI / 2);
   }
-  // One eating, by a house.
-  const eat = f.around(f.c.x, f.c.y, 0.12, 0.38);
-  if (eat) put('eat', body(), 'eat', eat.x, eat.y, f.v.range(-1.2, 1.2));
+  // One eating, by a house: the bowl in their hands never just behind another's head.
+  for (let k = 0; k < 24; k++) {
+    const eat = f.around(f.c.x, f.c.y, 0.12, 0.38);
+    if (!eat) break;
+    const rotation = f.v.range(-1.2, 1.2);
+    if (heldBehind(eat, rotation, BOWL)) continue;
+    put('eat', body(), 'eat', eat.x, eat.y, rotation);
+    break;
+  }
   // One passing with a jar, to and fro across the yard.
   for (let k = 0; k < 24; k++) {
     const a = f.v.range(0, Math.PI);
@@ -155,14 +188,27 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
     let ok = true;
     for (let i = 1; i <= 8 && ok; i++) ok = f.clear(p.x + ((q.x - p.x) * i) / 8, p.y + ((q.y - p.y) * i) / 8, 0.03);
     if (!ok) continue;
-    put('jar', body(), 'carry_jar', (p.x + q.x) / 2, (p.y + q.y) / 2, Math.atan2(q.x - p.x, q.y - p.y), [p, q]);
+    const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    const rotation = Math.atan2(q.x - p.x, q.y - p.y);
+    if (heldBehind(mid, rotation, JAR)) continue;
+    put('jar', body(), 'carry_jar', mid.x, mid.y, rotation, [p, q]);
     break;
   }
   // The herder with the animals, slowly along the pen's open side.
   if (l.pen) {
-    const a = { x: l.pen.x - 0.16, y: l.pen.y + 0.14 };
-    const b = { x: l.pen.x + 0.12, y: l.pen.y + 0.16 };
-    put('herder', 'villager_herder', 'herd', (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.x - a.x, b.y - a.y), [a, b]);
+    // Along the pen's open side, near enough to the animals, far enough that the ring of stones
+    // never lies just behind the herder's head anywhere on the walk.
+    const pen = l.pen;
+    // The open side to the south first; else behind the pen, to the north, where its ring lies in front.
+    for (const out of [0.14, 0.17, 0.2, 0.24, 0.28, 0.32, -0.15, -0.18, -0.22]) {
+      const a = { x: pen.x - 0.16, y: pen.y + out };
+      const b = { x: pen.x + 0.12, y: pen.y + out + 0.02 };
+      let free = true;
+      for (let k = 0; k <= 6 && free; k++) free = !roundBehindHead(map, a.x + ((b.x - a.x) * k) / 6, a.y + ((b.y - a.y) * k) / 6, STANDING_HEAD, rounds);
+      if (!free) continue;
+      put('herder', 'villager_herder', 'herd', (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.x - a.x, b.y - a.y), [a, b]);
+      break;
+    }
   }
   return out;
 }

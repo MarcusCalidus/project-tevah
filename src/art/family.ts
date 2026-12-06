@@ -26,6 +26,7 @@ import type { Point } from './hex.ts';
 import { villageLayout } from './people.ts';
 import { homeLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork } from './ark.ts';
+import { roundBehindHead, roundThingsAt } from './rounds.ts';
 import type { SiteWork } from './ark.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
@@ -170,6 +171,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
     const v = new Variation(hashInts(mi, hex, SALT.family));
     const phaseOf = v.next();
     const block = blocks(map, hex, site);
+    const rounds = roundThingsAt(map, hex);
     const onSite = hex === map.ark || (map.arkFootprint ?? []).includes(hex);
     const ground = buildingGround(map);
     const hull = site.hull;
@@ -182,6 +184,8 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
       sampleGround(model, x, y, 64, sample);
       if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
       if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
+      // No jar, pot or ring just behind the member's head (rounds.ts).
+      if (rounds.length > 0 && roundBehindHead(map, x, y, 1.62, rounds)) return false;
       return !placed.some((p) => Math.hypot(x - p.x, y - p.y) < keep);
     };
     const put = (doing: Doing, move: Move, x: number, y: number, rotation: number, route: readonly Point[] | null = null): void => {
