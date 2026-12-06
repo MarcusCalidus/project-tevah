@@ -1,0 +1,39 @@
+/**
+ * The crop rows (render/crops.ts) keep out of the mist: no vertex lies where explored.ts `shownAt`
+ * says nothing may stand, in any fixture and for any look of the fields.
+ */
+import { describe, expect, it } from 'vitest';
+import { FIELD_LOOKS } from '../../../src/art/ground.ts';
+import type { FieldLook } from '../../../src/art/ground.ts';
+import { Crops } from '../../../src/render/crops.ts';
+import { mapRect } from '../../../src/render/coords.ts';
+import { shownAt } from '../../../src/render/explored.ts';
+import { HeightGrid } from '../../../src/render/heights.ts';
+import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+
+const map = getMap();
+const heights = HeightGrid.forMap(map, mapRect(map), 0.1);
+
+describe('the crop rows', () => {
+  it('never reach into the mist that spills from a hidden hex, in every fixture', () => {
+    const crops = new Crops(map, heights);
+    let rows = 0;
+    for (const fixture of FIXTURES) {
+      const view = playerView(fixtureState(fixture));
+      const explored = (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
+      for (const look of FIELD_LOOKS) {
+        const looks = new Map<number, FieldLook>(map.fields.map((h) => [h, look]));
+        crops.set(looks, explored, 128);
+        const pos = crops.mesh.geometry.getAttribute('position');
+        rows += pos.count;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          expect(shownAt(map, view, x, z), `${fixture} ${look} at ${x.toFixed(3)}, ${z.toFixed(3)}`).toBe(true);
+        }
+      }
+    }
+    expect(rows).toBeGreaterThan(0);
+    crops.dispose();
+  });
+});

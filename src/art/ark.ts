@@ -18,6 +18,7 @@
 
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround } from './ground.ts';
+import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
 
@@ -154,6 +155,29 @@ export interface ArkPlan {
   readonly work: ArkWork | null;
   /** How much of the design is built, 0–1 (for the planning view). */
   readonly built: number;
+  /** While the outer coat is being laid: where its front stands (see `CoatFront`). */
+  readonly coat: CoatFront | null;
+}
+
+/**
+ * The front of the outer coat while it is being laid. The coat goes on a third of the wall's courses
+ * at a time, from the west end eastwards; where it has got to, each course of planking stops its coat
+ * at one of its own plank joints, a little ahead of or behind its neighbours, so the edge between tar
+ * and bare timber is a staircase that follows the planks (`coatEnds`), never one straight line down
+ * the wall or a band across it. The renderer trims the step's node in the bays the front can reach.
+ */
+export interface CoatFront {
+  /** The step being laid (`tar_out_1` .. `tar_out_3`, without the entrance's variant suffix). */
+  readonly node: string;
+  /** Its first course and how many courses it has. */
+  readonly first: number;
+  readonly count: number;
+  /** Where the front stands on average: metres from the ark's west end, matching the coated share. */
+  readonly at: number;
+  /** The bays the front can reach (the stepped edge lies in them, nowhere else). */
+  readonly reach: readonly number[];
+  /** The step's pieces in reached bays that are not yet among the plan's pieces (they show only up to the front). */
+  readonly pieces: readonly ArkPiece[];
 }
 
 /** The design's numbers, or null while the hull's size is not set. */
@@ -466,7 +490,123 @@ export function arkPlan(map: GameMap, view: PlayerView): ArkPlan | null {
     amount += s.amount;
     built += s.finished ? s.amount : Math.min(s.amount, s.built);
   }
-  return { shape, pieces, far: farOf(view, shape, pieces), work: workOf(view, shape), built: amount > 0 ? built / amount : 0 };
+  return { shape, pieces, far: farOf(view, shape, pieces), work: workOf(view, shape), built: amount > 0 ? built / amount : 0, coat: coatFrontOf(view, shape) };
+}
+
+// ----- The front of the outer coat -----
+
+/** The plank courses in a bay node's own frame (metres; models_ark.py): the first course's foot and one course's height. */
+export const COURSE_FOOT = 0.3;
+export const COURSE_H = (HW - COURSE_FOOT) / COURSES;
+/** How far a course's end may stray from the front's average place before it goes to the nearest joint, metres. */
+const COAT_STRAY = 2.4;
+/** The farthest a course's end can lie from the front: the stray and the longest piece of coat between two joints (4 of 6 slots of a bay). */
+const COAT_REACH = COAT_STRAY + (BAY_M * 4) / 6 / 2 + 0.1;
+/** Seed of the strays (a fixed number: the same ark gives the same front). */
+const COAT_SEED = 0x7a31;
+
+/** The front of the outer coat for a view, or null while no outer coat is being laid. */
+function coatFrontOf(view: PlayerView, shape: ArkShape): CoatFront | null {
+  const info = view.stages.find((s) => s.stage === 'coating');
+  if (!info || info.finished || !info.amount || info.amount <= 0 || info.built <= 0) return null;
+  const s = stepsOf('coating', view, shape);
+  if (!s) return null;
+  const units = s.steps.length * s.bays.length;
+  const exact = Math.min(units, Math.max(0, (info.built / info.amount) * units));
+  const done = unitsDone(info, units);
+  if (done >= units) return null;
+  const { step, i } = atUnit(s, done);
+  const node = s.steps[step]?.[0] ?? '';
+  if (!node.startsWith('tar_out')) return null;
+  const k = Number(node.slice(-1)) - 1;
+  const at = (i + Math.max(0, Math.min(1, exact - done))) * BAY_M;
+  const reach = shape.bayX.map((_, b) => b).filter((b) => (b + 1) * BAY_M > at - COAT_REACH && b * BAY_M < at + COAT_REACH);
+  // The step's node in the reached bays it does not stand in yet (from the front's own bay on).
+  const pending = reach.filter((b) => b >= i).map((bay) => ({ stage: 'coating' as StageId, node: fileNodeOf(node, bay, shape, view), bay }));
+  return { node, first: k * 10, count: 10, at, reach, pieces: piecesOf(shape, pending) };
+}
+
+/** The plank joints of one wall of a bay node, per course of a coat step: local x, metres, sorted. */
+export type CourseJoints = readonly (readonly number[])[];
+
+/**
+ * Where each course of the coat's front ends, by reached bay and wall: the local x (metres, east
+ * positive, in the bay's own frame) up to which the course is coated; −Infinity where the course has
+ * none of this step's coat in that bay, +Infinity where it has all of it. Each course ends at one of
+ * its own plank joints (from `joints(bay, wall)`, the joints of the bay's node as placed), the one
+ * nearest the front's place moved by a stray of its own; or at the ark's end. A course never ends
+ * where one of the two courses below it ended, so no end lines up with its neighbours'.
+ */
+export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, wall: 'south' | 'north') => CourseJoints | null): Map<number, { south: number[]; north: number[] }> {
+  const total = bays * BAY_M;
+  const out = new Map<number, { south: number[]; north: number[] }>();
+  for (const b of front.reach) out.set(b, { south: [], north: [] });
+  for (const wall of ['south', 'north'] as const) {
+    const cuts: number[] = [];
+    for (let j = 0; j < front.count; j++) {
+      const course = front.first + j;
+      const stray = ((hashInts(course, COAT_SEED) >>> 8) / 16777216 - 0.5) * 2 * COAT_STRAY;
+      const target = front.at + stray;
+      const candidates: number[] = [];
+      if (front.reach.includes(0)) candidates.push(0);
+      if (front.reach.includes(bays - 1)) candidates.push(total);
+      for (const b of front.reach) {
+        const js = joints(b, wall)?.[j] ?? [];
+        for (const x of js) candidates.push((b + 0.5) * BAY_M + x);
+      }
+      // Not where either of the two courses below ended (the ark's ends aside), as the kit's joints.
+      const below = cuts.slice(-2).filter((c) => c > 1e-6 && c < total - 1e-6);
+      const free = candidates.filter((c) => !below.some((b) => Math.abs(b - c) < 0.05));
+      let cut = front.at;
+      let best = Infinity;
+      for (const c of free.length > 0 ? free : candidates) {
+        const d = Math.abs(c - target);
+        if (d < best - 1e-9) {
+          best = d;
+          cut = c;
+        }
+      }
+      cuts.push(cut);
+      for (const b of front.reach) {
+        const local = cut - (b + 0.5) * BAY_M;
+        const ends = out.get(b);
+        if (!ends) continue;
+        ends[wall].push(cut <= 1e-6 || local <= -BAY_M / 2 + 1e-6 ? -Infinity : cut >= total - 1e-6 || local >= BAY_M / 2 - 1e-6 ? Infinity : local);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The plank joints of a coat step's node, read from its geometry (positions in the node's own frame:
+ * x along the hull, y up, z across, south positive; triangles by `index`, or in order): for each wall
+ * and each course from `first`, the x of the ends of its pieces of coat inside the bay (the bay's own
+ * ends and corners left out). The kit splits the coat at the planks' joints, so these are the joints.
+ */
+export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | null, first: number, count: number): { south: number[][]; north: number[][] } {
+  const out = { south: Array.from({ length: count }, () => new Set<number>()), north: Array.from({ length: count }, () => new Set<number>()) };
+  const tris = (index ? index.length : pos.length / 3) / 3;
+  const v = (t: number, k: number): number => (index ? (index[t * 3 + k] as number) : t * 3 + k);
+  const inner = BAY_M / 2 - 0.05;
+  for (let t = 0; t < tris; t++) {
+    const a = v(t, 0);
+    const b = v(t, 1);
+    const c = v(t, 2);
+    const ys = [pos[a * 3 + 1] as number, pos[b * 3 + 1] as number, pos[c * 3 + 1] as number];
+    if (Math.max(...ys) - Math.min(...ys) < 1e-4) continue;
+    const z = ((pos[a * 3 + 2] as number) + (pos[b * 3 + 2] as number) + (pos[c * 3 + 2] as number)) / 3;
+    const yc = ((ys[0] as number) + (ys[1] as number) + (ys[2] as number)) / 3;
+    const j = Math.floor((yc - COURSE_FOOT) / COURSE_H) - first;
+    if (j < 0 || j >= count) continue;
+    const set = (z > 0 ? out.south : out.north)[j] as Set<number>;
+    for (const i of [a, b, c]) {
+      const x = pos[i * 3] as number;
+      if (Math.abs(x) < inner) set.add(Math.round(x * 1000) / 1000);
+    }
+  }
+  const sorted = (l: Set<number>[]): number[][] => l.map((s) => [...s].sort((p, q) => p - q));
+  return { south: sorted(out.south), north: sorted(out.north) };
 }
 
 // ----- The gear and the people at the work -----
@@ -642,4 +782,78 @@ export function arkExtent(map: GameMap, lengthCubits: number, widthCubits: numbe
   if (!g) return null;
   const bays = Math.max(2, Math.round(lengthCubits / BAY_CUBITS));
   return { x0: g.arkEast - bays * BAY_M * M, x1: g.arkEast, rowY: g.rowY, half: (widthCubits * C * M) / 2 };
+}
+
+/** Where each course of a coat step ends in one bay, by wall (local x, metres; see `coatEnds`). */
+export type CoatCuts = { readonly south: readonly number[]; readonly north: readonly number[] };
+
+/** Numbers of a vertex for `trimCoat`: position, normal, uv, colour (rgba). */
+export const COAT_STRIDE = 12;
+
+/**
+ * A coat step's triangles cut back to the coat's front (`coatEnds`): each course of the step keeps its
+ * coat up to its own end, so the edge between tar and bare timber steps from course to course at the
+ * planks' joints. Triangles are clipped to each course's band of height (a band of the low-detail
+ * file, which draws several courses as one, is cut into its courses) and to the course's end; a level
+ * face (a course's lip, the step's top edge) goes with the course it belongs to. The end wall of an
+ * end bay is coated once its course has started (west) or has reached it (east). `vertex(t, k)` gives
+ * corner k of triangle t (COAT_STRIDE numbers, in the node's own frame); the result is the kept
+ * triangles' corners, flat.
+ */
+export function trimCoat(triangles: number, vertex: (t: number, k: number) => readonly number[], cuts: CoatCuts, first: number, count: number): number[] {
+  const out: number[] = [];
+  /** Keeps the part of a polygon where component `k` times `sign` is at most `limit`. */
+  const clip = (poly: number[][], k: number, sign: number, limit: number): number[][] => {
+    const res: number[][] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i] as number[];
+      const b = poly[(i + 1) % poly.length] as number[];
+      const da = sign * (a[k] as number) - limit;
+      const db = sign * (b[k] as number) - limit;
+      if (da <= 0) res.push(a);
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+        const t = da / (da - db);
+        res.push(a.map((v, m) => v + ((b[m] as number) - v) * t));
+      }
+    }
+    return res;
+  };
+  const emit = (poly: number[][]): void => {
+    for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0], poly[i], poly[i + 1]] as number[][]) out.push(...v);
+  };
+  const half = BAY_M / 2;
+  const bandOf = (j: number): [number, number] => [j === 0 ? -Infinity : COURSE_FOOT + (first + j) * COURSE_H, j === count - 1 ? Infinity : COURSE_FOOT + (first + j + 1) * COURSE_H];
+  for (let t = 0; t < triangles; t++) {
+    const tri = [0, 1, 2].map((k) => [...vertex(t, k)]);
+    const xs = tri.map((v) => v[0] as number);
+    const ys = tri.map((v) => v[1] as number);
+    const endWall = Math.max(...xs) - Math.min(...xs) < 0.2 && Math.min(...xs.map(Math.abs)) > half - 0.1;
+    const cz = tri.reduce((sum, v) => sum + (v[2] as number), 0) / 3;
+    const ends = cz > 0 ? cuts.south : cuts.north;
+    const keepEnd = (cut: number): boolean => ((xs[0] as number) < 0 ? cut > -Infinity : cut === Infinity);
+    if (Math.max(...ys) - Math.min(...ys) < 1e-4) {
+      // A level face: the course it lies on (a lip under its course, the top edge over it).
+      const y = (ys[0] as number) - (tri[0]?.[4] as number) * 0.01;
+      const j = Math.max(0, Math.min(count - 1, Math.floor((y - COURSE_FOOT) / COURSE_H) - first));
+      const cut = ends[j] ?? Infinity;
+      if (endWall) {
+        if (keepEnd(cut)) emit(tri);
+      } else if (cut === Infinity) emit(tri);
+      else if (cut > -Infinity) emit(clip(tri, 0, 1, cut));
+      continue;
+    }
+    for (let j = 0; j < count; j++) {
+      const [lo, hi] = bandOf(j);
+      // A band it only touches is left out (a sliver of no height).
+      if (Math.max(...ys) <= lo + 1e-4 || Math.min(...ys) >= hi - 1e-4) continue;
+      const cut = ends[j] ?? Infinity;
+      if (endWall ? !keepEnd(cut) : cut === -Infinity) continue;
+      let poly = tri;
+      if (lo > -Infinity) poly = clip(poly, 1, -1, -lo);
+      if (hi < Infinity) poly = clip(poly, 1, 1, hi);
+      if (!endWall && cut < Infinity) poly = clip(poly, 0, 1, cut);
+      if (poly.length >= 3) emit(poly);
+    }
+  }
+  return out;
 }

@@ -17,6 +17,7 @@ import { cellOf } from './coords.ts';
 import type { Rect } from './coords.ts';
 import { context2d, makeCanvas, PAINTERS, stripJob } from './painting.ts';
 import type { PaintJob, PaintQueue } from './painting.ts';
+import { PLANNING_RIMS, planningRimUniforms } from './shaders.ts';
 
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -26,6 +27,7 @@ void main() {
 }`;
 
 const FRAGMENT = /* glsl */ `
+${PLANNING_RIMS}
 uniform sampler2D uPlan;
 uniform sampler2D uOverlay;
 uniform float uAlpha;
@@ -51,7 +53,11 @@ void main() {
     c = mix(c, uArkWood, filled * 0.9);
     c = mix(c, uArkLine, edge);
   }
-  gl_FragColor = vec4(mix(c, o.rgb, o.a), uAlpha);
+  c = mix(c, o.rgb, o.a);
+  // The region rims again, at a width held in screen pixels, so they read on every screen.
+  vec4 rim = planningRim(vUv);
+  c = mix(c, rim.rgb, rim.a);
+  gl_FragColor = vec4(c, uAlpha);
   #include <colorspace_fragment>
 }`;
 
@@ -98,6 +104,7 @@ export class Planning {
         uArkFill: { value: 0 },
         uArkLine: { value: new Vector3(...COLOURS.bark.deep.linear) },
         uArkWood: { value: new Vector3(...COLOURS.wood.shade.linear) },
+        ...planningRimUniforms(),
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
