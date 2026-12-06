@@ -1531,8 +1531,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "494382122cbebc24c48abdcf911be1b74c3bcedc2c4fa2a31e4d08fe8e82b30f"
+      "date": "2026-12-06",
+      "sha256": "5f523d991ad55f3e494a404be08d023fc2f6c5fb00ef0bd7b041030e646b3f47"
     },
     {
       "path": "assets/models/market_stall_b.glb",
@@ -1541,8 +1541,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1f6820251b04ecf17d44f409f200b758390ffb7385036e390c794e861ccda5fc"
+      "date": "2026-12-06",
+      "sha256": "1ac373cd0a255d69f5673bed6f83695ea2276784d0e509062f8735bc6573ce3e"
     },
     {
       "path": "assets/models/market_stall_c.glb",
@@ -1551,8 +1551,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "ae832741aaff1445cad8ca86754e17b4223013a4c984cb76c15249bbbab9fe4b"
+      "date": "2026-12-06",
+      "sha256": "1a705b08615c70dd64da6ab8c9f52b89cafa11bdb45e3854ae06169827513323"
     },
     {
       "path": "assets/models/nephilim_a.glb",
@@ -1745,8 +1745,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "74f8eebad663e88973f87043b01875f5ed3a95d2cc8017ecfd76805a1c2dc748"
+      "date": "2026-12-06",
+      "sha256": "538127d57fdb6a73673ad3d4d60dc85c3acec5766fa30647bae95c8972f93b83"
     },
     {
       "path": "assets/models/plank_stack.glb",
@@ -1947,8 +1947,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2206b26d4edd44f2770df40c19dc7d67a5509cafe543f094c69d880b4dc13ce0"
+      "date": "2026-12-06",
+      "sha256": "32e68a912a00c68e383381f30a2c01ac3bfb79b842f7e62d97a75f85161ce6dd"
     },
     {
       "path": "assets/models/tent_shelter.glb",
@@ -1957,8 +1957,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "b1c63644f7108e7e5c05530ef080bf1518c7a7a1b7735aff7ece9c72cb3ea9a3"
+      "date": "2026-12-06",
+      "sha256": "d06c5aa4d116ca3ef962762c62bf499d6d32db5f1ad457bc88b6e1192db7ba6e"
     },
     {
       "path": "assets/models/tent_small.glb",
@@ -1967,8 +1967,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "57bfa60acf2237ebe1f40748f95dbb66767dafae2512bf3e6bc5085f00d9110c"
+      "date": "2026-12-06",
+      "sha256": "9c8d944abd646953cef8aa32e72aed0684f8279029c8f8f4d9830e2e41201a3c"
     },
     {
       "path": "assets/models/tool_adze.glb",

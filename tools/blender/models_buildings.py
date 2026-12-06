@@ -145,7 +145,7 @@ def block(b, lo, hi, col, mat="mud_wall", radius=0.09, amp=0.025, seed=0.0, cell
     b.rounded_box(c, half, radius, res, mat, col, deform=dfm)
 
 
-def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8)):
+def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8), max_proud=None):
     """Rough stones laid in courses on the face of a foot between p0 and p1 (ground points on the
     face), proud of it toward `outward`. Each stone is one flat face, uneven in outline and tilted a
     little its own way, so that each catches the sun differently; a thin dark joint of earth shows
@@ -188,6 +188,8 @@ def stone_run(b, rng, p0, p1, outward, z0, z1, courses, seed, length=(0.42, 0.8)
             ids = []
             for uu, zz in cs:
                 depth = proud + tu * (uu - uc) + tv * (zc - zz) * 0.5
+                if max_proud is not None:
+                    depth = min(depth, max_proud)
                 q = p0 + along * uu + up * zz + out * max(0.01, depth)
                 # the colour changes only with height (lighter at the top, where the sun falls), so the
                 # face's diagonal never shows
