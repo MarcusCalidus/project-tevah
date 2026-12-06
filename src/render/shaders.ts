@@ -203,13 +203,13 @@ float gRough = 1.0;
   // Small bumps of the sward and the soil, from the same noise: a normal that catches the low sun
   // (with the photo detail only, so the low level stays cheap).
 #ifdef TEVAH_RICH
-  if (uGOn > 0.5) {
+  if (uGOn > 0.001) {
     float e = 0.004;
     float hb = vnoise(p * 38.0) + 0.5 * vnoise(p * 97.0 + 5.0);
     float hx = vnoise((p + vec2(e, 0.0)) * 38.0) + 0.5 * vnoise((p + vec2(e, 0.0)) * 97.0 + 5.0);
     float hz = vnoise((p + vec2(0.0, e)) * 38.0) + 0.5 * vnoise((p + vec2(0.0, e)) * 97.0 + 5.0);
     float fb = 1.0 - smoothstep(0.004, 0.014, px);
-    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb;
+    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn;
   }
   // Photo detail of the ground's texture sets (grass, dry grass, soil, trodden earth, gravel, rock),
   // blended by what the painted ground says lies where and by the slope: the photo's own light and
