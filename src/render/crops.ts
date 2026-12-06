@@ -10,8 +10,9 @@
  * wanders as the ground painter's does (`plotEdge`), and each row ends a little short of it or a
  * little past its neighbour, so the plot has no drawn outline. Standing crop is not one smooth ridge:
  * a row rises and falls from clump to clump, and breaks here and there where a few plants failed. The
- * rows all run one way, parallel; nothing crosses them. All fields are one mesh, rebuilt when a
- * field's crop changes.
+ * rows all run one way, parallel; nothing crosses them. No row reaches into the mist that spills over
+ * from a hidden hex beside its field (explored.ts `shownAt`). All fields are one mesh, rebuilt when a
+ * field's crop changes or a neighbour of a field is explored or hidden again.
  */
 
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
@@ -22,8 +23,9 @@ import { furrowSpacing, plotDistance, plotEdge } from '../art/ground.ts';
 import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
-import type { GameMap } from '../sim/index.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexCentre } from './coords.ts';
+import { shownAt, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { patchObject } from './shaders.ts';
 import { tone } from './standins.ts';
@@ -66,7 +68,10 @@ export class Crops {
   /** Builds the rows for these looks (by field hex) on the explored fields; `scale` is the ground picture's, for the furrow spacing. */
   set(looks: ReadonlyMap<number, FieldLook>, explored: (hex: number) => boolean, scale: number): void {
     const shown = this.map.fields.filter((hex) => explored(hex)).map((hex) => [hex, looks.get(hex) ?? 'bare'] as const);
-    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}`).join(',')}`;
+    // The mist's spill reads only what is explored: the view's other parts are not needed here.
+    const view = { explored: this.map.hexes.map((_, i) => (explored(i) ? 1 : 0)) } as Pick<PlayerView, 'explored'> as PlayerView;
+    const clear = (x: number, z: number): boolean => shownAt(this.map, view, x, z);
+    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };
@@ -137,6 +142,13 @@ export class Crops {
           // Clump by clump: each point of standing crop a little taller or lower than the next.
           const clump = standing ? 1 - CLUMP * 0.5 + CLUMP * pointHash(hex, k, i) : 1;
           const w = ROW[kind].w * (1 - WIDTH_VARY * 0.5 + WIDTH_VARY * valueNoise(x * 18, z * 18 + k * 2.3, 43 + hex));
+          // Clear of the mist's spill, out to the row's feet on both sides.
+          const fx = across.x * w * 0.5;
+          const fz = across.z * w * 0.5;
+          if (!clear(x + fx, z + fz) || !clear(x - fx, z - fz)) {
+            flush();
+            continue;
+          }
           run.push({ x, z, y: this.heights.at(x, z), h: ROW[kind].h * ragged * clump, w, t });
         }
         flush();
