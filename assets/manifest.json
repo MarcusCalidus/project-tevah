@@ -717,7 +717,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "89f6c7b41f97bcff7265053fc7f24841a04f510b2b2148511daa704d57e2ffe5"
+      "sha256": "61fdaa87f0458bad1365c4a9457d6f6d18a0f426ba3f79116979820ecf2d10cc"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -746,7 +746,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "9853ad3cd2413ebab8752c4653009b88a2e3e38b082cc376ce7bfd3e53fd45b4"
+      "sha256": "e28ff7c793c0fb710242c6f5c320d40e7ca2b9bd8ec218efc31a0c5466f4909e"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -775,7 +775,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8a1ef564f7c93e8a8691ecabfcc110dfc24fa03e96ec575061d1f65167cbb2f3"
+      "sha256": "502d3685a0e080e7c657a244653cf2e65a9f2c3d43d0b98fb23c3fed07bddab1"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -804,7 +804,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8f06fb2ab1205393e7031ccfd59f37f44081740bada7eec47a11a056583f3d84"
+      "sha256": "cb887562601216021d42737f5148f26676e933520c003f00b774b3b8973e090d"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -833,7 +833,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a82c095096af1091583132de132f53a233a06c6bb053c2bbc64ad25019ca228c"
+      "sha256": "9090a56b446b24ba071533add10cabcfd3a1c9ce65ef1bf50574e6bd7fdd51f7"
     },
     {
       "path": "assets/models/figure_japheth_lod1.glb",
@@ -862,7 +862,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "33b6f55d6f501e1997bfce49a066e5659934544e9cf6d768aa59b7809c0647b9"
+      "sha256": "e0b5e61c6d69a8b10a44cc1090391f6635c679a8f0923c527d0f130a51c0d227"
     },
     {
       "path": "assets/models/figure_japheth_wife.glb",
@@ -891,7 +891,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e8798478b98090b30680170b0df6363f187b7a076d7d79eb3c51615eef9acf53"
+      "sha256": "013e5934639dd35d31b8bf5f2d345a40157fe0ce4a794f0cd8812095a3a971a8"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -920,7 +920,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "984b863c96e6b9088783c7d5adc9441cd7ac7195f39c57ae3f183d76f044e649"
+      "sha256": "38b84da088844979efa0dcac7600647dd250dfecc962dc856d5cf7a6c3972877"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -959,7 +959,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "642079be4a0de636e07304327ce96697af752266cd894414a8064287a10cf2bc"
+      "sha256": "dc39099f966a1607e1ccff06acfdc3c9817edb3114bba8acdd428670323638de"
     },
     {
       "path": "assets/models/figure_noah_lod1.glb",
@@ -988,7 +988,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8fa62beb3b7b24766f4e2d1b55098d65636029b4b7be3c955590740370f49754"
+      "sha256": "5001b4a7ac5556c065ebea78bc5d1a0b85bfc0619538fbbf04c994604690aa0c"
     },
     {
       "path": "assets/models/figure_noah_wife.glb",
@@ -1017,7 +1017,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c1c7d24f9df5a12ab8ea39fc44a28c0c7fce3a67a1c5e8c1447171e36208368d"
+      "sha256": "a7d4a10b247a996697d2b4848470c88c9e1797b61da2e733dad2b4b57298ae03"
     },
     {
       "path": "assets/models/figure_noah_wife_lod1.glb",
@@ -1046,7 +1046,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "fa5361c0696873bf92f88d6ab12174713766ef14b22cf1efe3a81bb3f20dd5d0"
+      "sha256": "6640a2478ca6ecfc518957ec99955e25cbe0db54d01163fdf4ed2a01f497876a"
     },
     {
       "path": "assets/models/figure_props.glb",
@@ -1085,7 +1085,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0de8af6264396fca823d4c3a77af3d9c3c6ed95ee242c59ba193f37f7922a2e6"
+      "sha256": "c3ea7542331f2d9d2a737805a1a69211add436a2eb22dba64b41a780504aedb6"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -1114,7 +1114,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "36aefc84c0d1a43ad8a4efef9384c790db10e5c200fe6dfce5cd630038754812"
+      "sha256": "eaf30fe252828bfce3adb718a08b3ee5bdc7550c77a1749c502547d0ff414151"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -1143,7 +1143,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d6867f643da91e3f78027eac35593da546ac27fc9ce4fc6b03d266308bda5bd9"
+      "sha256": "8cf64246b3f090e3616c3e45a53f6d034c48b813a521e553f911059473d7390b"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -1172,7 +1172,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8674fd3bb3e191f832686a18373d2443f47124edaa19db86852dbd25ce2b2b5e"
+      "sha256": "667faa45c7335452ebfe83b1bb018c5060458626fcb7117d8834910759d0b4f5"
     },
     {
       "path": "assets/models/goat_grazing.glb",
@@ -1581,7 +1581,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "78312bfa7ce1ee10824eab0b43339278f27512b8bcdb217d5a0e745ce2940108"
+      "sha256": "bb1a44d0c2ef6ce07dc962c8a16e85e9c5d037f949561a374a6ceefbb12cc80e"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1610,7 +1610,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "1b3f154597e4b8ae492879aeed3683fdea8c66c21dac11cc1d13af6f398e6cf5"
+      "sha256": "f537a86578e2063f95b4d2a8c0e0d23dcd58ec60923a0986a655c6a4100fcfc4"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1639,7 +1639,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "aaafae8e64b9ff564fc1c88e69869e028ca800baeaf9e71708bb8ba9e1b65a9c"
+      "sha256": "d1f3bb76c3f0df2e64eda4d63a88c99acf3f1a5cd2a18c2bc87b4b74247c58b3"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1668,7 +1668,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "83f9263c0e2a14bdcdba7c2a9e73e2f41cf937a85133ea9b2e7dbd88cba4fb02"
+      "sha256": "306748cf30132201b2aa0b75c600016bce8b131b8336bcd8a117e7fb084f7abb"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1697,7 +1697,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a38259787f5957df1242ad96ed79bac67f305ec5ac39a615b2dd4f9bcdb23a28"
+      "sha256": "d7042899dd461f2a05fad873f102c342ad0e4e7e4c4fe6f8ab374f8831cea99d"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1726,7 +1726,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "ebfb33717a515612bc0949d877388f3d2c673e28c9890c3ae7f982fdef336fb6"
+      "sha256": "0befd6bec735a7c49e4c113d3c95a3582c9139b43c5cbf4a668506e64068a264"
     },
     {
       "path": "assets/models/pegs_line.glb",
@@ -2057,7 +2057,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8cd5a9be76f6cfa7e372fc849c363050c8ace453ca5696a2ac63737b8a386879"
+      "sha256": "5d66902d241d7d6fb6f0a806a2d803f907fe96c42021fc4b2f3a06027be19bac"
     },
     {
       "path": "assets/models/villager_herder_lod1.glb",
@@ -2086,7 +2086,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f0574a10eb548443a5f219c843b15b3ef2ce9347d531268fc3db549407e0a152"
+      "sha256": "3a5b0ff451c507f1dd375923176ac36044c46893c2888463cb755a9177060663"
     },
     {
       "path": "assets/models/villager_man_a.glb",
@@ -2115,7 +2115,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "74703442777f73665bdcd6c602e21e42cf222574efe846bf101c843b0c41748a"
+      "sha256": "6087aa9f7bae794781479f5260075392a28484be9e395f539b38db33f2493ce1"
     },
     {
       "path": "assets/models/villager_man_a_lod1.glb",
@@ -2144,7 +2144,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f09c9a315c9bfd5e7359bea52a6de17c11cf3f548f1b9a1212fdec2c36015341"
+      "sha256": "062909bed700d8838a3f0adc213bc6b323ed68dcb8b3570fec3efa75f781f04d"
     },
     {
       "path": "assets/models/villager_man_b.glb",
@@ -2173,7 +2173,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "b95cc42af2897b3ec174a93d20622bce7dbd5a686a6fbafe396e4ac3c105cbba"
+      "sha256": "bbf2f589c7aa882de86775b44158373e4f8824cdad1260dbfaea5ac61b702683"
     },
     {
       "path": "assets/models/villager_man_b_lod1.glb",
@@ -2202,7 +2202,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "56b67fe78d7f84d8b41584951c6284e9642643a8a8a44b9b8784feb497167cc3"
+      "sha256": "d05a9a53e1947ee4aa6f4816a20bdd18db60e09c9b0bd6c8a1d18a3b2a7d3534"
     },
     {
       "path": "assets/models/villager_man_c.glb",
@@ -2231,7 +2231,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "72bb0fd3b61d5ec84f6b399f0a67da32c5fa8838d56f76731a56fb9a28da1563"
+      "sha256": "afdd2021df02e18f83b1094e88e078a17f20c010479bb038d1167c83a7c50df8"
     },
     {
       "path": "assets/models/villager_man_c_lod1.glb",
@@ -2260,7 +2260,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "00fd8bb21f8d922a7c659ab84f1f8dcec35ef115081cf3af3057a9e0d99a9d5d"
+      "sha256": "eaa7ae0ec722a51c35ebeefa8fdb8350fd174baf4ecbd09266dfda45c3c65377"
     },
     {
       "path": "assets/models/villager_man_d.glb",
@@ -2289,7 +2289,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "20473d3b8c591d26a828fca3d5851ecd13ae843b0a33883f3e5cd0c9779c976c"
+      "sha256": "0cb200126b9c1db6acb07b60c9f3c875f095f6673606373fa33969d6fd13bee8"
     },
     {
       "path": "assets/models/villager_man_d_lod1.glb",
@@ -2318,7 +2318,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a502bf8e3355ee064730b21a4ba6b178714ce3514edce6f9a551ee700a07054c"
+      "sha256": "a15b0cc8c1efe42ceb10394422ae1fbf0fd2340d1cf2a6dbb3f118aea9ac79d1"
     },
     {
       "path": "assets/models/villager_moves.glb",
@@ -2357,7 +2357,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "3ecf99757a583463b699d7f208bfce7d82dfed4152675a99ea769f0b18c6a976"
+      "sha256": "4e331f0b05b7e419f5895849d42d628822e1622c5c65865ac0c4e0241eac003b"
     },
     {
       "path": "assets/models/villager_smith_lod1.glb",
@@ -2386,7 +2386,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "46a4dfe6cbe10e8f0c1c76799b4e4ab002b9ff03cc5d7c481c017ca6bb6acffe"
+      "sha256": "710cf375c7b6fc2bc85215cb3c584764c9e0093bab4af35b315454dfcbbeb1a2"
     },
     {
       "path": "assets/models/villager_woman_a.glb",
@@ -2415,7 +2415,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "32a05d8fdc1290ba1c3e60748feb2847fd2d6b57526db2f5a9a31e298e9e82a0"
+      "sha256": "e29de1ff83bf37a7d73ed23f31ad0f3d297609a3b3f64be1dba11138110d926f"
     },
     {
       "path": "assets/models/villager_woman_a_lod1.glb",
@@ -2444,7 +2444,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "aa1a56136bd8fe1d1dd9e50ca22ae9de6ca719e3b940e87eb402fcedb873f4f6"
+      "sha256": "c9b19bc1736604ce57d0fc5f408cdbb51109a7c52e209b2c0fa3a61ecaa701c3"
     },
     {
       "path": "assets/models/villager_woman_b.glb",
@@ -2473,7 +2473,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "698225cda29cdccdef067822fe922acf4983fb312597f4a46107ffe7fd198190"
+      "sha256": "668aa06446f4d5423628bf2996c2578fb8577893549331216df063d1dd205832"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -2502,7 +2502,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0bc3540e490166a137a6a962559314e40e5a51dec9ea446aec6f4468ee008d9"
+      "sha256": "82c7c34285efd7953668b48e008e3b4bf49e74d5e8cd64b6f9da2fd5e5f9d33f"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -2531,7 +2531,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "93fd0a95b816443b3f9943abc85e0dc4667c3e485747447c8ae3322acdaf7e1b"
+      "sha256": "dab3bdd96090e630396d6ba00bee1082d069bfc57bb91b2a26eb95d7b59e48c4"
     },
     {
       "path": "assets/models/villager_woman_c_lod1.glb",
@@ -2560,7 +2560,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0ac1b006c9f6e0e617d422e78ea35185a46158d8c828de1c9a36c9b08bd21233"
+      "sha256": "be2ebfd9d50b3884384ef126527e54695ab58385897b8c3a46dbd40251538de9"
     },
     {
       "path": "assets/models/villager_woman_d.glb",
@@ -2589,7 +2589,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c4dabd8cdee9772faf53c256a0b9884820e952192661b8e3a2cb6029abf6532d"
+      "sha256": "b4b05302d36ce34420b5ccb615ef1e90d4d213cc73b8a26f448dcaea19239583"
     },
     {
       "path": "assets/models/villager_woman_d_lod1.glb",
@@ -2618,7 +2618,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0d8ef286d2d52063a475ede57d2ac2bc5f31526142a86ae5d57f39ab0e5f56e"
+      "sha256": "dc69bc1730e4df3c76828a4bbd51df6d9e2a71b398c12d16d9fa9a24370ee2c5"
     },
     {
       "path": "assets/models/wall_end.glb",
@@ -2879,6 +2879,222 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "7eb88afa6958dab85efe7282dbdb584b2ab7ead155a795f3dee0c729daaebc60"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_ham.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Ham: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_ham.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "7d22c262cbf845175247ccc964216c82e80efdeb5042c2361656d4ba66be3e6b"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_ham_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Ham's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_ham_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "62b83a62ba3e4b8920ad15ed44785470fda4b3bf6d93e606fb1b5232dc0f8d9d"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_japheth.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Japheth: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_japheth.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "ca339703bb3193c54033d8b644311fc2375d2f90bae2d081f649ed0dbc81cbb4"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_japheth_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Japheth's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_japheth_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "ea841a728b7b27d34c9ab3a2f4f79f5bce4d450c8af56b264536a188e94eb4a0"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_noah.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Noah: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_noah.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "c19e3fd635c2e50ffda45a302c7089307293abe821938d1f29a94dbdb6c2e3f1"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_noah_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Noah's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_noah_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "1bcd8275e2d8442cfd0d9d22b99630d8328d71ad3ccaeb28fa4911ac51aedd8c"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_shem.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Shem: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_shem.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "d56acb4f0e096c28b3445ba8f37b58bc9990595d091a4cb685d6896810f79bb7"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_shem_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Shem's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_shem_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "d506f059a7cbcf3e6a719e8d929b66539b61dea14f82ca621e70a3665c40d561"
     },
     {
       "path": "assets/textures/rock/rock_color.webp",
