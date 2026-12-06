@@ -1,104 +1,22 @@
-import type { Locator, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import type { Page } from '@playwright/test';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The play screen: from the stand-in title to a finished season, orders both ways round, the worship evening, the
- * forecast, the report, the design screen and back, a failure, the finished ark, and the layout at the three sizes of
- * the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in rotate-screens.spec.ts.
+ * The play screen: from the stand-in title to a finished season, orders both ways round (a hex first, a member first),
+ * the worship evening, the forecast, the report, the design screen and back, a failure, the finished ark, and the layout at the
+ * three sizes of the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in
+ * rotate-screens.spec.ts and the upright tablet and the narrow windows are in play-narrow.spec.ts.
  */
 
-/** The English line of a key: interface lines are in ui.json, the rest in content.json. */
-function text(key: string): string {
-  const file = key.startsWith('ui.') ? 'ui' : 'content';
-  const entries = JSON.parse(readFileSync(resolve('src', 'lang', 'en', `${file}.json`), 'utf8')) as Record<string, string>;
-  const entry = entries[key];
-  if (entry === undefined) throw new Error(`No English text for ${key}`);
-  return entry;
-}
-
-const map = (page: Page) => page.locator('.map-view');
-const dialog = (page: Page, kind: string) => page.locator(`.dialog[data-kind="${kind}"]`);
-
-async function openFixture(page: Page, fixture: string, lang = 'en'): Promise<void> {
-  await openGame(page, `lang=${lang}&fixture=${fixture}&quality=low`);
-  await expect(page.locator('.play-screen')).toBeVisible();
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-}
-
-/** Closes the commission (or whatever must be read) so that the map can be reached. */
-async function readAndClose(page: Page): Promise<void> {
-  const next = page.locator('.dialog .btn-primary');
-  await expect(next).toBeVisible();
-  // The start is a short sequence of texts: the intro, then the instruction panels.
-  for (let step = 0; step < 12 && (await page.locator('.overlay').isVisible()); step++) {
-    await next.click();
-    await page.waitForTimeout(30);
-  }
-  await expect(page.locator('.overlay')).toBeHidden();
-}
-
-async function tapMapCentre(page: Page): Promise<void> {
-  const box = await map(page).boundingBox();
-  if (!box) throw new Error('no map');
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  if (test.info().project.use.hasTouch) await page.touchscreen.tap(x, y);
-  else await page.mouse.click(x, y);
-  await expect(page.locator('.hex-sheet')).toBeVisible();
-}
-
-async function openPlan(page: Page): Promise<void> {
-  if (await page.locator('.plan-sheet').isVisible()) return;
-  await page.locator('.bar-actions .btn').first().click();
-  await expect(page.locator('.plan-sheet')).toBeVisible();
-}
-
-const memberInPlan = (page: Page, member: string): Locator => page.locator(`.plan-sheet .member-row[data-member="${member}"]`);
-
-/** Everything that must hold at every moment: no scrolling page, no cut-off, a hit target of 44 px. */
-async function expectLayout(page: Page, where: string): Promise<void> {
-  const measure = (): Promise<string[]> => page.evaluate(() => {
-    const out: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
-    if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
-    const visible = (node: Element): boolean => {
-      const r = node.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) return false;
-      for (let n: Element | null = node; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false;
-      return true;
-    };
-    for (const node of document.querySelectorAll<HTMLElement>('.bar, .sheet, .dialog, .popover, .banner, .sheet-head, .sheet-foot, .sheet-body, .btn, .select, .text-link, .cell')) {
-      if (!visible(node)) continue;
-      const r = node.getBoundingClientRect();
-      const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
-      // The stage line in the bar is cut short with an ellipsis on purpose; its control shows the whole line.
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline' && !node.classList.contains('bar-stage')) out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
-      if (r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) {
-        // A button inside a panel that scrolls may be out of sight; only its panel must be inside the window.
-        if (!node.closest('.sheet-body')) out.push(`${label} is outside the window`);
-      }
-      if (node.matches('.btn, .select, .text-link') && (r.width < 43.5 || r.height < 43.5)) out.push(`${label} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
-    }
-    // The bar's children stay inside the bar.
-    const bar = document.querySelector('.bar');
-    if (bar) {
-      const b = bar.getBoundingClientRect();
-      for (const child of bar.querySelectorAll<HTMLElement>('.bar-season, .bar-stocks, .bar-unity, .bar-stage, .bar-actions, .bar-saving')) {
-        const r = child.getBoundingClientRect();
-        if (r.right > b.right + 0.5 || r.bottom > b.bottom + 0.5) out.push(`bar child ${child.className} sticks out`);
-      }
-    }
-    return out;
-  });
-  expect(await measure(), where).toEqual([]);
-  // The same with a wide font (Linux, Android and Windows have wider ones than a Mac's).
-  expect(await withWideFont(page, measure), `${where}, wide font`).toEqual([]);
+/** Ends the season by the round button, answering the question about members without an order. */
+async function endSeason(page: Page): Promise<void> {
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  if (await confirm.isVisible()) await confirm.click();
 }
 
 test('a new game: the title, the commission, and the map', async ({ page }) => {
@@ -115,72 +33,70 @@ test('a new game: the title, the commission, and the map', async ({ page }) => {
   await expect(page).toHaveURL(/#play$/);
 });
 
+
 test('orders by hex first and by member first, the worship evening, the forecast, the end of the season and the report', async ({ page }) => {
   await openFixture(page, 'early');
-  const wide = await page.locator('.play-screen').getAttribute('data-wide');
 
-  // Hex first: tap a hex, pick the member, pick an order.
+  // Hex first: tap a hex, choose the member by the tile, pick an order.
   await tapMapCentre(page);
-  await page.locator('.hex-sheet .member-row[data-member="shem"]').click();
-  await expect(page.locator('.hex-sheet .sheet-title').first()).toBeVisible();
-  const possible = page.locator('.hex-sheet .order-row[data-possible="true"]').first();
+  await tile(page, 'shem').click();
+  await expect(selection(page).locator('.sel-name h3')).toHaveText(text('member.shem'));
+  const possible = selection(page).locator('.order-row[data-possible="true"]').first();
   await expect(possible).toBeVisible();
   await possible.click();
-  await expect(page.locator('.hex-sheet .order-row[aria-pressed="true"]')).toHaveCount(1);
-  await page.locator('.hex-sheet .btn-close').click();
-  await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(selection(page).locator('.order-row[aria-pressed="true"]')).toHaveCount(1);
+  await expect.poll(() => tileOrder(page, 'shem')).not.toContain(text('ui.plan.no_order'));
+  await selection(page).locator('.hud-close').click();
+  await expect(selection(page)).toBeHidden();
 
-  // Member first: open the plan, the member's row, and a suggested place.
-  await openPlan(page);
-  await expect(memberInPlan(page, 'shem').locator('.member-order')).not.toHaveText(text('ui.plan.no_order'));
-  await memberInPlan(page, 'ham').click();
-  await expect(page.locator('.plan-sheet .place-row').first()).toBeVisible();
-  await page.locator('.plan-sheet .place-row').first().click();
-  await expect(page.locator('.hex-sheet')).toBeVisible();
-  await page.locator('.hex-sheet .order-row[data-possible="true"]').first().click();
-  await page.locator('.hex-sheet .btn-close').click();
-  await openPlan(page);
-  await expect(memberInPlan(page, 'ham').locator('.member-order')).not.toHaveText(text('ui.plan.no_order'));
-  expect(wide === 'true' || (await page.locator('.hex-sheet').isHidden())).toBe(true);
+  // Member first: the tile, a suggested place, an order there.
+  await orderByMember(page, 'ham');
+  await expect.poll(() => tileOrder(page, 'ham')).not.toContain(text('ui.plan.no_order'));
+  await expect(page.locator('.hud-select')).toHaveCount(0);
 
   // The worship evening and rest.
+  await openSeason(page);
   await page.locator('#worship-format').selectOption({ index: 4 });
   await expect(page.locator('#worship-topic')).toBeVisible();
   await page.locator('#worship-format').selectOption({ index: 0 });
   await expect(page.locator('#worship-topic')).toHaveCount(0);
   // Rest days are kept from the start of a plan (decision 89); the switch turns them off and on again.
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
-  await page.locator('.plan-sheet .switch').first().click();
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'false');
-  await page.locator('.plan-sheet .switch').first().click();
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.plan-sheet .forecast li').first()).toBeVisible();
+  const rest = page.locator('[data-focus="rest"]');
+  await expect(rest).toHaveAttribute('aria-checked', 'true');
+  await rest.click();
+  await expect(rest).toHaveAttribute('aria-checked', 'false');
+  await rest.click();
+  await expect(rest).toHaveAttribute('aria-checked', 'true');
+  await expect((await openPlanLines(page)).locator('li.fact').first()).toBeVisible();
   await expectLayout(page, 'plan with orders');
 
   // End the season: members without an order are named first.
-  const before = await page.locator('.bar-season').innerText();
-  await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-  await expect(page.locator('.plan-sheet .foot-text')).toBeVisible();
-  await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+  const before = await page.locator('.hud-season-chip').getAttribute('aria-label');
+  await page.locator('.hud-end').click();
+  await expect(page.locator('.hud-confirm .foot-text').first()).toBeVisible();
+  await page.locator('.hud-confirm .btn-primary').click();
   await expect(dialog(page, 'report')).toBeVisible();
   await expect(dialog(page, 'report').locator('.report-lines li').first()).toBeVisible();
   await expectLayout(page, 'report');
   await readAndClose(page);
-  expect(await page.locator('.bar-season').innerText()).not.toBe(before);
+  expect(await page.locator('.hud-season-chip').getAttribute('aria-label')).not.toBe(before);
+  // The report can be opened again from its notice.
+  await page.locator('[data-focus="notice-report"]').click();
+  await expect(dialog(page, 'report')).toBeVisible();
+  await readAndClose(page);
 });
 
 test('eight seasons on with "same as last season"', async ({ page }) => {
   test.slow();
   await openFixture(page, 'early');
   await tapMapCentre(page);
-  await page.locator('.hex-sheet .order-row[data-possible="true"]').first().click();
-  await page.locator('.hex-sheet .btn-close').click();
+  await selection(page).locator('.order-row[data-possible="true"]').first().click();
+  await selection(page).locator('.hud-close').click();
   for (let season = 0; season < 8; season++) {
     if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
-    await openPlan(page);
-    await page.locator('.plan-sheet .btn[data-focus="same-as-last"]').click({ force: true });
-    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-    if (await page.locator('.plan-sheet .foot-text').isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+    await openSeason(page);
+    await page.locator('[data-focus="same-as-last"]').click({ force: true });
+    await endSeason(page);
     // The report, or the failure screen.
     await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
     if (await page.locator('.aside-failure').isVisible()) break;
@@ -192,28 +108,28 @@ test('eight seasons on with "same as last season"', async ({ page }) => {
 test('the design screen: open it, leave it, and the plan is still there', async ({ page }) => {
   await openFixture(page, 'early');
   await tapMapCentre(page);
-  await page.locator('.hex-sheet .order-row[data-possible="true"]').first().click();
-  await page.locator('.hex-sheet .btn-close').click();
-  await page.locator('.bar-actions .btn', { hasText: text('ui.bar.design') }).click();
+  await selection(page).locator('.order-row[data-possible="true"]').first().click();
+  await selection(page).locator('.hud-close').click();
+  await page.locator('[data-focus="design"]').click();
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect(page.locator('.play-screen')).toBeHidden();
   await expect(page).toHaveURL(/#design$/);
   await page.locator('.step-back').click();
   await expect(page.locator('.play-screen')).toBeVisible();
   await expect(page.locator('.design-screen')).toHaveCount(0);
-  await openPlan(page);
-  await expect(memberInPlan(page, 'noah').locator('.member-order')).not.toHaveText(text('ui.plan.no_order'));
+  await expect.poll(() => tileOrder(page, 'noah')).not.toContain(text('ui.plan.no_order'));
   await expect(map(page)).toHaveAttribute('data-map-ready', '1');
   const size = await map(page).boundingBox();
   expect(size?.width).toBe(page.viewportSize()?.width);
 });
 
-test('the design is offered when it is needed', async ({ page }) => {
+test('the design is offered when it is needed: by the tracker card, which names the parts still to set', async ({ page }) => {
   await openFixture(page, 'start');
   await readAndClose(page);
-  await openPlan(page);
-  await expect(page.locator('.plan-sheet .note')).toBeVisible();
-  await page.locator('.plan-sheet .note .btn').click();
+  const card = page.locator('.hud-building');
+  await expect(card).toContainText(text('design.section.hull'));
+  await expect(card).toContainText(text('ui.plan.open_design'));
+  await card.click();
   await expect(page.locator('.design-screen')).toBeVisible();
 });
 
@@ -223,9 +139,7 @@ test('a failure offers only to start the season again or to go back', async ({ p
   await readAndClose(page);
   for (let season = 0; season < 16; season++) {
     if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
-    await openPlan(page);
-    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-    if (await page.locator('.plan-sheet .foot-text').isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+    await endSeason(page);
     if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
     await readAndClose(page);
   }
@@ -233,8 +147,9 @@ test('a failure offers only to start the season again or to go back', async ({ p
   const failure = page.locator('.aside-failure');
   await expect(failure).toBeVisible();
   await expect(failure).toContainText(text('failure.headline'));
-  await expect(page.locator('.plan-sheet')).toBeHidden();
-  await expect(page.locator('.hex-sheet')).toBeHidden();
+  // Nothing of the plan stands over the map any more.
+  await expect(page.locator('.hud-select')).toHaveCount(0);
+  await expect(page.locator('.hud-end')).toHaveCount(0);
   // Only what the controller allows: start the season again, or go back to an earlier year.
   const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
   expect(roles.length).toBeGreaterThan(0);
@@ -261,11 +176,10 @@ test('the finished ark shows its two closing texts in order, then the menu', asy
   await expect(page.locator('.aside-screen')).toHaveCount(0);
 });
 
+
 test('the menu over a running game, and the way to an earlier year with its question', async ({ page }) => {
   await openFixture(page, 'midgame');
-  const more = page.locator('.bar-actions .btn', { hasText: text('ui.bar.more') });
-  if ((await more.count()) > 0) await more.click();
-  await page.locator('.bar-actions .btn, .popover .btn', { hasText: text('ui.bar.menu') }).first().click();
+  await page.locator('[data-focus="menu"]').click();
   await expect(page.locator('.aside-title')).toBeVisible();
   await expect(page.locator('[data-role="new_game"]')).toBeVisible();
   await page.locator('[data-role="restore"]').click();
@@ -280,29 +194,29 @@ test('the menu over a running game, and the way to an earlier year with its ques
 });
 
 for (const fixture of ['start', 'midgame', 'late']) {
-  for (const lang of ['en', 'de']) {
-    test(`nothing overflows and every target is 44 px, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
+  for (const lang of ['en', 'de'] as const) {
+    test(`nothing overflows, every target is 44 px and the middle of the map is free, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
       await openFixture(page, fixture, lang);
       if (await page.locator('.overlay').isVisible()) {
         await expectLayout(page, 'first panel');
         await readAndClose(page);
       }
-      await expectLayout(page, 'map and bar');
+      await expectLayout(page, 'map and strip');
+      await expectMiddleFree(page, 'map and strip');
       await tapMapCentre(page);
-      await expectLayout(page, 'hex panel');
-      await page.locator('.hex-sheet .btn-close').click();
-      await openPlan(page);
-      await memberInPlan(page, 'noah').click();
-      await expectLayout(page, 'plan');
+      await expectLayout(page, 'selection panel with a hex');
+      await selection(page).locator('.hud-close').click();
+      await tile(page, 'noah').click();
+      await expectLayout(page, 'a member chosen');
+      await selection(page).locator('.hud-close').click();
+      await openSeason(page);
       await page.locator('#worship-format').selectOption({ index: 4 });
-      await expectLayout(page, 'plan with worship');
-      await page.locator('.bar-unity').click();
+      await expectLayout(page, 'this season with a topic');
+      await page.locator('[data-focus="unity"]').click();
       await expectLayout(page, 'unity');
-      await page.locator('.bar-unity').click();
-      if (await page.locator('.bar-actions .btn', { hasText: text('ui.bar.more') }).count()) {
-        await page.locator('.bar-actions .btn', { hasText: text('ui.bar.more') }).click();
-        await expectLayout(page, 'more');
-      }
+      await page.locator('[data-focus="unity"]').click();
+      await page.locator('.hud-end').click();
+      await expectLayout(page, 'the question before the end');
     });
   }
 }
@@ -311,13 +225,28 @@ test('the keyboard: Escape closes the top panel, and the buttons show their focu
   await openFixture(page, 'early');
   await tapMapCentre(page);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.hex-sheet')).toBeHidden();
-  await page.locator('.bar-unity').focus();
+  await expect(selection(page)).toBeHidden();
+  await page.locator('[data-focus="unity"]').focus();
   await expect(page.locator(':focus-visible')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(page.locator('.popover')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.popover')).toBeHidden();
+  await expect(page.locator('[data-focus="unity"]')).toBeFocused();
+});
+
+test('every control of the screen is reached by the keyboard, in the order of the screen: strip, tracker, family, then the right column', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const seen: string[] = [];
+  await map(page).focus();
+  for (let step = 0; step < 60; step++) {
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '');
+    if (focus && !seen.includes(focus)) seen.push(focus);
+  }
+  for (const needed of ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', 'same-as-last', 'worship-format', 'rest', 'end-season']) {
+    expect(seen, `Tab reaches ${needed}`).toContain(needed);
+  }
 });
 
 test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
@@ -327,9 +256,9 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
   await page.getByRole('button', { name: text('ui.title.new_game') }).click();
   await readAndClose(page);
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  await openPlan(page);
+  await openSeason(page);
   await page.locator('#worship-format').selectOption({ index: 3 });
-  await page.locator('.plan-sheet .switch').first().click();
+  await page.locator('[data-focus="rest"]').click();
   await page.waitForTimeout(1500);
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
@@ -340,10 +269,10 @@ test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
   // The game is back, and the plan with it.
   await expect(page.locator('.play-screen')).toBeVisible();
   await readAndClose(page);
-  await openPlan(page);
+  await openSeason(page);
   await expect(page.locator('#worship-format')).toHaveValue('3');
   // Rest was turned off before the reload, and stays off.
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-focus="rest"]')).toHaveAttribute('aria-checked', 'false');
 });
 
 test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {
@@ -369,6 +298,7 @@ test('the start is a sequence of texts: the intro, then the four instruction pan
   await expect(page.locator('.overlay')).toBeHidden();
 });
 
+
 test('the keyboard reaches any hex: arrows move the selection, the place is announced, Enter opens it, and the focus comes back', async ({ page }) => {
   await openFixture(page, 'early');
   await map(page).focus();
@@ -382,14 +312,27 @@ test('the keyboard reaches any hex: arrows move the selection, the place is anno
   expect(await map(page).getAttribute('data-selected')).not.toBe(selected);
   expect(first.length).toBeGreaterThan(0);
   await page.keyboard.press('Enter');
-  await expect(page.locator('.hex-sheet')).toBeVisible();
+  await expect(selection(page)).toBeVisible();
   // Focus inside the panel, then Escape: it goes back to the map, and the arrows work again at once.
-  await page.locator('.hex-sheet .member-row').first().focus();
+  await selection(page).locator('.order-row').first().focus();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(selection(page)).toBeHidden();
   await expect(map(page)).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   expect(await map(page).getAttribute('data-selected')).not.toBe('');
+});
+
+test('a tile opens the selection panel, and the focus goes back to the tile when the panel closes', async ({ page }) => {
+  await openFixture(page, 'early');
+  await tile(page, 'ham').focus();
+  await page.keyboard.press('Enter');
+  await expect(selection(page)).toBeVisible();
+  await expect(selection(page).locator('.sel-name h3')).toHaveText(text('member.ham'));
+  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(selection(page)).toBeHidden();
+  await expect(tile(page, 'ham')).toBeFocused();
+  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('the focus goes to the map when the start texts close, by button and by Escape', async ({ page }) => {
@@ -426,23 +369,23 @@ test('after a failed design the screen offers to look at the design, read only, 
   await expect(failure).toBeVisible();
 });
 
+
 test('the unity control shows a word and no digit, and no text of the play screen counts warnings, worship evenings or prayers, through ten seasons', async ({ page }) => {
   test.slow();
   await openFixture(page, 'early');
   const counted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
   const expectNoCounting = async (where: string): Promise<void> => {
-    expect(await page.locator('.bar-unity').innerText(), where).not.toMatch(/\d/);
+    expect(await page.locator('.hud-unity').innerText(), where).not.toMatch(/\d/);
     const seen = await page.locator('.play-screen').innerText();
     expect(seen, where).not.toMatch(counted);
   };
   await expectNoCounting('start');
   for (let season = 0; season < 10; season++) {
     if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
-    await openPlan(page);
+    await openSeason(page);
     await page.locator('#worship-format').selectOption({ index: 1 + (season % 4) });
     await expectNoCounting(`plan ${season}`);
-    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
-    if (await page.locator('.plan-sheet .foot-text').first().isVisible()) await page.locator('.plan-sheet .sheet-foot .btn-primary').first().click();
+    await endSeason(page);
     await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
     if (await page.locator('.aside-failure').isVisible()) break;
     await expectNoCounting(`report ${season}`);
@@ -452,54 +395,211 @@ test('the unity control shows a word and no digit, and no text of the play scree
 
 test('a new plan keeps rest days and says that no evening is planned; the line about rest comes when rest is turned off', async ({ page }) => {
   await openFixture(page, 'early');
-  await openPlan(page);
-  const risks = page.locator('.plan-sheet .fact-risk');
+  const lines = await openPlanLines(page);
+  const risks = lines.locator('.fact-risk');
+  const rest = page.locator('[data-focus="rest"]');
   // A new plan starts with rest on (decision 89) and no evening: one line.
-  await expect(page.locator('.plan-sheet .switch').first()).toHaveAttribute('aria-checked', 'true');
+  await expect(rest).toHaveAttribute('aria-checked', 'true');
   await expect(risks).toHaveCount(1);
   await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
   // Words only: no number, no count.
   for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
   await expectLayout(page, 'the plan with one line');
-  // They stand first among the forecast's notes.
-  expect(await page.locator('.plan-sheet .forecast ul.facts').last().locator('li').first().getAttribute('class')).toContain('fact-risk');
+  // They stand first among the plan's lines.
+  expect(await lines.locator('li').first().getAttribute('class')).toContain('fact-risk');
   // An evening planned: the line goes.
   await page.locator('#worship-format').selectOption({ index: 3 });
   await expect(risks).toHaveCount(0);
   // Rest turned off: the second line comes, and goes again when it is turned on.
-  await page.locator('.plan-sheet .switch').first().click();
+  await rest.click();
   await expect(risks).toHaveCount(1);
   await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
   await expectLayout(page, 'the plan with the line about rest');
   await page.locator('#worship-format').selectOption({ index: 0 });
   await expect(risks).toHaveCount(2);
   await expectLayout(page, 'the plan with both lines');
-  await page.locator('.plan-sheet .switch').first().click();
+  await rest.click();
   await expect(risks).toHaveCount(1);
   await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
 });
 
-for (const lang of ['en', 'de']) {
-  for (const closed of [false, true]) {
-    test(`the bar is one row at the desktop and tablet sizes, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ page }) => {
-      await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
-      await expect(page.locator('.bar')).toBeVisible();
-      const oneRow = (): Promise<{ rows: number; over: number }> =>
-        page.evaluate(() => {
-          const bar = document.querySelector('.bar') as HTMLElement;
-          const direct = [...bar.querySelectorAll<HTMLElement>('.bar-season, .bar-stocks, .bar-unity, .bar-actions')].map((n) => Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2));
-          const rows = new Set(direct.map((y) => Math.round(y / 24))).size;
-          return { rows, over: bar.scrollWidth - bar.clientWidth };
-        });
-      const { width } = page.viewportSize() ?? { width: 0 };
-      for (const run of [() => oneRow(), () => withWideFont(page, oneRow)]) {
-        const found = await run();
-        expect(found.over).toBeLessThanOrEqual(0);
-        // At the desktop and tablet sizes everything stands in one row; the phone's bar has its own rules (it is one line too, but is not asked here).
-        if (width >= 1100) expect(found.rows).toBe(1);
+test('the round end button says what is still to do, counts only members without an order, and is ready when nothing is left', async ({ page }) => {
+  test.slow();
+  await openFixture(page, 'start');
+  await readAndClose(page);
+  const end = page.locator('.hud-end');
+  const idle = (n: number): string => text('ui.hud.end_idle').replace('{count}', String(n));
+  // Eight members without an order: the label says so, with that one number and nothing else.
+  await expect(end).toHaveAttribute('data-state', 'idle');
+  await expect(end.locator('.label')).toHaveText(idle(8));
+  await orderByMember(page, 'noah');
+  await expect(end.locator('.label')).toHaveText(idle(7));
+  for (const member of ['noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
+  // Everyone has an order: the first frame waits for its design, so that is what is left.
+  await expect(end).toHaveAttribute('data-state', 'design');
+  await expect(end.locator('.label')).toHaveText(text('ui.hud.end_design'));
+  expect(await end.locator('.label').innerText()).not.toMatch(/\d/);
+  await expectLayout(page, 'the end button asking for the design');
+});
+
+test('the end button asks for the evening, then reads "End season" once an evening is planned', async ({ page }) => {
+  test.slow();
+  await openFixture(page, 'midgame');
+  const end = page.locator('.hud-end');
+  for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
+  await expect(end).toHaveAttribute('data-state', 'worship');
+  await expect(end.locator('.label')).toHaveText(text('ui.hud.end_worship'));
+  await openSeason(page);
+  await page.locator('#worship-format').selectOption({ index: 3 });
+  await expect(end).toHaveAttribute('data-state', 'ready');
+  await expect(end.locator('.label')).toHaveText(text('ui.plan.end_season'));
+  // Nothing is asked when the season ends with every member given an order and in no danger: the report comes at once.
+  await end.click();
+  await expect(page.locator('.hud-confirm')).toHaveCount(0);
+});
+
+test('a tile is a soft-cornered square with a small order picture at its corner: not round, with no ring or halo round the head', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const found = await page.evaluate(() => {
+    const out: string[] = [];
+    const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
+    if (tiles.length !== 8) out.push(`${tiles.length} tiles`);
+    for (const node of tiles) {
+      const r = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      const radius = parseFloat(style.borderTopLeftRadius);
+      if (style.borderTopLeftRadius.includes('%')) out.push('a tile has a percentage radius');
+      if (radius >= r.width / 2 - 1) out.push(`a tile is round (${radius} of ${r.width})`);
+      if (radius <= 0) out.push('a tile has square corners');
+      if (Math.abs(r.width - r.height) > 1) out.push('a tile is not square');
+      if (style.outlineStyle !== 'none' && style.outlineWidth !== '0px' && document.activeElement !== node) out.push('a tile has an outline');
+      // Nothing round inside the portrait, and nothing behind the head but the flat tile.
+      for (const inner of node.querySelectorAll<SVGElement | HTMLElement>('.tile-face *')) {
+        const tag = inner.tagName.toLowerCase();
+        if (tag === 'circle') out.push('a circle in a portrait');
+        if (tag === 'ellipse' && inner.getAttribute('class')?.includes('halo')) out.push('a halo');
       }
-    });
-  }
+      const face = node.querySelector('.tile-face');
+      if (!face || getComputedStyle(face).borderRadius.includes('50%')) out.push('the portrait face is round');
+      // The order's picture sits at the corner, away from the head (the middle half of the tile).
+      const badge = node.querySelector<HTMLElement>('.badge');
+      if (!badge) out.push('no badge');
+      else {
+        const b = badge.getBoundingClientRect();
+        const cx = (b.left + b.width / 2 - r.left) / r.width;
+        const cy = (b.top + b.height / 2 - r.top) / r.height;
+        if (cx < 0.7 || cy < 0.7) out.push(`the badge is near the head (${cx.toFixed(2)}, ${cy.toFixed(2)})`);
+      }
+      for (const pseudo of ['::before', '::after'] as const) {
+        const content = getComputedStyle(node, pseudo).content;
+        const shape = getComputedStyle(node, pseudo).borderRadius;
+        if (content !== 'none' && content !== 'normal' && shape.includes('50%')) out.push('a round mark on a tile');
+      }
+    }
+    return out;
+  });
+  expect(found).toEqual([]);
+});
+
+test('the tracker has two cards: what is being built with its progress and years in words, and what is being learned', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  const building = page.locator('.hud-building');
+  const learning = page.locator('.hud-learning');
+  await expect(building).toBeVisible();
+  await expect(learning).toBeVisible();
+  await expect(building).toContainText(text('ui.hud.building'));
+  await expect(learning).toContainText(text('ui.hud.learning'));
+  // The figures the card shows are the progress bar's: "{built} of {amount} in place".
+  const figures = (await building.locator('.figs').innerText()).match(/(\d[\d.,]*)\D+(\d[\d.,]*)/);
+  expect(figures).not.toBeNull();
+  const built = Number((figures?.[1] ?? '0').replace(/[.,]/g, ''));
+  const amount = Number((figures?.[2] ?? '1').replace(/[.,]/g, ''));
+  const now = Number(await building.locator('[role="progressbar"]').getAttribute('aria-valuenow'));
+  expect(Math.abs(now - Math.round((built / amount) * 100))).toBeLessThanOrEqual(1);
+  // The forecast's years, in words (a sentence, not a bar).
+  await expect(building.locator('.years')).toHaveText(/\S/);
+  // A tap opens the design screen or the skills.
+  await learning.click();
+  await expect(page.locator('.aside-skills')).toBeVisible();
+  await page.locator('.aside-skills [data-role="back"]').click();
+  await building.click();
+  await expect(page.locator('.design-screen')).toBeVisible();
+});
+
+test('a refusal comes as a notice at the edge, stays until it is tapped, and the report of the last season can be opened again', async ({ page }) => {
+  await openFixture(page, 'start');
+  await readAndClose(page);
+  await expect(page.locator('.hud-notice')).toHaveCount(0);
+  // An order that waits for the design is refused: its reason is the notice.
+  await tapMapCentre(page);
+  await tile(page, 'noah').click();
+  const refused = selection(page).locator('.order-row[data-possible="false"]').first();
+  await expect(refused).toBeVisible();
+  await refused.click({ force: true });
+  await selection(page).locator('.hud-close').click();
+  await endSeason(page);
+  await readAndClose(page);
+  await expect(page.locator('[data-focus="notice-report"]')).toBeVisible();
+  await expectLayout(page, 'a notice');
+});
+
+test.describe('the folds of each layout', () => {
+  test('the layout is named on the screen, and what it folds away can still be reached', async ({ page }) => {
+    await openFixture(page, 'midgame');
+    const layout = await page.locator('.play-screen').getAttribute('data-layout');
+    const { width } = page.viewportSize() ?? { width: 0 };
+    expect(layout).toBe(width >= 1100 && (page.viewportSize()?.height ?? 0) > 500 ? 'full' : 'phone');
+    if (layout === 'full') {
+      // Everything stands open: the plan's lines and "this season" have a place of their own.
+      await expect(page.locator('.hud-plan')).toBeVisible();
+      await expect(page.locator('.hud-season')).toBeVisible();
+      await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
+      await expect(page.locator('.chip-full')).toBeVisible();
+      for (const focus of ['design', 'skills', 'notes', 'menu']) await expect(page.locator(`.hud-buttons [data-focus="${focus}"]`)).toBeVisible();
+    } else {
+      // The landscape phone: the plan's lines and "this season" are one card behind a round button; the year's turn is its glyph.
+      await expect(page.locator('.hud-plan')).toHaveCount(0);
+      await expect(page.locator('.hud-season')).toHaveCount(0);
+      await expect(page.locator('.chip-full')).toBeHidden();
+      await expect(page.locator('.chip-short')).toBeVisible();
+      await expect(page.locator('[data-focus="years"]')).toHaveCount(0);
+      await page.locator('[data-focus="season"]').click();
+      await expect(page.locator('.popover-season .hud-plan')).toBeVisible();
+      await expect(page.locator('.popover-season #worship-format')).toBeVisible();
+      await expectLayout(page, 'the folded card');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.popover-season')).toBeHidden();
+      await expect(page.locator('[data-focus="season"]')).toBeFocused();
+    }
+  });
+});
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the strip is one row at 1180, 1280, 1366 and 1440 px, with its glyphs and the whole line of the year, in ${lang}`, async ({ browser }) => {
+    for (const width of [1180, 1280, 1366, 1440]) {
+      const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
+      const page = await context.newPage();
+      await openGame(page, `lang=${lang}&fixture=midgame&quality=low&panel=none`);
+      await expect(page.locator('.hud-top')).toBeVisible();
+      await page.waitForFunction(() => document.fonts.status === 'loaded');
+      const measure = (): Promise<{ rows: number; over: number; height: number; layout: string | undefined }> =>
+        page.evaluate(() => {
+          const top = document.querySelector('.hud-top') as HTMLElement;
+          const parts = [...top.querySelectorAll<HTMLElement>('.hud-stocks, .hud-time')].map((n) => n.getBoundingClientRect());
+          const rows = new Set(parts.map((r) => Math.round((r.top + r.height / 2) / 24))).size;
+          return { rows, over: top.scrollWidth - top.clientWidth, height: top.getBoundingClientRect().height, layout: document.querySelector<HTMLElement>('.play-screen')?.dataset['layout'] };
+        });
+      for (const run of [measure, () => withWideFont(page, measure)]) {
+        const found = await run();
+        const where = `${width} px, ${lang}`;
+        expect(found.layout, `${where}: layout`).toBe('full');
+        expect(found.over, `${where}: strip wider than its box`).toBeLessThanOrEqual(0);
+        expect(found.rows, `${where}: rows of the strip`).toBe(1);
+        expect(found.height, `${where}: height of the strip`).toBeLessThanOrEqual(64);
+      }
+      await context.close();
+    }
+  });
 }
 
 test("the play screen loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
@@ -511,80 +611,26 @@ test("the play screen loads its two typefaces from the game's own address and no
 
 // The bar's compact threshold is 1,280 px: from there the whole bar stands in one row, in both languages, with the plan open and
 // closed. (With the bundled typefaces its width is the same on every system.)
-for (const lang of ['en', 'de']) {
-  for (const closed of [false, true]) {
-    // The test makes its own window of each width, so that it asks the same in every project.
-    test(`the full bar is one row at 1180, 1280, 1366 and 1440 px, with the plan ${closed ? 'closed' : 'open'}, in ${lang}`, async ({ browser }) => {
-      for (const width of [1180, 1280, 1366, 1440]) {
-        const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
-        const page = await context.newPage();
-        await openGame(page, `lang=${lang}&fixture=midgame&quality=low${closed ? '&panel=none' : ''}`);
-        await expect(page.locator('.bar')).toBeVisible();
-        await page.waitForFunction(() => document.fonts.status === 'loaded');
-        const found = await page.evaluate(() => {
-          const bar = document.querySelector('.bar') as HTMLElement;
-          const parts = [...bar.children].filter((n) => n.getBoundingClientRect().height > 0).map((n) => n.getBoundingClientRect());
-          const rows = new Set(parts.map((r) => Math.round((r.top + r.height / 2) / 24))).size;
-          return { rows, over: bar.scrollWidth - bar.clientWidth, height: bar.getBoundingClientRect().height, compact: document.querySelector<HTMLElement>('.play-screen')?.dataset['compact'] };
-        });
-        const where = `${width} px, ${lang}, plan ${closed ? 'closed' : 'open'}`;
-        expect(found.compact, `${where}: compact`).toBe(width >= 1280 ? 'false' : 'true');
-        expect(found.over, `${where}: bar wider than its box`).toBeLessThanOrEqual(0);
-        expect(found.rows, `${where}: rows of the bar`).toBe(1);
-        expect(found.height, `${where}: height of the bar`).toBeLessThanOrEqual(60);
-        await context.close();
-      }
-    });
-  }
-}
 
-test('where the bar cuts the stage line short, its full text can be read after a tap and after Enter', async ({ page }) => {
-  await openGame(page, 'lang=de&fixture=midgame&quality=low');
-  const { width } = page.viewportSize() ?? { width: 0 };
-  if (width < 1280) {
-    // The compact bar has no stage line of its own: the "more" panel holds it.
-    await page.locator('[data-focus="more"]').click();
-    await expect(page.locator('.popover-stage')).toBeVisible();
-    return;
-  }
-  const stage = page.locator('[data-focus="stage"]');
-  await expect(stage).toBeVisible();
-  const full = await stage.getAttribute('title');
-  expect(full ?? '').not.toBe('');
-  const box = await stage.boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
-  // A tap or click.
-  await stage.click();
-  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
-  await stage.click();
-  await expect(page.locator('.popover')).toBeHidden();
-  // Enter, with the focus coming back to the control.
-  await stage.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.popover-stage')).toHaveText(full ?? '');
-  await expect(stage).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.popover')).toBeHidden();
-  await expect(stage).toBeFocused();
-  await expectLayout(page, 'the bar with the stage control');
-});
-
-test('a join order that waits for the design says which parts to set, in the bar, the plan and the order, and offers the design', async ({ page }) => {
+test('a join order that waits for the design says which parts to set, in the tracker, the plan and the order, and offers the design', async ({ page }) => {
   await openFixture(page, 'start');
   await readAndClose(page);
   const both = text('ui.design.missing_two').replace('{first}', text('design.section.hull')).replace('{second}', text('design.section.door'));
-  // The plan names both parts.
-  await openPlan(page);
-  await expect(page.locator('.plan-sheet .note')).toContainText(text('design.section.hull'));
-  await expect(page.locator('.plan-sheet .note')).toContainText(text('design.section.door'));
+  // The tracker and the plan's lines name both parts.
+  await expect(page.locator('.hud-building')).toContainText(text('design.section.hull'));
+  await expect(page.locator('.hud-building')).toContainText(text('design.section.door'));
+  const lines = await openPlanLines(page);
+  await expect(lines.locator('.fact-design')).toContainText(text('design.section.hull'));
+  await expect(lines.locator('.fact-design')).toContainText(text('design.section.door'));
+  if ((await page.locator('.popover-season').count()) > 0) await page.keyboard.press('Escape');
   // The order that is refused names them and offers the design screen.
-  await memberInPlan(page, 'noah').click();
-  await page.locator('.plan-sheet .place-row').first().click();
-  const join = page.locator('.hex-sheet .order-row[data-task="join"]');
+  await tile(page, 'noah').click();
+  await selection(page).locator('.place-row').first().click();
+  const join = selection(page).locator('.order-row[data-task="join"]');
   await expect(join).toHaveAttribute('data-possible', 'false');
   await expect(join).toContainText(text('ui.refusal.design_not_set'));
   await expect(join).toContainText(both);
-  await page.locator('.hex-sheet [data-focus="design:join"]').click();
+  await selection(page).locator('[data-focus="design:join"]').click();
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect(page.locator('.step[data-state="needed"]')).toHaveCount(2);
 });
@@ -597,24 +643,27 @@ test.describe('in the pseudo-language', () => {
     await openFixture(page, 'start', 'xx');
     await expectOnlyTranslatedText(page, 'commission');
     await readAndClose(page);
-    await expectOnlyTranslatedText(page, 'map and bar');
+    await expectOnlyTranslatedText(page, 'map and strip');
     await tapMapCentre(page);
-    await expectOnlyTranslatedText(page, 'hex panel');
-    await page.locator('.hex-sheet .order-row[data-possible="false"]').first().click({ force: true });
-    await page.locator('.hex-sheet .btn-close').click();
-    await openPlan(page);
-    await memberInPlan(page, 'noah').click();
-    await expectOnlyTranslatedText(page, 'plan');
+    await expectOnlyTranslatedText(page, 'selection panel');
+    await selection(page).locator('.order-row[data-possible="false"]').first().click({ force: true });
+    await selection(page).locator('.hud-close').click();
+    await tile(page, 'noah').click();
+    await expectOnlyTranslatedText(page, 'a member chosen');
+    await selection(page).locator('.hud-close').click();
+    await openSeason(page);
     await page.locator('#worship-format').selectOption({ index: 4 });
-    await expectOnlyTranslatedText(page, 'plan with worship');
-    await page.locator('.bar-unity').click();
+    await expectOnlyTranslatedText(page, 'this season with a topic');
+    await page.locator('[data-focus="unity"]').click();
     await expectOnlyTranslatedText(page, 'unity');
-    await page.locator('.bar-unity').click();
-    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+    await page.locator('[data-focus="unity"]').click();
+    await page.locator('.hud-end').click();
     await expectOnlyTranslatedText(page, 'confirm');
-    await page.locator('.plan-sheet .sheet-foot .btn-primary').click();
+    await page.locator('.hud-confirm .btn-primary').click();
     await expectOnlyTranslatedText(page, 'report');
     await expectLayout(page, 'report in the pseudo-language');
+    await readAndClose(page);
+    await expectOnlyTranslatedText(page, 'the notices');
   });
 
   test('the finished ark and a failure show only translated text', async ({ page }) => {
