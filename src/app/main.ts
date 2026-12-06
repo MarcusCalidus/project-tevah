@@ -10,6 +10,7 @@ import { paletteCssText } from '../art/palette.ts';
 import { showPreview } from '../ui/preview.ts';
 import { mountShell } from '../ui/shell.ts';
 import { withDesignMismatch } from './forced-failure.ts';
+import { settleFonts } from './fonts.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import './style.css';
 
@@ -53,6 +54,8 @@ function saveLanguage(language: Language): void {
  * opens the design screen first; `still=1`, `quality=`, `hex=` and `zoom=` go to the map.
  */
 async function start(app: HTMLElement): Promise<void> {
+  // The typefaces are asked for at once and settled before anything is drawn (src/app/fonts.ts), so that no text changes face in view.
+  const fonts = settleFonts();
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
   const real = await createController({
@@ -60,6 +63,7 @@ async function start(app: HTMLElement): Promise<void> {
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture ? { fixture } : {}),
   });
+  await fonts;
   const controller = fixture && hooks.failure === 'design_mismatch' ? withDesignMismatch(real) : real;
   if (fixture && hooks.screen !== undefined && hooks.screen !== 'design') {
     // One of the side screens alone, for looking at it and for the browser tests.

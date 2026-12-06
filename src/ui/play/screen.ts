@@ -366,12 +366,26 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   /** Frames the ark once the map has drawn its first frame (before that its own opening view would take the camera back). */
   function frameArk(panel: HTMLElement | null, tries = 0): void {
     if (options.keepCamera === true) return;
+    if (tries === 0) root.dataset['arkFramed'] = '0';
     if (mapHost.dataset['mapReady'] !== '1' && tries < 200) {
       window.setTimeout(() => frameArk(panel, tries + 1), 50);
       return;
     }
     if (panel && !panel.isConnected) return;
     placeArk(panel);
+    markFramed(Number(mapHost.dataset['frames'] ?? '0'));
+  }
+
+  /**
+   * Says on the screen's root that the map has drawn a frame since the camera was put on the ark. A slow
+   * renderer can take seconds for that frame; a test waits for this mark and only then times the camera.
+   */
+  function markFramed(framesBefore: number, tries = 0): void {
+    if (Number(mapHost.dataset['frames'] ?? '0') > framesBefore || tries >= 1200) {
+      root.dataset['arkFramed'] = '1';
+      return;
+    }
+    window.setTimeout(() => markFramed(framesBefore, tries + 1), 50);
   }
 
   function placeArk(panel: HTMLElement | null): void {
