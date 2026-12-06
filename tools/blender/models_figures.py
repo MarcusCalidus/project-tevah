@@ -264,13 +264,13 @@ def fit_body(sex, height, wide=1.0, deep=1.0, bulk=0.0, v_shape=False):
 # (none of it is stated in the account); the "To check" list of the report names each choice.
 FIGURES = {
     "noah": dict(sex="male", height=1.72, wide=1.06, deep=1.04, skin="skin_middle", hair="hair_grey", beard="long",
-                 garment="cloth_flax", sash="cloth_brown", head="band", head_col="cloth_brown", age=1.0, coat="cloth_brown"),
+                 garment="cloth_flax", sash="cloth_brown", head="none", head_col="cloth_brown", age=1.0, coat="cloth_brown"),
     "shem": dict(sex="male", height=1.73, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark", beard="full",
                  garment="cloth_olive", sash="cloth_earth", head="wrap", head_col="cloth_undyed", age=0.0),
     "ham": dict(sex="male", height=1.70, wide=1.12, deep=1.1, skin="skin_deep", hair="hair_black", beard="full",
                 garment="cloth_madder", sash="cloth_dark", head="wrap_low", head_col="cloth_earth", age=0.0),
     "japheth": dict(sex="male", height=1.74, wide=0.93, deep=0.95, skin="skin_light", hair="hair_auburn", beard="full",
-                    garment="cloth_ochre", sash="cloth_brown", head="band", head_col="cloth_olive", age=0.0, coat="cloth_brown_light"),
+                    garment="cloth_ochre", sash="cloth_brown", head="none", head_col="cloth_olive", age=0.0, coat="cloth_brown_light"),
     "noah_wife": dict(sex="female", height=1.60, wide=1.04, deep=1.04, skin="skin_middle", hair="hair_grey_dark",
                       garment="cloth_brown_light", sash="cloth_dark", head="veil", head_col="cloth_undyed", age=1.0, coat="cloth_earth"),
     "shem_wife": dict(sex="female", height=1.61, wide=0.95, deep=0.96, skin="skin_tan", hair="hair_brown",
@@ -284,7 +284,7 @@ FIGURES = {
 # parameters; plainer and a little duller than the family; some men in a short tunic for work.
 VILLAGERS = {
     "smith": dict(sex="male", height=1.7, wide=1.12, deep=1.08, skin="skin_warm", hair="hair_dark", beard="short", hem="knee", sleeve_s=0.5,
-                  garment="cloth_bark", sash="leather", head="band", head_col="cloth_dun", apron=True, apron_col="leather"),
+                  garment="cloth_bark", sash="leather", head="none", head_col="cloth_dun", apron=True, apron_col="leather"),
     "man_a": dict(sex="male", height=1.68, wide=1.0, deep=1.0, skin="skin_tan", hair="hair_brown", beard="full", hem="knee", sleeve_s=0.5,
                   garment="cloth_dun", sash="cloth_bark", head="none", head_col="cloth_dun"),
     "man_b": dict(sex="male", height=1.71, wide=0.95, deep=0.95, skin="skin_deep", hair="hair_black", beard="short",
@@ -292,7 +292,7 @@ VILLAGERS = {
     "man_c": dict(sex="male", height=1.66, wide=1.08, deep=1.06, skin="skin_olive", hair="hair_dark", beard="full", hem="knee", sleeve_s=0.5,
                   garment="cloth_moss", sash="cloth_bark", head="wrap_low", head_col="cloth_ash"),
     "man_d": dict(sex="male", height=1.72, wide=1.0, deep=1.0, skin="skin_middle", hair="hair_grey_dark", beard="full",
-                  garment="cloth_sand", sash="cloth_dye_ochre", head="band", head_col="cloth_bark", coat="cloth_moss"),
+                  garment="cloth_sand", sash="cloth_dye_ochre", head="none", head_col="cloth_bark", coat="cloth_moss"),
     "herder": dict(sex="male", height=1.69, wide=0.97, deep=0.97, skin="skin_warm", hair="hair_black", beard="full", hem="knee", sleeve_s=0.5,
                    garment="cloth_rust_dull", sash="cloth_bark", head="wrap", head_col="cloth_moss"),
     "woman_a": dict(sex="female", height=1.59, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark",
@@ -1365,6 +1365,17 @@ def fit_head(cfg, body):
                 V[i] = anchor + np.array([q[0] * hs * jaw, q[1] * hs, q[2] * hs])
             else:
                 V[i] = anchor + np.array([q[0] * ns, q[1] * ns, q[2]])
+        # below the head the neck goes straight down into the collar: the slopes toward the shoulders,
+        # widened with it, stood out beside the collar as thin fins (the check of decision 118)
+        ring = V[(V[:, 2] > neck_z) & (V[:, 2] < neck_z + 0.03)]
+        if len(ring):
+            r_neck = float(np.percentile(np.hypot(ring[:, 0] - anchor[0], ring[:, 1] - anchor[1]), 60))
+            for i in range(len(V)):
+                if V[i, 2] < neck_z:
+                    d = np.array([V[i, 0] - anchor[0], V[i, 1] - anchor[1]])
+                    n = float(np.hypot(d[0], d[1]))
+                    if n > r_neck:
+                        V[i, 0], V[i, 1] = anchor[0] + d[0] * r_neck / n, anchor[1] + d[1] * r_neck / n
         top = float(V[:, 2].max())
         chin = neck_z + (chin - neck_z) * hs
         c = np.array([0.0, anchor[1] + (c[1] - anchor[1]) * hs, (top + chin) / 2])
@@ -1413,7 +1424,10 @@ def hair_and_beard(p, H, body, P, PW, cfg):
     head = t >= -1.0
     # hair: a cap over the crown and the back of the head; it meets the forehead in a soft line high
     # on the brow and stops at the nape
-    scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45)))
+    # the ears stay skin: a layer of hair over them stood out beside the head like small horns
+    # (the check of decision 118)
+    ear = np.abs(H["V"][:, 0] - H["c"][0]) > H["r"][0] * 0.97
+    scalp = head & ((t > 0.6) | ((t > 0.36) & (ca < 0.55)) | ((ca < -0.1) & (t > -0.45))) & ~ear
     thick = 0.018 if cfg["sex"] == "male" else 0.012
     rough = 0.012 if cfg.get("rough") else 0.003
 
@@ -1471,28 +1485,10 @@ def head_cover(p, H, body, P, PW, cfg, sm):
 
         shell(p, H["V"], H["F"], H["N"], sel, off, col, "garment", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), close_edge=0.012,
               uvf=lambda i: atlas_uv("wrap", (a[i] + math.pi) / (2 * math.pi), (t[i] + 0.2) / 1.2))
-    elif kind == "band":
-        head_band(p, H, body, cfg, col)
     elif kind == "veil":
         veil(p, body, P, PW, cfg, H["c"], H["r"], sm, col)
-    # "none": bare head, the hair shows
-
-
-def head_band(p, H, body, cfg, col):
-    """A rolled cloth band tied round the head above the brow, lying on the hair and the forehead:
-    a layer over the head's own faces in a strip round it (lower at the back), so it hugs the head
-    from every side and never stands off it as a ring."""
-    t, a = H["t"], H["a"]
-    ca = np.cos(a)
-    mid = 0.5 - 0.22 * np.clip(-ca, 0.0, 1.0)
-    ear = np.abs(H["V"][:, 0] - H["c"][0]) > H["r"][0] * 0.97
-    sel = (t >= -1.0) & (np.abs(t - mid) <= 0.17) & ~ear
-
-    def off(i):
-        return 0.026 + 0.004 * n3(Vector(H["V"][i] * 20), 1.0, 7.0)
-
-    shell(p, H["V"], H["F"], H["N"], sel, off, col, "garment", lambda X: np.tile(np.eye(NB)[BI["head"]], (len(X), 1)), close_edge=0.006,
-          uvf=lambda i: atlas_uv("wrap", (a[i] + math.pi) / (2 * math.pi), (t[i] + 0.2) / 1.2))
+    # "none": bare head, the hair shows (no figure wears a head band: its ends stood out beside the
+    # hair like small horns, decision 118)
 
 
 def veil(p, body, P, PW, cfg, hc, hr, sm, col):
@@ -1804,6 +1800,9 @@ def lod_object(obj, rig, target_tris):
     dm.use_collapse_triangulate = True
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(cp.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    # the collapse can leave a face twice over the same three corners (where the two layers of a thin
+    # garment edge fold onto each other): those copies are removed here, not by the exporter's warning
+    me.validate(verbose=False)
     cp.modifiers.remove(dm)
     cp.data = me
     cp.name = obj.name + "_lod1"

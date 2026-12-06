@@ -46,13 +46,14 @@ Third-party data that the build scripts read. It does not ship with the game; th
 | [`tools/blender/models_nature.py`](../tools/blender/models_nature.py) | 9 | model | `assets/models/` |
 | [`tools/blender/models_props.py`](../tools/blender/models_props.py) | 6 | model | `assets/models/` |
 | [`tools/blender/models_trees.py`](../tools/blender/models_trees.py) | 3 | model | `assets/models/` |
+| [`tools/blender/portraits.py`](../tools/blender/portraits.py) | 8 | texture | `assets/textures/portraits/` |
 | [`tools/blender/textures.py`](../tools/blender/textures.py) | 2 | texture | `assets/textures/needle_cards/` |
 
 ## Totals
 
 | Kind | From others: files | From others: size | Our own: files | Our own: size |
 | --- | --- | --- | --- | --- |
-| models | 42 | 3.76 MB | 106 | 8.03 MB |
-| textures | 31 | 10.28 MB | 8 | 315.5 KB |
+| models | 42 | 3.68 MB | 106 | 8.03 MB |
+| textures | 31 | 10.28 MB | 16 | 335.2 KB |
 | fonts | 2 | 553.1 KB | 0 | 0 B |
-| all | 75 | 14.58 MB | 114 | 8.34 MB |
+| all | 75 | 14.50 MB | 122 | 8.36 MB |
