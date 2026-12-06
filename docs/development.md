@@ -189,6 +189,7 @@ A test runs only in a project where it asserts something: a spec that does not a
 | `pseudo-walk.spec.ts` (walk over all fixtures, lowest quality, still map) | Y | Y | Y | Y | Y | no (same viewport as phone-landscape, where it runs unthrottled; which text is shown does not depend on the processor's speed: the lead's decision) | no |
 | `play.spec.ts` (the play screen; the three sizes of the gate only) | Y | Y | Y | no (see `rotate-screens`) | no | no | no |
 | `play-narrow.spec.ts` (the play screen on an upright tablet and in narrow windows: layout, plan, hex panel, report, bar screens, one season) | no | no | no | no | Y | no | no |
+| `fonts.spec.ts` (the two typefaces: no change of face in view with the files late or early; which kind of text takes which face) | Y | Y | Y | no | Y | no | no |
 | `closing.spec.ts` (the finished ark: the map behind the closing, the whole ark in view, "Look at the ark") | Y | Y | Y | no | Y | no | no |
 | `screens.spec.ts`, `design.spec.ts`, `title.spec.ts` | Y | Y | Y | no (see `rotate-screens`) | Y | Y | no |
 | `rotate-screens.spec.ts` (the rotate screen hides every screen the specs above open) | no | no | no | Y | no | no | no |

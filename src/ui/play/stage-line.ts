@@ -9,6 +9,7 @@ export function stageLine(view: PlayerView): string {
   if (!stage) return t('ui.bar.stage_none');
   const waiting = missingLine(stage.designMissing, { one: 'ui.bar.stage_design', two: 'ui.bar.stage_design_two' }, { stage: t(stageKey(stage.stage)) });
   if (waiting !== null) return waiting;
-  if (stage.amount === null) return t('ui.bar.stage_progress', { stage: t(stageKey(stage.stage)), built: 0, amount: 0 });
+  // No amount and nothing missing: only the stage's name.
+  if (stage.amount === null) return t(stageKey(stage.stage));
   return t('ui.bar.stage_progress', { stage: t(stageKey(stage.stage)), built: Math.floor(stage.built), amount: stage.amount });
 }
