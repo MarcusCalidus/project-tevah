@@ -2,8 +2,8 @@
  * What lies over the ground by hex: fog over unexplored hexes, and the state of each region. The
  * art paints both (art/overlays.ts) into one flat picture that the ground's shader lays on the
  * relief:
- *   - threatened: a light amber wash and a dashed amber rim along the region's outline;
- *   - unsafe: a dark solid wash and a heavy solid rim;
+ *   - threatened: a light amber wash, stronger along the region's outline and fading inward, and a thin dashed amber rim;
+ *   - unsafe: a darker wash, stronger along the outline and fading inward, and a thin solid dark rim;
  * they differ in lightness and in the rim's pattern, not only in hue, and neither has stripes.
  * A small data texture holds the same state per hex for the shaders of objects (unsafe darkens them).
  * A change repaints only the hexes whose state changed.
