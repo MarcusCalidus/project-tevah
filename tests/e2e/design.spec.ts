@@ -38,6 +38,32 @@ for (const fixture of FIXTURES_SHOWN) {
   });
 }
 
+test('the parts stand in the design\'s order, and both parts that the frame waits for are marked as needed, and named', async ({ page }) => {
+  await open(page, 'start');
+  const order = await page.locator('.step').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['section']));
+  expect(order).toEqual(['hull', 'door', 'decks', 'compartments', 'coating', 'window']);
+  await expect(step(page, 'hull')).toHaveAttribute('data-state', 'needed');
+  await expect(step(page, 'door')).toHaveAttribute('data-state', 'needed');
+  await expect(step(page, 'decks')).toHaveAttribute('data-state', 'not_set');
+  const hullName = text('en', 'design.section.hull');
+  const doorName = text('en', 'design.section.door');
+  const note = page.locator('.locked-note');
+  await expect(note).toHaveText(text('en', 'ui.design.missing_two').replace('{first}', hullName).replace('{second}', doorName));
+  // The hull is set: the entrance alone is still missing.
+  await option(page, 'hull_material', 'resinous').click();
+  await option(page, 'hull_length', 300).click();
+  await option(page, 'hull_width', 50).click();
+  await option(page, 'hull_height', 30).click();
+  await expect(step(page, 'hull')).not.toHaveAttribute('data-state', 'needed');
+  await expect(step(page, 'door')).toHaveAttribute('data-state', 'needed');
+  await expect(note).toHaveText(text('en', 'ui.design.missing_one').replace('{part}', doorName));
+  // The entrance is set: nothing is missing.
+  await step(page, 'door').click();
+  await option(page, 'door_position', 'side').click();
+  await expect(step(page, 'door')).not.toHaveAttribute('data-state', 'needed');
+  await expect(page.locator('.locked-note')).toHaveCount(0);
+});
+
 test('the commission text of every part comes from the translation files', async ({ page }) => {
   await open(page, 'start');
   for (const section of SECTIONS) {

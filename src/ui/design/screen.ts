@@ -17,6 +17,7 @@ import { DESIGN_SECTIONS } from '../../sim/index.ts';
 import type { DesignOption, DesignParameterDef, DesignParameterId, DesignValues, PlayerView, SectionId } from '../../sim/index.ts';
 import { createCheckMark } from '../mark.ts';
 import { refusalText } from '../refusal.ts';
+import { missingLine } from './missing.ts';
 import { label, number } from '../text.ts';
 import type { DesignHost, RefusalId } from './host.ts';
 import { isSet, orderOptions, parametersOf, sectionAmount, withValue } from './stages.ts';
@@ -64,7 +65,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): 
 
 function stateOf(view: PlayerView, section: SectionId): StepState {
   if (view.lockedSections.includes(section)) return 'locked';
-  if (!isSet(view.design, section)) return view.designNeeded === section ? 'needed' : 'not_set';
+  if (!isSet(view.design, section)) return view.designMissing.includes(section) ? 'needed' : 'not_set';
   const inProgress = view.stages.some((stage) => stage.section === section && (stage.current || stage.built > 0));
   return inProgress ? 'building' : 'set';
 }
@@ -327,6 +328,9 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
       label(note, 'ui.controller_refusal.season_failed');
       notices.append(note);
     }
+    // What still has to be set before the stage that waits can be worked on (the hull's frame waits for the hull and the entrance).
+    const waiting = missingLine(current.designMissing, { one: 'ui.design.missing_one', two: 'ui.design.missing_two' });
+    if (waiting !== null) notices.append(Object.assign(el('p', 'locked-note'), { textContent: waiting }));
     const status = el('p', 'status');
     status.setAttribute('role', 'status');
     if (refusal !== null) {
