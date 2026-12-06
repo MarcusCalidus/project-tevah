@@ -13,6 +13,13 @@ const read = (file: string): string => readFileSync(file, 'utf8');
 /** The code of a file without its comments, which may name what the code must not do. */
 const code = (file: string): string => read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
+/** An audio element, however it is made. */
+const ELEMENT = /\bAudio\(|HTML(?:Audio|Media)Element|createElement\(\s*['"`](?:audio|video)|createMediaElementSource|MediaElementAudioSourceNode|<audio/;
+/** Sound that was recorded: a decoded file, a microphone. */
+const RECORDED = /decodeAudioData|getUserMedia|mediaDevices|createMediaStreamSource|MediaRecorder/;
+/** A request: `fetch` as a word, however it is reached, and code or data loaded while the game runs. */
+const REQUEST = /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|\bimport\(|importScripts|new Worker\(/;
+
 /** What the test uses of the game's sound (`Audio` in src/audio/index.ts). */
 interface Sound {
   unlock(): Promise<void>;
@@ -29,8 +36,20 @@ describe('the sound follows its rules', () => {
   });
 
   it('is synthesized: no audio element, no decoded file, no microphone, no request', () => {
-    const forbidden = /new Audio\(|HTMLAudioElement|createMediaElementSource|MediaElementAudioSourceNode|decodeAudioData|getUserMedia|MediaRecorder|\bfetch\(|XMLHttpRequest|<audio/;
-    for (const file of audio) expect(code(file), rel(file)).not.toMatch(forbidden);
+    for (const file of audio) {
+      expect(code(file), rel(file)).not.toMatch(ELEMENT);
+      expect(code(file), rel(file)).not.toMatch(RECORDED);
+      expect(code(file), rel(file)).not.toMatch(REQUEST);
+    }
+  });
+
+  it('the test of forbidden ways sees them, and lets the game\'s own names through', () => {
+    for (const way of ["new Audio('a.mp3')", "document.createElement('audio')", 'document.createElement( "audio" )', '<audio src="a.ogg">']) expect(way).toMatch(ELEMENT);
+    for (const way of ["fetch('a.wav')", "globalThis['fetch']", 'await import(name)', 'new WebSocket(url)']) expect(way).toMatch(REQUEST);
+    for (const fine of ['createAudio()', 'export interface Audio {', "createElement('canvas')", "import { play } from './engine/player.ts';"]) {
+      expect(fine).not.toMatch(ELEMENT);
+      expect(fine).not.toMatch(REQUEST);
+    }
   });
 
   it('does not work around Silent Mode on iPhone and iPad: no audio session setting', () => {

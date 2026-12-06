@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../../../src/audio/catalog.ts';
 import { CHECKS } from '../../../src/audio/audition/checks.ts';
+import { HORNS, STRINGS } from '../../../src/audio/engine/ensemble-kinds.ts';
 import { beatsOf, parseLine } from '../../../src/audio/music/score.ts';
 import type { EnsembleId, Piece } from '../../../src/audio/music/score.ts';
 import { buildTimeline, positionAt } from '../../../src/audio/music/timeline.ts';
@@ -76,6 +77,13 @@ describe('turning a piece into timed events', () => {
     const events = buildTimeline(piece([{ section: 's', harp: ['[G2+D3+G3]:4'] }])).events;
     expect(events.map((event) => (event.part === 'harp' ? event.midi : 0))).toEqual([43, 50, 55]);
     expect((events[2]?.time ?? 0) - (events[0]?.time ?? 0)).toBeGreaterThan(0.04);
+  });
+
+  it('numbers the strings of a rolled chord from the lowest, so that the harp can let them ring together', () => {
+    const events = buildTimeline(piece([{ section: 's', harp: ['[G2+D3+G3]:2 A2:2', 'G4:1 [Bb4+D5]:3'] }])).events;
+    const strings = (voice: number): number[] => events.flatMap((event) => (event.part === 'harp' && event.voice === voice ? [event.string] : []));
+    expect(strings(0)).toEqual([0, 1, 2, 0]);
+    expect(strings(1)).toEqual([0, 0, 1]);
   });
 
   it('lets the voices sing a chord together and hold every note for its full length', () => {
@@ -257,12 +265,21 @@ function read(written: Piece) {
     /** Every loudness that is written in the piece. */
     levels: written.bars.flatMap((bar) => Object.values(bar.level ?? {})),
     /** Each bar of the pipe as text: its notes, and where in the bar each begins. Bars without the pipe are left out. */
-    pipeBars: (what: 'notes' | 'rhythm'): string[] =>
-      written.bars
-        .map((_bar, index) => pipe.filter((event) => event.bar === index + 1 && event.duration > 0.1))
-        .filter((events) => events.length > 0)
-        .map((events) => events.map((event) => `${what === 'notes' ? `${event.midi}@` : ''}${(Math.round(((event.time - (timeline.barTimes[event.bar - 1] as number)) / beat) * 100) / 100).toFixed(2)}`).join(' ')),
+    pipeBars: (what: 'notes' | 'rhythm'): string[] => written.bars.flatMap((_bar, index) => pipeBar(index + 1, what) ?? []),
+    pipeBar,
   };
+
+  /**
+   * One bar of the pipe as text, or nothing if the pipe rests in it. Where a note begins is counted in the bar's
+   * own beats, so a bar played slower or faster reads the same.
+   */
+  function pipeBar(number: number, what: 'notes' | 'rhythm' = 'notes'): string | undefined {
+    const from = timeline.barTimes[number - 1] as number;
+    const own = ((timeline.barTimes[number] ?? timeline.length) - from) / written.meter;
+    const events = pipe.filter((event) => event.bar === number && event.duration > 0.1);
+    if (events.length === 0) return undefined;
+    return events.map((event) => `${what === 'notes' ? `${event.midi}@` : ''}${(Math.round(((event.time - from) / own) * 100) / 100).toFixed(2)}`).join(' ');
+  }
 }
 
 /**
@@ -290,9 +307,9 @@ const THEMES = MUSIC.filter(([id]) => id !== INTRO.id);
 describe.each(MUSIC)('every piece of music: %s', (_id, written) => {
   const { timeline, pipe, harp, voices, men, women, strings, horns, pipeBars } = read(written);
 
-  it('lasts between three quarters of a minute and two minutes', () => {
+  it('lasts between three quarters of a minute and a minute and three quarters; the intro, which is played once, up to two minutes', () => {
     expect(timeline.length).toBeGreaterThan(45);
-    expect(timeline.length).toBeLessThan(120);
+    expect(timeline.length).toBeLessThan(written.id === INTRO.id ? 120 : 105);
   });
 
   it('is sorted, and every event is at a time and loudness that can be played', () => {
@@ -387,7 +404,7 @@ describe('the pieces are one score, and each has a tune of its own', () => {
 });
 
 describe('the intro', () => {
-  const { timeline, pipe, harp, voices, women, strings, horns, drum, tune, sections } = read(INTRO);
+  const { timeline, pipe, harp, voices, women, strings, horns, drum, tune, sections, pipeBar } = read(INTRO);
   const title = read(TITLE_THEME);
   const barsOf = (section: string): number[] => sections.flatMap((name, index) => (name === section ? [index + 1] : []));
   /** Where a section begins and ends, in seconds. */
@@ -425,13 +442,29 @@ describe('the intro', () => {
     }
   });
 
-  it('leaves the harp alone where the instruction panel is read: nothing else sounds or rings on, and nothing swells', () => {
+  it('shares bars of its tune with the title theme only, and only the ones it is there to say: the answer in between is its own', () => {
+    // One or two notes are not yet a tune: a single held note ends many a phrase.
+    const mine = INTRO.bars.map((_bar, index) => index + 1).filter((number) => (pipeBar(number)?.split(' ').length ?? 0) >= 3);
+    expect(mine.length).toBeGreaterThan(8);
+    for (const [id, written] of THEMES) {
+      const theirs = new Set(read(written).pipeBars('notes'));
+      const shared = mine.filter((number) => theirs.has(pipeBar(number) as string));
+      expect(shared, id).toEqual(id === TITLE_THEME.id ? [8, 9, 28, 29, 30] : []);
+    }
+  });
+
+  it('leaves the harp alone where the instruction panel is read: every other part has ended and been let go before it, none begins in it, and the harp stays level', () => {
     const [from, until] = span('still');
+    // Seconds an instrument still sounds after the written end of a note: the longest release of the strings and
+    // the horns, of the pipe (engine/pipe.ts) and of the voices (engine/voices.ts), and the longest stroke of the
+    // drum (dsp/drum.ts). The room is not counted: what was played before dies away in it, as in any hall, and
+    // that can only be heard, not read from the notes.
+    const lettingGo = { pipe: 0.25, strings: STRINGS.release[1], horns: HORNS.release[1], voices: 0.6, drum: 1.6 };
     for (const event of timeline.events) {
       if (event.part === 'harp') continue;
       const end = event.time + ('duration' in event ? event.duration : 0);
       // A stroke of the drum is a hair early or late, as a hand plays it.
-      expect(end <= from + 0.03 || event.time >= until - 0.03, `${event.part} in bar ${event.bar}`).toBe(true);
+      expect(end + lettingGo[event.part] <= from || event.time >= until - 0.03, `${event.part} in bar ${event.bar}`).toBe(true);
     }
     expect(harp.filter((event) => event.time >= from && event.time < until).length).toBeGreaterThan(12);
     const levels = barsOf('still').map((number) => INTRO.bars[number - 1]?.level?.harp ?? 0);
@@ -644,13 +677,21 @@ describe('the market', () => {
 });
 
 describe('danger', () => {
-  const { pipe, voices, men, women, drum, levels, beat } = read(DANGER);
+  const { timeline, pipe, voices, men, women, drum, levels, beat } = read(DANGER);
 
+  // Only the pipe and the voices can hold a sound: a plucked string and a drum stroke die away by themselves.
   it('is never a held drone: no blown or sung pitch sounds longer than half a bar, also not by being begun again at once', () => {
     for (const event of [...pipe, ...voices]) expect(event.duration, `bar ${event.bar}`).toBeLessThanOrEqual(2 * beat + 1e-9);
     expect(longestHeld(pipe)).toBeLessThanOrEqual(2 * beat + 1e-9);
     expect(longestHeld(men)).toBeLessThanOrEqual(2 * beat + 1e-9);
     expect(longestHeld(women)).toBeLessThanOrEqual(2 * beat + 1e-9);
+  });
+
+  it('holds nothing across the seam either when it is played round and round', () => {
+    const twice = <E extends { readonly time: number }>(events: readonly E[]): E[] => [...events, ...events.map((event) => ({ ...event, time: event.time + timeline.length }))];
+    expect(longestHeld(twice(pipe))).toBeLessThanOrEqual(2 * beat + 1e-9);
+    expect(longestHeld(twice(men))).toBeLessThanOrEqual(2 * beat + 1e-9);
+    expect(longestHeld(twice(women))).toBeLessThanOrEqual(2 * beat + 1e-9);
   });
 
   it('the test of a held pitch sees a chord that is sung twice running', () => {
