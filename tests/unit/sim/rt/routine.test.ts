@@ -7,9 +7,8 @@ import { working } from '../../../../src/sim/rt/draft.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
-import { nextDue, ticksHome } from '../../../../src/sim/rt/routine.ts';
+import { nextDue, nextFallow, ticksHome } from '../../../../src/sim/rt/routine.ts';
 import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
-import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
 import { ACCOUNT, acting, allExplored, allHome, isHome, member, patchRt, play, PRAYER, runUntil, stillRegions, withMembers, withRegions } from './helpers.ts';
 
@@ -218,14 +217,15 @@ describe('rules section 7: never without all eight', () => {
     expect(member(state, 'noah').order?.stage).toBe('going');
   });
 
-  it('puts the evening off while a member has no way home: nobody is held, work goes on, the seasons count as kept; held once the way is open', () => {
+  it('puts the evening off while a member has no way home: nobody is held, work goes on, the seasons count as kept; held at the next `fallow` once the way is open', () => {
     const start = spread();
     const s = play(start, DUE - 700).state;
-    // ham_wife is put in river_bend, which becomes unsafe around her before the family is called: she has no way home.
+    // japheth_wife is put in river_bend, which becomes unsafe around her before the family is called:
+    // she has no way home. The farmer works on.
     const inside = map.hexes.findIndex((h) => h.region === 'river_bend' && h.terrain === 'plain');
-    const cut = withRegions(withMembers(s, { ham_wife: { where: { kind: 'place', hex: inside }, route: [], role: null, zone: null } }), { river_bend: 'unsafe' });
+    const cut = withRegions(withMembers(s, { japheth_wife: { where: { kind: 'place', hex: inside }, route: [], role: null, zone: null } }), { river_bend: 'unsafe' });
     const stays = new Set<string>();
-    const late = play(cut, DUE + 2 * SEASON_TICKS, {}, (before, after) => {
+    const late = play(cut, DUE + SEASON_TICKS, {}, (before, after) => {
       stays.add(after.routine.stay);
       // Nobody is called or held at home for the evening.
       if (before.tick > DUE - 600) for (const m of after.members) expect(m.why === 'called_home', `${m.id} at ${before.tick}`).toBe(false);
@@ -233,23 +233,33 @@ describe('rules section 7: never without all eight', () => {
     expect(late.events.filter((e) => e.event.id === 'worship')).toEqual([]);
     expect([...stays]).not.toContain('called');
     expect(late.state.routine.stay).toBe('put_off');
-    expect(member(late.state, 'ham_wife')).toMatchObject({ doing: 'idle', why: 'no_way' });
+    expect(member(late.state, 'japheth_wife')).toMatchObject({ doing: 'idle', why: 'no_way' });
     // Work goes on: the fellers and the hewer at their work, not at home.
     for (const id of ['noah', 'shem', 'japheth'] as const) expect(isHome(late.state, id), id).toBe(false);
     // The seasons count as kept meanwhile: the evening is called and put off, not neglected.
     expect(late.state.routine.worshipKept).toBe(true);
     expect(late.state.worshipNeglect).toBe(0);
-    // The region is open again: the family is called at once, and the evening held when all eight are home.
+    // The region is open again at the start of season 12 (sowing): the coming home becomes due at the
+    // start of the next `fallow`, season 15, with the evening it was put off with; sowing, tending and
+    // the harvest before it are worked.
     const open = patchRt(late.state, { regions: late.state.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'safe', changeAt: -1 } : r)) });
-    expect(play(open, open.tick + 1).state.routine.stay).toBe('called');
-    let home = -1;
-    const { events, state } = play(open, open.tick + 1500, {}, (_, after) => {
-      if (home < 0 && allHome(after)) home = after.tick;
+    expect(seasonOfTick(open.tick)).toBe('sowing');
+    const next = play(open, open.tick + 1).state;
+    expect(next.routine).toMatchObject({ stay: 'none', dueSeason: 15, offCalendar: true, evening: PRAYER, worshipKept: true });
+    const fields: Record<string, number> = {};
+    const { events, state } = play(open, 15 * SEASON_TICKS + STAY + 5, {}, (before, after) => {
+      const season = seasonOfTick(before.tick);
+      fields[season] = Math.max(fields[season] ?? 0, after.fields.reduce((a, f) => a + (season === 'harvest' ? f.reaped : f.sown), 0));
     });
-    const evening = events.find((e) => e.event.id === 'worship');
-    expect(evening?.tick).toBe(home);
-    // Put off: the next one is the next on the calendar, season 23 (more than four seasons after the stay).
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick, e.event.params.format])).toEqual([[15 * SEASON_TICKS, 'prayer']]);
+    expect(fields.sowing).toBeGreaterThan(10);
+    expect(fields.harvest).toBeGreaterThan(10);
+    // After it, the gap rule as built: season 23 is more than four seasons after the stay's end.
     expect(state.routine).toMatchObject({ stay: 'none', dueSeason: 23 });
+  });
+
+  it('puts a put-off evening at the start of the next `fallow` that begins at or after the way opens', () => {
+    expect([nextFallow(0), nextFallow(3 * SEASON_TICKS), nextFallow(3 * SEASON_TICKS + 1), nextFallow(12 * SEASON_TICKS), nextFallow(7799), nextFallow(7800)]).toEqual([3, 3, 7, 15, 27, 27]);
   });
 
   it('takes the call back when a member loses the way home after it: those at home go back to work at once', () => {
@@ -459,56 +469,51 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(m.lowest.larder).toBeGreaterThan(10);
   });
 
-  it('seed 7: the evening put off while a feller is cut off holds nobody and year 7 is sown; held late, at the start of harvest, it takes year 7’s harvest, and the food runs out at the end of season 30', () => {
+  it('seed 7: the evening put off while a feller is cut off holds nobody; held at the next `fallow`, after year 7 is sown and reaped; fed for twelve years', () => {
     // What happens, and is asserted here (the step-21 safety check and recall are not built yet):
     // shem's wood zone reaches into the lower river; it becomes threatened at the end of season 19
     // and unsafe at the end of season 21 with him inside: he has no way home. The coming home due at
     // season 23 is called at tick 6650 and put off at once: nobody is held, year 7 (season 24) is
-    // sown. The lower river is safe again at the end of season 25 (tick 7799): the family is called at
-    // tick 7800, the first of year 7's harvest; shem is home last, the evening begins at 8059, the rest
-    // ends at 8349, after the harvest season's end (8099): nothing of year 7's crop is reaped, and the
-    // fields are cleared at the end of fallow. The household eats its last at the end of season 30:
-    // `food_out`, 7.3 food for a meal of 8. (In the full game shem inside a region when it becomes
-    // unsafe fails with `member_in_danger` at the end of season 21, and the recall answers the alert.)
+    // sown. The lower river is safe again at the end of season 25 (tick 7799): the coming home becomes
+    // due at the start of year 7's `fallow` (season 27, tick 8100); the harvest of season 26 is reaped;
+    // the family is called in time and the evening is held at 8100, the rest ends at 8390, and the next
+    // is the calendar's season 35. The household is fed for twelve years. (In the full game shem inside
+    // a region when it becomes unsafe fails with `member_in_danger` at the end of season 21, and the
+    // recall answers the alert.)
     const m = sowingAndLarder();
-    const stays: [number, string][] = [];
+    const stays: [number, string, number][] = [];
     const reaped: Record<number, number> = {};
-    let s = carefulGame(7);
     const events: { tick: number; id: string; region: unknown }[] = [];
-    let failure: { tick: number; id: string; available: unknown } | null = null;
-    while (s.tick < 48 * SEASON_TICKS && !failure) {
-      const r = tick(s);
-      if (!r.ok) {
-        failure = { tick: s.tick, id: r.failure.id, available: r.failure.params.available };
-        break;
-      }
-      m.each(s, r.state);
-      if (r.state.routine.stay !== s.routine.stay) stays.push([s.tick, r.state.routine.stay]);
-      const season = Math.floor(s.tick / SEASON_TICKS);
-      if (seasonOfTick(s.tick) === 'harvest') reaped[season] = Math.max(reaped[season] ?? 0, r.state.fields.reduce((a, f) => a + f.reaped, 0));
-      for (const e of r.events) if (e.id === 'worship' || (e.id.startsWith('region_') && e.params.region === 'lower_river')) events.push({ tick: s.tick, id: e.id, region: e.params.region });
+    const { state } = play(carefulGame(7), 48 * SEASON_TICKS, {}, (before, after, told) => {
+      m.each(before, after);
+      if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay, after.routine.dueSeason]);
+      const season = Math.floor(before.tick / SEASON_TICKS);
+      if (seasonOfTick(before.tick) === 'harvest') reaped[season] = Math.max(reaped[season] ?? 0, after.fields.reduce((a, f) => a + f.reaped, 0));
+      for (const e of told) if (e.id === 'worship' || (e.id.startsWith('region_') && e.params.region === 'lower_river')) events.push({ tick: before.tick, id: e.id, region: e.params.region });
       // While the coming home is put off nobody is held at home for it.
-      if (r.state.routine.stay === 'put_off') for (const x of r.state.members) expect(x.why === 'called_home', `${x.id} at ${s.tick}`).toBe(false);
-      s = r.state;
-    }
-    expect(events).toEqual([
+      if (after.routine.stay === 'put_off') for (const x of after.members) expect(x.why === 'called_home', `${x.id} at ${before.tick}`).toBe(false);
+    });
+    expect(events.filter((e) => e.tick < 9000)).toEqual([
       { tick: 0, id: 'worship', region: undefined },
       { tick: 3300, id: 'worship', region: undefined },
       { tick: 5999, id: 'region_threatened', region: 'lower_river' },
       { tick: 6599, id: 'region_unsafe', region: 'lower_river' },
       { tick: 7799, id: 'region_safe', region: 'lower_river' },
-      { tick: 8059, id: 'worship', region: undefined },
+      { tick: 8100, id: 'worship', region: undefined },
     ]);
-    expect(stays.filter(([t]) => t > 6000)).toEqual([
-      [6650, 'put_off'],
-      [7800, 'called'],
-      [8059, 'evening'],
-      [8179, 'rest'],
-      [8349, 'none'],
+    expect(stays.filter(([t]) => t > 6000 && t < 9000)).toEqual([
+      [6650, 'put_off', 23],
+      [7800, 'none', 27],
+      [7841, 'called', 27],
+      [8100, 'evening', 27],
+      [8220, 'rest', 27],
+      [8390, 'none', 35],
     ]);
+    // Year 7 sown and reaped, and every year after.
     expect(m.sown[6]).toBeGreaterThan(30);
-    expect(reaped[26]).toBe(0);
-    expect(reaped[22]).toBeGreaterThan(30);
-    expect(failure).toEqual({ tick: 9299, id: 'food_out', available: 7.3 });
+    expect(reaped[26]).toBeGreaterThan(20);
+    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
+    expect(state.tick).toBe(48 * SEASON_TICKS);
+    expect(m.lowest.larder).toBeCloseTo(10.95, 2);
   });
 });
