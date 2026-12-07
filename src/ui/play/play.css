@@ -1770,7 +1770,7 @@ svg.glyph .glyph-dashed {
   .play-screen[data-layout='full'] .hud-top {
     gap: 4px;
     padding-left: 8px;
-    padding-right: 8px;
+    padding-right: max(12px, env(safe-area-inset-right));
   }
 
   .play-screen[data-layout='full'] .hud-time {
