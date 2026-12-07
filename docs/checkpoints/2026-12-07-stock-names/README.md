@@ -2,7 +2,7 @@
 
 Date: 2026-12-07
 
-Screenshots of the built game at 1440×900 (desktop), 1180×820 (tablet) and 844×390 (landscape phone), in English and German, and of a phone held upright (390×844, the rotate screen) in each language.
+Screenshots of the built game at 1440×900 (desktop), 1180×820 (tablet), 820×1180 (tablet held upright) and 844×390 (landscape phone), in English and German.
 
 ## Files
 
@@ -10,17 +10,17 @@ Screenshots of the built game at 1440×900 (desktop), 1180×820 (tablet) and 844
 - `midgame-desktop-de.png`
 - `midgame-tablet-en.png`
 - `midgame-tablet-de.png`
+- `midgame-tablet-portrait-en.png`
+- `midgame-tablet-portrait-de.png`
 - `midgame-phone-landscape-en.png`
 - `midgame-phone-landscape-de.png`
-- `midgame-phone-portrait-en.png`
-- `midgame-phone-portrait-de.png`
+- `midgame-phone-portrait-en.png` and `midgame-phone-portrait-de.png` (the rotate screen, from the first shots; unchanged)
 
 ## What changed
 
 The six stocks in the strip show their names under their picture and number (decision 150): on the wide layout (desktop and tablet, `full`) and on an upright tablet (`mid`), in English and German, in one row. The narrow windows and the landscape phone are unchanged: a tap shows the name.
 
-The pictures here are from before the last two changes: the names on the upright tablet (820 wide) and the looser pebbles at 1180 (the room that is left over goes into their padding). The lead has them retaken when browsers are free.
-
+The pictures were retaken on commit a2e953d (names on the upright tablet, looser pebbles at 1180). The upright tablet (820×1180) is new: the stocks have a row of their own, with their names.
 
 ## What to look at
 
