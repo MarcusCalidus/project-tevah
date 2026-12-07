@@ -36,7 +36,7 @@ import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hexSteps, villageLayout } from './people.ts';
-import { homeLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
+import { homeLayout, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork, STATIONS } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
@@ -277,8 +277,19 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const v = new Variation(variant === 0 ? hashInts(mi, hex, SALT.family) : hashInts(mi, hex, SALT.family, variant));
   const phaseOf = v.next();
   const block = blocks(map, hex, site, planned);
+  // A pile of logs or a heap of tar on the hex (placement.ts pileLayout): nobody stands in it.
+  if (planned) {
+    const q = view.piles.find((r) => r.hex === hex);
+    const l = q ? pileLayout(map, hex, q.logs, q.rawTar) : null;
+    if (l?.logs) block.push({ x: l.logs.x, y: l.logs.y, r: 0.08 });
+    if (l?.tar) block.push({ x: l.tar.x, y: l.tar.y, r: 0.07 });
+  }
   const onSite = onFootprint(map, hex);
-  const rounds = onSite ? [...roundThingsAt(map, hex), ...env.siteRounds] : roundThingsAt(map, hex);
+  const rounds = onSite ? [...roundThingsAt(map, hex), ...env.siteRounds] : [...roundThingsAt(map, hex)];
+  // With a plan, a heap of raw tar waiting at a tar pit is a round thing too (and is kept clear of).
+  const pile = planned ? view.piles.find((q) => q.hex === hex) : undefined;
+  const heap = pile ? pileLayout(map, hex, pile.logs, pile.rawTar).tar : null;
+  if (heap) rounds.push(groundThing(map, heap.x, heap.y, 0.3, 1.2));
   const ground = buildingGround(map);
   const hull = site.hull;
   const { placed, walked } = taken;
@@ -291,6 +302,8 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
     if (shown && !shown(x, y)) return false;
     sampleGround(model, x, y, 64, sample);
     if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
+    // With a plan, only the tar gatherers stand in the stained hollow round a seep: anyone else there looks to stand in the pit.
+    if (planned && doing !== 'gather_tar' && sample.mat === MAT.stain) return false;
     if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
     // No jar, pot or ring just behind the member's head (rounds.ts).
     if (rounds.length > 0 && roundBehindHead(map, x, y, 1.62, rounds)) return false;
@@ -363,7 +376,10 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       // Beside a standing tree, side-on to the view, so the swing is seen from the side.
       const logs = view.timber.find((t) => t.hex === hex)?.logs ?? 0;
       const trees = h.terrain === 'forest' ? standAt(map, hex, timberLevel(logs / (h.fullTimber || 1))).trees : [];
-      const order = trees.map((t, i) => ({ t, k: hashInts(i, mi, SALT.family) })).sort((a, b) => a.k - b.k);
+      // With a plan, the trees at the stand's edge toward the camera first (no other trunk just south
+      // of them), so that the feller is seen and not hidden in the wood.
+      const front = (t: Point): boolean => !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);
+      const order = trees.map((t, i) => ({ t, k: hashInts(i, mi, SALT.family) + (planned && !front(t) ? 2 ** 32 : 0) })).sort((a, b) => a.k - b.k);
       for (const { t } of order) {
         for (const side of [1, -1]) {
           const x = t.x + side * 0.035;
@@ -499,9 +515,33 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       const mid = { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 };
       return put(doing, 'carry', mid.x, mid.y, face(first.x, first.y, last.x, last.y), route);
     }
-    case 'warn':
+    case 'warn': {
+      if (planned && h.terrain === 'settlement') {
+        // With a plan: apart, at the settlement's edge, looking in. Nobody of the settlement stands
+        // within a few metres, and nobody within 7 m faces the member: the people go on
+        // with their day and do not listen (CONTRIBUTING section 4), and no group seems to.
+        const people = villageLayout(map, hex);
+        const facesMe = (q: { x: number; y: number; rotation: number }, x: number, y: number): boolean => {
+          const d = Math.hypot(x - q.x, y - q.y);
+          return d < 0.35 && (Math.sin(q.rotation) * (x - q.x) + Math.cos(q.rotation) * (y - q.y)) / (d || 1) > 0.5;
+        };
+        const apart = (x: number, y: number): boolean => people.every((q) => Math.hypot(x - q.x, y - q.y) >= 0.2 && !facesMe(q, x, y) && (q.route ?? []).every((r) => Math.hypot(x - r.x, y - r.y) >= 0.2));
+        for (let k = 0; k < 160; k++) {
+          const a = k < 96 ? v.range(0.25, Math.PI - 0.25) : v.range(0, Math.PI * 2);
+          const r = v.range(0.3, 0.42);
+          const x = c.x + Math.cos(a) * r;
+          const y = c.y + Math.sin(a) * r;
+          if (clear(x, y) && apart(x, y)) return put('warn', 'stand', x, y, face(x, y, c.x, c.y));
+        }
+        // Then anywhere on the hex that is apart, nearest its edge first.
+        const grid: Point[] = [];
+        for (let i = 0; i < 17; i++) for (let j = 0; j < 17; j++) grid.push({ x: c.x + (i / 16 - 0.5) * 0.9, y: c.y + (j / 16 - 0.5) * 0.9 });
+        grid.sort((p0, p1) => hexDistance(p1.x - c.x, p1.y - c.y) - hexDistance(p0.x - c.x, p0.y - c.y));
+        for (const g of grid) if (clear(g.x, g.y) && apart(g.x, g.y)) return put('warn', 'stand', g.x, g.y, face(g.x, g.y, c.x, c.y));
+      }
       // At the place: by the yard of a settlement, or about the hex explored.
       return standAround(doing, c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
+    }
     default:
       // At home: in the yard, south of the house; elsewhere about the hex.
       if (hex === map.home) return standAround('stay', c.x, c.y + 0.12, 0.12, 0.26);
@@ -553,14 +593,15 @@ function kindsAt(map: GameMap, view: PlayerView, hex: number): Want[] {
     add('stay');
   } else {
     // At home the carrier's stretch comes first: the yard is small, and a member at home stands on
-    // their own stretch (`planTable`).
+    // their own stretch. At a settlement the warning's place comes first, apart at the edge, and a
+    // member there stands at it (`planTable`).
     if (hex === map.home) add('store');
+    if (h.terrain === 'settlement') add('warn');
     add('stay');
     if (h.terrain === 'forest') add('fell');
     if (h.terrain === 'forest' || h.terrain === 'tarpit') add('haul');
     if (h.terrain === 'tarpit') add('gather_tar');
     if (h.terrain === 'field') add('farm');
-    if (h.terrain === 'settlement') add('warn');
     if (map.smiths.includes(hex)) add('visit_smith');
     add('explore');
     // Looking across at each hidden neighbour, for whoever explores it from here.
@@ -591,7 +632,8 @@ function planTable(env: Env, hex: number): Map<string, FigurePlace>[] {
       const stay = w.doing === 'explore' && w.target < 0 ? mine.get(keyOf({ hex, doing: 'stay', target: -1 })) : undefined;
       // At home, standing is on the middle of one's own stretch, facing along it.
       const store = w.doing === 'stay' && hex === env.map.home ? mine.get(keyOf({ hex, doing: 'store', target: -1 })) : undefined;
-      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : placeOne(env, mi, m.id, w, k + 1, taken);
+      const warn = w.doing === 'stay' && env.map.hexes[hex]?.terrain === 'settlement' ? mine.get(keyOf({ hex, doing: 'warn', target: -1 })) : undefined;
+      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : warn ? { ...warn, doing: 'stay' as const } : placeOne(env, mi, m.id, w, k + 1, taken);
       if (!p) return;
       mine.set(keyOf(w), p);
       own.push({ x: p.x, y: p.y });

@@ -417,6 +417,9 @@ export class ArkLayer {
       for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
       this.gearPlaced = [];
       this.buildGear(site);
+      // A batch keeps the bounds it had when first drawn: with gear set up elsewhere, they are made
+      // again, or the new gear outside the old bounds would be culled as out of view.
+      this.rebound();
       this.counted = null;
       return;
     }
@@ -427,6 +430,15 @@ export class ArkLayer {
     this.buildGear(site);
     this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
     this.show();
+    this.rebound();
+  }
+
+  /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with). */
+  private rebound(): void {
+    for (const b of this.batches.values()) {
+      b.computeBoundingBox();
+      b.computeBoundingSphere();
+    }
   }
 
   private gearKey = '';

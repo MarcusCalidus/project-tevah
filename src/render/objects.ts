@@ -89,6 +89,7 @@ export class ObjectLayer {
   private readonly heights: HeightGrid;
   private quality: Quality;
   private readonly batches = new Map<Material, BatchedMesh>();
+  private readonly probe = new Vector3();
   private readonly geometryIds = new Map<BufferGeometry, number>();
   private readonly capacity = new Map<BatchedMesh, { verts: number; index: number }>();
   /** Instances by owner: "hex:<index>" for what the state changes, "static" for the rest. */
@@ -181,6 +182,13 @@ export class ObjectLayer {
       const id = mesh.addInstance(useNear ? nearId : farId);
       mesh.setMatrixAt(id, matrix);
       mesh.setColorAt(id, colour ?? this.tint.setRGB(1, 1, 1));
+      // A batch keeps the bounds it was first drawn with: one placed outside them (a pile at the site
+      // in a later season) would be culled as out of view. Dropping them has them made again once.
+      const sphere = mesh.boundingSphere;
+      if (sphere && sphere.distanceToPoint(this.probe.set(e[12] as number, e[13] as number, e[14] as number)) > -0.5) {
+        mesh.boundingSphere = null;
+        mesh.boundingBox = null;
+      }
       const placed: Placed = tree && farId !== nearId ? { mesh, id, near: nearId, far: farId, x: tree.x, z: tree.z } : { mesh, id };
       list.push(placed);
       placedNow.push(placed);

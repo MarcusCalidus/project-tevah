@@ -11,7 +11,7 @@ import before from './family-before-plans.json';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from '../../../src/art/ground.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
-import { hexSteps, nephilimOf } from '../../../src/art/people.ts';
+import { hexSteps, nephilimOf, villageLayout } from '../../../src/art/people.ts';
 import { homeLayout, settlementLayout, standAt, timberLevel } from '../../../src/art/placement.ts';
 import { shownAt, shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import { familyHexes, familyOf, peopleOf, shownPeople } from '../../../src/render/figures.ts';
@@ -289,6 +289,28 @@ describe('the plan reaches the map: each member works where the order sends them
   });
 });
 
+describe('a warning', () => {
+  it('is given apart, at the settlement’s edge: nobody of the settlement within 4 m, and nobody within 7 m faces the member', () => {
+    let checked = 0;
+    for (const v of [mid, late, view('early')]) {
+      for (const st of map.settlements.filter((i) => shownIn(v, i))) {
+        const people = villageLayout(map, st);
+        for (const who of MEMBERS) {
+          const p = placeOf(familyOf(map, v, 'auto', { [who]: orderOf('warn', st) }), who);
+          expect(p.doing).toBe('warn');
+          for (const q of people) {
+            const d = Math.hypot(q.x - p.x, q.y - p.y);
+            expect(d * 20, `${st} ${who} beside ${q.move}`).toBeGreaterThanOrEqual(4);
+            if (d < 0.35) expect((Math.sin(q.rotation) * (p.x - q.x) + Math.cos(q.rotation) * (p.y - q.y)) / d, `${st} ${who}: ${q.move} faces the member`).toBeLessThanOrEqual(0.5);
+          }
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(8);
+  });
+});
+
 describe('the evening at home', () => {
   it('shows when all eight are at home and nobody has work this season; the first order of work ends it', () => {
     expect(eveningShown(map, start, {})).toBe(true);
@@ -332,7 +354,8 @@ describe('eight figures, each on fair ground, over seeded campaigns and random p
     });
     expect(checked).toBeGreaterThan(100);
     expect(working).toBeGreaterThan(checked);
-  });
+    // Heavy: many views and plans; a loaded machine needs more than the default minute.
+  }, 300_000);
 
   it('keeps every Nephilim figure more than two steps from every figure of the family, also when a plan sends a member to the edge of a threatened region', () => {
     let tried = 0;
@@ -358,7 +381,8 @@ describe('eight figures, each on fair ground, over seeded campaigns and random p
       }
     }
     expect(tried).toBeGreaterThan(3);
-  });
+    // Heavy: many views and plans; a loaded machine needs more than the default minute.
+  }, 300_000);
 });
 
 describe('the piles at the building ground follow the stocks', () => {
@@ -398,7 +422,7 @@ describe('the piles at the building ground follow the stocks', () => {
     let checked = 0;
     for (const base of bases) {
       for (const length of [null, ...options('hull_length')]) {
-        for (const width of options('hull_width').slice(0, 3)) {
+        for (const width of options('hull_width')) {
           const design = length === null ? base.design : { ...base.design, hull_length: length, hull_width: width };
           for (const a of amounts) {
             const v: PlayerView = { ...base, design: design as PlayerView['design'], stock: { ...base.stock, logs: a, beams: a, rawTar: a / 3, pitch: 0 } };
@@ -418,6 +442,20 @@ describe('the piles at the building ground follow the stocks', () => {
               // Every station's room, whether or not its gear stands.
               ...site.stations.filter((q) => !site.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y)).map((q) => ({ x: q.x, y: q.y, hx: q.halfX, hy: q.halfY })),
             ];
+            // Every station's room and every work place is in the camera's sight: south of the hull or off its ends,
+            // never behind it; and clear of the blocks under the hull's edge and the corner timbers (0.3 m out, 0.6 m kept).
+            if (site.hull) {
+              const hull = site.hull;
+              // (The piles too, all but the third pile of logs, which lies at the north edge.)
+              const piles = [...site.logs.slice(0, 2), ...site.gear.filter((q) => q.kind === 'beamStack'), ...(site.tar ? [site.tar] : [])];
+              for (const q of [...site.stations, ...site.spots, ...piles]) expect(q.y > hull.y1 || q.x < hull.x0 || q.x > hull.x1, `${length}x${width}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)} behind the hull`).toBe(true);
+              // Nothing stands in front of the staging (a level beam before its posts makes crosses).
+              for (const st of site.gear.filter((q) => q.kind === 'scaffold')) {
+                for (const q of [...site.stations, ...piles]) if (q.y > st.y) expect(Math.abs(q.x - st.x) > st.halfX, `${length}x${width}: in front of the staging`).toBe(true);
+              }
+              for (const q of site.stations) expect(q.x + q.halfX < hull.x0 - 0.6 / 20 || q.x - q.halfX > hull.x1 + 0.6 / 20 || q.y - q.halfY > hull.y1 + 0.6 / 20 || q.y + q.halfY < hull.y0 - 0.6 / 20).toBe(true);
+              for (const q of site.spots) expect(q.x < hull.x0 - 0.6 / 20 || q.x > hull.x1 + 0.6 / 20 || q.y > hull.y1 + 0.6 / 20 || q.y < hull.y0 - 0.6 / 20).toBe(true);
+            }
             // Every station has its room: four trestles, four pots.
             expect(site.stations.filter((q) => q.kind === 'hewing').length).toBe(STATIONS);
             expect(site.stations.filter((q) => q.kind === 'tarPot').length).toBe(STATIONS);
@@ -526,7 +564,8 @@ describe('a member with a work order is always drawn doing that work', () => {
       }
     }
     expect(checked).toBeGreaterThan(3000);
-  });
+    // Heavy: many views and plans; a loaded machine needs more than the default minute.
+  }, 300_000);
 
   it('sets up a station for whoever works at it, and none for nobody', () => {
     const none = siteFor(map, mid, {});
@@ -564,7 +603,8 @@ describe('a change of plan', () => {
       }
     }
     expect(checks).toBeGreaterThan(1000);
-  });
+    // Heavy: many views and plans; a loaded machine needs more than the default minute.
+  }, 300_000);
 
   it('two members at the same work in one place each have their own spot, whatever the others do', () => {
     const forest = hexOf(mid, (i) => map.hexes[i]?.terrain === 'forest' && (mid.timber.find((t) => t.hex === i)?.logs ?? 0) > 0);

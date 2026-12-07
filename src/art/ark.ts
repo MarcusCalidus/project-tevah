@@ -738,6 +738,8 @@ export function tarHeapSize(rawTar: number): number {
   return 1.05;
 }
 
+/** Room left between two rooms beside the row, metres (a station's room holds its workers already). */
+const EXTRA_GAP = 0.9;
 /** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
 const AT_END = 0.9;
 const OFF_WALL = 0.8;
@@ -888,6 +890,8 @@ export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BU
   const room = (k: Extra['kind']): number => (half(k).x + (k === 'hewing' || k === 'tarPot' ? 1.4 : 0)) * 2 * M;
   const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
   for (const q of gear) taken.push({ x0: q.x - q.halfX - 1.6 * M, x1: q.x + q.halfX + 1.6 * M, y0: q.y - q.halfY, y1: q.y + q.halfY });
+  // Nothing stands in front of the staging: a level beam before its posts would make crosses.
+  for (const q of gear) if (q.kind === 'scaffold') taken.push({ x0: q.x - q.halfX - 2 * M, x1: q.x + q.halfX + 2 * M, y0: q.y, y1: Infinity });
   // The tools south of the work's trestle, and the third pile of logs at the north edge.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
@@ -914,13 +918,14 @@ export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BU
     }
     return !taken.some((r) => cx + hx > r.x0 && cx - hx < r.x1 && cy + hy > r.y0 && cy - hy < r.y1);
   };
-  // Lines to fill, in order: the row east of the work's gear, the row west of it (east of the
-  // entrance's ramp), a second line on the hull's side away from it, and the north edge.
-  // The north edge's line runs down the middle of the strip north of the hull (or near the edge without one).
+  // The entrance's ramp reaches out over the row: nothing stands in front of it.
+  if (shape && doorShown) taken.push({ x0: (shape.bayX[shape.doorBay] as number) - BAY_M * M * 0.5 - 0.02, x1: doorX + 0.02, y0: -Infinity, y1: Infinity });
+  // Lines to fill, in order, all in sight of the camera (which looks north): the row east of the
+  // work's gear, the row west of it, a second line on the hull's side away from it, the ark's own
+  // line west of a short hull; last, where nothing else is left, the strip north of the hull.
   const northY = shape ? (g.y0 + shape.rowY - shape.halfWidth) / 2 : g.y0 + 0.13;
-  // Last, the ark's own line west of a short hull.
-  const lineY = [rowY, rowY, shape ? rowY + 2.9 * M : rowY - 2.9 * M, northY, shape ? shape.rowY : northY];
-  const cursor = [coreEnd + GEAR_GAP * M, start - GEAR_GAP * M, east, east, shape ? shape.west - 0.05 : groundWest];
+  const lineY = [rowY, rowY, shape ? rowY + 2.9 * M : rowY - 2.9 * M, shape ? shape.rowY : northY, northY];
+  const cursor = [coreEnd + EXTRA_GAP * M, start - EXTRA_GAP * M, east, shape ? shape.west - 0.05 : groundWest, east];
   const LINES = lineY.length;
   const rooms = new Map<string, { x: number; y: number }>();
   for (const e of extras) {
@@ -931,18 +936,18 @@ export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BU
     for (let line = 0; line < LINES && !at; line++) {
       const y = lineY[line] as number;
       const east1 = line === 0;
-      const stop = line === 1 ? Math.max(groundWest, doorX + 0.02) : groundWest;
+      const stop = groundWest;
       for (let c = cursor[line] as number; east1 ? c + w <= east : c - w >= stop; c += east1 ? 0.02 : -0.02) {
         const cx = east1 ? c + w / 2 : c - w / 2;
         if (!fits(cx, y, w / 2, hy)) continue;
         at = { x: cx, y };
-        cursor[line] = east1 ? c + w + GEAR_GAP * M : c - w - GEAR_GAP * M;
+        cursor[line] = east1 ? c + w + EXTRA_GAP * M : c - w - EXTRA_GAP * M;
         break;
       }
       if (!at && line === 0) cursor[0] = east;
     }
     if (!at) continue;
-    taken.push({ x0: at.x - w / 2 - GEAR_GAP * M * 0.5, x1: at.x + w / 2 + GEAR_GAP * M * 0.5, y0: at.y - hy, y1: at.y + hy });
+    taken.push({ x0: at.x - w / 2 - EXTRA_GAP * M * 0.5, x1: at.x + w / 2 + EXTRA_GAP * M * 0.5, y0: at.y - hy, y1: at.y + hy });
     rooms.set(`${e.id}:${e.kind}:${e.index}`, at);
     const size = half(e.kind);
     if (e.kind === 'beamStack' && e.index < stacks) gear.push({ kind: 'beamStack', level: 0, x: at.x, y: at.y, rotation: 0, halfX: size.x * M, halfY: size.y * M });
