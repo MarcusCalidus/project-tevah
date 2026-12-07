@@ -81,9 +81,12 @@ export interface Audio {
   /**
    * Plays a piece in between: once, or with `loop` round and round, for a screen that stays open. The music that
    * was playing fades and waits; when the piece has rung out, or when `endInterlude()` is called, or when
-   * `playMusic` asks for the waiting piece, that music goes on from the bar it had reached. An id that is not in
-   * the catalog changes nothing. Asked with `loop` for the piece in between that already plays, it changes
-   * nothing but the loop, so it can be called on every change of the screen.
+   * `playMusic` asks for the waiting piece, that music goes on from the bar it had reached. A piece that is played
+   * once and had less than eight seconds of its bars left when it was set aside, counted from the beginning of
+   * the bar it was in, is over instead: it does not come back for its last bar alone, and in a rotation the next
+   * piece follows after the pause, counted from the end of the piece in between. An id that is not in the
+   * catalog changes nothing. Asked with `loop` for the piece in between that already plays, it changes nothing
+   * but the loop, so it can be called on every change of the screen.
    */
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
