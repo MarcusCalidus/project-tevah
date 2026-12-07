@@ -1,7 +1,7 @@
 import type { AmbientFiles, Recording } from './engine.ts';
 
 /**
- * The four ambient recordings that ship (decisions 138 and 139: the market has none), as relative addresses into the
+ * The five ambient recordings that ship (decisions 138, 140 and 143), as relative addresses into the
  * game's own `assets/audio/ambience/` (the build copies it to the root). One file per layer.
  */
 export const AMBIENCE_FILES = {
@@ -9,6 +9,7 @@ export const AMBIENCE_FILES = {
   leaves: './audio/ambience/leaves/leaves-soft-wind.m4a',
   birds: './audio/ambience/birds/birds-forest.m4a',
   herd: './audio/ambience/herd/sheep-herd.m4a',
+  market: './audio/ambience/market/market-a.m4a',
 } as const satisfies Partial<Record<Recording, string>>;
 
 export const AMBIENCE_LAYERS: readonly Recording[] = Object.keys(AMBIENCE_FILES) as Recording[];
@@ -18,7 +19,7 @@ const isLayer = (layer: Recording): layer is keyof typeof AMBIENCE_FILES => Obje
 export type Load = (address: string) => Promise<ArrayBuffer>;
 
 /**
- * Asks for all four files at once, now, in the background (decision 112: nothing is fetched later on demand), and
+ * Asks for all five files at once, now, in the background (decision 112: nothing is fetched later on demand), and
  * hands them to the engine as `read(layer)`. `read` answers from what has arrived, or waits for it; it never starts a
  * request, and it gives every caller a buffer of its own, because unpacking may take the bytes away. A layer that
  * could not be had is a rejected read: the engine leaves that layer silent.

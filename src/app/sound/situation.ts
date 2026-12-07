@@ -16,8 +16,8 @@ export interface SoundSituation {
   readonly texts: readonly string[];
   /** The ids of the report's lines that stand on the screen now (`ReportEntry.id`). */
   readonly lines: readonly string[];
-  /** The season has failed, or the ark is finished: no music is placed there (decision 92). */
-  readonly quiet?: boolean;
+  /** Where the campaign stands when it is not simply being played: a season has failed (`not yet`), or the ark is finished (the closing). */
+  readonly phase?: 'failed' | 'complete';
   /** The notes view is open: it shows the instruction panels' texts in full, so the sound is held (decision 93). */
   readonly notes?: boolean;
 }
@@ -25,16 +25,17 @@ export interface SoundSituation {
 /** The held-sound name of the notes view (not a content id). */
 export const NOTES_PANEL = 'notes';
 
-/**
- * The place for a piece for the finished ark: none is on `main`, so nothing plays from the moment the campaign is
- * complete (decision 92). When the piece comes, name its id here and the closing plays it.
- */
-export const FINISHED_ARK_PIECE: string | null = null;
-
 /** The pieces of music of the game that the wiring places (`src/audio/catalog.ts`). */
 export const PIECES = {
   title: 'music.title_theme',
+  /** The long intro plays nowhere now: it is kept, registered, for the later intro scene with narration (decision 97). */
   intro: 'music.intro',
+  /** Under a new game's first text, once. */
+  opening: 'music.opening',
+  /** At a failed season, once. */
+  notYet: 'music.not_yet',
+  /** In the closing, once, from when its last panel has been read. */
+  finishedArk: 'music.finished_ark',
   building: 'music.seasons',
   worship: 'music.worship_evening',
   warning: 'music.warning',
@@ -46,12 +47,15 @@ export type Piece = (typeof PIECES)[keyof typeof PIECES];
 /** The pieces that play in between, looped, while a screen or a text is up. */
 export type Interlude = typeof PIECES.worship | typeof PIECES.warning | typeof PIECES.market | typeof PIECES.danger;
 
-/** The commission's opening text: the intro plays under it. */
+/** The closing's last instruction panel (Genesis 6:22): when it has been read, the finished ark begins. */
+export const CLOSING_PANEL = 'instruction.did_so';
+
+/** The commission's opening text: the opening plays under it. */
 export const COMMISSION_TEXT = 'event.commission';
 
 export interface Cue {
-  /** What plays as the music of the moment: the title's, the intro's or the building music; null for none (a failed season, the closing). */
-  readonly base: typeof PIECES.title | typeof PIECES.intro | typeof PIECES.building | null;
+  /** What plays as the music of the moment: the title's, the opening's, the building music, `not yet` at a failed season; at the closing the finished ark, which the controller begins only when the last panel has been read. */
+  readonly base: typeof PIECES.title | typeof PIECES.opening | typeof PIECES.building | typeof PIECES.notYet | typeof PIECES.finishedArk;
   /** A piece in between that plays over it, looped, while its screen or text is up. */
   readonly interlude: Interlude | null;
   /** The content id of the instruction panel that is up, which holds the sound; null if there is none. */
@@ -83,11 +87,12 @@ function interludeOf(texts: readonly string[], lines: readonly string[]): Interl
 export function cueOf(situation: SoundSituation): Cue {
   const instruction = situation.notes === true ? NOTES_PANEL : (situation.texts.find(isInstruction) ?? null);
   if (situation.title) return { base: PIECES.title, interlude: null, instruction, map: false };
-  // No music at a failed season or at the closing; the ambience goes on with the map.
-  if (situation.quiet === true) return { base: null, interlude: null, instruction, map: situation.map };
+  // A failed season has its piece, the closing its own; neither has a piece in between.
+  if (situation.phase === 'failed') return { base: PIECES.notYet, interlude: null, instruction, map: situation.map };
+  if (situation.phase === 'complete') return { base: PIECES.finishedArk, interlude: null, instruction, map: situation.map };
   const intro = situation.texts.includes(COMMISSION_TEXT);
   return {
-    base: intro ? PIECES.intro : PIECES.building,
+    base: intro ? PIECES.opening : PIECES.building,
     interlude: intro ? null : interludeOf(situation.texts, situation.lines),
     instruction,
     map: situation.map,

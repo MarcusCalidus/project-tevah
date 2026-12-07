@@ -257,8 +257,8 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     const kind = controller.status().kind;
     deps.sound.situation({
       title,
-      // A failed season and the finished ark have no music (decision 92); the notes view shows the instructions in full and holds the sound.
-      ...(kind === 'failed' || kind === 'complete' ? { quiet: true } : {}),
+      // A failed season and the finished ark have their own pieces; the notes view shows the instructions in full and holds the sound.
+      ...(kind === 'failed' || kind === 'complete' ? { phase: kind } : {}),
       ...(shown === 'notes' ? { notes: true } : {}),
       map: !title && onMap,
       // The map's own panels (the commission, the report) stand on the play screen; a side screen has the one text it shows.
