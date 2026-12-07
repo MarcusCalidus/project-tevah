@@ -3,9 +3,14 @@ import { currentStage, designMissingFor } from '../design.ts';
 import { PRACTICE_GROUPS, TOOL_SETS } from '../ids.ts';
 import type {
   DoingId,
+  GatheringStage,
   HusbandId,
   MemberId,
+  OrderKind,
+  OrderStage,
+  OrderWait,
   PracticeGroup,
+  PrepareTopic,
   RegionId,
   RegionStatus,
   RoleId,
@@ -13,6 +18,7 @@ import type {
   SectionId,
   SkillId,
   StageId,
+  StayStage,
   ToolCondition,
   ToolSet,
   UnityWord,
@@ -26,9 +32,39 @@ import { practiceLevel, toolWordOf, unityWordOf } from '../work.ts';
 import { deepFreeze, isProtected } from '../world.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
-import { seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
-import type { RtEvent, RtField, RtLoad, RtMember, RtState } from './types.ts';
+import { setsAway } from './errands.ts';
+import { comfortPossible } from './routine.ts';
+import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
+import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
 import { stretchLength } from './zones.ts';
+
+/** A member's direct order as the player may see it (rules section 6): what it is and how far it has come. */
+export interface RtViewOrder {
+  readonly kind: OrderKind;
+  /** The settlement's hex for `warn` and `visit_smith`; null for `explore`. */
+  readonly settlement: number | null;
+  /** The point of an `explore` order; null otherwise. */
+  readonly point: Point | null;
+  /** The sets of tools a `visit_smith` order names; empty otherwise. */
+  readonly sets: readonly ToolSet[];
+  readonly stage: OrderStage;
+  /** Why it waits, while `waiting`, once that is known; null otherwise. */
+  readonly waits: OrderWait | null;
+}
+
+/** The standing routine as the player may see it (rules sections 7 and 17). */
+export interface RtViewRoutine {
+  /** The worship evening's rotation; empty: not arranged. */
+  readonly rotation: readonly RtWorship[];
+  /** The entry the next evening called will take, or null when none is arranged. */
+  readonly next: RtWorship | null;
+  readonly arranged: boolean;
+  readonly rest: boolean;
+  /** The index of the season at whose start the next coming home is due. */
+  readonly dueSeason: number;
+  /** Whether the family is called, gathered, at its evening or resting, or nothing is under way. */
+  readonly stay: StayStage;
+}
 
 /**
  * A member as the player may see them (rules section 17). What the member's role brings in a season
@@ -49,6 +85,8 @@ export interface RtViewMember {
   readonly load: RtLoad | null;
   /** The practice level (0 to 3) per group. */
   readonly practice: Readonly<Record<PracticeGroup, number>>;
+  /** The direct order and how far it has come, or null. */
+  readonly order: RtViewOrder | null;
 }
 
 /**
@@ -94,7 +132,49 @@ export interface RtView {
   readonly unity: UnityWord;
   /** The open disagreement, by the husbands of the two couples. */
   readonly disagreement: { readonly a: HusbandId; readonly b: HusbandId } | null;
+  /** The standing routine and where the coming home stands (rules section 7). */
+  readonly routine: RtViewRoutine;
+  /** Whether talking the open disagreement through can be taken now (decision 173). */
+  readonly talkPossible: boolean;
+  /** Where talking it through stands once taken (`called`, `together`), or null. */
+  readonly talk: GatheringStage | null;
+  /** Whether comforting one another can be taken now: the two seasons after Lamech's death, once. */
+  readonly comfortPossible: boolean;
+  /** Where comforting one another stands once taken (`called`, `together`, `done`), or null. */
+  readonly comfort: GatheringStage | null;
+  /** Whether the household is prepared for each topic in this season (yes or no); until when stays hidden. */
+  readonly prepared: Readonly<Record<PrepareTopic, boolean>>;
+  /** The sets of tools on their way to a smith with a member, or brought home from one (rules section 6). */
+  readonly toolsAway: readonly ToolSet[];
   readonly lastEvents: readonly RtEvent[];
+}
+
+function orderView(m: RtMember): RtViewOrder | null {
+  const e = m.order;
+  if (!e) return null;
+  const o = e.order;
+  return {
+    kind: o.kind,
+    settlement: o.kind === 'explore' ? null : o.settlement,
+    point: o.kind === 'explore' ? { x: o.x, y: o.y } : null,
+    sets: o.kind === 'visit_smith' ? [...o.sets] : [],
+    stage: e.stage,
+    waits: e.waits,
+  };
+}
+
+function routineView(state: RtState): RtViewRoutine {
+  const r = state.routine;
+  const n = r.rotation.length;
+  const next = n > 0 ? (r.rotation[r.next % n] ?? null) : null;
+  return {
+    rotation: r.rotation.map((e) => ({ format: e.format, topic: e.topic })),
+    next: next ? { format: next.format, topic: next.topic } : null,
+    arranged: n > 0,
+    rest: r.rest,
+    dueSeason: r.dueSeason,
+    stay: r.stay,
+  };
 }
 
 /**
@@ -115,6 +195,7 @@ export function view(state: RtState): RtView {
   const map = getMap();
   const stage = currentStage(state);
   const missing = stage ? designMissingFor(state.design, stage) : [];
+  const season = seasonIndexOf(state.tick);
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -133,6 +214,7 @@ export function view(state: RtState): RtView {
       why: m.why,
       load: m.load ? { cargo: m.load.cargo, amount: m.load.amount } : null,
       practice: Object.fromEntries(PRACTICE_GROUPS.map((g) => [g, practiceLevel(m.practice[g])])) as Record<PracticeGroup, number>,
+      order: orderView(m),
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     explored: [...state.explored],
@@ -151,6 +233,13 @@ export function view(state: RtState): RtView {
     focus: state.focus,
     unity: unityWordOf(state.unity),
     disagreement: state.disagreement ? { a: state.disagreement.a, b: state.disagreement.b } : null,
+    routine: routineView(state),
+    talkPossible: state.disagreement !== null && state.talk === null,
+    talk: state.talk ? state.talk.stage : null,
+    comfortPossible: comfortPossible(state),
+    comfort: state.comfort ? state.comfort.stage : null,
+    prepared: { ridicule: state.preparedUntil.ridicule >= season, violence: state.preparedUntil.violence >= season },
+    toolsAway: TOOL_SETS.filter((set) => state.members.some((m) => setsAway(m).includes(set))),
     lastEvents: state.lastEvents.map((e) => ({ id: e.id, params: { ...e.params } })),
   });
 }

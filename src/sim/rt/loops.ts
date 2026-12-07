@@ -25,23 +25,28 @@ import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 /** The work done at a place in a tick. */
 export type WorkDoing = 'fell' | 'hew' | 'join' | 'gather_tar' | 'boil_tar' | 'coat' | 'sow' | 'tend' | 'reap' | 'store';
 /** What a member walks for. */
-export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry';
+export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand';
+/** What a member does at a place that is no work (step 20): warning at a settlement, the family's time together at home. */
+export type StayDoing = 'warn' | 'worship' | 'rest' | 'talk' | 'comfort';
 
 /**
  * A member's next step:
  * - `work`: work at the place where they stand, this tick;
  * - `go`: walk to `target` (with `claim`, the load a hauler speaks for on setting out);
- * - `idle`: wait where they stand, or with `home` at home (walking there first).
+ * - `idle`: wait where they stand, or with `home` at home (walking there first);
+ * - `stay`: be at the place where they stand for something that is no work (step 20).
  * `why` is the reason for an idle step, or for a later line of the loop than the first.
  */
 export type Step =
   | { readonly kind: 'work'; readonly doing: WorkDoing; readonly why: WhyId | null }
   | { readonly kind: 'go'; readonly target: number; readonly doing: WalkDoing; readonly why: WhyId | null; readonly claim: RtClaim | null }
-  | { readonly kind: 'idle'; readonly why: WhyId; readonly home: boolean };
+  | { readonly kind: 'idle'; readonly why: WhyId; readonly home: boolean }
+  | { readonly kind: 'stay'; readonly doing: StayDoing; readonly why: null };
 
-const go = (target: number, doing: WalkDoing, why: WhyId | null = null, claim: RtClaim | null = null): Step => ({ kind: 'go', target, doing, why, claim });
-const idle = (why: WhyId, home = false): Step => ({ kind: 'idle', why, home });
+export const go = (target: number, doing: WalkDoing, why: WhyId | null = null, claim: RtClaim | null = null): Step => ({ kind: 'go', target, doing, why, claim });
+export const idle = (why: WhyId, home = false): Step => ({ kind: 'idle', why, home });
 const work = (doing: WorkDoing, why: WhyId | null = null): Step => ({ kind: 'work', doing, why });
+export const stay = (doing: StayDoing): Step => ({ kind: 'stay', doing, why: null });
 
 /** The state that the zones read, from the working copy. */
 function zoneState(w: Working) {
@@ -161,11 +166,17 @@ function beingAdded(w: Working, self: WorkingMember, hex: number): boolean {
  * A hauler sets out only for a pile that holds a full load for it not yet spoken for, or for the last
  * part of a load: what a pile holds when nobody is adding to it any more (the lead's reading of
  * 2026-12-07), so that nobody walks for the first log of a feller who has just begun.
+ *
+ * Near a due moment of the coming home (`w.backBy`, step 20), only a pile is taken from which the
+ * load can be brought to the site and the member be home by then.
  */
 export function haulStep(w: Working, m: WorkingMember, here: number, within: readonly number[] | null, why: WhyId | null): Step | null {
-  const site = getMap().ark;
+  const map = getMap();
+  const site = map.ark;
   const net = networkFor(w, m);
   const load = loadSize(w.base, m.practice);
+  const siteHome = w.backBy === null ? 0 : wayTicks(wayBetween(net, site, map.home) ?? [site]);
+  const left = w.backBy === null ? Infinity : w.backBy - w.base.tick - siteHome;
   for (const cargo of cargoOrder(w)) {
     let best: { hex: number; amount: number; time: number } | null = null;
     for (const p of w.piles) {
@@ -177,6 +188,7 @@ export function haulStep(w: Working, m: WorkingMember, here: number, within: rea
       const back = there ? wayBetween(net, p.hex, site) : null;
       if (!there || !back) continue;
       const time = wayTicks(there) + wayTicks(back, LOADED_PACE);
+      if (time > left) continue;
       const amount = Math.min(free, load);
       // amount ÷ time > best.amount ÷ best.time, multiplied out (a time may be 0).
       if (!best || amount * best.time > best.amount * time) best = { hex: p.hex, amount, time };
@@ -204,7 +216,11 @@ function lastLine(m: WorkingMember, why: WhyId): Step {
   return idle(why, m.role === null || !AT_THE_SITE.includes(m.role));
 }
 
-/** Rules section 5: the next step of a member who stands at a place. */
+/**
+ * Rules section 5: the next step of a member's role, for a member who stands at a place: a load is
+ * brought in first, then the role's loop. What comes before the role (comforting, talking, an errand,
+ * coming home) is `nextStep`'s (priority.ts).
+ */
 export function decide(w: Working, m: WorkingMember): Step {
   const map = getMap();
   const here = hexOfMember(m);
