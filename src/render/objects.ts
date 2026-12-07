@@ -14,6 +14,7 @@
  */
 
 import { BatchedMesh, Color, Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
@@ -238,6 +239,9 @@ export class ObjectLayer {
       const id = mesh.addInstance(useNear ? nearId : farId);
       mesh.setMatrixAt(id, matrix);
       mesh.setColorAt(id, colour ?? this.tint.setRGB(1, 1, 1));
+      // A batch keeps the bounds it was first drawn with: one placed outside them (a pile at the site
+      // in a later season) would be culled as out of view. Dropping them has them made again once.
+      keepInBounds(mesh, e[12] as number, e[13] as number, e[14] as number);
       const placed: Placed = tree && farId !== nearId ? { mesh, id, near: nearId, far: farId, x: tree.x, z: tree.z } : { mesh, id };
       list.push(placed);
       placedNow.push(placed);
