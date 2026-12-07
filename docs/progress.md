@@ -111,7 +111,9 @@ Pull request 42, merged unattended under decision 119 after the gate, two review
 - The long press is tested with real touch events at one size only.
 - The three places a first-time player is most likely to stall, by the reviewer's reading: on a phone the pictures in the strip have no names until they are tapped or held; in the first season the design comes first and the orders second, and nothing but the end button's question says so; the skill in focus is learned by doing the work that belongs to it, which the card does not say. The how-to-play guide (decision 122) takes all three up; the screen itself does not yet.
 
-**CI:** with about 1,700 browser tests one run now takes up to an hour and a half. The limit against a hung run was raised from 90 to 180 minutes (pull request 46; a limit, not a check), and the browser tests are being split over several jobs so that a run is short again.
+**CI and publishing:** with about 1,700 browser tests one run now takes up to an hour and a half. `main`'s own run on this merge (d519378) was cancelled at the 90-minute limit with no failure, so the interface was not published by it. The limit against a hung run was raised from 90 to 180 minutes (pull request 46; a limit, not a check), and the next run on `main` (9f1b809, 77 minutes) published the interface together with the ark's polish and the how-to-play guide on 2026-12-07 at 04:33 UTC.
+
+**CI in parts, tried and not merged:** a split of the workflow (one job for the checks, five for the browser tests, a job named `gate` that is green only if all succeeded and all built identical files) ran once as draft pull request 50: 26 minutes in all, the slowest browser job 26 and the checks 5. It waits for Marco's word, because `CLAUDE.md` says the checks pass "in one run of `npm run gate`" (R28 below).
 
 **Pictures:** `docs/checkpoints/2026-12-07-interface/`.
 
@@ -122,6 +124,7 @@ Pull request 42, merged unattended under decision 119 after the gate, two review
 | R25 | Where a word may be broken at a line's end | Never in a short line (a button, a label, a card, a tile, a heading): the tests fail on a hyphen there. In long reading text (the notes, an event's text) the browser may hyphenate, in the language of the text | `tests/e2e/hud-helpers.ts`, `src/ui/play/play.css` |
 | R26 | CI's limit of 90 minutes was nearly reached by a run in which every test passed | Raised to 180 minutes (pull request 46, reviewed: the limit guards against a hung run and is not a check; each browser test keeps its own time limit). The browser tests are being split over several jobs | `.github/workflows/ci.yml` |
 | R27 | In reports to Marco during the night the lead called the skills view "Know-how" | Wrong: on the screen it is "Skills", German „Fertigkeiten“. Nothing in the game was affected; the how-to-play guide follows the screen | `src/lang/en/ui.json` |
+| R28 | Whether CI may run the gate in parts | Not decided by the lead. Built, reviewed twice as by an adversary and tried once (pull request 50, draft). What it gives: every command of `npm run gate` once on the same commit, and a published site that is the build the checks saw. What it does not give: one process on one machine, so a fault that shows only when the whole browser suite runs together would not show; and CI's list is kept equal to the gate's by a unit test, not by the command itself. The lead's recommendation: take it, and keep `npm run gate` in one local run for every step, as the rule says | Pull request 50, `tests/unit/ci-workflow.test.ts` |
 
 
 ## 2026-12-06 · Night: the herds move (the living map, phase 0; decisions 124 to 132)
