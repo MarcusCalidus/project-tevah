@@ -1,0 +1,464 @@
+import { describe, expect, it } from 'vitest';
+import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
+import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
+import { createSound, SCENE_EVERY_MS } from '../../../src/app/sound/index.ts';
+import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
+import { createSeam } from '../../../src/app/sound/recorded.ts';
+import { PIECES, cueOf } from '../../../src/app/sound/situation.ts';
+import type { SoundSituation } from '../../../src/app/sound/situation.ts';
+import { readOptions, soundIsOn, writeOptions } from '../../../src/app/options.ts';
+import type { OptionsStorage } from '../../../src/app/options.ts';
+
+/** A stand-in for the sound engine: it plays nothing and writes down every call, in order. */
+function stand(): { readonly audio: Engine; readonly calls: string[]; recordedState: 'off' | 'on' | 'stopped' } {
+  const calls: string[] = [];
+  const state = { recordedState: 'off' as 'off' | 'on' | 'stopped' };
+  const note = (name: string) => (...args: unknown[]): void => {
+    calls.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a) ?? 'undefined').join(' ')}` : name);
+  };
+  const audio: Engine = {
+    unlock: () => (calls.push('unlock'), Promise.resolve()),
+    playMusic: note('playMusic'),
+    playInterlude: note('playInterlude'),
+    endInterlude: note('endInterlude'),
+    setScene: note('setScene'),
+    hold: note('hold'),
+    release: note('release'),
+    prepare: note('prepare'),
+    recorded: () => state.recordedState,
+    useAmbience: (recordings) => void calls.push(recordings ? 'useAmbience' : 'useAmbience none'),
+    setVolume: note('setVolume'),
+    pause: () => (calls.push('pause'), Promise.resolve()),
+    resume: () => (calls.push('resume'), Promise.resolve()),
+  };
+  return { audio, calls, get recordedState() { return state.recordedState; }, set recordedState(value) { state.recordedState = value; } };
+}
+
+/** A page that the test drives by hand. */
+function page() {
+  const gestures = new Set<() => void>();
+  const visible = new Set<(hidden: boolean) => void>();
+  const timers = new Map<number, () => void>();
+  let next = 0;
+  const host: SoundHost = {
+    gestures: (listener) => (gestures.add(listener), () => void gestures.delete(listener)),
+    visibility: (listener) => (visible.add(listener), () => void visible.delete(listener)),
+    every: (run) => {
+      const id = next++;
+      timers.set(id, run);
+      return () => void timers.delete(id);
+    },
+  };
+  return {
+    host,
+    tap: () => gestures.forEach((listener) => listener()),
+    hide: (hidden: boolean) => visible.forEach((listener) => listener(hidden)),
+    tick: () => [...timers.values()].forEach((run) => run()),
+    listeners: () => gestures.size + visible.size + timers.size,
+    timers: () => timers.size,
+  };
+}
+
+const ambience: AmbientFiles = { layers: ['water'], read: () => Promise.resolve(new ArrayBuffer(1)) };
+
+function make(overrides: Partial<SoundOptions> = {}) {
+  const engine = stand();
+  const world = page();
+  const stored: boolean[] = [];
+  const sound = createSound({
+    audio: engine.audio,
+    host: world.host,
+    enabled: true,
+    store: (on) => void stored.push(on),
+    phone: false,
+    ambience: () => ambience,
+    scene: () => undefined,
+    ...overrides,
+  });
+  return { ...engine, ...world, sound, stored, world };
+}
+
+const title: SoundSituation = { title: true, map: false, texts: [], lines: [] };
+const map: SoundSituation = { title: false, map: true, texts: [], lines: [] };
+const text = (...ids: string[]): SoundSituation => ({ ...map, texts: ids });
+const lines = (texts: string[], ...ids: string[]): SoundSituation => ({ ...map, texts, lines: ids });
+
+describe('nothing sounds before the first gesture', () => {
+  it('asks the engine for no unlock until a tap, click or key press, and again at every later one', () => {
+    const t = make();
+    t.sound.situation(title);
+    expect(t.calls).not.toContain('unlock');
+    t.tap();
+    t.tap();
+    expect(t.calls.filter((call) => call === 'unlock')).toHaveLength(2);
+  });
+
+  it('does not unlock while the sound is off, and unlocks when the switch turns it on (a tap)', () => {
+    const t = make({ enabled: false });
+    t.tap();
+    expect(t.calls).not.toContain('unlock');
+    expect(t.calls[0]).toBe('setVolume 0');
+    t.sound.setEnabled(true);
+    expect(t.calls.at(-1)).toBe('unlock');
+  });
+
+  it('pauses when the page is hidden and resumes when it is shown, but not for a sound that is off', () => {
+    const t = make();
+    t.hide(true);
+    t.hide(false);
+    expect(t.calls).toEqual(['setVolume 1', 'useAmbience', 'pause', 'resume']);
+    t.sound.setEnabled(false);
+    t.calls.length = 0;
+    t.hide(true);
+    t.hide(false);
+    expect(t.calls).toEqual(['pause']);
+  });
+
+  it('stops listening when it is disposed', () => {
+    const t = make();
+    t.sound.situation(map);
+    expect(t.listeners()).toBe(3);
+    t.sound.dispose();
+    expect(t.listeners()).toBe(0);
+  });
+});
+
+describe('the switch', () => {
+  it('is on for a new player, and the engine volume follows it', () => {
+    expect(soundIsOn({})).toBe(true);
+    expect(soundIsOn({ sound: true })).toBe(true);
+    expect(soundIsOn({ sound: false })).toBe(false);
+    const t = make();
+    expect(t.sound.enabled()).toBe(true);
+    expect(t.calls[0]).toBe('setVolume 1');
+  });
+
+  it('turns the volume to nothing and rests the clock when off, back up and awake when on, and stores each choice', () => {
+    const t = make();
+    t.calls.length = 0;
+    t.sound.setEnabled(false);
+    t.sound.setEnabled(false);
+    t.sound.setEnabled(true);
+    expect(t.calls).toEqual(['setVolume 0', 'pause', 'setVolume 1', 'unlock']);
+    expect(t.stored).toEqual([false, true]);
+    expect(t.sound.enabled()).toBe(true);
+  });
+
+  it('keeps placing the music while it is off, so that turning it on lets the right piece play', () => {
+    const t = make({ enabled: false });
+    t.sound.situation(title);
+    expect(t.calls).toContain(`playMusic "${PIECES.title}" {"loop":true}`);
+  });
+});
+
+describe('which piece plays where', () => {
+  it('loops the title theme on the title, and names the intro as what its buttons lead to', () => {
+    const t = make();
+    t.sound.situation(title);
+    t.sound.situation(title);
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([`playMusic "music.title_theme" {"loop":true}`]);
+    expect(t.calls).toContain('prepare ["music.intro"]');
+  });
+
+  it('plays the intro once under the opening text, never looped, and the building music after the first instruction panel', () => {
+    const t = make();
+    t.sound.situation(title);
+    t.calls.length = 0;
+    t.sound.situation(text('event.commission'));
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual(['playMusic "music.intro"']);
+    t.calls.length = 0;
+    // The same text again changes nothing.
+    t.sound.situation(text('event.commission'));
+    expect(t.calls).toEqual([]);
+    t.sound.situation(text('instruction.reason'));
+    expect(t.calls).toEqual(['hold', 'playMusic "music.seasons" {"loop":true}']);
+  });
+
+  it('never begins the intro again for the same opening, but does for a new game after the title', () => {
+    const t = make();
+    t.sound.situation(text('event.commission'));
+    t.sound.situation(text('instruction.reason'));
+    t.sound.situation(map);
+    // The player went to a menu over the game and back to the opening text.
+    t.sound.situation({ ...map, map: false });
+    t.calls.length = 0;
+    t.sound.situation(text('event.commission'));
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([]);
+    t.sound.situation(title);
+    t.sound.situation(text('event.commission'));
+    expect(t.calls).toContain('playMusic "music.intro"');
+  });
+
+  it('plays the building music, looped, on the map', () => {
+    const t = make();
+    t.sound.situation(map);
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([`playMusic "music.seasons" {"loop":true}`]);
+  });
+
+  it('keeps the building music on the screens that cover the map, and does not ask again', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation({ title: false, map: false, texts: [], lines: [] });
+    t.sound.situation(map);
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([]);
+  });
+
+  it.each([
+    ['worship.topic.creation', [], PIECES.worship],
+    ['worship.prayer', [], PIECES.worship],
+    ['response.ridicule', [], PIECES.warning],
+    ['event.smith_offer', [], PIECES.market],
+    ['event.nephilim_event_2', [], PIECES.danger],
+    ['event.lamech_death', [], null],
+  ])('a text %s has its piece in between: %s', (id, line, piece) => {
+    expect(cueOf(lines([id], ...line)).interlude).toBe(piece);
+  });
+
+  it.each([
+    ['warned', PIECES.warning],
+    ['tools_repaired', PIECES.market],
+    ['tools_unpaid', PIECES.market],
+    ['region_threatened', PIECES.danger],
+    ['region_unsafe', PIECES.danger],
+    ['felled', null],
+  ])('a report line %s has its piece in between: %s', (line, piece) => {
+    expect(cueOf(lines([], line)).interlude).toBe(piece);
+  });
+
+  it('puts danger before the warning, the warning before the worship evening and that before the market', () => {
+    expect(cueOf(lines(['worship.prayer', 'event.smith_offer'], 'warned', 'region_unsafe')).interlude).toBe(PIECES.danger);
+    expect(cueOf(lines(['worship.prayer', 'event.smith_offer'], 'warned')).interlude).toBe(PIECES.warning);
+    expect(cueOf(lines(['worship.prayer', 'event.smith_offer'])).interlude).toBe(PIECES.worship);
+    expect(cueOf(lines(['event.smith_offer'])).interlude).toBe(PIECES.market);
+  });
+
+  it('plays a piece in between looped while its text is up, and goes back to the building music when it is gone', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation(lines(['worship.prayer']));
+    t.sound.situation(lines(['worship.prayer']));
+    expect(t.calls).toEqual([`playInterlude "music.worship_evening" {"loop":true}`]);
+    t.sound.situation(lines(['response.ridicule'], 'warned'));
+    expect(t.calls.at(-1)).toBe(`playInterlude "music.warning" {"loop":true}`);
+    t.calls.length = 0;
+    t.sound.situation(map);
+    expect(t.calls).toEqual(['endInterlude']);
+  });
+
+  it('plays no piece in between under the commission, and none on the title', () => {
+    expect(cueOf({ ...text('event.commission'), lines: ['region_unsafe'] }).interlude).toBeNull();
+    expect(cueOf({ ...title, lines: ['warned'] }).interlude).toBeNull();
+  });
+
+  it('plays a piece at no level of its own: the only control is the volume', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.sound.situation(lines(['event.nephilim_event_1']));
+    expect(t.calls.filter((call) => /setPart|setVolume/.test(call))).toEqual(['setVolume 1']);
+  });
+});
+
+describe('the silence under instruction panels', () => {
+  it('holds when an instruction panel appears and releases when it is gone', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation(text('instruction.reason'));
+    t.sound.situation(text('instruction.reason'));
+    t.sound.situation(map);
+    expect(t.calls).toEqual(['hold', 'release']);
+  });
+
+  it('holds for the second panel before it releases the first', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation(text('instruction.reason'));
+    t.sound.situation(text('instruction.household'));
+    t.sound.situation(text('instruction.animals'));
+    t.sound.situation(map);
+    expect(t.calls).toEqual(['hold', 'hold', 'release', 'hold', 'release', 'release']);
+  });
+
+  it('holds for no ordinary panel: an event, a response, a worship evening or the commission', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    for (const id of ['event.commission', 'event.complete', 'event.lamech_death', 'response.indifference', 'worship.prayer']) t.sound.situation(text(id));
+    expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual([]);
+  });
+
+  it('holds under the design screen\'s instruction panel and the closing\'s, across a change from one part to the next', () => {
+    const t = make();
+    t.sound.situation({ title: false, map: false, texts: ['instruction.hull'], lines: [] });
+    t.sound.situation({ title: false, map: false, texts: ['instruction.door'], lines: [] });
+    t.sound.situation({ title: false, map: true, texts: ['event.complete'], lines: [] });
+    t.sound.situation({ title: false, map: true, texts: ['instruction.did_so'], lines: [] });
+    expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'hold', 'release', 'release', 'hold']);
+  });
+});
+
+describe('the map in view', () => {
+  it('passes the scene on while the map is in view, a few times a second, and none when it is not', () => {
+    let scene: { land: { forest: number }; nearness: number } | undefined = { land: { forest: 0.5 }, nearness: 0.2 };
+    const t = make({ scene: () => scene });
+    t.sound.situation(map);
+    expect(t.calls.filter((call) => call.startsWith('setScene'))).toEqual(['setScene {"land":{"forest":0.5},"nearness":0.2}']);
+    // Nothing has changed: nothing is told.
+    t.tick();
+    expect(t.calls.filter((call) => call.startsWith('setScene'))).toHaveLength(1);
+    scene = { land: { forest: 0.6 }, nearness: 0.2 };
+    t.tick();
+    expect(t.calls.filter((call) => call.startsWith('setScene'))).toHaveLength(2);
+    t.sound.situation({ ...map, map: false });
+    expect(t.calls.at(-1)).toBe('setScene undefined');
+    expect(t.timers()).toBe(0);
+    expect(SCENE_EVERY_MS).toBeLessThanOrEqual(500);
+  });
+
+  it('has no scene to tell while the map gives none, and no timer when there is no map', () => {
+    const t = make();
+    t.sound.situation(title);
+    expect(t.timers()).toBe(0);
+    expect(t.calls.filter((call) => call.startsWith('setScene'))).toEqual(['setScene undefined']);
+    t.sound.situation(map);
+    t.tick();
+    expect(t.calls.filter((call) => call.startsWith('setScene'))).toEqual(['setScene undefined']);
+  });
+
+  it('calls no strike: the engine of the controller has none', () => {
+    const t = make();
+    expect(Object.keys(t.audio)).not.toContain('strike');
+  });
+});
+
+describe('phones', () => {
+  it('get no recorded layers: the ambience is not made and not handed in', () => {
+    let made = 0;
+    const t = make({ phone: true, ambience: () => (made++, ambience) });
+    expect(made).toBe(0);
+    expect(t.calls).not.toContain('useAmbience');
+  });
+
+  it('others have them made once, at the start, before any gesture', () => {
+    let made = 0;
+    const t = make({ ambience: () => (made++, ambience) });
+    expect(made).toBe(1);
+    expect(t.calls.filter((call) => call === 'useAmbience')).toHaveLength(1);
+    expect(t.calls).not.toContain('unlock');
+  });
+});
+
+describe('the ambient files', () => {
+  const loads = () => {
+    const asked: string[] = [];
+    const load = (address: string): Promise<ArrayBuffer> => (asked.push(address), Promise.resolve(new Uint8Array([1, 2, 3]).buffer));
+    return { asked, load };
+  };
+
+  it('are all asked for at once, from the start, with relative addresses, and the market has none', () => {
+    const { asked, load } = loads();
+    const files = createAmbienceFiles(load);
+    expect(asked.sort()).toEqual(Object.values(AMBIENCE_FILES).sort());
+    expect(asked.every((address) => address.startsWith('./audio/ambience/'))).toBe(true);
+    expect([...files.layers].sort()).toEqual(['birds', 'herd', 'leaves', 'water']);
+  });
+
+  it('are answered by `read` from what arrived, and `read` never starts a request', async () => {
+    const { asked, load } = loads();
+    const files = createAmbienceFiles(load);
+    const count = asked.length;
+    const first = await files.read('water');
+    const second = await files.read('water');
+    await files.read('birds');
+    expect(asked).toHaveLength(count);
+    expect(first).not.toBe(second);
+    expect([...new Uint8Array(first)]).toEqual([1, 2, 3]);
+    await expect(files.read('market')).rejects.toThrow();
+    expect(asked).toHaveLength(count);
+  });
+
+  it('wait for the arrival: a read that comes first is answered when the file does', async () => {
+    const waiting = new Map<string, (bytes: ArrayBuffer) => void>();
+    const files = createAmbienceFiles((address) => new Promise((resolve) => waiting.set(address, resolve)));
+    let answered = false;
+    const read = files.read('herd').then((bytes) => ((answered = true), bytes));
+    await Promise.resolve();
+    expect(answered).toBe(false);
+    waiting.get(AMBIENCE_FILES.herd)?.(new Uint8Array([9]).buffer);
+    expect([...new Uint8Array(await read)]).toEqual([9]);
+  });
+
+  it('leave a layer silent when its file cannot be had: the read is refused, nothing else is', async () => {
+    const files = createAmbienceFiles((address) => (address === AMBIENCE_FILES.birds ? Promise.reject(new Error('gone')) : Promise.resolve(new ArrayBuffer(1))));
+    await expect(files.read('birds')).rejects.toThrow('gone');
+    await expect(files.read('water')).resolves.toBeInstanceOf(ArrayBuffer);
+  });
+});
+
+describe('the seam for recorded instruments', () => {
+  it('fetches nothing and hands nothing in: starting it asks nothing of the engine', () => {
+    const t = stand();
+    createSeam(t.audio).start();
+    expect(t.calls).toEqual([]);
+  });
+
+  it('names what the buttons of a screen lead to, and reads whether recordings are in use', () => {
+    const t = stand();
+    const seam = createSeam(t.audio);
+    seam.prepare(['music.intro']);
+    seam.prepare([]);
+    expect(t.calls).toEqual(['prepare ["music.intro"]', 'prepare []']);
+    expect(seam.state()).toBe('off');
+    t.recordedState = 'stopped';
+    expect(seam.state()).toBe('stopped');
+  });
+
+  it('is what the sound exposes for a switch', () => {
+    const t = make();
+    expect(t.sound.recorded()).toBe('off');
+  });
+});
+
+describe('the options', () => {
+  const memory = (initial?: string): OptionsStorage & { text: string | null } => {
+    const box = { text: initial ?? null };
+    return {
+      getItem: () => box.text,
+      setItem: (_key, value) => void (box.text = value),
+      get text() {
+        return box.text;
+      },
+    };
+  };
+
+  it('read an old stored text that has only the language, with the sound at its default', () => {
+    const options = readOptions(memory('{"lang":"de"}'));
+    expect(options).toEqual({ lang: 'de' });
+    expect(soundIsOn(options)).toBe(true);
+  });
+
+  it('read nothing from a blocked, empty or unreadable store', () => {
+    expect(readOptions(undefined)).toEqual({});
+    expect(readOptions(memory())).toEqual({});
+    expect(readOptions(memory('{"lang":'))).toEqual({});
+    expect(readOptions(memory('{"lang":3,"sound":"no"}'))).toEqual({});
+    expect(readOptions({ getItem: () => { throw new Error('blocked'); }, setItem: () => undefined })).toEqual({});
+  });
+
+  it('write one option and keep the others', () => {
+    const storage = memory('{"lang":"de"}');
+    writeOptions(storage, { sound: false });
+    expect(readOptions(storage)).toEqual({ lang: 'de', sound: false });
+    writeOptions(storage, { lang: 'en' });
+    expect(readOptions(storage)).toEqual({ lang: 'en', sound: false });
+    expect(soundIsOn(readOptions(storage))).toBe(false);
+  });
+
+  it('write nowhere where nothing is stored, and do not fail where storage refuses', () => {
+    writeOptions(undefined, { sound: false });
+    expect(() => writeOptions({ getItem: () => null, setItem: () => { throw new Error('full'); } }, { sound: false })).not.toThrow();
+  });
+});

@@ -1,0 +1,177 @@
+import type { AmbientFiles, Engine, RecordedState } from './engine.ts';
+import { PIECES, cueOf } from './situation.ts';
+import type { SoundSituation } from './situation.ts';
+import { createSeam } from './recorded.ts';
+import type { SceneSource } from './scene.ts';
+
+export type { SoundSituation } from './situation.ts';
+
+/** What the page lets the sound listen to; the browser's own (`browser.ts`), or a stand-in in a test. */
+export interface SoundHost {
+  /** Every tap, click and key press of the player; returns the way to stop listening. */
+  gestures(listener: () => void): () => void;
+  /** The page is hidden, or shown again. */
+  visibility(listener: (hidden: boolean) => void): () => void;
+  /** Calls the function every `ms` milliseconds; returns the way to stop. */
+  every(run: () => void, ms: number): () => void;
+}
+
+export interface SoundOptions {
+  /** The one audio object of the game (made by `createAudio()` in `src/audio`). */
+  readonly audio: Engine;
+  readonly host: SoundHost;
+  /** The sound is on (the stored option, on by default for a new player: decision 94). */
+  readonly enabled: boolean;
+  /** Stores the choice with the options. */
+  readonly store: (on: boolean) => void;
+  /** A phone (decision 113): it gets no recorded layers for now. */
+  readonly phone: boolean;
+  /** Makes the ambient recordings and starts their fetch; called once, at once, and never on a phone. */
+  readonly ambience: () => AmbientFiles;
+  /** What the map has in view, read a few times a second while it is. */
+  readonly scene: SceneSource;
+}
+
+/** The sound the game controls: what the interface reports, and the player's switch. */
+export interface Sound {
+  /** What is on the screen now; called on every change of it. */
+  situation(situation: SoundSituation): void;
+  enabled(): boolean;
+  /** The player's switch: turns the sound on or off, and stores the choice. */
+  setEnabled(on: boolean): void;
+  /** Whether recorded instruments are in use (for a switch for them, when there is one). */
+  recorded(): RecordedState;
+  dispose(): void;
+}
+
+/** How often the map's view is read while the map is in view. */
+export const SCENE_EVERY_MS = 250;
+
+/**
+ * The controller's side of the sound (docs/development.md, "Sound engine"). It decides, from what the interface says is
+ * on the screen, which piece plays (decision 92), when the sound is held under an instruction panel (decision 93)
+ * and what the ambience hears; it unlocks the engine at the player's taps, and does nothing before the first one.
+ */
+export function createSound(options: SoundOptions): Sound {
+  const { audio, host } = options;
+  let on = options.enabled;
+  audio.setVolume(on ? 1 : 0);
+
+  if (!options.phone) audio.useAmbience(options.ambience());
+  const seam = createSeam(audio);
+  seam.start();
+
+  // ------------------------------------------------------------ The gesture, the page's visibility
+
+  const wake = (): void => {
+    if (on) audio.unlock().catch(() => undefined);
+  };
+  const stopGestures = host.gestures(wake);
+  const stopVisibility = host.visibility((hidden) => {
+    if (hidden) audio.pause().catch(() => undefined);
+    else if (on) audio.resume().catch(() => undefined);
+  });
+
+  // ------------------------------------------------------------ What plays
+
+  type Base = ReturnType<typeof cueOf>['base'];
+  let base: Base | undefined;
+  let interlude: string | null = null;
+  /** The intro was asked for in this opening; it is never begun again (it is let go of when a title comes). */
+  let introAsked = false;
+  /** The instruction panel that holds the sound now. */
+  let holding: string | null = null;
+  let prepared: boolean | undefined;
+
+  const playBase = (next: Base): void => {
+    base = next;
+    // The intro is played once; the title and the building music go round.
+    if (next === PIECES.intro) audio.playMusic(next);
+    else audio.playMusic(next, { loop: true });
+  };
+
+  // ------------------------------------------------------------ The scene
+
+  let mapIn: boolean | undefined;
+  let stopScene: (() => void) | undefined;
+  /** What the engine was last told ('' for no scene); it starts with none. */
+  let told = '';
+  const tellScene = (): void => {
+    const scene = options.scene();
+    const key = scene === undefined ? '' : JSON.stringify(scene);
+    if (key === told) return;
+    told = key;
+    audio.setScene(scene);
+  };
+  const mapView = (inView: boolean): void => {
+    if (inView === mapIn) return;
+    mapIn = inView;
+    stopScene?.();
+    stopScene = undefined;
+    if (inView) {
+      tellScene();
+      stopScene = host.every(tellScene, SCENE_EVERY_MS);
+    } else {
+      told = '';
+      audio.setScene(undefined);
+    }
+  };
+
+  return {
+    situation(situation) {
+      const cue = cueOf(situation);
+
+      // The silence under an instruction panel. Where one panel follows another, hold for the second before the
+      // first is released, so that it is one silence.
+      if (cue.instruction !== holding) {
+        const before = holding;
+        holding = cue.instruction;
+        if (holding !== null) audio.hold();
+        if (before !== null) audio.release();
+      }
+
+      // The music. The title lets a new game have its intro again.
+      if (cue.base === PIECES.title) introAsked = false;
+      let wanted: Base = cue.base;
+      // Under the opening text the intro is asked for once; if it has rung out, silence follows, and nothing is asked again.
+      if (wanted === PIECES.intro && base !== PIECES.intro) {
+        if (introAsked) wanted = PIECES.building;
+        else introAsked = true;
+      }
+      if (interlude !== null && cue.interlude === null) {
+        interlude = null;
+        audio.endInterlude();
+      }
+      if (wanted !== base) playBase(wanted);
+      if (cue.interlude !== null && cue.interlude !== interlude) {
+        interlude = cue.interlude;
+        audio.playInterlude(cue.interlude, { loop: true });
+      }
+
+      // What the buttons of this screen lead to: the title leads to the intro.
+      const title = cue.base === PIECES.title;
+      if (title !== prepared) {
+        prepared = title;
+        seam.prepare(title ? [PIECES.intro] : []);
+      }
+
+      mapView(cue.map);
+    },
+    enabled: () => on,
+    setEnabled(next) {
+      if (next === on) return;
+      on = next;
+      options.store(next);
+      audio.setVolume(next ? 1 : 0);
+      // A tap turned it on: this is the gesture that lets the engine begin. Off, the clock rests.
+      if (next) audio.unlock().catch(() => undefined);
+      else audio.pause().catch(() => undefined);
+    },
+    recorded: seam.state,
+    dispose() {
+      stopGestures();
+      stopVisibility();
+      stopScene?.();
+    },
+  };
+}

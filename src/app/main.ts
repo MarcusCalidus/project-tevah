@@ -1,6 +1,14 @@
 import { resolveLanguage, setLanguage } from '../i18n/index.ts';
-import type { Language } from '../i18n/index.ts';
 import { parseHooks } from './hooks.ts';
+import { readOptions, soundIsOn, writeOptions } from './options.ts';
+import type { OptionsStorage } from './options.ts';
+import { createAudio } from '../audio/index.ts';
+import { createSound } from './sound/index.ts';
+import type { SoundSituation } from './sound/index.ts';
+import { createAmbienceFiles } from './sound/ambience.ts';
+import { loadBytes } from './sound/load.ts';
+import { browserHost, isPhone } from './sound/browser.ts';
+import { sceneInView } from './sound/scene.ts';
 import { isFixture, parseMapHooks } from './map-page.ts';
 import { mountMap } from '../render/index.ts';
 import type { MapView } from '../render/index.ts';
@@ -21,30 +29,15 @@ import './style.css';
  */
 const KNOWN_FIXTURES: readonly string[] = FIXTURES;
 
-const OPTIONS_KEY = 'tevah.options';
-
 const hooks = parseHooks(window.location.search);
 
-function readSavedLanguage(): string | undefined {
+/** Where the options are stored: nowhere with `?nosave=1`, and nowhere if the browser blocks it. */
+function optionsStorage(): OptionsStorage | undefined {
   if (hooks.nosave) return undefined;
   try {
-    const raw = window.localStorage.getItem(OPTIONS_KEY);
-    const parsed: unknown = raw === null ? undefined : JSON.parse(raw);
-    if (typeof parsed === 'object' && parsed !== null && 'lang' in parsed && typeof parsed.lang === 'string') {
-      return parsed.lang;
-    }
+    return window.localStorage;
   } catch {
-    // Storage may be blocked; the game then starts in the default language.
-  }
-  return undefined;
-}
-
-function saveLanguage(language: Language): void {
-  if (hooks.nosave) return;
-  try {
-    window.localStorage.setItem(OPTIONS_KEY, JSON.stringify({ lang: language }));
-  } catch {
-    // Not saving is harmless.
+    return undefined;
   }
 }
 
@@ -56,6 +49,22 @@ function saveLanguage(language: Language): void {
 async function start(app: HTMLElement): Promise<void> {
   // The typefaces are asked for at once and settled before anything is drawn (src/app/fonts.ts), so that no text changes face in view.
   const fonts = settleFonts();
+  // The sound: one audio object, made now; it makes no AudioContext and no sound until the player's first tap, click or key press.
+  // The ambient recordings are fetched from here on, in the background, but not on a phone.
+  const options = readOptions(optionsStorage());
+  const sound = createSound({
+    audio: createAudio(),
+    host: browserHost(),
+    enabled: soundIsOn(options),
+    store: (on) => writeOptions(optionsStorage(), { sound: on }),
+    phone: isPhone(),
+    ambience: () => createAmbienceFiles(loadBytes),
+    scene: sceneInView,
+  });
+  // For the browser tests, as `__tevahMap` is for the map: what the interface last said is on the screen, as ids.
+  let said: SoundSituation | undefined;
+  const watched = { ...sound, situation: (situation: SoundSituation) => ((said = situation), sound.situation(situation)) };
+  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined } }).__tevahSound = { situation: () => said };
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
   const real = await createController({
@@ -94,9 +103,10 @@ async function start(app: HTMLElement): Promise<void> {
     paletteCss: paletteCssText(),
     arkSketch: (design) => arkPlan(design).svg,
     newSeed: randomSeed,
+    sound: watched,
     setLanguage: (language) => {
       setLanguage(language);
-      saveLanguage(language);
+      writeOptions(optionsStorage(), { lang: language });
     },
     ...(fixture ? {} : { titleFirst: true }),
     ...(fixture && hooks.panel === 'none' ? { quiet: true } : {}),
@@ -111,7 +121,7 @@ async function start(app: HTMLElement): Promise<void> {
 const app = document.getElementById('app');
 if (app) {
   setLanguage(
-    hooks.lang ?? resolveLanguage({ saved: readSavedLanguage(), browser: window.navigator.languages }),
+    hooks.lang ?? resolveLanguage({ saved: readOptions(optionsStorage()).lang, browser: window.navigator.languages }),
   );
   void start(app);
 }

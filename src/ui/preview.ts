@@ -57,7 +57,7 @@ export function showPreview(app: HTMLElement, first: PreviewScreen, controller: 
   rotate.setAttribute('role', 'status');
   rotate.textContent = t('ui.rotate_device');
   app.replaceChildren(host, rotate);
-  let sound = false;
+  let sound = true;
   let current: Mounted | null = null;
 
   const spot = () => {
