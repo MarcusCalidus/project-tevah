@@ -135,6 +135,15 @@ function facing(lx: number, ly: number): number {
 }
 
 /**
+ * Whether a tree stands at its wood's edge toward the camera (which looks north): no other trunk just
+ * south of it. Fellers work at these trees (family.ts), and the quality level's thinning keeps them
+ * (objects.ts), so a feller always has the tree drawn.
+ */
+export function atFrontEdge(trees: readonly { x: number; y: number }[], t: { x: number; y: number }): boolean {
+  return !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);
+}
+
+/**
  * The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). With `known`
  * (the hexes the player has explored), nothing of an unexplored neighbour shapes the stand.
  */

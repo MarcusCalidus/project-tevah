@@ -36,7 +36,7 @@ import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hexSteps, villageLayout } from './people.ts';
-import { homeLayout, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
+import { atFrontEdge, homeLayout, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork, STATIONS } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
@@ -436,7 +436,7 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       const trees = h.terrain === 'forest' ? standAt(map, hex, timberLevel(logs / (h.fullTimber || 1)), (n) => hexShown(map, view, n)).trees : [];
       // With a plan, the trees at the stand's edge toward the camera first (no other trunk just south
       // of them), so that the feller is seen and not hidden in the wood.
-      const front = (t: Point): boolean => !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);
+      const front = (t: Point): boolean => atFrontEdge(trees, t);
       const order = trees.map((t, i) => ({ t, k: hashInts(i, mi, SALT.family) + (planned && !front(t) ? 2 ** 32 : 0) })).sort((a, b) => a.k - b.k);
       for (const { t } of order) {
         for (const side of [1, -1]) {
