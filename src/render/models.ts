@@ -11,6 +11,7 @@
  *  - a stand-in (not metric), in unit sizes:
  *      pine, cypress   a conifer of height 1 at the origin; crown reach 0.2
  *      stump           radius 1, height 1
+ *      stumpBlock      side 1, height 1: a stump's far stand-in (variant 0 a felled tree's, 1 an old broken one's)
  *      dwelling, store, house   a flat-roofed mud house, footprint 1 × 1, height 1, doorway on +z;
  *                      the variant chooses the doorway's place
  *      wall            a low earthen wall piece 1 long (x), 1 high, 1 thick
@@ -34,6 +35,7 @@ export const MODEL_KINDS = [
   'pineYoung',
   'cypressYoung',
   'stump',
+  'stumpBlock',
   'felled',
   'dwelling',
   'store',

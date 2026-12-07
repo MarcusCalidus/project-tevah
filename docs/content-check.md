@@ -142,15 +142,17 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:9f6a6336 · de:cc6a8c4c
+- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
 - [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
-- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:f7199c6f · de:574021c2
+- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:67f9d925 · de:91a7b6d2
+- [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
 - [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:308755f0
 - [ ] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
 - [ ] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:0d5c471f
+- [ ] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:ca9004e8
 - [ ] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
 - [ ] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
 
@@ -449,3 +451,20 @@ Genesis 6 read once in each language (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty
 
 - `note.assumption.build_order` (new; decision 91; `docs/tier1-rules.md`, sections 7 and 8): the fixed order of stages, and the entrance planned with the hull and built right after the hull frame, are a game assumption. Its own entry, so that `note.assumption.amounts` (amounts and the number of stages) and `note.assumption.entrance` (the entrance's look) each keep one matter. Genesis 6:14-16 is cited, not told again.
 - Read against decisions 89 to 91 and left as they are: `note.assumption.amounts` (eight stages is still the count for the commanded design with three decks; it names no amount), `note.assumption.lamech_timing` (the coating, which still starts the panel, is now stage 7 of 8, so "a late stage" still fits), `note.assumption.entrance` (it speaks of the look, not of when the entrance is built), `note.assumption.rest_comfort` (rest days stay a game assumption whether the plan starts with them or not), `worship.topic.ark_instructions` (it lists the instructions, not an order of building), the instruction panels, `failure.design_mismatch`, and every other entry: none puts the entrance last, gives an order of building, or names a number of beams or tar. Section 17 of the rules gained one item with this step: item 36, the order of building, which `note.assumption.build_order` tells.
+
+### 2026-12-06: the ark's corner timbers, roof edge, blocks and entrance (decision 134), `content` agent
+
+Five reads with the same fetch tool, one page each, each asking narrow yes-or-no questions; no text of the pages is recorded here.
+
+- Genesis 6, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6): verses 14 to 16, their footnotes and study notes say nothing of corner timbers, an edge or overhang of the roof, a frame of the entrance, a ramp or way up, or anything the ark stood on while it was built. The footnote's other reading of the window is a sloping roof, not an overhang. No divine name in verses 14 to 16. The German verse 16 has „Lichtöffnung“ for the window and „Eingang“ for the opening in the side, the words the game's texts already use (decision 57).
+- Genesis 7, English and German (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/7, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/7): in 7:16 Jehovah / Jehova shuts the door („Tür“); verses 1 to 16 describe neither the door's form nor its frame, a ramp, the corners, the roof's edge or what the ark stood on.
+- *Insight* "Ark", English (https://wol.jw.org/en/wol/d/r1/lp-e/1200000367): mentions none of the four parts and says nothing about supports while building; it does not describe the framing. Nothing in it is told in the entries, so the German article was not read again.
+- `note.assumption.ark_details` (new; decision 134): names the corner timbers and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names neither and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
+- `note.assumption.roof_window` (changed; decision 134): the roof's edge now juts out a little over the light gap, so that the look of roof and window is labelled in one entry; the rest says the same as before.
+- `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once (`docs/tier1-rules.md`, section 17, items 25 and 37).
+- `note.assumption.entrance` (changed again, 2026-12-07; no new look-up): with the entrance in the roof the game draws a frame of beams round the hatch and the leaf thrown back on the roof, but no ramp, so the ramp is now named only for an entrance in a wall (side or end, where the models draw the framed doorway, the leaf and the ramp: `tools/blender/models_ark.py`, `door_side`, `door_end`, `door_top`). The title became "How the entrance looks" / „Wie der Eingang aussieht“. The text names no place for the entrance as the right one; it still says that Genesis 6:16 and 7:16 describe neither its look nor a way up.
+
+### 2026-12-07: the music's instruments, `content` agent
+
+- `note.assumption.music` (new; decision 120; `docs/tier1-rules.md`, section 17, item 38): Genesis 4 read once in each language (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4), asked who verse 21 names, his role, the instruments with their footnotes and the tense, and whether the candidate sentence shares a run of five words with the verse. English: Jubal, founder, harp and pipe (footnote: flute), present tense; German: Jubal, „Stammvater“, „Harfe“ and „Flöte“ (footnote: „Pfeife“), present tense; no run of five words in either. It agrees with `docs/history-notes.md`, C5. "For the time before the Flood" / „Für die Zeit vor der Sintflut“ is the place of Genesis 4 in the account, not a word of the verse, as in `note.assumption.tents`. The other four instruments and that the music was written for the game come from the music's own files (`src/audio/music/`), as the lead reported them; they are the game's choice.
+- Second pass the same day, no page opened: the sentence on Genesis 4:21 kept the verse's clause in its order with other words swapped in, so it now tells it as reported speech, with the account as the subject, in both languages from the readings above. „Flöte“ is the German main text's word (footnote „Pfeife“). The rules' item is number 38, because another branch takes 37.

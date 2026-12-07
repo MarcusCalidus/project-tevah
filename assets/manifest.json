@@ -33,8 +33,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "f740b80e7d07ee324030c40d6e86c5f8eb14d75b5c5d0c82d12c4afb8e3e0297"
+      "date": "2026-12-07",
+      "sha256": "d3341a4028b709870c3468a38488c591eeb4b80dd54278fb919c6d297d709464"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -43,8 +43,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "23bb9091743e56c4f82a8a812ef798df3cbed36ab0bbd1d8f10cfb048dfa0771"
+      "date": "2026-12-07",
+      "sha256": "3fa8b4548dc11450a2dcb04278a1a55ed1075455d960c2591e58a04421f383b2"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -54,7 +54,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "65d90e1f8ba51e4b28aef5e0f830e6265df7b5e476f5bf76f473c2cfc6b97721"
+      "sha256": "8c9ef00f5241a01eac0046db859f02fea4ad74ffa80166266f9db9bb6bdaa908"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -64,7 +64,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "885dde70f1c3afc6d754641e59cc573eba7faab17e2155815a63d6a45dabb916"
+      "sha256": "006ae7ee6c7b64ccebfdac1917c642272fe24b67cc351ff9857945fdfe55823a"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
@@ -104,7 +104,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "cf4bf12b3e3b06f806d8ee138c45a48f1127b0c7f880523c667e202fd074ebcc"
+      "sha256": "2f30ecb6d5ded45da8b870200a4cd89d0cca6c6645b5b2564a23c5116317e9ba"
     },
     {
       "path": "assets/models/ark_hewing.glb",
@@ -134,7 +134,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "640207a13e307a3fa4f6b081e730818a55a912dca0ee2ad62dfb16be4ecb0d9e"
+      "sha256": "f6f6217ad8b51d818d31003e0f9ab1c4023d534637cd995808037c3efe456c6e"
     },
     {
       "path": "assets/models/ark_scaffold_2.glb",
@@ -144,7 +144,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "f857467b2795bb88e2dc950ad2291ba35925d58470c61ed10b7e6c7a8d34f6d4"
+      "sha256": "8c850e643332efb6e7bf761f97acd0b6d5dc1a23e1c8fe6c1f4a4e1d31e0cff7"
     },
     {
       "path": "assets/models/ark_scaffold_3.glb",
@@ -154,7 +154,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "cdd1537d2f994b237479f28ddbf1e7a7bbae0943cc68fb7cfb3739e8dd093df9"
+      "sha256": "e1760b7453b0c3c2ad4061baf951bd4af6273b95b8f7d9d064a56b239b3af369"
     },
     {
       "path": "assets/models/ark_scaffold_4.glb",
@@ -164,7 +164,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-06",
-      "sha256": "79337661abf29ac05b677db991285e7714cfc40bb2951adcc4f4f6ef737cc53e"
+      "sha256": "f40f5372fbd65b3bf55c6c5d5f01e19dacbc401d8f27d3c96fe6e7c1e657c601"
     },
     {
       "path": "assets/models/ark_tar_pot.glb",
@@ -397,8 +397,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "0abe7769670bcf4dc7e4adfb016140403dc60a4dd63f646592fdb783dd003b12"
+      "date": "2026-12-07",
+      "sha256": "ba337d8b6d32193b873be6de4cf67bcdc0d2a70b7e80bed515a90ae91a9c8a9a"
     },
     {
       "path": "assets/models/conifer_pine_a_lod1.glb",
@@ -407,8 +407,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "ae36ad85710bc58804b5cc11995aaa1091b8c7cc492760bf0ff49cb3d0a756c3"
+      "date": "2026-12-07",
+      "sha256": "30aa41a69ff9405021504b0f503d8ccb43f4bdc4317e231be57330759511a46a"
     },
     {
       "path": "assets/models/conifer_pine_b.glb",
@@ -417,8 +417,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2cb0a22c3b9332336ff189621bb4c1b019cefe4c7b888c67af55995a1fed1c8f"
+      "date": "2026-12-07",
+      "sha256": "b8670590a6f0cc792f235f5d2a47c77c2a1bcc568470e3f5f95de2a2099465f1"
     },
     {
       "path": "assets/models/conifer_pine_b_lod1.glb",
@@ -427,8 +427,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6a8c8b6235b2df0d0fe3d6fd7139633b53b6fb7a3dedb708b8d80418ab34714e"
+      "date": "2026-12-07",
+      "sha256": "5abe66f73e1d0ac44db1d10a1e7fd3bb7f45d2cab496476b9f67c7f88e4eb380"
     },
     {
       "path": "assets/models/conifer_pine_c.glb",
@@ -437,8 +437,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5f7be8315eb27452115270a9d4194d4367196075ee05fa275dd666ed93894b15"
+      "date": "2026-12-07",
+      "sha256": "043d1521246943ee10404b0c9e69f2bf7dea333a7afa710aec2a78ce83c8c759"
     },
     {
       "path": "assets/models/conifer_pine_c_lod1.glb",
@@ -447,8 +447,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "a7b05c95819bb7386c40b1d573f37b6d58b42f01092fa94d7da407f90f5e7710"
+      "date": "2026-12-07",
+      "sha256": "35a1963dd5d0bcd57b1d79e2153c987307b63198456fd9ec140e488097df798f"
     },
     {
       "path": "assets/models/conifer_pine_d.glb",
@@ -457,8 +457,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c4d9e39ee3c9b120a346871c4aaac26edc2369f58c331208bf485ba02af4c66b"
+      "date": "2026-12-07",
+      "sha256": "4dee1b6370d7c5747e0d294564f19ce567fb03972806d3a1090c260750eb6a32"
     },
     {
       "path": "assets/models/conifer_pine_d_lod1.glb",
@@ -467,8 +467,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "36e96b934d94ba8439db8d8e08535ed69fba962af86263c790043f7e9cb964e5"
+      "date": "2026-12-07",
+      "sha256": "cbccfa4f2d2977819b9c4597f0e928f37b5537faecf68b036a0c8960d526b3cc"
     },
     {
       "path": "assets/models/conifer_pine_e.glb",
@@ -477,8 +477,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "9fb7f1900ce4b72ad60a7e673e4336df5597e0f59fec0a135d18977e81e3b286"
+      "date": "2026-12-07",
+      "sha256": "2d227e333ad015e3c46179f79f4823a692be39dafd256d98ea4008ba37b03bf8"
     },
     {
       "path": "assets/models/conifer_pine_e_lod1.glb",
@@ -487,8 +487,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "121838324594299184ace6d4c76741c146e25f1e99f52b492c0a57341a6a87dc"
+      "date": "2026-12-07",
+      "sha256": "ab406333d3b84418db668ef45a03a9c6b9d4d5005af6d4ac577cb4251337cf68"
     },
     {
       "path": "assets/models/conifer_pine_f.glb",
@@ -497,8 +497,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "4f451e30ef5735acf3b1d74e3f493f01d3d2dd3c148740e57dc5098728992d2b"
+      "date": "2026-12-07",
+      "sha256": "ec2f9d7b852f982a7f8a4ae6db763bb594588003b2c1681b53213ba3d0dd3aae"
     },
     {
       "path": "assets/models/conifer_pine_f_lod1.glb",
@@ -507,8 +507,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6f465f5aae766952c2996816e97e8c6fdc1b17a7e8fd2126a68ad91ef9feafb7"
+      "date": "2026-12-07",
+      "sha256": "9b6d3e1935cd779e92b73c92bf9a64fe2e94f91483d3e33cefa76ec350607788"
     },
     {
       "path": "assets/models/conifer_pine_young_a.glb",
@@ -517,8 +517,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "542033b7d7e31f75b36dc44e1bc097ea2a1797d928c5a802c7047dfcd4894e01"
+      "date": "2026-12-07",
+      "sha256": "d994a5b94d3e55c5f7080dd944bed505b4c2b774b7a2570336ed8f6866b700b0"
     },
     {
       "path": "assets/models/conifer_pine_young_a_lod1.glb",
@@ -527,8 +527,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2b436c1375e10bba289c63982611ae4b471741ed03061aebb7952042ed0b33c6"
+      "date": "2026-12-07",
+      "sha256": "08797aae600f7d934911c17def6306573b4f97591737a107e0bd63a269694ebc"
     },
     {
       "path": "assets/models/conifer_pine_young_b.glb",
@@ -537,8 +537,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "70aabf20b029401b2c3ecae5d1ff9d487577a26d6ba3884b3736f4f07f34aed5"
+      "date": "2026-12-07",
+      "sha256": "72ef0a08f4309f4c5e0609c6ab6f6f87235e2339cce7ff2354100dcc9c917f6b"
     },
     {
       "path": "assets/models/conifer_pine_young_b_lod1.glb",
@@ -547,8 +547,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1e787d0706465dfc77d6d265c70fb309a25525b7014bddbf08e6a713a97d7e43"
+      "date": "2026-12-07",
+      "sha256": "a283566796ceb531ba963cdca078bd49d5232e1f0a4f1df1697c235acf7314fa"
     },
     {
       "path": "assets/models/dwelling_a.glb",
@@ -2157,8 +2157,8 @@
       "source": "tools/blender/models_trees.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5cbadba943fe6453d47902687de278c72be78e219c6b37059d546a683632f758"
+      "date": "2026-12-07",
+      "sha256": "99db5d5e1b0f1d2fc229016e6f31ca291e4b66421009013ceab85f793ea1fe56"
     },
     {
       "path": "assets/models/tree_stump.glb",
@@ -3507,6 +3507,58 @@
       "date": "2026-12-05",
       "conversion": "cwebp -q 75 -metadata none from rough_wood_rough_1k.jpg (original not kept in the repository)",
       "sha256": "cf3a0da4c41b0fd208718646df23b3596dbf1ecd217e06e3b151355f3deefcd5"
+    },
+    {
+      "path": "assets/audio/ambience/water/water-forest-stream.m4a",
+      "kind": "ambience",
+      "title": "A brook in a forest (\"Forest stream\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/gadesound/sounds/653597/",
+      "author": "gadesound; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 653597__gadesound__forest-stream.wav, WAV 48 kHz 24 bit stereo, 75.9 s, sha256 ee6fcdaca72dc1d022c2ebda387a37fe9bce1cb77ca66147af46366c4d90ec26. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 4 s to 34 s of the original, +11.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
+    },
+    {
+      "path": "assets/audio/ambience/leaves/leaves-soft-wind.m4a",
+      "kind": "ambience",
+      "title": "Wind in leaves (\"sweet wind in automn foliage\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/bruno.auzet/sounds/718411/",
+      "author": "bruno.auzet; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 718411__brunoauzet__sweet-wind-in-automn-foliage.wav, WAV 48 kHz 24 bit stereo, 225.6 s, sha256 bd0fe11e682596b014a45e863f23d86b4c1120bee89ebc2cd37c0399bc4a2a87. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "20b78f99cd2edf0b2655b14a629b7f86dd45105ed0261179d94d0ef9a198b05a"
+    },
+    {
+      "path": "assets/audio/ambience/birds/birds-forest.m4a",
+      "kind": "ambience",
+      "title": "Birds in a forest (\"Forest #4\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/forest-4-s2749.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). Original as downloaded that day: AMBForst_Forest 4 (ID 2749)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 225.9 s, sha256 bd9b507bdc08ab2abbed65eec3efc596f104ce6bae7575ba6e42bcd21a48e721. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 35 s to 80 s of the original, -5.4 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "15c96c504172d007b6c9909672290d11fe3e5d3665a054518414199535dd586d"
+    },
+    {
+      "path": "assets/audio/ambience/herd/sheep-herd.m4a",
+      "kind": "ambience",
+      "title": "A herd of sheep (\"Sheep Herd\"), 45 seconds for a loop",
+      "source": "https://freesound.org/people/swiftoid/sounds/182508/",
+      "author": "swiftoid; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 182508__swiftoid__sheep-herd.wav, WAV 96 kHz 24 bit stereo, 59.4 s, sha256 568b2fca3c7d89c490b86e7eb171b30a7599a8e0ec306f8a5268f5734b233456. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
     }
   ],
   "buildInputs": [

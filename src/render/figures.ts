@@ -83,14 +83,22 @@ type VillageMove = 'smith' | 'talk_a' | 'talk_b' | 'eat' | 'sell' | 'browse' | '
  * not drawn; nobody is moved to another place for it.
  */
 export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
-  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex) && clearOfMist(map, view, p));
+  return peopleOf(map, view, phase).filter((p) => personShown(map, view, p));
+}
+
+/** Where a person stands and walks: enough to say whether the person is drawn. */
+type Standing = Pick<PersonPlace, 'hex' | 'x' | 'y' | 'route'>;
+
+/** The rule of `shownPeople` for one person, family or not: on a shown hex, and clear of the mist where it stands and walks. */
+export function personShown(map: GameMap, view: PlayerView, p: Standing): boolean {
+  return shownHex(map, view, p.hex) && clearOfMist(map, view, p);
 }
 
 /** Steps along a walking route at which it is checked against the mist, world units (a fraction of MIST_SPILL). */
 const ROUTE_CHECK_STEP = 0.03;
 
 /** Whether a person's place and every point of the way it walks lie clear of the mist. */
-function clearOfMist(map: GameMap, view: PlayerView, p: PersonPlace): boolean {
+function clearOfMist(map: GameMap, view: PlayerView, p: Standing): boolean {
   if (!shownAt(map, view, p.x, p.y)) return false;
   const route = p.route;
   if (!route) return true;

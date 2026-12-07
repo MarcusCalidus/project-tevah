@@ -136,7 +136,7 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
       }
       // In short lines (everything over the map: the strip, cards, notices, order rows, buttons, labels, the plan's list) no word is ever
       // broken, by a hyphen or without one: the box or the wording gives way. Long reading text (instruction panels, notes) may be.
-      const reading = '.text-panel, .aside-panel p, .notes-entry p, .commission-body';
+      const reading = '.text-panel, .aside-failure .aside-panel p, .aside-complete .aside-panel p, .notes-entry p, .commission-body';
       // (The pseudo-language builds its "words" from brackets, which may break between each other: it is not measured for broken words.)
       for (const leaf of document.querySelectorAll<HTMLElement>('.hud *')) {
         // (Text that is only there for a screen reader is a clipped box a pixel wide: not a line that anyone reads.)
@@ -189,4 +189,31 @@ export async function scrollToEnd(panel: Locator): Promise<{ scrollable: boolean
     node.scrollTo({ top: node.scrollHeight });
     return { scrollable, atEnd: node.scrollTop + node.clientHeight >= node.scrollHeight - 1 };
   });
+}
+
+/**
+ * No word of a short line is broken over two lines, by a hyphen or without one, anywhere under `root`; long reading text (the
+ * instruction panels, the notes, the commission, the events) may be. Returns what it found.
+ */
+export async function brokenWordsUnder(page: Page, root: string): Promise<string[]> {
+  return page.evaluate((rootSelector) => {
+    const out: string[] = [];
+    const reading = '.text-panel, .aside-failure .aside-panel p, .aside-complete .aside-panel p, .notes-entry p, .commission-body';
+    for (const leaf of document.querySelectorAll<HTMLElement>(`${rootSelector} *`)) {
+      if (leaf.getBoundingClientRect().width < 6 || leaf.closest(reading) || leaf.closest('.visually-hidden, .sr-only')) continue;
+      if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+      for (const node of leaf.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const text = node.textContent ?? '';
+        if (text.includes('⟦')) continue;
+        for (const word of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index ?? 0);
+          range.setEnd(node, (word.index ?? 0) + word[0].length);
+          if (new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3))).size > 1) out.push(`the word "${word[0]}" of ${leaf.className || leaf.tagName} is broken over two lines`);
+        }
+      }
+    }
+    return out;
+  }, root);
 }

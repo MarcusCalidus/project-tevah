@@ -19,6 +19,9 @@
  *   view.screenOf(hex)          where a hex's middle is on screen, in CSS pixels of the container, and
  *                               whether it is in view: for the DOM interface to anchor its labels.
  *                               No word is ever drawn in the scene.
+ *   view.sceneInView()          what the camera sees now, as plain shares (inview.ts SceneReport): the
+ *                               land, how near, the family's work, a smith, a herd, a market. Draws
+ *                               nothing and asks for no frame; costs nothing until it is called.
  *   view.setQuality(name)       'low' | 'medium' | 'high'; view.quality is the current one.
  *   view.setPhase(phase)        'day' | 'evening' | 'auto': what the family's figures show (art/family.ts).
  *   view.onHexTapped(fn)        fn(hex) after a short tap or click on the map (never after a drag).
@@ -60,7 +63,7 @@ import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
 import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
 import type { ModelKind } from './models.ts';
-import { ObjectLayer } from './objects.ts';
+import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
 import { groundHit, pickHex } from './pick.ts';
@@ -81,11 +84,15 @@ import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { Phase } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
+import { sceneReport, sightsOf } from './inview.ts';
+import type { SceneReport, Sights } from './inview.ts';
 
 export type { QualityName } from './quality.ts';
 export type { Phase } from '../art/family.ts';
 export { QUALITY_NAMES } from './quality.ts';
 export type { ModelKind } from './models.ts';
+export type { SceneReport, WorkKind } from './inview.ts';
+export { WORK_KINDS } from './inview.ts';
 export { MODEL_KINDS } from './models.ts';
 
 export interface MapOptions {
@@ -130,6 +137,8 @@ export interface MapView {
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
   screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
+  /** What the camera sees now (inview.ts): plain numbers for the controller, which hands them on to the sound. */
+  sceneInView(): SceneReport;
   setQuality(name: QualityName): void;
   /** What the family is shown doing: the day's work, the evening, or 'auto' (art/family.ts eveningShown). */
   setPhase(phase: Phase): void;
@@ -180,8 +189,6 @@ const SUN_UP = ((): Vector3 => {
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
-/** Up to which zoom the grass tufts are drawn (objects.ts setCloseDetail): beyond it a tuft is a speck. */
-const GRASS_UNTIL = 0.42;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -573,7 +580,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // (in the haze) and at the far zooms, where a tree is a few pixels.
     objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
-    objectsRef.current.setCloseDetail(zoom < GRASS_UNTIL);
+    // The grass tufts shrink into the ground over a band of zoom (objects.ts grassFade): a uniform that follows the zoom, no frame of its own.
+    objectsRef.current.setGrassFade(grassFade(zoom));
+    // The stumps give way to square blocks where their cut faces get too small on this screen (objects.ts STUMP_FADE): from the zoom alone, too.
+    objectsRef.current.setStumpFade(rig.pxPerUnit(cam.dist));
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
@@ -592,6 +602,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     frames++;
     container.dataset['frames'] = String(frames);
     container.dataset['mapReady'] = '1';
+    container.dataset['stumps'] = objectsRef.current.stumpsShown;
     const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
     const arkNow = ark.stats();
     container.dataset['ark'] = String(arkNow.triangles);
@@ -717,6 +728,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- The interface -----
   let lastView: PlayerView | null = null;
+  /** What the family is shown doing (setPhase), for the report of what is in view. */
+  let phase: Phase = 'auto';
+  /** The things the report looks for, made once per view and phase, on the first report that needs them. */
+  let sights: { view: PlayerView | null; phase: Phase; sights: Sights } | null = null;
   const fieldLooks = (view: PlayerView): Map<number, FieldLook> => {
     const out = new Map<number, FieldLook>();
     const season = view.season;
@@ -790,6 +805,18 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const p = rig.project(new Vector3(c.x, y, c.z));
       return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
     },
+    sceneInView(): SceneReport {
+      if (!sights || sights.view !== lastView || sights.phase !== phase) sights = { view: lastView, phase, sights: sightsOf(map, lastView, phase) };
+      return sceneReport({
+        map,
+        view: lastView,
+        rig,
+        cam,
+        heightAt: heightAtPoint,
+        sights: sights.sights,
+        drawn: { figures: figures.count > 0, herds: herds.count > 0, smithy: library.fromFile('smithy'), stalls: library.fromFile('stall') },
+      });
+    },
     setQuality(name: QualityName): void {
       if (!isQualityName(name) || name === quality.name) return;
 
@@ -819,8 +846,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     rimCrossings() {
       return lastView ? rimCrossings(map, Overlay.looksOf(map, lastView)) : [];
     },
-    setPhase(phase: Phase): void {
-      figures.setPhase(phase);
+    setPhase(next: Phase): void {
+      phase = next;
+      figures.setPhase(next);
       invalidate();
     },
     get quality(): QualityName {

@@ -15,15 +15,19 @@
  * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
  * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
  *
- * The finished ark is mostly tar: its material is a little rougher than the raw tar of a seep and a
- * touch warmer (the palette's tar mixed towards its earth), so the plank courses and joints catch the
- * low sun and the hull reads as worked wood under a coat, not as a black slab.
+ * The finished ark is mostly tar: its material is a touch warmer than the raw tar of a seep (the
+ * palette's tar mixed towards its earth). At medium and high its surface (tarcoat.ts) has darker pitch
+ * in the seams between the courses and at the planks' joints, a tone and a dull gloss of its own for
+ * every plank, brush strokes and a slight swell of each plank that the low sun slides over, so the hull
+ * reads as worked wood under a coat, not as a black slab. The low level keeps the plain coat (no extra
+ * frame time).
  */
 
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
+import { rebound } from './bounds.ts';
 import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -33,6 +37,7 @@ import type { HeightGrid } from './heights.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
+import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
@@ -126,6 +131,7 @@ export function trimCoatGeometry(geo: BufferGeometry, cuts: CoatCuts, first: num
   g.setAttribute('normal', attr(3, 3));
   g.setAttribute('uv', attr(6, 2));
   g.setAttribute('color', attr(8, 4));
+  copyTarSeams(g, geo);
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
@@ -142,7 +148,7 @@ function nodesOf(root: Object3D): NodeParts {
   return out;
 }
 
-/** A copy mirrored along x (the kit's east end bay; every other middle bay), its faces turned the right way round again. */
+/** A copy mirrored along x (the kit's east end bay, and every bay east of the entrance's bay), its faces turned the right way round again. */
 function mirrorGeometry(geo: BufferGeometry): BufferGeometry {
   const g = geo.clone();
   const pos = g.getAttribute('position');
@@ -207,7 +213,8 @@ export class ArkLayer {
     const loader = new GLTFLoader();
     const shared = new Map<string, Material>();
     const dressing: Promise<void>[] = [];
-    const share = (parts: ModelPart[]): ModelPart[] =>
+    // The coat's faces are measured once (tarcoat.ts); `banded`: the file draws several courses as one face.
+    const share = (parts: ModelPart[], banded = false): ModelPart[] =>
       parts.map((p) => {
         const name = p.material.name || p.material.uuid;
         let m = shared.get(name);
@@ -219,11 +226,14 @@ export class ArkLayer {
             dressMaterial(material, store).then((d) => {
               this.tune(material);
               prepare(material, d ? d.mean : null);
+              if (material.name === 'tar_coat') patchTarCoat(material, this.quality.name !== 'low');
               material.needsUpdate = true;
             }),
           );
         } else if (m !== p.material) p.material.dispose();
-        return { geometry: batchable(p.geometry), material: m };
+        const geometry = batchable(p.geometry);
+        if (m.name === 'tar_coat') addTarSeams(geometry, banded);
+        return { geometry, material: m };
       });
     const file = async (name: string): Promise<Object3D | null> => {
       const url = catalog.models.get(name);
@@ -245,7 +255,7 @@ export class ArkLayer {
             const plain: NodeParts = new Map();
             const mirror: NodeParts = new Map();
             for (const [node, parts] of nodes) {
-              const own = share(parts);
+              const own = share(parts, low === LOW);
               plain.set(node, own);
               mirror.set(
                 node,
@@ -262,7 +272,7 @@ export class ArkLayer {
     jobs.push(
       file(ARK_FILES.far).then((scene) => {
         if (!scene) return;
-        far = new Map([...nodesOf(scene)].map(([n, parts]) => [n, share(parts)]));
+        far = new Map([...nodesOf(scene)].map(([n, parts]) => [n, share(parts, true)]));
       }),
     );
     const gear = new Map<string, ModelPart[]>();
@@ -282,7 +292,7 @@ export class ArkLayer {
     if (this.view) this.update(this.view);
   }
 
-  /** The tar of the hull: a touch rougher and warmer than raw tar, so its courses catch the light. */
+  /** The tar of the hull: a touch warmer than raw tar; its gloss is set plank by plank (tarcoat.ts). */
   private tune(material: Material): void {
     const m = material as MeshStandardMaterial;
     if (m.name !== 'tar_coat' || !('roughness' in m)) return;
@@ -404,6 +414,12 @@ export class ArkLayer {
     this.buildGear(site);
     this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
     this.show();
+    this.rebound();
+  }
+
+  /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with: bounds.ts). */
+  private rebound(): void {
+    rebound(this.batches.values());
   }
 
   /** The ark's base: the lowest ground under its hull, so it never stands off the ground. */
@@ -428,6 +444,7 @@ export class ArkLayer {
 
   private build(plan: ArkPlan): void {
     const base = this.base(plan);
+    tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
     const rowY = plan.shape.rowY;
     const front = plan.coat;
     const pending = front?.pieces ?? [];
@@ -558,6 +575,7 @@ export class ArkLayer {
     this.quality = quality;
     for (const b of this.batches.values()) b.castShadow = quality.shadowMap > 0;
     for (const list of Object.values(this.trimmed)) for (const t of list) t.mesh.castShadow = quality.shadowMap > 0;
+    if (this.tar) setTarSurface(this.tar, quality.name !== 'low');
     this.show();
   }
 

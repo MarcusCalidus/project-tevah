@@ -12,6 +12,8 @@ export interface CompleteDeps {
   onLook?(): void;
   /** The panel to show first (default: the event). */
   readonly start?: 'event' | 'did_so';
+  /** The content id of the text that the panel shows, every time it changes (the instruction on Genesis 6:22 holds the sound), and null when it goes. */
+  onText?(content: string | null): void;
 }
 
 export function mountComplete(host: HTMLElement, deps: CompleteDeps): Mounted {
@@ -50,9 +52,15 @@ export function mountComplete(host: HTMLElement, deps: CompleteDeps): Mounted {
     panel.append(actions);
     wrap.replaceChildren(panel);
     root.dataset['page'] = page;
+    deps.onText?.(id);
     panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
 
   show(deps.start ?? 'event');
-  return mounted;
+  return {
+    dispose: () => {
+      deps.onText?.(null);
+      mounted.dispose();
+    },
+  };
 }

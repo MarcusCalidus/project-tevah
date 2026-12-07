@@ -67,7 +67,16 @@ function orderRow(ctx: Ctx, member: MemberId, hex: number, order: Order, check: 
         main.append(group);
       }
       if (view.wears) main.append(h('span', 'order-detail outlook-wears', t('ui.outlook.wears', { set: t(toolSetKey(view.wears)) })));
-      if (view.limit === 'stock') for (const line of stockLimitLines(view.takes)) main.append(h('span', 'order-detail outlook-limit', line));
+      if (view.limit === 'stock') {
+        // The shortfall in the row's weight; the next step set apart, with a small arrow before it (the icon family).
+        const [shortfall, next] = stockLimitLines(view.takes);
+        if (shortfall) main.append(h('span', 'order-detail outlook-limit', shortfall));
+        if (next) {
+          const step = h('span', 'order-detail outlook-next');
+          step.append(glyph('arrow'), h('span', undefined, next));
+          main.append(step);
+        }
+      }
       else if (view.limit) main.append(h('span', 'order-detail outlook-limit', t(outlookLimitKey(view.limit))));
     }
     if (order.task !== 'stay') main.append(h('span', 'order-detail', t('ui.hex.travel', { cost: shownAmount(check.cost) })));
