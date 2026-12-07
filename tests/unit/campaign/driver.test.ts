@@ -1,11 +1,29 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAILURES, STAGES, TASKS, UNITY_WORDS } from '../../../src/sim/index.ts';
 import { playRun } from '../../../tools/campaign/run.ts';
 import { SEASON_DRIVER } from '../../../tools/campaign/season-driver.ts';
 import { STRATEGY_NAMES } from '../../../tools/campaign/strategies.ts';
 import { STOCK_KEYS } from '../../../tools/campaign/types.ts';
-import type { RunDriver } from '../../../tools/campaign/driver.ts';
+import type { RunDriver, RunSession, StepOutcome } from '../../../tools/campaign/driver.ts';
+
+// Stubs for the paths no seed takes: the simulation's `endSeason` and `returnToYear` can be replaced for one test.
+const stub = vi.hoisted(() => ({
+  endSeason: null as null | ((...args: unknown[]) => unknown),
+  returnToYear: null as null | ((...args: unknown[]) => unknown),
+}));
+vi.mock('../../../src/sim/index.ts', async (original) => {
+  const actual = await original<typeof import('../../../src/sim/index.ts')>();
+  return {
+    ...actual,
+    endSeason: (...args: Parameters<typeof actual.endSeason>) => (stub.endSeason ? stub.endSeason(...args) : actual.endSeason(...args)),
+    returnToYear: (...args: Parameters<typeof actual.returnToYear>) => (stub.returnToYear ? stub.returnToYear(...args) : actual.returnToYear(...args)),
+  };
+});
+afterEach(() => {
+  stub.endSeason = null;
+  stub.returnToYear = null;
+});
 
 function driver(name: string): RunDriver {
   const d = SEASON_DRIVER.byName(name);
@@ -13,7 +31,8 @@ function driver(name: string): RunDriver {
   return d;
 }
 
-const sha = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const SERIALIZED_HASH = '7f1739507912d7d29a3812eb82e19db7c30499db246fdfd623cefc634690ea93';
+const sha = (value: unknown): string => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
 
 describe('the season driver behind the driver interface', () => {
   it('offers the strategies in their fixed order, and the one the quick checks add by name only', () => {
@@ -79,7 +98,58 @@ describe('the season driver behind the driver interface', () => {
     expect(sha(playRun(driver(name), seed).record)).toBe(hash);
   });
 
-  it('the serialised campaign of the reference on seed 1 is as long as before the seam', () => {
-    expect(playRun(driver('reference'), 1).serialized.length).toBe(257517);
+  it('the serialised campaign of the reference on seed 1 is the text it was before the seam', () => {
+    const { serialized } = playRun(driver('reference'), 1);
+    expect(serialized.length).toBe(257517);
+    expect(sha(serialized)).toBe(SERIALIZED_HASH);
+  });
+});
+
+const failing = (campaign: unknown) => ({ ok: false, failure: { id: 'food_out', params: {} }, campaign });
+const reference = (): RunDriver => driver('reference');
+
+describe('paths no seed takes', () => {
+  it('a return to a year that gives nothing back ends the run stuck on the failure of the restart', () => {
+    stub.endSeason = (campaign) => failing(campaign);
+    stub.returnToYear = () => null;
+    const { record } = playRun(reference(), 1, 50);
+    expect(record).toMatchObject({ completed: false, stopReason: 'stuck', stuck: { kind: 'food_out', turn: 0 }, finishTurn: 0 });
+    expect(record.failures.map((f) => f.step)).toEqual(['plan', 'restart']);
+  });
+
+  it('a run that keeps failing and being sent back without getting on ends stuck through the attempt guard, on its last failure', () => {
+    stub.endSeason = (campaign) => failing(campaign);
+    // Alternates between turn 1 and turn 2, so that the season of the last return is never the one that fails again.
+    stub.returnToYear = (campaign) => {
+      const c = campaign as { current: { turn: number } };
+      return { ...c, current: { ...c.current, turn: c.current.turn === 1 ? 2 : 1 } };
+    };
+    const limit = 5;
+    const { record } = playRun(reference(), 1, limit);
+    expect(record.stopReason).toBe('stuck');
+    expect(record.stuck?.kind).toBe('food_out');
+    // The guard allows limit * 8 + 100 attempts; the call that exceeds it records no failure of its own.
+    expect(record.failures).toHaveLength((limit * 8 + 100) * 2);
+    expect(record.failureCounts.food_out).toBe(record.failures.length);
+  });
+
+  it('a refusal inside a run is recorded as what it is, ends the run, and is no failure', () => {
+    const step = (over: Partial<StepOutcome>): StepOutcome => ({ status: 'playing', failures: [], unit: null, rollbackTo: null, refusal: null, stuck: null, ...over });
+    const outcomes = [
+      step({ failures: [{ turn: 3, kind: 'food_out', step: 'plan' }] }),
+      step({ status: 'refused', refusal: { turn: 3, reason: 'campaign_complete' } }),
+    ];
+    const session: RunSession = {
+      advance: () => outcomes.shift() as StepOutcome,
+      completed: () => false,
+      position: () => ({ turn: 3, year: 1 }),
+      serialize: () => 'stub',
+    };
+    const stubDriver: RunDriver = { name: 'stub', description: '', open: () => session };
+    const { record, serialized } = playRun(stubDriver, 7, 10);
+    expect(record).toMatchObject({ strategy: 'stub', seed: 7, completed: false, stopReason: 'refused', stuck: null, finishTurn: 3 });
+    expect(record.refusals).toEqual([{ turn: 3, reason: 'campaign_complete' }]);
+    expect(record.failures).toHaveLength(1);
+    expect(serialized).toBe('stub');
   });
 });

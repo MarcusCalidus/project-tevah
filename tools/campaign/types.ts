@@ -76,8 +76,7 @@ export interface RunRecord {
   readonly stopReason: StopReason;
   /** When stuck: the failure that could not be corrected and its turn. */
   readonly stuck: { readonly kind: FailureId; readonly turn: number } | null;
-  /** Turn at the end of the run (the finishing turn when completed). */
-  /** (The season engine's turn number.) */
+  /** Turn at the end of the run (the finishing turn when completed); the season engine's turn number. */
   readonly finishTurn: number;
   /** Year of the last season played (the finishing year when completed). */
   readonly finishYear: number;
