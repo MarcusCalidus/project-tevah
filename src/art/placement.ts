@@ -228,7 +228,7 @@ export interface PropPlace {
  */
 export interface FencePlace {
   readonly points: readonly Point[];
-  /** Index of the piece (from the first point) that has a gap, or −1. */
+  /** Index of the piece (from the first point) that is left out for a way through, or −1. */
   readonly gap: number;
 }
 
