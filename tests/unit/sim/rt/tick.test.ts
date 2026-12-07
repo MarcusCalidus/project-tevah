@@ -246,12 +246,13 @@ describe('rules section 16: the same seed and the same actions give the same gam
       for (const e of played.events) if (e.event.id === 'unity_word') words.push(String(e.event.params.word));
     }
     expect(s.tick).toBe(24000);
-    // The thresholds are set from what this run gives (measured 2026-12-08, with the routine of step 20
-    // and its calendar: beams 726; practice in fell 34.9 for noah, haul 54.8 for ham, hew 18.0 for
-    // japheth, tar 48.2 for ham_wife), each with a margin of about a sixth below it. The three hewers
-    // share the logs the haulers bring, which is why the hewer's practice is the lowest.
+    // The thresholds are set from what this run gives (measured 2026-12-08, with the routine of step 20,
+    // its calendar, and an evening put off while a member is cut off holding nobody: beams 721; practice
+    // in fell 34.9 for noah, haul 49.0 for ham, hew 18.1 for japheth, tar 47.2 for ham_wife), each with
+    // a margin of about a sixth below it. The three hewers share the logs the haulers bring, which is
+    // why the hewer's practice is the lowest.
     expect(s.stock.beams).toBeGreaterThan(600);
-    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 45], ['japheth', 'hew', 15], ['ham_wife', 'tar', 40]] as const) {
+    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 40], ['japheth', 'hew', 15], ['ham_wife', 'tar', 39]] as const) {
       expect(s.members.find((m) => m.id === id)?.practice[group], id).toBeGreaterThan(least);
     }
     // Unity left to the routine: the word at the end, and every word on the way, close or steady.

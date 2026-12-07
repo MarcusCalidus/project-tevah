@@ -154,6 +154,50 @@ describe('rules section 7: never without all eight', () => {
   });
 });
 
+/**
+ * The family waits at home for an errand while a coming home is called, its moment has come, everybody
+ * who is not on an errand is home, and a member on an errand under way is not. Returns a function to
+ * call with each state after a tick, and the longest wait so far in ticks.
+ */
+function errandWaits(): { readonly each: (after: RtState) => void; readonly longest: () => number } {
+  let longest = 0;
+  let run = 0;
+  const home = (m: RtState['members'][number]) => m.where.kind === 'place' && m.where.hex === map.home;
+  return {
+    each: (after) => {
+      const r = after.routine;
+      const away = after.members.filter((m) => m.order !== null && m.order.stage !== 'waiting' && !home(m));
+      const others = after.members.filter((m) => !away.includes(m));
+      const waiting = (r.stay === 'called' || r.stay === 'gathered') && after.tick > r.callDue && away.length > 0 && others.every(home);
+      run = waiting ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    },
+    longest: () => longest,
+  };
+}
+
+describe('rules section 7: the family waits at home for an errand only briefly', () => {
+  it('never waits longer than a season for a member on an errand, over twenty years with errands at random', () => {
+    // An errand is begun only when it can be back before the next coming home is due, so in a
+    // careful run (the evening arranged from the start) the family does not wait for one at all:
+    // measured 0 ticks over these twenty years.
+    const waits = errandWaits();
+    busyHousehold(2968, 80, (_, after) => waits.each(after));
+    expect(waits.longest()).toBeLessThanOrEqual(SEASON_TICKS);
+    expect(waits.longest()).toBe(0);
+  });
+
+  it('sees a wait where there is one: an evening arranged later while a warning is under way', () => {
+    // The rule bounds the errands begun before a coming home on the calendar, not an evening arranged
+    // later, which calls the family at once: here the family waits for the warner.
+    const base = stillRegions(allExplored(newRtGame(2968)), ['river_bend']);
+    const start = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_rest', on: false });
+    const waits = errandWaits();
+    play(start, 2500, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } }], 400: [{ type: 'set_worship', rotation: [ACCOUNT] }] }, (_, after) => waits.each(after));
+    expect(waits.longest()).toBeGreaterThan(SEASON_TICKS);
+  });
+});
+
 describe('rules section 16: the same seed and the same actions give the same game, with orders and the routine under way', () => {
   it('gives the same text twice, and a state read back from text goes on exactly as the one it was written from', () => {
     const a = busyHousehold(2968, 16, () => {}).state;

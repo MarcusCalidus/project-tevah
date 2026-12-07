@@ -84,11 +84,13 @@ describe('rules sections 5, 7, 9 and 10: a whole household builds the hull’s f
     expect(state.built.frame).toBe(720);
     // Carpentry (6 member-seasons) by three hewers in the second year.
     expect(Math.floor(carpentryAt / YEAR) + 1).toBe(2);
-    // The frame grows every year once carpentry is learned, and is passed within fifteen years with
-    // these values (the balance pass tunes them: docs/rtwp-rules.md section 19).
+    // The frame grows every year once carpentry is learned, and is passed. The bound is a guard against
+    // a collapse, not a balance target (the balance is step 22's): it is set from what this run gives,
+    // the hull passed in year 15 (measured 2026-12-08, with step 20's routine and its calendar), with a
+    // margin of about a sixth above it.
     for (let y = 3; y < years.length; y++) expect((years[y]?.frame ?? 0) > (years[y - 1]?.frame ?? 0), `year ${y + 1}`).toBe(true);
     const year = Math.floor((state.tick - 1) / YEAR) + 1;
-    expect(year).toBeLessThanOrEqual(15);
+    expect(year).toBeLessThanOrEqual(18);
     expect(state.learned).toEqual(expect.arrayContaining(['carpentry', 'joinery']));
   });
 });
