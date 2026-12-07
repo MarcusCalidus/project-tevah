@@ -27,6 +27,7 @@ import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Me
 import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
+import { rebound } from './bounds.ts';
 import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -413,6 +414,12 @@ export class ArkLayer {
     this.buildGear(site);
     this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
     this.show();
+    this.rebound();
+  }
+
+  /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with: bounds.ts). */
+  private rebound(): void {
+    rebound(this.batches.values());
   }
 
   /** The ark's base: the lowest ground under its hull, so it never stands off the ground. */

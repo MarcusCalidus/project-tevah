@@ -91,6 +91,25 @@ def needle_col(top_mix, seed):
     return f
 
 
+# The lower bough's limb rises from the trunk at this angle above level, at least (degrees). The game
+# turns each tree at random and may stretch its crown up to 1.15 times across; a limb that rises more
+# steeply than the camera's tilt never looks level on screen, whichever way it points, so 48 degrees
+# keeps it rising on screen at every tilt up to about 44 degrees (26 at the closest zoom).
+LOW_RISE = 48
+
+
+def low_start(pts, target, rise):
+    """Where on the trunk a limb to `target` leaves it so that it rises at `rise` degrees or more:
+    as far below the target as its reach out from the trunk, times the slope (three passes, since the
+    trunk leans and its point moves with the height)."""
+    z = target.z - 0.35
+    for _ in range(3):
+        p = at_height(pts, z)
+        reach = math.hypot(target.x - p.x, target.y - p.y)
+        z = min(target.z - 0.35, target.z - reach * math.tan(math.radians(rise)))
+    return at_height(pts, z)
+
+
 # ----- pine-like ---------------------------------------------------------------------------------
 
 
@@ -168,9 +187,14 @@ def pine_plan(name, height, width, lean, young=False):
     if not young:
         low.append((gc + unit_h(a + rng.uniform(-0.5, 0.5)) * rl * 0.9 + Vector((0, 0, -rl * 0.15)), rl * 0.85))
     groups.append({"kind": "low", "clumps": low})
+    # the lower bough's limb leaves the trunk well below it and rises to it at a clear slant (never a
+    # level bar from the trunk: CONTRIBUTING section 3)
+    low_c = sum((c for c, _r in low), Vector()) / len(low)
+    foot = low_start(pts, low_c, LOW_RISE)
+    low_foot = (foot, math.atan2(low_c.y - foot.y, low_c.x - foot.x))
     r0 = 0.3 * height / 10 if not young else 0.09 * height / 4
     inner = (ctr, (rx * 0.66, ry * 0.66, rz * 0.6))
-    return {"rng": rng, "sd": sd, "pts": pts, "top": top, "top_z": top_z, "base_z": base_z, "r0": r0, "groups": groups, "height": height, "young": young, "inner": inner}
+    return {"rng": rng, "sd": sd, "pts": pts, "top": top, "top_z": top_z, "base_z": base_z, "r0": r0, "groups": groups, "height": height, "young": young, "inner": inner, "low_foot": low_foot}
 
 
 def pine(name, height, width, lean, young=False):
@@ -178,13 +202,27 @@ def pine(name, height, width, lean, young=False):
     rng, sd, pts, r0 = P["rng"], P["sd"], P["pts"], P["r0"]
     b = Builder()
     trunk(b, pts, r0, r0 * 0.4, sd, red=0.65, sides=7, flare=0.45)
-    # a few dead stubs on the bare trunk, short and at a slant
+    # a few dead stubs on the bare trunk, short and rising at a clear slant (44 to 56 degrees above
+    # level; rising, as the bough does: a stub that drops on the other side runs on with the bough
+    # into one bar through the trunk): a stub standing out level reads as a T across the trunk, two at one height on opposite
+    # sides as a cross (CONTRIBUTING section 3). Their slant and any turn away from such a pair come
+    # from a generator of their own, so the crown's draws stay as they were.
+    srng = rng_for(name + "/stubs")
+    low_foot, low_az = P["low_foot"]
+    feet = [(low_foot.z, low_az)]
     for k in range(0 if young else 2):
         z = rng.uniform(1.8, P["base_z"] - 0.8)
         p = at_height(pts, z)
-        out = unit_h(rng.uniform(0, 2 * math.pi))
+        az = rng.uniform(0, 2 * math.pi)
         L = rng.uniform(0.3, 0.55)
-        e = p + out * (r0 * 0.7 + L) + Vector((0, 0, -0.12 * L))
+        for fz, faz in feet:
+            if abs(fz - z) < 0.9 and _ang(az, faz) > 1.75:
+                # too near another limb's foot and across the trunk from it: turn it to that side
+                az = faz + (1 if _ang(az, faz + 1) < _ang(az, faz - 1) else -1) * srng.uniform(0.7, 1.3)
+        feet.append((z, az))
+        el = math.radians(srng.uniform(44, 56))
+        d = unit_h(az) * math.cos(el) + Vector((0, 0, math.sin(el)))
+        e = p + d * (r0 * 0.7 + L)
         rings = b.sweep([p, e], ring_profile(lambda i, s: 0.05 * (1 - 0.4 * i), 4, sd + k), "bark_conifer", linear("bark_dark"), cap0=False, cap1=False)
         end_fan(b, rings[-1][0], True, linear("wood_weathered"), linear("bark_dark"), e)
     # main limbs: from the trunk up and out into each group, ending inside its first clump
@@ -194,7 +232,7 @@ def pine(name, height, width, lean, young=False):
         if g["kind"] == "cap":
             start = P["top"]
         elif g["kind"] == "low":
-            start = at_height(pts, target.z - 0.35)
+            start = P["low_foot"][0]
         else:
             start = at_height(pts, min(P["top_z"] - 0.2, P["base_z"] + rng.uniform(0.0, 0.25) * (P["top_z"] - P["base_z"])))
         d = target - start
@@ -232,7 +270,7 @@ def pine_lod(name, height, width, lean, young=False):
         lod_mass(b, rng, g["clumps"], sd + 7 * k)
         if g["kind"] == "low":
             target = g["clumps"][0][0]
-            start = at_height(pts, target.z - 0.35)
+            start = low_start(pts, target, LOW_RISE)
             add_bough(b, start, target - start, (target - start).length * 0.9, 0.09 * height / 10, sd, rise=0.0, sides=3, segs=1)
     return b
 
