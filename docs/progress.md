@@ -42,6 +42,43 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-07 · Morning: step 13d, the polish pass's follow-ups
+
+Three small follow-ups after 13c, from the same session (noahs-ark-da); pull request 51, merged on 2026-12-07 after the lead's reviewer had read the reworded entrance note (merge) and CI was green on its exact head (50217a2). Done unattended (decision 141); nothing that needs Marco's word was decided. No change to `src/sim`, `src/ui` or `src/app`.
+
+- **Corner timbers:** each reads as one timber from foot to top. At high it showed a faint break in shade at each height where a build stage starts. The geometry was continuous; the tar shader gave each coat piece the tone of the course its foot stands on (now: an upright coat face counts from course 0, `src/render/tarcoat.ts`), and the bake shaded each piece without the piece above (now: against the finished series, pulled across the timber only, `CORNER_SERIES` in `tools/blender/ark_build.py`). Only `ark_bay_end` and its low-detail file change. An unfinished corner's top is a few percent darker.
+- **Grass:** the tufts shrink into the ground over zoom 0.35 to 0.44 instead of switching off at 0.42 (`GRASS_FADE`, `grassFade`, `ObjectLayer.setGrassFade` in `src/render/objects.ts`). It follows the zoom only: no frame of its own, a still view stays still. Desktop frame time unchanged; no phone was measured.
+- **Entrance text** (`note.assumption.entrance`, `needs-check`): the ramp is named only "where it's in a wall" (the lead's reviewer's wording), so the text is true for an entrance in the roof too; the title became "How the entrance looks" / „Wie der Eingang aussieht“. Shape-checked by the reviewer before the push.
+
+**Review:** the `reviewer` agent: merge. Kept open: the shader's test for upright faces also catches the coat's narrow end strips at the entrance (no visible effect).
+
+**Test status:** `npm run gate` passes on the branch (9ee056c) with `main` at 9f1b809 merged: lint, type check, strings, the content check, 2,118 unit tests, the quick campaign, the build, and 1,702 browser tests at the three sizes in English and German. A first run on the old interface at a load of about 60 timed out on four tests of the old play screen's bar, which the merged `main` replaced.
+
+**Pictures:** `docs/checkpoints/2026-12-07-polish-followups/` (with the rebuilt interface's panels on the map).
+
+**Left for Marco** (would change looks he has approved): the very dark shade at medium and high; the pine-like trees' smooth leaf blobs; mud houses close in tone to their yards; the home's yard things not drawn.
+
+## 2026-12-07 · Morning: step 11b, the interface's follow-up; the how-to-play guide (decision 122)
+
+Two small pull requests, both merged unattended (decision 119) after review and CI on their exact heads.
+
+**Step 11b (pull request 48)**, from the notes the interface's two reviewers left:
+
+- A Bible reference never breaks in the middle of a line, in either language, on any screen. The content texts are unchanged: each reference is kept whole where it is drawn (`src/ui/references.ts`); a reference inside a link is left as it is.
+- The restore dialog opens with the newest year in view and in focus.
+- The stock hint sets its two lines apart: the shortfall in normal weight, the next step bold with a small arrow from the game's own icon family.
+- The selected member's header stays in place while the list scrolls, and a row the keyboard focuses is never under it.
+- Tests: the badge is checked against each portrait's chin, pinned to the picture's checksum, so a re-rendered portrait fails until it is measured again; the check against broken words also covers the report, the title, the menu, the skills view and the notes.
+- Review: the `reviewer` agent, three passes. The first found lint failing on the branch though the builder had reported it passing; since then a builder's report names the commit each check ran on.
+- Test status: lint, type check, strings and 2,117 unit tests locally on the merged head; the builder's browser run on the commit before the last corrections passed (1,231 tests); CI ran the whole gate on the exact head (R34's reading: the machine was overloaded).
+
+**The how-to-play guide (pull request 49)**: `docs/how-to-play.md` and `docs/how-to-play.de.md`, about 1,800 words each, with five pictures per language under `docs/checkpoints/how-to-play/`; the README links to both. Written for a reader who has never finished a game of this genre: what is on the screen, what a season is, the first season step by step, the first two years as a walkthrough, and a table for when you're stuck.
+
+- It gives no value of the commanded design and ranks no option, tells no verse, and treats neither the worship evening nor the warning as a tactic or a quota.
+- The walkthrough was played: its plans for the first two years were run through the simulation with five seeds (1, 2, 3, 7, 42). Every order was accepted when the guide gives it, no season failed, Felling craft was learned in Fallow of year 1 and Carpentry at the end of Sowing in year 2. What differs by seed (the answer to a warning visit, a disagreement in the family) the guide does not promise.
+- Review: the `reviewer` agent, three passes on the finished version; five statements were wrong about the interface as merged and were corrected.
+- Open, for Marco: whether the game itself should show the guide or link to it; and one thing the review saw on the screen itself: the six stocks in the strip show a picture and a number but no name on any screen until one is tapped.
+
 ## 2026-12-07 · Night: step 13c, the ark's polish
 
 The third batch of Marco's polish pass on the map (decisions 133 to 136), the ark part of decision 134, from the same session as 13a and 13b (noahs-ark-da); pull request 45, merged on 2026-12-07 after the lead's reviewer had read its three notes texts once more (merge; no blocker) and CI was green on its exact head (e1f275a). Done unattended after Marco's good night (decision 141): nothing that needs his word was decided; the readings are listed below for his review. No change to `src/sim`.
