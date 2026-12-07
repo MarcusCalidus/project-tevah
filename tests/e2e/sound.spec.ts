@@ -1,0 +1,238 @@
+import type { Page } from '@playwright/test';
+import { expect, openGame, test, text } from './fixtures.ts';
+import { dialog, map, readAndClose } from './hud-helpers.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/**
+ * The sound in the page (decisions 92 to 94 and 120): nothing is made before the first tap, click or key press, the switch
+ * on the title works and is stored, the game plays with the sound off, the four ambient recordings are fetched from the start
+ * (and not on a phone), and the interface says which texts stand on the screen. What is heard is judged by ear, not here.
+ */
+
+const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a'];
+const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
+
+/** Counts the audio contexts the page makes, and the audio and video elements it has. */
+async function countContexts(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const world = window as unknown as { AudioContext: new (...args: unknown[]) => unknown; __contexts: number };
+    world.__contexts = 0;
+    const Original = world.AudioContext;
+    world.AudioContext = class extends (Original as new (...args: unknown[]) => object) {
+      constructor(...args: unknown[]) {
+        super(...args);
+        world.__contexts++;
+      }
+    } as unknown as typeof world.AudioContext;
+  });
+}
+const contexts = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __contexts: number }).__contexts);
+const said = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; quiet?: boolean; notes?: boolean } | undefined } }).__tevahSound.situation());
+
+/** The options a visit left behind, as the page stores them. */
+const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(window.localStorage.getItem('tevah.options') ?? 'null'));
+
+const sound = (page: Page) => page.locator('[data-role="sound"]');
+
+test('nothing is made before the first tap, click or key press, and no audio or video element ever is', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  await expect(sound(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await contexts(page)).toBe(0);
+  expect(await page.locator('audio, video').count()).toBe(0);
+  // A key that only moves the focus or modifies does not begin it.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift');
+  await page.waitForTimeout(200);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('a');
+  await expect.poll(() => contexts(page)).toBe(1);
+  // Later taps and presses wake it again; they never make a second one.
+  await page.keyboard.press('a');
+  await page.mouse.click(2, 2);
+  await page.waitForTimeout(200);
+  expect(await contexts(page)).toBe(1);
+  expect(await page.locator('audio, video').count()).toBe(0);
+});
+
+test('the sound is on for a new player, and the switch turns it off and on, says so in both states, and is stored', async ({ page }) => {
+  await countContexts(page);
+  await page.goto('/?lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(sound(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  expect(await stored(page)).toBeNull();
+  await sound(page).click();
+  await expect(sound(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  expect(await stored(page)).toEqual({ sound: false });
+  // The choice is kept: the next visit has the sound off, and a tap makes no sound engine.
+  await page.goto('/?lang=en');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.keyboard.press('Shift');
+  await page.mouse.click(2, 2);
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  // On again: the tap that turns it on is the one that lets it begin.
+  await sound(page).click();
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  expect(await stored(page)).toEqual({ sound: true });
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('a stored text from before the switch existed keeps loading, with the sound on, and the language stays', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ lang: 'de' })));
+  await page.goto('/');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(sound(page)).toHaveText(text('de', 'ui.title.sound_on'));
+  await sound(page).click();
+  expect(await stored(page)).toEqual({ lang: 'de', sound: false });
+});
+
+test('the language and the sound keep each other in the stored options', async ({ page }) => {
+  await page.goto('/?lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await sound(page).click();
+  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
+  await expect(sound(page)).toHaveText(text('de', 'ui.title.sound_off'));
+  expect(await stored(page)).toEqual({ sound: false, lang: 'de' });
+});
+
+test('the game plays with the sound off: a new game, its texts and the map, with no sound engine made', async ({ page }) => {
+  await countContexts(page);
+  await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ sound: false })));
+  await page.goto('/?lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
+  // A slow phone paints the map behind the commission slowly.
+  await expect(dialog(page, 'commission')).toBeVisible({ timeout: 30_000 });
+  await readAndClose(page);
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  expect(await contexts(page)).toBe(0);
+});
+
+test('the four ambient recordings are fetched from the start, from the game\'s own address, and not on a phone', async ({ page }, info) => {
+  const asked: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/audio/')) asked.push(`${response.status()} ${new URL(response.url()).pathname}`);
+  });
+  await openGame(page, 'lang=en');
+  const phone = PHONES.includes(info.project.name);
+  if (phone) {
+    await page.waitForTimeout(1500);
+    expect(asked).toEqual([]);
+    return;
+  }
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(4);
+  expect([...asked].sort()).toEqual(FILES.map((file) => `200 /audio/ambience/${file}`).sort());
+  // They are in the build as recorded in the manifest, and nothing was asked for twice or later.
+  const manifest = JSON.parse(readFileSync(resolve('assets', 'manifest.json'), 'utf8')) as { files: { path: string }[] };
+  for (const file of FILES) expect(manifest.files.map((entry) => entry.path)).toContain(`assets/audio/ambience/${file}`);
+  await page.keyboard.press('Shift');
+  await page.waitForTimeout(500);
+  expect(asked).toHaveLength(4);
+});
+
+test('the interface says which texts stand on the screen: the title, the commission, each instruction panel, and then the map', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low');
+  expect(await said(page)).toEqual({ title: true, map: false, texts: [], lines: [] });
+  await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
+  await expect(dialog(page, 'commission')).toBeVisible();
+  expect(await said(page)).toEqual({ title: false, map: true, texts: ['event.commission'], lines: [] });
+  const next = page.locator('.dialog .btn-primary');
+  const seen: string[] = [];
+  for (const id of ['instruction.reason', 'instruction.household', 'instruction.animals', 'instruction.food']) {
+    await next.click();
+    await expect.poll(async () => (await said(page))?.texts[0]).toBe(id);
+    seen.push(id);
+  }
+  expect(seen).toHaveLength(4);
+  await next.click();
+  await expect(page.locator('.overlay')).toBeHidden();
+  expect(await said(page)).toEqual({ title: false, map: true, texts: [], lines: [] });
+});
+
+test('the design screen holds the silence with the instruction panel of the open part, and gives it back on the map', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=start&quality=low&screen=design&panel=none');
+  await expect(page.locator('.commission')).toBeVisible();
+  const first = (await said(page))?.texts ?? [];
+  expect(first).toHaveLength(1);
+  expect(first[0]).toMatch(/^instruction\./);
+  expect((await said(page))?.map).toBe(false);
+  await page.locator('.step-back').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect((await said(page))?.map).toBe(true);
+});
+
+test('a failed season and the finished ark ask for no music, and the notes view holds the sound', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=design&failure=design_mismatch');
+  await expect(page.locator('.aside-failure')).toBeVisible();
+  expect(await said(page)).toMatchObject({ title: false, map: false, quiet: true });
+  await openGame(page, 'lang=en&quality=low&fixture=complete&panel=none');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.quiet).toBe(true);
+  expect((await said(page))?.map).toBe(true);
+  await openGame(page, 'lang=en');
+  await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
+});
+
+test('the notes view opened from the play screen holds the sound, and the building music is asked for again when it closes', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=midgame&panel=none');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  expect((await said(page))?.notes).toBeUndefined();
+  // The round button for the notes stands in the strip, or in the "more" card where the window is narrow.
+  const notes = page.locator('.hud-buttons [data-focus="notes"]');
+  if ((await notes.count()) === 0) await page.locator('.hud-buttons [data-focus="more"]').click();
+  await (((await notes.count()) > 0 ? notes : page.locator('[data-focus="more-notes"]')).first()).click();
+  await expect(page.locator('.aside-notes')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
+  expect((await said(page))?.title).toBe(false);
+  await page.getByRole('button', { name: text('en', 'ui.notes.back') }).first().click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => await said(page)).toMatchObject({ title: false, map: true, texts: [] });
+  expect((await said(page))?.notes).toBeUndefined();
+});
+
+test('the switch as the very first gesture, by click and by key, turns the sound off and makes no audio context', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  await sound(page).click();
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  // Turned on again by a tap on the switch: that is the gesture that lets it begin.
+  await sound(page).click();
+  await expect.poll(() => contexts(page)).toBe(1);
+
+  // By keyboard: the switch is focused by the script (no gesture), Space turns it off first of all.
+  await openGame(page, 'lang=en');
+  await sound(page).focus();
+  await page.keyboard.press('Space');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('tabbing to the switch makes no audio context, Enter turns the sound off, and Enter again turns it on and begins it', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  for (let stops = 0; stops < 30 && !(await sound(page).evaluate((node) => node === document.activeElement)); stops++) await page.keyboard.press('Tab');
+  await expect(sound(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});

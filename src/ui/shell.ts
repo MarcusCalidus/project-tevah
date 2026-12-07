@@ -6,7 +6,7 @@
  * the finished ark and a return to an earlier year are mounted here with `deps` made from the controller.
  */
 
-import type { Controller } from '../app/controller-interface.ts';
+import type { Controller, SoundPort } from '../app/controller-interface.ts';
 import { getLanguage, t } from '../i18n/index.ts';
 import type { PlayerView, SectionId } from '../sim/index.ts';
 import { seasonOf } from '../sim/index.ts';
@@ -41,8 +41,12 @@ export interface ShellDeps {
   readonly paletteCss: string;
   /** The sketch of the ark for a design, as SVG text (`arkPlan` of `src/art`). */
   readonly arkSketch: (design: PlayerView['design']) => string;
-  /** Called once, at the first tap, click or key press (the place where sound will start). */
-  readonly onFirstGesture?: () => void;
+  /**
+   * The sound: the player's switch, and the place that is told, on every change, which screen and which texts stand
+   * (as ids; the controller decides what plays and when the silence for an instruction panel holds). Without it the shell is
+   * silent and its sound switch reads off.
+   */
+  readonly sound?: SoundPort;
   /** A seed for a new game. */
   readonly newSeed: () => number;
   /** Changes the language and saves it as an option; the shell draws again afterwards. */
@@ -87,7 +91,10 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   let opener: string | undefined;
   /** Where the earlier-years screen goes back to when it is closed without a return. */
   let restoreFrom: ScreenName = 'play';
-  let sound = false;
+  /** The content id of the text that a side screen shows (the design screen's instruction panel, the closing's page), for the sound. */
+  let sideText: string | null = null;
+  /** The screen that shows now, after the status has had its say. */
+  let shown: ScreenName = open;
   let play: PlayScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen } | null = null;
 
@@ -126,6 +133,10 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
         document.documentElement.classList.add('design-page');
         return mountDesignScreen(node, {
           host: controller,
+          onPanel: (content) => {
+            sideText = content;
+            if (content !== null) report();
+          },
           plan: deps.arkSketch,
           onClose: () => go('play'),
           // After a failure the design is read, with the reason; once the ark stands it is the finished design, with nothing to press.
@@ -168,6 +179,10 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
             go('play');
           },
           start: closingPage,
+          onText: (content) => {
+            sideText = content;
+            if (content !== null) report();
+          },
         });
       case 'restore': {
         const stored = controller.stored();
@@ -189,10 +204,8 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
           notice: () => controller.notice(),
           saving: () => controller.saving(),
           subscribe: (listener) => controller.subscribe(listener),
-          sound,
-          onSound: (on) => {
-            sound = on;
-          },
+          sound: deps.sound?.enabled() ?? false,
+          onSound: (on) => deps.sound?.setEnabled(on),
           onLanguage: (language) => {
             deps.setLanguage(language);
             refresh();
@@ -229,9 +242,29 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       language: () => getLanguage(),
       ...(deps.quiet === true ? { quiet: true } : {}),
       ...(deps.keepCamera === true ? { keepCamera: true } : {}),
+      onChange: report,
     });
     slot.prepend(made.root);
     return made;
+  }
+
+  /** Tells the sound which screen and which texts stand now (ids, never words). */
+  function report(): void {
+    if (!deps.sound) return;
+    const title = controller.status().kind === 'no_campaign' || resume;
+    const onMap = shown === 'play' || shown === 'complete';
+    const panel = play && onMap && !play.root.hidden ? play.texts() : { texts: [], lines: [] };
+    const kind = controller.status().kind;
+    deps.sound.situation({
+      title,
+      // A failed season and the finished ark have no music (decision 92); the notes view shows the instructions in full and holds the sound.
+      ...(kind === 'failed' || kind === 'complete' ? { quiet: true } : {}),
+      ...(shown === 'notes' ? { notes: true } : {}),
+      map: !title && onMap,
+      // The map's own panels (the commission, the report) stand on the play screen; a side screen has the one text it shows.
+      texts: title ? [] : shown === 'play' ? panel.texts : sideText !== null && (shown === 'design' || shown === 'complete') ? [sideText] : [],
+      lines: title || shown !== 'play' ? [] : panel.lines,
+    });
   }
 
   function render(): void {
@@ -240,6 +273,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     const status = controller.status();
     if (open === 'failure' && status.kind !== 'failed') open = 'play';
     const screen = screenFor(status.kind, open);
+    shown = screen;
     if (status.kind === 'no_campaign' && play) {
       play.dispose();
       play = null;
@@ -267,6 +301,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       mountOther(screen, status);
     }
     if (screen !== 'design') document.documentElement.classList.remove('design-page');
+    report();
   }
 
   function refresh(): void {
@@ -286,17 +321,6 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     }
   };
   window.addEventListener('hashchange', onHash);
-  let gestured = false;
-  const gesture = (): void => {
-    if (gestured) return;
-    gestured = true;
-    window.removeEventListener('pointerdown', gesture, true);
-    window.removeEventListener('keydown', gesture, true);
-    deps.onFirstGesture?.();
-  };
-  window.addEventListener('pointerdown', gesture, true);
-  window.addEventListener('keydown', gesture, true);
-
   render();
 
   return {
@@ -304,8 +328,6 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     dispose() {
       stop();
       window.removeEventListener('hashchange', onHash);
-      window.removeEventListener('pointerdown', gesture, true);
-      window.removeEventListener('keydown', gesture, true);
       closeOther();
       play?.dispose();
       palette.remove();
