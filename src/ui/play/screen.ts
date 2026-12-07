@@ -7,7 +7,7 @@
  * It keeps only what the interface itself needs (`UiState`): what is open and who is chosen. The game is read from
  * the controller after every change, and orders go back to it as actions.
  */
-import type { Action, Controller } from '../../app/controller-interface.ts';
+import type { Action, Controller, ShortSound } from '../../app/controller-interface.ts';
 import { t } from '../../i18n/index.ts';
 import type { MemberId, PlayerView } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
@@ -17,9 +17,9 @@ import type { AnyRefusal } from '../refusal.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
-import { layoutFor, stepHex } from './logic.ts';
+import { layoutFor, seasonEndSound, stepHex } from './logic.ts';
 import type { ArrowKey } from './logic.ts';
-import { commissionTextIds, placeText, regionTexts } from './places.ts';
+import { commissionTextIds, placeText, regionTexts, sameOrder } from './places.ts';
 import { contentIdOfEvent } from './logic.ts';
 import { getMap } from '../../sim/index.ts';
 
@@ -37,6 +37,8 @@ export interface PlayScreenOptions {
   readonly keepCamera?: boolean;
   /** Called after the screen has been drawn again: what texts stand on it may have changed (`PlayScreen.texts`). */
   readonly onChange?: () => void;
+  /** A short sound for something that happened (the controller decides whether it sounds). */
+  readonly sound?: (id: ShortSound) => void;
 }
 
 /** The texts on the play screen, as ids (never as words): for the sound, which plays a piece under some of them. */
@@ -107,6 +109,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const queries = QUERIES.map((query) => window.matchMedia(query));
   let active = true;
   let closing = false;
+  let wasReport = false;
   let lastTurn = -1;
   let lastStatus = '';
   let lastViewKey = '';
@@ -145,6 +148,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     },
     refusalText: (id: AnyRefusal) => refusalText(id),
     language: options.language,
+    sound: (id) => options.sound?.(id),
   };
 
   /** Notes what has the focus, to give it back when the panel that is opening closes. */
@@ -168,6 +172,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   async function act(action: Action): Promise<string | null> {
     // A finished game is only looked at: no order, no setting, nothing is sent.
     if (host.status().kind === 'complete') return null;
+    const before = action.type === 'set_order' ? host.plan().orders[action.member] : undefined;
     const result = await host.dispatch(action);
     if (!result.ok) {
       ui.notice = refusalText(result.refusal);
@@ -175,6 +180,13 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       return ui.notice;
     }
     ui.notice = null;
+    // An order given (not one taken back, and not one that was refused) and the end of the season each have a short sound.
+    // (The same order given again is no new order.)
+    if (action.type === 'set_order' && !sameOrder(before, action.order)) options.sound?.('sound.order_given');
+    if (action.type === 'end_season') {
+      const ending = seasonEndSound(host.status().kind);
+      if (ending) options.sound?.(ending);
+    }
     if (action.type === 'end_season') {
       ui.confirmEnd = false;
       const status = host.status().kind;
@@ -426,6 +438,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
     const covered = renderOverlay(view);
     root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
+    // The season's report opens and closes with a short sound (the commission and the instruction panels do not). The close is
+    // sounded before the sound is told that the panel is gone, the open after it is told that it is there.
+    const reportNow = root.dataset['overlay'] === 'report';
+    if (wasReport && !reportNow) options.sound?.('sound.panel_close');
     syncMap(view);
     // The finished ark: the report is read first, then the closing screen.
     if (status === 'complete' && ui.completeOpen && !covered) {
@@ -433,6 +449,11 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       queueMicrotask(() => options.openScreen('complete'));
     }
     options.onChange?.();
+    if (reportNow && !wasReport) {
+      options.sound?.('sound.panel_open');
+      if (host.report().entries.some((entry) => entry.id === 'skill_learned')) options.sound?.('sound.skill_learned');
+    }
+    wasReport = reportNow;
   }
 
   /** Zooms tried, nearest first (0 closest, 1 the planning view); the first at which the whole ark fits is used. */

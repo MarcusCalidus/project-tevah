@@ -160,3 +160,12 @@ export function layoutFor(width: number, height: number): Layout {
   }
   return width >= 700 ? 'mid' : 'narrow';
 }
+
+/**
+ * The short sound for the end of a season, if one is due: only when the season was resolved without a failure. The controller says
+ * `ok` for a failed season too (it is begun again, not ended), and its status says which it was. The lead's reading
+ * (docs/development.md, "Readings").
+ */
+export function seasonEndSound(status: 'no_campaign' | 'playing' | 'failed' | 'complete'): 'sound.season_end' | null {
+  return status === 'failed' ? null : 'sound.season_end';
+}

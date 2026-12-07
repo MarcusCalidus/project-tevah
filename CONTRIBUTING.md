@@ -48,7 +48,7 @@ The [Terms of Use](https://www.jw.org/en/terms-of-use/) of jw.org (which cover i
 
 - No AI model is an authority on scripture. Every content item (an event text, an instruction panel, a notes view entry, a worship evening's content) is marked `needs-check` until the maintainer has checked it by hand on wol.jw.org. Only the maintainer clears an item, in `docs/content-check.md`.
 - A text that changes after it was cleared is `needs-check` again.
-- While an item is `needs-check`, the game shows a small "not yet checked" mark on it, and the title screen says that the game is an unfinished prototype whose content has not yet been checked (decided 2026-12-05).
+- While an item is `needs-check`, the game shows a small "not yet checked" mark on it, and the title screen says that the game is an unfinished prototype whose content has not yet been checked (decided 2026-12-05). Once every item is cleared, the title says only that the game is an unfinished prototype; a text that changes brings the mark and the longer sentence back (the lead's reading, 2026-12-07, after the maintainer cleared all items that day: decision 151).
 
 ## 2. The game's rules and story
 
