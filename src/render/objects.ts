@@ -74,7 +74,7 @@ const CLOSE_ONLY = /^grass_card$/;
  * The band of zoom over which the grass tufts shrink into the ground (0 closest, 1 farthest): fully up
  * before it, gone beyond it, where a tuft is a pixel or two and a field of them reads as speckle.
  */
-export const GRASS_FADE = { from: 0.36, to: 0.46 } as const;
+export const GRASS_FADE = { from: 0.35, to: 0.44 } as const;
 
 /**
  * How much of the grass stands at a zoom: 1 before the band, 0 beyond it, and a smooth step between
