@@ -7,8 +7,11 @@ import type { EnsembleId, Piece } from '../../../src/audio/music/score.ts';
 import { buildTimeline, positionAt, sameBars } from '../../../src/audio/music/timeline.ts';
 import type { EnsembleEvent, PipeEvent, TimedEvent } from '../../../src/audio/music/timeline.ts';
 import { DANGER } from '../../../src/audio/music/danger.ts';
+import { FINISHED_ARK } from '../../../src/audio/music/finished-ark.ts';
 import { INTRO } from '../../../src/audio/music/intro.ts';
 import { MARKET } from '../../../src/audio/music/market.ts';
+import { NOT_YET } from '../../../src/audio/music/not-yet.ts';
+import { OPENING } from '../../../src/audio/music/opening.ts';
 import { SEASONS } from '../../../src/audio/music/seasons.ts';
 import { TITLE_THEME } from '../../../src/audio/music/title-theme.ts';
 import { WARNING } from '../../../src/audio/music/warning.ts';
@@ -320,8 +323,22 @@ function longestHeld(events: readonly { readonly time: number; readonly duration
 }
 
 const MUSIC = CATALOG.filter((entry) => entry.kind === 'music').map((entry) => [entry.id, entry.piece] as const);
-/** The pieces that each have a tune of their own. The intro is not one of them: it is there to say the main theme. */
-const THEMES = MUSIC.filter(([id]) => id !== INTRO.id);
+/**
+ * The pieces that each have a tune of their own. The intro, the opening of a new game, the piece for a season
+ * that is begun again and the one for the finished ark are not among them: they are there to say the main theme,
+ * the third of them unfinished and the last in full.
+ */
+const QUOTES: readonly string[] = [INTRO.id, OPENING.id, NOT_YET.id, FINISHED_ARK.id];
+const THEMES = MUSIC.filter(([id]) => !QUOTES.includes(id));
+/** The short pieces, a few bars each. */
+const SHORT: readonly string[] = [OPENING.id, NOT_YET.id];
+/** How long a piece may be, in seconds, by its place in the game: the opening is over in a quarter of a minute. */
+const lengthOf = (id: string): readonly [number, number] => {
+  if (id === OPENING.id) return [15, 20];
+  if (id === NOT_YET.id) return [15, 30];
+  if (id === INTRO.id) return [45, 120];
+  return [45, 105];
+};
 
 /**
  * The fuller arrangements that recorded instruments play in the place of a piece. Every rule for a piece of
@@ -356,9 +373,10 @@ describe('the fuller arrangement of a piece', () => {
 describe.each([...MUSIC, ...FULLER])('every piece of music: %s', (_id, written) => {
   const { timeline, pipe, harp, voices, men, women, strings, horns, pipeBars } = read(written);
 
-  it('lasts between three quarters of a minute and a minute and three quarters; the intro, which is played once, up to two minutes', () => {
-    expect(timeline.length).toBeGreaterThan(45);
-    expect(timeline.length).toBeLessThan(written.id === INTRO.id ? 120 : 105);
+  it('lasts between three quarters of a minute and a minute and three quarters; the intro up to two minutes, the opening a quarter of one, the piece for a season begun again under half of one', () => {
+    const [shortest, longest] = lengthOf(written.id);
+    expect(timeline.length).toBeGreaterThan(shortest);
+    expect(timeline.length).toBeLessThan(longest);
   });
 
   it('is sorted, and every event is at a time and loudness that can be played', () => {
@@ -403,8 +421,10 @@ describe.each([...MUSIC, ...FULLER])('every piece of music: %s', (_id, written) 
     for (const bar of new Set(bars)) expect(bars.filter((other) => other === bar).length, bar).toBeLessThanOrEqual(2);
   });
 
-  it('moves in many ways: its tune has at least six different rhythms', () => {
-    expect(new Set(pipeBars('rhythm')).size).toBeGreaterThanOrEqual(6);
+  it('moves in many ways: its tune has at least six different rhythms, and a short piece of a few bars one for each bar of the pipe', () => {
+    const rhythms = pipeBars('rhythm');
+    expect(new Set(rhythms).size).toBeGreaterThanOrEqual(SHORT.includes(written.id) ? rhythms.length : 6);
+    if (SHORT.includes(written.id)) expect(rhythms.length).toBeGreaterThanOrEqual(written.bars.length - 1);
   });
 
   it('lets no sung note run past the end, so that the piece can be played round and round', () => {
@@ -416,7 +436,7 @@ describe.each([...MUSIC, ...FULLER])('every piece of music: %s', (_id, written) 
   });
 });
 
-describe('the pieces are one score, and each has a tune of its own', () => {
+describe('the pieces are one score: each has its home, and each that is not there to say the main theme a tune of its own', () => {
   it.each([
     ['music.title_theme', TITLE_THEME, 'G'],
     ['music.seasons', SEASONS, 'G'],
@@ -424,6 +444,9 @@ describe('the pieces are one score, and each has a tune of its own', () => {
     ['music.warning', WARNING, 'D'],
     ['music.market', MARKET, 'C'],
     ['music.danger', DANGER, 'A'],
+    ['music.opening', OPENING, 'G'],
+    ['music.not_yet', NOT_YET, 'G'],
+    ['music.finished_ark', FINISHED_ARK, 'G'],
   ] as const)('%s has its home on %s: the bass begins there', (_id, written, home) => {
     const first = read(written).harp.find((event) => event.voice === 0);
     expect((first?.midi ?? 0) % 12).toBe(midiOf(`${home}4`) % 12);
@@ -449,6 +472,21 @@ describe('the pieces are one score, and each has a tune of its own', () => {
       }
     }
     expect(shared).toEqual(['music.title_theme music.seasons: 79@0.00 77@1.50 74@2.00 70@3.00']);
+  });
+
+  it('a piece that is there to say the main theme takes no bar from another tune: every bar it shares with a piece that has a tune of its own is a bar of the title theme', () => {
+    const said = new Set(read(TITLE_THEME).pipeBars('notes'));
+    for (const [id, written] of MUSIC.filter(([quote]) => QUOTES.includes(quote))) {
+      const { pipeBar } = read(written);
+      // One or two notes are not yet a tune: a single held note ends many a phrase.
+      const mine = written.bars.map((_bar, index) => index + 1).filter((number) => (pipeBar(number)?.split(' ').length ?? 0) >= 3);
+      expect(mine.length, id).toBeGreaterThan(0);
+      for (const [other, theirs] of THEMES) {
+        const bars = new Set(read(theirs).pipeBars('notes'));
+        const taken = mine.filter((number) => bars.has(pipeBar(number) as string) && !said.has(pipeBar(number) as string));
+        expect(taken, `${id} from ${other}`).toEqual([]);
+      }
+    }
   });
 });
 
@@ -782,6 +820,168 @@ describe('danger', () => {
     const scraps = read(DANGER).pipeBars('notes');
     expect(scraps.at(-1)).toBe(scraps[0]);
     expect(new Set(scraps).size).toBe(scraps.length - 1);
+  });
+});
+
+/** The pitch of a note without its octave. */
+const name = (midi: number): number => midi % 12;
+const names = (...notes: string[]): number[] => notes.map((note) => name(midiOf(note)));
+
+describe('the opening of a new game', () => {
+  const { timeline, pipe, harp, drum, voices, levels, pipeBar } = read(OPENING);
+  const title = read(TITLE_THEME);
+
+  it('is five bars for harp, pipe, strings and horns, with one stroke of the big drum, about a quarter of a minute; nobody sings', () => {
+    expect(OPENING.bars).toHaveLength(5);
+    expect([...timeline.parts].sort()).toEqual(['drum', 'harp', 'horns', 'pipe', 'strings']);
+    expect(voices).toEqual([]);
+  });
+
+  it('says the head of the main theme at once: its first two bars are the title theme\'s bars 5 and 6, and they are over within six and a half seconds', () => {
+    expect(pipeBar(1)).toBe(title.pipeBar(5));
+    expect(pipeBar(2)).toBe(title.pipeBar(6));
+    expect(timeline.barTimes[2]).toBeLessThan(6.5);
+  });
+
+  it('answers with bars of its own and comes home: the last bar is the slowest, on the open chord of G, with the one stroke of the big drum', () => {
+    const lengths = timeline.barTimes.map((time, index) => (timeline.barTimes[index + 1] ?? timeline.length) - time);
+    expect(lengths[4]).toBeGreaterThan(Math.max(...lengths.slice(0, 4)));
+    for (const event of harp.filter((other) => other.bar === 5)) expect(names('G4', 'D4')).toContain(name(event.midi));
+    expect(drum.map((event) => `${event.bar} ${event.stroke}`)).toEqual(['5 boom']);
+    expect(name(pipe.at(-1)?.midi ?? 0)).toBe(name(midiOf('D4')));
+    // The two bars of the answer are heard in no other piece.
+    for (const [id, written] of MUSIC) {
+      if (id === OPENING.id) continue;
+      const theirs = read(written).pipeBars('notes');
+      for (const bar of [3, 4]) expect(theirs, `${id}, bar ${bar}`).not.toContain(pipeBar(bar));
+    }
+  });
+
+  it('stays under the title theme: nothing in it is written louder than two thirds', () => {
+    expect(Math.max(...levels)).toBeLessThanOrEqual(0.67);
+  });
+});
+
+describe('not yet: a season that is begun again', () => {
+  const { timeline, pipe, harp, drum, voices, strings, levels, pipeBar } = read(NOT_YET);
+  const title = read(TITLE_THEME);
+
+  it('is six bars for harp, pipe and soft strings, under half a minute, with no drum and no voices', () => {
+    expect(NOT_YET.bars).toHaveLength(6);
+    expect([...timeline.parts].sort()).toEqual(['harp', 'pipe', 'strings']);
+    expect([...drum, ...voices]).toEqual([]);
+    expect(Math.max(...levels)).toBeLessThanOrEqual(0.62);
+  });
+
+  it('sets out with the main theme\'s first bar and leaves its second unfinished: where the theme climbs back to D, it sinks to A', () => {
+    expect(pipeBar(1)).toBe(title.pipeBar(5));
+    const theirs = title.tune(6, 6);
+    const mine = read(NOT_YET).tune(2, 2);
+    expect(mine.slice(0, -1)).toEqual(theirs.slice(0, -1));
+    expect(theirs.at(-1)).toBe(midiOf('D5'));
+    expect(mine.at(-1)).toBe(midiOf('A4'));
+  });
+
+  it('does not punish: the pipe never goes under the G it set out from, under low C the harp has only the home note and one F, and the strings go there only for the last chord', () => {
+    expect(pipe.every((event) => event.midi >= midiOf('G4'))).toBe(true);
+    const low = harp.filter((event) => event.midi < midiOf('C3'));
+    expect(new Set(low.map((event) => event.midi))).toEqual(new Set([midiOf('G2'), midiOf('F2')]));
+    expect(low.filter((event) => event.midi === midiOf('F2')).map((event) => event.bar)).toEqual([3]);
+    const under = strings.filter((event) => event.midi < midiOf('C3'));
+    expect(under.map((event) => [event.bar, event.midi])).toEqual([[6, midiOf('G2')]]);
+  });
+
+  it('stays on D over an open chord of G, neither sad nor glad, while the harp begins the theme again', () => {
+    const last = pipe.filter((event) => event.duration > 0.1).at(-1);
+    expect(last?.bar).toBe(6);
+    expect(last?.midi).toBe(midiOf('D5'));
+    // No third in what is held: only the harp's passing Bb, which belongs to the theme.
+    for (const event of strings.filter((other) => other.bar === 6)) expect(names('G4', 'D4')).toContain(name(event.midi));
+    expect(harp.filter((event) => event.bar === 6 && event.voice === 1).map((event) => event.midi)).toEqual(title.tune(5, 5).slice(0, 3));
+    expect(NOT_YET.bars[5]?.pace ?? 1).toBeLessThan(NOT_YET.bars[4]?.pace ?? 1);
+  });
+});
+
+describe('the finished ark', () => {
+  const { timeline, pipe, harp, horns, strings, women, men, drum, sections, pipeBar, tune } = read(FINISHED_ARK);
+  const title = read(TITLE_THEME);
+  const inBars = <E extends { readonly bar: number }>(events: readonly E[], from: number, to: number): E[] => events.filter((event) => event.bar >= from && event.bar <= to);
+  /** How much is written into a bar: the levels of all who play in it. */
+  const weightIn = (written: Piece, events: readonly TimedEvent[], number: number): number => {
+    const playing = new Set(events.filter((event) => event.bar === number).map((event) => event.part));
+    return Object.entries(written.bars[number - 1]?.level ?? {}).reduce((sum, [part, level]) => sum + (playing.has(part as TimedEvent['part']) ? level : 0), 0);
+  };
+  const weight = (number: number): number => weightIn(FINISHED_ARK, timeline.events, number);
+  const mean = (from: number, to: number): number => Array.from({ length: to - from + 1 }, (_unused, index) => weight(from + index)).reduce((sum, value) => sum + value, 0) / (to - from + 1);
+
+  it('is for the whole orchestra, at the title theme\'s own pace', () => {
+    expect([...timeline.parts].sort()).toEqual(['drum', 'harp', 'horns', 'pipe', 'strings', 'voices']);
+    expect(FINISHED_ARK.tempo).toBe(TITLE_THEME.tempo);
+    expect(FINISHED_ARK.meter).toBe(TITLE_THEME.meter);
+  });
+
+  it('begins quietly, so that it can begin the moment the last panel has been read: four bars without pipe and women, nothing written above four tenths but the harp', () => {
+    expect([...inBars(pipe, 1, 4), ...inBars(women, 1, 4)]).toEqual([]);
+    for (const bar of FINISHED_ARK.bars.slice(0, 4)) {
+      for (const [part, level] of Object.entries(bar.level ?? {})) expect(level, part).toBeLessThanOrEqual(part === 'harp' ? 0.5 : 0.4);
+    }
+    // In them a horn says the theme's rise, an octave under the pipe's.
+    expect(inBars(horns, 3, 3).map((event) => event.midi + 12)).toEqual(title.tune(5, 5));
+  });
+
+  it('says the title theme\'s own tune, bar for bar: its theme, its middle part led by the horns, and the theme again as the title theme says it last', () => {
+    for (const bar of [5, 6, 7, 8, 9, 10, 11, 12]) expect(pipeBar(bar), `bar ${bar}`).toBe(title.pipeBar(bar));
+    // The middle part: four bars of the horns alone with the tune, an octave under the pipe's, then the pipe itself.
+    expect(inBars(pipe, 13, 16)).toEqual([]);
+    for (const bar of [13, 14, 15, 16]) expect(inBars(horns, bar, bar).map((event) => event.midi + 12), `bar ${bar}`).toEqual(title.tune(bar, bar));
+    for (const bar of [17, 18, 19, 20]) expect(pipeBar(bar), `bar ${bar}`).toBe(title.pipeBar(bar));
+    for (const bar of [21, 22, 23, 24, 25, 26, 27, 28]) expect(pipeBar(bar), `bar ${bar}`).toBe(title.pipeBar(bar));
+    for (const bar of [29, 30, 31, 32]) expect(pipeBar(bar), `bar ${bar}`).toBe(title.pipeBar(bar));
+  });
+
+  it('is the theme\'s fullest statement: the second time the women and the high strings have the tune with the pipe, the horns for its first half, and more is written into those bars than into any bar of the title theme', () => {
+    for (const bar of [21, 22, 23, 24, 25, 26, 27]) {
+      const said = tune(bar, bar).map(name);
+      expect(said.length, `bar ${bar}`).toBeGreaterThanOrEqual(3);
+      expect(inBars(women, bar, bar).map((event) => name(event.midi)), `women, bar ${bar}`).toEqual(said);
+      // The high strings have it too, above everything else they play.
+      const top = inBars(strings, bar, bar).filter((event) => event.midi > midiOf('G4')).map((event) => name(event.midi));
+      expect(top, `strings, bar ${bar}`).toEqual(said);
+      // The horns say its first half with them, and go under it in chords for the second.
+      const blown = inBars(horns, bar, bar).map((event) => name(event.midi));
+      if (bar <= 24) expect(blown, `horns, bar ${bar}`).toEqual(said);
+      else expect(blown, `horns, bar ${bar}`).not.toEqual(said);
+    }
+    expect(inBars(strings, 21, 21).some((event) => event.midi === midiOf('D6'))).toBe(true);
+    expect(inBars(men, 21, 28).length).toBeGreaterThanOrEqual(16);
+    const fullest = Math.max(...TITLE_THEME.bars.map((_bar, index) => weightIn(TITLE_THEME, title.timeline.events, index + 1)));
+    for (const bar of [21, 22, 23, 24, 25, 26, 27, 28]) expect(weight(bar), `bar ${bar}`).toBeGreaterThan(fullest);
+  });
+
+  it('grows from part to part: the look is the lightest, the theme fuller, the end of the middle part fuller again, and everyone the fullest', () => {
+    expect(sections.indexOf('everyone') + 1).toBe(21);
+    expect(mean(1, 4)).toBeLessThan(mean(5, 8));
+    expect(mean(5, 8)).toBeLessThan(mean(9, 12));
+    expect(mean(9, 12)).toBeLessThan(mean(17, 20));
+    expect(mean(17, 20)).toBeLessThan(mean(21, 28));
+    // It does not begin at full level: its first bar is the lightest before the harp is left alone at the end, and
+    // under a quarter of the fullest.
+    const all = FINISHED_ARK.bars.map((_bar, index) => weight(index + 1));
+    expect(weight(1)).toBe(Math.min(...all.slice(0, 32)));
+    expect(weight(1)).toBeLessThan(0.25 * Math.max(...all));
+  });
+
+  it('closes broadly, slower with every bar, and then the harp alone carries the theme\'s rise up to the G above and rests on the open chord', () => {
+    const paces = FINISHED_ARK.bars.slice(28).map((bar) => bar.pace ?? 1);
+    expect(paces).toEqual([...paces].sort((a, b) => b - a));
+    expect(new Set(paces).size).toBe(paces.length);
+    expect(timeline.events.filter((event) => event.bar === 33).every((event) => event.part === 'harp')).toBe(true);
+    expect(inBars(harp, 33, 33).filter((event) => event.voice === 1).map((event) => event.midi)).toEqual(['G4', 'Bb4', 'D5', 'G5'].map(midiOf));
+    for (const event of timeline.events.filter((other) => other.bar === 34)) {
+      expect(['harp', 'strings']).toContain(event.part);
+      expect(names('G4', 'D4')).toContain(name((event as { midi: number }).midi));
+    }
+    expect(inBars(drum, 33, 34)).toEqual([]);
   });
 });
 
