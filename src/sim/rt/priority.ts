@@ -112,7 +112,8 @@ export function nextStep(w: Working, m: WorkingMember): Step {
     if (e && e.stage === 'there') m.order = { ...e, stage: 'returning', until: -1 };
     return toHome(here, gathering.together ? gathering.kind : null, gathering.kind === 'comfort' ? 'comfort_called' : 'talk_called');
   }
-  // 5. An errand under way; an order that waits lets the member go on below.
+  // 5. An errand under way; an order that waits lets the member go on below. Coming home comes after
+  // it: the family waits at home for an errand (when that wait can be long: routine.ts, routineStep).
   const errand = errandStep(w, m, here);
   if (errand) return errand;
   // 6. Coming home.

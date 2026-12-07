@@ -9,8 +9,9 @@ import {
   SEASON_TICKS,
   TALK_TICKS,
 } from '../data/rt.ts';
+import { SEASONS_PER_YEAR } from '../data/time.ts';
 import { COMFORT_SEASONS } from '../data/unity.ts';
-import { PREPARE_TOPICS, WORSHIP_FORMATS, WORSHIP_TOPICS } from '../ids.ts';
+import { PREPARE_TOPICS, SEASONS, WORSHIP_FORMATS, WORSHIP_TOPICS } from '../ids.ts';
 import type { MemberId, RoutineRefusal } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import type { Disagreement } from '../types.ts';
@@ -97,6 +98,16 @@ function someoneMustSetOff(state: RtState, left: number): boolean {
   return false;
 }
 
+/**
+ * The lead's reading of 2026-12-08: an evening put off is held at the start of the next `fallow`
+ * season: the index of the first `fallow` season that begins at or after tick `t`.
+ */
+export function nextFallow(t: number): number {
+  const fallow = SEASONS.indexOf('fallow');
+  const season = Math.ceil(t / SEASON_TICKS);
+  return season + ((fallow - (season % SEASONS_PER_YEAR) + SEASONS_PER_YEAR) % SEASONS_PER_YEAR);
+}
+
 /** Whether some member has no way home now (rules sections 7 and 11: cut off from home). */
 function someoneCutOff(state: RtState): boolean {
   const w = working(state);
@@ -113,18 +124,19 @@ function takeEvening(r: Mutable<RtRoutine>): RtWorship | null {
 }
 
 /**
- * Calls the family home for the moment `due` (a tick: the calendar's, or now, for an evening arranged
- * later): with the rotation's next evening if one is arranged, and with rest as rest days are set,
- * but with no rest stay at the start (tick 0: the family has not worked yet). The worship evening
- * counts as kept from this season when one is called, rest by its setting from this season.
- * `offCalendar`: an evening arranged later.
+ * Calls the family home for the moment `due` (a tick: the calendar's, the `fallow` an evening was put
+ * off to, or now, for an evening arranged later): with the evening that was put off, or else the
+ * rotation's next evening if one is arranged, and with rest as rest days are set, but with no rest
+ * stay at the start (tick 0: the family has not worked yet). The worship evening counts as kept from
+ * this season when one is called, rest by its setting from this season. `offCalendar`: an evening
+ * arranged later (a coming home put off is off the calendar already).
  */
 function callHome(r: Mutable<RtRoutine>, due: number, offCalendar: boolean): void {
   r.stay = 'called';
   r.callDue = due;
-  r.offCalendar = offCalendar;
+  r.offCalendar = r.offCalendar || offCalendar;
   r.ends = -1;
-  r.evening = takeEvening(r);
+  r.evening = r.evening ?? takeEvening(r);
   r.withRest = r.rest && due !== 0;
   if (r.evening) r.worshipKept = true;
   r.restKept = r.rest;
@@ -209,7 +221,8 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
   const arranged = r.rotation.length > 0;
   if (r.stay === 'none') {
     const due = r.dueSeason * SEASON_TICKS;
-    if (arranged || r.rest) {
+    // An evening put off (r.evening kept) is called at its `fallow` even when the arrangement was taken back.
+    if (arranged || r.rest || r.evening !== null) {
       if (t >= due || someoneMustSetOff(state, due - t)) callHome(r, due, false);
     } else if (t >= due) {
       // With both off nobody is called: worship and rest are neglected from the season it would have been due.
@@ -222,12 +235,27 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
     // A coming home due without an evening: worship is neglected from the season it was due.
     if (r.evening === null && t >= r.callDue) r.worshipKept = false;
     // Rules section 7: while a member is cut off from home the evening is put off: nobody is called or
-    // held, and the call is taken back if it was made. Once every member has a way, the family is
-    // called again (for a moment already past: everybody comes home at once). The seasons count as
-    // kept meanwhile.
+    // held, and the call is taken back if it was made. Once every member has a way, the coming home
+    // becomes due at the start of the next `fallow` season that begins at or after that moment (the
+    // lead's reading of 2026-12-08), so that it never takes a sowing or a harvest; if that is the
+    // calendar's own next date, it is simply that one. The family is called for it as for any other,
+    // with the evening it was put off with. The seasons count as kept meanwhile.
     if (!allHome && someoneCutOff(state)) {
       r.stay = 'put_off';
+    } else if (r.stay === 'put_off') {
+      r.dueSeason = nextFallow(t);
+      r.offCalendar = r.dueSeason !== nextDue(t, false);
+      r.stay = 'none';
+      r.callDue = -1;
     } else if (allHome && !busy) {
+      // The family waits at home for a member on an errand: the errand is finished first (rules
+      // section 7; an errand comes before coming home, priority.ts). An errand is begun only when it
+      // can be back before the next coming home is due, so on the calendar that wait is short (none
+      // in twenty years of a careful run with errands at random: guards.test.ts). It is longer only
+      // after something the player chose at that moment, and that is not a fault: an evening arranged
+      // later calls the family at once, also while a member is on an errand; and a talk or comfort
+      // taken just before a due moment calls an errand's member home first, so that the errand goes on
+      // after the family is called.
       if (t >= r.callDue) begin(r, t, events);
       else r.stay = 'gathered';
     } else {
