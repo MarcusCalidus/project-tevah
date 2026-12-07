@@ -72,6 +72,8 @@ export const SWITCH_HOOK = '[data-role="sound"]';
 export const FADE_OUT_MS = 1500;
 /** The engine's pause between the stage piece and the building music, counted from after a piece has rung out: what the pieces were written with (the engine's own default); heard as about 35 seconds without music (the lead's reading 1, docs/development.md). */
 export const ROTATION_PAUSE_MS = 30_000;
+/** How long a stage's piece waits for its season's report before it is asked for without it. */
+export const PENDING_MS = 2_000;
 
 /**
  * The controller's side of the sound (docs/development.md, "Sound engine"). It decides, from what the interface says is
@@ -134,6 +136,15 @@ export function createSound(options: SoundOptions): Sound {
   let rotation: string | null = null;
   /** The stage piece before the last change of it, and the season of that change (see `askRotation`). */
   let rotationFrom: string | null = null;
+  /**
+   * The stage's piece changed with a season's end and has not been asked for yet: it is asked for at that season's report, so that the new
+   * piece's first note cannot sound in the moments before the report (the cue or an event's piece would fade it, and it would begin again).
+   * A timer lets go of it if the report does not come (`PENDING_MS`).
+   */
+  let pending: { readonly piece: string; readonly season: number } | null = null;
+  let cancelPending: (() => void) | undefined;
+  /** The season of the situation before, to know that a season has ended. */
+  let lastSeason: number | undefined;
   let changedIn: number | undefined;
   /** The report that tells a stage is finished is up: the cue owns the slot for pieces in between until it is gone. */
   let cueActive = false;
@@ -154,6 +165,18 @@ export function createSound(options: SoundOptions): Sound {
     }
     audio.playRotation([piece, PIECES.building], { pauseMs: ROTATION_PAUSE_MS });
     rotation = piece;
+  };
+
+  const clearPending = (): void => {
+    cancelPending?.();
+    cancelPending = undefined;
+    pending = null;
+  };
+  /** Asks for the piece that was waiting for its report. */
+  const releasePending = (): void => {
+    const waiting = pending;
+    clearPending();
+    if (waiting && base === PIECES.building && rotation !== waiting.piece) askRotation(waiting.piece, waiting.season);
   };
 
   const playBase = (next: Base, piece: string | undefined): void => {
@@ -241,11 +264,18 @@ export function createSound(options: SoundOptions): Sound {
       // text with a piece in between in the same report (any of them: Lamech's death, danger, the warning, a worship evening, the market) keeps its piece and the cue is not played for that report (so for the compartments, whose report always holds Lamech's death, the mourning is always heard and the cue never); the
       // two rotation calls (where the piece changes) are still made, because what waits behind a piece in between is the old stage's piece or the building music just as
       // it is behind the cue, and a rotation does not cut a piece in between short.
+      const reportUp = situation.lines.length > 0 || situation.texts.length > 0;
+      if (pending) {
+        // Changed again meanwhile: the general path below asks for the piece now. Or the season, or the phase of the game, moved on without the report.
+        if (wanted !== PIECES.building || piece !== pending.piece) clearPending();
+        else if (situation.season !== pending.season || situation.phase !== undefined) releasePending();
+      }
       const stageEnds = situation.phase === undefined && situation.map && situation.lines.includes(STAGE_LINE);
       if (situation.season !== undefined && handledSeason !== undefined && situation.season < handledSeason) handledSeason = undefined;
       if (!stageEnds) cueActive = false;
       if (stageEnds && situation.season !== handledSeason && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
         handledSeason = situation.season;
+        clearPending();
         // The piece is a different one if it changes now, or if it changed a moment ago in this same season's turn (the view changes before the
         // report comes, and the single call made for that change did not drop the waiting music).
         const changed = piece !== rotation || (rotationFrom !== null && rotationFrom !== piece && changedIn !== undefined && changedIn === situation.season);
@@ -259,6 +289,14 @@ export function createSound(options: SoundOptions): Sound {
           audio.playInterlude(PIECES.stageChecked);
           interlude = PIECES.stageChecked;
         }
+      }
+      // The season's report with no finished stage in it (the first stage begun, or an event's piece): the waiting piece is asked for now, with the
+      // two calls where the report has a piece of its own that the waiting music must give way behind.
+      if (pending && reportUp && situation.map && base === PIECES.building && wanted === PIECES.building) {
+        const waiting = pending;
+        clearPending();
+        if (cue.interlude !== null) audio.playRotation([waiting.piece], { pauseMs: ROTATION_PAUSE_MS });
+        askRotation(waiting.piece, waiting.season);
       }
       if (interlude === PIECES.stageChecked && !cueActive) {
         // The cue rings out by itself, and the music returns with it: `endInterlude` would cut it short.
@@ -278,13 +316,22 @@ export function createSound(options: SoundOptions): Sound {
           audio.stopMusic({ fadeMs: FADE_OUT_MS });
         }
       } else if (wanted !== base) playBase(wanted, piece);
-      else if (wanted === PIECES.building && piece !== undefined && piece !== rotation) askRotation(piece, situation.season);
+      else if (wanted === PIECES.building && piece !== undefined && piece !== rotation && !pending) {
+        const seasonEnded = rotation !== null && situation.season !== undefined && lastSeason !== undefined && situation.season === lastSeason + 1;
+        if (seasonEnded && !reportUp) {
+          // The stage's piece changes with a season's end: it is asked for at the report, not now.
+          pending = { piece, season: situation.season as number };
+          cancelPending = host.after(releasePending, PENDING_MS);
+        } else askRotation(piece, situation.season);
+      }
       if (!cueActive && cue.interlude !== null && cue.interlude !== interlude) {
         interlude = cue.interlude;
         // The mourning plays once; the others go round while their text is up.
         if (cue.interlude === PIECES.mourning) audio.playInterlude(cue.interlude);
         else audio.playInterlude(cue.interlude, { loop: true });
       }
+
+      if (situation.season !== undefined) lastSeason = situation.season;
 
       // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing until
       // recorded instruments exist; the long intro plays nowhere and is prepared nowhere).
@@ -317,6 +364,7 @@ export function createSound(options: SoundOptions): Sound {
     recorded: seam.state,
     dispose() {
       cancelRest();
+      clearPending();
       stopGestures();
       stopVisibility();
       stopScene?.();

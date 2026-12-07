@@ -269,7 +269,8 @@ test('a new game begun from the menu over a running game shows the commission\'s
 
 const sounds = (page: Page) => page.evaluate(() => [...(window as unknown as { __tevahSound: { sounds(): readonly string[] } }).__tevahSound.sounds()]);
 
-test('the short sounds are asked for at their actions: an order given, the end of the season, the report opening and closing, and none for the design screen', async ({ page }) => {
+test('the short sounds are asked for at their actions: an order given, the end of the season, the report opening and closing, and none for the design screen', async ({ page }, info) => {
+  test.slow(info.project.name === 'phone-landscape-slow', 'the throttled phone paints the map behind every step slowly');
   await openFixture(page, 'early');
   expect(await sounds(page)).toEqual([]);
   await tapMapCentre(page);
@@ -353,7 +354,9 @@ test('the commission and the instruction panels of a new game make no short soun
   expect(await sounds(page)).toEqual([]);
 });
 
-test('"Same orders as last season" gives one stroke however many orders it copies', async ({ page }) => {
+test('"Same orders as last season" gives one stroke however many orders it copies', async ({ page }, info) => {
+  // Two orders, a season and a report on the throttled phone take about 23 s here and longer on a slower runner: the allowance play.spec gives its long walks.
+  test.slow(info.project.name === 'phone-landscape-slow', 'the throttled phone paints the map behind every step slowly');
   await openFixture(page, 'early');
   await orderByMember(page, 'ham');
   await orderByMember(page, 'shem');
@@ -423,8 +426,10 @@ test('Lamech\'s death with the compartments finished: the mourning once, no cue,
   await endTheSeason(page);
   await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "music.mourning"']);
   const music = await engineMusic(page);
-  expect(music).toContain('playRotation ["music.coating"] {"pauseMs":30000}');
-  expect(music).toContain('playRotation ["music.coating","music.seasons"] {"pauseMs":30000}');
+  // Nothing was asked at the view's change; at the report exactly the two calls and the mourning, in this order.
+  const at = music.indexOf('playRotation ["music.coating"] {"pauseMs":30000}');
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(music.slice(at)).toEqual(['playRotation ["music.coating"] {"pauseMs":30000}', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}', 'playInterlude "music.mourning"']);
   expect(music.some((call) => call.includes('sound.stage_checked'))).toBe(false);
   expect(await passedSounds(page)).toContain('sound.season_end');
 });

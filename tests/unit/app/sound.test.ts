@@ -847,19 +847,70 @@ describe('the stage pieces', () => {
     expect(ROTATION_PAUSE_MS).toBe(30_000);
   });
 
-  it('knows in the real order (the view changes, then the report comes) that the stage\'s piece changed: the two calls and the cue', () => {
+  it('asks for nothing at the view\'s change with a season\'s end, and at the report exactly the two calls and the cue', () => {
     const t = make();
     t.sound.situation(at('compartments', true, { season: 7 }));
     t.calls.length = 0;
     // The view has the next stage already (season 8); the report with the finished line comes a moment later.
     t.sound.situation(at('coating', true, { season: 8 }));
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic)/)).toEqual([]);
     t.sound.situation({ ...ending('coating', true, 8) });
-    expect(calls(t, /^(playRotation|playInterlude)/)).toEqual([
-      'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}',
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual([
       'playRotation ["music.coating"] {"pauseMs":30000}',
       'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}',
       'playInterlude "sound.stage_checked"',
     ]);
+    // The waiting piece is not asked for again when the timer comes.
+    t.elapse();
+    expect(calls(t, /^playRotation/)).toHaveLength(2);
+  });
+
+  it('does the same with the mourning in the cue\'s place (the compartments\' end with Lamech\'s death)', () => {
+    const t = make();
+    t.sound.situation(at('compartments', true, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('coating', true, { season: 8 }));
+    t.sound.situation({ ...ending('coating', true, 8), texts: ['event.lamech_death'] });
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic)/)).toEqual([
+      'playRotation ["music.coating"] {"pauseMs":30000}',
+      'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}',
+      'playInterlude "music.mourning"',
+    ]);
+  });
+
+  it('asks at the report for a piece that changed with a season\'s end without a finished stage (the first stage begun), and at once without a season\'s end', () => {
+    const t = make();
+    t.sound.situation(at('frame', false, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('frame', true, { season: 8 }));
+    expect(calls(t, /^playRotation/)).toEqual([]);
+    t.sound.situation({ ...at('frame', true, { season: 8 }), lines: ['felled'] });
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.frame","music.seasons"] {"pauseMs":30000}']);
+    // A restore to an earlier year, and a continued or opened game: the rotation is set at once.
+    t.calls.length = 0;
+    t.sound.situation(at('frame', false, { season: 3 }));
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.clearing","music.seasons"] {"pauseMs":30000}']);
+    const first = make();
+    first.sound.situation(at('coating', true, { season: 40 }));
+    expect(calls(first, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+  });
+
+  it('never leaves the old stage\'s piece playing if the report does not come: the timer asks, and so does the next season or a failure', () => {
+    const t = make();
+    t.sound.situation(at('compartments', true, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('coating', true, { season: 8 }));
+    expect(calls(t, /^playRotation/)).toEqual([]);
+    t.elapse();
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+    const u = make();
+    u.sound.situation(at('compartments', true, { season: 7 }));
+    u.calls.length = 0;
+    u.sound.situation(at('coating', true, { season: 8 }));
+    u.sound.situation(at('coating', true, { season: 9 }));
+    expect(calls(u, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+    u.elapse();
+    expect(calls(u, /^playRotation/)).toHaveLength(1);
   });
 
   it('knows in the real order that the piece is the same (deck to deck): the cue only', () => {
