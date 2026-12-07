@@ -11,6 +11,7 @@ import type {
   RoleId,
   SeasonId,
   SectionId,
+  SkillId,
   StageId,
   ToolCondition,
   ToolSet,
@@ -29,7 +30,10 @@ import { seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState } from './types.ts';
 import { stretchLength } from './zones.ts';
 
-/** A member as the player may see them (rules section 17). */
+/**
+ * A member as the player may see them (rules section 17). What the member's role brings in a season
+ * at the present pace (rules section 17) comes with the step that builds the controller's seam.
+ */
 export interface RtViewMember {
   readonly id: MemberId;
   /** Where the member is, in whole millimetres: a place's hex centre (the layout places the figure inside it), or the point on the way. */
@@ -82,7 +86,10 @@ export interface RtView {
   readonly designMissing: readonly SectionId[];
   readonly currentStage: StageId | null;
   readonly stages: readonly StageInfo[];
+  /** Each skill with its learning points and cost (tier 1 section 6). */
   readonly skills: readonly SkillInfo[];
+  /** The skill in focus, or null: no skill is in focus (rules section 7). */
+  readonly focus: SkillId | null;
   /** Family unity as a word; the number is never shown. */
   readonly unity: UnityWord;
   /** The open disagreement, by the husbands of the two couples. */
@@ -141,6 +148,7 @@ export function view(state: RtState): RtView {
     currentStage: stage,
     stages: stageStatus(state),
     skills: skillStatus(state),
+    focus: state.focus,
     unity: unityWordOf(state.unity),
     disagreement: state.disagreement ? { a: state.disagreement.a, b: state.disagreement.b } : null,
     lastEvents: state.lastEvents.map((e) => ({ id: e.id, params: { ...e.params } })),

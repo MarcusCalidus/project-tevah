@@ -10,7 +10,7 @@
  */
 
 import { SEASON_TICKS, TICKS_PER_SECOND } from '../data/rt.ts';
-import { IDLE_REASONS, LOAD_CARGOS, MEMBER_DOINGS, ROLE_REFUSALS, ROLES, RT_EVENT_IDS } from '../ids.ts';
+import { FOCUS_REFUSALS, IDLE_REASONS, LOAD_CARGOS, MEMBER_DOINGS, ROLE_REFUSALS, ROLES, RT_EVENT_IDS } from '../ids.ts';
 import { act } from './act.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
@@ -24,7 +24,7 @@ export type { RtState, RtMember, RtWhere, RtLoad, RtClaim, RtJob, RtField, RtReg
 export type { RtView, RtViewMember } from './view.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
-export type { RtEventId, RoleId, DoingId, WhyId, LoadCargo, RoleRefusal } from '../ids.ts';
+export type { RtEventId, RoleId, DoingId, WhyId, LoadCargo, RoleRefusal, FocusRefusal } from '../ids.ts';
 
 /**
  * What every layer may use: nothing in it holds or advances a state.
@@ -35,7 +35,8 @@ export type { RtEventId, RoleId, DoingId, WhyId, LoadCargo, RoleRefusal } from '
  * - The ways (rules section 3): buildNetwork(explored, regions, open?), wayHome, wayBetween, wayTicks.
  * - The id lists of this engine: RT_EVENT_IDS (the events it tells that the season engine has as
  *   report entries), ROLES, MEMBER_DOINGS (what a member is doing), IDLE_REASONS (why a member is
- *   idle or waiting), LOAD_CARGOS and ROLE_REFUSALS (why a role or a zone is refused).
+ *   idle or waiting), LOAD_CARGOS, ROLE_REFUSALS (why a role or a zone is refused) and
+ *   FOCUS_REFUSALS (why a skill cannot be the focus).
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -58,6 +59,7 @@ export const rt = Object.freeze({
   IDLE_REASONS,
   LOAD_CARGOS,
   ROLE_REFUSALS,
+  FOCUS_REFUSALS,
 });
 
 /**
@@ -65,7 +67,7 @@ export const rt = Object.freeze({
  * - newRtGame(seed): the state at tick 0, everybody at home; the commission is in `lastEvents`.
  * - tick(state): pure; the state one tick later with the events it tells, or a failure and no state.
  * - act(state, action): pure; carries out one action of the player at once, without advancing time:
- *   a design change, a member's role and zone.
+ *   a design change, a member's role and zone, the skill in focus.
  * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen.
  */
 export const rtEngine = Object.freeze({ newRtGame, tick, act, view });

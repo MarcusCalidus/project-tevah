@@ -1,7 +1,8 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
-import { MEMBERS, ROLES } from '../ids.ts';
-import type { MemberId, RoleId, RoleRefusal } from '../ids.ts';
+import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
+import type { FocusRefusal, MemberId, RoleId, RoleRefusal, SkillId } from '../ids.ts';
+import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
 import { stateOf, working } from './draft.ts';
@@ -19,8 +20,9 @@ import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
  * out, or the reason it was refused and no state.
  *
  * - `set_design`: a design change by the rules of tier 1 section 8 (`setDesign`).
- * - `set_role`, `set_zone`: a member's standing role and its zone (rules section 4). Direct orders and
- *   the routine come with step 20.
+ * - `set_role`, `set_zone`: a member's standing role and its zone (rules section 4).
+ * - `set_focus`: the skill in focus (rules section 7, tier 1 section 6), refused as `canFocus` refuses.
+ * Direct orders and the rest of the routine come with step 20.
  */
 export function act(input: RtState, action: RtAction): ActResult {
   const state = owned(input);
@@ -37,13 +39,26 @@ export function act(input: RtState, action: RtAction): ActResult {
       if (member.role === null) return deepFreeze(refuse('no_role'));
       return deepFreeze(setRole(state, action.member, member.role, action.zone));
     }
+    case 'set_focus':
+      return deepFreeze(setFocus(state, action.skill));
   }
   // An action of a kind the core does not know is a programming error, never a refusal.
   throw new Error('unknown_action');
 }
 
-function refuse(reason: RoleRefusal): ActResult {
+function refuse(reason: RoleRefusal | FocusRefusal): ActResult {
   return { ok: false, reason };
+}
+
+/**
+ * Tier 1 section 6: the skill in focus, or none. A skill that is learned, or whose earlier skill is
+ * not, cannot be the focus (`canFocus`). Learning points stay with each skill when the focus changes.
+ */
+function setFocus(state: RtState, skill: SkillId | null): ActResult {
+  if (skill !== null && !SKILLS.includes(skill)) return refuse('invalid_value');
+  // canFocus refuses two things: a skill that is learned, and one whose earlier skill is not.
+  if (skill !== null && !canFocus(state, skill)) return refuse(state.learned.includes(skill) ? 'already_learned' : 'earlier_skill_missing');
+  return { ok: true, state: state.focus === skill ? state : { ...state, focus: skill } };
 }
 
 const sameZone = (a: Point | null, b: Point | null): boolean => (a === null || b === null ? a === b : a.x === b.x && a.y === b.y);
