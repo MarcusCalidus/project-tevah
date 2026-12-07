@@ -236,7 +236,7 @@ Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 
 
 ### How CI runs the gate
 
-Locally `npm run gate` is one command and runs everything. In CI the same commands run in parts, because the browser tests (about 1,700) took 85 minutes in one job. Nothing is skipped or sampled: every command of the gate runs on every pull request and every push to `main`, on the exact commit.
+Locally `npm run gate` is one command and runs everything. In CI the same commands run in parts, because the browser tests (1,890 on 2026-12-07) took 64 to 118 minutes in one job. Nothing is skipped or sampled: every command of the gate runs on every pull request and every push to `main`, on the exact commit.
 
 | Job | What it runs |
 | --- | --- |

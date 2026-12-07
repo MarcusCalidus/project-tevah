@@ -18,7 +18,7 @@ Nothing is merged into `main` unless all of this passes on the branch, in one ru
 
 If the gate fails three times on the same problem, stop that line of work and report it in `docs/progress.md`. Never weaken, skip or delete a check to get past it.
 
-On GitHub the gate runs in parts (decided 2026-12-07): CI runs the same commands as `npm run gate` on the exact commit, split over several jobs (the checks in one, the browser tests shared out by window size), and its check named `gate` is green only when every job has succeeded and every job has built the same files. A unit test (`tests/unit/ci-workflow.test.ts`) fails when CI's commands and the gate's differ. Locally `npm run gate` stays one command and one run.
+On GitHub the gate runs in parts (decided 2026-12-07): CI runs the same commands as `npm run gate` on the exact commit, split over several jobs (the checks in one, the browser tests shared out by window size), and its check named `gate` is green only when every job of the gate has succeeded and every one has built the same site. A unit test (`tests/unit/ci-workflow.test.ts`) fails when CI's commands and the gate's differ. Locally `npm run gate` stays one command and one run.
 
 A merge into `main` publishes the game, so the order is always: gate, review by the `reviewer` agent, merge.
 
