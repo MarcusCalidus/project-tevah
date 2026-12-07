@@ -283,7 +283,7 @@ Drum lines. A line for the drum has 8 or 16 signs in any bar, or two or four to 
 
 ### Decided (decision 150) and readings
 
-Decided by the maintainer (decision 150): the design screen and the notes view stay silent for as long as they are open (the sound is held, as for an instruction panel); and at the compartments' end, where Lamech's death always falls, the mourning only: the cue is left out there and heard at every other stage's end. `lamech_death` always stands in the report of the same season as the `stage_finished` line for the compartments (`src/sim/resolve.ts`; a simulation test confirms it on three seeds).
+Decided by the maintainer (decisions 146 and 150): mourning outranks every other piece in between, danger included ("under that event's text", "mourning only"; a region may turn threatened or unsafe in the very season of Lamech's death); the design screen and the notes view stay silent for as long as they are open (the sound is held, as for an instruction panel); and at the compartments' end, where Lamech's death always falls, the mourning only: the cue is left out there and heard at every other stage's end. `lamech_death` always stands in the report of the same season as the `stage_finished` line for the compartments (`src/sim/resolve.ts`; a simulation test confirms it on three seeds).
 
 ### Readings (the lead's, not the maintainer's word)
 
@@ -300,5 +300,5 @@ Decision 146 gives three answers: the stage pieces and the building music take t
 9. The stroke for an order: once for each order that is new, once for "Same orders as last season" however many it copies, none for the same order given again, one refused or one taken back.
 10. The season's end sounds at the action that ends it, not for a failed season (the season is begun again, not ended).
 11. The skill's sound when a report with its line is shown.
-12. Mourning outranks every other piece in between, danger included (decisions 146 and 150: "under that event's text", "mourning only"; a region may turn threatened or unsafe in the very season of Lamech's death); a text with a piece in between in the report of a stage's end keeps its piece and the cue is not played for that report (the stage's rotation is asked for as always, because what waits behind a piece in between is the old stage's piece or the building music just as behind the cue, and a rotation does not cut a piece in between short).
+12. A text with a piece in between in the report of a stage's end keeps its piece and the cue is not played for that report (the stage's rotation is asked for as always, because what waits behind a piece in between is the old stage's piece or the building music just as behind the cue, and a rotation does not cut a piece in between short).
 13. The cue is made once for the report of a season (`season` names it), however often the report is left and entered again: the report notice's button opens it again in this interface (the game uses no browser history for reports).

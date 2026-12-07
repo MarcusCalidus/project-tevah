@@ -273,12 +273,15 @@ describe('the plan reaches the map: each member works where the order sends them
     }
   });
 
+  const AFTER_THE_PINS: readonly string[] = ['stage_end', 'lamech'];
   it('without a plan places the eight exactly as at 7b8cacc (places, movements, facings); only the piles differ, and in the fixture “design” the hewing trestle that now stays lets a joiner work at it instead of standing in the hull', () => {
     const pinned = before as unknown as Record<string, [string, number, string, string, number, number, number, number][]>;
     let compared = 0;
     for (const f of FIXTURES) {
-      // The fixtures that were added after the baseline was pinned (`stage_end`, `lamech`, for the sound) have no pinned places.
-      if (!(`${f}:auto` in pinned)) continue;
+      // `stage_end` and `lamech` (for the sound) did not exist when the old layout was recorded, so they have no pinned places. Any other
+      // fixture without a pin is a pin that went missing, and fails.
+      if (AFTER_THE_PINS.includes(f)) continue;
+      expect(`${f}:auto` in pinned, `no pinned places for the fixture ${f}`).toBe(true);
       const v = view(f);
       for (const phase of ['auto', 'day'] as const) {
         const now = familyLayout(map, v, phase).map((p) => [p.member, p.hex, p.doing, p.move, +p.x.toFixed(6), +p.y.toFixed(6), +p.rotation.toFixed(6), p.route ? p.route.length : 0]);
