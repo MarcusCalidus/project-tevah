@@ -3,15 +3,15 @@ import { STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../../../../src/sim/data/
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { commandedDesign } from '../../../../src/sim/design.ts';
 import { rowOf } from '../../../../src/sim/hex.ts';
-import type { MemberId, PracticeGroup } from '../../../../src/sim/ids.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { endsSeason } from '../../../../src/sim/rt/time.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { map } from '../helpers.ts';
-import { allExplored, fedGame, fnv1a, lastTickOf, patchRt, run } from './helpers.ts';
+import { allExplored, fedGame, fnv1a, lastTickOf, patchRt, run, runUntil } from './helpers.ts';
 
 /** True if a value is plain JSON data: no undefined, functions, classes, Map, Set, Date, NaN or Infinity. */
 function isPlainJson(value: unknown): boolean {
@@ -85,7 +85,11 @@ describe('rules section 14: one tick', () => {
   });
 
   it('tells nothing on a tick inside a season, and clears the events of the tick before', () => {
-    const result = tick(newRtGame(1));
+    // The first tick tells that the frame waits for the hull (rules section 10); the next tells nothing.
+    const first = tick(newRtGame(1));
+    expect(first.ok && first.events).toEqual([{ id: 'design_needed', params: { stage: 'frame', section: 'hull' } }]);
+    if (!first.ok) return;
+    const result = tick(first.state);
     expect(result.ok && result.events).toEqual([]);
     expect(result.ok && result.state.lastEvents).toEqual([]);
   });
@@ -161,9 +165,10 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(isPlainJson(state)).toBe(true);
     expect(JSON.parse(JSON.stringify(state))).toEqual(state);
     // A state read back from text goes on exactly as the one it was written from, with its walks and loads.
-    const parsed = JSON.parse(JSON.stringify(state)) as RtState;
-    expect(state.members.some((m) => m.where.kind === 'way')).toBe(true);
-    expect(JSON.stringify(run(parsed, 600))).toBe(JSON.stringify(run(state, 600)));
+    const walking = runUntil(state, (s) => s.members.some((m) => m.where.kind === 'way' && m.load !== null), 3000);
+    const parsed = JSON.parse(JSON.stringify(walking)) as RtState;
+    expect(JSON.parse(JSON.stringify(walking))).toEqual(walking);
+    expect(JSON.stringify(run(parsed, 600))).toBe(JSON.stringify(run(walking, 600)));
   });
 
   it('gives the same text for the same seed and the same actions at the same ticks twice, and another for another seed', () => {
@@ -217,64 +222,100 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(isPlainJson(s)).toBe(true);
   });
 
-  it('holds a fixed fingerprint for a pinned run of the household at work over a whole season’s end and the actions', () => {
-    // Seed 1 from a prepared start: the level at 18, the food skills and store_keeping learned, larder
-    // and stores filled, some woods felled, the fields sown and tended, tar_boiling learned, and the
-    // land south of the ark explored. 3,600 ticks (three years). The household takes up its roles at
-    // set ticks (ROLES_AT), and three design changes are made through `act`.
-    // What the run tells, event by event, and the test asserts each: at the end of the first season the
-    // named event (the level is 18) threatens the eastern plain; at the end of the third season, its
-    // window over, the eastern plain becomes unsafe; at the end of the tenth a disagreement begins; at
-    // the end of the twelfth the eastern plain is safe again. Besides: the fields are cleared at the end
-    // of fallow, felled woods grow back, the stores lose the smaller spoilage of store_keeping, the
-    // fellers fell, the haulers bring logs in, the hewers hew, the tar gatherer gathers, and land is
-    // explored as the members walk.
+  it('holds a fixed fingerprint for a pinned run of the whole household at work over a whole season’s end and the actions', () => {
+    // Seed 1 from a prepared start: the level at 18; every skill learned but felling_craft (the focus)
+    // and the two after it; the ark built to within 7 beams of the compartments' end, with the hull,
+    // the entrance and the decks passed and the coating and window not yet set; larder and stores
+    // filled; some woods felled; the fields sown and tended; the land south of the ark explored; the
+    // shaping tools just above `worn` and the felling tools just above `blunt`. 3,600 ticks (three
+    // years). Every role is at work from the first tick: two joiners, a feller, a hauler, two farmers
+    // (one becomes the storekeeper at tick 900), a pitch worker and a tar gatherer; the coating is set
+    // at tick 600.
+    // What the run tells, and the test asserts each: the compartments are finished and pass their
+    // check, and the coating, now current, is told as needed; at the end of the first season the
+    // named event (the level is 18) threatens the eastern plain; at the end of the third, its window
+    // over, the eastern plain becomes unsafe; the shaping tools become worn and the felling tools
+    // blunt; felling_craft is learned; at the end of the tenth season a disagreement begins; at the end
+    // of the twelfth the eastern plain is safe again. Besides: every task is done (felling, hauling,
+    // hewing, joining, gathering, boiling, coating, sowing, tending, reaping, carrying the crop home,
+    // storing), the stores lose the smaller spoilage of store_keeping at every season's end, the fields
+    // are cleared at the end of fallow, felled woods grow back, and land is explored as members walk.
     const base = newRtGame(1);
     const felled = (k: number) => map.forests.includes(k) && k % 3 === 0;
+    const design = { ...commandedDesign(), coating_sides: null, window_gap: null };
+    const built = { ...base.built, frame: 720, door: 60, deck_1: 276, deck_2: 276, deck_3: 276, compartments: 425 };
     const start = patchRt(base, {
       violence: 18,
-      learned: ['field_care', 'food_drying', 'store_keeping', 'tar_boiling'],
-      stock: { ...base.stock, larder: 400, stores: 40 },
+      design,
+      built,
+      passed: ['hull', 'door', 'decks'],
+      learned: ['carpentry', 'joinery', 'scaffolding', 'tar_boiling', 'hull_coating', 'field_care', 'food_drying', 'store_keeping'],
+      focus: 'felling_craft',
+      tools: { felling: 30.3, shaping: 60.5 },
+      stock: { ...base.stock, larder: 400, stores: 40, beams: 30, logs: 20, rawTar: 30 },
       timber: base.timber.map((t, k) => (felled(k) ? Math.round(t * 0.2) : t)),
-      fields: base.fields.map((f, k) => ({ hex: f.hex, sown: 10 + (k % 5), tended: 5 + (k % 4), reaped: 0, bundled: 0 })),
+      fields: base.fields.map((f, k) => ({ ...f, sown: 4 + (k % 5), tended: 2 + (k % 3) })),
       explored: base.explored.map((e, k) => (rowOf(k) >= 9 ? 1 : e)),
     });
     const actions: Record<number, readonly RtAction[]> = {
-      ...ROLES_AT,
-      150: [...(ROLES_AT[150] ?? []), { type: 'set_design', section: 'hull', values: { hull_material: 'resinous', hull_length: 300, hull_width: 50, hull_height: 30 } }],
-      1000: [...(ROLES_AT[1000] ?? []), { type: 'set_design', section: 'door', values: { door_position: 'side' } }],
-      2500: [{ type: 'set_design', section: 'decks', values: { deck_count: 3 } }],
+      0: [
+        { type: 'set_role', member: 'noah', role: 'joiner' },
+        { type: 'set_role', member: 'noah_wife', role: 'joiner' },
+        { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(homeWood) },
+        { type: 'set_role', member: 'shem_wife', role: 'hauler' },
+        { type: 'set_role', member: 'ham', role: 'farmer' },
+        { type: 'set_role', member: 'ham_wife', role: 'farmer' },
+        { type: 'set_role', member: 'japheth', role: 'pitch_worker' },
+        { type: 'set_role', member: 'japheth_wife', role: 'tar_gatherer', zone: centreOf(southernPit) },
+      ],
+      600: [{ type: 'set_design', section: 'coating', values: { coating_sides: 'both' } }],
+      900: [{ type: 'set_role', member: 'ham_wife', role: 'storekeeper' }],
     };
-    const { state: s, events } = replay(start, actions, 3600);
-    const told = (id: string) => events.filter((e) => e.event.id === id);
+    const doings = new Set<string>();
+    const seasonEnds: { before: number; after: number }[] = [];
+    const { state: s, events } = replay(start, actions, 3600, (before, after) => {
+      for (const m of after.members) doings.add(m.doing);
+      if (endsSeason(before.tick)) seasonEnds.push({ before: before.stock.stores, after: after.stock.stores });
+    });
+    const told = (id: string) => events.filter((e) => e.event.id === id).map((e) => [e.tick, ...Object.values(e.event.params)]);
+    // The ark: the compartments finished and passed, the coating needed once, then set and coated.
+    expect(told('stage_finished').map((e) => e[1])).toEqual(['compartments']);
+    expect(told('section_passed').map((e) => e[1])).toEqual(['compartments']);
+    expect(told('design_needed').map((e) => e.slice(1))).toEqual([['coating', 'coating']]);
+    expect(told('stage_finished')[0]?.[0]).toBe(told('design_needed')[0]?.[0]);
+    expect(s.built.coating).toBeGreaterThan(0);
     // The named event, and one region's whole course: threatened, unsafe after its window, safe again.
-    expect(told('nephilim_event_1').map((e) => [e.tick, e.event.params.region])).toEqual([[299, 'eastern_plain']]);
+    expect(told('nephilim_event_1')).toEqual([[299, 'eastern_plain']]);
     const course = events.filter((e) => e.event.id.startsWith('region_')).map((e) => [e.tick, e.event.id, e.event.params.region]);
     expect(course).toEqual([
       [299, 'region_threatened', 'eastern_plain'],
       [899, 'region_unsafe', 'eastern_plain'],
       [3599, 'region_safe', 'eastern_plain'],
     ]);
-    expect(told('disagreement').map((e) => e.tick)).toEqual([2999]);
-    // The fields cleared at the end of fallow, felled woods grown back.
-    expect(start.fields.some((f) => f.sown > 0)).toBe(true);
-    expect(s.fields.every((f) => f.sown === 0 && f.tended === 0)).toBe(true);
+    expect(told('disagreement').map((e) => e[0])).toEqual([2999]);
+    // The tools worn to new words, once each; the skill in focus learned, the focus empty after.
+    expect(told('tools_worn').map((e) => e.slice(1)).sort()).toEqual([['felling', 'blunt'], ['shaping', 'worn']]);
+    expect(told('skill_learned').map((e) => e[1])).toEqual(['felling_craft']);
+    expect(s.focus).toBeNull();
+    // Every task done.
+    for (const d of ['fell', 'walk_to_pile', 'carry', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat', 'sow', 'tend', 'reap', 'store']) expect(doings, d).toContain(d);
+    // The stores lose the smaller share of store_keeping at every season's end: the loss is more than
+    // a tick's storing, no more than that share of the stores and the tick's storing together, and far
+    // below the share without store_keeping.
+    expect(seasonEnds).toHaveLength(12);
+    for (const e of seasonEnds) {
+      expect(e.after).toBeLessThan(e.before);
+      expect(e.after).toBeGreaterThanOrEqual(e.before * (1 - STORES_SPOILAGE_KEPT) - 1e-9);
+      expect(e.after).toBeGreaterThan(e.before * (1 - STORES_SPOILAGE));
+    }
+    expect(s.stock.stores).toBeGreaterThan(40);
+    // The fields cleared at the end of fallow, felled woods grown back, land explored.
+    expect(s.fields.every((f) => f.sown === 0 && f.tended === 0 && f.reaped === 0)).toBe(true);
     expect(map.forests.filter(felled).some((k) => (s.timber[k] as number) > (start.timber[k] as number))).toBe(true);
-    // The stores spoiled over twelve seasons, by the smaller share of store_keeping (the larder fed the household throughout).
-    let kept = 40;
-    for (let k = 0; k < 12; k++) kept -= kept * STORES_SPOILAGE_KEPT;
-    expect(s.stock.stores).toBeLessThan(40);
-    expect(s.stock.stores).toBeCloseTo(kept, 9);
-    expect(s.stock.stores).toBeGreaterThan(40 * (1 - STORES_SPOILAGE) ** 12);
-    // The household at work: practice in each of the four kinds of work, logs brought in and hewn, raw tar on a pile, land explored.
-    const practice = (id: MemberId, group: PracticeGroup) => s.members.find((m) => m.id === id)?.practice[group] ?? 0;
-    for (const [id, group] of [['noah', 'fell'], ['ham', 'haul'], ['shem_wife', 'haul'], ['japheth', 'hew'], ['shem', 'hew'], ['ham_wife', 'tar']] as const) expect(practice(id, group), id).toBeGreaterThan(1);
-    expect(s.stock.beams).toBeGreaterThan(100);
-    expect(s.piles.some((p) => p.hex === southernPit && p.rawTar > 0)).toBe(true);
     expect(s.explored.filter((e) => e === 1).length).toBeGreaterThan(start.explored.filter((e) => e === 1).length);
-    expect([s.design.hull_length, s.design.door_position, s.design.deck_count]).toEqual([300, 'side', 3]);
+    expect(s.design.coating_sides).toBe('both');
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(s))).toBe('01c0a83d');
+    expect(fnv1a(JSON.stringify(s))).toBe('12c55759');
   });
 });
