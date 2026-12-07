@@ -1,12 +1,15 @@
 /** What the parts of the play screen share: the controller, the interface's own state and the things they may ask for. */
 import type { Action, Controller } from '../../app/controller-interface.ts';
-import type { MemberId, PlayerView, ResourceId } from '../../sim/index.ts';
+import type { MemberId, PlayerView, ResourceId, SeasonPlan } from '../../sim/index.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import type { Layout } from './logic.ts';
 
 /** The map, as far as the interface needs it. `src/render`'s `MapView` fits it; the interface never imports the renderer. */
 export interface MapPort {
-  setView(view: PlayerView): void;
+  /** The view, and the orders given so far this season (the plan's `orders`): the map draws each member at the work ordered. */
+  setView(view: PlayerView, orders?: SeasonPlan['orders'] | null): void;
+  /** The orders alone, when only they changed. */
+  setPlan(orders: SeasonPlan['orders'] | null): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;

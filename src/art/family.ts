@@ -4,10 +4,18 @@
  * same view gives the same places. Nothing is drawn here; the renderer (src/render/figures.ts) puts
  * the family's figures where this says.
  *
- * What a member does comes from the view. The view gives each member's hex (`members[].position`)
- * but not the order for the season; the report of the last season names what each member did
+ * What a member does comes from the plan when one is given (`PlannedOrders`: the orders the player
+ * has given this season, decision 128): a member with an order stands at the order's place and does
+ * that work; a member with `stay` or with no order yet stands at the hex where the view puts them,
+ * never at last season's work. The plan is the player's own input; nothing hidden is read from it.
+ *
+ * Without a plan (the planning view, older callers) the view alone decides: the view gives each
+ * member's hex (`members[].position`) and the report of the last season names what each member did
  * (`felled`, `hauled`, `sown`, …, with `member` among its parameters). That is the work shown. A
  * member with nothing in the report stands at their hex (at home: in the yard).
+ *
+ * With a plan, nobody plays a working movement without the work's place: a feller with no tree in
+ * reach, a hewer with no free end of a trestle, a coater with no wall to coat, stands by instead.
  *
  * The evening (`phase` 'evening', or 'auto' by the rule in `eveningShown`) seats everyone who is at
  * home in a loose group in the yard, south of the house, alternating the two ways of sitting.
@@ -17,18 +25,19 @@
  * never in front of or behind its level beam (a body across a level beam makes a cross).
  */
 
-import type { GameMap, MemberId, PlayerView } from '../sim/index.ts';
+import type { GameMap, MemberId, PlayerView, TaskId } from '../sim/index.ts';
 import { features } from './features.ts';
 import { buildingGround, FIELD_EDGE, onBuildingGround, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
-import { worldCentre } from './hex.ts';
+import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
-import { villageLayout } from './people.ts';
+import { hexSteps, villageLayout } from './people.ts';
 import { homeLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
-import { roundBehindHead, roundThingsAt } from './rounds.ts';
+import { groundThing, roundBehindHead, roundThingsAt } from './rounds.ts';
+import type { RoundThing } from './rounds.ts';
 import type { SiteWork } from './ark.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
@@ -94,13 +103,70 @@ export const MOVE_OF: Readonly<Record<Doing, Move>> = {
 };
 
 /**
+ * One member's order this season, as far as the map needs it: the task and the hex it names (none
+ * for `stay`). A sim `Order` is one; the plan's orders can be passed as they are.
+ */
+export interface PlannedOrder {
+  readonly task: TaskId;
+  readonly hex?: number;
+}
+export type PlannedOrders = Readonly<Partial<Record<MemberId, PlannedOrder>>>;
+
+/** Only the task and the hex of each order (what the layout reads), in the members' order. */
+export function plannedOrders(orders: PlannedOrders): PlannedOrders {
+  const out: Partial<Record<MemberId, PlannedOrder>> = {};
+  for (const [member, o] of Object.entries(orders) as [MemberId, PlannedOrder | undefined][]) {
+    if (o) out[member] = o.hex === undefined ? { task: o.task } : { task: o.task, hex: o.hex };
+  }
+  return out;
+}
+
+/** The site's tasks, whose place is the building ground whichever hex of the footprint they name. */
+const SITE_TASKS: ReadonlySet<TaskId> = new Set(['hew', 'join', 'boil_tar', 'coat']);
+
+/**
+ * The hex where a member does an order: the order's hex, read as the simulation reads it (tier1-rules
+ * section 2, decision 79: the footprint is one place for orders): a site task given on any hex of the
+ * footprint is done on the building ground (`map.ark`), `store` given there is done at home. Null for
+ * `stay` and for an order without a hex.
+ */
+export function orderPlace(map: GameMap, order: PlannedOrder | undefined): number | null {
+  if (!order || order.task === 'stay' || order.hex === undefined) return null;
+  if ((map.arkFootprint ?? []).includes(order.hex)) {
+    if (SITE_TASKS.has(order.task)) return map.ark;
+    if (order.task === 'store') return map.home;
+  }
+  return order.hex;
+}
+
+/**
  * The rule for the evening, until the interface switches it with the phases of a season: the
- * family's evening is shown when all eight are at home and the last season's report gives none of
+ * family's evening is shown when all eight are at home and none of them has work. With a plan: no
+ * member has an order this season other than `stay` (so at the start of a season in which all eight
+ * came home, until the first work is ordered). Without one: the last season's report gives none of
  * them work (a new campaign, or a season of rest). Otherwise the day's work is shown.
  */
-export function eveningShown(map: GameMap, view: PlayerView): boolean {
+export function eveningShown(map: GameMap, view: PlayerView, plan: PlannedOrders | null = null): boolean {
   if (view.members.length === 0 || !view.members.every((m) => m.position === map.home)) return false;
+  if (plan) return view.members.every((m) => orderPlace(map, plan[m.id]) === null);
   return !view.lastReport.some((r) => typeof r.params['member'] === 'string' && DOING_OF[r.id] !== undefined && DOING_OF[r.id] !== 'stay');
+}
+
+/** Whether the things of a hex are drawn for a view (render/explored.ts `shownHex`: explored, home or the footprint). */
+function hexShown(map: GameMap, view: PlayerView, hex: number): boolean {
+  return hex === map.home || hex === map.ark || (map.arkFootprint ?? []).includes(hex) || (view.explored[hex] ?? 0) > 0;
+}
+
+/** The hex index under a world point (clamped to the map). */
+export function hexIndexAt(map: GameMap, x: number, y: number): number {
+  const { col, row } = hexAtWorld(x, y);
+  return Math.min(map.rows - 1, Math.max(0, row)) * map.cols + Math.min(map.cols - 1, Math.max(0, col));
+}
+
+/** Options of `familyLayout`. */
+export interface LayoutOptions {
+  /** Whether a ground point is clear of the mist (render/explored.ts `shownAt`): nobody is placed where it is not. */
+  readonly shown?: (x: number, y: number) => boolean;
 }
 
 /** What each member did according to the report (the last entry that names them). */
@@ -138,6 +204,7 @@ function blocks(map: GameMap, hex: number, site: SiteWork): Block[] {
   if (hex === map.ark || (map.arkFootprint ?? []).includes(hex)) {
     out.push(...gearBlocks(site));
     for (const l of site.logs) out.push({ x: l.x, y: l.y, r: 0.1 });
+    if (site.tar) out.push({ x: site.tar.x, y: site.tar.y, r: (1.3 * site.tar.size) / 20 + 0.02 });
     for (const t of site.tools) out.push({ x: t.x, y: t.y, r: 0.03 });
   }
   if (h.terrain === 'settlement') {
@@ -163,13 +230,20 @@ function blocks(map: GameMap, hex: number, site: SiteWork): Block[] {
   return out;
 }
 
-/** Where the family stands and what it does, for a view. */
-export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'auto'): FigurePlace[] {
-  const evening = phase === 'evening' || (phase === 'auto' && eveningShown(map, view));
-  const did = doings(view);
+/**
+ * Where the family stands and what it does, for a view and, if given, the season's plan (the orders
+ * given so far). Without a plan, the view's last report says what is shown, as before plans reached
+ * the map.
+ */
+export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null, options: LayoutOptions = {}): FigurePlace[] {
+  const evening = phase === 'evening' || (phase === 'auto' && eveningShown(map, view, plan));
+  const did = plan ? new Map<string, Doing>() : doings(view);
+  const shown = options.shown;
   const model = groundModel(map);
   const sample = newSample();
   const placed: Point[] = [];
+  /** With a plan: points along the stretches carriers walk, where nobody else stands. */
+  const walked: Point[] = [];
   const out: FigurePlace[] = [];
   // Members at home in the evening sit in a ring; seats are handed out in the members' order.
   const atHome = evening ? view.members.filter((m) => m.position === map.home) : [];
@@ -178,16 +252,37 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
   const ring = { x: hc.x + 0.07, y: hc.y + 0.36, r: 0.075 };
 
   const site = siteWork(map, view);
+  const siteRounds = siteRoundThings(map, site);
   view.members.forEach((m, mi) => {
-    const hex = m.position;
+    // With a plan: the order's place and its work; `stay` and no order: where the view puts the member.
+    const order = plan ? plan[m.id] : undefined;
+    let hex = orderPlace(map, order) ?? m.position;
+    let doing: Doing = plan ? (orderPlace(map, order) !== null ? ((order as PlannedOrder).task as Doing) : 'stay') : (did.get(m.id) ?? 'stay');
+    // Exploring a hex still under the mist: at the edge of the explored neighbour nearest the member, looking towards it (nothing stands on a hidden hex).
+    let lookTo: Point | null = null;
+    if (plan && doing !== 'explore' && !hexShown(map, view, hex)) {
+      // No order but exploring names a hidden hex (the simulation refuses one); should one come, the member stays where the view puts them.
+      hex = m.position;
+      doing = 'stay';
+    } else if (plan && doing === 'explore' && !hexShown(map, view, hex)) {
+      const target = map.hexes[hex];
+      const from = map.hexes.filter((n) => hexSteps(map, n.index, hex) === 1 && hexShown(map, view, n.index)).sort((a, b) => hexSteps(map, m.position, a.index) - hexSteps(map, m.position, b.index) || a.index - b.index)[0];
+      if (target && from) {
+        lookTo = worldCentre(target.col, target.row);
+        hex = from.index;
+      } else {
+        hex = m.position;
+        doing = 'stay';
+      }
+    }
     const h = map.hexes[hex];
     if (!h) return;
     const c = worldCentre(h.col, h.row);
     const v = new Variation(hashInts(mi, hex, SALT.family));
     const phaseOf = v.next();
     const block = blocks(map, hex, site);
-    const rounds = roundThingsAt(map, hex);
     const onSite = hex === map.ark || (map.arkFootprint ?? []).includes(hex);
+    const rounds = onSite ? [...roundThingsAt(map, hex), ...siteRounds] : roundThingsAt(map, hex);
     const ground = buildingGround(map);
     const hull = site.hull;
     const clear = (x: number, y: number, keep = APART): boolean => {
@@ -196,15 +291,25 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
         if (!onBuildingGround(ground, x, y)) return false;
         if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return false;
       } else if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
+      if (shown && !shown(x, y)) return false;
       sampleGround(model, x, y, 64, sample);
       if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
       if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
       // No jar, pot or ring just behind the member's head (rounds.ts).
       if (rounds.length > 0 && roundBehindHead(map, x, y, 1.62, rounds)) return false;
+      if (keep > 0 && walked.some((p) => Math.hypot(x - p.x, y - p.y) < keep)) return false;
       return !placed.some((p) => Math.hypot(x - p.x, y - p.y) < keep);
     };
     const put = (doing: Doing, move: Move, x: number, y: number, rotation: number, route: readonly Point[] | null = null): void => {
       placed.push({ x, y });
+      if (plan && route) {
+        for (let i = 0; i + 1 < route.length; i++) {
+          const a = route[i] as Point;
+          const b = route[i + 1] as Point;
+          const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.01));
+          for (let k = 0; k <= n; k++) walked.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+        }
+      }
       out.push({ member: m.id, hex, doing, move, x, y, rotation, route, phase: phaseOf });
     };
     const face = (x: number, y: number, tx: number, ty: number): number => Math.atan2(tx - x, ty - y);
@@ -229,12 +334,25 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
         const y = c.y + (Math.floor(i / n) / (n - 1) - 0.5) * 0.8;
         if (clear(x, y)) return { x, y };
       }
+      // With a plan, on the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull).
+      if (plan && onSite && ground) {
+        const nx = 41;
+        const ny = 13;
+        for (let j = ny - 1; j >= 0; j--) {
+          for (let i = 0; i < nx; i++) {
+            const x = ground.x0 + 0.05 + ((ground.x1 - ground.x0 - 0.1) * i) / (nx - 1);
+            const y = ground.y0 + 0.05 + ((ground.y1 - ground.y0 - 0.1) * j) / (ny - 1);
+            if (clear(x, y)) return { x, y };
+          }
+        }
+      }
       return { x: c.x, y: c.y };
     };
     const standAround = (doing: Doing, cx: number, cy: number, r0: number, r1: number): void => {
       const p = around(cx, cy, r0, r1, true) ?? around(c.x, c.y, 0.1, 0.42) ?? anywhere();
-      // Walking needs a route; without one the member stands.
-      const move = MOVE_OF[doing] === 'carry' || MOVE_OF[doing] === 'walk' ? 'stand' : MOVE_OF[doing];
+      // Walking needs a route; without one the member stands. With a plan nobody works at nothing:
+      // whoever ends up here, away from the work's own place, stands by.
+      const move = plan || MOVE_OF[doing] === 'carry' || MOVE_OF[doing] === 'walk' ? 'stand' : MOVE_OF[doing];
       put(doing, move, p.x, p.y, face(p.x, p.y, cx, cy));
     };
 
@@ -249,8 +367,29 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
       return;
     }
 
-    const doing = did.get(m.id) ?? 'stay';
     switch (doing) {
+      case 'explore': {
+        if (lookTo) {
+          // Towards the hidden hex, a little way in from the shared border, looking across it.
+          const to = lookTo;
+          const p = around(c.x + (to.x - c.x) * 0.28, c.y + (to.y - c.y) * 0.28, 0, 0.1) ?? around(c.x, c.y, 0.05, 0.3) ?? anywhere();
+          put('explore', 'stand', p.x, p.y, face(p.x, p.y, to.x, to.y));
+          return;
+        }
+        standAround('explore', c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
+        return;
+      }
+      case 'visit_smith': {
+        // With a plan: beside the smithy, on its south side, looking at it (the smith goes on at his anvil).
+        const smithy = plan && h.terrain === 'settlement' ? settlementLayout(map, hex).smithy : null;
+        const p = smithy ? around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.34 * smithy.scale, true) : null;
+        if (smithy && p) {
+          put('visit_smith', 'stand', p.x, p.y, face(p.x, p.y, smithy.x, smithy.y));
+          return;
+        }
+        standAround('visit_smith', c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
+        return;
+      }
       case 'fell': {
         // Beside a standing tree, side-on to the view, so the swing is seen from the side.
         const logs = view.timber.find((t) => t.hex === hex)?.logs ?? 0;
@@ -283,6 +422,13 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
           for (const p of order) {
             if (placed.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < APART)) continue;
             put(doing, MOVE_OF[doing], p.x, p.y, p.rotation);
+            return;
+          }
+          // With a plan, whoever finds no free place at the work stands by near it (never in the hull,
+          // which covers the hex's middle).
+          const near = order[0] ?? site.gear.find((q) => q.kind !== 'scaffold');
+          if (plan && near) {
+            standAround(doing, near.x, near.y + 0.04, 0.06, 0.2);
             return;
           }
         }
@@ -348,19 +494,38 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
           const a = r[0] as Point;
           const b = r[r.length - 1] as Point;
           const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          // With a plan, the whole stretch keeps clear of everyone already standing.
+          if (plan) {
+            for (let i = 0; i + 1 < r.length; i++) {
+              const a = r[i] as Point;
+              const b = r[i + 1] as Point;
+              const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.01));
+              for (let k = 0; k <= n; k++) {
+                const x = a.x + ((b.x - a.x) * k) / n;
+                const y = a.y + ((b.y - a.y) * k) / n;
+                // Clear of everyone standing, and of every other carrier's stretch (two carriers never walk through each other).
+                if (placed.some((p) => Math.hypot(x - p.x, y - p.y) < APART) || walked.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) return false;
+              }
+            }
+          }
           return !out.some((o) => o.route && Math.hypot((o.route[0] as Point).x + (o.route[o.route.length - 1] as Point).x - 2 * mid.x, (o.route[0] as Point).y + (o.route[o.route.length - 1] as Point).y - 2 * mid.y) < 2 * APART * 2) && !placed.some((p) => Math.hypot(p.x - mid.x, p.y - mid.y) < APART);
         };
         let route: Point[] | null = null;
         for (let k = 0; k < 6 && !own(route); k++) route = pathStretch(map, hex, v.next());
-        for (let k = 0; k < 24 && !own(route); k++) {
-          const a = v.range(0, Math.PI);
-          const ox = c.x + v.range(-0.25, 0.25);
-          const oy = c.y + v.range(-0.25, 0.25);
-          route = [
-            { x: ox - Math.cos(a) * ROUTE_HALF, y: oy - Math.sin(a) * ROUTE_HALF },
-            { x: ox + Math.cos(a) * ROUTE_HALF, y: oy + Math.sin(a) * ROUTE_HALF },
-          ];
-        }
+        // With a plan, more tries and then a shorter stretch, so that a carrier at a crowded home still carries.
+        const tries = plan ? [24, 48, 48] : [24];
+        tries.forEach((n, pass) => {
+          const half = pass === 2 ? ROUTE_HALF * 0.6 : ROUTE_HALF;
+          for (let k = 0; k < n && !own(route); k++) {
+            const a = v.range(0, Math.PI);
+            const ox = c.x + v.range(-0.25, 0.25);
+            const oy = c.y + v.range(-0.25, 0.25);
+            route = [
+              { x: ox - Math.cos(a) * half, y: oy - Math.sin(a) * half },
+              { x: ox + Math.cos(a) * half, y: oy + Math.sin(a) * half },
+            ];
+          }
+        });
         if (!route || !own(route)) {
           standAround(doing, c.x, c.y, 0.12, 0.35);
           return;
@@ -371,9 +536,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
         put(doing, 'carry', mid.x, mid.y, face(first.x, first.y, last.x, last.y), route);
         return;
       }
-      case 'warn':
-      case 'visit_smith':
-      case 'explore': {
+      case 'warn': {
         // At the place: by the yard of a settlement, or about the hex explored.
         standAround(doing, c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
         return;
@@ -385,6 +548,14 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
       }
     }
   });
+  return out;
+}
+
+/** The round things of the building ground that a head must not stand in front of: the tar pot, the heap of raw tar. */
+function siteRoundThings(map: GameMap, site: SiteWork): RoundThing[] {
+  const out: RoundThing[] = [];
+  for (const g of site.gear) if (g.kind === 'tarPot') out.push(groundThing(map, g.x, g.y, 0.6, 0.55));
+  if (site.tar) out.push(groundThing(map, site.tar.x, site.tar.y, 0.3 * site.tar.size, 1.1 * site.tar.size));
   return out;
 }
 

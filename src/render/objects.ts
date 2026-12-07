@@ -382,18 +382,21 @@ export class ObjectLayer {
   }
 
   /**
-   * The furniture of the building ground that does not follow the work: the logs brought from the
-   * forest and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
+   * The furniture of the building ground that does not follow the work: the logs and the raw tar
+   * brought to the site, in steps that follow the stocks (art/ark.ts), and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
    * the ark layer's (ark.ts), as the work moves along the hull.
    */
   private site(view: PlayerView): void {
     const s = siteWork(this.map, view);
-    const key = JSON.stringify([s.logs, s.tools]);
+    const key = JSON.stringify([s.logs, s.tar, s.tools]);
     if (key === this.siteKey) return;
     this.siteKey = key;
     const owner = 'site';
     this.clearOwner(owner);
     for (const l of s.logs) this.logs(owner, l.x, l.y, l.count, l.rotation, 0.11);
+    // The raw tar brought to the site: the tar pits' heap, at the size of its step (art/ark.ts tarHeapSize).
+    const heap = s.tar ? this.library.get('tarHeap', 0) : null;
+    if (s.tar && heap) this.add(owner, heap, this.compose(s.tar.x, this.heights.at(s.tar.x, s.tar.y) - 0.002, s.tar.y, s.tar.rotation, M * s.tar.size, M * s.tar.size, M * s.tar.size), null);
     for (const tool of s.tools) {
       // Tools are shown a little larger than life, so they read on the map, their handles set at a
       // slant (tools.ts), never level and never upright.

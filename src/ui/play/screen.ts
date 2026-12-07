@@ -110,6 +110,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let lastTurn = -1;
   let lastStatus = '';
   let lastViewKey = '';
+  let lastPlanKey = '';
   let lastSelection: number | null | undefined;
   let lastPathKey = '';
   let mountedKey = '';
@@ -324,10 +325,18 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   // ------------------------------------------------------------ Drawing
 
   function syncMap(view: PlayerView): void {
+    // The orders given so far this season reach the map with the view (decision 128: the member goes
+    // and works there); a change of the orders alone moves only the family's figures.
+    const orders = host.plan().orders;
     const viewKey = JSON.stringify(view);
+    const planKey = JSON.stringify(orders);
     if (viewKey !== lastViewKey) {
       lastViewKey = viewKey;
-      map.setView(view);
+      lastPlanKey = planKey;
+      map.setView(view, orders);
+    } else if (planKey !== lastPlanKey) {
+      lastPlanKey = planKey;
+      map.setPlan(orders);
     }
     const selected = ui.hex;
     if (selected !== lastSelection) {

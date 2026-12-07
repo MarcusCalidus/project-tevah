@@ -7,8 +7,12 @@
  * mounts the map into `container` (it fills it; the container decides the size) and returns a
  * MapView:
  *
- *   view.setView(playerView)    what the player may see (src/sim playerView): explored hexes, region
- *                               states, timber, crops, piles. Only what changed is repainted or rebuilt.
+ *   view.setView(playerView, plan?)  what the player may see (src/sim playerView): explored hexes, region
+ *                               states, timber, crops, piles; and, if given, the season's plan (below).
+ *                               Only what changed is repainted or rebuilt.
+ *   view.setPlan(orders)        the orders given so far this season (the plan's `orders`, or null for
+ *                               none): each member is drawn at work where the order sends them
+ *                               (art/family.ts, decision 128). Only the family's figures follow it.
  *   view.setSelection(hex)      marks a hex (index) as selected, or none with null: a hex outline
  *                               that fades in. The renderer never selects by itself: the interface
  *                               decides, usually in its onHexTapped handler.
@@ -82,13 +86,14 @@ import { shownAt, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
-import type { Phase } from '../art/family.ts';
+import { plannedOrders } from '../art/family.ts';
+import type { Phase, PlannedOrders } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
 import { sceneReport, sightsOf } from './inview.ts';
 import type { SceneReport, Sights } from './inview.ts';
 
 export type { QualityName } from './quality.ts';
-export type { Phase } from '../art/family.ts';
+export type { Phase, PlannedOrders } from '../art/family.ts';
 export { QUALITY_NAMES } from './quality.ts';
 export type { ModelKind } from './models.ts';
 export type { SceneReport, WorkKind } from './inview.ts';
@@ -132,7 +137,10 @@ export interface RenderStats {
 }
 
 export interface MapView {
-  setView(view: PlayerView): void;
+  /** The view, and the plan's orders if given (otherwise the last ones given stay). */
+  setView(view: PlayerView, plan?: PlannedOrders | null): void;
+  /** The orders given so far this season (the plan's `orders`), or null: the family is drawn at the work they name. */
+  setPlan(plan: PlannedOrders | null): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
@@ -675,7 +683,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     });
     const figuresDone = figures.load(catalog).then(() => {
-      if (lastView) figures.update(lastView);
+      if (lastView) figures.update(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
       invalidate();
     });
@@ -726,10 +734,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- The interface -----
   let lastView: PlayerView | null = null;
+  /** The orders of the season's plan the map shows (setPlan), only their tasks and hexes. */
+  let lastPlan: PlannedOrders | null = null;
   /** What the family is shown doing (setPhase), for the report of what is in view. */
   let phase: Phase = 'auto';
-  /** The things the report looks for, made once per view and phase, on the first report that needs them. */
-  let sights: { view: PlayerView | null; phase: Phase; sights: Sights } | null = null;
+  /** The things the report looks for, made once per view, plan and phase, on the first report that needs them. */
+  let sights: { view: PlayerView | null; plan: PlannedOrders | null; phase: Phase; sights: Sights } | null = null;
   const fieldLooks = (view: PlayerView): Map<number, FieldLook> => {
     const out = new Map<number, FieldLook>();
     const season = view.season;
@@ -742,8 +752,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   };
 
   const viewApi: MapView = {
-    setView(view: PlayerView): void {
+    setView(view: PlayerView, orders?: PlannedOrders | null): void {
       lastView = view;
+      if (orders !== undefined) lastPlan = orders ? plannedOrders(orders) : null;
       // Exploration first: the land's shape and pictures, before anything is placed on it.
       const before = shownNow;
       const next = (hex: number): boolean => shownHex(map, view, hex);
@@ -762,7 +773,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       crops.set(looks, exploredOf(view), quality.groundScale);
       planning.setFields(looks, changed);
       objectsRef.current.update(view, looks);
-      figures.update(view);
+      figures.update(view, lastPlan);
       herds.update(view);
       container.dataset['herds'] = String(herds.count);
       ark.update(view);
@@ -770,6 +781,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
       container.dataset['figures'] = String(figures.count);
       if (still) queue.flush();
+      invalidate();
+    },
+    setPlan(orders: PlannedOrders | null): void {
+      lastPlan = orders ? plannedOrders(orders) : null;
+      if (!lastView) return;
+      // Only the family follows the plan: the figures whose place changed are moved, nothing else is rebuilt.
+      figures.update(lastView, lastPlan);
+      container.dataset['figures'] = String(figures.count);
       invalidate();
     },
     setSelection(hex: number | null): void {
@@ -804,7 +823,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
     },
     sceneInView(): SceneReport {
-      if (!sights || sights.view !== lastView || sights.phase !== phase) sights = { view: lastView, phase, sights: sightsOf(map, lastView, phase) };
+      if (!sights || sights.view !== lastView || sights.plan !== lastPlan || sights.phase !== phase) sights = { view: lastView, plan: lastPlan, phase, sights: sightsOf(map, lastView, phase, lastPlan) };
       return sceneReport({
         map,
         view: lastView,

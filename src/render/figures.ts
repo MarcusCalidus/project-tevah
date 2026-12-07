@@ -4,7 +4,7 @@
  * movements of `figure_moves.glb` through one AnimationMixer per figure (the clips are shared by
  * all eight), with the props of `figure_props.glb` in the hand or on the shoulder where a movement
  * uses them. Where each one stands and what it does comes from the art (art/family.ts), from the
- * player's view only.
+ * player's view and the season's plan (the player's own orders) only.
  *
  * Rules kept here:
  * - A figure is posed before it is ever drawn: it is added to the scene only after its movement has
@@ -26,8 +26,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { AnimationAction, AnimationClip, BufferGeometry, Camera, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { familyLayout, MOVES } from '../art/family.ts';
-import type { Move, Phase } from '../art/family.ts';
+import { familyLayout, hexIndexAt, MOVES } from '../art/family.ts';
+import type { FigurePlace, Move, Phase, PlannedOrders } from '../art/family.ts';
 import { nephilimOf, villagersOf } from '../art/people.ts';
 import type { PersonPlace } from '../art/people.ts';
 import type { Point } from '../art/hex.ts';
@@ -35,7 +35,7 @@ import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
 import { BROAD_SPOT, ContactShadows, PERSON_SPOT } from './contact.ts';
 import type { ContactSpot } from './contact.ts';
-import { shownAt, shownHex } from './explored.ts';
+import { shownAt, shownAtFor, shownHex } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Quality } from './quality.ts';
 import { patchObject } from './shaders.ts';
@@ -82,8 +82,8 @@ type VillageMove = 'smith' | 'talk_a' | 'talk_b' | 'eat' | 'sell' | 'browse' | '
  * where they stand nor anywhere along the way they walk. Whoever cannot stand clear of the mist is
  * not drawn; nobody is moved to another place for it.
  */
-export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
-  return peopleOf(map, view, phase).filter((p) => personShown(map, view, p));
+export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null): PersonPlace[] {
+  return peopleOf(map, view, phase, plan).filter((p) => personShown(map, view, p));
 }
 
 /** Where a person stands and walks: enough to say whether the person is drawn. */
@@ -114,10 +114,30 @@ function clearOfMist(map: GameMap, view: PlayerView, p: Standing): boolean {
   return true;
 }
 
+/**
+ * The family as the map draws it: placed clear of the mist (explored.ts `shownAt`), from the view
+ * and, while a season is planned, the plan's orders (art/family.ts).
+ */
+export function familyOf(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null): FigurePlace[] {
+  return familyLayout(map, view, phase, plan, { shown: shownAtFor(map, view) });
+}
+
+/** Every hex a figure of the family stands on or walks through (for the Nephilim's distance). */
+export function familyHexes(map: GameMap, family: readonly FigurePlace[]): number[] {
+  const out = new Set<number>();
+  for (const p of family) {
+    out.add(p.hex);
+    out.add(hexIndexAt(map, p.x, p.y));
+    for (const q of p.route ?? []) out.add(hexIndexAt(map, q.x, q.y));
+  }
+  return [...out];
+}
+
 /** Everyone on the map for a view: the family (art/family.ts), the village people and the Nephilim (art/people.ts). */
-export function peopleOf(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
-  const family: PersonPlace[] = familyLayout(map, view, phase).map((p) => ({ key: p.member, body: `figure_${p.member}`, hex: p.hex, move: p.move, x: p.x, y: p.y, rotation: p.rotation, route: p.route, phase: p.phase }));
-  return [...family, ...villagersOf(map), ...nephilimOf(map, view)];
+export function peopleOf(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null): PersonPlace[] {
+  const places = familyOf(map, view, phase, plan);
+  const family: PersonPlace[] = places.map((p) => ({ key: p.member, body: `figure_${p.member}`, hex: p.hex, move: p.move, x: p.x, y: p.y, rotation: p.rotation, route: p.route, phase: p.phase }));
+  return [...family, ...villagersOf(map), ...nephilimOf(map, view, familyHexes(map, places))];
 }
 
 /** Walking speed in metres per second, if the moves file does not say. */
@@ -159,6 +179,7 @@ export class Figures {
   private loaded: Loaded | null = null;
   private readonly figures = new Map<string, Figure>();
   private view: PlayerView | null = null;
+  private plan: PlannedOrders | null = null;
   private phase: Phase = 'auto';
   private still = false;
   private nearAt: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
@@ -307,13 +328,18 @@ export class Figures {
     if (this.view) this.update(this.view);
   }
 
-  /** Places the family as the view says; a figure whose place and movement are unchanged keeps its motion. */
-  update(view: PlayerView): void {
+  /**
+   * Places the family as the view and the plan say (the plan: the orders given this season, or null
+   * for none, `undefined` to keep the last one); a figure whose place and movement are unchanged
+   * keeps its motion, so a change of one order moves only the figures whose place it changes.
+   */
+  update(view: PlayerView, plan?: PlannedOrders | null): void {
     this.view = view;
+    if (plan !== undefined) this.plan = plan;
     const loaded = this.loaded;
     if (!loaded) return;
     // The same gate as for everything that stands on the land: nobody is drawn on an unexplored hex.
-    const places = shownPeople(this.map, view, this.phase);
+    const places = shownPeople(this.map, view, this.phase, this.plan);
     const seen = new Set<string>();
     for (const place of places) {
       const parts = loaded.figures.get(place.body);

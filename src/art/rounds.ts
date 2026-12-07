@@ -85,6 +85,11 @@ export function roundThingsAt(map: GameMap, hex: number): RoundThing[] {
   return out;
 }
 
+/** A round thing standing on the ground at world point (x, y), its middle `up` metres high, `r` metres across (half). */
+export function groundThing(map: GameMap, x: number, y: number, up: number, r: number): RoundThing {
+  return { x: x * W, y: ground(map, x, y) + up, z: y * W, r };
+}
+
 /** A round thing held in the hands of someone standing at `at` (world units), facing `rotation`. */
 export function heldThing(map: GameMap, at: { x: number; y: number }, rotation: number, held: { fwd: number; up: number; r: number }): RoundThing {
   return { x: at.x * W + Math.sin(rotation) * held.fwd, y: ground(map, at.x, at.y) + held.up, z: at.y * W + Math.cos(rotation) * held.fwd, r: held.r };

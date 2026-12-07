@@ -635,6 +635,47 @@ const GEAR_ROW = 3.7;
 const GEAR_EDGE = 3.5;
 /** Room left between two pieces of gear in the row, metres. */
 const GEAR_GAP = 2.2;
+/** The heap of raw tar's room in the row (half length and depth, metres, at its largest step). */
+const TAR_HEAP_SIZE = { x: 1.4, y: 1.2 };
+
+/**
+ * The stocks at the site as the map shows them, in a few clear steps (decision 129, phase 1). An
+ * amount counts as there once the stock strip shows it (to a tenth: `shown`), so a pile is gone
+ * exactly when the strip says 0.
+ *
+ * Logs: one small pile, one full pile, a second pile beside it in the row, a third north of the
+ * hull. Beams: one stack, then a second beside it in the row. Raw tar: a heap in three sizes. Pitch has no pile of
+ * its own (it would be jars, which the model set has not got): with raw tar or pitch at the site the
+ * tar pot stands in the row, where the tar is boiled.
+ */
+export const LOG_STEPS = [10, 30, 60] as const;
+export const BEAM_STEPS = [40] as const;
+export const TAR_STEPS = [10, 20] as const;
+const shown = (amount: number): boolean => Math.round(amount * 10) / 10 > 0;
+
+/** How many logs each pile at the site shows (the map's pile model is drawn larger with more): none at nothing. */
+export function logPiles(logs: number): number[] {
+  if (!shown(logs)) return [];
+  if (logs < LOG_STEPS[0]) return [3];
+  if (logs < LOG_STEPS[1]) return [6];
+  if (logs < LOG_STEPS[2]) return [6, 5];
+  return [6, 5, 6];
+}
+
+/** How many stacks of hewn beams stand at the site. */
+export function beamStacks(beams: number): number {
+  if (!shown(beams)) return 0;
+  return beams < BEAM_STEPS[0] ? 1 : 2;
+}
+
+/** The scale of the heap of raw tar at the site, 0 for none. */
+export function tarHeapSize(rawTar: number): number {
+  if (!shown(rawTar)) return 0;
+  if (rawTar < TAR_STEPS[0]) return 0.55;
+  if (rawTar < TAR_STEPS[1]) return 0.8;
+  return 1.05;
+}
+
 /** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
 const AT_END = 0.9;
 const OFF_WALL = 0.8;
@@ -655,9 +696,19 @@ export interface ToolPlace {
   readonly rotation: number;
 }
 
+/** The heap of raw tar brought to the site (drawn by the map's objects, as the tar pits' heaps): its size is a scale of the heap model. */
+export interface TarHeapPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly rotation: number;
+}
+
 export interface SiteWork {
   readonly gear: readonly GearPlace[];
   readonly logs: readonly LogsPlace[];
+  /** The raw tar at the site, or null when there is none. */
+  readonly tar: TarHeapPlace | null;
   readonly tools: readonly ToolPlace[];
   readonly spots: readonly WorkSpot[];
   /** The hull's rectangle on the ground (world), where nobody stands; null without an ark. */
@@ -668,8 +719,10 @@ export interface SiteWork {
  * The gear of the building ground and the places of the people at the work, following the work:
  * staging along the south wall at the bay where walls, upper decks, the roof or the outer coat are
  * worked on (a climbing way of sections, its top at that bay, gone when the work is done); stacks of
- * beams and planks, a hewing trestle with its chips, a tar pot beside it. Without an ark, or with no
- * work going on, the hewing trestle and a stack of beams wait at the east end.
+ * planks, a hewing trestle with its chips, a tar pot beside it. Without an ark, or with no work going
+ * on, the hewing trestle waits at the east end. The logs, the hewn beams and the raw tar at the site
+ * follow the view's stocks in a few steps (`logPiles`, `beamStacks`, `tarHeapSize`), and the tar
+ * pot stands while there is tar at the site or the hull is coated.
  *
  * People: hewers and joiners at the ends of a hewing trestle, looking along its log (never in front
  * of or behind it), more joiners and the coaters at the foot of the wall just past the staging's
@@ -678,7 +731,7 @@ export interface SiteWork {
  */
 export function siteWork(map: GameMap, view: PlayerView): SiteWork {
   const g = buildingGround(map);
-  if (!g) return { gear: [], logs: [], tools: [], spots: [], hull: null };
+  if (!g) return { gear: [], logs: [], tar: null, tools: [], spots: [], hull: null };
   const plan = arkPlan(map, view);
   const shape = plan?.shape ?? null;
   // With a hull: the row of gear stands off its south wall. Without one, nothing of a width is known:
@@ -704,14 +757,29 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
     stagingEast = top + 1.9 * M;
   }
 
-  // The row of stacks and trestles, packed along x round the work (or the east end).
-  const row: (Exclude<GearKind, 'scaffold'> | 'logs')[] = [];
-  if (!work) row.push('beamStack', 'hewing', 'chips', 'logs');
-  else if (work.kind === 'carpentry') row.push(...(work.planks ? (['plankStack'] as const) : []), 'beamStack', 'hewing', 'chips', 'logs');
-  else row.push('tarPot', 'logs');
-  const complete = plan !== null && !work && plan.built >= 1;
+  // The row of stacks and trestles, packed along x round the work (or the east end). The place of
+  // one stack of beams and of one pile of logs is kept whether or not the stocks fill it, so the row
+  // does not shift when a stock runs out; a second stack or pile joins the row beside the first, and
+  // the tar pot and the heap of raw tar join it while there is tar.
+  const stock = view.stock;
+  const tarShown = tarHeapSize(stock.rawTar);
+  const tarAtSite = tarShown > 0 || shown(stock.pitch);
+  const stacks = beamStacks(stock.beams);
+  const piles = logPiles(stock.logs);
+  const row: (Exclude<GearKind, 'scaffold'> | 'logs' | 'tarHeap')[] = [];
+  const beamPlaces = (least: number): 'beamStack'[] => new Array<'beamStack'>(Math.max(least, stacks)).fill('beamStack');
+  if (!work || work.kind === 'carpentry') {
+    row.push(...(work?.planks ? (['plankStack'] as const) : []), ...beamPlaces(1), 'hewing', 'chips');
+    if (tarAtSite) row.push('tarPot');
+  } else row.push(...beamPlaces(0), 'tarPot');
+  if (tarShown > 0) row.push('tarHeap');
+  row.push('logs');
+  if (piles.length >= 2) row.push('logs');
+  // Cleared away once every stage is finished; while the next stage waits for its design, the
+  // ground keeps its gear and its piles (hewing needs no design).
+  const complete = plan !== null && !work && view.currentStage === null;
   if (complete) row.length = 0;
-  const sizeOfItem = (k: (typeof row)[number]): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : GEAR_SIZE[k]);
+  const sizeOfItem = (k: (typeof row)[number]): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : k === 'tarHeap' ? TAR_HEAP_SIZE : GEAR_SIZE[k]);
   const widths = row.map((k) => sizeOfItem(k).x * 2 * M);
   const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, row.length - 1) * GEAR_GAP * M;
   // The entrance's ramp reaches out over the gear's row: the row keeps east of it once it stands.
@@ -723,17 +791,29 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
   start = Math.max(start, west);
   let x = start;
   const logs: LogsPlace[] = [];
+  let tar: TarHeapPlace | null = null;
+  let beamsPlaced = 0;
+  let pilesPlaced = 0;
   row.forEach((kind, i) => {
     const w = widths[i] as number;
-    if (kind === 'logs') logs.push({ x: x + w / 2, y: rowY, count: 4, rotation: 0.3 });
-    else {
+    const mx = x + w / 2;
+    if (kind === 'logs') {
+      const count = complete ? undefined : piles[pilesPlaced++];
+      if (count !== undefined) logs.push({ x: mx, y: rowY, count, rotation: 0.3 });
+    } else if (kind === 'tarHeap') tar = { x: mx, y: rowY, size: tarShown, rotation: 0.7 };
+    else if (kind === 'beamStack') {
+      // The beams' place is kept in the row; a stack stands there only while there are beams.
       const size = GEAR_SIZE[kind];
-      gear.push({ kind, level: 0, x: x + w / 2, y: rowY + (kind === 'hewing' ? 0.4 * M : 0), rotation: 0, halfX: size.x * M, halfY: size.y * M });
+      if (beamsPlaced++ < stacks) gear.push({ kind, level: 0, x: mx, y: rowY, rotation: 0, halfX: size.x * M, halfY: size.y * M });
+    } else {
+      const size = GEAR_SIZE[kind];
+      gear.push({ kind, level: 0, x: mx, y: rowY + (kind === 'hewing' ? 0.4 * M : 0), rotation: 0, halfX: size.x * M, halfY: size.y * M });
     }
     x += w + GEAR_GAP * M;
   });
-  // A second pile north of the hull, against the ground's north edge.
-  if (!complete) logs.push({ x: Math.min(east - 0.12, g.arkEast - 1.0), y: g.y0 + 0.07, count: 5, rotation: -0.25 });
+  // A third pile north of the hull, against the ground's north edge.
+  const third = complete ? undefined : piles[2];
+  if (third !== undefined) logs.push({ x: Math.min(east - 0.12, g.arkEast - 1.0), y: g.y0 + 0.07, count: third, rotation: -0.25 });
   // The tools laid by, south of the hewing trestle. Each lies at a slant to the view (a handle level
   // across the picture or straight into it, with its head across, would read as a T: CONTRIBUTING
   // section 3), the axe with its head in the block.
@@ -768,7 +848,7 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
     for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
   }
   const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
-  return { gear, logs, tools, spots, hull };
+  return { gear, logs, tar, tools, spots, hull };
 }
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
