@@ -677,33 +677,31 @@ def settlement_cluster(name, specs):
 # ----- walls, fence ----------------------------------------------------------------------------------
 
 
-def wall_piece(kind):
-    """A low settlement wall of mud on a stone foot, 4 m: straight, an end, or with a gap."""
-    rng = rng_for("wall_" + kind)
+def wall_piece():
+    """A low settlement wall of mud on a stone foot, a straight piece of 4 m. The renderer sets these
+    end to end along the wall's line (render/objects.ts); there is no end or gap piece."""
     b = Builder()
     h = 1.3
-    seed = {"straight": 41.0, "end": 42.0, "gap": 43.0}[kind]
-    spans = {"straight": [(-2.0, 2.0)], "end": [(-2.0, 0.6)], "gap": [(-2.0, -0.8), (0.8, 2.0)]}[kind]
-    for a, e in spans:
-        round_a = a > -2.0
-        round_e = e < 2.0
-        block(b, (a - 0.04, -0.3, -0.05), (e + 0.04, 0.3, 0.45), stone_col(seed), mat="rock", radius=0.12 if (round_a or round_e) else 0.05, amp=0.05, seed=seed, cell=0.3)
-        block(b, (a, -0.24, 0.4), (e, 0.24, h), wall_col(seed), radius=0.16 if (round_a or round_e) else 0.06, amp=0.03, seed=seed + 1, cell=0.5,
-              deform=lambda q: Vector((q.x, q.y, q.z + 0.05 * n3(Vector((q.x, 0, 0)), 1.1, seed) if q.z > 0 else q.z)))
+    seed = 41.0
+    a, e = -2.0, 2.0
+    block(b, (a - 0.04, -0.3, -0.05), (e + 0.04, 0.3, 0.45), stone_col(seed), mat="rock", radius=0.05, amp=0.05, seed=seed, cell=0.3)
+    block(b, (a, -0.24, 0.4), (e, 0.24, h), wall_col(seed), radius=0.06, amp=0.03, seed=seed + 1, cell=0.5,
+          deform=lambda q: Vector((q.x, q.y, q.z + 0.05 * n3(Vector((q.x, 0, 0)), 1.1, seed) if q.z > 0 else q.z)))
     return b
 
 
-def fence_piece(kind):
-    """A low wattle fence (rods woven close round stakes), 4 m: straight, an end, or with a gap.
+def fence_piece():
+    """A low wattle fence (rods woven close round stakes), a straight piece of 4 m (the renderer
+    sets a run of these along the fence's line; there is no end or gap piece).
 
     The rods lie tight on each other so the weave reads as one closed band; the stakes stop level
     with the top rod and show only as short dashes where a rod passes behind them, so no post rises
     above a rail and no grid of crosses shows. The rods end at the last stake.
     """
-    rng = rng_for("fence_" + kind)
+    rng = rng_for("fence_straight")
     b = Builder()
     h = 1.0
-    spans = {"straight": [(-2.0, 2.0)], "end": [(-2.0, 0.8)], "gap": [(-2.0, -0.7), (0.7, 2.0)]}[kind]
+    spans = [(-2.0, 2.0)]
     r_rod = 0.026
     rods = int((h - 0.06) / (2 * r_rod * 0.95))
     for si, (a, e) in enumerate(spans):
@@ -948,12 +946,8 @@ MODELS = [
     ("dwelling_d", "Dwelling: small poor mud house, grass on the roof", dwelling_d),
     ("settlement_cluster_a", "Houses standing close together, roof to roof (settlement)", lambda: settlement_cluster("settlement_cluster_a", [(dwelling_a, (0, 0, 0.0)), (dwelling_d, (-5.0, 0.4, 0.05)), (dwelling_b, (2.5, 5.6, -0.04))])),
     ("settlement_cluster_b", "Houses standing close together with an upper room (settlement)", lambda: settlement_cluster("settlement_cluster_b", [(dwelling_c, (0, 0, 0.0)), (dwelling_d, (6.3, 0.6, -0.06)), (dwelling_a, (-1.0, 6.0, 0.03))])),
-    ("wall_straight", "Low settlement wall of mud on a stone foot, 4 m", lambda: wall_piece("straight")),
-    ("wall_end", "Low settlement wall, end piece", lambda: wall_piece("end")),
-    ("wall_gap", "Low settlement wall with a gap", lambda: wall_piece("gap")),
-    ("fence_straight", "Low wattle fence, 4 m", lambda: fence_piece("straight")),
-    ("fence_end", "Low wattle fence, end piece", lambda: fence_piece("end")),
-    ("fence_gap", "Low wattle fence with a gap", lambda: fence_piece("gap")),
+    ("wall_straight", "Low settlement wall of mud on a stone foot, 4 m", wall_piece),
+    ("fence_straight", "Low wattle fence, 4 m", fence_piece),
     ("smithy", "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools", smithy),
     ("smith_wares_weapons", "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)", smith_wares_weapons),
     ("trestle", "Building ground: a trestle with splayed legs at its ends", trestle),
@@ -973,7 +967,7 @@ DECIMATE = {"home_courtyard_lod1": 860, "dwelling_a_lod1": 290, "dwelling_b_lod1
 CATEGORY = {name: "building" for name, _d, _f in MODELS}
 for _n in ("trestle", "beam_stack", "plank_stack", "pegs_line"):
     CATEGORY[_n] = "ground"
-for _n in ("wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"):
+for _n in ("wall_straight", "fence_straight"):
     CATEGORY[_n] = "wall"
 CATEGORY["home_courtyard"] = "home"
 CATEGORY["home_courtyard_lod1"] = "home_lod"

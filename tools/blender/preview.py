@@ -113,7 +113,7 @@ PAGES = [
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
     ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
-    ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
+    ("walls", ["wall_straight", "fence_straight"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
     ("props", [m[0] for m in models_props.MODELS]),
     ("nature", [m[0] for m in models_nature.MODELS]),
