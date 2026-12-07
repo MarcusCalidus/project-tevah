@@ -12,7 +12,7 @@ import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf } from '../../../src/art/people.ts';
 import { homeLayout, settlementLayout, standAt, timberLevel } from '../../../src/art/placement.ts';
-import { shownAt, shownHex } from '../../../src/render/explored.ts';
+import { shownAt, shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import { familyHexes, familyOf, peopleOf, shownPeople } from '../../../src/render/figures.ts';
 import { CameraRig } from '../../../src/render/camera.ts';
 import { hexCentre, mapRect } from '../../../src/render/coords.ts';
@@ -492,5 +492,47 @@ describe('a change of plan', () => {
     expect(each).toBeLessThan(250);
     // For the hand-back: the time of one update's layout.
     console.info(`layout of everyone after a change of plan: ${each.toFixed(1)} ms`);
+  });
+});
+
+describe('nothing hidden leaks, and nothing is drawn from a stale cache', () => {
+  /** A copy of the map with fresh caches (every art cache is keyed by the map object). */
+  const copy = (): typeof map => structuredClone(map) as typeof map;
+
+  it('places an explorer of a hidden hex the same whatever that hex holds (its terrain, whether it can be crossed)', () => {
+    const hidden = map.hexes.filter((h) => !shownIn(mid, h.index) && h.terrain !== 'water' && map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(mid, n.index))).slice(0, 3);
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const target of hidden) {
+      const plan = one('ham', { task: 'explore', hex: target.index });
+      const base = placeOf(familyOf(copy(), mid, 'auto', plan), 'ham');
+      for (const terrain of ['plain', 'hill', 'forest', 'water'] as const) {
+        const other = copy();
+        (other.hexes[target.index] as { terrain: string }).terrain = terrain;
+        const p = placeOf(familyOf(other, mid, 'auto', plan), 'ham');
+        expect([p.hex, p.x, p.y, p.rotation, p.move], `${target.index} as ${terrain}`).toEqual([base.hex, base.x, base.y, base.rotation, base.move]);
+      }
+    }
+  });
+
+  it('draws a view after a season exactly as a fresh start would: new land, a region turned unsafe', () => {
+    const before = [start, view('early'), mid];
+    const unsafe: PlayerView = { ...mid, regions: mid.regions.map((r, i) => (i === mid.regions.findIndex((x) => x.status === 'threatened') ? { ...r, status: 'unsafe' as const } : r)) };
+    const opened: PlayerView = { ...mid, explored: mid.explored.map(() => 1) };
+    for (const v of before) peopleOf(map, v, 'auto', randomPlan(v, 1));
+    for (const v of [view('late'), unsafe, opened]) {
+      const plan = randomPlan(v, 2);
+      expect(shownPeople(map, v, 'auto', plan)).toEqual(shownPeople(copy(), v, 'auto', plan));
+    }
+  });
+
+  it('answers the mist as `shownAt` does, for every view', () => {
+    for (const v of [start, mid, late]) {
+      const at = shownAtFor(map, v);
+      for (let i = 0; i < 4000; i++) {
+        const x = (i % 80) * 0.31 + 0.05;
+        const z = Math.floor(i / 80) * 0.37 + 0.05;
+        expect(at(x, z)).toBe(shownAt(map, v, x, z));
+      }
+    }
   });
 });
