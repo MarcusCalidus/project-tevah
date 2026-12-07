@@ -2,6 +2,8 @@ import type { Campaign } from './campaign.ts';
 import { currentStage as stageOf, stageAmount as amountOf, stageList as listOf } from './design.ts';
 import type { MemberId, SectionId, StageId, UnityWord } from './ids.ts';
 import { checkOrder as check, ordersAt as ordersOn } from './orders.ts';
+import { orderOutlook as outlookOf } from './outlook.ts';
+import type { OutlookResult } from './outlook.ts';
 import { forecast as forecastOf, isThreatened as threatened, skillStatus as skillsOf, stageStatus as stagesOf, unityWord as wordOf } from './queries.ts';
 import type { Forecast, SkillInfo, StageInfo } from './queries.ts';
 import type { DesignValues, GameState, Order, OrderCheck, SeasonPlan } from './types.ts';
@@ -41,6 +43,14 @@ export function isThreatened(source: Source, hex: number): boolean {
 /** Section 2: the cheapest path from the site to a hex and its cost d, or null. */
 export function pathTo(source: Source, hex: number): { readonly cost: number; readonly path: readonly number[] } | null {
   return deepFreeze(pathOf(stateOf(source), hex));
+}
+
+/**
+ * Section 20 (decision 104): what one order of a member is expected to give and take this season,
+ * with the rest of the plan as it stands; or the refusal reason, as `checkOrder` gives it.
+ */
+export function orderOutlook(source: Source, plan: SeasonPlan, member: MemberId, order: Order): OutlookResult {
+  return deepFreeze(outlookOf(stateOf(source), plan, member, order));
 }
 
 /** A forecast for a plan without resolving it. */

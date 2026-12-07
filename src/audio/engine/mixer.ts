@@ -1,4 +1,5 @@
 import { HALL, renderImpulse } from '../dsp/room.ts';
+import { VOLUME_TIME_CONSTANT } from './volume.ts';
 
 /**
  * The one place where everything that sounds comes together:
@@ -84,7 +85,7 @@ export function createMixer(context: BaseAudioContext, destination: AudioNode = 
     limiter,
     output: volume,
     setVolume(value) {
-      volume.gain.setTargetAtTime(Math.min(1, Math.max(0, value)), context.currentTime, 0.03);
+      volume.gain.setTargetAtTime(Math.min(1, Math.max(0, value)), context.currentTime, VOLUME_TIME_CONSTANT);
     },
     setRoom(level) {
       roomReturn.gain.setTargetAtTime(ROOM_RETURN * Math.max(0, level), context.currentTime, 0.03);

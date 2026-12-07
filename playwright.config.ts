@@ -39,7 +39,7 @@ const PLAY = spec('play'); // the play screen: the three sizes of the gate only
 const CLOSING = spec('closing'); // the finished ark behind the closing: every project that shows the map and the screens
 const FONTS = spec('fonts'); // the two typefaces: no change of face in view, and where each kind of text takes which face
 const PLAY_NARROW = spec('play-narrow'); // the play screen on an upright tablet and in narrow windows: the three layout projects only
-const INTERFACE = [spec('screens'), spec('design'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
+const INTERFACE = [spec('screens'), spec('design'), spec('sound'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
 const ROTATE_SCREENS = spec('rotate-screens'); // the upright phone only
 const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.

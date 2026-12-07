@@ -302,6 +302,48 @@ export const EVENT_IDS = Object.freeze([
 ] as const);
 export type EventId = (typeof EVENT_IDS)[number];
 
-/** Named prepared states (fixtures). */
-export const FIXTURES = Object.freeze(['start', 'early', 'midgame', 'design', 'late', 'complete'] as const);
+/**
+ * Section 20 (decision 104): what an order's outlook names as given or taken (`orderOutlook`).
+ * Stocks at the site and home: `logs`, `beams`, `raw_tar`, `pitch`, `larder`, `stores`. On the
+ * order's hex: `pile_logs`, `pile_raw_tar` (a pile), `timber` (standing logs), `sown`, `tended`,
+ * `crop` (a field's), `explored` (hexes). `stage`: material built into the current stage (with
+ * `stage`). `tools_repaired`: a set repaired at the smith's (with `set`). `skill_points`: learning
+ * points for the season's focus (with `skill`).
+ */
+export const OUTLOOK_RESOURCES = Object.freeze([
+  'logs',
+  'beams',
+  'raw_tar',
+  'pitch',
+  'larder',
+  'stores',
+  'pile_logs',
+  'pile_raw_tar',
+  'timber',
+  'sown',
+  'tended',
+  'crop',
+  'explored',
+  'stage',
+  'tools_repaired',
+  'skill_points',
+] as const);
+export type OutlookResource = (typeof OUTLOOK_RESOURCES)[number];
+
+/**
+ * Section 20 (decision 104): what cut an order's yield below its work, under the plan as it stands.
+ * `timber`: the hex holds less standing timber; `pile`: the pile holds less; `stock`: the stock it
+ * works from (logs, raw tar, beams, pitch, larder food) holds less, other members' work in the same
+ * season included; `stage`: the current stage needs less; `field`: the field takes no more (sowing
+ * up to its limit, tending up to what is sown, harvesting up to its crop); `price`: the larder
+ * cannot pay for every named set beyond this season's meal.
+ */
+export const OUTLOOK_LIMITS = Object.freeze(['timber', 'pile', 'stock', 'stage', 'field', 'price'] as const);
+export type OutlookLimit = (typeof OUTLOOK_LIMITS)[number];
+
+/**
+ * Named prepared states (fixtures). `stage_end` and `lamech` come with a plan of their own
+ * (`fixturePlan`): ending their season with it finishes a stage, or brings Lamech's death.
+ */
+export const FIXTURES = Object.freeze(['start', 'early', 'midgame', 'design', 'late', 'complete', 'stage_end', 'lamech'] as const);
 export type FixtureName = (typeof FIXTURES)[number];

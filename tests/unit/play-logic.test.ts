@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentIdOfEvent, idleMembers, nextWithoutOrder, orderHex, parseHash, screenFor, shownAmount, stepHex, suggestedPlaces } from '../../src/ui/play/logic.ts';
+import { contentIdOfEvent, endLabel, idleMembers, layoutFor, nextWithoutOrder, orderHex, parseHash, screenFor, shownAmount, stepHex, suggestedPlaces } from '../../src/ui/play/logic.ts';
 import { contentItems } from '../../src/content/index.ts';
 import { EVENT_IDS, WORSHIP_FORMATS, emptyPlan, getMap, neighbours } from '../../src/sim/index.ts';
 import type { GameEvent, SeasonPlan } from '../../src/sim/index.ts';
@@ -126,5 +126,41 @@ describe('the arrow keys on the map', () => {
     const corner = getMap().hexes.find((h) => h.col === 0 && h.row === 0)?.index ?? 0;
     expect(stepHex(corner, 'ArrowLeft')).toBe(corner);
     expect(stepHex(corner, 'ArrowUp')).toBe(corner);
+  });
+});
+
+describe('the label of the round button that ends the season', () => {
+  const all: SeasonPlan['orders'] = Object.fromEntries(['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife'].map((m) => [m, { task: 'stay' as const }]));
+  const plan = (orders: SeasonPlan['orders'], worship: SeasonPlan['worship'] = 'none'): SeasonPlan => ({ ...emptyPlan(), orders, worship });
+
+  it('counts only the family members without an order, and says it first', () => {
+    expect(endLabel(plan({}), ['hull'])).toEqual({ kind: 'idle', count: 8 });
+    expect(endLabel(plan({ noah: { task: 'stay' } }, 'prayer'), [])).toEqual({ kind: 'idle', count: 7 });
+    expect(Object.keys(endLabel(plan({}), []))).toEqual(['kind', 'count']);
+  });
+
+  it('then asks for the design, then for the worship evening, and is ready when nothing is left', () => {
+    expect(endLabel(plan(all, 'prayer'), ['hull', 'door'])).toEqual({ kind: 'design' });
+    expect(endLabel(plan(all, 'none'), [])).toEqual({ kind: 'worship' });
+    expect(endLabel(plan(all, 'prayer'), [])).toEqual({ kind: 'ready' });
+  });
+
+  it('never carries a number for the evening, the design or readiness', () => {
+    for (const label of [endLabel(plan(all, 'prayer'), ['hull']), endLabel(plan(all, 'none'), []), endLabel(plan(all, 'prayer'), [])]) expect(label).not.toHaveProperty('count');
+  });
+});
+
+describe('the layout of the play screen', () => {
+  it('is chosen by the window: phone by height, then full, mid and narrow by width', () => {
+    expect(layoutFor(844, 390)).toBe('phone');
+    expect(layoutFor(1440, 900)).toBe('full');
+    expect(layoutFor(1180, 820)).toBe('full');
+    expect(layoutFor(820, 1180)).toBe('mid');
+    expect(layoutFor(500, 800)).toBe('narrow');
+    expect(layoutFor(320, 1180)).toBe('narrow');
+    expect(layoutFor(1100, 500)).toBe('phone');
+    // A wide but low window has no room for the plan beside the map: it is laid out as the phone is.
+    expect(layoutFor(1280, 600)).toBe('phone');
+    expect(layoutFor(1280, 740)).toBe('full');
   });
 });

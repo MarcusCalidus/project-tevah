@@ -13,9 +13,11 @@ import {
   seasonPlan,
   endSeason,
   fixtureCampaign,
+  fixturePlan,
   forecast,
   isThreatened,
   newCampaign,
+  orderOutlook,
   ordersAt,
   pathTo,
   playerView,
@@ -485,7 +487,8 @@ export async function createController(options: ControllerOptions): Promise<Cont
       const text = slot.known() ? slot.text() : null;
       if (options.campaign && text !== null) slot.license(tokenOf(text));
       slot.discard();
-      play(start, emptyPlan(), null);
+      // A fixture that comes with a plan for its season opens with it (`stage_end`, `lamech`); every other starts with an empty plan.
+      play(start, (options.fixture !== undefined ? fixturePlan(options.fixture) : null) ?? emptyPlan(), null);
     }
     slot.settle();
   } finally {
@@ -531,6 +534,10 @@ export async function createController(options: ControllerOptions): Promise<Cont
     ordersAt: (member, hex) => {
       const c = held();
       return c ? ordersAt(c, member, hex) : null;
+    },
+    outlookAt: (member, order) => {
+      const c = held();
+      return c ? orderOutlook(c, model.plan, member, order) : null;
     },
     forecast: () => {
       const c = held();

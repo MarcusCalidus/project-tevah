@@ -23,3 +23,9 @@ export type {
   Refusal,
   SeasonReport,
 } from './controller/index.ts';
+
+/** What the interface may use of the sound (`src/app/sound`): to report what is on the screen, and the player's switch. */
+import type { Sound } from './sound/index.ts';
+export type { SoundSituation } from './sound/index.ts';
+export type { ShortSound } from './sound/situation.ts';
+export type SoundPort = Pick<Sound, 'situation' | 'enabled' | 'setEnabled' | 'sound'>;

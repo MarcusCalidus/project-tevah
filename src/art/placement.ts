@@ -26,9 +26,14 @@ import { fbm } from './noise.ts';
 /** Timber is shown at five levels; the scene keeps one stand per level. */
 export const TIMBER_LEVELS = 5;
 
-/** The level (0 = cleared, TIMBER_LEVELS − 1 = full) for a share of full timber, 0 to 1. */
+/**
+ * The level (0 = cleared, TIMBER_LEVELS − 1 = full) for a share of full timber, 0 to 1. A wood with
+ * any timber left keeps at least the first level's trees: it is cleared only when nothing is left to
+ * fell, so a feller always has a tree while felling still brings logs.
+ */
 export function timberLevel(share: number): number {
-  return Math.round(Math.min(1, Math.max(0, share)) * (TIMBER_LEVELS - 1));
+  const s = Math.min(1, Math.max(0, share));
+  return s > 0 ? Math.max(1, Math.round(s * (TIMBER_LEVELS - 1))) : 0;
 }
 
 /**
@@ -82,8 +87,12 @@ interface Spot {
   readonly seed: number;
 }
 
-/** The planting of a forest hex: every spot a tree may stand on, with its place in the felling order. */
-function spots(map: GameMap, index: number): Spot[] {
+/**
+ * The planting of a forest hex: every spot a tree may stand on, with its place in the felling order.
+ * `known` says which hexes the player has explored: a neighbour that is not known counts as wood, so
+ * the edge's gaps never tell what lies beyond it (decision 124); without it, every neighbour counts as it is.
+ */
+function spots(map: GameMap, index: number, known?: (hex: number) => boolean): Spot[] {
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'forest') return [];
   const c = worldCentre(hex.col, hex.row);
@@ -102,7 +111,8 @@ function spots(map: GameMap, index: number): Spot[] {
       if (edge < 0.1) {
         const d = facing(lx, ly);
         const n = neighbourAt(map, index, d);
-        if ((n < 0 || map.hexes[n]?.terrain !== 'forest') && gap < EDGE_GAPS) continue;
+        const wood = n >= 0 && (map.hexes[n]?.terrain === 'forest' || (known !== undefined && !known(n)));
+        if (!wood && gap < EDGE_GAPS) continue;
       }
       out.push({ x: c.x + lx, y: c.y + ly, felling, seed });
     }
@@ -124,9 +134,31 @@ function facing(lx: number, ly: number): number {
   return order[Math.round(deg / 60) % 6] as number;
 }
 
-/** The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). */
-export function standAt(map: GameMap, index: number, level: number): { trees: TreePlace[]; stumps: StumpPlace[] } {
-  const all = spots(map, index);
+/**
+ * Whether a tree stands at its wood's edge toward the camera (which looks north): no other trunk just
+ * south of it. Fellers work at these trees (family.ts), and the quality level's thinning keeps them
+ * (objects.ts), so a feller always has the tree drawn.
+ */
+export function atFrontEdge(trees: readonly { x: number; y: number }[], t: { x: number; y: number }): boolean {
+  return !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);
+}
+
+/**
+ * Whether a tree is drawn at a quality level that draws `share` of a wood's trees (render/objects.ts):
+ * the thinning keeps the trees at the wood's edge toward the camera, where the fellers work, and every
+ * tree of a wood at its first level.
+ */
+export function keptTree(trees: readonly TreePlace[], t: TreePlace, level: number, share: number): boolean {
+  if (level <= 1 || share >= 1 || atFrontEdge(trees, t)) return true;
+  return (hashInts(t.seed, 17) % 1000) / 1000 < share;
+}
+
+/**
+ * The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). With `known`
+ * (the hexes the player has explored), nothing of an unexplored neighbour shapes the stand.
+ */
+export function standAt(map: GameMap, index: number, level: number, known?: (hex: number) => boolean): { trees: TreePlace[]; stumps: StumpPlace[] } {
+  const all = spots(map, index, known);
   const share = Math.min(1, Math.max(0, level / (TIMBER_LEVELS - 1)));
   const felled = new Set([...all].sort((a, b) => a.felling - b.felling).slice(0, Math.round((1 - share) * all.length)));
   const trees: TreePlace[] = [];
@@ -259,7 +291,7 @@ function flattest(map: GameMap, c: Point, spots: readonly Point[], radius: numbe
   return best;
 }
 
-/** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, an animal). */
+/** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, a stall). */
 export interface ThingPlace {
   readonly x: number;
   readonly y: number;
@@ -729,11 +761,12 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
 }
 
 /** Ferns, mossy rocks and now and then an old broken stump on the floor of forest hex `index`, clear of the trees' feet. */
-function forestFloorAt(map: GameMap, index: number, out: CoverPlace[]): void {
+function forestFloorAt(map: GameMap, index: number, out: CoverPlace[], known?: (hex: number) => boolean): void {
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'forest') return;
   const c = worldCentre(hex.col, hex.row);
-  const trunks = spots(map, index);
+  // The same planting as the trees drawn (`standAt` with the same `known`), so nothing stands in a trunk.
+  const trunks = spots(map, index, known);
   const model = groundModel(map);
   const s = newSample();
   for (let j = Math.floor((c.y - 0.6) / FLOOR_CELL); j <= Math.ceil((c.y + 0.6) / FLOOR_CELL); j++) {
@@ -819,12 +852,14 @@ function shore(map: GameMap): Map<number, CoverPlace[]> {
 /**
  * The dressing of hex `index`: grass on open ground, the forest floor's ferns, rocks and old stumps,
  * reeds and pebbles on the river's banks. Each spot belongs to the hex it lies in. Never at the hex's
- * middle, on a path, a yard, the building ground, a field's plot or bank, or in the water.
+ * middle, on a path, a yard, the building ground, a field's plot or bank, or in the water. With
+ * `known` (the hexes the player has explored) a wood's floor keeps clear of the trees as `standAt`
+ * draws them with it.
  */
-export function coverAt(map: GameMap, index: number): CoverPlace[] {
+export function coverAt(map: GameMap, index: number, known?: (hex: number) => boolean): CoverPlace[] {
   const out: CoverPlace[] = [];
   grassAt(map, index, out);
-  forestFloorAt(map, index, out);
+  forestFloorAt(map, index, out, known);
   out.push(...(shore(map).get(index) ?? []));
   return out;
 }

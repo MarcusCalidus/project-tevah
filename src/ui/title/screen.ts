@@ -2,6 +2,7 @@
  * The title screen and the menu that opens over a running game. The flow rules are in `flow.ts`; this file
  * draws what they say. Nothing here deletes or replaces anything without the question on the screen.
  */
+import { allChecked } from '../../content/index.ts';
 import { raisedNoticeKey, savingKey } from '../controller-keys.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
 import type { Params } from '../../i18n/index.ts';
@@ -10,6 +11,7 @@ import type { RaisedNoticeId, SavingStatus, Stored } from '../../app/controller-
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import { button, el, externalLink, mountRoot } from '../panels/base.ts';
+import { titlePicture } from './picture.ts';
 import type { Mounted } from '../panels/base.ts';
 import { continueAction, keepThisAction, newGameStep, takeStoredAction, titleModel } from './flow.ts';
 import type { NewGameStep, Spot, StoredLine, TitleAction, TitleInputs } from './flow.ts';
@@ -253,7 +255,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     root.setAttribute('aria-labelledby', 'title-heading');
     intro.append(heading);
     if (deps.mode === 'menu') intro.append(el('p', 'menu-heading', 'ui.menu.heading'));
-    intro.append(el('p', 'aside-notice prototype-notice', 'ui.prototype_notice'));
+    intro.append(el('p', 'aside-notice prototype-notice', allChecked() ? 'ui.prototype_notice_checked' : 'ui.prototype_notice'));
     const stored = el('p', 'title-stored');
     stored.textContent = storedText(model.stored);
     intro.append(stored);
@@ -269,7 +271,9 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     small.append(externalLink('aside-link', PROJECT_PAGE, 'ui.title.project_link'));
     intro.append(small, el('p', 'title-hint', 'ui.title.project_hint'));
     body.append(intro, choices());
-    root.append(body);
+    const picture = el('div', 'title-picture');
+    picture.append(titlePicture());
+    root.append(picture, body);
     if (focusedRole) root.querySelector<HTMLElement>(`[data-role="${focusedRole}"]`)?.focus();
   }
 

@@ -89,6 +89,16 @@ export { playerView } from './api.ts';
 export type { PlayerView } from './view.ts';
 /** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
 export { checkOrder, ordersAt } from './api.ts';
+/** normalizeOrder(order): the order as the season's resolution reads it (the footprint is one place, decision 79). Read-only, for the map's layout (decision 131). */
+export { normalizeOrder } from './orders.ts';
+/**
+ * orderOutlook(source, plan, member, order): what the order is expected to give and take this
+ * season with the rest of the plan as it stands (decision 104): gives and takes as resource ids
+ * with plain amounts (each says whether it is exact or an expectation), the way's cost, the limit
+ * that cut it, the practice group and the set of tools it wears. A refused order gives its reason.
+ */
+export { orderOutlook } from './api.ts';
+export type { OrderOutlook, OutlookAmount, OutlookResult } from './outlook.ts';
 /** isThreatened(source, hex): the hex lies in a threatened region (warn before accepting the order). */
 export { isThreatened } from './api.ts';
 /** pathTo(source, hex): the cheapest path from the site and its cost d, or null. */
@@ -114,8 +124,11 @@ export { skillStatus, stageStatus } from './api.ts';
 /** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
 export { referenceTurn, referenceSeason, REFERENCE_DEFAULTS } from './strategy.ts';
 export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.ts';
-/** fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed. */
-export { fixtureCampaign, fixtureState } from './fixtures.ts';
+/**
+ * fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed.
+ * fixturePlan(name): the plan a fixture comes with for its season (`stage_end`, `lamech`), or null.
+ */
+export { fixtureCampaign, fixturePlan, fixtureState } from './fixtures.ts';
 
 // Id lists, so that other layers can prove every id has a text in each language.
 export {
@@ -151,6 +164,8 @@ export {
   REPORT_IDS,
   EVENT_IDS,
   FIXTURES,
+  OUTLOOK_RESOURCES,
+  OUTLOOK_LIMITS,
 } from './ids.ts';
 export type {
   MemberId,
@@ -184,4 +199,6 @@ export type {
   ReportId,
   EventId,
   FixtureName,
+  OutlookResource,
+  OutlookLimit,
 } from './ids.ts';

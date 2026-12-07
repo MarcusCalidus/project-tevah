@@ -4,6 +4,7 @@
  * `src/app/main.ts`; this file knows it only through the small interface below. The play screen's shell does
  * the real wiring; this is for looking at each piece alone and for the browser tests.
  */
+import { keepReferencesWhole } from './references.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import type { Language } from '../i18n/index.ts';
 import type { RaisedNoticeId, SavingStatus, Stored } from '../app/controller-interface.ts';
@@ -57,7 +58,8 @@ export function showPreview(app: HTMLElement, first: PreviewScreen, controller: 
   rotate.setAttribute('role', 'status');
   rotate.textContent = t('ui.rotate_device');
   app.replaceChildren(host, rotate);
-  let sound = false;
+  keepReferencesWhole(app);
+  let sound = true;
   let current: Mounted | null = null;
 
   const spot = () => {

@@ -1,11 +1,15 @@
 /** What the parts of the play screen share: the controller, the interface's own state and the things they may ask for. */
-import type { Action, Controller } from '../../app/controller-interface.ts';
-import type { MemberId, PlayerView } from '../../sim/index.ts';
+import type { Action, Controller, ShortSound } from '../../app/controller-interface.ts';
+import type { MemberId, PlayerView, ResourceId, SeasonPlan } from '../../sim/index.ts';
 import type { AnyRefusal } from '../refusal.ts';
+import type { Layout } from './logic.ts';
 
 /** The map, as far as the interface needs it. `src/render`'s `MapView` fits it; the interface never imports the renderer. */
 export interface MapPort {
-  setView(view: PlayerView): void;
+  /** The view, and the orders given so far this season (the plan's `orders`): the map draws each member at the work ordered. */
+  setView(view: PlayerView, orders?: SeasonPlan['orders'] | null): void;
+  /** The orders alone, when only they changed. */
+  setPlan(orders: SeasonPlan['orders'] | null): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
@@ -14,19 +18,18 @@ export interface MapPort {
   dispose(): void;
 }
 
-export type Popover = 'unity' | 'more' | 'saving' | 'stage' | null;
+/** What hangs from the top strip: the unity word, the saving state, the folded buttons, a stock's name, and (where it is folded) this season's card. */
+export type Popover = 'unity' | 'more' | 'saving' | 'season' | 'turn' | `stock:${ResourceId}` | null;
 
 /** The interface's own state: what is open, who is chosen. Nothing of the game. */
 export interface UiState {
-  planOpen: boolean;
+  /** The selection panel (a member, and a hex when one is chosen) is open. */
   hexOpen: boolean;
   hex: number | null;
   /** The member whom a hex panel gives orders to. */
   member: MemberId;
   /** The member who waits for a place to be tapped on the map. */
   picking: MemberId | null;
-  /** The member whose row in the plan is open. */
-  expanded: MemberId | null;
   popover: Popover;
   /** The report of the season that has just ended is waiting to be read. */
   reportOpen: boolean;
@@ -46,14 +49,10 @@ export interface UiState {
 export interface Ctx {
   readonly host: Controller;
   readonly ui: UiState;
-  /** The window is narrow or low: one line of bar, one sheet at a time, a "more" control. */
-  readonly compact: boolean;
-  /** The plan stands beside the map all the time. */
-  readonly wide: boolean;
+  /** Which of the four layouts the window has: what stands where and what is folded away (docs/development.md). */
+  readonly layout: Layout;
   /** The game is finished: the map is only looked at (no plan, no hex panel, no order). */
   viewing: boolean;
-  /** The test hook `panel=none`: the plan is a sheet that opens on request, also on a wide window. */
-  readonly quiet: boolean;
   readonly arkSketch: (design: PlayerView['design']) => string;
   render(): void;
   /** Draws again after a panel that had to be read was closed, and gives the focus back to what opened it. */
@@ -64,7 +63,11 @@ export interface Ctx {
   closeHex(): void;
   showOnMap(hex: number): void;
   startPicking(member: MemberId): void;
+  /** A tile of the family row: chooses the member, and opens or closes the selection panel. */
+  selectMember(member: MemberId): void;
   openScreen(name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete'): void;
   refusalText(id: AnyRefusal): string;
   language(): 'en' | 'de' | 'xx';
+  /** A short sound for something that happened. */
+  sound(id: ShortSound): void;
 }

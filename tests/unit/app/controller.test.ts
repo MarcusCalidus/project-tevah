@@ -20,6 +20,7 @@ import {
   changeDesign,
   emptyPlan,
   fixtureCampaign,
+  fixturePlan,
   getMap,
   newCampaign,
   playerView as playerViewOf,
@@ -121,6 +122,19 @@ describe('controller: starting', () => {
     expect(await controller.dispatch({ type: 'new_campaign', seed: 10, replace: true, token: storedToken(controller) })).toEqual({ ok: true });
     await controller.flush();
     expect(controller.saving()).toBe('ok');
+  });
+
+  it('?fixture= opens a fixture that comes with a plan for its season with that plan, and every other fixture with an empty plan', async () => {
+    for (const name of FIXTURES) {
+      const controller = await createController({ stores: pair(switchableStore(() => false, null), switchableStore(() => false, null)), fixture: name });
+      const given = fixturePlan(name);
+      expect(controller.plan(), name).toEqual(given ?? emptyPlan());
+      // Opening a fixture gives no order: the last season's plan stays empty too (the interface asks for a stroke only at an order given).
+      expect(controller.lastPlan(), name).toBeNull();
+    }
+    expect(fixturePlan('stage_end')).not.toBeNull();
+    expect(fixturePlan('lamech')).not.toBeNull();
+    for (const name of FIXTURES.filter((one) => one !== 'stage_end' && one !== 'lamech')) expect(fixturePlan(name), name).toBeNull();
   });
 
   it('?fixture= starts from a fixture on a slot of its own: the player`s save is neither read nor written', async () => {
@@ -608,6 +622,7 @@ describe('controller: hidden values stay inside', () => {
       status: controller.status(),
       checkOrder: controller.checkOrder('shem', { task: 'fell', hex: homeForest }),
       ordersAt: map.hexes.map((_, i) => controller.ordersAt('shem', i)),
+      outlookAt: controller.outlookAt('shem', { task: 'fell', hex: homeForest }),
       forecast: controller.forecast(),
       skillStatus: controller.skillStatus(),
       stageStatus: controller.stageStatus(),

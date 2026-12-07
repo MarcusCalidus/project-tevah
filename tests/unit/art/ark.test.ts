@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, siteWork, stepNode } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
@@ -208,6 +208,7 @@ describe('the ark from the view (art/ark.ts)', () => {
 describe('the entrance is built with the walls (decision 91)', () => {
   const WALLS = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2'];
   const ROOF = ['roof_2', 'roof_3', 'roof_tar'];
+  const SEAM = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3'];
   const entranceBay = (plan: ArkPlan, at: string): number => (at === 'end' ? 0 : plan.shape.doorBay);
 
   it('leaves the opening in the walls from the first course on, side and end, with the frame at every step', () => {
@@ -223,8 +224,10 @@ describe('the entrance is built with the walls (decision 91)', () => {
           expect(here.map((p) => p.node)).toEqual([`frame_${k}${DOOR_VARIANT}`]);
           expect(here[0]?.file).toBe(at === 'end' ? 'end' : 'mid');
           expect(here[0]?.mirror).toBe(false);
-          // Every other bay has the whole wall.
-          for (const p of nodes(plan.pieces, `frame_${k}`)) if (p.bay !== bay) expect(p.node).toBe(`frame_${k}`);
+          // Every other bay has the whole wall (at the seam, the entrance's bay of the side, its `_seam` variant).
+          for (const p of nodes(plan.pieces, `frame_${k}`)) {
+            if (p.bay !== bay) expect(p.node).toBe(p.bay === plan.shape.doorBay ? `frame_${k}${SEAM_VARIANT}` : `frame_${k}`);
+          }
           expect(nodes(plan.pieces, `frame_${k}`).length).toBe(plan.shape.bays);
         }
         for (let k = steps + 1; k <= 4; k++) expect(nodes(plan.pieces, `frame_${k}`).length).toBe(0);
@@ -249,6 +252,29 @@ describe('the entrance is built with the walls (decision 91)', () => {
     for (const p of plan.pieces) {
       if (WALLS.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(false);
       if (ROOF.includes(stepNode(p.node))) expect(p.node.endsWith(DOOR_VARIANT)).toBe(p.bay === plan.shape.doorBay);
+      // Bay D, at the seam, has the walls with its own joints.
+      if (SEAM.includes(stepNode(p.node))) expect(p.node.endsWith(SEAM_VARIANT)).toBe(p.bay === plan.shape.doorBay);
+    }
+  });
+
+  it('stands one wall piece per bay and step, the right variant in each bay, the bays east of D mirrored (every hull length and entrance)', () => {
+    for (const hull_length of [200, 250, 300, 350]) {
+      for (const at of ['side', 'end', 'top'] as const) {
+        // (all built but the roof, which hides the inside coat outside the entrance's bay)
+        const plan = arkPlan(map, viewOf({ ...COMMANDED, hull_length, door_position: at }, { ...ALL_DONE, window: 0 }));
+        if (!plan) throw new Error('no plan');
+        const d = plan.shape.doorBay;
+        for (const step of WALLS) {
+          const here = nodes(plan.pieces, step);
+          expect(here.map((p) => p.bay).sort((a, b) => a - b), `${hull_length} ${at} ${step}`).toEqual(Array.from({ length: plan.shape.bays }, (_, b) => b));
+          for (const p of here) {
+            const door = (at === 'side' && p.bay === d) || (at === 'end' && p.bay === 0);
+            const seam = !door && at !== 'side' && p.bay === d && SEAM.includes(step);
+            expect(p.node, `${hull_length} ${at} bay ${p.bay}`).toBe(step + (door ? DOOR_VARIANT : seam ? SEAM_VARIANT : ''));
+            expect(p.mirror, `${hull_length} ${at} bay ${p.bay}`).toBe(p.bay > d);
+          }
+        }
+      }
     }
   });
 
@@ -299,7 +325,9 @@ describe('the work at the entrance, which follows the frame', () => {
       expect(site.gear.some((g) => g.kind === 'scaffold')).toBe(false);
       expect(site.gear.some((g) => g.kind === 'hewing')).toBe(true);
       const join = site.spots.filter((p) => p.doing === 'join');
-      expect(join.length).toBe(3);
+      // Three places as before plans reached the map, and one for each of the eight under a plan.
+      expect(join.filter((p) => p.legacy).length).toBe(3);
+      expect(new Set(join.filter((p) => p.slot >= 0).map((p) => p.slot)).size).toBe(8);
       if (at === 'end') {
         // Off the end wall, facing it.
         for (const p of join) {
@@ -309,8 +337,9 @@ describe('the work at the entrance, which follows the frame', () => {
       } else {
         // At the south wall by the entrance's bay, facing it.
         const x = plan.shape.bayX[bay] as number;
+        // At the bay under work: the places as before plans reached the map and every member's own place under a plan.
         for (const p of join) {
-          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5);
+          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5 + 1e-9);
           expect(p.rotation).toBeCloseTo(Math.PI, 9);
         }
       }
@@ -438,7 +467,8 @@ describe('the gear and the people at the work', () => {
         }
         const top = site.gear.filter((q) => q.kind === 'scaffold').at(-1);
         if (top && plan.work) expect(Math.abs(top.x - plan.work.x)).toBeLessThan(0.6);
-        for (const s of site.spots) expect(s.y).toBeGreaterThan(hull.y1);
+        // South of the hull, or (the stations of a plan, placed where the camera sees them) off its ends.
+        for (const s of site.spots) expect(s.y > hull.y1 || s.x < hull.x0 || s.x > hull.x1).toBe(true);
       }
     }
   });

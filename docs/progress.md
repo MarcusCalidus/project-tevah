@@ -29,7 +29,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U19 | The review of the map branch found that the reworked browser tests left the translated-text spec out of four window sizes, where `main` runs it | Restored for every size. One exception, the lead's call: the walk through every fixture does not run on the throttled phone, which has the same viewport as the normal phone, where it runs; which text is shown does not depend on the processor's speed | `playwright.config.ts`, `docs/development.md` |
 | U20 | The far view of the ark showed the top deck at the commanded third deck's height and a light gap of one cubit, whatever the player had chosen | Found by the review before any merge; the far view follows the near view's rules | `src/art/ark.ts` |
 | U21 | With the sun a touch south of west, the hull's shadow falls across the home's yard | The lead asked the renderer to try the sun in the south-east, so that the shadow falls away from the home; all shadows still fall one way | `src/render/index.ts` |
-| U22 | Two things the map draws were not among the game's assumptions: the ark without rudder or sail, and the entrance's wooden panel with its earth ramp | Two notes view entries, `needs-check`. The first tells in its own words what *Insight on the Scriptures* says under "Ark"; the maintainer has not decided the rudder and sail question (CONTRIBUTING section 4) | `note.assumption.ark_shape`, `note.assumption.entrance` |
+| U22 | Two things the map draws were not among the game's assumptions: the ark without rudder or sail, and the entrance's wooden panel with its earth ramp (since step 13c a timber frame and a ramp of earth and timber) | Two notes view entries, `needs-check`. The first tells in its own words what *Insight on the Scriptures* says under "Ark"; the maintainer has not decided the rudder and sail question (CONTRIBUTING section 4) | `note.assumption.ark_shape`, `note.assumption.entrance` |
 | U23 | The credits page linked the free body the figures are built on, not the free head | Both sources are on record for every figure; the two base mesh files are on record as build inputs; the asset check fails on a missing source. A person should still read the licences on the source pages, which `docs/assets.md` links | `assets/manifest.json`, `docs/assets.md`, `tools/asset-check/` |
 | U24 | When the ark was complete, the game showed its two closing panels on a plain background and went back to the title: the finished ark was never seen | The closing lies over the map with the whole ark in view, and after the second panel the player may choose "Look at the ark": the map moves and zooms, nothing can be ordered. No fanfare, no score, no count. Page: https://claude.ai/artifact/6JnVCSmvomMgJc7ToE6LcS | `src/ui/panels/complete.ts`, `src/ui/play/`, `docs/checkpoints/2026-12-06-closing/` |
 | U25 | The play screen's tests ran only at the three gate sizes; on an upright tablet and in narrow windows they returned early and counted as passed | A spec of its own for 820 × 1180, 500 × 800 and 320 × 1180 with one full season played at each. The layout held; one bug in the bar's "More" panel was found and fixed | `tests/e2e/play-narrow.spec.ts` |
@@ -41,6 +41,267 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U31 | That first CI run showed three failures that no local run can show: the design screen overflowed at the phone size in English. The interface uses the system's font, which is narrow on a Mac and wider on Linux, Android and Windows | The layout is fixed, and every overflow and 44 px check of the screens runs a second time with a wide font forced on the page. A bundled font of the game's own would end the difference for good; that waits for the interface's own look | `src/ui/design/design.css`, `tests/e2e/fixtures.ts` (`withWideFont`) |
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
+
+## 2026-12-07 · Afternoon: the content cleared by the maintainer (decisions 151 and 152)
+
+**What happened.** Marco asked for a page with the game's wording beside the original wording of the Study Edition, to approve or reject in a separate tabular document. The original wording cannot be copied onto a page (CONTRIBUTING section 1; jw.org's terms of use), so he was given a private review page with all 108 content items in English and German, each reference as a link that opens its chapter in the Study Edition in both languages, and a sheet with one row per item. Four minutes later he wrote "all text agreed"; the sheet was empty. Asked what to record, with what clearing means stated to him, he chose "Clear all 108 as checked" (decision 151). He then read the points the writing agents had left for him on a second page and answered them (decision 152).
+
+**What changed**
+
+- `docs/content-check.md`: all 108 items `[x]`, set by the lead on his word, with a dated note; the rule that an agent never sets the mark stands for the future. The open questions are marked settled with his answers at their head. `src/content/status.json` is the sync tool's output.
+- The game: no "not yet checked" mark while an item is checked; the title says "This is an unfinished prototype." when every item is checked (a new key, the first sentence of the old line in each language) and the old two sentences as soon as one is not. A text that changes makes its item `needs-check` again through its fingerprint, and the mark and the longer notice come back by themselves.
+- Tests hold in both states; a test hook `content=unchecked` shows the unchecked state in the browser (it can show more marks, never fewer).
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R38 | His answer to the open points was "all other approved" after four he named | Read as "keep as written" for every point, also where a point asked which of two wordings or asked him to hold a line against a source himself. The record says what he answered, not what he compared | `docs/decisions.md`, row 152; `docs/content-check.md` |
+| R39 | CONTRIBUTING says what the title shows while an item is `needs-check`, and nothing for when all are cleared | The title then says only that the game is an unfinished prototype; written into CONTRIBUTING section 1 as the lead's reading | `src/ui/title/screen.ts`, `CONTRIBUTING.md` |
+
+**Review:** the `reviewer` agent: the record holds (his words quoted, the questions given, nothing claims he compared verses); the code is right in a mixed state; nothing can make the game claim more than is recorded. It found the type check failing on the builder's head, though the builder had reported it passing, and a test hook described more narrowly than it works: both corrected before the push.
+
+**Test status:** see the pull request; CI runs the gate in parts on its exact head.
+
+**Pictures:** `docs/checkpoints/2026-12-07-content-cleared/`. The private pages: the review of the wording, the open questions, and the sheet of verdicts (addresses with the maintainer).
+
+## 2026-12-07 · Morning: step 12, the sound wired into the game (decisions 92 to 94, 97, 110 to 115, 120, 138 to 140)
+
+Pull request 47, merged on 2026-12-07 at 07:55 UTC under decision 120 after review, the measurement told below and CI on its exact head (1b7c11e); with it the notes entry on the music's instruments (pull request 44, merged into it so that the sound and its note are published together). Marco listened to the captures the same morning: decision 142. Before it the engine's last parts reached `main` on their own: the ambience (`setScene`, `strike`, `useAmbience`) with the guard test rewritten on the TypeScript parser (pull request 40), and two more spellings caught by that test (pull request 43). Until this step nothing was audible in the published game.
+
+**What plays where**, each piece as the music session wrote it for (decision 92)
+
+- The title theme on the title, looped. The intro once, from a new game's opening text until the first instruction panel; never begun again for the same opening.
+- The building music on the play screen's map and on what opens over it: the season's report, the skills view, the menu, "Earlier years", an event's text.
+- A piece in between while its text or screen is up, after which the building music goes on from where it was: danger, the response to a warning, the worship evening, the smith and market.
+- Silence under every instruction panel (decision 93): the four at the start, the closing's panel, and (the lead's readings, below) the design screen and the notes view for as long as they are open. A second panel holds before the first releases.
+- No music at a failed season (it fades and begins again with the season) and none anywhere in the closing (decision 92); a named place is left for the finished ark's piece.
+- Ambient sound from what is in view on the map, through a new read-only report of the map (`sceneInView()`, `src/render/inview.ts`): wind, tar and tools synthesized; a stream, leaves, birds and a herd from four recordings (all CC0; 2.07 of 40 MiB; on record in `assets/manifest.json` and `docs/assets.md`). They are fetched in the background from the start, never later on demand (decision 112). Phones fetch none and play the synthesized layers only (decision 113). The market has no recording (decision 139).
+- The switch is on for a new player (decision 94), stored with the options apart from saved games; off is silent.
+
+**Review:** the `reviewer` agent, two passes. The first found the building music playing at a failed season and through the closing, against decision 92: fixed, with tests. Verdict: merge after gate and CI.
+
+**Measured, not heard.** Nobody can listen here. The music session ran the real game in a headless browser and recorded what reached the audio output, in nine runs laid against marks of what the interface said was on screen (reports and the captures themselves, for Marco's ear, are kept outside the repository, in the music session's folder `measurements/2026-12-07-wiring-7b8cacc/`; a private page for him holds ten captures, the nine runs and the switch after its fix, with twelve things to listen for: https://claude.ai/artifact/TprjJsvN4TgdEziaZX1SQj). What it showed:
+
+- Nothing before the first gesture in any run: no audio context, no audio or video element.
+- Silence under each of the four opening panels (22 s without a sound between them), under the design screen, under the notes view from the map and from the title, and under the closing's panel; after each the ambience returns at once and the music about half a second later, the held piece going on from its bar.
+- The intro once only, to its end, and not again; the title theme falls into it without a gap.
+- The building music unbroken over the map, the skills view, "Earlier years", the menu and the report; five seasons' ends without a silence.
+- A failed season: the music 36 dB down after 1.5 s and silent after 1.9 s, silent while the failure is up; begun again from its beginning at once. The closing: no music anywhere; ambience where the map is in view; the menu over a finished campaign wholly silent.
+- **Two faults of the wiring, found by the measurement and by no test, both fixed before the merge:** turning the sound off as the very first gesture still made and started an audio context (for 80 ms, silent); and switching off while music played stopped the clock before the volume had fallen, a cut mid-wave at full level. Measured again after the fix, by click and by key: no context with "off" first; the clock stops when the level is at -82 dB (before: -26 dB). Measured a third time on the merged head (1b7c11e): the same, and tabbing to the switch and turning the sound off with Enter makes no audio context at all (R35).
+- Not measured: Safari and iOS, phones, German, the four pieces in between while playing, anything by ear.
+
+**For Marco's ear, with the session's numbers**
+
+- The intro ends 5 to 7 dB louder than the building music that follows the panels (intro -16.9 LUFS whole, its last 40 s -13 to -15; building music -19.7). The title theme (-17.1) and the intro reach the limiter.
+- The pieces in between, from renders only: market -19.4, worship evening -20.7, warning -21.1, danger -23.5 LUFS: danger is the quietest piece.
+- The ambience alone is 18 to 24 dB under the building music (-37.5 to -43.7 LUFS by place), and returns half a second before the music after every hold.
+- After a hold a piece goes on from its bar, so 1 to 2.5 s are heard twice. The building music comes round every 62.5 s.
+- After a failed season the music begins again at once at full level, with no fade in.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R29 | The design screen always shows the commission's instruction panel for the part that is open | It is silent for as long as it is open (decision 93 says "during instruction panels"; that this makes the whole design screen silent is the lead's reading) | `src/ui/shell.ts`, `src/app/sound/situation.ts` |
+| R30 | The notes view shows the ten instruction panels' texts in full, and could be opened while music played | Silent for as long as it is open, from the title and from play | the same |
+| R31 | A worship evening whose topic tells of the ark's instructions | Keeps the worship evening's piece: that screen is the family's worship evening, not an instruction panel. Marco may see it differently | `src/app/sound/situation.ts` |
+| R32 | The menu reached from the closing | Silent like the rest of the closing, ambience too. After a reload the title screen plays the title theme as always | run `c3-closing` of the measurement |
+| R33 | The warning's piece | Plays for the response to a warning visit. A line of ridicule met while working near a settlement does not start it | `src/app/sound/situation.ts` |
+| R34 | The gate for this step | The local gate run was stopped: several sessions' browser runs had the machine at a load of 60, which makes a local run slow and gives false failures, and the measurement needed a quiet machine. CI ran the whole gate on the exact head, as `npm run gate` in one job. Locally lint, the type check, strings, the content check, the asset check and the unit tests passed on that head | pull request 47's checks |
+| R35 | A keyboard player reaches the switch with Tab, and that Tab, as the first key press, began the title theme | Tab and the bare modifier keys (Shift, Control, Alt, Meta, Caps Lock) do not wake the sound; every other key, a tap and a click do. CONTRIBUTING section 4 says "the player's first tap, click or key press": leaving out the keys that only move the focus is the lead's reading, in favour of a player who wants quiet | `src/app/sound/index.ts` (`QUIET_KEYS`) |
+| R36 | Decision 97 changed decision 92 in one point: a new game opens with a short piece of its own (`music.opening`), and the long intro is kept for the later intro scene with narration. That short piece is not on `main`: Marco has not judged it | The long intro stands in for it at the opening text of a new game, once, as before decision 97. On the page of captures he heard it in that place (decision 142); the place itself is still the lead's reading until the short opening is judged and placed | `src/app/sound/situation.ts` |
+| R37 | Decision 92 places the pieces for the worship evening, the warning and the market "in the report of a season in which that happened", and danger "when a region turns threatened or unsafe" | The wiring plays each also while its own text or screen is up: the worship evening's text, the response to a warning visit, the smith's offer, a Nephilim event's text; and from the report's lines for the warning, the market and danger. That is wider than the decision's words | `src/app/sound/situation.ts` (lines 70 to 80) |
+
+**Known limits of the sound's guard test** (`tests/unit/audio/rules.test.ts`; a scan of the code cannot close them, only review does): a name put together at run time (`c['decode' + 'AudioData']`, `Reflect.get`), and a request made through something that is not a call (`new Image().src = …`, `location.href`, `FontFace.load`). Open as a follow-up: the lint rule `tevah/no-network` should allow no opener at all under `src/audio/`.
+
+**Test status:** 64 unit tests for the controller's side and a browser spec at every size but the upright phone; CI's whole gate on the merged head.
+
+## 2026-12-07 · Morning: step 13d, the polish pass's follow-ups
+
+Three small follow-ups after 13c, from the same session (noahs-ark-da); pull request 51, merged on 2026-12-07 after the lead's reviewer had read the reworded entrance note (merge) and CI was green on its exact head (50217a2). Done unattended (decision 141); nothing that needs Marco's word was decided. No change to `src/sim`, `src/ui` or `src/app`.
+
+- **Corner timbers:** each reads as one timber from foot to top. At high it showed a faint break in shade at each height where a build stage starts. The geometry was continuous; the tar shader gave each coat piece the tone of the course its foot stands on (now: an upright coat face counts from course 0, `src/render/tarcoat.ts`), and the bake shaded each piece without the piece above (now: against the finished series, pulled across the timber only, `CORNER_SERIES` in `tools/blender/ark_build.py`). Only `ark_bay_end` and its low-detail file change. An unfinished corner's top is a few percent darker.
+- **Grass:** the tufts shrink into the ground over zoom 0.35 to 0.44 instead of switching off at 0.42 (`GRASS_FADE`, `grassFade`, `ObjectLayer.setGrassFade` in `src/render/objects.ts`). It follows the zoom only: no frame of its own, a still view stays still. Desktop frame time unchanged; no phone was measured.
+- **Entrance text** (`note.assumption.entrance`, `needs-check`): the ramp is named only "where it's in a wall" (the lead's reviewer's wording), so the text is true for an entrance in the roof too; the title became "How the entrance looks" / „Wie der Eingang aussieht“. Shape-checked by the reviewer before the push.
+
+**Review:** the `reviewer` agent: merge. Kept open: the shader's test for upright faces also catches the coat's narrow end strips at the entrance (no visible effect).
+
+**Test status:** `npm run gate` passes on the branch (9ee056c) with `main` at 9f1b809 merged: lint, type check, strings, the content check, 2,118 unit tests, the quick campaign, the build, and 1,702 browser tests at the three sizes in English and German. A first run on the old interface at a load of about 60 timed out on four tests of the old play screen's bar, which the merged `main` replaced.
+
+**Pictures:** `docs/checkpoints/2026-12-07-polish-followups/` (with the rebuilt interface's panels on the map).
+
+**Left for Marco** (would change looks he has approved): the very dark shade at medium and high; the pine-like trees' smooth leaf blobs; mud houses close in tone to their yards; the home's yard things not drawn.
+
+## 2026-12-07 · Morning: step 11b, the interface's follow-up; the how-to-play guide (decision 122)
+
+Two small pull requests, both merged unattended (decision 119) after review and CI on their exact heads.
+
+**Step 11b (pull request 48)**, from the notes the interface's two reviewers left:
+
+- A Bible reference never breaks in the middle of a line, in either language, on any screen. The content texts are unchanged: each reference is kept whole where it is drawn (`src/ui/references.ts`); a reference inside a link is left as it is.
+- The restore dialog opens with the newest year in view and in focus.
+- The stock hint sets its two lines apart: the shortfall in normal weight, the next step bold with a small arrow from the game's own icon family.
+- The selected member's header stays in place while the list scrolls, and a row the keyboard focuses is never under it.
+- Tests: the badge is checked against each portrait's chin, pinned to the picture's checksum, so a re-rendered portrait fails until it is measured again; the check against broken words also covers the report, the title, the menu, the skills view and the notes.
+- Review: the `reviewer` agent, three passes. The first found lint failing on the branch though the builder had reported it passing; since then a builder's report names the commit each check ran on.
+- Test status: lint, type check, strings and 2,117 unit tests locally on the merged head; the builder's browser run on the commit before the last corrections passed (1,231 tests); CI ran the whole gate on the exact head (R34's reading: the machine was overloaded).
+
+**The how-to-play guide (pull request 49)**: `docs/how-to-play.md` and `docs/how-to-play.de.md`, about 1,800 words each, with five pictures per language under `docs/checkpoints/how-to-play/`; the README links to both. Written for a reader who has never finished a game of this genre: what is on the screen, what a season is, the first season step by step, the first two years as a walkthrough, and a table for when you're stuck.
+
+- It gives no value of the commanded design and ranks no option, tells no verse, and treats neither the worship evening nor the warning as a tactic or a quota.
+- The walkthrough was played: its plans for the first two years were run through the simulation with five seeds (1, 2, 3, 7, 42). Every order was accepted when the guide gives it, no season failed, Felling craft was learned in Fallow of year 1 and Carpentry at the end of Sowing in year 2. What differs by seed (the answer to a warning visit, a disagreement in the family) the guide does not promise.
+- Review: the `reviewer` agent, three passes on the finished version; five statements were wrong about the interface as merged and were corrected.
+- Open, for Marco: whether the game itself should show the guide or link to it; and one thing the review saw on the screen itself: the six stocks in the strip show a picture and a number but no name on any screen until one is tapped.
+
+## 2026-12-07 · Night: step 13c, the ark's polish
+
+The third batch of Marco's polish pass on the map (decisions 133 to 136), the ark part of decision 134, from the same session as 13a and 13b (noahs-ark-da); pull request 45, merged on 2026-12-07 after the lead's reviewer had read its three notes texts once more (merge; no blocker) and CI was green on its exact head (e1f275a). Done unattended after Marco's good night (decision 141): nothing that needs his word was decided; the readings are listed below for his review. No change to `src/sim`.
+
+**What changed**
+
+- **Blocks under the hull:** squat hewn timbers, two a bay along each long side and under the corners and end walls, from the first frame stage on; nothing laid across them.
+- **Corner timbers:** a heavy square timber at each corner, rising with the planking and stopping at the wall's top (no T); coated whole or not at all at every stage.
+- **Roof lip:** the roof reaches 0.12 m out over the light gap with a board along its edge, its underside tarred. A first try at 0.25 m hid the window at the middle zoom; the window (Genesis 6:16, decisions 87 and 134) reads again as a continuous light line at every zoom, on desktop and phone, at high and low.
+- **Entrance and ramp:** heavier jambs on the ground with the lintel resting on them, flush; the earth ramp gets thicker planks along its slope and a timber along each edge.
+- **Tar coat** (`src/render/tarcoat.ts`, medium and high): seams along the courses and at the planks' real joints, joints drawn into the low-detail bands (step 3/7 of a plank, clear for five courses), a tone (±15 %) and a dull gloss per plank, brush strokes; detail fades by pixel size. Low is unchanged.
+- **Plank joints and tones:** joints are staggered by a seeded search (no joint within 1.85, 1.85, 0.93 and 0.93 m of a joint one to four courses below; before, every other course had a joint in the same place). To make plank lengths work, the bays are now mirrored east of the entrance's bay instead of every other middle bay, with a `_seam` variant where the two kinds meet; planks up to one bay long, up to 13 m at that seam. A plank over a bay border keeps one tone and one baked shade on both sides, so no line of tone or shade runs up the hull at a border.
+- **Coat front:** while the outer coat is laid, neighbouring courses end at most 6.6 m apart (before up to about 15 m).
+- **Shape fixes:** the staging's work ramps had poles under the middle of their slope (a T from the side): now carried at their ends only (the check `docs/progress.md` listed for 13c). Two stall partitions stood in the entrance's opening and read as dark teeth: moved, so the middle bays have one partition fewer per side.
+- **Bare timber:** `wood_adzed` had no tile size and was drawn at 1.5 m per tile instead of 1.01 m; the adze marks are finer at every level.
+- **Notes view** (all `needs-check`, shape-checked by the reviewer before the push): new `note.assumption.ark_details` (the corner timbers and the blocks); `note.assumption.roof_window` names the roof's edge over the gap; `note.assumption.entrance` names the timber frame and the ramp of earth and timber. `docs/tier1-rules.md` section 17, items 25 and 37.
+
+**Size and speed:** the ark's triangles 66,874 → 60,874 at full detail (limit 70,000), 6,484 → 6,546 at low (limit 7,000); ark files 2.11 MB; assets 24.4 of 32 MiB. On a desktop the tar coat costs about 2 % of frame time at high and nothing at low. No phone was measured.
+
+**Review:** the `reviewer` agent, four passes: merge, after tests for the new joint rule, the doorway and the ramps; a tone step and then a light column of baked shade at the bay borders that the mirroring had brought (both fixed, each with a test that fails on the old models); a stricter border test; a garbled sentence in `docs/development.md`. The notes texts had two shape checks before any push.
+
+**Test status:** `npm run gate` passes on the branch (2ced630) with `main` at ed05c90 merged: lint, type check, strings, the content check, 2,082 unit tests, the quick campaign, the build, and 1,463 browser tests at the three sizes in English and German. After the checkpoint and `main` 87f7a75 (one audio test file) were merged, lint, the type check and 2,083 unit tests pass on e1f275a. Two full asset builds give the same files byte for byte.
+
+**Pictures:** `docs/checkpoints/2026-12-07-polish-ark/`. Before/after page for Marco: https://claude.ai/artifact/YETD4YnzqJTGHpQBnP5bNj
+
+**That session's readings in this step, for Marco's review**
+
+- The roof's lip is 0.12 m, shorter than the brief's picture, so that the commanded window still reads.
+- The bays are mirrored east of the entrance instead of every other one; the middle bays have one stall partition fewer per side (their number and layout is already a game assumption).
+- The low-detail walls are up to 12 % darker than before, because they now carry the shade under each course's lip as the full-detail walls do.
+- The tar coat's surface is off at low (about 0.5 ms of 4.7 on a close view); one condition in `src/render/ark.ts` turns it on.
+- The hull reads mid-brown in the game rather than near-black: the palette's tar tone, unchanged.
+- Period details the sources don't give, all labelled game assumptions: hewn blocks under the hull, a lintel on its jambs, a board at the roof's edge, corner posts outside the planking, plank joints midway between uprights, planks up to 13 m.
+
+**Open, for later steps**
+
+- The corner timber shows a faint break in shade, and a slight jog, at each height where a build stage starts.
+- `note.assumption.entrance` tells a frame and a ramp; an entrance placed in the roof has neither (the old text had the same gap).
+- In a mirrored bay the decks and the roof go on east half first, so east of the entrance the deck steps show east halves (older than this step).
+- `garment` has no tile size in `src/render/assets.ts` either (the README and `preview.py` disagree on it).
+
+## 2026-12-07 · Night: step 11, the interface rebuilt round the map (decisions 96, 99, 104, 106, 107)
+
+Pull request 42, merged unattended under decision 119 after the gate, two reviewers and CI on its exact head (e980c27). No change to `src/sim` rules; the one addition there is read-only (`orderOutlook`, what an order gives and takes).
+
+**What the player sees**
+
+- The map fills the screen. A strip at the top shows the six stocks with their own pictures, the year with the turn of the year, and the unity word with its hint. Round buttons with names: design, skills, notes, earlier years, menu.
+- Two cards: what is being built (an ark that fills with planks; only a dashed footprint while the hull is not set) and what is being learned.
+- The family as eight portrait tiles, rendered from the approved figures (`assets/textures/portraits/`), each with its order's sign at the corner, clear of the face.
+- A panel for whoever is selected: each possible order says what it gives and takes, from the simulation's own outlook; a refused order says why, and a short stock is named with the true next step.
+- "This season": the form of the evening, rest days, the skill in focus, "Same orders as last season".
+- One round button ends the season. Its label is a state (members without orders, design not set, no worship evening planned), and whenever something is open a press asks first and offers the way to it.
+- The design screen, the skills view, the title with a picture drawn in code, the notes, the menu, the closing, a failed season and the restore dialog in the same frames. Instruction panels and the commission stay plain, straight and calm.
+- All movement is inside `prefers-reduced-motion: no-preference`. No word is broken in a short line.
+
+**Rules held to:** unity only as a word; no count of worship evenings, prayers or warnings and nothing that reads as a score; no option on the design screen marked; no ring round a head, no cross shapes (the restore dialog's years are laid like bricks so that no four corners meet), no glow; every visible line a key, in English and German; no rule computed in the interface.
+
+**Review:** two `reviewer` agents (what the player sees and reads; code and tests), three rounds each: merge. One of them compared every assertion of the old play-screen tests with the rewritten ones; the layout check is as strict as before, with one stated allowance.
+
+**Test status:** `npm run gate` passed locally on 6288b30 (2,005 unit and 1,702 browser tests at the three sizes in English and German). The merged head added a merge of `main`; lint, the type check, strings and 2,094 unit tests passed on it locally, and CI ran the whole gate on e980c27: green, in 85 of the 90 minutes then allowed (see "CI" below).
+
+**Known limits, from the reviews**
+
+- The layout check lets a `.frame` overflow by its own rim, up to 10 px; everything else is as strict as on the old screen.
+- The check against broken words covered short lines on the play screen only (widened in the follow-up, step 11b).
+- The long press is tested with real touch events at one size only.
+- The three places a first-time player is most likely to stall, by the reviewer's reading: on a phone the pictures in the strip have no names until they are tapped or held; in the first season the design comes first and the orders second, and nothing but the end button's question says so; the skill in focus is learned by doing the work that belongs to it, which the card does not say. The how-to-play guide (decision 122) takes all three up; the screen itself does not yet.
+
+**CI and publishing:** with about 1,700 browser tests one run now takes up to an hour and a half. `main`'s own run on this merge (d519378) was cancelled at the 90-minute limit with no failure, so the interface was not published by it. The limit against a hung run was raised from 90 to 180 minutes (pull request 46; a limit, not a check), and the next run on `main` (9f1b809, 77 minutes) published the interface together with the ark's polish and the how-to-play guide on 2026-12-07 at 04:33 UTC.
+
+**CI in parts, tried and not merged:** a split of the workflow (one job for the checks, five for the browser tests, a job named `gate` that is green only if all succeeded and all built identical files) ran once as draft pull request 50: 26 minutes in all, the slowest browser job 26 and the checks 5. It waits for Marco's word, because `CLAUDE.md` says the checks pass "in one run of `npm run gate`" (R28 below).
+
+**Pictures:** `docs/checkpoints/2026-12-07-interface/`.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R25 | Where a word may be broken at a line's end | Never in a short line (a button, a label, a card, a tile, a heading): the tests fail on a hyphen there. In long reading text (the notes, an event's text) the browser may hyphenate, in the language of the text | `tests/e2e/hud-helpers.ts`, `src/ui/play/play.css` |
+| R26 | CI's limit of 90 minutes was nearly reached by a run in which every test passed | Raised to 180 minutes (pull request 46, reviewed: the limit guards against a hung run and is not a check; each browser test keeps its own time limit). A split of the browser tests over several jobs is on trial in draft pull request 50 (R28) | `.github/workflows/ci.yml` |
+| R27 | In reports to Marco during the night the lead called the skills view "Know-how" | Wrong: on the screen it is "Skills", German „Fertigkeiten“. Nothing in the game was affected; the how-to-play guide follows the screen | `src/lang/en/ui.json` |
+| R28 | Whether CI may run the gate in parts | Not decided by the lead. Built, reviewed twice as by an adversary and tried once (pull request 50, draft). What it gives: every command of `npm run gate` once on the same commit, and a published site that is the build the checks saw. What it does not give: one process on one machine, so a fault that shows only when the whole browser suite runs together would not show; and CI's list is kept equal to the gate's by a unit test, not by the command itself. The lead's recommendation: take it, and keep `npm run gate` in one local run for every step, as the rule says | Pull request 50, `tests/unit/ci-workflow.test.ts` (on the draft branch only) |
+
+
+## 2026-12-06 · Night: the herds move (the living map, phase 0; decisions 124 to 132)
+
+**In this step** (`step/14-herds`)
+
+- At each settlement that has a pen, two or three sheep or goats stand, lower their heads, eat, and now and then walk a few steps, inside the pen and clear of its stones and of one another. A cow, a bull and a billy goat graze on open ground beside the pens, near the herder. All six animal models appear.
+- The herder walks beside the pen and no longer on its wall; the family's placing keeps clear of the cattle.
+- The same gates as the figures: the map draws only while a herd in view moves (about 20 frames a second then, none otherwise); nothing moves for reduced motion, `?still=1`, a hidden page, the planning view or a software renderer; at most 4, 8 or 12 animals move at once at the low, medium and high level.
+- The six still animal models (about 606 KB) are no longer loaded. Their files and the code that placed and drew them are removed in a follow-up, after the other session's batch that holds `src/art/placement.ts`.
+
+**What the review found, and what was done**
+
+- **Horns made a cross on every turn.** A horned animal that turned round passed through facing away from the camera (horns as a bar across the upright body) or towards it with its head low (horns across the face), for about half a second every few seconds. The unit test meant to prevent it had skipped the turning frames. Horned animals now never turn round: they drift a few steps one way over minutes and stay side-on, at least 40° off the north–south axis, and the test checks every tenth of a second with no exemption.
+- Hooves slid while an animal pivoted, feet slid at the start and end of a walk, and an animal could be frozen in the middle of a step. Turns now step, walks start and end planted, and an animal finishes its step before it holds.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R21 | No browser test can see a herd move: the tests run on a software renderer, where herds hold still by design | Movement was checked by filming a build with a graphics card, twice by the reviewer (about 1,150 frames the second time), and the timetable is checked by unit tests. A change to the herds' movement needs filming again | `tests/unit/art/herds.test.ts`, this entry |
+| R22 | Cattle are too long for the pens | They graze outside, beside the pen and the herder, so that the cattle Marco chose are seen | `src/art/cattle.ts` |
+| R23 | R19 named the wrong place | The family's home never had a pen or animals; the cow across a wall was at a settlement's pen. Corrected with this step | `src/art/herds.ts` |
+| R24 | In the midgame the billy goat at one settlement stands in the mist's edge and is not drawn there | Left: it is drawn once the land round it is explored. The switch between a resting movement and the walk has no blend; no snap was seen in the films, but a start from eating was not caught on film | `docs/checkpoints/2026-12-06-herds/` |
+
+**Test status:** the builder's whole gate passed before `main` was merged in (1,966 unit and 1,460 browser tests); after the merge lint, type check, 1,975 unit tests, the asset check and the map's browser specs; CI ran the whole gate on the pull request's head.
+
+## 2026-12-06 · Evening: step 13b, the map's polish in the models
+
+The second batch of Marco's polish pass on the map (decisions 133 to 136), from the same session as 13a (noahs-ark-da); pull request 38. No change to `src/sim` or `src/lang`. Where the animals and the herder stand was left to the lead's herds step, as agreed; 13b changed only the pen's model and kept its footprint and inner radius.
+
+**What changed**
+
+- **Houses:** each house has its own finish (pale ochre plaster, whitewash, warm limewash or plain mud), with patches of fresh and older plaster and walls lighter higher up, so the houses part from the yards. Stone feet are two courses of single, slightly tilted flat stones with staggered joints, on the front and sides (houses are turned at most about 26° and the camera never turns, so their backs are never seen); no joint lines up with one in the course below. Contact shading is stronger at wall feet, courtyard corners, under lintels and stairs. Four new tones in `tools/blender/palette.py`, all in the earth family.
+- **Tents:** a deep charcoal-brown goat-hair cloth woven in strips, folds where the cloth sags, a lift over every pole, side cloths hanging in waves, ropes on both long sides fanning out from the cloth's edge so that no rope crosses a pole or another rope; the end poles stand under the cloth's corners.
+- **Market awnings:** thicker posts at the corners only, cloth sagging deeper with a loose drape on three sides, nothing under its middle.
+- **The pen:** three rough courses of stones on both faces and paler capstones; outline, thickness and inner radius as before (within 1 cm), the top 4 cm lower.
+- **Ground cover** (`coverAt` in `src/art/placement.ts`, models from the new `tools/blender/models_plants.py`, cards painted by `textures.py`): grass tufts and low scrub on open land in place of the faceted shrubs, ferns, mossy rocks and broken old stumps on the forest floor, reed clumps and pebbles at the river; the river's banks are darker and wetter, with a fringe of damp grass. Grass is drawn only close up (to zoom 0.42); the low level draws less of all of it (`Quality.groundCover`).
+- **Cypresses:** a broken, tufted outline closed at the top, with no smooth core showing, and about half the lean.
+- **The low quality level** (what phones get): the sun was never placed there, because only the shadow fit placed it and the low level has no shadow map, so it shone straight down and every wall took the same light. It now stands in the south-east at every level; at low, sunlit walls are about 2.2 times as light as walls turned away (before: about the same), and the finished hull shows its plank courses instead of a dark slab. Medium and high are unchanged (the high pictures are byte-identical).
+- `tools/blender/preview.py -- --each` renders each model from the side and from behind as well, and every changed model was looked at from all sides.
+
+**Size and speed:** assets 23.6 → 24.4 of 32 MiB. On a desktop, frame time at high is unchanged within noise, at low at most about 10% higher; objects on the whole map at high 10,473 → 15,404. No phone was measured.
+
+**Review:** the `reviewer` agent's verdict was merge, with points fixed before the merge: an old stump whose roots could stand left and right of its trunk as a ⊥; reed leaves crossing at about 80°; a tent's end pole under an overhanging cloth tip; stone joints that could line up across courses; the grass picked by the manifest's order; three stale comments.
+
+**Test status:** `npm run gate` passes on the branch (89a099d) with `main` at 49d5499 merged: lint, type check, strings, the content check, 1,956 unit tests, the quick campaign, the build, and 1,462 browser tests at the three sizes in English and German. A full asset build reproduces every committed model byte for byte.
+
+**Pictures:** `docs/checkpoints/2026-12-06-polish-models/` (the same map, home and low-level views as 13a's `polish-after`, plus close views of plain, forest, hill and river) and `docs/checkpoints/2026-12-06-polish-models-before/` (those close views on 13a's branch). Before/after page for Marco: https://claude.ai/artifact/N4GUgDjH8uZPHYEWQMq8pX
+
+**That session's readings in this step, for Marco's review**
+
+- `GRASS_LIGHT` 1.45 and `SCRUB_LIGHT` 1.7 (`src/render/objects.ts`) lift the recoloured palette tones of the cards, because cards are lit more weakly than the terrain's shader lights the ground; the trees already have such lifts (1.15 and 1.5). The review read this as within the palette rule.
+- The plants are generic forms (grass, low evergreen scrub, a fern, reeds), named as no species; like the conifers' habits, a part of the map made up for the game.
+- The tents were lightened as the brief asked (near-black to charcoal brown); in the game they read mid-brown, while `docs/history-notes.md` describes dark goat-hair cloth. Marco to judge in the live game.
+
+**Open, for later steps**
+
+- At medium and high, faces turned away from the sun are nearly black (the environment light adds little), and they darken when the sky's picture arrives; the fade test measures light by a sum that does not see it.
+- The model colours still live in `tools/blender/palette.py`, apart from `src/art/palette.ts` (older than this step; `docs/development.md` names it).
+- The home's yard things (oven, grinding stone) are not drawn in the game: to be looked at.
+- The still animals that `settlementLayout` places are no longer drawn once the herds step is merged; the lead removes that placing in a follow-up.
+- Grass is switched on and off at zoom 0.42 without a fade, as the trees switch their level of detail.
+- Most mud houses are still close in tone to the yards; the plastered ones stand out.
+- The pine-like trees still show smooth leaf blobs close up; only the cypresses were in this batch.
 
 ## 2026-12-06 · Afternoon: step 13a, the map's polish drawn in code
 
@@ -75,7 +336,7 @@ Marco gave a brief for a polish pass on the map with no change to the simulation
 - The planning view's flat painting (`src/art/painter.ts`) still draws land beyond the map's rim and a faint trace of the river at the mist's thin edge.
 - At the low level the low-detail models of the dwellings and of the hull do not seem to take the sun, so their walls facing the camera read as shade: to be looked at with the models in 13b.
 - The herder at a settlement stands on the pen's wall, and one cow at the home's pen stands across its wall (R19): with the pens in 13b.
-- The work ramp at the ark has a post under its slope: to be checked for a T shape in 13c.
+- The work ramp at the ark has a post under its slope: to be checked for a T shape in 13c. (Done in 13c: the ramps are carried at their ends only.)
 - Before the sky's picture has loaded, medium and high are lit as low; when it arrives, the shade deepens over 0.6 s (allowed: no step, over more than 0.4 s).
 
 ## 2026-12-06 · Afternoon: the figures' heads, and portraits for the interface (decisions 117 and 118)

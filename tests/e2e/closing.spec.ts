@@ -44,7 +44,7 @@ async function arkProblems(page: Page, covered: string | null): Promise<string[]
       const view = (window as unknown as { __tevahMap: { screenOf(hex: number): { x: number; y: number; visible: boolean } | null } }).__tevahMap;
       const frame = (document.querySelector('.map-view') as HTMLElement).getBoundingClientRect();
       const panel = panelSelector ? (document.querySelector(panelSelector) as HTMLElement | null)?.getBoundingClientRect() : undefined;
-      const bar = document.querySelector('.play-screen[data-closing="false"] .bar')?.getBoundingClientRect();
+      const bar = document.querySelector('.play-screen[data-closing="false"] .hud-top')?.getBoundingClientRect();
       const out: string[] = [];
       for (const hex of row as number[]) {
         const p = view.screenOf(hex);
@@ -146,18 +146,18 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   expect(await arkProblems(page, null)).toEqual([]);
 
   // No plan, no hex panel, no order; the bar has only the way back, the notes and the menu.
-  await expect(page.locator('[data-focus="plan-toggle"]')).toHaveCount(0);
-  await expect(page.locator('.plan-sheet')).toBeHidden();
-  const buttons = await page.locator('.bar .btn').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['focus']));
+  await expect(page.locator('.hud-end')).toHaveCount(0);
+  await expect(page.locator('.hud-family')).toHaveCount(0);
+  const buttons = await page.locator('.hud-top .hud-round').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['focus']));
   expect(buttons).toEqual(['closing', 'notes', 'menu']);
   const box = await map(page).boundingBox();
   if (!box) throw new Error('no map');
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
-  await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(page.locator('.hud-select')).toHaveCount(0);
   await expect(page.locator('.order-row')).toHaveCount(0);
   await map(page).focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.hex-sheet')).toBeHidden();
+  await expect(page.locator('.hud-select')).toHaveCount(0);
 
   // The map still moves and zooms, by the keyboard too: the focus is on the map, nothing is selected.
   await expect(map(page)).toBeFocused();
@@ -186,7 +186,7 @@ test('the finished ark with panel=none is looked at directly, with no plan', asy
   await openGame(page, 'lang=en&fixture=complete&panel=none&quality=low');
   await expect(page.locator('.play-screen')).toHaveAttribute('data-viewing', 'true');
   await expect(page.locator('.aside-complete')).toHaveCount(0);
-  await expect(page.locator('.plan-sheet')).toBeHidden();
+  await expect(page.locator('.hud-end')).toHaveCount(0);
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
 });
 
@@ -214,7 +214,7 @@ test('with the ark complete, the routes of the address open the screens only to 
     await expect(page.locator('.play-screen')).toBeVisible();
     await expect(page.locator('.play-screen')).toHaveAttribute('data-viewing', 'true');
     await expect(page.locator('.aside-restore, .aside-failure')).toHaveCount(0);
-    await expect(page.locator('.plan-sheet')).toBeHidden();
+    await expect(page.locator('.hud-end')).toHaveCount(0);
   }
 });
 

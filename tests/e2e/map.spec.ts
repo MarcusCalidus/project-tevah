@@ -1,6 +1,7 @@
 import { expect, languages, test } from './fixtures.ts';
 import { centre, data, map, openFixtureShown, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
 import { SUN_FROM } from '../../src/art/light.ts';
+import { fixtureState, getMap } from '../../src/sim/index.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -100,6 +101,33 @@ test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
   expect(Number(await data(page, 'frames'))).toBe(frames);
 });
 
+test('the report of what is in view draws nothing and asks for no frame', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMapShown(page, testInfo);
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await page.waitForTimeout(300);
+  const frames = Number(await data(page, 'frames'));
+  type Report = { land: Record<string, number>; nearness: number; work: Record<string, number>; smith: number; herd: number; market: number };
+  const reports = await page.evaluate(() => {
+    const view = (window as unknown as { __tevahMap: { sceneInView(): Report } }).__tevahMap;
+    return Array.from({ length: 10 }, () => view.sceneInView());
+  });
+  // The same camera gives the same report, and every number is a share.
+  for (const r of reports) expect(r).toEqual(reports[0]);
+  const first = reports[0] as Report;
+  for (const v of [...Object.values(first.land), first.nearness, ...Object.values(first.work), first.smith, first.herd, first.market]) {
+    expect(v).toBeGreaterThanOrEqual(0);
+    expect(v).toBeLessThanOrEqual(1);
+  }
+  // The opening view looks at home: open land, at a middle distance.
+  expect(first.land['open']).toBeGreaterThan(0.3);
+  expect(first.nearness).toBeGreaterThan(0);
+  expect(first.nearness).toBeLessThan(1);
+  await page.waitForTimeout(1200);
+  expect(Number(await data(page, 'frames'))).toBe(frames);
+});
+
 test('the family stands on the map, and a still picture holds still', async ({ page }, testInfo) => {
   await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
@@ -109,6 +137,19 @@ test('the family stands on the map, and a still picture holds still', async ({ p
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+  // Orders given while planning move two members to their work (decision 128): still eight figures, and a still picture holds still.
+  const explored = fixtureState('start').explored;
+  const forest = getMap().hexes.find((h) => h.terrain === 'forest' && explored[h.index] === 1)?.index ?? -1;
+  expect(forest).toBeGreaterThanOrEqual(0);
+  await page.evaluate(
+    ([ark, forestHex]) => (window as unknown as { __tevahMap: { setPlan(o: unknown): void } }).__tevahMap.setPlan({ noah: { task: 'hew', hex: ark }, shem: { task: 'haul', hex: forestHex, cargo: 'logs' } }),
+    [getMap().ark, forest] as const,
+  );
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await page.waitForTimeout(300);
+  const after = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(after);
 });
 
 test('the sun shines from the south-east at every level, also where it casts no shadow', async ({ page }, testInfo) => {
@@ -120,4 +161,16 @@ test('the sun shines from the south-east at every level, also where it casts no 
   await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('medium'));
   await expect(map(page)).toHaveAttribute('data-quality', 'medium');
   await expect(map(page)).toHaveAttribute('data-sun', expected);
+});
+
+test('the stumps are models close up and square blocks far out, as the player zooms', async ({ page }, testInfo) => {
+  await openFixtureShown(page, testInfo, 'fixture=late&quality=low&still=1&panel=none&hex=271&zoom=0');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-stumps', 'models');
+  const zoomTo = (zoom: number) =>
+    page.evaluate((z) => (window as unknown as { __tevahMap: { moveTo(hex: number, o: { zoom: number; instant: boolean }): void } }).__tevahMap.moveTo(271, { zoom: z, instant: true }), zoom);
+  await zoomTo(0.6);
+  await expect(map(page)).toHaveAttribute('data-stumps', 'blocks');
+  await zoomTo(0);
+  await expect(map(page)).toHaveAttribute('data-stumps', 'models');
 });

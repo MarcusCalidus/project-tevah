@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 /** The English line of a key: interface lines are in ui.json, the commission's in content.json. */
 function text(_lang: 'en', key: string): string {
@@ -18,11 +18,23 @@ function text(_lang: 'en', key: string): string {
  */
 const FIXTURES_SHOWN = ['start', 'design', 'midgame', 'late'] as const;
 const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;
+/** The content items of the commission panels of the sections (`instruction.<section>`, `instructionKeys`). */
+const INSTRUCTION_IDS = SECTIONS.map((section) => `instruction.${section}`);
 
 const open = (page: Page, fixture: string, lang = 'en') => openGame(page, `lang=${lang}&fixture=${fixture}&screen=design`);
 
 const step = (page: Page, section: string) => page.locator(`.step[data-section="${section}"]`);
 const option = (page: Page, parameter: string, value: string | number) => page.locator(`.option[data-parameter="${parameter}"][data-value="${value}"]`);
+
+test('with the content unchecked the commission of every section carries the mark', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=design&screen=design&content=unchecked');
+  await expect(page.locator('.commission h2')).toBeVisible();
+  await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(undefined, true));
+  for (const section of SECTIONS) {
+    await step(page, section).click();
+    await expect(page.locator('.commission .check-mark')).toHaveCount(1);
+  }
+});
 
 for (const fixture of FIXTURES_SHOWN) {
   test(`the screen opens from the ${fixture} fixture, with its six parts, the commission and the sketch`, async ({ page }) => {
@@ -31,7 +43,7 @@ for (const fixture of FIXTURES_SHOWN) {
     for (const section of SECTIONS) await expect(step(page, section)).toBeVisible();
     await expect(page.locator('.commission h2')).toBeVisible();
     await expect(page.locator('.commission-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-    await expect(page.locator('.commission .check-mark')).toBeVisible();
+    await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(INSTRUCTION_IDS));
     await expect(page.locator('.plan-art svg')).toBeVisible();
     await expect(page.locator('.step[aria-current="step"]')).toHaveCount(1);
     await expect(page.locator('.option').first()).toBeVisible();
@@ -94,7 +106,9 @@ test('a choice changes the view, the state of the part, the sketch and the cost'
   await expect(option(page, 'hull_material', 'resinous')).toHaveAttribute('aria-pressed', 'false');
   expect(await page.locator('.cost-list').innerText()).not.toBe(costBefore);
   // Every option of the open part shows what the part would take with it.
-  for (const o of await page.locator('.option').all()) await expect(o.locator('.option-cost')).toBeVisible();
+  const options = await page.locator('.option').all();
+  expect(options.length, 'the open part has options to check').toBeGreaterThan(0);
+  for (const o of options) await expect(o.locator('.option-cost')).toBeVisible();
 });
 
 test('a part whose check has passed shows its values and cannot be changed', async ({ page }) => {
@@ -156,13 +170,29 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
           if (r.width < 44 || r.height < 44) out.push(`${node.className} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
         }
         // A panel may scroll up and down inside itself, but what it holds must not be cut off sideways, and the options must be seen.
-        for (const node of document.querySelectorAll<HTMLElement>('.option, .step')) {
+        const parts = document.querySelectorAll<HTMLElement>('.option, .step');
+        if (parts.length === 0) out.push('no option or step on the screen to check');
+        for (const node of parts) {
           const box = node.getBoundingClientRect();
           for (const parent of ['.params', '.cost', '.commission', '.stepper']) {
             const holder = node.closest<HTMLElement>(parent);
             if (!holder) continue;
             const h = holder.getBoundingClientRect();
             if (!narrow && (box.bottom > h.bottom + 0.5 || box.top < h.top - 0.5)) out.push(`${node.className} is cut off by ${parent} (scroll)`);
+          }
+        }
+        // Short lines (names, options, labels, buttons) never have a word broken, by a hyphen or without one; the commission's text may be.
+        for (const leaf of document.querySelectorAll<HTMLElement>('.design-screen *')) {
+          if (leaf.getBoundingClientRect().width < 6 || leaf.closest('.commission-body')) continue;
+          if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+          for (const node of leaf.childNodes) {
+            if (node.nodeType !== Node.TEXT_NODE) continue;
+            for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(node, word.index ?? 0);
+              range.setEnd(node, (word.index ?? 0) + word[0].length);
+              if (new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3))).size > 1) out.push(`the word "${word[0]}" is broken over two lines`);
+            }
           }
         }
         return out;
@@ -265,3 +295,59 @@ test.describe('in the pseudo-language', () => {
     expect(wide).toEqual([]);
   });
 });
+
+for (const fixture of FIXTURES_SHOWN) {
+  test(`every option of a choice has the same picture, a part's mark is its state, and nothing marks the commissioned option, from the ${fixture} fixture`, async ({ page }) => {
+    await open(page, fixture);
+    for (const section of SECTIONS) {
+      await step(page, section).click();
+      const groups = await page.locator('.param').all();
+      expect(groups.length, `${section} has choices to check`).toBeGreaterThan(0);
+      for (const group of groups) {
+        const pictures = await group.locator('.option .option-icon').evaluateAll((nodes) => nodes.map((n) => n.innerHTML));
+        const options = await group.locator('.option').count();
+        // A picture on a phone is folded away (it is not displayed there), but it is in every option or in none.
+        expect([0, options]).toContain(pictures.length);
+        expect(new Set(pictures).size, `${section}: the options of one choice share one picture`).toBeLessThanOrEqual(1);
+      }
+      // What differs between two options is the player's own choice: the pressed state and the colours that follow from it.
+      const marked = await page.locator('.option').evaluateAll((nodes) => nodes.filter((n) => n.getAttribute('aria-pressed') !== 'true').map((n) => `${n.className}|${n.getAttribute('aria-pressed')}`));
+      for (const entry of marked) expect(entry.split('|')[0]).not.toMatch(/chosen|commanded|suggested|recommended/);
+    }
+    // Each part has a state in words, and its mark agrees: a tick for a checked part, a dashed mark for the part that is needed now.
+    for (const section of SECTIONS) {
+      const state = await step(page, section).getAttribute('data-state');
+      const mark = step(page, section).locator('.step-mark');
+      if (state === 'locked') await expect(mark.locator('svg')).toHaveCount(1);
+      else if (state === 'needed') await expect(mark).toHaveClass(/is-needed/);
+      else await expect(mark).toBeHidden();
+      await expect(step(page, section).locator('.step-state')).not.toHaveText('');
+    }
+  });
+}
+
+for (const lang of ['en', 'de'] as const) {
+  test(`a scripture reference in the commission is never split over two lines, with a wide font too, in ${lang}`, async ({ page }) => {
+    await open(page, 'late', lang);
+    let seen = 0;
+    const lines = (): Promise<{ refs: number; split: string[] }> =>
+      page.evaluate(() => {
+        const split: string[] = [];
+        const refs = [...document.querySelectorAll<HTMLElement>('.commission .ref')];
+        for (const ref of refs) {
+          const tops = new Set([...ref.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
+          if (tops.size > 1) split.push(ref.textContent ?? '');
+        }
+        return { refs: refs.length, split };
+      });
+    for (const section of SECTIONS) {
+      await step(page, section).click();
+      for (const run of [lines, () => withWideFont(page, lines)]) {
+        const found = await run();
+        seen += found.refs;
+        expect(found.split, `${section}: references split over two lines`).toEqual([]);
+      }
+    }
+    expect(seen, 'the commission shows references').toBeGreaterThan(0);
+  });
+}
