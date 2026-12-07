@@ -6,7 +6,7 @@ Codename Project Tevah. A single-player, turn-based builder game for the browser
 
 It is a game about resources, distance and time, not a 4X game: there are no rival nations, no expansion, no combat and no conversion. The lesson its rules carry is obedience in detail over a long time (Genesis 6:22).
 
-The map is true 3D. Its models are built by the project's own Blender scripts or come from free packs, and every asset is listed with its source and licence in `assets/manifest.json`. All sound is synthesized with the Web Audio API; there are no audio files. The game plays in English and German, on desktop, tablet and a phone held sideways.
+The map is true 3D. Its models are built by the project's own Blender scripts or come from free packs, and every asset is listed with its source and licence in `assets/manifest.json`. Sound is played with the Web Audio API: effects and the interface's sounds are synthesized, while music may use recorded instrument and choir notes, and ambient sound may use recordings (birds, animals, a market's murmur), all under CC0 or CC BY 4.0 and each file on record in `assets/manifest.json`; the CC BY ones are credited in `docs/assets.md`. Narration, if it comes, is pre-made speech clips. No other audio file is shipped. The game plays in English and German, on desktop, tablet and a phone held sideways.
 
 ## Play
 

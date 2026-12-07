@@ -2,10 +2,14 @@
  * What lies over the ground by hex: fog over unexplored hexes, and the state of each region. The
  * art paints both (art/overlays.ts) into one flat picture that the ground's shader lays on the
  * relief:
- *   - threatened: a light amber wash and a dashed amber rim along the region's outline;
- *   - unsafe: a dark solid wash and a heavy solid rim;
- * they differ in lightness and in the rim's pattern, not only in hue, and neither has stripes.
- * A small data texture holds the same state per hex for the shaders of objects (unsafe darkens them).
+ *   - threatened: a light amber wash, stronger along the region's outline and fading inward, and a
+ *     thin rim of light dashes, one in the middle of each outline edge;
+ *   - unsafe: a darker wash, stronger along the outline and fading inward, and a thin solid dark rim;
+ * they differ in lightness and in the rim's pattern, not only in hue, and neither has stripes
+ * (art/rims.ts). The planning view draws the same rims again per pixel, at a width held in screen
+ * pixels (shaders.ts PLANNING_RIMS).
+ * A small data texture holds the same state per hex for the shaders of objects (unsafe darkens them)
+ * and each hex's region for the planning view's rims.
  * A change repaints only the hexes whose state changed.
  */
 
@@ -61,6 +65,13 @@ export class Overlay {
     this.hexData = new DataTexture(new Uint8Array(map.cols * map.rows * 4), map.cols, map.rows, RGBAFormat);
     this.hexData.magFilter = NearestFilter;
     this.hexData.minFilter = NearestFilter;
+    // B: the hex's region (1, 2, …; 0 is off the map), for the planning view's rims (shaders.ts PLANNING_RIMS).
+    const regions = new Map<string, number>();
+    const cells = this.hexData.image.data as Uint8Array;
+    map.hexes.forEach((h, i) => {
+      if (!regions.has(h.region)) regions.set(h.region, regions.size + 1);
+      cells[i * 4 + 2] = Math.min(255, regions.get(h.region) ?? 0);
+    });
     this.hexData.needsUpdate = true;
     shared.uOverlay.value = this.texture;
     shared.uOverlayRect.value.set(this.rect.x0, this.rect.z0, this.rect.x1 - this.rect.x0, this.rect.z1 - this.rect.z0);

@@ -189,22 +189,46 @@
     {
       "path": "assets/models/cattle_grazing.glb",
       "kind": "model",
-      "title": "Cattle, grazing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3b1019daf7359682d1325fbe2c69102ba88a76c140d43b18050b19a196f77dbc"
+      "title": "Cattle, grazing: the cow of the pack, head down in its eating clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "5326f9f992c4e0d4d3ae6464f1668b366b75e5b5fc5127e0dada876e08af391c"
     },
     {
       "path": "assets/models/cattle_standing.glb",
       "kind": "model",
-      "title": "Cattle, standing",
-      "source": "tools/blender/models_camp.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5d3406b112da0bf79fa11db3ed5c1e3bf8551b46baa0aa0c3104fc9d0c99bfeb"
+      "title": "Cattle, standing: the cow of the pack, in a frame of its idle clip",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "f80066af02c8be837424a49dd0d7ed8054de12b4d740be52ee445115acd21829"
     },
     {
       "path": "assets/models/conifer_cypress_a.glb",
@@ -213,8 +237,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c4e4cabca9e9a283fab687abd60c96f77416a9fe26cc05a42748bdf946dc89ea"
+      "date": "2026-12-06",
+      "sha256": "d377722c58e03543b809448010d3eb834d5ffc4d9f749d84abd2d706a470d4d6"
     },
     {
       "path": "assets/models/conifer_cypress_a_lod1.glb",
@@ -223,8 +247,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8c05c0d5a6b25be78f12abcc9f0b7791e631bfd755a3d30d53351284c2318807"
+      "date": "2026-12-06",
+      "sha256": "db30365397b1f779b5cdb2754ad8840913ac881fc4ffd6e8fd8d14c47199f4a3"
     },
     {
       "path": "assets/models/conifer_cypress_b.glb",
@@ -233,8 +257,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3f41eedf575123c4fd61ddf324767750e3e7e545601bfabd11b519e395a67cce"
+      "date": "2026-12-06",
+      "sha256": "55aa76d988fd00337caa781c4a5655bec48ea6d213b6c7eaf55519a32148591b"
     },
     {
       "path": "assets/models/conifer_cypress_b_lod1.glb",
@@ -243,8 +267,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "dbbec5bdac798ce628e4c6a886d438884f60ab596dc43d9e15387b89a30e9b5b"
+      "date": "2026-12-06",
+      "sha256": "bf7c9f0ae8bd100520223af0378162e1ee824e1641896cc99ec67d258d5c5bcc"
     },
     {
       "path": "assets/models/conifer_cypress_c.glb",
@@ -253,8 +277,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "49d3e755cd0e9f5593b1479947a68545ee8fb5f4b27643e0db5a9c0abd27fa16"
+      "date": "2026-12-06",
+      "sha256": "66a9cc0b3ab4045ebfde96c8c46abcab6922e7476889909f2672870d1c0e8547"
     },
     {
       "path": "assets/models/conifer_cypress_c_lod1.glb",
@@ -263,8 +287,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8440a5b7e88f89880e31ea3ea5d0c38064eddfce0653e178e34029a19e5b38ba"
+      "date": "2026-12-06",
+      "sha256": "575b3f38906b4216b88012f75058c429b1cdc7eaac6a112a373a6d9a699ca606"
     },
     {
       "path": "assets/models/conifer_cypress_d.glb",
@@ -273,8 +297,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "36ba013725bedd36d2ecf3f3471988b64dd213a9ba909a8aa88b44f627374a97"
+      "date": "2026-12-06",
+      "sha256": "7ae84a5293d005b8b333cef026646f6bb1fa77a6f2946ff5a339e4fe3b599576"
     },
     {
       "path": "assets/models/conifer_cypress_d_lod1.glb",
@@ -283,8 +307,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "469facc1d2b69179876d32f0fbe3734bc80b33a56ca306e78f1883686d30fe2f"
+      "date": "2026-12-06",
+      "sha256": "344855f553af415a6c75470fc997c4c01087233df3ec5baa0872fe0b15a0c8eb"
     },
     {
       "path": "assets/models/conifer_cypress_e.glb",
@@ -293,8 +317,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6c1a3075fa0fec28fe7e41f77ad7820712a6684d16b6a214ca9a62e5b4194cb1"
+      "date": "2026-12-06",
+      "sha256": "862a8360fccc0e90a6bfb495a3bce33ace42714f4bb06bb06bf749a26f57db0a"
     },
     {
       "path": "assets/models/conifer_cypress_e_lod1.glb",
@@ -303,8 +327,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c5da3310c6e4f9811c7c3959deab272082cf4aea9815c19c3344fa0e290842a5"
+      "date": "2026-12-06",
+      "sha256": "a96a29921f8dea6c035c94b577c589ddb5a71ca3001cfc4c1dd24519812a7552"
     },
     {
       "path": "assets/models/conifer_cypress_f.glb",
@@ -313,8 +337,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "70c94ffff8ba0fd61b1acfa834cb4b27e5124ec23e72865da9fe7b5406e8ba71"
+      "date": "2026-12-06",
+      "sha256": "2183efa7323ff3c903860c3f685d0b323478023c285bfa87ca503294b84f1949"
     },
     {
       "path": "assets/models/conifer_cypress_f_lod1.glb",
@@ -323,8 +347,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "061a800decfabf6b44c6c46375b6b3ca8837afe48f093414d35759965d6b964d"
+      "date": "2026-12-06",
+      "sha256": "8e0e77edfab82065ee460f003f78a2093c2761041ff8bbb74533fc8320892188"
     },
     {
       "path": "assets/models/conifer_cypress_young_a.glb",
@@ -333,8 +357,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "e88a51a1caf44e7eb36499ea9f0a9fbf426004b54ba61be50de027ec2449aab3"
+      "date": "2026-12-06",
+      "sha256": "df210efbbb72c7fa16219153c414eaa192003e31ab01f1ce30661baf7ea0d61e"
     },
     {
       "path": "assets/models/conifer_cypress_young_a_lod1.glb",
@@ -343,8 +367,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "85945552b6647d003ea83c1137ccc8ba57bc527979a23b192d3494334e7b3eb4"
+      "date": "2026-12-06",
+      "sha256": "958e995127d926639cee98f9f0c941d5e421a7777839227c8a007a932eadf184"
     },
     {
       "path": "assets/models/conifer_cypress_young_b.glb",
@@ -353,8 +377,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "8b56587c0c0d78ac997caf3260133c5be06169efd13738bc7b2af983d5175c0e"
+      "date": "2026-12-06",
+      "sha256": "89798a7342d5a7cd02a782de4cdb49713e6b60f1d9d84763c08efad5e43b2cf2"
     },
     {
       "path": "assets/models/conifer_cypress_young_b_lod1.glb",
@@ -363,8 +387,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1ff069752c93aa533d92e1c1e1995faf76fb6235090b91c104285189f094f694"
+      "date": "2026-12-06",
+      "sha256": "9cedcf4601a9c20f193ad07b8d1f38ee8e81b09d696d9e9d610d9f0cee995d9b"
     },
     {
       "path": "assets/models/conifer_pine_a.glb",
@@ -533,8 +557,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "7250ac051286edbc33a077c830257d69cd73f349b94e223f68ce8efb928bb51f"
+      "date": "2026-12-06",
+      "sha256": "a00c563542a5c97b1735e1f22ec189d9863642ec0fa1f0065107d7bb128c9494"
     },
     {
       "path": "assets/models/dwelling_a_lod1.glb",
@@ -543,8 +567,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1e783b68705103749fe958ae55959e8033fc34777b26243fce336dc6ba28d4e7"
+      "date": "2026-12-06",
+      "sha256": "7cf849b53078421516683a10f67fc10a2ddf020e5a2aba42bfbc01905f035df3"
     },
     {
       "path": "assets/models/dwelling_b.glb",
@@ -553,8 +577,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "b2cf13c64b784863fb01119e8955583d0f27ca3bdfdf4397f20180d8dcc7c4b1"
+      "date": "2026-12-06",
+      "sha256": "82760c90e65093f555803e153451f9716c65940d8ff672fa1246d587e1443c9f"
     },
     {
       "path": "assets/models/dwelling_b_lod1.glb",
@@ -563,8 +587,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "321b4f43225c7cb993b35eeac05166d16bd97b1ae2eeef1860199dafcb3f735d"
+      "date": "2026-12-06",
+      "sha256": "f055e468b7c335f54dba552fac4ac7f9c4e186ea1b9e0635dc8aa6191b6b13a0"
     },
     {
       "path": "assets/models/dwelling_c.glb",
@@ -573,8 +597,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "32abe4878250d1b5782757a340f76baa3ba7668a6eab953ae267e7f3ea1b8d06"
+      "date": "2026-12-06",
+      "sha256": "de5fcaf54e402a2f784c8d513988a68350cc51340f2dfb330fd25a1045c3ba64"
     },
     {
       "path": "assets/models/dwelling_c_lod1.glb",
@@ -583,8 +607,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "fd08b8223b04fe899c59d49a4f90ec5468be0bc57a755e2b399f4af15d8da058"
+      "date": "2026-12-06",
+      "sha256": "143cfd2f182f1f2f32e6c07ad6e39511aa10f4ac60b5b9d22a034254c6d6a1fb"
     },
     {
       "path": "assets/models/dwelling_d.glb",
@@ -593,8 +617,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1787c0bd4c07a8b6c3eee750e2e3374ecc1416ecb610137558641eff101d3cc9"
+      "date": "2026-12-06",
+      "sha256": "9d5f225d49b9db2b20392658fb5a695ed26945788860a59217f8be317e3874fe"
     },
     {
       "path": "assets/models/dwelling_d_lod1.glb",
@@ -603,8 +627,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "14857ea995781830c384e5f28e3df701d2189b2447730e9413c9ce9a5a4475d1"
+      "date": "2026-12-06",
+      "sha256": "500af2b7bedc86525a53f279de65ee22f2b4837cf51a927c307b29baebf87a77"
     },
     {
       "path": "assets/models/fence_end.glb",
@@ -635,6 +659,26 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "651d20a6962027645f00f51043ca350bc7fccb7dc71905e1c328f47520a423f4"
+    },
+    {
+      "path": "assets/models/fern_a.glb",
+      "kind": "model",
+      "title": "Fern of the forest floor, fronds arching from a small crown",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "0af03a24d3171f63ea839d100aca2aa529a49592e8c8c918dbd8f6a157d1f518"
+    },
+    {
+      "path": "assets/models/fern_b.glb",
+      "kind": "model",
+      "title": "Fern of the forest floor, smaller",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "4e6d98e98eec8775748c2416d4b6a97dc984f910c66938e91a70df43678cc220"
     },
     {
       "path": "assets/models/field_bank.glb",
@@ -693,7 +737,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "89f6c7b41f97bcff7265053fc7f24841a04f510b2b2148511daa704d57e2ffe5"
+      "sha256": "61fdaa87f0458bad1365c4a9457d6f6d18a0f426ba3f79116979820ecf2d10cc"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -722,7 +766,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "9853ad3cd2413ebab8752c4653009b88a2e3e38b082cc376ce7bfd3e53fd45b4"
+      "sha256": "e28ff7c793c0fb710242c6f5c320d40e7ca2b9bd8ec218efc31a0c5466f4909e"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -751,7 +795,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8a1ef564f7c93e8a8691ecabfcc110dfc24fa03e96ec575061d1f65167cbb2f3"
+      "sha256": "502d3685a0e080e7c657a244653cf2e65a9f2c3d43d0b98fb23c3fed07bddab1"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -780,7 +824,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8f06fb2ab1205393e7031ccfd59f37f44081740bada7eec47a11a056583f3d84"
+      "sha256": "cb887562601216021d42737f5148f26676e933520c003f00b774b3b8973e090d"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -809,7 +853,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a82c095096af1091583132de132f53a233a06c6bb053c2bbc64ad25019ca228c"
+      "sha256": "9090a56b446b24ba071533add10cabcfd3a1c9ce65ef1bf50574e6bd7fdd51f7"
     },
     {
       "path": "assets/models/figure_japheth_lod1.glb",
@@ -838,7 +882,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "33b6f55d6f501e1997bfce49a066e5659934544e9cf6d768aa59b7809c0647b9"
+      "sha256": "e0b5e61c6d69a8b10a44cc1090391f6635c679a8f0923c527d0f130a51c0d227"
     },
     {
       "path": "assets/models/figure_japheth_wife.glb",
@@ -867,7 +911,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e8798478b98090b30680170b0df6363f187b7a076d7d79eb3c51615eef9acf53"
+      "sha256": "013e5934639dd35d31b8bf5f2d345a40157fe0ce4a794f0cd8812095a3a971a8"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -896,7 +940,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "984b863c96e6b9088783c7d5adc9441cd7ac7195f39c57ae3f183d76f044e649"
+      "sha256": "38b84da088844979efa0dcac7600647dd250dfecc962dc856d5cf7a6c3972877"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -935,7 +979,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "642079be4a0de636e07304327ce96697af752266cd894414a8064287a10cf2bc"
+      "sha256": "dc39099f966a1607e1ccff06acfdc3c9817edb3114bba8acdd428670323638de"
     },
     {
       "path": "assets/models/figure_noah_lod1.glb",
@@ -964,7 +1008,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8fa62beb3b7b24766f4e2d1b55098d65636029b4b7be3c955590740370f49754"
+      "sha256": "5001b4a7ac5556c065ebea78bc5d1a0b85bfc0619538fbbf04c994604690aa0c"
     },
     {
       "path": "assets/models/figure_noah_wife.glb",
@@ -993,7 +1037,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c1c7d24f9df5a12ab8ea39fc44a28c0c7fce3a67a1c5e8c1447171e36208368d"
+      "sha256": "a7d4a10b247a996697d2b4848470c88c9e1797b61da2e733dad2b4b57298ae03"
     },
     {
       "path": "assets/models/figure_noah_wife_lod1.glb",
@@ -1022,7 +1066,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "fa5361c0696873bf92f88d6ab12174713766ef14b22cf1efe3a81bb3f20dd5d0"
+      "sha256": "6640a2478ca6ecfc518957ec99955e25cbe0db54d01163fdf4ed2a01f497876a"
     },
     {
       "path": "assets/models/figure_props.glb",
@@ -1061,7 +1105,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0de8af6264396fca823d4c3a77af3d9c3c6ed95ee242c59ba193f37f7922a2e6"
+      "sha256": "c3ea7542331f2d9d2a737805a1a69211add436a2eb22dba64b41a780504aedb6"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -1090,7 +1134,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "36aefc84c0d1a43ad8a4efef9384c790db10e5c200fe6dfce5cd630038754812"
+      "sha256": "eaf30fe252828bfce3adb718a08b3ee5bdc7550c77a1749c502547d0ff414151"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -1119,7 +1163,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d6867f643da91e3f78027eac35593da546ac27fc9ce4fc6b03d266308bda5bd9"
+      "sha256": "8cf64246b3f090e3616c3e45a53f6d034c48b813a521e553f911059473d7390b"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -1148,27 +1192,357 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8674fd3bb3e191f832686a18373d2443f47124edaa19db86852dbd25ce2b2b5e"
+      "sha256": "667faa45c7335452ebfe83b1bb018c5060458626fcb7117d8834910759d0b4f5"
     },
     {
       "path": "assets/models/goat_grazing.glb",
       "kind": "model",
-      "title": "Goat, grazing",
-      "source": "tools/blender/models_camp.py",
+      "title": "Goat, grazing: our billy goat on the pack's skeleton, head down in the eating clip",
+      "source": "tools/blender/models_animals.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "d99ab7dbd972dc82aacf65922083bdeccc3cc2ff8b36d5bb1f8aebe871c6d08e"
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "d9782d07403bf37a0af8478661cc8663a40a38c61dc676fd1239eeb427c9c6b7"
     },
     {
       "path": "assets/models/goat_standing.glb",
       "kind": "model",
-      "title": "Goat, standing",
-      "source": "tools/blender/models_camp.py",
+      "title": "Goat, standing: our nanny goat on the pack's skeleton, in a frame of the idle clip",
+      "source": "tools/blender/models_animals.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "cc6107fb6a383df98bcd8578efb7c9d2e0ef420ba075ccf7a7611755a6c9b22d"
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "01ea4eab31d82df0dc976548fe73372b7ad9c0676f9cf119247b10d9e941fd1d"
+    },
+    {
+      "path": "assets/models/grass_patch_a.glb",
+      "kind": "model",
+      "title": "Patch of grass tufts on open meadow, about 3 m across",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "ba8bc4f3a305691e71e43ab24602c556cfcf39d018c1b347c85b750d82f8183f"
+    },
+    {
+      "path": "assets/models/grass_patch_b.glb",
+      "kind": "model",
+      "title": "Patch of grass tufts, sparser and a little drier",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2fd857e84df87b9399509ed2f41b9c3e9cc0d11da22c79c95e1cd2e1759fcfad"
+    },
+    {
+      "path": "assets/models/grass_patch_c.glb",
+      "kind": "model",
+      "title": "Patch of dry grass tufts for hill flanks",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2438b131a4f8fad299a66c002c3a0df0b0bb0000740685a62afab3ef03d8dbfa"
+    },
+    {
+      "path": "assets/models/herd_billy.glb",
+      "kind": "model",
+      "title": "Billy goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "070323a5f3af72df9bbd7741e91dfbdea0e266aa96ae9544a1fd44550f093b15"
+    },
+    {
+      "path": "assets/models/herd_billy_lod1.glb",
+      "kind": "model",
+      "title": "Billy goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "e38806ccfe49066124c984f9a2d57b5c2baf1abfc3073f46eb379ffa6964b0e6"
+    },
+    {
+      "path": "assets/models/herd_bull.glb",
+      "kind": "model",
+      "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "c6f319db946a7bee75bb9336937ac57a69c4dac857b07f9667b1cf6e33883be8"
+    },
+    {
+      "path": "assets/models/herd_bull_lod1.glb",
+      "kind": "model",
+      "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "cea882e9b8e690253ec2916b80ef60f637c25981b4c7c23c954c58be7f5d2920"
+    },
+    {
+      "path": "assets/models/herd_cow.glb",
+      "kind": "model",
+      "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "5a42706be28b57ff2eeb0c1531dfde1421655f34efaf3a8c7cec0dfb68abc237"
+    },
+    {
+      "path": "assets/models/herd_cow_lod1.glb",
+      "kind": "model",
+      "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "e7827ff086b8881e7e772d56efc87c2fc696305c1b846c846e62d1f70ca12af1"
+    },
+    {
+      "path": "assets/models/herd_ewe.glb",
+      "kind": "model",
+      "title": "Ewe: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "cc3002ae2c6cbf2bee8d286d32c81dbc31b568bfe7a437e4693f5a2d568cad8a"
+    },
+    {
+      "path": "assets/models/herd_ewe_lod1.glb",
+      "kind": "model",
+      "title": "Ewe: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "2bbc56693560fb4dd18b6a654a3a0249906d848b4e349db1b71613acb679aba9"
+    },
+    {
+      "path": "assets/models/herd_lamb.glb",
+      "kind": "model",
+      "title": "Lamb: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.11 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "458bce57eb4933ce3986d5aea14c59b4eb8797e09e1ddd4ae4523360e8af4fc6"
+    },
+    {
+      "path": "assets/models/herd_lamb_lod1.glb",
+      "kind": "model",
+      "title": "Lamb: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.11 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "5613854c0d74e89e2218211edf53396bdfbb8f017591a014ab6269449241b00e"
+    },
+    {
+      "path": "assets/models/herd_moves.glb",
+      "kind": "model",
+      "title": "The herd's moves: the shared skeleton of the herd animals (the pack's, with a joint for each animal's size) and four looping clips of the pack: walk, idle, idle_headlow, eating",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius (clips and skeleton); conversion: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/animals_build.py: the cow's clips of the pack as each joint's turn from rest (rest rotations removed), the joints the pack moves by translation with their positions, the foot controllers hung under the lower legs; resampled at 30 (walk) and 15 frames a second",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "a15dcf5b8ce92f760a4c21101ba70dc0f5d73a396aafc1f0e3387dbc72bfec49"
+    },
+    {
+      "path": "assets/models/herd_nanny.glb",
+      "kind": "model",
+      "title": "Nanny goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "d59d78e7d686a2b35ad834c5eab61905c4b6bc0d0cfc58fef762a2c5dd4a932b"
+    },
+    {
+      "path": "assets/models/herd_nanny_lod1.glb",
+      "kind": "model",
+      "title": "Nanny goat: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
+      "source": "tools/blender/models_animals.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "201acad00bae52916f8990bf78c844beaa09e2101ba5d81ab951c66049895537"
     },
     {
       "path": "assets/models/home_courtyard.glb",
@@ -1177,8 +1551,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "76fb67f909bd3eb2bd922eae627255ae99c262f7c33a199ebefbdd0cd4005e99"
+      "date": "2026-12-06",
+      "sha256": "74403b4d39ccfa4bad1a378a83a8d5546d5cb54a8a988eedc40893fe1e74fbaa"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -1187,8 +1561,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3a610ff3be9394032cea6fa9e62d17c6da5afef6e519b9fac69093eddef9be07"
+      "date": "2026-12-06",
+      "sha256": "deee3e3b7b13414d78b561dd2a43138cec1d894ccbfbf2d44820895cf481773e"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -1207,8 +1581,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "494382122cbebc24c48abdcf911be1b74c3bcedc2c4fa2a31e4d08fe8e82b30f"
+      "date": "2026-12-06",
+      "sha256": "5f523d991ad55f3e494a404be08d023fc2f6c5fb00ef0bd7b041030e646b3f47"
     },
     {
       "path": "assets/models/market_stall_b.glb",
@@ -1217,8 +1591,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1f6820251b04ecf17d44f409f200b758390ffb7385036e390c794e861ccda5fc"
+      "date": "2026-12-06",
+      "sha256": "1ac373cd0a255d69f5673bed6f83695ea2276784d0e509062f8735bc6573ce3e"
     },
     {
       "path": "assets/models/market_stall_c.glb",
@@ -1227,8 +1601,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "ae832741aaff1445cad8ca86754e17b4223013a4c984cb76c15249bbbab9fe4b"
+      "date": "2026-12-06",
+      "sha256": "1a705b08615c70dd64da6ab8c9f52b89cafa11bdb45e3854ae06169827513323"
     },
     {
       "path": "assets/models/nephilim_a.glb",
@@ -1257,7 +1631,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "78312bfa7ce1ee10824eab0b43339278f27512b8bcdb217d5a0e745ce2940108"
+      "sha256": "bb1a44d0c2ef6ce07dc962c8a16e85e9c5d037f949561a374a6ceefbb12cc80e"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1286,7 +1660,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "1b3f154597e4b8ae492879aeed3683fdea8c66c21dac11cc1d13af6f398e6cf5"
+      "sha256": "f537a86578e2063f95b4d2a8c0e0d23dcd58ec60923a0986a655c6a4100fcfc4"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1315,7 +1689,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "aaafae8e64b9ff564fc1c88e69869e028ca800baeaf9e71708bb8ba9e1b65a9c"
+      "sha256": "d1f3bb76c3f0df2e64eda4d63a88c99acf3f1a5cd2a18c2bc87b4b74247c58b3"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1344,7 +1718,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "83f9263c0e2a14bdcdba7c2a9e73e2f41cf937a85133ea9b2e7dbd88cba4fb02"
+      "sha256": "306748cf30132201b2aa0b75c600016bce8b131b8336bcd8a117e7fb084f7abb"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1373,7 +1747,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a38259787f5957df1242ad96ed79bac67f305ec5ac39a615b2dd4f9bcdb23a28"
+      "sha256": "d7042899dd461f2a05fad873f102c342ad0e4e7e4c4fe6f8ab374f8831cea99d"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1402,7 +1776,27 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "ebfb33717a515612bc0949d877388f3d2c673e28c9890c3ae7f982fdef336fb6"
+      "sha256": "0befd6bec735a7c49e4c113d3c95a3582c9139b43c5cbf4a668506e64068a264"
+    },
+    {
+      "path": "assets/models/pebbles_a.glb",
+      "kind": "model",
+      "title": "Pebbles and a few cobbles on a river bank, angular",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "d19d30c47cfd59c1a4ba576ae6006aa8d39f076b0f30f19b778e6eebad45a7fd"
+    },
+    {
+      "path": "assets/models/pebbles_b.glb",
+      "kind": "model",
+      "title": "Pebbles on a river bank, angular",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "d157f747551e88700f83738c45187150da1e29dc82f494d8607b39c8369eab7a"
     },
     {
       "path": "assets/models/pegs_line.glb",
@@ -1421,8 +1815,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "74f8eebad663e88973f87043b01875f5ed3a95d2cc8017ecfd76805a1c2dc748"
+      "date": "2026-12-06",
+      "sha256": "f7c81716c736e43ba48eafcc97ac75d590919b2c1e4fde27513562ef04e8e4ae"
     },
     {
       "path": "assets/models/plank_stack.glb",
@@ -1433,6 +1827,26 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "40f9cd7a7484d8231333a28e646becc7eb6d0910bda8e4bcf99541f86851abb0"
+    },
+    {
+      "path": "assets/models/reeds_a.glb",
+      "kind": "model",
+      "title": "Clump of shore reeds leaning at a slant",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "f2ed42a6634a6bd694c71f467d0064876e9b7d57491bffbae0bf655e93582f51"
+    },
+    {
+      "path": "assets/models/reeds_b.glb",
+      "kind": "model",
+      "title": "Clump of shore reeds, small",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "9b55ba58668641dbaa56c7430308ae68ba59231ffd628e875ae7008b872c6d20"
     },
     {
       "path": "assets/models/rock_boulder_a.glb",
@@ -1475,6 +1889,26 @@
       "sha256": "fe5c97e3576bab8065dedde88ea389fe02a70619873b617dffe5a168c43ba21f"
     },
     {
+      "path": "assets/models/rock_forest_a.glb",
+      "kind": "model",
+      "title": "Low mossy rock on the forest floor",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "2cab967454b860bf09b6e63303a3e83bc82371b0ccaf2df4ed2d711b28253e81"
+    },
+    {
+      "path": "assets/models/rock_forest_b.glb",
+      "kind": "model",
+      "title": "Small mossy rock on the forest floor",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "02d4c5ee5cc2f509d750900657a463808329839cebe2550a4dd4c6c4fa1245e7"
+    },
+    {
       "path": "assets/models/rock_outcrop.glb",
       "kind": "model",
       "title": "Rock outcrop of tilted layered slabs for hill flanks",
@@ -1495,14 +1929,44 @@
       "sha256": "362f93369025818e639e409903abf6ba647787d83de2b0e804e234839c4063c5"
     },
     {
+      "path": "assets/models/scrub_a.glb",
+      "kind": "model",
+      "title": "Low scrub, uneven clumps of leafy sprigs, wider than tall",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "73f14c4ffb064d1c8935cd7112d47fafe31df78ba59d5dfd94d7babb65565fac"
+    },
+    {
+      "path": "assets/models/scrub_b.glb",
+      "kind": "model",
+      "title": "Low scrub, small",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "cd4207ac61c3e9ce14502249a3a27c06737bab9b3e7fed193ec93309f85b55e7"
+    },
+    {
+      "path": "assets/models/scrub_c.glb",
+      "kind": "model",
+      "title": "Low scrub, broad",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "a9f3bfa9538e36b4a8e0d2dfea06f10628dd7963add5eece28dfeffd2ed44e81"
+    },
+    {
       "path": "assets/models/settlement_cluster_a.glb",
       "kind": "model",
       "title": "Houses standing close together, roof to roof (settlement)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "f5e0d0d08d9a8c368969da46ef881e43bfc57548e50311ade134805f3ab3750e"
+      "date": "2026-12-06",
+      "sha256": "dc594c4e225017004e6b094910d0b0f1c7a40f072e700db4d4401e2a98f5021d"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
@@ -1511,28 +1975,50 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "40bd06c651ac325720c93b344df58071dca34c9dfd4b8000a6dbdf945d83cf31"
+      "date": "2026-12-06",
+      "sha256": "8a35523c388c752e6a5ca986fd87b85fa501cce91e6c4101533974748d0dd7df"
     },
     {
       "path": "assets/models/sheep_grazing.glb",
       "kind": "model",
-      "title": "Sheep, grazing",
-      "source": "tools/blender/models_camp.py",
+      "title": "Sheep, grazing: our ewe on the pack's skeleton, head down in the eating clip",
+      "source": "tools/blender/models_animals.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "028c6bfc3a6e20d2c7f95b223c55541b5b6d3e4ed9f8349a7bc5745c153af015"
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "21aff0dc477d3495f27a8e110d5e8cf253d843136b81f05f3a139227493a9730"
     },
     {
       "path": "assets/models/sheep_standing.glb",
       "kind": "model",
-      "title": "Sheep, standing",
-      "source": "tools/blender/models_camp.py",
+      "title": "Sheep, standing: our ewe on the pack's skeleton, in a frame of the idle clip",
+      "source": "tools/blender/models_animals.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c8909551309588323b2f6cd86f9cb6048088db49630262ffe3916b812e0c9661"
+      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
+      "builtOn": [
+        {
+          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
+          "author": "Quaternius",
+          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "date": "2026-12-06",
+      "sha256": "8579dc9a87579c4bea08661cc6a3c4ad277fb85f009742f34b9c7e307fc916c6"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",
@@ -1551,8 +2037,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "3a9cf2c92c021b6dffaf98f69f6efc8c26c07daea02ab0b3247ef0d37d2d5d60"
+      "date": "2026-12-06",
+      "sha256": "ab25d24a4e8bdcb7f50f298571cc6b2fdf34c29d59de460562376b783db6a46d"
     },
     {
       "path": "assets/models/store_home.glb",
@@ -1561,8 +2047,18 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5d6db3724e70a8f42ab2ec5c79484c0b5d03fa77dffb089728e8720e2be12334"
+      "date": "2026-12-06",
+      "sha256": "0eb3440badd0d6eab3f27f670b59f97236f903b524d4ff63a867101114ac2215"
+    },
+    {
+      "path": "assets/models/stump_old_a.glb",
+      "kind": "model",
+      "title": "Old stump of a tree that broke long ago, weathered and mossy",
+      "source": "tools/blender/models_plants.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "28e700e62d086f522631038a212338f262d01b35f28c95ce3e4c0d9b8978d49f"
     },
     {
       "path": "assets/models/tar_heap.glb",
@@ -1601,8 +2097,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2206b26d4edd44f2770df40c19dc7d67a5509cafe543f094c69d880b4dc13ce0"
+      "date": "2026-12-06",
+      "sha256": "1fa5c49173a96bd287551b5951cb7ac4549d6c2889261cdb9c8c2170917ee65b"
     },
     {
       "path": "assets/models/tent_shelter.glb",
@@ -1611,8 +2107,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "b1c63644f7108e7e5c05530ef080bf1518c7a7a1b7735aff7ece9c72cb3ea9a3"
+      "date": "2026-12-06",
+      "sha256": "438bda11ab26da587c3521df2de24194795009f26b09934654f3b0570f28ba62"
     },
     {
       "path": "assets/models/tent_small.glb",
@@ -1621,8 +2117,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "57bfa60acf2237ebe1f40748f95dbb66767dafae2512bf3e6bc5085f00d9110c"
+      "date": "2026-12-06",
+      "sha256": "e2a8c0a27f6feb230119ae744b2dc3df0808e7637174ad88ec220ccc7f6b7bef"
     },
     {
       "path": "assets/models/tool_adze.glb",
@@ -1711,7 +2207,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8cd5a9be76f6cfa7e372fc849c363050c8ace453ca5696a2ac63737b8a386879"
+      "sha256": "5d66902d241d7d6fb6f0a806a2d803f907fe96c42021fc4b2f3a06027be19bac"
     },
     {
       "path": "assets/models/villager_herder_lod1.glb",
@@ -1740,7 +2236,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f0574a10eb548443a5f219c843b15b3ef2ce9347d531268fc3db549407e0a152"
+      "sha256": "3a5b0ff451c507f1dd375923176ac36044c46893c2888463cb755a9177060663"
     },
     {
       "path": "assets/models/villager_man_a.glb",
@@ -1769,7 +2265,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "74703442777f73665bdcd6c602e21e42cf222574efe846bf101c843b0c41748a"
+      "sha256": "6087aa9f7bae794781479f5260075392a28484be9e395f539b38db33f2493ce1"
     },
     {
       "path": "assets/models/villager_man_a_lod1.glb",
@@ -1798,7 +2294,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f09c9a315c9bfd5e7359bea52a6de17c11cf3f548f1b9a1212fdec2c36015341"
+      "sha256": "062909bed700d8838a3f0adc213bc6b323ed68dcb8b3570fec3efa75f781f04d"
     },
     {
       "path": "assets/models/villager_man_b.glb",
@@ -1827,7 +2323,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "b95cc42af2897b3ec174a93d20622bce7dbd5a686a6fbafe396e4ac3c105cbba"
+      "sha256": "bbf2f589c7aa882de86775b44158373e4f8824cdad1260dbfaea5ac61b702683"
     },
     {
       "path": "assets/models/villager_man_b_lod1.glb",
@@ -1856,7 +2352,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "56b67fe78d7f84d8b41584951c6284e9642643a8a8a44b9b8784feb497167cc3"
+      "sha256": "d05a9a53e1947ee4aa6f4816a20bdd18db60e09c9b0bd6c8a1d18a3b2a7d3534"
     },
     {
       "path": "assets/models/villager_man_c.glb",
@@ -1885,7 +2381,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "72bb0fd3b61d5ec84f6b399f0a67da32c5fa8838d56f76731a56fb9a28da1563"
+      "sha256": "afdd2021df02e18f83b1094e88e078a17f20c010479bb038d1167c83a7c50df8"
     },
     {
       "path": "assets/models/villager_man_c_lod1.glb",
@@ -1914,7 +2410,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "00fd8bb21f8d922a7c659ab84f1f8dcec35ef115081cf3af3057a9e0d99a9d5d"
+      "sha256": "eaa7ae0ec722a51c35ebeefa8fdb8350fd174baf4ecbd09266dfda45c3c65377"
     },
     {
       "path": "assets/models/villager_man_d.glb",
@@ -1943,7 +2439,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "20473d3b8c591d26a828fca3d5851ecd13ae843b0a33883f3e5cd0c9779c976c"
+      "sha256": "0cb200126b9c1db6acb07b60c9f3c875f095f6673606373fa33969d6fd13bee8"
     },
     {
       "path": "assets/models/villager_man_d_lod1.glb",
@@ -1972,7 +2468,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a502bf8e3355ee064730b21a4ba6b178714ce3514edce6f9a551ee700a07054c"
+      "sha256": "a15b0cc8c1efe42ceb10394422ae1fbf0fd2340d1cf2a6dbb3f118aea9ac79d1"
     },
     {
       "path": "assets/models/villager_moves.glb",
@@ -2011,7 +2507,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "3ecf99757a583463b699d7f208bfce7d82dfed4152675a99ea769f0b18c6a976"
+      "sha256": "4e331f0b05b7e419f5895849d42d628822e1622c5c65865ac0c4e0241eac003b"
     },
     {
       "path": "assets/models/villager_smith_lod1.glb",
@@ -2040,7 +2536,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "46a4dfe6cbe10e8f0c1c76799b4e4ab002b9ff03cc5d7c481c017ca6bb6acffe"
+      "sha256": "710cf375c7b6fc2bc85215cb3c584764c9e0093bab4af35b315454dfcbbeb1a2"
     },
     {
       "path": "assets/models/villager_woman_a.glb",
@@ -2069,7 +2565,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "32a05d8fdc1290ba1c3e60748feb2847fd2d6b57526db2f5a9a31e298e9e82a0"
+      "sha256": "e29de1ff83bf37a7d73ed23f31ad0f3d297609a3b3f64be1dba11138110d926f"
     },
     {
       "path": "assets/models/villager_woman_a_lod1.glb",
@@ -2098,7 +2594,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "aa1a56136bd8fe1d1dd9e50ca22ae9de6ca719e3b940e87eb402fcedb873f4f6"
+      "sha256": "c9b19bc1736604ce57d0fc5f408cdbb51109a7c52e209b2c0fa3a61ecaa701c3"
     },
     {
       "path": "assets/models/villager_woman_b.glb",
@@ -2127,7 +2623,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "698225cda29cdccdef067822fe922acf4983fb312597f4a46107ffe7fd198190"
+      "sha256": "668aa06446f4d5423628bf2996c2578fb8577893549331216df063d1dd205832"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -2156,7 +2652,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0bc3540e490166a137a6a962559314e40e5a51dec9ea446aec6f4468ee008d9"
+      "sha256": "82c7c34285efd7953668b48e008e3b4bf49e74d5e8cd64b6f9da2fd5e5f9d33f"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -2185,7 +2681,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "93fd0a95b816443b3f9943abc85e0dc4667c3e485747447c8ae3322acdaf7e1b"
+      "sha256": "dab3bdd96090e630396d6ba00bee1082d069bfc57bb91b2a26eb95d7b59e48c4"
     },
     {
       "path": "assets/models/villager_woman_c_lod1.glb",
@@ -2214,7 +2710,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0ac1b006c9f6e0e617d422e78ea35185a46158d8c828de1c9a36c9b08bd21233"
+      "sha256": "be2ebfd9d50b3884384ef126527e54695ab58385897b8c3a46dbd40251538de9"
     },
     {
       "path": "assets/models/villager_woman_d.glb",
@@ -2243,7 +2739,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c4dabd8cdee9772faf53c256a0b9884820e952192661b8e3a2cb6029abf6532d"
+      "sha256": "b4b05302d36ce34420b5ccb615ef1e90d4d213cc73b8a26f448dcaea19239583"
     },
     {
       "path": "assets/models/villager_woman_d_lod1.glb",
@@ -2272,7 +2768,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0d8ef286d2d52063a475ede57d2ac2bc5f31526142a86ae5d57f39ab0e5f56e"
+      "sha256": "dc69bc1730e4df3c76828a4bbd51df6d9e2a71b398c12d16d9fa9a24370ee2c5"
     },
     {
       "path": "assets/models/wall_end.glb",
@@ -2281,8 +2777,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "9d66360c37a178a28dc7ecd72d6c65f9c0915d03f6f6bb844ec841fdd1072108"
+      "date": "2026-12-06",
+      "sha256": "d1998ab696887b3efef5331aedcc61c551ee3dbd9ea14082b70c5bc4cfea926f"
     },
     {
       "path": "assets/models/wall_gap.glb",
@@ -2291,8 +2787,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "42da578e8399d52f22ffed6b1eac1181623aa5fdfb9250a91cdc979ca37e3bab"
+      "date": "2026-12-06",
+      "sha256": "458a509fb6a4a417b5c4cb0eeaae343f42fd413e039deb748c17d0045af8fd41"
     },
     {
       "path": "assets/models/wall_straight.glb",
@@ -2301,8 +2797,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "b8bf87be4aebb576b51b86e605f09f51e55a9ae4f43d62765ee046c12a66b409"
+      "date": "2026-12-06",
+      "sha256": "32abd0a71375d1aac839c269291012cd7fa5233ee9267b51dc93b3f0345a0f5d"
     },
     {
       "path": "assets/textures/bark_conifer/bark_conifer_color.webp",
@@ -2521,8 +3017,8 @@
       "source": "tools/blender/textures.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "209c5fae229dfb84edfda70617a5a0d96d223456a28e762d6b88393271f91f11"
+      "date": "2026-12-06",
+      "sha256": "ec65c778485ce781ddcfe9890146b3687637902b000cf56f213557ddd56df367"
     },
     {
       "path": "assets/textures/needle_cards/needle_twig.png",
@@ -2533,6 +3029,262 @@
       "licence": "own",
       "date": "2026-12-05",
       "sha256": "7eb88afa6958dab85efe7282dbdb584b2ab7ead155a795f3dee0c729daaebc60"
+    },
+    {
+      "path": "assets/textures/plant_cards/fern_frond.png",
+      "kind": "texture",
+      "title": "Plant card: a fern frond with leaflets slanting forward along its stem, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "7d47a8190aa75d684a0434b6ac696735d5208d52e7f105b573537d36e1265a04"
+    },
+    {
+      "path": "assets/textures/plant_cards/grass_tuft.png",
+      "kind": "texture",
+      "title": "Plant card: a tuft of grass blades fanning from one root, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "4cdbe7fc1b3013387ae93cdcaaae601bbe1c2c459ab0cdd88bf5fc11bda0cc3e"
+    },
+    {
+      "path": "assets/textures/plant_cards/reed_stems.png",
+      "kind": "texture",
+      "title": "Plant card: reed stems fanning at a slant with long leaves, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "954b1a23ec04226291d7809e5cd6d36a74420ad3747a7bd1aa4f12fca93cea62"
+    },
+    {
+      "path": "assets/textures/plant_cards/scrub_sprig.png",
+      "kind": "texture",
+      "title": "Plant card: a woody sprig of low scrub with small oval leaves, grey-scale with alpha, painted by our own script",
+      "source": "tools/blender/textures.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "sha256": "c7dd9677f01f95428ea1c6f1b6d42457b3c12eb44e767b497162353b2de85d67"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_ham.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Ham: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_ham.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "7d22c262cbf845175247ccc964216c82e80efdeb5042c2361656d4ba66be3e6b"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_ham_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Ham's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_ham_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "62b83a62ba3e4b8920ad15ed44785470fda4b3bf6d93e606fb1b5232dc0f8d9d"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_japheth.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Japheth: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_japheth.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "ca339703bb3193c54033d8b644311fc2375d2f90bae2d081f649ed0dbc81cbb4"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_japheth_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Japheth's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_japheth_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "ea841a728b7b27d34c9ab3a2f4f79f5bce4d450c8af56b264536a188e94eb4a0"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_noah.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Noah: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_noah.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "c19e3fd635c2e50ffda45a302c7089307293abe821938d1f29a94dbdb6c2e3f1"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_noah_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Noah's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_noah_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "1bcd8275e2d8442cfd0d9d22b99630d8328d71ad3ccaeb28fa4911ac51aedd8c"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_shem.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Shem: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_shem.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "d56acb4f0e096c28b3445ba8f37b58bc9990595d091a4cb685d6896810f79bb7"
+    },
+    {
+      "path": "assets/textures/portraits/portrait_shem_wife.webp",
+      "kind": "texture",
+      "title": "Portrait tile of Shem's wife: head and shoulders, three-quarter view, 256 px, for the family row of the interface",
+      "source": "tools/blender/portraits.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-06",
+      "conversion": "rendered from assets/models/figure_shem_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        }
+      ],
+      "sha256": "d506f059a7cbcf3e6a719e8d929b66539b61dea14f82ca621e70a3665c40d561"
     },
     {
       "path": "assets/textures/rock/rock_color.webp",
@@ -2779,6 +3531,17 @@
       "date": "2026-12-05",
       "note": "Mesh data extracted by tools/blender/figures_base.py (--extract-heads) with Blender's OBJ importer from human_head_basemesh_male.obj (sha256 712a3178ae870ce4639b2e14ca1e4d3d7d5a9376eeaea0a4ede7231aacd1b72a) and human_head_basemesh_female.obj (sha256 57fc5d2aaffee97f801c823b0e27a30ac68bace3fae801f61c39d9da315db27d), downloaded 2026-12-05 from the source page; its licence field read that day says CC0 and links to the CC0 deed. The originals are not kept in the repository.",
       "sha256": "b24c36c6e015ff58481c531f396b377d2fa154002906222dc0555b7b36c1d0fd"
+    },
+    {
+      "path": "tools/blender/base/quaternius_animals.json",
+      "title": "Herd animals' base: the cow's and the bull's meshes, weights and skeleton, and the cow's clips walk, idle, idle_headlow and eating (nothing else of the pack is kept)",
+      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "author": "Quaternius",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "date": "2026-12-06",
+      "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). The originals are not kept in the repository.",
+      "sha256": "21316b8a994cc2e649f9134efcf7fc65ea67d8a74f21e2490e6334c3469a3dd1"
     }
   ]
 }

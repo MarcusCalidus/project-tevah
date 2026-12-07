@@ -10,6 +10,8 @@ import type { SkillId, SkillInfo } from '../../sim/index.ts';
 import { t } from '../../i18n/index.ts';
 import { button, el, mountRoot } from '../panels/base.ts';
 import type { Mounted } from '../panels/base.ts';
+import { pebbles } from '../play/ark-progress.ts';
+import { toolPicture } from '../play/tools.ts';
 
 export interface SkillsDeps {
   readonly skills: readonly SkillInfo[];
@@ -87,7 +89,10 @@ export function mountSkills(host: HTMLElement, deps: SkillsDeps): Mounted {
       else if (state === 'locked' && info.requires) stateLine.textContent = t('ui.skills.state_needs', { skill: t(skillKey(info.requires)) });
       else if (state === 'learning') stateLine.textContent = t(isFocus ? 'ui.skills.state_focus' : 'ui.skills.state_learning', { points: info.points, cost: info.cost });
       else stateLine.textContent = t('ui.skills.state_open');
-      card.append(name, effect, stateLine);
+      // The skill's tool at a slant beside its name, and its progress as pebbles (points over cost; learned: all).
+      const head = el('div', 'skill-head');
+      head.append(toolPicture(info.skill), name);
+      card.append(head, effect, stateLine, pebbles(t(skillKey(info.skill)), info.learned ? 1 : info.cost > 0 ? info.points / info.cost : 0));
       if (deps.readOnly === true) {
         // Nothing to press.
       } else if (isFocus) {

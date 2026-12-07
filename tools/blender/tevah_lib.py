@@ -28,6 +28,11 @@ MATERIALS = {
     "needles": {"roughness": 0.85, "metallic": 0.0},
     "needle_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
     "cypress_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    # the ground's dressing (models_plants.py): plant cards painted by textures.py
+    "grass_card": {"roughness": 0.9, "metallic": 0.0, "card": True},
+    "scrub_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    "fern_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
+    "reed_card": {"roughness": 0.85, "metallic": 0.0, "card": True},
     "wood_hewn": {"roughness": 0.8, "metallic": 0.0},
     "wood_end": {"roughness": 0.85, "metallic": 0.0},
     "mud_wall": {"roughness": 0.95, "metallic": 0.0},
@@ -404,22 +409,28 @@ class Builder:
             loop_i += len(idx)
         mesh.validate(clean_customdata=False)
         mesh.update()
-        # Hard edges where smooth faces meet at a sharp angle.
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        lim = math.radians(sharp_angle_deg)
-        for e in bm.edges:
-            if len(e.link_faces) == 2:
-                f1, f2 = e.link_faces
-                if f1.smooth and f2.smooth and f1.normal.angle(f2.normal, 0.0) > lim:
-                    e.smooth = False
-        bm.to_mesh(mesh)
-        bm.free()
+        mark_sharp(mesh, sharp_angle_deg)
         mesh.color_attributes.active_color = mesh.color_attributes["Color"]
         mesh.color_attributes.render_color_index = 0
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         return obj
+
+
+def mark_sharp(mesh, sharp_angle_deg):
+    """Hard edges where smooth faces meet at a sharp angle (also run again on a decimated low-detail
+    mesh: edge collapse keeps the faces' smooth flag but not the hard edges, and a box whose edges
+    are all soft is lit as a blob, its walls shaded from corner to corner instead of by the sun)."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    lim = math.radians(sharp_angle_deg)
+    for e in bm.edges:
+        if len(e.link_faces) == 2:
+            f1, f2 = e.link_faces
+            if f1.smooth and f2.smooth and f1.normal.angle(f2.normal, 0.0) > lim:
+                e.smooth = False
+    bm.to_mesh(mesh)
+    bm.free()
 
 
 def _perimeter(prof):
@@ -608,5 +619,5 @@ def export_glb(obj, path):
 
 __all__ = [
     "Builder", "MATERIALS", "rng_for", "n3", "fbm", "lerp", "smoothstep", "col_mix", "col_scale", "linear", "mix",
-    "ring_profile", "chamfer_profile", "path_line", "rot_z", "rot_xyz", "bake_ao", "reset_scene", "export_glb", "Vector", "Matrix",
+    "ring_profile", "chamfer_profile", "path_line", "rot_z", "rot_xyz", "bake_ao", "mark_sharp", "reset_scene", "export_glb", "Vector", "Matrix",
 ]

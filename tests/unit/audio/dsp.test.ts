@@ -3,9 +3,11 @@ import { renderStroke } from '../../../src/audio/dsp/drum.ts';
 import type { Stroke } from '../../../src/audio/dsp/drum.ts';
 import { harpString, renderPluck } from '../../../src/audio/dsp/pluck.ts';
 import { HALL, renderImpulse } from '../../../src/audio/dsp/room.ts';
+import { BLOWS, renderBlow, renderBubble } from '../../../src/audio/dsp/work.ts';
+import type { Blow } from '../../../src/audio/dsp/work.ts';
 import { frequencyOf, midiOf } from '../../../src/audio/pitch.ts';
 import { seededRandom } from '../../../src/audio/rng.ts';
-import { brightness, centsOff, decibels, peak, rms } from './measure.ts';
+import { brightness, centsOff, decibels, peak, rms, strengthAt } from './measure.ts';
 
 const RATE = 48000;
 const finite = (samples: Float32Array): boolean => samples.every((sample) => Number.isFinite(sample));
@@ -123,6 +125,99 @@ describe('the drum strokes', () => {
   it('differ a little from take to take, and not at all for the same seed', () => {
     expect(Array.from(render('dum', 1))).toEqual(Array.from(render('dum', 1)));
     expect(Array.from(render('dum', 1))).not.toEqual(Array.from(render('dum', 2)));
+  });
+});
+
+describe('the blows of the tools', () => {
+  const render = (blow: Blow, seed = 1): Float32Array => renderBlow({ blow, sampleRate: RATE, seed });
+  const bright = (samples: Float32Array): number => brightness(samples, RATE, 0, samples.length);
+  /** Seconds until the sound has fallen 30 dB under its loudest hundredth of a second, and stays there. */
+  const rings = (samples: Float32Array): number => {
+    const step = Math.round(0.01 * RATE);
+    const levels: number[] = [];
+    for (let from = 0; from + step <= samples.length; from += step) levels.push(rms(samples, from, from + step));
+    const floor = Math.max(...levels) * 10 ** (-30 / 20);
+    return (levels.findLastIndex((level) => level > floor) + 1) * 0.01;
+  };
+
+  it.each(BLOWS)('%s is a blow: at once at its loudest, within full scale, over in half a second or so, and silent at its end', (blow) => {
+    const samples = render(blow);
+    expect(finite(samples)).toBe(true);
+    expect(peak(samples)).toBeLessThanOrEqual(0.9001);
+    expect(Math.abs(samples[0] as number)).toBeLessThan(0.01);
+    expect(samples.length / RATE).toBeLessThanOrEqual(0.6);
+    // Its loudest moment lies in its first hundredth of a second.
+    const loudest = samples.reduce((at, sample, index) => (Math.abs(sample) > Math.abs(samples[at] as number) ? index : at), 0);
+    expect(loudest / RATE).toBeLessThan(0.012);
+    expect(decibels(rms(samples, samples.length - 0.03 * RATE, samples.length) / rms(samples, 0, 0.03 * RATE))).toBeLessThan(-35);
+  });
+
+  it('the axe is the heaviest and the deepest; the adze is lighter and brighter than the axe', () => {
+    for (const other of ['adze', 'mallet', 'hammer'] as const) {
+      expect(peak(render('axe'))).toBeGreaterThan(peak(render(other)));
+      expect(bright(render('axe'))).toBeLessThan(bright(render(other)));
+    }
+    expect(bright(render('adze'))).toBeGreaterThan(1.5 * bright(render('axe')));
+  });
+
+  it('wood is struck and gone, iron rings: the hammer on the anvil sounds longer and far brighter than any blow on wood', () => {
+    for (const wood of ['axe', 'adze', 'mallet'] as const) {
+      expect(rings(render('hammer'))).toBeGreaterThan(rings(render(wood)));
+      expect(bright(render('hammer'))).toBeGreaterThan(1.5 * bright(render(wood)));
+    }
+    expect(rings(render('mallet'))).toBeLessThan(0.12);
+  });
+
+  it('the mallet is a knock with a pitch of its own: one mode stands out over its neighbours', () => {
+    const samples = render('mallet');
+    const at = (frequency: number): number => strengthAt(samples, RATE, frequency, 0, Math.round(0.08 * RATE));
+    expect(at(524)).toBeGreaterThan(2 * at(340));
+    expect(at(524)).toBeGreaterThan(2 * at(700));
+  });
+
+  it.each(BLOWS)('%s differs a little from blow to blow, and not at all for the same seed', (blow) => {
+    expect(Array.from(render(blow, 1))).toEqual(Array.from(render(blow, 1)));
+    expect(Array.from(render(blow, 1))).not.toEqual(Array.from(render(blow, 2)));
+    // Another blow of the same tool is still that tool: about as bright.
+    expect(bright(render(blow, 2)) / bright(render(blow, 1))).toBeGreaterThan(0.7);
+    expect(bright(render(blow, 2)) / bright(render(blow, 1))).toBeLessThan(1.4);
+  });
+});
+
+describe('a bubble of tar', () => {
+  const render = (size: number, seed = 1): Float32Array => renderBubble({ sampleRate: RATE, seed, size });
+
+  it('is short, low and soft-edged: it swells before it bursts, and ends in silence', () => {
+    for (const size of [0, 0.5, 1]) {
+      const samples = render(size);
+      expect(finite(samples)).toBe(true);
+      expect(peak(samples)).toBeLessThanOrEqual(0.6001);
+      expect(samples.length / RATE).toBeLessThan(0.35);
+      // Unlike a blow, it is not loudest at its start.
+      expect(rms(samples, 0, 0.01 * RATE)).toBeLessThan(0.5 * rms(samples, 0.04 * RATE, 0.06 * RATE));
+      expect(brightness(samples, RATE, 0, samples.length)).toBeLessThan(900);
+      expect(decibels(rms(samples, samples.length - 0.03 * RATE, samples.length) / peak(samples))).toBeLessThan(-35);
+    }
+  });
+
+  it('is lower and slower when it is big', () => {
+    expect(brightness(render(1), RATE, 0, 0.1 * RATE)).toBeLessThan(brightness(render(0), RATE, 0, 0.1 * RATE));
+    expect(render(1).length).toBeGreaterThan(render(0).length);
+  });
+
+  it('rises in pitch as it opens', () => {
+    const samples = render(0.5);
+    const crossings = (from: number, to: number): number => {
+      let count = 0;
+      for (let i = Math.round(from * RATE) + 1; i < Math.round(to * RATE); i++) if ((samples[i - 1] as number) < 0 && (samples[i] as number) >= 0) count++;
+      return count / (to - from);
+    };
+    expect(crossings(0.07, 0.105)).toBeGreaterThan(1.15 * crossings(0, 0.035));
+  });
+
+  it('is the same for the same seed, and another one for another', () => {
+    expect(Array.from(render(0.5, 3))).toEqual(Array.from(render(0.5, 3)));
+    expect(Array.from(render(0.5, 3))).not.toEqual(Array.from(render(0.5, 4)));
   });
 });
 

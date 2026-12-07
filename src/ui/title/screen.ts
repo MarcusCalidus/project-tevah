@@ -10,6 +10,7 @@ import type { RaisedNoticeId, SavingStatus, Stored } from '../../app/controller-
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import { button, el, externalLink, mountRoot } from '../panels/base.ts';
+import { titlePicture } from './picture.ts';
 import type { Mounted } from '../panels/base.ts';
 import { continueAction, keepThisAction, newGameStep, takeStoredAction, titleModel } from './flow.ts';
 import type { NewGameStep, Spot, StoredLine, TitleAction, TitleInputs } from './flow.ts';
@@ -269,7 +270,9 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     small.append(externalLink('aside-link', PROJECT_PAGE, 'ui.title.project_link'));
     intro.append(small, el('p', 'title-hint', 'ui.title.project_hint'));
     body.append(intro, choices());
-    root.append(body);
+    const picture = el('div', 'title-picture');
+    picture.append(titlePicture());
+    root.append(picture, body);
     if (focusedRole) root.querySelector<HTMLElement>(`[data-role="${focusedRole}"]`)?.focus();
   }
 

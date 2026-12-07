@@ -40,7 +40,7 @@ import { join, relative, sep } from 'node:path';
 import { isLicenceFile } from '../asset-check/check.ts';
 import { CREDITS_PATH, renderCredits } from './credits.ts';
 
-export type AssetKind = 'model' | 'texture' | 'font';
+export type AssetKind = 'model' | 'texture' | 'font' | 'sample' | 'ambience' | 'narration';
 
 export interface AssetEntry {
   path: string;
@@ -52,6 +52,9 @@ export interface AssetEntry {
   licencePage?: string;
   date: string;
   conversion?: string;
+  changed?: boolean;
+  subject?: string;
+  decision?: number | string;
   builtOn?: BuiltOn[];
   sha256: string;
 }
@@ -84,7 +87,7 @@ export interface Manifest {
 /** The folder of third-party data that the build reads (it never ships). */
 export const BUILD_INPUT_DIR = 'tools/blender/base';
 
-const KINDS: readonly string[] = ['model', 'texture', 'font'];
+const KINDS: readonly string[] = ['model', 'texture', 'font', 'sample', 'ambience', 'narration'];
 const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'] as const;
 
 function walk(dir: string): string[] {
@@ -139,7 +142,10 @@ export function updateManifest(root: string, manifest: Manifest, today: string, 
       if (!existsSync(join(root, entry.source))) problems.push(`${entry.path}: licence "own" needs "source" to be a script in the repository`);
     } else {
       const standard = entry.kind === 'font' ? 'OFL-1.1' : 'CC0-1.0';
-      if (entry.licence !== standard) problems.push(`${entry.path}: licence "${entry.licence}" is not "own" or ${standard}`);
+      // The asset check (tools/asset-check/check.ts) judges the licence of every kind; here only what it lets through is not a problem.
+      const recording = (entry.kind === 'sample' || entry.kind === 'ambience') && (entry.licence === 'CC-BY-4.0' || entry.licence === 'CC0-1.0');
+      const credited = entry.kind === 'model' && /^CC-BY-\d\.\d$/.test(entry.licence) && (entry.subject === 'animal' || entry.subject === 'person');
+      if (entry.licence !== standard && !recording && !credited && entry.decision === undefined) problems.push(`${entry.path}: licence "${entry.licence}" is not "own" or ${standard}`);
       if (!entry.licencePage) problems.push(`${entry.path}: a third-party file needs "licencePage"`);
     }
   }

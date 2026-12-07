@@ -1,6 +1,6 @@
 /** Plain logic of the play screen, without the DOM: easy to test. */
 import { MEMBERS, getMap, hexIndex, neighbours } from '../../sim/index.ts';
-import type { GameEvent, MemberId, Order, SeasonPlan } from '../../sim/index.ts';
+import type { GameEvent, MemberId, Order, SeasonPlan, SectionId } from '../../sim/index.ts';
 
 /** The hex an order names, or null for an order without one (stay). */
 export function orderHex(order: Order | undefined): number | null {
@@ -116,4 +116,35 @@ export function stepHex(from: number, key: ArrowKey): number {
 export function endangered(plan: SeasonPlan, isThreatened: (hex: number) => boolean | null, member: MemberId): boolean {
   const hex = orderHex(plan.orders[member]);
   return hex !== null && isThreatened(hex) === true;
+}
+
+/**
+ * What the round button that ends the season says it is still waiting for, most pressing first. Only members are counted
+ * (those without an order); nothing else is counted anywhere: no evenings, no prayers, no warnings (CONTRIBUTING section 2).
+ */
+export type EndLabel =
+  | { readonly kind: 'idle'; readonly count: number }
+  | { readonly kind: 'design' }
+  | { readonly kind: 'worship' }
+  | { readonly kind: 'ready' };
+
+export function endLabel(plan: SeasonPlan, designMissing: readonly SectionId[]): EndLabel {
+  const count = idleMembers(plan).length;
+  if (count > 0) return { kind: 'idle', count };
+  if (designMissing.length > 0) return { kind: 'design' };
+  if (plan.worship === 'none') return { kind: 'worship' };
+  return { kind: 'ready' };
+}
+
+/** The layouts of the play screen, from the window: where the parts stand and what is folded (docs/development.md). */
+/** The least height at which the wide layout has room for the selection panel and "this season" open together. */
+export const FULL_MIN_HEIGHT = 740;
+
+export type Layout = 'full' | 'mid' | 'narrow' | 'phone';
+
+export function layoutFor(width: number, height: number): Layout {
+  // A low window (a phone held sideways, or a wide window under 740 px high) has no room for "this season" open beside the map.
+  if (height <= 500 || (width >= 1100 && height < FULL_MIN_HEIGHT)) return 'phone';
+  if (width >= 1100) return 'full';
+  return width >= 700 ? 'mid' : 'narrow';
 }

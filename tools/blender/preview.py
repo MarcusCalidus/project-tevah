@@ -23,6 +23,10 @@ files' own joints and inverse bind matrices, as the game will do it.
     blender ... --python tools/blender/preview.py -- --ark [a,b,c,d,e,f]
 writes the ark's sheets into tools/out/models/ark/ (tools/blender/preview_ark.py says which).
 
+    blender ... --python tools/blender/preview.py -- --animals
+writes the herd animals' sheets into tools/out/models/animals/ (tools/blender/preview_animals.py says
+which; set TEVAH_OLD_ANIMALS to a folder with the earlier still models for the comparison).
+
     blender ... --python tools/blender/preview.py -- --stand
 writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
 20 m hex, planted as the game plants a wood (a 2.6 m grid with 0.9 m jitter, a clearing in the
@@ -54,6 +58,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 import models_buildings  # noqa: E402
 import models_camp  # noqa: E402
 import models_nature  # noqa: E402
+import models_plants  # noqa: E402
 import models_props  # noqa: E402
 import models_trees  # noqa: E402
 import models_conifers  # noqa: E402
@@ -90,7 +95,14 @@ TILE_METRES = {
     "wood_adzed": 25 * 0.445 / 11,  # the ark's timber (ark_textures.py): eleven tiles to a bay
 }
 # Foliage cards: grey-scale needle pictures with alpha, UVs 0..1 over the whole picture.
-CARDS = {"needle_card": "needle_cards/needle_twig.png", "cypress_card": "needle_cards/cypress_sprig.png"}
+CARDS = {
+    "needle_card": "needle_cards/needle_twig.png",
+    "cypress_card": "needle_cards/cypress_sprig.png",
+    "grass_card": "plant_cards/grass_tuft.png",
+    "scrub_card": "plant_cards/scrub_sprig.png",
+    "fern_card": "plant_cards/fern_frond.png",
+    "reed_card": "plant_cards/reed_stems.png",
+}
 # Which texture set a material borrows when it has none of its own.
 BORROW = {"wood_end": "wood_hewn"}
 
@@ -100,12 +112,13 @@ PAGES = [
     ("houses", ["home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d"]),
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
-    ("animals", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "animal"]),
+    ("animals", ["cattle_standing", "cattle_grazing", "sheep_standing", "sheep_grazing", "goat_standing", "goat_grazing"]),
     ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
     ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
     ("props", [m[0] for m in models_props.MODELS]),
     ("nature", [m[0] for m in models_nature.MODELS]),
+    ("plants", [m[0] for m in models_plants.MODELS]),
 ]
 
 
@@ -367,6 +380,10 @@ def camera(sc, kind, lo, hi):
         return co
     if kind == "low":
         el, az = math.radians(8), math.radians(20)
+    elif kind == "side":
+        el, az = math.radians(PITCH_CLOSE), math.radians(90)
+    elif kind == "back":
+        el, az = math.radians(PITCH_CLOSE), math.radians(180)
     elif kind == "far":
         el, az = math.radians(PITCH_PHONE), 0.0
     else:
@@ -418,8 +435,9 @@ def compose(paths, out):
 
 
 def render_each(names):
-    """One picture per model: the game's closest and phone tilts, a low side view and the top view
-    side by side, close up."""
+    """One picture per model: the game's closest and phone tilts, a low view, the closest tilt from
+    the side and from behind, and the top view side by side, close up. A shape is checked from every
+    side the camera can reach (CONTRIBUTING section 4), not from the front alone."""
     out_dir = os.path.join(OUT, "each")
     os.makedirs(out_dir, exist_ok=True)
     for name in names:
@@ -431,7 +449,7 @@ def render_each(names):
         ground(max(hi.x - lo.x, hi.y - lo.y) * 4 + 30, (lo + hi) / 2)
         size = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
         parts = []
-        for kind in ("tilt", "far", "low", "top"):
+        for kind in ("tilt", "far", "low", "side", "back", "top"):
             co = camera(sc, kind, lo, hi)
             co.data.ortho_scale = size * 1.35 + 0.4
             p = os.path.join(out_dir, f"_{name}_{kind}.png")
@@ -1068,6 +1086,16 @@ def main():
         which = argv[i + 1].split(",") if i + 1 < len(argv) and not argv[i + 1].startswith("--") else None
         preview_ark.run(types.SimpleNamespace(**globals()), which)
         return
+    if "--animals" in argv or "--animals-check" in argv:
+        import types
+
+        import preview_animals
+
+        if "--animals-check" in argv:
+            preview_animals.run_check(types.SimpleNamespace(**globals()))
+        else:
+            preview_animals.run(types.SimpleNamespace(**globals()))
+        return
     if "--stand" in argv:
         os.makedirs(OUT, exist_ok=True)
         render_stand(False)
@@ -1141,4 +1169,5 @@ def main():
         print("page", page, "done")
 
 
-main()
+if __name__ == "__main__":
+    main()

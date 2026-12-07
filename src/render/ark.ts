@@ -11,16 +11,20 @@
  * parts that later steps hide from every reachable view are not placed at all (art/ark.ts). All of it
  * is a few batched meshes, one per material, each instance culled on its own.
  *
+ * While the outer coat is laid, its step is cut back to the coat's front in the bays the front reaches
+ * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
+ * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
+ *
  * The finished ark is mostly tar: its material is a little rougher than the raw tar of a seep and a
  * touch warmer (the palette's tar mixed towards its earth), so the plank courses and joints catch the
  * low sun and the hull reads as worked wood under a coat, not as a black slab.
  */
 
-import { BatchedMesh, BufferAttribute, Color, Group, Matrix4, Quaternion, Vector3 } from 'three';
-import type { BufferGeometry, Material, MeshStandardMaterial, Object3D } from 'three';
+import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { arkPlan, siteWork } from '../art/ark.ts';
-import type { ArkPiece, ArkPlan, GearKind, SiteWork } from '../art/ark.ts';
+import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
+import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
@@ -50,7 +54,13 @@ const SCAFFOLD_FILE = (level: number): string => `ark_scaffold_${level}`;
 /** How far the hull's tar is mixed from the palette's tar towards its earth, and how much more of the sky it takes. */
 const TAR_WARMTH = 0.45;
 const TAR_SKY = 2.6;
-const TAR_WITHOUT_SKY = 1.0; // the low level's even light (index.ts: SKY_FILL) stands in for the sky
+/**
+ * The tar's tone where the sky's picture does not light the scene (the low level; lighting.ts), as a
+ * share of its tone where it does. The low level's sun and fill are stronger (lighting.ts LOW_RAISE)
+ * and the sun lies on the wall towards the viewer there too, so the tar takes its light like the
+ * timbers round it; this keeps it as much darker than the land and the timbers as at the high level.
+ */
+const TAR_WITHOUT_SKY = 0.85;
 
 /**
  * From this zoom on the far stand-ins are used (index.ts: where trees turn to their low-detail shapes),
@@ -74,6 +84,51 @@ interface Kit {
 interface Placed {
   readonly mesh: BatchedMesh;
   readonly id: number;
+}
+
+/**
+ * A coat step's geometry cut back to the coat's front (art/ark.ts `trimCoat`), as a geometry of its
+ * own (position, normal, uv, colour), or null when nothing is left.
+ */
+export function trimCoatGeometry(geo: BufferGeometry, cuts: CoatCuts, first: number, count: number): BufferGeometry | null {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const uv = geo.getAttribute('uv');
+  const col = geo.getAttribute('color');
+  const index = geo.index;
+  const vertex = (t: number, k: number): number[] => {
+    const i = index ? index.getX(t * 3 + k) : t * 3 + k;
+    return [
+      pos.getX(i),
+      pos.getY(i),
+      pos.getZ(i),
+      nor ? nor.getX(i) : 0,
+      nor ? nor.getY(i) : 1,
+      nor ? nor.getZ(i) : 0,
+      uv ? uv.getX(i) : 0,
+      uv ? uv.getY(i) : 0,
+      col ? col.getX(i) : 1,
+      col && col.itemSize > 1 ? col.getY(i) : 1,
+      col && col.itemSize > 2 ? col.getZ(i) : 1,
+      col && col.itemSize > 3 ? col.getW(i) : 1,
+    ];
+  };
+  const out = trimCoat((index ? index.count : pos.count) / 3, vertex, cuts, first, count);
+  if (out.length === 0) return null;
+  const n = out.length / COAT_STRIDE;
+  const attr = (from: number, size: number): BufferAttribute => {
+    const a = new Float32Array(n * size);
+    for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) a[i * size + k] = out[i * COAT_STRIDE + from + k] as number;
+    return new BufferAttribute(a, size);
+  };
+  const g = new BufferGeometry();
+  g.setAttribute('position', attr(0, 3));
+  g.setAttribute('normal', attr(3, 3));
+  g.setAttribute('uv', attr(6, 2));
+  g.setAttribute('color', attr(8, 4));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** A node's parts in its own frame (without the node's translation: the plan sets the position). */
@@ -119,6 +174,9 @@ export class ArkLayer {
   private readonly geometryIds = new Map<BufferGeometry, number>();
   private readonly materials: Material[] = [];
   private readonly sets: Record<Set3, { bay: number; placed: Placed[] }[]> = { full: [], low: [], far: [] };
+  /** The coat's front: its step cut back plank by plank, as meshes of their own (by bay and set). */
+  private readonly trimmed: Record<Set3, { bay: number; mesh: Mesh }[]> = { full: [], low: [], far: [] };
+  private readonly joints = new Map<string, { south: CourseJoints; north: CourseJoints }>();
   private gearPlaced: Placed[] = [];
   private plan: ArkPlan | null = null;
   private site: SiteWork | null = null;
@@ -237,8 +295,7 @@ export class ArkLayer {
     m.color = this.tarTone.clone().multiplyScalar(TAR_WITHOUT_SKY + (1 - TAR_WITHOUT_SKY) * this.skyShare);
     m.roughness = 0.45;
     m.metalness = 0;
-    // The wall towards the viewer lies in the sun's shade: the sky lights it a little more than it
-    // lights raw wood, as it would a glossy coat.
+    // The sky lights the coat a little more than it lights raw wood, as it would a glossy coat.
     m.envMapIntensity = TAR_SKY;
   }
 
@@ -248,8 +305,8 @@ export class ArkLayer {
 
   /**
    * How much of the sky's environment lights the scene (0 to 1; lighting.ts fades it in and out).
-   * Where it does not, the tarred wall towards the viewer, in the sun's shade, would be black: its
-   * tone is lifted instead, in step with the fade.
+   * Where it does not (the low level), the tar's tone is set to TAR_WITHOUT_SKY of its own, in step
+   * with the fade.
    */
   setSkyLit(share: number): void {
     const k = Math.min(1, Math.max(0, share));
@@ -319,6 +376,13 @@ export class ArkLayer {
     }
     for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
     this.gearPlaced = [];
+    for (const list of Object.values(this.trimmed)) {
+      for (const t of list) {
+        t.mesh.removeFromParent();
+        t.mesh.geometry.dispose();
+      }
+      list.length = 0;
+    }
   }
 
   // ----- Building from the view -----
@@ -331,7 +395,8 @@ export class ArkLayer {
     this.plan = plan;
     this.site = site;
     if (!this.kit) return;
-    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), site.gear]);
+    const coat = plan?.coat ? `${plan.coat.node}:${plan.coat.at.toFixed(3)}` : '';
+    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), coat, site.gear]);
     if (key === this.key) return;
     this.key = key;
     this.clear();
@@ -364,16 +429,61 @@ export class ArkLayer {
   private build(plan: ArkPlan): void {
     const base = this.base(plan);
     const rowY = plan.shape.rowY;
-    for (const p of plan.pieces) {
+    const front = plan.coat;
+    const pending = front?.pieces ?? [];
+    const cuts = front ? this.coatCuts(plan, front) : null;
+    const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);
+    const put = (set: Set3, p: ArkPiece, low: boolean): void => {
+      const parts = this.partsOf(p, low);
+      if (!parts) return;
       const m = this.matrixOf(p, base, rowY);
-      const full = this.partsOf(p, false);
-      const low = this.partsOf(p, true);
-      if (full) this.sets.full.push({ bay: p.bay, placed: this.place(full, m, false) });
-      if (low) this.sets.low.push({ bay: p.bay, placed: this.place(low, m, false) });
+      const c = cutsOf(p);
+      if (c && front) this.placeTrimmed(set, p, parts, c, front, m);
+      else this.sets[set].push({ bay: p.bay, placed: this.place(parts, m, false) });
+    };
+    for (const p of [...plan.pieces, ...pending]) {
+      put('full', p, false);
+      put('low', p, true);
     }
-    for (const p of plan.far) {
-      const parts = this.partsOf(p, p.file !== 'far');
-      if (parts) this.sets.far.push({ bay: p.bay, placed: this.place(parts, this.matrixOf(p, base, rowY), false) });
+    for (const p of [...plan.far, ...pending]) put('far', p, p.file !== 'far');
+  }
+
+  /** The coat front's ends, course by course, in the bays it reaches (at the planks' joints of the full-detail files). */
+  private coatCuts(plan: ArkPlan, front: CoatFront): Map<number, CoatCuts> {
+    const byBay = new Map<number, ArkPiece>();
+    for (const p of [...plan.pieces, ...front.pieces]) if (stepNode(p.node) === front.node && front.reach.includes(p.bay)) byBay.set(p.bay, p);
+    return coatEnds(front, plan.shape.bays, (bay, wall) => {
+      const p = byBay.get(bay);
+      if (!p) return null;
+      const key = `${p.file}${p.mirror ? '~' : ''}|${p.node}`;
+      let j = this.joints.get(key);
+      if (!j) {
+        const geo = this.partsOf(p, false)?.find((part) => part.material.name === 'tar_coat')?.geometry;
+        if (!geo) return null;
+        const at = geo.getAttribute('position');
+        const pos = new Float32Array(at.count * 3);
+        for (let i = 0; i < at.count; i++) pos.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
+        j = courseJoints(pos, geo.index?.array ?? null, front.first, front.count);
+        this.joints.set(key, j);
+      }
+      return j[wall];
+    });
+  }
+
+  /** A coat step's node cut back to the front, as meshes of their own that share the batches' materials. */
+  private placeTrimmed(set: Set3, p: ArkPiece, parts: readonly ModelPart[], cuts: CoatCuts, front: CoatFront, matrix: Matrix4): void {
+    for (const part of parts) {
+      const geo = trimCoatGeometry(part.geometry, cuts, front.first, front.count);
+      if (!geo) continue;
+      const mesh = new Mesh(geo, part.material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(matrix);
+      mesh.castShadow = this.quality.shadowMap > 0;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.name = `ark-coat-front-${p.bay}`;
+      this.group.add(mesh);
+      this.trimmed[set].push({ bay: p.bay, mesh });
     }
   }
 
@@ -405,6 +515,9 @@ export class ArkLayer {
     const fine = (bay: number): boolean => this.quality.name !== 'low' && this.nearBays.has(bay);
     for (const s of this.sets.full) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && fine(s.bay));
     for (const s of this.sets.low) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && !fine(s.bay));
+    for (const t of this.trimmed.far) t.mesh.visible = far;
+    for (const t of this.trimmed.full) t.mesh.visible = !far && fine(t.bay);
+    for (const t of this.trimmed.low) t.mesh.visible = !far && !fine(t.bay);
   }
 
   /**
@@ -444,6 +557,7 @@ export class ArkLayer {
   setQuality(quality: Quality): void {
     this.quality = quality;
     for (const b of this.batches.values()) b.castShadow = quality.shadowMap > 0;
+    for (const list of Object.values(this.trimmed)) for (const t of list) t.mesh.castShadow = quality.shadowMap > 0;
     this.show();
   }
 
@@ -481,6 +595,13 @@ export class ArkLayer {
           const range = p.mesh.getGeometryRangeAt(gid);
           triangles += (range?.count ?? 0) / 3;
         }
+      }
+    }
+    for (const list of Object.values(this.trimmed)) {
+      for (const t of list) {
+        if (!t.mesh.visible) continue;
+        shown++;
+        triangles += t.mesh.geometry.getAttribute('position').count / 3;
       }
     }
     this.counted = { shown, triangles: Math.round(triangles), far: this.far, nearBays: this.quality.name === 'low' ? 0 : this.nearBays.size };

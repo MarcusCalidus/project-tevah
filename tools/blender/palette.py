@@ -22,6 +22,13 @@ PALETTE = {
     "mud_stain": "#5d4430",
     "whitewash": "#d8cfbd",
     "whitewash_worn": "#c4b598",
+    # clay plasters of the house walls, so that houses differ from each other and from the trodden
+    # yards: a pale ochre plaster and a warm limewash, both earth tones of the mud's family
+    "plaster_ochre": "#c39c68",
+    "plaster_ochre_pale": "#dbbf92",
+    "limewash_warm": "#e3d0aa",
+    # the mortar of earth between the stones of a foot course
+    "mortar_earth": "#4a3a2c",
     # forest
     "needle_deep": "#0e211a",
     "needle": "#1a3629",
@@ -43,15 +50,18 @@ PALETTE = {
     "straw": "#d3b45e",
     "straw_dark": "#a98a3d",
     "cord": "#bfa577",
-    # cloth of the tents (dark woven goat hair, brown-grey) and the animals
-    "tent_cloth": "#544638",
-    "tent_cloth_light": "#6c5c4b",
+    # cloth of the tents (woven goat hair, a deep charcoal brown in strips of slightly different tone) and the animals
+    "tent_cloth": "#5b4b3d",
+    "tent_cloth_light": "#7a6753",
     "wool": "#d9cfb8",
     "wool_shade": "#b8ab90",
     "goat_hair": "#3a2e26",
     "goat_hair_light": "#6b5442",
     "hide_brown": "#7a4a2c",
     "hide_dark": "#4d2f1d",
+    "hide_tan": "#9b6d47",
+    "hide_muzzle": "#8a6450",
+    "wool_lamb": "#e0d8c4",
     "horn": "#9c8f78",
     "muzzle_dark": "#2c2420",
     # coals of the smith's hearth

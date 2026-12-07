@@ -141,7 +141,7 @@ Lines marked **(lead's reading)** are consequences I drew myself. They are not i
 | V12 | The game is silent until the player clicks or presses a key, and never tries to sound before that. | §4 | Applies | Web Audio starts on the first user gesture. |
 | V13 | On a phone held sideways the screen is laid out for the phone. Held upright, a phone asks to be turned. The page itself is never zoomed. Buttons are large enough for a finger. | §4 | Applies | Matches the hard rules. Paul's minimum is 32 points; the concept's 44 to 48 px is stricter and wins. |
 | V14 | The gaps between the buttons of two columns never meet as a plus sign. | §4 | Applies | Binds button grids, the skill tree and the build-design screen. |
-| V15 | There are no image or audio files. Everything is painted in code, and all sound is synthesized with the Web Audio API. | §4 | Applies | Same as the hard rule. Fonts: system font stacks only. |
+| V15 | There are no image or audio files. Everything is painted in code, and all sound is synthesized with the Web Audio API. | §4 | Adapted | The hard rule changed here. Models, textures and fonts ship as assets, each on record (decided 2026-12-05). Recorded instrument samples and ambient recordings under CC0 or CC BY 4.0 may ship too (decision 110, 2026-12-06), besides the narration clips. Still as there: no picture from an image generator, effects synthesized, nothing loaded from another server. |
 | V16 | Each chapter has its own score. | §4 | N/A | No chapters. The concept has one theme that grows richer as the ark grows. |
 | V17 | Nothing sways for a player whose device asks for reduced motion. | §4 | Adapted | **(lead's reading)** Camera easing and work animations respect `prefers-reduced-motion`. |
 | V18 | The screen never flashes; a brightening comes up and fades over at least four tenths of a second. | §4 | Adapted | The lightning is Paul-specific. The principle holds: no flashing effect anywhere, also not for violence events. |
@@ -209,7 +209,7 @@ Lines marked **(lead's reading)** are consequences I drew myself. They are not i
 | D4 | Paul: prayer never changes the game's state (P5). Tevah: the concept lists prayer among the practices that restore family unity, shown in words and without a number. | The concept, which decided this. Listed here so that the difference is a known one. |
 | D5 | Paul: buttons at least 32 points tall (V13). Tevah: hit targets of 44 to 48 px. | The concept. |
 | D6 | Paul: hidden treasures, an installable offline app and humour are part of the game (P13, C3, P4). Tevah: none of them is in the tier 1 list. | Not built in tier 1 unless Marco says so. |
-| D7 | Paul: no image or audio files; everything is painted and synthesized in code (V15). Tevah: since 2026-12-05 the map is true 3D, and models, textures and fonts may be shipped under the policy in `docs/decisions.md` (decisions 35 to 38). Sound is still synthesized. | Marco's decisions 35 to 38. |
+| D7 | Paul: no image or audio files; everything is painted and synthesized in code (V15). Tevah: since 2026-12-05 the map is true 3D, and models, textures and fonts may be shipped under the policy in `docs/decisions.md` (decisions 35 to 38). Sound: since 2026-12-06 recorded instrument and choir notes and ambient recordings may be shipped under CC0 or CC BY 4.0, each on record (decisions 98, 110); effects stay synthesized. | Marco's decisions 35 to 38. |
 
 ## 7. Open points from this extract
 

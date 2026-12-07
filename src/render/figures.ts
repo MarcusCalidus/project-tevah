@@ -14,6 +14,8 @@
  * - A prop is a child of the hand's or the shoulder's joint: a tool is only ever in a hand.
  * - Every figure is drawn at its own real size and with the same light: none larger or brighter.
  * - The low-detail figure is shown far out (the trees' distance) and at the low quality level.
+ * - Everyone stands on a soft contact shadow (contact.ts) that follows them as they walk, so that
+ *   nobody seems to hover, also at the low level where the sun casts no shadows.
  *
  * Animation is the one thing that needs frames: `tick` says whether a figure in view is moving, and
  * the map draws frames only then (index.ts), at a capped rate.
@@ -31,7 +33,9 @@ import type { PersonPlace } from '../art/people.ts';
 import type { Point } from '../art/hex.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
-import { shownHex } from './explored.ts';
+import { BROAD_SPOT, ContactShadows, PERSON_SPOT } from './contact.ts';
+import type { ContactSpot } from './contact.ts';
+import { shownAt, shownHex } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Quality } from './quality.ts';
 import { patchObject } from './shaders.ts';
@@ -72,9 +76,34 @@ export const CALM_AT: Readonly<Record<Move | VillageMove, number>> = {
 /** The village people's and the Nephilim's movements (villager_moves.glb). */
 type VillageMove = 'smith' | 'talk_a' | 'talk_b' | 'eat' | 'sell' | 'browse' | 'carry_jar' | 'herd' | 'stand_heavy' | 'walk_heavy';
 
-/** Everyone drawn for a view: nobody on a hex that is not explored (explored.ts), family, village people and Nephilim alike. */
+/**
+ * Everyone drawn for a view, family, village people and Nephilim alike: nobody on a hex that is not
+ * explored, and nobody in the mist's soft edge beside a hidden hex (explored.ts `shownAt`), neither
+ * where they stand nor anywhere along the way they walk. Whoever cannot stand clear of the mist is
+ * not drawn; nobody is moved to another place for it.
+ */
 export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto'): PersonPlace[] {
-  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex));
+  return peopleOf(map, view, phase).filter((p) => shownHex(map, view, p.hex) && clearOfMist(map, view, p));
+}
+
+/** Steps along a walking route at which it is checked against the mist, world units (a fraction of MIST_SPILL). */
+const ROUTE_CHECK_STEP = 0.03;
+
+/** Whether a person's place and every point of the way it walks lie clear of the mist. */
+function clearOfMist(map: GameMap, view: PlayerView, p: PersonPlace): boolean {
+  if (!shownAt(map, view, p.x, p.y)) return false;
+  const route = p.route;
+  if (!route) return true;
+  for (let i = 0; i < route.length; i++) {
+    const b = route[i] as Point;
+    const a = (i > 0 ? route[i - 1] : b) as Point;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / ROUTE_CHECK_STEP));
+    for (let k = i > 0 ? 1 : 0; k <= n; k++) {
+      const t = i > 0 ? k / n : 1;
+      if (!shownAt(map, view, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    }
+  }
+  return true;
 }
 
 /** Everyone on the map for a view: the family (art/family.ts), the village people and the Nephilim (art/people.ts). */
@@ -128,12 +157,22 @@ export class Figures {
   private readonly frustum = new Frustum();
   private readonly m = new Matrix4();
   private readonly v = new Vector3();
+  /** The contact shadows under everyone, and each figure's place in their list. */
+  private readonly contacts: ContactShadows;
+  private readonly contactIndex = new Map<string, number>();
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality) {
     this.map = map;
     this.heights = heights;
     this.quality = quality;
     this.group.name = 'figures';
+    this.contacts = new ContactShadows(heights, 48);
+    this.group.add(this.contacts.mesh);
+  }
+
+  /** How many contact shadows lie under the figures (for tests). */
+  get contactCount(): number {
+    return this.contacts.count;
   }
 
   /** How many figures stand on the map now. */
@@ -291,6 +330,19 @@ export class Figures {
       this.group.remove(f.group);
       this.figures.delete(member);
     }
+    this.syncContacts();
+  }
+
+  /** One contact shadow under each figure where it stands now: broader under a Nephilim. */
+  private syncContacts(): void {
+    const spots: ContactSpot[] = [];
+    this.contactIndex.clear();
+    for (const [key, f] of this.figures) {
+      const size = f.place.body.startsWith('nephilim_') ? BROAD_SPOT : PERSON_SPOT;
+      this.contactIndex.set(key, spots.length);
+      spots.push({ x: f.group.position.x, z: f.group.position.z, rx: size.rx, rz: size.rz, yaw: f.group.rotation.y });
+    }
+    this.contacts.set('people', spots);
   }
 
   private body(source: Object3D, move: string): Body {
@@ -380,6 +432,8 @@ export class Figures {
     }
     f.group.position.set(x, this.heights.at(x, y), y);
     f.group.rotation.set(0, rot, 0);
+    const i = this.contactIndex.get(f.place.key);
+    if (i !== undefined) this.contacts.move('people', i, x, y, rot);
   }
 
   /** Close figures in full detail, far ones (and all at the low level) in low detail. */
@@ -450,6 +504,8 @@ export class Figures {
       f.far?.mixer.stopAllAction();
     }
     this.figures.clear();
+    this.contacts.dispose();
+    this.contactIndex.clear();
     if (this.loaded) {
       for (const m of this.loaded.materials) m.dispose();
       for (const { near, far } of this.loaded.figures.values()) {

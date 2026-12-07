@@ -47,8 +47,14 @@ export { newGame } from './newgame.ts';
 export { resolveSeason } from './resolve.ts';
 /** What one member's order produced or is expected to produce. */
 export type { Output } from './resolve.ts';
-/** emptyPlan(): the plan a new season starts with: rest days kept (decision 89), no worship evening, everybody stays. */
+/** emptyPlan(): a plan with only rest days kept (decision 89): no worship evening, no focus, everybody stays. */
 export { emptyPlan } from './api.ts';
+/**
+ * seasonPlan(source, previous): the plan a new season starts with (decision 123): emptyPlan() with
+ * the skill in focus of `previous` kept while it can still be the focus (not yet learned). Null
+ * `previous`: no focus. Never picks a skill of its own.
+ */
+export { seasonPlan } from './api.ts';
 
 // The map (section 2).
 /**
@@ -83,6 +89,14 @@ export { playerView } from './api.ts';
 export type { PlayerView } from './view.ts';
 /** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
 export { checkOrder, ordersAt } from './api.ts';
+/**
+ * orderOutlook(source, plan, member, order): what the order is expected to give and take this
+ * season with the rest of the plan as it stands (decision 104): gives and takes as resource ids
+ * with plain amounts (each says whether it is exact or an expectation), the way's cost, the limit
+ * that cut it, the practice group and the set of tools it wears. A refused order gives its reason.
+ */
+export { orderOutlook } from './api.ts';
+export type { OrderOutlook, OutlookAmount, OutlookResult } from './outlook.ts';
 /** isThreatened(source, hex): the hex lies in a threatened region (warn before accepting the order). */
 export { isThreatened } from './api.ts';
 /** pathTo(source, hex): the cheapest path from the site and its cost d, or null. */
@@ -145,6 +159,8 @@ export {
   REPORT_IDS,
   EVENT_IDS,
   FIXTURES,
+  OUTLOOK_RESOURCES,
+  OUTLOOK_LIMITS,
 } from './ids.ts';
 export type {
   MemberId,
@@ -178,4 +194,6 @@ export type {
   ReportId,
   EventId,
   FixtureName,
+  OutlookResource,
+  OutlookLimit,
 } from './ids.ts';

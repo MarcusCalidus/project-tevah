@@ -35,8 +35,10 @@ import models_buildings  # noqa: E402
 import models_props  # noqa: E402
 import models_nature  # noqa: E402
 import models_camp  # noqa: E402
+import models_plants  # noqa: E402
 import textures  # noqa: E402
 import figures_build  # noqa: E402
+import animals_build  # noqa: E402
 import ark_build  # noqa: E402
 import models_ark_gear  # noqa: E402
 
@@ -48,11 +50,15 @@ REPORT = os.path.join(ROOT, "tools", "out", "models", "build-report.json")
 MAX_TRIS = 20000
 TREE_TRIS = (300, 1500)
 LOD_TRIS = 150
-MAX_ASSETS_BYTES = 25 * 1024 * 1024
+# The size limits are the asset check's own (one file, read by both): everything under assets/ outside assets/audio/, and audio apart.
+with open(os.path.join(ROOT, "tools", "asset-check", "limits.json"), encoding="utf-8") as _fh:
+    _LIMITS = json.load(_fh)
+MAX_ASSETS_BYTES = _LIMITS["assetBytes"]
+MAX_AUDIO_BYTES = _LIMITS["audioBytes"]
 # buildings (the lead's budget, 2026-12-05): the home group, a settlement house, their low-detail versions
 BUILDING_TRIS = {"home": 6000, "home_lod": 900, "house": 1800, "house_lod": 300}
 
-# (module, AO ray length in metres)
+# (module, AO ray length in metres); a module may set AO_STRENGTH, {model name: strength} (default 0.7)
 SOURCES = [
     (models_conifers, 2.5),
     (models_trees, 2.5),
@@ -60,6 +66,7 @@ SOURCES = [
     (models_props, 0.8),
     (models_nature, 1.5),
     (models_camp, 1.0),
+    (models_plants, 1.0),
     (models_ark_gear, 1.0),
 ]
 
@@ -78,9 +85,19 @@ def args():
     return only
 
 
+def cards_wanted():
+    """`--cards` paints the plant cards (textures.py) in a build of only some models as well."""
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    return "--cards" in argv
+
+
 def assets_size():
+    """The bytes under assets/ outside assets/audio/ (what MAX_ASSETS_BYTES limits); audio has its own limit."""
     total = 0
+    audio = os.path.join(ROOT, "assets", "audio")
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "assets")):
+        if dirpath == audio or dirpath.startswith(audio + os.sep):
+            continue
         for f in files:
             total += os.path.getsize(os.path.join(dirpath, f))
     return total
@@ -129,6 +146,9 @@ def main():
     if not only:
         T.reset_scene()
         entries.extend(textures.build_all(ROOT))
+    elif cards_wanted():
+        T.reset_scene()
+        entries.extend(textures.build_plants(ROOT))
     for mod, ao, name, desc, fn in all_models():
         if only and name not in only:
             continue
@@ -158,10 +178,17 @@ def main():
             me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
             obj.modifiers.remove(dm)
             obj.data = me
+            # edge collapse keeps the faces' smooth flag but drops the hard edges: mark them again,
+            # or the low-detail house is shaded as one soft blob and its walls do not take the sun
+            T.mark_sharp(me, getattr(mod, "SHARP_ANGLE", 48.0))
             tris = sum(len(pl.vertices) - 2 for pl in me.polygons)
         if cat in BUILDING_TRIS and tris > BUILDING_TRIS[cat]:
             problems.append(f"{name}: {tris} triangles, a {cat} may have at most {BUILDING_TRIS[cat]}")
-        T.bake_ao(obj, max_dist=ao)
+        T.bake_ao(obj, max_dist=ao, strength=getattr(mod, "AO_STRENGTH", {}).get(name, 0.7))
+        # a module may finish the mesh in its own way (models_plants.py: the cards' normals)
+        post = getattr(mod, "POST", None)
+        if post:
+            post(obj)
         path = os.path.join(OUT, name + ".glb")
         T.export_glb(obj, path)
         size = os.path.getsize(path)
@@ -183,6 +210,13 @@ def main():
         entries.extend(f_entries)
         report.extend(f_report)
         problems.extend(f_problems)
+    # the herd animals: the pack's cattle, our sheep and goats on its skeleton, still models and
+    # skinned files with their moves (tools/blender/animals_build.py)
+    if not only or any(n.startswith(("herd", "cattle", "sheep", "goat")) or n == "animals" for n in only):
+        h_entries, h_report, h_problems = animals_build.build(OUT, only)
+        entries.extend(h_entries)
+        report.extend(h_report)
+        problems.extend(h_problems)
     # the ark: a kit of bays with a node per build step, its low detail and far stand-ins, and the
     # timber texture (tools/blender/ark_build.py)
     a_entries, a_report, a_problems = ark_build.build(ROOT, OUT, only)
@@ -190,9 +224,9 @@ def main():
     report.extend(a_report)
     problems.extend(a_problems)
     total = assets_size()
-    print(f"assets/ total: {total / 1024 / 1024:.2f} MB")
+    print(f"assets/ total outside assets/audio/: {total / 1024 / 1024:.2f} MiB of {MAX_ASSETS_BYTES / 1024 / 1024:.0f}")
     if total > MAX_ASSETS_BYTES:
-        problems.append(f"assets/ is {total} bytes, above {MAX_ASSETS_BYTES}")
+        problems.append(f"assets/ outside assets/audio/ is {total} bytes, above {MAX_ASSETS_BYTES}")
     with open(REPORT, "w", encoding="utf-8") as fh:
         json.dump({"models": report, "assets_bytes": total}, fh, indent=2)
     update_manifest(entries, full=not only)

@@ -27,6 +27,7 @@ import { mountSkills } from './skills/screen.ts';
 import { mountTitle } from './title/screen.ts';
 import './design/design.css';
 import './play/play.css';
+import './panels/frames.css';
 
 export type { MapPort } from './play/ctx.ts';
 export type { ScreenName } from './play/logic.ts';

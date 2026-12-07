@@ -110,6 +110,17 @@ export function emptyPlan(): SeasonPlan {
   return { worship: 'none', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: {} };
 }
 
+/**
+ * Section 4 (decision 123): the plan a new season starts with when `previous` is the plan the
+ * player had before it: `emptyPlan()`, with the skill in focus kept while it can still be the focus
+ * (not learned, its earlier skill learned). A focus learned in the season just ended is dropped, and
+ * no other skill is chosen in its place. With no previous plan, no focus.
+ */
+export function seasonPlan(state: GameState, previous: SeasonPlan | null): SeasonPlan {
+  const focus = previous?.focusSkill ?? null;
+  return { ...emptyPlan(), focusSkill: focus !== null && canFocus(state, focus) ? focus : null };
+}
+
 /** Section 5: the plan factor of one member (1 minus the costs of section 4). Expects a normalized plan. */
 export function planFactor(state: GameState, plan: SeasonPlan, member: MemberId): number {
   let cost = 0;

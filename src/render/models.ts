@@ -69,6 +69,14 @@ export const MODEL_KINDS = [
   'toolAdze',
   'toolMallet',
   'stall',
+  // The ground's dressing (tools/blender/models_plants.py).
+  'grass',
+  'scrub',
+  'fern',
+  'forestRock',
+  'oldStump',
+  'reeds',
+  'pebbles',
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
@@ -108,6 +116,14 @@ export const FILE_KINDS: readonly (readonly [RegExp, ModelKind])[] = [
   [/^tool_adze$/, 'toolAdze'],
   [/^tool_mallet$/, 'toolMallet'],
   [/^market_stall_[a-z]$/, 'stall'],
+  // The ground's dressing (tools/blender/models_plants.py).
+  [/^grass_patch_[a-z]$/, 'grass'],
+  [/^scrub_[a-z]$/, 'scrub'],
+  [/^fern_[a-z]$/, 'fern'],
+  [/^rock_forest_[a-z]$/, 'forestRock'],
+  [/^stump_old_[a-z]$/, 'oldStump'],
+  [/^reeds_[a-z]$/, 'reeds'],
+  [/^pebbles_[a-z]$/, 'pebbles'],
 ];
 
 /** The suffix of a model's low-detail version in the manifest: `conifer_pine_a_lod1` for `conifer_pine_a`. */
@@ -250,3 +266,13 @@ export function standInLibrary(): ModelLibrary & { useFiles(loaded: readonly { k
 }
 
 export type { MaterialName };
+
+// ----- The herds (render/herds.ts) -----
+
+/**
+ * The animated herd files (decision 102): `herd_<animal>` and its `_lod1` (render/herds.ts loads them
+ * by the animals' names, art/herds.ts `ANIMAL_BODY`), and `herd_moves` with the clips. They are no kind of the static library (`kindOfFile` leaves them alone): render/herds.ts
+ * loads and plays them as figures.ts does the people. The still animals (`cattle_`, `sheep_`,
+ * `goat_`, kind `animal`) are no longer drawn where the herds stand.
+ */
+export const HERD_MOVES_FILE = 'herd_moves';

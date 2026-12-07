@@ -6,19 +6,26 @@
  *   growing   low green rows;
  *   ripe      tall golden rows where the grain still stands, short pale stubble where it is reaped
  *             (the objects layer lays the sheaves there).
- * The rows stop short of the plot's rim, so they never meet its bank, a path or a grid line. All
- * fields are one mesh, rebuilt when a field's crop changes.
+ * The rows stop short of the plot's rim, so they never meet its bank, a path or a grid line; the rim
+ * wanders as the ground painter's does (`plotEdge`), and each row ends a little short of it or a
+ * little past its neighbour, so the plot has no drawn outline. Standing crop is not one smooth ridge:
+ * a row rises and falls from clump to clump, and breaks here and there where a few plants failed. The
+ * rows all run one way, parallel; nothing crosses them. No row reaches into the mist that spills over
+ * from a hidden hex beside its field (explored.ts `shownAt`). All fields are one mesh, rebuilt when a
+ * field's crop changes or a neighbour of a field is explored or hidden again.
  */
 
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import type { Color } from 'three';
 import { features } from '../art/features.ts';
 import type { FieldLook } from '../art/ground.ts';
-import { FIELD_EDGE, furrowSpacing, plotDistance } from '../art/ground.ts';
+import { furrowSpacing, plotDistance, plotEdge } from '../art/ground.ts';
+import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
-import type { GameMap } from '../sim/index.ts';
+import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexCentre } from './coords.ts';
+import { shownAt, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { patchObject } from './shaders.ts';
 import { tone } from './standins.ts';
@@ -27,8 +34,18 @@ import { tone } from './standins.ts';
 const ROW = { bare: { h: 0.008, w: 0.052 }, sown: { h: 0.008, w: 0.052 }, growing: { h: 0.014, w: 0.042 }, ripe: { h: 0.024, w: 0.046 }, stubble: { h: 0.005, w: 0.04 } } as const;
 type RowKind = keyof typeof ROW;
 const STEP = 0.016;
-/** How far the rows keep inside the plot's edge. */
+/** How far the rows keep inside the plot's edge, and how much more a row's end may stop short of it. */
 const INSET = 0.03;
+const INSET_VARY = 0.03;
+/** Standing crop: how far a clump's height and a row's width vary, and the share of the row left as gaps. */
+const CLUMP = 0.55;
+const WIDTH_VARY = 0.3;
+const GAP_SHARE = 0.16;
+
+type RowPoint = { x: number; z: number; y: number; h: number; w: number; t: number };
+
+/** A number in [0, 1) for a point of a row (its field, row and step): the same every time. */
+const pointHash = (hex: number, k: number, i: number): number => hashInts(hex, k + 64, i + 4096) / 4294967296;
 
 export class Crops {
   readonly mesh: Mesh;
@@ -51,7 +68,10 @@ export class Crops {
   /** Builds the rows for these looks (by field hex) on the explored fields; `scale` is the ground picture's, for the furrow spacing. */
   set(looks: ReadonlyMap<number, FieldLook>, explored: (hex: number) => boolean, scale: number): void {
     const shown = this.map.fields.filter((hex) => explored(hex)).map((hex) => [hex, looks.get(hex) ?? 'bare'] as const);
-    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}`).join(',')}`;
+    // The mist's spill reads only what is explored: the view's other parts are not needed here.
+    const view = { explored: this.map.hexes.map((_, i) => (explored(i) ? 1 : 0)) } as Pick<PlayerView, 'explored'> as PlayerView;
+    const clear = (x: number, z: number): boolean => shownAt(this.map, view, x, z);
+    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };
@@ -83,7 +103,7 @@ export class Crops {
         const a = (0.25 + k - plot.phase) * spacing;
         if (Math.abs(a) > 0.5) continue;
         // The stretch of this row inside the plot, split where the reaping has got to.
-        let run: { x: number; z: number; y: number; h: number; t: number }[] = [];
+        let run: RowPoint[] = [];
         let runKind: RowKind = look;
         const flush = (): void => {
           if (run.length >= 3) {
@@ -91,14 +111,19 @@ export class Crops {
             const n = run.length;
             run = run.map((p, i) => ({ ...p, h: p.h * Math.min(1, (Math.min(i, n - 1 - i) + 0.5) / 3) }));
             const [low, mid, top] = colours(runKind);
-            this.row(run, ROW[runKind].w, across, low, mid, top, out, hex, runKind === 'sown' ? shoot : null);
+            this.row(run, across, low, mid, top, out, hex, runKind === 'sown' ? shoot : null);
           }
           run = [];
         };
-        for (let t = -0.5; t <= 0.5; t += STEP) {
+        let i = 0;
+        for (let t = -0.5; t <= 0.5; t += STEP, i++) {
           const lx = along.x * t + across.x * a;
           const lz = along.z * t + across.z * a;
-          if (plotDistance(lx, lz, plot) > FIELD_EDGE - INSET) {
+          const x = centre.x + lx;
+          const z = centre.z + lz;
+          // The plot's own wandering rim (as painted), and each row's end a little short of it.
+          const inset = INSET + INSET_VARY * valueNoise(x * 9 + k * 1.7, z * 9, 37 + hex);
+          if (plotDistance(lx, lz, plot) > plotEdge(x, z) - inset) {
             flush();
             continue;
           }
@@ -107,10 +132,24 @@ export class Crops {
             flush();
             runKind = kind;
           }
-          const x = centre.x + lx;
-          const z = centre.z + lz;
+          const standing = kind === 'growing' || kind === 'ripe' || kind === 'stubble';
+          // A few plants missing: the row breaks for a step or two (standing crop only; ploughed ridges run on).
+          if (standing && valueNoise(x * 26 + k * 5.3, z * 26, 41 + hex) < GAP_SHARE) {
+            flush();
+            continue;
+          }
           const ragged = 0.7 + 0.5 * valueNoise(x * 24 + k * 3.1, z * 24, 31 + hex);
-          run.push({ x, z, y: this.heights.at(x, z), h: ROW[kind].h * ragged, t });
+          // Clump by clump: each point of standing crop a little taller or lower than the next.
+          const clump = standing ? 1 - CLUMP * 0.5 + CLUMP * pointHash(hex, k, i) : 1;
+          const w = ROW[kind].w * (1 - WIDTH_VARY * 0.5 + WIDTH_VARY * valueNoise(x * 18, z * 18 + k * 2.3, 43 + hex));
+          // Clear of the mist's spill, out to the row's feet on both sides.
+          const fx = across.x * w * 0.5;
+          const fz = across.z * w * 0.5;
+          if (!clear(x + fx, z + fz) || !clear(x - fx, z - fz)) {
+            flush();
+            continue;
+          }
+          run.push({ x, z, y: this.heights.at(x, z), h: ROW[kind].h * ragged * clump, w, t });
         }
         flush();
       }
@@ -129,7 +168,7 @@ export class Crops {
    * (up at the crest, leaning outwards at the foot), so a row reads as one soft line of crop, with no
    * dark break across it.
    */
-  private row(run: { x: number; z: number; y: number; h: number }[], w: number, across: { x: number; z: number }, low: Color, mid: Color, top: Color, out: { pos: number[]; col: number[]; nor: number[] }, seed: number, shoots: Color | null): void {
+  private row(run: readonly RowPoint[], across: { x: number; z: number }, low: Color, mid: Color, top: Color, out: { pos: number[]; col: number[]; nor: number[] }, seed: number, shoots: Color | null): void {
     const push = (x: number, y: number, z: number, colour: Color, nx: number, ny: number, nz: number): void => {
       out.pos.push(x, y, z);
       out.col.push(colour.r, colour.g, colour.b);
@@ -137,8 +176,8 @@ export class Crops {
     };
     const crest = mid.clone().lerp(top, 0.5);
     for (let i = 0; i + 1 < run.length; i++) {
-      const p = run[i] as { x: number; z: number; y: number; h: number };
-      const q = run[i + 1] as { x: number; z: number; y: number; h: number };
+      const p = run[i] as RowPoint;
+      const q = run[i + 1] as RowPoint;
       const shade = 0.92 + 0.16 * valueNoise(p.x * 14, p.z * 14, seed);
       const cTop = crest.clone().multiplyScalar(shade);
       // Sown: the first shoots, broken along the crest.
@@ -149,8 +188,8 @@ export class Crops {
         const oz = across.z * side;
         const len = Math.hypot(ox * 0.7, 1, oz * 0.7);
         const fn = [(ox * 0.7) / len, 1 / len, (oz * 0.7) / len] as const;
-        const a = { x: p.x + ox * w * 0.5, y: p.y - 0.002, z: p.z + oz * w * 0.5 };
-        const b = { x: q.x + ox * w * 0.5, y: q.y - 0.002, z: q.z + oz * w * 0.5 };
+        const a = { x: p.x + ox * p.w * 0.5, y: p.y - 0.002, z: p.z + oz * p.w * 0.5 };
+        const b = { x: q.x + ox * q.w * 0.5, y: q.y - 0.002, z: q.z + oz * q.w * 0.5 };
         const pt = { x: p.x, y: p.y + p.h, z: p.z };
         const qt = { x: q.x, y: q.y + q.h, z: q.z };
         // Wound so that each slope faces outwards and up.

@@ -79,12 +79,12 @@ const BASE = {
   parchment: 0xf3e7c9,
   /** Text and lines on parchment. */
   ink: 0x3a2c22,
-  /** A `threatened` region: a warning, drawn as stripes. */
+  /** A `threatened` region: a warning, drawn as a light wash with a dashed rim. */
   threat: 0xf0a020,
-  /** An `unsafe` region: closed, drawn as a dark wash with a heavy rim. */
+  /** An `unsafe` region: closed, drawn as a dark wash with a solid rim. */
   unsafe: 0x3a1f2e,
-  /** Unexplored hexes. */
-  fog: 0xd8dbe0,
+  /** Unexplored hexes: low cloud in a warm, pale grey (a cold grey-blue would read as water). */
+  fog: 0xe0d8c8,
   /** The quiet line between hexes. */
   border: 0x2d3a2a,
 } as const;
@@ -142,6 +142,13 @@ export function tonesOf(base: Rgb): Tones {
 export const PALETTE: Readonly<Record<ColourName, Tones>> = Object.fromEntries(
   COLOUR_NAMES.map((name) => [name, tonesOf(BASE[name])]),
 ) as Record<ColourName, Tones>;
+
+/**
+ * The low mist over unexplored land: the fog tone a little towards its shade, a warm pale cloud like
+ * an unwritten part of a map. Lighter and greyer than any ground and warmer than the sky's haze, so
+ * that it reads neither as land nor as water, and not as snow.
+ */
+export const MIST: Rgb = mix(PALETTE.fog.base, PALETTE.fog.shade, 0.25);
 
 /** A colour as CSS text, `#rrggbb`. */
 export function cssColour(colour: Rgb): string {

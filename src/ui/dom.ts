@@ -68,3 +68,12 @@ export function select<T extends string>(
   });
   return node;
 }
+
+/** An element made from SVG markup that the interface itself wrote (glyphs, icons, busts): never text a player reads. */
+export function svg(markup: string, className?: string): SVGSVGElement {
+  const template = document.createElement('template');
+  template.innerHTML = markup.trim();
+  const node = template.content.firstElementChild as SVGSVGElement;
+  if (className) node.setAttribute('class', `${node.getAttribute('class') ?? ''} ${className}`.trim());
+  return node;
+}

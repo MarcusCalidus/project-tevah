@@ -25,6 +25,7 @@ import {
   playerView as playerViewOf,
   referenceSeason,
   referenceTurn,
+  seasonPlan,
   serializeCampaign,
 } from '../../../src/sim/index.ts';
 import type { Campaign, FailureId, GameState, SeasonPlan } from '../../../src/sim/index.ts';
@@ -180,7 +181,9 @@ describe('controller: a whole campaign through actions', () => {
       expect(await stores.campaign.load()).toBe(serializeCampaign(parallel));
       expect(controller.report().entries).toEqual(result.report);
       expect(controller.report().events).toEqual(result.events);
-      expect(controller.plan()).toEqual(emptyPlan());
+      // Decision 123: a new plan is emptyPlan() with the skill in focus kept until it is learned.
+      expect(controller.plan()).toEqual(seasonPlan(parallel, controller.lastPlan()));
+      expect({ ...controller.plan(), focusSkill: null }).toEqual(emptyPlan());
       seasons += 1;
       if (seasons > 100) throw new Error('no end');
     }
@@ -605,6 +608,7 @@ describe('controller: hidden values stay inside', () => {
       status: controller.status(),
       checkOrder: controller.checkOrder('shem', { task: 'fell', hex: homeForest }),
       ordersAt: map.hexes.map((_, i) => controller.ordersAt('shem', i)),
+      outlookAt: controller.outlookAt('shem', { task: 'fell', hex: homeForest }),
       forecast: controller.forecast(),
       skillStatus: controller.skillStatus(),
       stageStatus: controller.stageStatus(),

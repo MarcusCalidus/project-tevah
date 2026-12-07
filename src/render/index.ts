@@ -34,13 +34,16 @@
  * or given up on), `data-selected` (the selected hex index, or empty),
  * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
  * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
- * triangles drawn, 0 without an ark) and `data-ark-detail` ('near', 'low' or 'far': which of the kit's
- * levels of detail shows).
+ * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
+ * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
+ * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
+ * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
+ * last frame drawn: 0 while they hold still).
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { AmbientLight, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
@@ -66,13 +69,15 @@ import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
 import { patchObject, shared } from './shaders.ts';
-import { ENV, HEMI, LightFader, lightFor, Ramp, SKY_FILL, strength } from './lighting.ts';
+import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
+import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
 import { shownAt, shownHex } from './explored.ts';
-import { SUN_FROM } from '../art/light.ts';
+import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
+import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { Phase } from '../art/family.ts';
 import { riverMesh, skyEnvironment } from './water.ts';
@@ -161,10 +166,22 @@ const SHADOW_PROBES: readonly (readonly [number, number])[] = [
 ];
 /** How far the sun's shadow camera stands from the point the view looks at, world units. */
 const SUN_DISTANCE = 40;
+/**
+ * The sun's shadow camera is turned so that its x axis runs along the land's east-west as seen from
+ * the sun: the view's footprint (wide along east-west) then fills its square shadow map with less
+ * waste than with the camera's default up, about a sixth more texels on the land at every zoom.
+ */
+const SUN_UP = ((): Vector3 => {
+  const east = new Vector3(1, 0, 0);
+  const across = east.addScaledVector(SUN_DIR, -east.dot(SUN_DIR)).normalize();
+  return new Vector3().crossVectors(SUN_DIR, across).normalize();
+})();
 /** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
+/** Up to which zoom the grass tufts are drawn (objects.ts setCloseDetail): beyond it a tuft is a speck. */
+const GRASS_UNTIL = 0.42;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -222,19 +239,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const rect = mapRect(map);
   shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
 
-  const sun = new DirectionalLight(tone('paper', 'base'), 3.2);
+  // A warm morning sun and a cool sky in the shade (art/light.ts): lit and shaded faces separate by colour too.
+  const sun = new DirectionalLight(new Color(SUN_TONE), SUN);
+  // Bias, normal bias and softness follow the shadow map's texel as it is fitted to the view (fitShadow).
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = SHADOW_SOFT_FAR;
   // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
-  sun.shadow.intensity = 0.85;
+  sun.shadow.intensity = 0.8;
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
-  const sky = new HemisphereLight(tone('sky', 'light'), tone('earth', 'shade'), HEMI);
+  const sky = new HemisphereLight(new Color(SKY_SHADE_TONE), new Color(BOUNCE_TONE), HEMI);
   /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
-  // Nearly neutral, as the sky picture is mostly cloud: the palette's pale sky towards its paper, as the haze.
-  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.5), SKY_FILL);
+  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a quarter of the way to its paper.
+  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25), SKY_FILL);
   scene.add(sky, skyFill);
   // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
   // comes, takes the fill's place over a fade.
@@ -244,6 +263,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const RIVER_ENV = 1;
   const applyLights = (): void => {
     const l = lights.current;
+    sun.intensity = l.sun;
     sky.intensity = l.hemi;
     skyFill.intensity = l.fill;
     scene.environmentIntensity = l.env;
@@ -261,6 +281,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   };
   const applyShadow = (): void => {
     sun.castShadow = quality.shadowMap > 0;
+    // The contact shadows under people and animals are darker where the sun casts none (contact.ts).
+    setContactLevel(sun.castShadow);
     if (quality.shadowMap > 0 && sun.shadow.mapSize.x !== quality.shadowMap) {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
@@ -321,6 +343,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const figures = new Figures(map, heights, quality);
   figures.setStill(still);
   ground.add(figures.group);
+  // The herds in the settlements' pens, moving under the same gates as the figures (herds.ts).
+  const herds = new Herds(map, heights, quality);
+  herds.setStill(still);
+  ground.add(herds.group);
   scene.add(ground);
   const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
   planning.setShown(shownNow, []);
@@ -438,12 +464,24 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
    * map along the sun's direction and draw every tree on it into the shadow map.
    */
   const sunProbe = new OrthographicCamera();
+  sunProbe.up.copy(SUN_UP);
+  sun.shadow.camera.up.copy(SUN_UP);
   const corner = new Vector3();
-  function fitShadow(): void {
+  /** Where the sun's light comes from as drawn (data-sun). */
+  const sunSeen = new Vector3();
+  /**
+   * Sets the sun where it shines from (art/light.ts), over the point the view looks at, at every level:
+   * without it the light keeps three.js's default and shines straight down, as it did at the low
+   * level (no shadow map, so no fitShadow) until step 13b.
+   */
+  function placeSun(): Vector3 {
     const tgt = rig.target(cam);
     sun.target.position.copy(tgt);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
     sun.target.updateMatrixWorld();
+    return tgt;
+  }
+  function fitShadow(zoom: number, tgt: Vector3): void {
     sunProbe.position.copy(sun.position);
     sunProbe.lookAt(tgt);
     sunProbe.updateMatrixWorld(true);
@@ -483,6 +521,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     c.near = Math.max(0.5, z0 - 3);
     c.far = z1 + 0.5;
     c.updateProjectionMatrix();
+    // Softness and bias follow the texel's size on the land (lighting.ts shadowTuning).
+    const texel = Math.max(c.right - c.left, c.top - c.bottom) / Math.max(1, sun.shadow.mapSize.x);
+    const tuned = shadowTuning(texel, zoom, c.far - c.near);
+    sun.shadow.radius = tuned.radius;
+    sun.shadow.normalBias = tuned.normalBias;
+    sun.shadow.bias = tuned.bias;
+    container.dataset['shadowTexel'] = texel.toFixed(5);
   }
 
   let last = performance.now();
@@ -518,19 +563,29 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       scene.fog.near = cam.dist * 0.9;
       scene.fog.far = cam.dist * 3.4;
     }
-    // The sun's shadow covers what is in view: sharp close up, still whole far out.
-    if (sun.castShadow) fitShadow();
+    // The sun over the view at every level; its shadow covers what is in view: sharp close up, still whole far out.
+    const sunOver = placeSun();
+    if (sun.castShadow) fitShadow(zoom, sunOver);
+    const sunFrom = sunSeen.copy(sun.position).sub(sun.target.position).normalize();
+    const sunKey = `${sunFrom.x.toFixed(2)},${sunFrom.y.toFixed(2)},${sunFrom.z.toFixed(2)}`;
+    if (container.dataset['sun'] !== sunKey) container.dataset['sun'] = sunKey;
     // Trees in full detail over the view, the low-detail ones only far out: beyond the view's reach
     // (in the haze) and at the far zooms, where a tree is a few pixels.
     objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
+    objectsRef.current.setCloseDetail(zoom < GRASS_UNTIL);
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     // The ark: full detail for the bays round the view, low beyond, the far stand-ins far out.
     ark.setFocus(cam.x, cam.z, zoom, quality.name === 'high' ? Math.max(0.8, cam.dist * 1.2) : Math.max(0.5, cam.dist * 0.35));
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
-    const animating = figures.tick(dt, rig.camera, allowMotion);
+    const figuresMoving = figures.tick(dt, rig.camera, allowMotion);
+    herds.setStill(reduced() || !figuresMove);
+    herds.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
+    const herdsMoving = herds.tick(dt, rig.camera, allowMotion);
+    container.dataset['herdsMoving'] = String(herds.moving);
+    const animating = figuresMoving || herdsMoving;
     terrain.setFocus(cam.x, cam.z, zoom);
     if (still && queue.busy) queue.flush();
     renderer.render(scene, rig.camera);
@@ -603,7 +658,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const q = quality;
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
-    const skip = new Set<ModelKind>(q.name === 'low' ? ['animal'] : []);
+    // The still animals are not drawn: the herds (herds.ts) stand where they stood.
+    const skip = new Set<ModelKind>(['animal']);
+    const herdsDone = herds.load(catalog).then(() => {
+      if (lastView) herds.update(lastView);
+      container.dataset['herds'] = String(herds.count);
+      invalidate();
+    });
     const figuresDone = figures.load(catalog).then(() => {
       if (lastView) figures.update(lastView);
       container.dataset['figures'] = String(figures.count);
@@ -642,6 +703,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       objectsRef.current = fresh;
     }
     await figuresDone.catch(() => undefined);
+    await herdsDone.catch(() => undefined);
     await arkDone.catch(() => undefined);
     invalidate();
   };
@@ -688,6 +750,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       planning.setFields(looks, changed);
       objectsRef.current.update(view, looks);
       figures.update(view);
+      herds.update(view);
+      container.dataset['herds'] = String(herds.count);
       ark.update(view);
       const plan = ark.current;
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
@@ -737,6 +801,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       shared.uPixelRatio.value = renderer.getPixelRatio();
       terrain.setQuality(quality);
       figures.setQuality(quality);
+      herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
@@ -796,6 +861,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
+      herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
       queue.stop();
