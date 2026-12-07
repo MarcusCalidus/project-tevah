@@ -5,6 +5,7 @@ import { playRun } from '../../../tools/campaign/run.ts';
 import { SEASON_DRIVER } from '../../../tools/campaign/season-driver.ts';
 import { STRATEGY_NAMES } from '../../../tools/campaign/strategies.ts';
 import { STOCK_KEYS } from '../../../tools/campaign/types.ts';
+import type * as Sim from '../../../src/sim/index.ts';
 import type { RunDriver, RunSession, StepOutcome } from '../../../tools/campaign/driver.ts';
 
 // Stubs for the paths no seed takes: the simulation's `endSeason` and `returnToYear` can be replaced for one test.
@@ -13,7 +14,7 @@ const stub = vi.hoisted(() => ({
   returnToYear: null as null | ((...args: unknown[]) => unknown),
 }));
 vi.mock('../../../src/sim/index.ts', async (original) => {
-  const actual = await original<typeof import('../../../src/sim/index.ts')>();
+  const actual = await original<typeof Sim>();
   return {
     ...actual,
     endSeason: (...args: Parameters<typeof actual.endSeason>) => (stub.endSeason ? stub.endSeason(...args) : actual.endSeason(...args)),
