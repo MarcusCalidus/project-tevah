@@ -6,19 +6,20 @@ import { createMixer } from './engine/mixer.ts';
 import type { Mixer } from './engine/mixer.ts';
 import { play } from './engine/player.ts';
 import type { Instruments } from './engine/player.ts';
-import { createProgram } from './engine/program.ts';
+import { HOLD_FADE, createProgram } from './engine/program.ts';
 import { createReadiness } from './engine/recorded.ts';
 import type { RecordedState, Recordings } from './engine/recorded.ts';
 import type { Scene, Strike, StrikeOptions } from './engine/scene.ts';
 import type { Start } from './engine/program.ts';
+import { createSounds } from './engine/sounds.ts';
 import type { PlayOptions, Playback } from './engine/transport.ts';
 import type { PartId } from './music/score.ts';
 import { buildTimeline, sameBars } from './music/timeline.ts';
 import type { Timeline } from './music/timeline.ts';
 
 /**
- * The game's sound, made with the Web Audio API when the game runs. The music, the wind, the tar and the tools
- * are synthesized (CONTRIBUTING section 4, decision 30). Recorded instruments may play the
+ * The game's sound, made with the Web Audio API when the game runs. The music, the short sounds, the wind, the
+ * tar and the tools are synthesized (CONTRIBUTING section 4, decision 30). Recorded instruments may play the
  * music in the place of the synthesized ones where the controller hands them in (`useRecorded`, decisions 110
  * to 115); without them, and wherever they are not ready in time, the synthesized instruments play. The leaves,
  * running water, birds, a herd and a market are recordings that the controller hands in (`useAmbience`,
@@ -37,8 +38,8 @@ import type { Timeline } from './music/timeline.ts';
  *
  * This file is what the controller uses.
  */
-export { CATALOG } from './catalog.ts';
-export type { CatalogEntry } from './catalog.ts';
+export { BUILD_PHASES, CATALOG } from './catalog.ts';
+export type { BuildPhase, CatalogEntry } from './catalog.ts';
 export type { Instruments } from './engine/player.ts';
 export type { Prepared, RecordedState, Recordings } from './engine/recorded.ts';
 export type { AmbientRecordings, AmbientState } from './engine/ambience.ts';
@@ -97,6 +98,13 @@ export interface Audio {
    */
   setPart(id: string, part: PartId, level: number): void;
   /**
+   * Plays a short sound from the catalog, at once and over whatever music is playing: a turn of the year that
+   * ends, an order, a panel. Before the unlock and while the sound sleeps (a hidden page) it does nothing, and
+   * nothing is kept for later. Only what the catalog lists as a `sound` is played: a piece of music is none, and
+   * neither is the cue `sound.stage_checked`, which is longer, has a tune and belongs in between (`playInterlude`).
+   */
+  playSound(id: string): void;
+  /**
    * What is in view of the map, to be told a few times a second while it changes: the ambience follows it (air,
    * tar, the tools of work that is too far away to see, and where their recordings were handed in, leaves,
    * running water, birds, a herd and a market). Without a scene the ambience fades to nothing, as when no map
@@ -112,12 +120,12 @@ export interface Audio {
    */
   strike(kind: Strike, options?: StrikeOptions): void;
   /**
-   * Silence for reading: to be called when an instruction panel appears (decision 93). The music and the
-   * ambience fade to nothing within a second and a half, a longer fade that was running too, and nothing is
-   * heard until `release()`: no piece begins, no blow or bubble that was planned falls into the silence, and a
-   * `strike` that is asked for meanwhile is not played, then or later. Music that is asked for during a hold
-   * (`playMusic`, `playRotation`, `playInterlude`) begins at the release. A hold while nothing plays, and one
-   * before the unlock, is harmless.
+   * Silence for reading: to be called when an instruction panel appears (decision 93). The music, the ambience
+   * and the short sounds fade to nothing within a second and a half, a longer fade that was running too, and
+   * nothing is heard until `release()`: no piece begins, no blow or bubble that was planned falls into the
+   * silence, and a short sound or a `strike` that is asked for meanwhile is not played, then or later. Music
+   * that is asked for during a hold (`playMusic`, `playRotation`, `playInterlude`) begins at the release. A hold
+   * while nothing plays, and one before the unlock, is harmless.
    *
    * Holds are counted: a second hold before the first release is one silence, and it ends with the release that
    * answers the last hold. A release without a hold does nothing.
@@ -141,7 +149,7 @@ export interface Audio {
    * played by the synthesized ones, to its end. A piece that the recorded instruments play goes on with them
    * after a piece in between or a silence, unless its notes are not there by then (the recordings were taken
    * away or given up meanwhile, or the notes were lost and do not stand again in time): then the synthesized
-   * ones take it from that bar.
+   * ones take it from that bar. The short sounds are always synthesized.
    *
    * Handing them in again, after nothing, begins anew for recordings that were given up (`recorded()`).
    */
@@ -233,10 +241,13 @@ export function createAudio(): Audio {
   // What the program plays or is about to play goes before what a screen may ask for.
   const readiness = createReadiness<Instruments>(() => performance.now() / 1000, ['program', 'screen']);
   const program = createProgram({ expect: (ids) => readiness.expect('program', musicOf(ids)) });
+  const sounds = createSounds();
 
   const begin = (entry: CatalogEntry, options: PlayOptions): Playback | undefined => {
     if (!mixer) return undefined;
     const timeline = timelineOf(entry);
+    // A short sound is no music: it goes with the single sounds, and the synthesized instruments play it.
+    if (entry.kind === 'sound') return play(mixer, timeline, options, { bus: 'sound' });
     const recorded = recordedOf(entry);
     const turn = readiness.begin(recorded, (options.from ?? 0) > 0);
     // Where no recorded instruments are in use, or none can come for this piece, it is set up as it always was.
@@ -255,10 +266,19 @@ export function createAudio(): Audio {
       },
     );
   };
-  /** For the music. A short sound is no music and is not begun as such. */
+  /** For the music: a piece or a cue. A short sound is no music and is not begun as such. */
   const start: Start = (id, options) => {
     const entry = entryOf(id);
     return entry && entry.kind !== 'sound' ? begin(entry, options) : undefined;
+  };
+  /**
+   * For the short sounds, and only while the audio clock runs. On a clock that stands still (the page is hidden,
+   * or the browser has not woken the sound yet) a sound would wait and be heard when the clock runs again, long
+   * after the tap it belonged to.
+   */
+  const startSound: Start = (id, options) => {
+    const entry = entryOf(id);
+    return entry?.kind === 'sound' && context?.state === 'running' ? begin(entry, options) : undefined;
   };
   /**
    * Tells the ambience the scene, and no scene while the sound is held. It is made when there is a first scene
@@ -283,6 +303,7 @@ export function createAudio(): Audio {
         // The music is begun before the context is awake: it goes by the context's clock and waits with it. If
         // the browser does not wake the context now, the next gesture does, and the music is there.
         program.open(start);
+        sounds.open(startSound);
         hear();
       }
       if (asleep(context)) await context.resume();
@@ -293,6 +314,7 @@ export function createAudio(): Audio {
     endInterlude: program.endInterlude,
     stopMusic: program.stopMusic,
     setPart: program.setPart,
+    playSound: sounds.play,
     setScene(value) {
       scene = value;
       // During a hold the ambience has no scene; it is told this one at the release.
@@ -305,6 +327,7 @@ export function createAudio(): Audio {
       holds++;
       if (holds > 1) return;
       program.hold();
+      sounds.hold(HOLD_FADE);
       hear();
     },
     release() {
@@ -312,6 +335,7 @@ export function createAudio(): Audio {
       holds--;
       if (holds > 0) return;
       program.release();
+      sounds.release();
       hear();
     },
     useRecorded: readiness.use,
