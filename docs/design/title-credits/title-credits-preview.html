@@ -1,0 +1,1404 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Noah's Ark: Cubit by Cubit — Title &amp; Credits Design</title>
+  <style>
+    @font-face {
+      font-family: 'Literata';
+      src: url('/fonts/literata/Literata-VF.woff2') format('woff2'),
+           url('../../../assets/fonts/literata/Literata-VF.woff2') format('woff2');
+      font-weight: 200 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Source Sans 3';
+      src: url('/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2') format('woff2'),
+           url('../../../assets/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2') format('woff2');
+      font-weight: 200 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --font-text: 'Literata', Georgia, 'Times New Roman', serif;
+      --font-control: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+      /* Clay & reed interface tokens (strictly derived from src/art/palette.ts) */
+      --ui-text: var(--tevah-ink);
+      --ui-plaster: var(--tevah-parchment-light);
+      --ui-plaster-calm: var(--tevah-parchment);
+      --ui-rim: var(--tevah-wall-shade);
+      --ui-rim-deep: var(--tevah-soil-light);
+      --ui-lip: var(--tevah-wall-light);
+      --ui-clay: var(--tevah-clay-light);
+      --ui-clay-hover: var(--tevah-clay-pale);
+      --ui-line: var(--tevah-soil-light);
+      --ui-fired: var(--tevah-household-shade);
+      --ui-fired-deep: var(--tevah-household-deep);
+      --ui-on-fired: var(--tevah-paper);
+      --p-terra: var(--tevah-household-shade);
+      --p-reed: var(--tevah-forest-floor);
+      --p-ochre: var(--tevah-store-shade);
+      --ui-shadow: color-mix(in srgb, var(--tevah-dusk) 34%, transparent);
+      --ui-shadow-deep: color-mix(in srgb, var(--tevah-dusk) 48%, transparent);
+      --ui-reed: repeating-linear-gradient(90deg, color-mix(in srgb, var(--tevah-sand-shade) 36%, transparent) 0 1px, transparent 1px 5px),
+        repeating-linear-gradient(90deg, transparent 0 13px, color-mix(in srgb, var(--tevah-sand-light) 62%, transparent) 13px 17px),
+        linear-gradient(var(--tevah-sand), var(--tevah-sand));
+      --ui-r: 14px 18px 13px 16px / 16px 13px 18px 14px;
+      --ui-r-small: 9px 11px 8px 10px / 10px 8px 11px 9px;
+      --ui-r-pill: 999px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-control);
+      color: var(--ui-text);
+      background: var(--tevah-sand);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font-family: inherit; cursor: pointer; }
+    a { color: var(--tevah-ink); }
+
+    /* ---- Full-bleed living valley canvas backdrop ---- */
+    .stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #valley-backdrop {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 62% 52%;
+      display: block;
+      transition: filter 450ms ease, transform 550ms ease;
+    }
+
+    .stage.is-credits #valley-backdrop {
+      filter: blur(6px) saturate(0.88) brightness(0.78);
+      transform: scale(1.04);
+    }
+
+    /* Gentle warm dusk edge wash on the left for clear card separation */
+    .stage-veil {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(100deg,
+          color-mix(in srgb, var(--tevah-dusk) 36%, transparent) 0%,
+          color-mix(in srgb, var(--tevah-dusk) 14%, transparent) 36%,
+          transparent 62%),
+        linear-gradient(180deg,
+          color-mix(in srgb, var(--tevah-dusk) 14%, transparent) 0%,
+          transparent 16%,
+          transparent 84%,
+          color-mix(in srgb, var(--tevah-dusk) 26%, transparent) 100%);
+      transition: background 450ms ease;
+    }
+
+    .stage.is-credits .stage-veil {
+      background: color-mix(in srgb, var(--tevah-dusk) 38%, transparent);
+    }
+
+    /* ---- Top-right utility pills (Title Screen only; Credits embeds them cleanly in its header) ---- */
+    .top-bar {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(20px, env(safe-area-inset-right));
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stage.is-credits .top-bar {
+      display: none;
+    }
+
+    .credits-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .credits-header-right .clay-pill-group {
+      padding: 3px;
+      border-width: 2.5px;
+      box-shadow: 0 2px 0 var(--ui-rim-deep);
+    }
+
+    .credits-header-right .pill-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      font-size: 0.86rem;
+    }
+
+    .credits-header-right .sound-pill {
+      min-height: 44px;
+      padding: 0 13px;
+      border-width: 2.5px;
+      font-size: 0.86rem;
+      box-shadow: 0 2px 0 var(--ui-rim-deep);
+    }
+
+    .credits-header-right .sound-pill[aria-pressed='true'] {
+      box-shadow: 0 2px 0 var(--ui-fired-deep);
+    }
+
+    .clay-pill-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      gap: 4px;
+      background: color-mix(in srgb, var(--ui-plaster) 94%, transparent);
+      border: 3px solid var(--ui-rim);
+      border-radius: var(--ui-r-pill);
+      box-shadow:
+        inset 0 0 0 2px var(--ui-lip),
+        0 3px 0 var(--ui-rim-deep),
+        0 8px 18px var(--ui-shadow);
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-width: 44px;
+      min-height: 40px;
+      padding: 0 14px;
+      border: 2px solid transparent;
+      border-radius: var(--ui-r-pill);
+      background: transparent;
+      color: var(--tevah-ink);
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      transition: background 180ms ease, transform 120ms ease;
+    }
+
+    .pill-btn:hover {
+      background: var(--ui-clay-hover);
+    }
+
+    .pill-btn[aria-pressed='true'] {
+      color: var(--tevah-paper);
+      background: var(--p-terra);
+      border-color: var(--ui-fired-deep);
+      box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tevah-paper) 22%, transparent);
+    }
+
+    .sound-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 16px;
+      color: var(--tevah-ink);
+      background: color-mix(in srgb, var(--ui-plaster) 95%, transparent);
+      border: 3px solid var(--ui-rim);
+      border-radius: var(--ui-r-pill);
+      font-size: 0.92rem;
+      font-weight: 700;
+      box-shadow:
+        inset 0 0 0 2px var(--ui-lip),
+        0 3px 0 var(--ui-rim-deep),
+        0 8px 18px var(--ui-shadow);
+      transition: background 180ms ease, transform 120ms ease;
+    }
+
+    .sound-pill:hover {
+      background: var(--ui-clay-hover);
+    }
+
+    .sound-pill[aria-pressed='true'] {
+      color: var(--tevah-paper);
+      background: var(--p-terra);
+      border-color: var(--ui-fired-deep);
+      box-shadow:
+        inset 0 2px 0 color-mix(in srgb, var(--tevah-paper) 24%, transparent),
+        0 3px 0 var(--ui-fired-deep),
+        0 8px 18px var(--ui-shadow);
+    }
+
+    .sound-pill svg { width: 18px; height: 18px; flex: 0 0 auto; }
+
+    /* ---- TITLE SCREEN LAYOUT ---- */
+    .title-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding:
+        max(24px, env(safe-area-inset-top))
+        max(28px, env(safe-area-inset-right))
+        max(24px, env(safe-area-inset-bottom))
+        max(48px, env(safe-area-inset-left));
+      transition: opacity 380ms ease, transform 420ms ease;
+    }
+
+    .title-layer[hidden] {
+      display: none;
+    }
+
+    .title-plaque {
+      width: min(440px, 92vw);
+      max-height: calc(100dvh - 48px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: color-mix(in srgb, var(--ui-plaster) 96%, transparent);
+      border: 6px solid var(--ui-rim);
+      border-radius: var(--ui-r);
+      box-shadow:
+        inset 0 0 0 3px var(--ui-lip),
+        0 5px 0 var(--ui-rim-deep),
+        0 18px 40px var(--ui-shadow-deep);
+    }
+
+    .plaque-reed-crown {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 22px;
+      background: var(--ui-reed);
+      border-bottom: 3px solid var(--ui-rim);
+    }
+
+    .crown-label {
+      font-family: var(--font-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-variant: small-caps;
+      letter-spacing: 0.14em;
+      color: var(--p-terra);
+    }
+
+    .crown-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: var(--ui-r-pill);
+      background: color-mix(in srgb, var(--tevah-parchment-pale) 85%, transparent);
+      border: 1.5px solid var(--ui-line);
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--tevah-soil-deep);
+      letter-spacing: 0.02em;
+    }
+
+    .plaque-body {
+      padding: 24px 26px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    .brand-lockup {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: clamp(2rem, 3.2vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1.06;
+      letter-spacing: -0.015em;
+      color: var(--tevah-ink);
+    }
+
+    .brand-subtitle {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: clamp(1.08rem, 1.4vw, 1.28rem);
+      font-weight: 600;
+      font-variant: small-caps;
+      letter-spacing: 0.1em;
+      color: var(--p-terra);
+    }
+
+    /* Timber-and-hollow-diamond divider (CONTRIBUTING §3 safe: zero crosses) */
+    .beam-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 4px 0 0;
+    }
+    .beam-divider .line {
+      flex: 1;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--ui-rim) 70%, transparent), color-mix(in srgb, var(--ui-rim) 20%, transparent));
+    }
+    .beam-divider .line.is-left {
+      flex: 0 0 28px;
+      background: var(--p-terra);
+    }
+    .beam-divider .diamond {
+      width: 9px;
+      height: 9px;
+      border: 2px solid var(--p-terra);
+      transform: rotate(45deg);
+      flex: 0 0 auto;
+    }
+
+    /* Save / Prototype status strip */
+    .status-note {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 14px;
+      background: var(--tevah-parchment-pale);
+      border-left: 6px solid var(--ui-rim);
+      border-radius: 8px 6px 6px 8px;
+      font-size: 0.9rem;
+      line-height: 1.35;
+    }
+
+    .status-note .proto-line {
+      font-weight: 600;
+      color: var(--tevah-ink);
+    }
+
+    .status-note .save-line {
+      color: var(--tevah-soil-shade);
+      font-size: 0.86rem;
+    }
+
+    /* Tactile clay action stack — single column, generous spacing */
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .clay-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 18px;
+      color: var(--tevah-ink);
+      background: var(--ui-clay);
+      border: 2.5px solid var(--ui-line);
+      border-radius: var(--ui-r-small);
+      font-size: 1.05rem;
+      font-weight: 700;
+      text-align: left;
+      box-shadow:
+        0 4px 0 var(--ui-line),
+        inset 0 2px 0 var(--tevah-clay-pale);
+      transition: background 150ms ease, transform 100ms ease, box-shadow 100ms ease;
+    }
+
+    .clay-btn:hover {
+      background: var(--ui-clay-hover);
+    }
+
+    .clay-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ui-line), inset 0 2px 4px color-mix(in srgb, var(--tevah-dusk) 24%, transparent);
+    }
+
+    .clay-btn.is-primary {
+      min-height: 58px;
+      color: var(--tevah-paper);
+      background: var(--p-reed);
+      border-color: var(--tevah-forest-floor-deep);
+      font-size: 1.12rem;
+      box-shadow:
+        0 4px 0 var(--tevah-forest-floor-deep),
+        inset 0 3px 0 color-mix(in srgb, var(--tevah-paper) 22%, transparent);
+    }
+
+    .clay-btn.is-primary:hover {
+      background: var(--tevah-forest-floor-light);
+    }
+
+    .clay-btn.is-primary:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--tevah-forest-floor-deep);
+    }
+
+    .clay-btn .btn-meta {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: var(--ui-r-pill);
+      background: color-mix(in srgb, var(--tevah-paper) 18%, transparent);
+      color: var(--tevah-paper);
+      white-space: nowrap;
+    }
+
+    .clay-btn .btn-lead {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .clay-btn svg {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 auto;
+    }
+
+    /* Single pair row at bottom of stack (never a 2x2 grid — zero 4-corner intersections) */
+    .action-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .action-pair .clay-btn {
+      justify-content: center;
+      min-height: 48px;
+      font-size: 0.98rem;
+      padding: 8px 12px;
+    }
+
+    .plaque-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      padding-top: 8px;
+      border-top: 1.5px solid color-mix(in srgb, var(--ui-rim) 35%, transparent);
+      font-size: 0.82rem;
+      color: var(--tevah-soil-shade);
+    }
+
+    .footer-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 700;
+      color: var(--tevah-ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* Subtle floating valley caption bottom-right on wide screens */
+    .valley-caption {
+      position: fixed;
+      right: max(24px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 12;
+      padding: 6px 14px;
+      border-radius: var(--ui-r-pill);
+      background: color-mix(in srgb, var(--tevah-dusk) 52%, transparent);
+      color: var(--tevah-paper);
+      font-family: var(--font-text);
+      font-size: 0.84rem;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    /* ---- CREDITS SCREEN LAYOUT ---- */
+    .credits-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      padding:
+        max(14px, env(safe-area-inset-top))
+        max(20px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(20px, env(safe-area-inset-left));
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .credits-layer[hidden] {
+      display: none;
+    }
+
+    .credits-header {
+      flex: 0 0 auto;
+      width: min(56rem, 100%);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--ui-reed);
+      border: 5px solid var(--ui-rim);
+      border-radius: var(--ui-r);
+      box-shadow:
+        inset 0 0 0 2px var(--ui-lip),
+        0 4px 0 var(--ui-rim-deep),
+        0 12px 24px var(--ui-shadow-deep);
+    }
+
+    .credits-header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 16px;
+      color: var(--tevah-ink);
+      background: var(--ui-clay);
+      border: 2px solid var(--ui-line);
+      border-radius: var(--ui-r-small);
+      font-size: 0.95rem;
+      font-weight: 700;
+      box-shadow: 0 3px 0 var(--ui-line), inset 0 2px 0 var(--tevah-clay-pale);
+      flex: 0 0 auto;
+    }
+
+    .back-btn:hover { background: var(--ui-clay-hover); }
+
+    .credits-title-group {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .credits-title-group h1 {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: clamp(1.2rem, 2.2vw, 1.65rem);
+      font-weight: 800;
+      line-height: 1.12;
+      color: var(--tevah-ink);
+    }
+
+    .credits-title-group span {
+      font-family: var(--font-text);
+      font-size: 0.84rem;
+      font-variant: small-caps;
+      letter-spacing: 0.08em;
+      color: var(--p-terra);
+    }
+
+    /* Spacer on right so fixed top-bar pills sit cleanly or inline */
+    .credits-scroll {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 2px 4px 16px;
+    }
+
+    .credits-folio {
+      width: min(56rem, 100%);
+      margin: 0 auto;
+      background: var(--ui-plaster-calm);
+      border: 6px solid var(--ui-rim);
+      border-radius: var(--ui-r);
+      box-shadow:
+        inset 0 0 0 3px var(--ui-lip),
+        0 5px 0 var(--ui-rim-deep),
+        0 18px 36px var(--ui-shadow-deep);
+      padding: 28px 34px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .disclaimer-callout {
+      padding: 16px 20px;
+      background: var(--tevah-parchment-pale);
+      border: 2px solid color-mix(in srgb, var(--ui-rim) 40%, transparent);
+      border-left: 7px solid var(--p-terra);
+      border-radius: 10px 8px 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .disclaimer-callout .callout-title {
+      font-family: var(--font-text);
+      font-size: 0.85rem;
+      font-weight: 700;
+      font-variant: small-caps;
+      letter-spacing: 0.09em;
+      color: var(--p-terra);
+    }
+
+    .disclaimer-callout p {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: 0.98rem;
+      line-height: 1.5;
+      color: var(--tevah-ink);
+    }
+
+    .credit-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--p-ochre);
+      color: var(--tevah-paper);
+      border: 2px solid var(--tevah-paper);
+      box-shadow: 0 2px 0 var(--ui-line);
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+    }
+
+    .section-icon svg { width: 17px; height: 17px; }
+
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-variant: small-caps;
+      letter-spacing: 0.08em;
+      color: var(--p-terra);
+    }
+
+    .section-head .rule {
+      flex: 1;
+      height: 2px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--ui-rim) 42%, transparent);
+    }
+
+    /* Single-column editorial entries (guarantees zero 4-corner + intersections!) */
+    .credit-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .credit-row {
+      display: grid;
+      grid-template-columns: minmax(145px, 0.34fr) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 16px;
+      padding: 12px 16px;
+      background: var(--ui-plaster);
+      border: 2px solid color-mix(in srgb, var(--ui-rim) 45%, transparent);
+      border-radius: var(--ui-r-small);
+    }
+
+    .credit-role {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--tevah-ink);
+    }
+
+    .credit-detail {
+      font-family: var(--font-text);
+      font-size: 0.93rem;
+      line-height: 1.4;
+      color: var(--tevah-soil-deep);
+    }
+
+    .credit-detail a {
+      font-family: var(--font-control);
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-underline-offset: 3px;
+    }
+
+    .licence-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: var(--ui-r-pill);
+      background: var(--tevah-clay-pale);
+      border: 1.5px solid var(--ui-line);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--tevah-ink);
+      white-space: nowrap;
+    }
+
+    .licence-pill.is-own {
+      background: color-mix(in srgb, var(--p-reed) 14%, var(--tevah-parchment-pale));
+      border-color: var(--p-reed);
+      color: var(--tevah-forest-floor-deep);
+    }
+
+    .credits-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      padding-top: 6px;
+    }
+
+    .credits-footer .beam-divider {
+      width: min(260px, 70%);
+    }
+
+    .credits-footer .beam-divider .line.is-left {
+      flex: 1;
+      background: linear-gradient(270deg, color-mix(in srgb, var(--ui-rim) 70%, transparent), color-mix(in srgb, var(--ui-rim) 15%, transparent));
+    }
+
+    .credits-footer p {
+      margin: 0;
+      font-family: var(--font-text);
+      font-size: 0.92rem;
+      color: var(--tevah-soil-shade);
+      max-width: 40rem;
+    }
+
+    .credits-footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 20px;
+      font-size: 0.9rem;
+    }
+
+    /* Preview-only subtle switcher pill (bottom-left on Credits, hidden during capture via ?clean=1) */
+    .preview-bar {
+      position: fixed;
+      left: 16px;
+      bottom: 14px;
+      z-index: 30;
+      display: flex;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: var(--ui-r-pill);
+      background: color-mix(in srgb, var(--tevah-dusk) 78%, transparent);
+      color: var(--tevah-paper);
+      font-size: 0.76rem;
+      align-items: center;
+    }
+    .preview-bar button {
+      border: 1px solid color-mix(in srgb, var(--tevah-paper) 35%, transparent);
+      background: transparent;
+      color: var(--tevah-paper);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .preview-bar button.is-on {
+      background: var(--tevah-paper);
+      color: var(--tevah-dusk);
+    }
+    body.is-clean .preview-bar { display: none; }
+
+    /* Focus rings */
+    :is(button, a):focus-visible {
+      outline: 3px solid var(--tevah-dusk);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--tevah-paper);
+    }
+
+    /* ---- RESPONSIVE: Tablet & Landscape Phone (844x390) ---- */
+    @media (max-width: 1024px) {
+      .title-layer {
+        padding-left: max(24px, env(safe-area-inset-left));
+      }
+      .title-plaque {
+        width: min(400px, 50vw);
+      }
+    }
+
+    @media (max-height: 500px) {
+      .top-bar {
+        top: 10px;
+        right: 12px;
+        gap: 6px;
+      }
+      .clay-pill-group { padding: 2px; border-width: 2px; }
+      .pill-btn { min-height: 36px; padding: 0 11px; font-size: 0.84rem; }
+      .sound-pill { min-height: 42px; padding: 0 12px; font-size: 0.84rem; border-width: 2px; }
+
+      .title-layer {
+        padding: 8px 12px;
+        align-items: center;
+      }
+      .title-plaque {
+        width: min(368px, 50vw);
+        max-height: calc(100dvh - 16px);
+        border-width: 4px;
+      }
+      .plaque-reed-crown { padding: 4px 12px; }
+      .crown-label { font-size: 0.72rem; }
+      .crown-badge { font-size: 0.68rem; padding: 1px 8px; }
+      .plaque-body { padding: 9px 14px 8px; gap: 6px; }
+      .brand-lockup { gap: 1px; }
+      .brand-title { font-size: 1.42rem; }
+      .brand-subtitle { font-size: 0.86rem; }
+      .beam-divider { margin: 2px 0 0; }
+      .status-note { padding: 5px 10px; gap: 1px; font-size: 0.76rem; line-height: 1.25; border-left-width: 4px; }
+      .status-note .save-line { font-size: 0.74rem; }
+      .action-stack { gap: 6px; margin-top: 0; }
+      .clay-btn { min-height: 44px; padding: 4px 12px; font-size: 0.9rem; box-shadow: 0 2px 0 var(--ui-line), inset 0 1.5px 0 var(--tevah-clay-pale); }
+      .clay-btn.is-primary { min-height: 44px; font-size: 0.94rem; box-shadow: 0 2px 0 var(--tevah-forest-floor-deep), inset 0 2px 0 color-mix(in srgb, var(--tevah-paper) 22%, transparent); }
+      .clay-btn .btn-meta { font-size: 0.74rem; padding: 2px 8px; }
+      .action-pair { gap: 6px; }
+      .action-pair .clay-btn { min-height: 44px; font-size: 0.86rem; }
+      .plaque-footer { padding-top: 4px; font-size: 0.72rem; }
+      .valley-caption { display: none; }
+
+      .credits-layer { padding: 8px 12px; gap: 8px; }
+      .credits-header { padding: 6px 12px; border-width: 4px; }
+      .credits-header-right .pill-btn { min-height: 34px; padding: 0 9px; font-size: 0.8rem; }
+      .credits-header-right .sound-pill { min-height: 40px; padding: 0 10px; font-size: 0.8rem; }
+      .credits-folio { padding: 14px 18px 18px; gap: 16px; border-width: 4px; }
+      .credit-row { grid-template-columns: minmax(120px, 0.32fr) minmax(0, 1fr) auto; padding: 8px 12px; }
+    }
+
+    @media (max-width: 680px) {
+      .credit-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+      .licence-pill { justify-self: start; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #valley-backdrop, .stage-veil, .title-layer, .clay-btn, .pill-btn, .sound-pill {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <img id="valley-backdrop" src="title-3d-sunset.webp" alt="" aria-hidden="true" />
+    <div class="stage-veil" aria-hidden="true"></div>
+
+    <!-- Top-Right Utility Controls -->
+    <div class="top-bar" role="region" aria-label="Options">
+      <div class="clay-pill-group" role="group" aria-label="Language">
+        <button class="pill-btn" id="btn-lang-en" aria-pressed="true" lang="en">English</button>
+        <button class="pill-btn" id="btn-lang-de" aria-pressed="false" lang="de">Deutsch</button>
+      </div>
+      <button class="sound-pill" id="btn-sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+          <path id="sound-wave-1" d="M15.5 8.5a5 5 0 0 1 0 7"/>
+          <path id="sound-wave-2" d="M18.5 5.5a9 9 0 0 1 0 13"/>
+        </svg>
+        <span id="sound-label">Sound: On</span>
+      </button>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <main class="title-layer" id="title-screen" aria-labelledby="title-heading">
+      <section class="title-plaque">
+        <div class="plaque-reed-crown">
+          <span class="crown-label" data-i18n="eyebrow">Project Tevah</span>
+          <span class="crown-badge" data-i18n="proto_badge">Prototype</span>
+        </div>
+
+        <div class="plaque-body">
+          <div class="brand-lockup">
+            <h1 class="brand-title" id="title-heading" data-i18n="title_main">Noah’s Ark</h1>
+            <p class="brand-subtitle" data-i18n="title_sub">Cubit by Cubit</p>
+            <div class="beam-divider" aria-hidden="true">
+              <span class="line is-left"></span>
+              <span class="diamond"></span>
+              <span class="line"></span>
+            </div>
+          </div>
+
+          <div class="status-note">
+            <span class="proto-line" data-i18n="proto_notice">This is an unfinished prototype.</span>
+            <span class="save-line" id="save-status-line">Saved game on this device: Year 16, Growing</span>
+          </div>
+
+          <div class="action-stack">
+            <button class="clay-btn is-primary" id="btn-continue">
+              <span class="btn-lead">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg>
+                <span data-i18n="btn_continue">Continue</span>
+              </span>
+              <span class="btn-meta" id="continue-meta">Year 16 · Growing</span>
+            </button>
+
+            <button class="clay-btn" id="btn-new-game">
+              <span class="btn-lead">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="9" width="18" height="9" rx="1"/>
+                  <path d="M2 9l2.5-2.5h15L22 9"/>
+                  <path d="M11 18v-4h2.5v4"/>
+                </svg>
+                <span data-i18n="btn_new_game">New game</span>
+              </span>
+            </button>
+
+            <div class="action-pair">
+              <button class="clay-btn" id="btn-notes">
+                <span class="btn-lead">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 0-3 3V4z"/>
+                    <path d="M9 8h6M9 12h6"/>
+                  </svg>
+                  <span data-i18n="btn_notes">Notes</span>
+                </span>
+              </button>
+
+              <button class="clay-btn" id="btn-credits">
+                <span class="btn-lead">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="3.2"/>
+                    <path d="M5.5 19a6.5 6.5 0 0 1 13 0"/>
+                  </svg>
+                  <span data-i18n="btn_credits">Credits</span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="plaque-footer">
+            <a class="footer-link" href="https://github.com/MarcusCalidus/project-tevah" target="_blank" rel="noopener" data-i18n="github_link">Project page on GitHub ↗</a>
+            <span data-i18n="free_note">Free &amp; non-commercial</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="valley-caption" id="valley-caption" data-i18n="valley_caption">
+      The valley building ground · Genesis 6:14–16
+    </div>
+
+    <!-- CREDITS SCREEN -->
+    <section class="credits-layer" id="credits-screen" aria-labelledby="credits-heading" hidden>
+      <header class="credits-header">
+        <div class="credits-header-left">
+          <button class="back-btn" id="btn-credits-back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            <span data-i18n="btn_back">Back</span>
+          </button>
+          <div class="credits-title-group">
+            <h1 id="credits-heading" data-i18n="credits_heading">Credits &amp; Sources</h1>
+            <span data-i18n="credits_sub">Noah’s Ark: Cubit by Cubit · Project Tevah</span>
+          </div>
+        </div>
+        <div class="credits-header-right">
+          <div class="clay-pill-group" role="group" aria-label="Language">
+            <button class="pill-btn" id="btn-lang-en-c" aria-pressed="true" lang="en">English</button>
+            <button class="pill-btn" id="btn-lang-de-c" aria-pressed="false" lang="de">Deutsch</button>
+          </div>
+          <button class="sound-pill" id="btn-sound-c" aria-pressed="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z"/>
+              <path id="sound-wave-1c" d="M15.5 8.5a5 5 0 0 1 0 7"/>
+              <path id="sound-wave-2c" d="M18.5 5.5a9 9 0 0 1 0 13"/>
+            </svg>
+            <span id="sound-label-c">Sound: On</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="credits-scroll">
+        <div class="credits-folio">
+          <!-- Independent & Non-Commercial Notice -->
+          <div class="disclaimer-callout">
+            <span class="callout-title" data-i18n="disclaimer_title">Independent Project Notice</span>
+            <p data-i18n="disclaimer_body">
+              An independent, non-commercial project. It is not produced, endorsed, or reviewed by Jehovah’s Witnesses or jw.org. The game is free of charge and free of advertising.
+            </p>
+          </div>
+
+          <!-- Direction & Craft -->
+          <div class="credit-section">
+            <div class="section-head">
+              <span class="section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="9" width="18" height="9" rx="1"/><path d="M2 9l2.5-2.5h15L22 9"/>
+                </svg>
+              </span>
+              <h2 data-i18n="sec_makers">Direction, Story &amp; Craft</h2>
+              <span class="rule" aria-hidden="true"></span>
+            </div>
+            <div class="credit-list">
+              <div class="credit-row">
+                <span class="credit-role" data-i18n="role_creator">Concept &amp; Maintenance</span>
+                <span class="credit-detail">Marco Warm — <span data-i18n="detail_creator">Project direction, design decisions, content review, and publishing</span></span>
+                <span class="licence-pill is-own" data-i18n="pill_project">Project Tevah</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role" data-i18n="role_scripture">Scripture Reference</span>
+                <span class="credit-detail">
+                  <span data-i18n="detail_scripture">Paraphrased in our own words with references to the New World Translation (Study Edition) on </span>
+                  <a href="https://wol.jw.org/en/wol/binav/r1/lp-e/nwtsty" target="_blank" rel="noopener">wol.jw.org ↗</a>
+                </span>
+                <span class="licence-pill" data-i18n="pill_linked">Linked only</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role" data-i18n="role_procedural">Original Models &amp; Score</span>
+                <span class="credit-detail" data-i18n="detail_procedural">Ark kit, Levantine dwellings, conifers, clothing, Web Audio synthesis, and composed score built in code</span>
+                <span class="licence-pill is-own" data-i18n="pill_own">Own scripts</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ambient Sound -->
+          <div class="credit-section">
+            <div class="section-head">
+              <span class="section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>
+                </svg>
+              </span>
+              <h2 data-i18n="sec_audio">Music &amp; Ambient Field Recordings</h2>
+              <span class="rule" aria-hidden="true"></span>
+            </div>
+            <div class="credit-list">
+              <div class="credit-row">
+                <span class="credit-role">gadesound</span>
+                <span class="credit-detail"><span data-i18n="audio_brook">Forest brook ambience</span> · <a href="https://freesound.org/people/gadesound/sounds/653597/" target="_blank" rel="noopener">freesound.org ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">swiftoid</span>
+                <span class="credit-detail"><span data-i18n="audio_sheep">Herd of sheep ambience</span> · <a href="https://freesound.org/people/swiftoid/sounds/182508/" target="_blank" rel="noopener">freesound.org ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">Joseph SARDIN</span>
+                <span class="credit-detail"><span data-i18n="audio_birds">Forest birds &amp; outdoor market murmur</span> · <a href="https://bigsoundbank.com/forest-4-s2749.html" target="_blank" rel="noopener">bigsoundbank.com ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">bruno.auzet</span>
+                <span class="credit-detail"><span data-i18n="audio_wind">Wind in leaves ambience</span> · <a href="https://freesound.org/people/bruno.auzet/sounds/718411/" target="_blank" rel="noopener">freesound.org ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D Models & Textures -->
+          <div class="credit-section">
+            <div class="section-head">
+              <span class="section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+                </svg>
+              </span>
+              <h2 data-i18n="sec_models">3D Base Meshes, Textures &amp; Sky</h2>
+              <span class="rule" aria-hidden="true"></span>
+            </div>
+            <div class="credit-list">
+              <div class="credit-row">
+                <span class="credit-role">pistachio</span>
+                <span class="credit-detail"><span data-i18n="mod_human">Human &amp; Head Basemeshes (garments &amp; hair built by Project Tevah)</span> · <a href="https://opengameart.org/content/human-basemeshes" target="_blank" rel="noopener">OpenGameArt ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">Quaternius</span>
+                <span class="credit-detail"><span data-i18n="mod_animals">Ultimate Animated Animal Pack (cow, bull &amp; herd rigs)</span> · <a href="https://quaternius.com/packs/ultimateanimatedanimals.html" target="_blank" rel="noopener">quaternius.com ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">Poly Haven</span>
+                <span class="credit-detail"><span data-i18n="tex_polyhaven">Soil, bark, dry grass, rock, sand, reed, plaster, weathered wood &amp; midday sky HDR (Amal Kumar, Dimitrios Savva, Rico Cilliers, Charlotte Baglioni, Dario Barresi, Greg Zaal, Jarod Guest, Rob Tuytel, Christopher Melani)</span> · <a href="https://polyhaven.com" target="_blank" rel="noopener">polyhaven.com ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">ambientCG</span>
+                <span class="credit-detail"><span data-i18n="tex_acg">Lush meadow grass surface (Grass004)</span> · <a href="https://ambientcg.com/a/Grass004" target="_blank" rel="noopener">ambientcg.com ↗</a></span>
+                <span class="licence-pill">CC0-1.0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Typography & Engine -->
+          <div class="credit-section">
+            <div class="section-head">
+              <span class="section-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 18L9.5 6L15 18M6.2 14h6.6"/><path d="M16.5 13c1.6-1 3.5-.4 3.5 1.8V18m0-2.2c-1.8-.3-3.5.3-3.5 1.6 0 1 1 1.6 2 1.4 1-.2 1.5-.9 1.5-1.5"/>
+                </svg>
+              </span>
+              <h2 data-i18n="sec_type">Typography &amp; Open-Source Engine</h2>
+              <span class="rule" aria-hidden="true"></span>
+            </div>
+            <div class="credit-list">
+              <div class="credit-row">
+                <span class="credit-role">Literata</span>
+                <span class="credit-detail">TypeTogether (The Literata Project Authors) · <a href="https://github.com/googlefonts/literata" target="_blank" rel="noopener">GitHub ↗</a></span>
+                <span class="licence-pill">OFL-1.1</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role">Source Sans 3</span>
+                <span class="credit-detail">Paul D. Hunt, Adobe · <a href="https://github.com/adobe-fonts/source-sans" target="_blank" rel="noopener">GitHub ↗</a></span>
+                <span class="licence-pill">OFL-1.1</span>
+              </div>
+              <div class="credit-row">
+                <span class="credit-role" data-i18n="role_tech">Web Engine</span>
+                <span class="credit-detail">Three.js (MIT) · Vite (MIT) · TypeScript (Apache-2.0)</span>
+                <span class="licence-pill" data-i18n="pill_permissive">Permissive</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Closing Folio Footer -->
+          <div class="credits-footer">
+            <div class="beam-divider" aria-hidden="true">
+              <span class="line is-left"></span>
+              <span class="diamond"></span>
+              <span class="line"></span>
+            </div>
+            <p data-i18n="credits_footer_note">
+              Every third-party model, texture, font, and recording is checksum-verified and documented in the repository manifest.
+            </p>
+            <div class="credits-footer-links">
+              <a class="footer-link" href="https://github.com/MarcusCalidus/project-tevah/blob/main/docs/assets.md" target="_blank" rel="noopener" data-i18n="link_manifest">Full Asset Manifest (docs/assets.md) ↗</a>
+              <a class="footer-link" href="https://github.com/MarcusCalidus/project-tevah/blob/main/LICENSE" target="_blank" rel="noopener" data-i18n="link_license">Licence &amp; Repository ↗</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preview state toggle (hidden when ?clean=1) -->
+    <div class="preview-bar" id="preview-bar">
+      <span>Preview:</span>
+      <button id="pv-title" class="is-on">Title</button>
+      <button id="pv-credits">Credits</button>
+      <button id="pv-save" class="is-on">Has Save</button>
+    </div>
+  </div>
+
+  <script>
+    // ===== 1. EXACT PALETTE FROM src/art/palette.ts =====
+    const BASE = {
+      paper: 0xfff6dc, dusk: 0x1a1e2b,
+      meadow: 0x6a8540, hill: 0x8f8c4e, earth: 0x8f6a43, stone: 0xa39886, clay: 0xd2ae74, sand: 0xe0c98c,
+      forestFloor: 0x4d6430, needle: 0x2f6e45, bark: 0x5f4634, wood: 0xe2b77a,
+      water: 0x3b8fd0, shallows: 0x7cc3e4, sky: 0x9fd2ee, tar: 0x2a2321,
+      soil: 0x7e5434, crop: 0x6a9638, grain: 0xd9ad4a,
+      wall: 0xcf9a62, roof: 0xbfa27a, household: 0xc4553a, store: 0xd9b45e,
+      parchment: 0xf3e7c9, ink: 0x3a2c22, threat: 0xf0a020, unsafe: 0x3a1f2e, fog: 0xe0d8c8, border: 0x2d3a2a
+    };
+    const TONE_STEPS = { deep: -0.42, shade: -0.22, base: 0, light: 0.22, pale: 0.45 };
+    const ch = (c, s) => (c >> s) & 0xff;
+    const mix = (a, b, t) => {
+      const k = Math.min(1, Math.max(0, t));
+      let out = 0;
+      for (const s of [16, 8, 0]) out |= Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * k) << s;
+      return out;
+    };
+    const toneOf = (base, step) => step >= 0 ? mix(base, BASE.paper, step) : mix(base, BASE.dusk, -step);
+    const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+    const rgba = (c, a) => `rgba(${ch(c,16)},${ch(c,8)},${ch(c,0)},${a})`;
+
+    const PALETTE = {};
+    const rootStyle = document.documentElement.style;
+    for (const [name, base] of Object.entries(BASE)) {
+      const kebab = name.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+      PALETTE[name] = {};
+      for (const [tn, st] of Object.entries(TONE_STEPS)) {
+        const col = toneOf(base, st);
+        PALETTE[name][tn] = col;
+        rootStyle.setProperty(tn === 'base' ? `--tevah-${kebab}` : `--tevah-${kebab}-${tn}`, hex(col));
+      }
+    }
+
+    // ===== 2. URL PARAMS & BILINGUAL EN / DE STRINGS =====
+    const params = new URLSearchParams(location.search);
+    const STRINGS = {
+      en: {
+        eyebrow: 'Project Tevah',
+        proto_badge: 'Prototype',
+        title_main: 'Noah’s Ark',
+        title_sub: 'Cubit by Cubit',
+        proto_notice: 'This is an unfinished prototype.',
+        save_some: 'Saved game on this device: Year 16, Growing',
+        save_none: 'No saved game on this device.',
+        continue_meta: 'Year 16 · Growing',
+        btn_continue: 'Continue',
+        btn_new_game: 'New game',
+        btn_notes: 'Notes',
+        btn_credits: 'Credits',
+        btn_back: 'Back',
+        sound_on: 'Sound: On',
+        sound_off: 'Sound: Off',
+        github_link: 'Project page on GitHub ↗',
+        free_note: 'Free & non-commercial',
+        valley_caption: 'The valley building ground · Genesis 6:14–16',
+        credits_heading: 'Credits & Sources',
+        credits_sub: 'Noah’s Ark: Cubit by Cubit · Project Tevah',
+        disclaimer_title: 'Independent Project Notice',
+        disclaimer_body: 'An independent, non-commercial project. It is not produced, endorsed, or reviewed by Jehovah’s Witnesses or jw.org. The game is free of charge and free of advertising.',
+        sec_makers: 'Direction, Story & Craft',
+        role_creator: 'Concept & Maintenance',
+        detail_creator: 'Project direction, design decisions, content review, and publishing',
+        pill_project: 'Project Tevah',
+        role_scripture: 'Scripture Reference',
+        detail_scripture: 'Paraphrased in our own words with references to the New World Translation (Study Edition) on ',
+        pill_linked: 'Linked only',
+        role_procedural: 'Original Models & Score',
+        detail_procedural: 'Ark kit, Levantine dwellings, conifers, clothing, Web Audio synthesis, and composed score built in code',
+        pill_own: 'Own scripts',
+        sec_audio: 'Music & Ambient Field Recordings',
+        audio_brook: 'Forest brook ambience',
+        audio_sheep: 'Herd of sheep ambience',
+        audio_birds: 'Forest birds & outdoor market murmur',
+        audio_wind: 'Wind in leaves ambience',
+        sec_models: '3D Base Meshes, Textures & Sky',
+        mod_human: 'Human & Head Basemeshes (garments & hair built by Project Tevah)',
+        mod_animals: 'Ultimate Animated Animal Pack (cow, bull & herd rigs)',
+        tex_polyhaven: 'Soil, bark, dry grass, rock, sand, reed, plaster, weathered wood & midday sky HDR (Amal Kumar, Dimitrios Savva, Rico Cilliers, Charlotte Baglioni, Dario Barresi, Greg Zaal, Jarod Guest, Rob Tuytel, Christopher Melani)',
+        tex_acg: 'Lush meadow grass surface (Grass004)',
+        sec_type: 'Typography & Open-Source Engine',
+        role_tech: 'Web Engine',
+        pill_permissive: 'Permissive',
+        credits_footer_note: 'Every third-party model, texture, font, and recording is checksum-verified and documented in the repository manifest.',
+        link_manifest: 'Full Asset Manifest (docs/assets.md) ↗',
+        link_license: 'Licence & Repository ↗'
+      },
+      de: {
+        eyebrow: 'Projekt Tevah',
+        proto_badge: 'Prototyp',
+        title_main: 'Noahs Arche',
+        title_sub: 'Elle um Elle',
+        proto_notice: 'Dies ist ein unfertiger Prototyp.',
+        save_some: 'Gespeichertes Spiel auf diesem Gerät: Jahr 16, Wachsen',
+        save_none: 'Kein gespeichertes Spiel auf diesem Gerät.',
+        continue_meta: 'Jahr 16 · Wachsen',
+        btn_continue: 'Weiterspielen',
+        btn_new_game: 'Neues Spiel',
+        btn_notes: 'Hinweise',
+        btn_credits: 'Mitwirkende',
+        btn_back: 'Zurück',
+        sound_on: 'Ton: An',
+        sound_off: 'Ton: Aus',
+        github_link: 'Projektseite auf GitHub ↗',
+        free_note: 'Kostenlos & nicht-kommerziell',
+        valley_caption: 'Der Bauplatz im Tal · 1. Mose 6:14–16',
+        credits_heading: 'Mitwirkende & Quellen',
+        credits_sub: 'Noahs Arche: Elle um Elle · Projekt Tevah',
+        disclaimer_title: 'Hinweis zum unabhängigen Projekt',
+        disclaimer_body: 'Ein unabhängiges, nicht-kommerzielles Projekt. Es wird weder von Jehovas Zeugen noch von jw.org erstellt, unterstützt oder geprüft. Das Spiel ist kostenlos und werbefrei.',
+        sec_makers: 'Leitung, Umsetzung & Gestaltung',
+        role_creator: 'Konzept & Pflege',
+        detail_creator: 'Projektleitung, Spielentscheidungen, Inhaltsprüfung und Veröffentlichung',
+        pill_project: 'Projekt Tevah',
+        role_scripture: 'Bibelverweise',
+        detail_scripture: 'In eigenen Worten wiedergegeben mit Verweisen auf die Neue-Welt-Übersetzung (Studienausgabe) auf ',
+        pill_linked: 'Nur verlinkt',
+        role_procedural: 'Eigene Modelle & Musik',
+        detail_procedural: 'Archen-Bausatz, Lehmhäuser, Nadelbäume, Kleidung, Web-Audio-Synthese und eigene Kompositionen im Code',
+        pill_own: 'Eigene Skripte',
+        sec_audio: 'Musik & Naturaufnahmen',
+        audio_brook: 'Waldbach-Atmosphäre',
+        audio_sheep: 'Schafherde-Atmosphäre',
+        audio_birds: 'Waldvögel & Marktgemurmel',
+        audio_wind: 'Wind im Laub',
+        sec_models: '3D-Basismodelle, Texturen & Himmel',
+        mod_human: 'Menschliche Basis- & Kopfmodelle (Kleidung & Haare von Projekt Tevah)',
+        mod_animals: 'Ultimate Animated Animal Pack (Kuh, Bulle & Herden-Animationen)',
+        tex_polyhaven: 'Boden, Rinde, Trockengras, Fels, Sand, Schilf, Lehmputz, Holz & Tageshimmel-HDR (Amal Kumar, Dimitrios Savva, Rico Cilliers, Charlotte Baglioni, Dario Barresi, Greg Zaal, Jarod Guest, Rob Tuytel, Christopher Melani)',
+        tex_acg: 'Grasoberfläche (Grass004)',
+        sec_type: 'Schriften & Open-Source-Technik',
+        role_tech: 'Web-Engine',
+        pill_permissive: 'Freie Lizenzen',
+        credits_footer_note: 'Jedes Drittanbieter-Modell, jede Textur, Schrift und Aufnahme ist mit Prüfsumme im Manifest des Repositorys dokumentiert.',
+        link_manifest: 'Vollständiges Asset-Manifest (docs/assets.md) ↗',
+        link_license: 'Lizenz & Repository ↗'
+      }
+    };
+
+    const state = {
+      screen: params.get('screen') === 'credits' ? 'credits' : 'title',
+      lang: params.get('lang') === 'de' ? 'de' : 'en',
+      hasSave: params.get('save') !== '0',
+      sound: true
+    };
+    if (params.get('clean') === '1') document.body.classList.add('is-clean');
+
+    function applyState() {
+      const S = STRINGS[state.lang];
+      document.documentElement.lang = state.lang;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (S[k] !== undefined) el.textContent = S[k];
+      });
+
+      for (const id of ['btn-lang-en', 'btn-lang-en-c']) document.getElementById(id).setAttribute('aria-pressed', String(state.lang === 'en'));
+      for (const id of ['btn-lang-de', 'btn-lang-de-c']) document.getElementById(id).setAttribute('aria-pressed', String(state.lang === 'de'));
+      for (const id of ['btn-sound', 'btn-sound-c']) document.getElementById(id).setAttribute('aria-pressed', String(state.sound));
+      document.getElementById('sound-label').textContent = state.sound ? S.sound_on : S.sound_off;
+      document.getElementById('sound-label-c').textContent = state.sound ? S.sound_on : S.sound_off;
+      for (const id of ['sound-wave-1', 'sound-wave-2', 'sound-wave-1c', 'sound-wave-2c']) {
+        document.getElementById(id).style.opacity = state.sound ? '1' : '0.2';
+      }
+
+      const contBtn = document.getElementById('btn-continue');
+      const newBtn = document.getElementById('btn-new-game');
+      document.getElementById('save-status-line').textContent = state.hasSave ? S.save_some : S.save_none;
+      document.getElementById('continue-meta').textContent = S.continue_meta;
+      contBtn.hidden = !state.hasSave;
+      newBtn.classList.toggle('is-primary', !state.hasSave);
+
+      const isCredits = state.screen === 'credits';
+      document.getElementById('stage').classList.toggle('is-credits', isCredits);
+      document.getElementById('title-screen').hidden = isCredits;
+      document.getElementById('valley-caption').hidden = isCredits;
+      document.getElementById('credits-screen').hidden = !isCredits;
+
+      document.getElementById('pv-title').classList.toggle('is-on', !isCredits);
+      document.getElementById('pv-credits').classList.toggle('is-on', isCredits);
+      document.getElementById('pv-save').classList.toggle('is-on', state.hasSave);
+    }
+
+    document.getElementById('btn-lang-en').onclick = () => { state.lang = 'en'; applyState(); };
+    document.getElementById('btn-lang-de').onclick = () => { state.lang = 'de'; applyState(); };
+    document.getElementById('btn-sound').onclick = () => { state.sound = !state.sound; applyState(); };
+    document.getElementById('btn-lang-en-c').onclick = () => { state.lang = 'en'; applyState(); };
+    document.getElementById('btn-lang-de-c').onclick = () => { state.lang = 'de'; applyState(); };
+    document.getElementById('btn-sound-c').onclick = () => { state.sound = !state.sound; applyState(); };
+    document.getElementById('btn-credits').onclick = () => { state.screen = 'credits'; applyState(); };
+    document.getElementById('btn-credits-back').onclick = () => { state.screen = 'title'; applyState(); };
+    document.getElementById('pv-title').onclick = () => { state.screen = 'title'; applyState(); };
+    document.getElementById('pv-credits').onclick = () => { state.screen = 'credits'; applyState(); };
+    document.getElementById('pv-save').onclick = () => { state.hasSave = !state.hasSave; applyState(); };
+
+    applyState();
+  </script>
+</body>
+</html>
