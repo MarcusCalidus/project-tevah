@@ -1,10 +1,15 @@
+import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { TOOL_SETS } from '../../../../src/sim/ids.ts';
 import type { MemberId, RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
+import { getMap } from '../../../../src/sim/mapgen.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
+import { checkOrder, setsAway } from '../../../../src/sim/rt/errands.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
-import type { RtAction, RtMember, RtState, RtWhere } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtEvent, RtMember, RtState, RtWhere, RtWorship } from '../../../../src/sim/rt/types.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
+import { toolWordOf } from '../../../../src/sim/work.ts';
 
 /** A copy of a state with some fields replaced (not frozen: the core makes its own sealed copy). */
 export function patchRt(state: RtState, changes: Partial<RtState>): RtState {
@@ -12,11 +17,24 @@ export function patchRt(state: RtState, changes: Partial<RtState>): RtState {
 }
 
 /**
- * A new game whose larder holds enough for many seasons. Nobody farms before round 2 of step 19, so a
- * new game eats its 60 food in six seasons and fails with `food_out`.
+ * The standing routine set aside (step 20), for the tests of what lies below it in a member's order of
+ * what comes first (the roles' loops, walking, work): nothing is arranged, nobody is called, no coming
+ * home falls due in any test's run, and the evening and rest count as kept (+1 a season, since no
+ * format differs), so that unity stays `close`. The routine has tests of its own (routine.test.ts).
+ */
+export function withoutRoutine(state: RtState): RtState {
+  return patchRt(state, {
+    routine: { ...state.routine, rotation: [], rest: false, stay: 'none', callDue: -1, ends: -1, evening: null, withRest: false, dueSeason: 1_000_000, worshipKept: true, restKept: true },
+  });
+}
+
+/**
+ * A new game whose larder holds enough for many seasons, with the standing routine set aside
+ * (`withoutRoutine`). Without farmers a new game eats its 60 food in six seasons and fails with
+ * `food_out`.
  */
 export function fedGame(seed: number, larder = 200): RtState {
-  const state = newRtGame(seed);
+  const state = withoutRoutine(newRtGame(seed));
   return patchRt(state, { stock: { ...state.stock, larder } });
 }
 
@@ -97,4 +115,72 @@ export function runUntil(state: RtState, until: (s: RtState) => boolean, limit =
 /** The hex the member is in. */
 export function hexOf(state: RtState, id: MemberId): number {
   return hexOfMember(member(state, id));
+}
+
+/** Whether a member stands at home. */
+export function isHome(state: RtState, id: MemberId): boolean {
+  const w = member(state, id).where;
+  return w.kind === 'place' && w.hex === getMap().home;
+}
+
+/** Whether all eight stand at home. */
+export function allHome(state: RtState): boolean {
+  return state.members.every((m) => isHome(state, m.id));
+}
+
+/**
+ * Every region that is not protected already `unsafe` until season 1000: no region becomes threatened
+ * or unsafe in a test's run, so that unity changes only by what the test is about (the named events
+ * still come, on a region already unsafe; a test may open a region again).
+ */
+export function stillRegions(state: RtState, open: readonly RegionId[] = []): RtState {
+  return patchRt(state, { regions: state.regions.map((r) => (REGION_DEFS[r.id].protected || open.includes(r.id) ? r : { ...r, status: 'unsafe', changeAt: 1000, named: false })) });
+}
+
+/** One step of the rotation. */
+export const ACCOUNT: RtWorship = { format: 'account', topic: null };
+export const RETELL: RtWorship = { format: 'retell', topic: null };
+export const PRAYER: RtWorship = { format: 'prayer', topic: null };
+export const PREPARE_RIDICULE: RtWorship = { format: 'prepare', topic: 'ridicule' };
+export const PREPARE_VIOLENCE: RtWorship = { format: 'prepare', topic: 'violence' };
+
+/** Plays from `start` until tick `until`, carrying out the actions given for a tick before it; every event with its tick, and `each` after every tick. */
+export function play(
+  start: RtState,
+  until: number,
+  actions: Readonly<Record<number, readonly RtAction[]>> = {},
+  each?: (before: RtState, after: RtState, events: readonly RtEvent[]) => void,
+): { state: RtState; events: { tick: number; event: RtEvent }[] } {
+  let s = start;
+  const events: { tick: number; event: RtEvent }[] = [];
+  while (s.tick < until) {
+    for (const action of actions[s.tick] ?? []) {
+      const done = act(s, action);
+      if (!done.ok) throw new Error(`${action.type} at ${s.tick}: ${done.reason}`);
+      s = done.state;
+    }
+    const result = tick(s);
+    if (!result.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(result.failure)}`);
+    for (const event of result.events) events.push({ tick: s.tick, event });
+    each?.(s, result.state, result.events);
+    s = result.state;
+  }
+  return { state: s, events };
+}
+
+/**
+ * A careful player's visit to the smith: a set of tools that is `worn` or `blunt` and not on its way is
+ * taken by a hauler without an order to the first smith (by hex) the order may be given to; null when
+ * none is due or none can go.
+ */
+export function toSmith(s: RtState): RtAction | null {
+  const sets = TOOL_SETS.filter((set) => toolWordOf(s.tools[set]) !== 'sharp' && !s.members.some((m) => setsAway(m).includes(set)));
+  if (sets.length === 0) return null;
+  for (const m of s.members.filter((x) => x.role === 'hauler' && x.order === null)) {
+    for (const settlement of getMap().smiths) {
+      const order = { kind: 'visit_smith', settlement, sets } as const;
+      if (checkOrder(s, m.id, order).ok) return { type: 'order', member: m.id, order };
+    }
+  }
+  return null;
 }

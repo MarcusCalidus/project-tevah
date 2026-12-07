@@ -48,8 +48,32 @@ describe('rules section 17: what the player may see', () => {
   const v = rtEngine.view(state);
 
   it('holds none of the hidden values', () => {
-    const keys = keysOf(v);
-    for (const hidden of ['seed', 'violence', 'changeAt', 'named', 'lastWarnSeason', 'lastWarnTurn', 'preparedUntil', 'safeAfter', 'job', 'claim', 'walkTicks', 'route', 'namedEvents', 'lamechDeathSeason', 'smithOfferTold']) {
+    // `prepared.violence` is a yes or no the player may see (as in tier 1's view); every other key is walked.
+    const keys = keysOf({ ...v, prepared: null });
+    expect(Object.values(v.prepared).every((x) => typeof x === 'boolean')).toBe(true);
+    for (const hidden of [
+      'seed',
+      'violence',
+      'changeAt',
+      'named',
+      'lastWarnSeason',
+      'lastWarnTurn',
+      'preparedUntil',
+      'safeAfter',
+      'job',
+      'claim',
+      'walkTicks',
+      'route',
+      'namedEvents',
+      'lamechDeathSeason',
+      'smithOfferTold',
+      'worshipNeglect',
+      'restNeglect',
+      'nearSettlement',
+      'worshipKept',
+      'restKept',
+      'lastSeason',
+    ]) {
       expect(keys.has(hidden), hidden).toBe(false);
     }
     // Unity is a word, never the number.
@@ -106,6 +130,30 @@ describe('rules section 17: what the player may see', () => {
       s = r.state;
     }
     expect(checked).toBeGreaterThan(300);
+  });
+
+  it('tells each member’s order and how far it has come, the routine, talking and comfort, being prepared, and the sets on their way to a smith', () => {
+    const smith = map.smiths.find((h) => map.hexes[h]?.region === 'river_bend') as number;
+    const s = acting(
+      patchRt(allExplored(fedGame(3)), { tools: { felling: 40, shaping: 100 }, disagreement: { a: 'shem', b: 'ham', variant: 1 }, preparedUntil: { ridicule: 0, violence: -1 } }),
+      { type: 'set_worship', rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }] },
+      { type: 'order', member: 'japheth', order: { kind: 'visit_smith', settlement: smith, sets: ['felling'] } },
+      { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(map.home) } },
+    );
+    const w = rtEngine.view(s);
+    const japheth = w.members.find((m) => m.id === 'japheth');
+    // Arranging an evening with the routine set aside (kept) does not call the family at once.
+    expect(w.routine).toEqual({ rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }], next: { format: 'prepare', topic: 'violence' }, arranged: true, rest: false, dueSeason: 1_000_000, stay: 'none' });
+    expect(japheth?.order).toEqual({ kind: 'visit_smith', settlement: smith, point: null, sets: ['felling'], stage: 'going', waits: null });
+    expect(w.members.find((m) => m.id === 'noah')?.order).toMatchObject({ kind: 'explore', settlement: null, point: centreOf(map.home), sets: [] });
+    expect(w.toolsAway).toEqual(['felling']);
+    expect([w.talkPossible, w.talk, w.comfortPossible, w.comfort]).toEqual([true, null, false, null]);
+    expect(w.prepared).toEqual({ ridicule: true, violence: false });
+    const talking = rtEngine.view(acting(s, { type: 'talk' }));
+    expect([talking.talkPossible, talking.talk]).toEqual([false, 'called']);
+    expect(talking.members.find((m) => m.id === 'shem')?.why).toBe('talk_called');
+    // A new game: the family gathered for its first rest, no evening arranged.
+    expect(rtEngine.view(rtEngine.newRtGame(3)).routine).toEqual({ rotation: [], next: null, arranged: false, rest: true, dueSeason: 0, stay: 'gathered' });
   });
 
   it('is frozen, plain data, and leaves the state as it was', () => {

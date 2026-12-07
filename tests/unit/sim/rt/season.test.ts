@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
 import { SEASON_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
-import { WORSHIP_GAIN, WORSHIP_VARIETY_GAIN } from '../../../../src/sim/data/unity.ts';
+import { WORSHIP_GAIN } from '../../../../src/sim/data/unity.ts';
 import { NAMED_UNSAFE_MAX_SEASONS, NAMED_UNSAFE_MIN_SEASONS, UNSAFE_MAX_SEASONS, UNSAFE_MIN_SEASONS } from '../../../../src/sim/data/violence.ts';
 import { REGIONS } from '../../../../src/sim/ids.ts';
 import type { RegionId } from '../../../../src/sim/ids.ts';
@@ -12,7 +12,7 @@ import { endSeason } from '../../../../src/sim/rt/season.ts';
 import type { RtEvent, RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
 import type { GameState, SeasonPlan } from '../../../../src/sim/types.ts';
 import { map } from '../helpers.ts';
-import { lastTickOf, patchRt } from './helpers.ts';
+import { lastTickOf, patchRt, withoutRoutine } from './helpers.ts';
 
 /** Every member stays; worship and rest are kept, so that they can be set aside in the comparison. */
 const STAY: SeasonPlan = { worship: 'account', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: {} };
@@ -38,8 +38,15 @@ function pair(start: Start): { game: GameState; rt: RtState } {
   const shared = { stock, learned: [...learned], fields, timber, violence: start.violence };
   return {
     game: { ...g, ...shared, turn: start.season },
-    // Real time adds what was reaped of the crop and lies bundled at the field (rules section 8).
-    rt: patchRt(r, { ...shared, fields: fields.map((f, k) => ({ ...f, reaped: k % 3, bundled: (k * 5) % 7 })), tick: lastTickOf(start.season) }),
+    // Real time adds what was reaped of the crop and lies bundled at the field (rules section 8), and
+    // counts the worship evening and rest from the evenings held (rules section 7): here an evening
+    // was held in a different format, as tier 1's first `account` evening is, and rest kept.
+    rt: patchRt(r, {
+      ...shared,
+      fields: fields.map((f, k) => ({ ...f, reaped: k % 3, bundled: (k * 5) % 7 })),
+      tick: lastTickOf(start.season),
+      routine: { ...r.routine, stay: 'none', callDue: -1, dueSeason: start.season + 6, worshipKept: true, different: true, restKept: true, last: { format: 'account', topic: null }, lastSeason: start.season - 1 },
+    }),
   };
 }
 
@@ -79,8 +86,9 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     expect(b.disagreement).toEqual(a.disagreement);
     expect(b.namedEvents).toBe(a.namedEvents);
     expect(b.regions.map((r) => r.status)).toEqual(a.regions.map((r) => r.status));
-    // Unity: the same but for the worship evening, which resolveSeason counts and the engine in ticks does not until step 20.
-    expect(b.unity).toBe(a.unity - (WORSHIP_GAIN + WORSHIP_VARIETY_GAIN));
+    // Unity: the same, the worship evening counted as kept in a different format and rest as kept.
+    expect(b.unity).toBe(a.unity);
+    expect([b.worshipNeglect, b.restNeglect]).toEqual([a.worshipNeglect, a.restNeglect]);
     // The tick is not advanced by the season's end alone.
     expect(b.tick).toBe(rt.tick);
   });
@@ -97,7 +105,8 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
   });
 
   it('tells a named event when the level reaches the next one, with its region threatened and unity −5', () => {
-    const rt = patchRt(newRtGame(1), { violence: 18, tick: lastTickOf(0) });
+    // The routine set aside counts the evening as kept, in the same format: +1 (WORSHIP_GAIN).
+    const rt = patchRt(withoutRoutine(newRtGame(1)), { violence: 18, tick: lastTickOf(0) });
     const result = endSeason(rt);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -107,11 +116,11 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     const region = result.state.regions.find((r) => r.id === 'eastern_plain');
     expect(region).toEqual({ id: 'eastern_plain', status: 'threatened', changeAt: THREAT_WINDOW_SEASONS, named: true });
     const disagreement = result.events.some((e) => e.id === 'disagreement') ? 2 : 0;
-    expect(result.state.unity).toBe(95 - 5 - disagreement);
+    expect(result.state.unity).toBe(95 + WORSHIP_GAIN - 5 - disagreement);
   });
 });
 
-/** Ends `count` seasons one after another, keeping unity and the open disagreement out of the way (they belong to step 20). */
+/** Ends `count` seasons one after another, keeping unity and the open disagreement out of the way of the regions' course (unity.test.ts tests them). */
 function seasons(start: RtState, count: number): { states: RtState[]; events: { season: number; event: RtEvent }[] } {
   let s = start;
   const states: RtState[] = [];
@@ -185,14 +194,14 @@ describe('rules section 11: the course of a region', () => {
 
   it('costs unity when a region next to home becomes unsafe', () => {
     const neighbour = map.regionNeighbours.home_valley.find((r) => !REGION_DEFS[r].protected) as RegionId;
-    const base = newRtGame(5);
+    const base = withoutRoutine(newRtGame(5));
     const regions: RtRegion[] = base.regions.map((r) => (r.id === neighbour ? { ...r, status: 'threatened', changeAt: 2, named: false } : r));
     const result = endSeason(patchRt(base, { regions, tick: lastTickOf(2) }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const disagreement = result.events.some((e) => e.id === 'disagreement') ? 2 : 0;
     expect(result.state.regions.find((r) => r.id === neighbour)?.status).toBe('unsafe');
-    expect(result.state.unity).toBe(95 - 2 - disagreement);
+    expect(result.state.unity).toBe(95 + WORSHIP_GAIN - 2 - disagreement);
   });
 
   it('never changes a protected region', () => {
