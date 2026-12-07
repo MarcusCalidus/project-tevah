@@ -15,7 +15,7 @@ import { hiddenByTrees } from '../../../src/art/sight.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout } from '../../../src/art/people.ts';
-import { homeLayout, settlementLayout, standAt, timberLevel } from '../../../src/art/placement.ts';
+import { coverAt, homeLayout, settlementLayout, standAt, timberLevel, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { shownAt, shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import { familyHexes, familyOf, peopleOf, shownPeople } from '../../../src/render/figures.ts';
 import { CameraRig } from '../../../src/render/camera.ts';
@@ -779,6 +779,48 @@ describe('nothing hidden leaks, and nothing is drawn from a stale cache', () => 
     }
     expect(compared).toBe(24);
   }, 300_000);
+
+  it('never places a member where the rules were not checked, also on land changed beyond the explored edge', () => {
+    const model0 = (m: typeof map) => groundModel(m);
+    let checked = 0;
+    for (const v of [start, mid]) {
+      const other = copy() as unknown as { hexes: { index: number; terrain: string; fullTimber: number }[]; forests: number[] };
+      for (const h of other.hexes) if (!shownIn(v, h.index) && h.terrain !== 'water') h.terrain = h.terrain === 'forest' ? 'plain' : 'forest';
+      other.forests = other.hexes.filter((h) => h.terrain === 'forest').map((h) => h.index);
+      const changed = other as unknown as typeof map;
+      const model = model0(changed);
+      const s = newSample();
+      const edge = map.hexes.filter((h) => !shownIn(v, h.index) && map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(v, n.index)));
+      for (const h of edge) {
+        const places = familyOf(changed, v, 'auto', Object.fromEntries(MEMBERS.map((m) => [m, orderOf('explore', h.index)])) as PlannedOrders);
+        places.forEach((p, i) => {
+          sampleGround(model, p.x, p.y, 64, s);
+          expect([MAT.bed, MAT.wet, MAT.bank, MAT.tar], `${h.index}: ${p.member} in water or tar`).not.toContain(s.mat);
+          for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${h.index}: ${p.member} on ${q.member}`).toBeGreaterThanOrEqual(0.04);
+          const c = map.hexes[p.hex] as { col: number; row: number };
+          expect(Math.hypot(p.x - worldCentre(c.col, c.row).x, p.y - worldCentre(c.col, c.row).y)).toBeLessThan(0.5);
+          checked++;
+        });
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  }, 300_000);
+
+  it('keeps the ground cover of a shown wood out of its trunks, as the trees are drawn', () => {
+    let checked = 0;
+    for (const v of [start, mid, late]) {
+      for (const f of map.forests.filter((i) => shownIn(v, i))) {
+        const known = (n: number): boolean => shownIn(v, n);
+        const trees = standAt(map, f, TIMBER_LEVELS - 1, known).trees;
+        for (const p of coverAt(map, f, known)) {
+          if (p.kind !== 'fern' && p.kind !== 'forestRock' && p.kind !== 'oldStump') continue;
+          for (const t of trees) expect(Math.hypot(t.x - p.x, t.y - p.y), `${f}: ${p.kind} in a trunk`).toBeGreaterThanOrEqual(0.04 - 1e-9);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+  });
 
   it('draws a view after a season exactly as a fresh start would: new land, a region turned unsafe', () => {
     const before = [start, view('early'), mid];

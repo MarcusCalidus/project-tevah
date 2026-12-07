@@ -634,7 +634,8 @@ export class ObjectLayer {
     if (!this.library.fromFile('grass') && !this.library.fromFile('fern') && !this.library.fromFile('reeds')) return;
     const share = this.quality.groundCover;
     const rest = Math.sqrt(share);
-    for (const p of coverAt(this.map, index)) {
+    const view = this.view;
+    for (const p of coverAt(this.map, index, (hex) => shownHex(this.map, view, hex))) {
       const keep = (hashInts(Math.round(p.x * 4096), Math.round(p.y * 4096), 61) % 1000) / 1000;
       if (keep >= (p.kind === 'grass' ? share : rest)) continue;
       this.coverOne(owner, p);

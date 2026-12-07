@@ -363,7 +363,46 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
         }
       }
     }
+    // With a plan, where no place keeps every rule: the place that breaks the fewest and least
+    // important ones (`brokenRules`), never on another member, in water or tar, in the hull or off the place.
+    if (planned) {
+      let best: Point | null = null;
+      let worst = Infinity;
+      const n3 = 41;
+      for (let k = 0; k < n3 * n3; k++) {
+        const x = (onSite && ground ? ground.x0 : c.x - 0.46) + ((k % n3) / (n3 - 1)) * (onSite && ground ? ground.x1 - ground.x0 : 0.92);
+        const y = (onSite && ground ? ground.y0 : c.y - 0.46) + (Math.floor(k / n3) / (n3 - 1)) * (onSite && ground ? ground.y1 - ground.y0 : 0.92);
+        const w = brokenRules(x, y);
+        if (w < worst) {
+          worst = w;
+          best = { x, y };
+        }
+      }
+      if (best) return best;
+    }
+    // Without a plan, as before plans reached the map.
     return { x: c.x, y: c.y };
+  };
+  /**
+   * How badly a place breaks the rules of `clear`, by a fixed order of importance (Infinity for a
+   * place that is never taken): a round thing behind the head 1, the mist's edge 2, a carrier's
+   * stretch 4, a house, pen or piece of gear 8, a field's rows or the stain round a seep 16.
+   */
+  const brokenRules = (x: number, y: number): number => {
+    if (onSite && ground) {
+      if (!onBuildingGround(ground, x, y)) return Infinity;
+      if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return Infinity;
+    } else if (hexDistance(x - c.x, y - c.y) > 0.46) return Infinity;
+    if (placed.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) return Infinity;
+    sampleGround(model, x, y, 64, sample);
+    if (sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return Infinity;
+    let w = 0;
+    if (rounds.length > 0 && roundBehindHead(map, x, y, 1.62, rounds)) w += 1;
+    if (shown && !shown(x, y)) w += 2;
+    if (walked.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) w += 4;
+    if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) w += 8;
+    if (sample.mat === MAT.soil || (doing !== 'gather_tar' && sample.mat === MAT.stain)) w += 16;
+    return w;
   };
   /** Near (cx, cy), facing it; walking needs a route, so a carrier without one stands. With a plan a worker here still does the work. */
   const standAround = (d: Doing, cx: number, cy: number, r0: number, r1: number): FigurePlace => {
@@ -612,6 +651,8 @@ function kindsAt(map: GameMap, view: PlayerView, hex: number): Want[] {
   if (onFootprint(map, hex)) {
     for (const d of ['hew', 'join', 'coat', 'boil_tar'] as const) add(d);
     add('stay');
+    // The building ground is explored land too: an explorer may look across from it.
+    for (const n of map.hexes) if (hexSteps(map, n.index, hex) === 1 && !hexShown(map, view, n.index)) add('explore', n.index);
   } else {
     // At home the carrier's stretch comes first: the yard is small, and a member at home stands on
     // their own stretch. At a settlement the warning's place comes first, apart at the edge, and a
@@ -745,7 +786,21 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
     const w = wantOf(map, view, plan, m);
     let table = tables.get(w.hex);
     if (!table) tables.set(w.hex, (table = planTable(env, w.hex)));
-    const p = table[mi]?.get(keyOf(w)) ?? placeOne(env, mi, m.id, w, 99, { placed: [], walked: [], routes: [] });
+    // Every kind a member can show at a hex is in its table (`kindsAt`); should one ever be missing, it
+    // is placed clear of every other member's places there all the same.
+    const others = (): Taken => {
+      const placed: Point[] = [];
+      const walked: Point[] = [];
+      table.forEach((t, i) => {
+        if (i === mi) return;
+        for (const q of t.values()) {
+          placed.push({ x: q.x, y: q.y });
+          if (q.route) walked.push(...along(q.route));
+        }
+      });
+      return { placed, walked, routes: [] };
+    };
+    const p = table[mi]?.get(keyOf(w)) ?? placeOne(env, mi, m.id, w, 99, others());
     if (p) out.push(p);
   });
   return out;

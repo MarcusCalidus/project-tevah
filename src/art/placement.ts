@@ -746,11 +746,12 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
 }
 
 /** Ferns, mossy rocks and now and then an old broken stump on the floor of forest hex `index`, clear of the trees' feet. */
-function forestFloorAt(map: GameMap, index: number, out: CoverPlace[]): void {
+function forestFloorAt(map: GameMap, index: number, out: CoverPlace[], known?: (hex: number) => boolean): void {
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'forest') return;
   const c = worldCentre(hex.col, hex.row);
-  const trunks = spots(map, index);
+  // The same planting as the trees drawn (`standAt` with the same `known`), so nothing stands in a trunk.
+  const trunks = spots(map, index, known);
   const model = groundModel(map);
   const s = newSample();
   for (let j = Math.floor((c.y - 0.6) / FLOOR_CELL); j <= Math.ceil((c.y + 0.6) / FLOOR_CELL); j++) {
@@ -836,12 +837,14 @@ function shore(map: GameMap): Map<number, CoverPlace[]> {
 /**
  * The dressing of hex `index`: grass on open ground, the forest floor's ferns, rocks and old stumps,
  * reeds and pebbles on the river's banks. Each spot belongs to the hex it lies in. Never at the hex's
- * middle, on a path, a yard, the building ground, a field's plot or bank, or in the water.
+ * middle, on a path, a yard, the building ground, a field's plot or bank, or in the water. With
+ * `known` (the hexes the player has explored) a wood's floor keeps clear of the trees as `standAt`
+ * draws them with it.
  */
-export function coverAt(map: GameMap, index: number): CoverPlace[] {
+export function coverAt(map: GameMap, index: number, known?: (hex: number) => boolean): CoverPlace[] {
   const out: CoverPlace[] = [];
   grassAt(map, index, out);
-  forestFloorAt(map, index, out);
+  forestFloorAt(map, index, out, known);
   out.push(...(shore(map).get(index) ?? []));
   return out;
 }
