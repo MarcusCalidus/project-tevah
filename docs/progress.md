@@ -42,6 +42,29 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-07 · Afternoon: the content cleared by the maintainer (decisions 151 and 152)
+
+**What happened.** Marco asked for a page with the game's wording beside the original wording of the Study Edition, to approve or reject in a separate tabular document. The original wording cannot be copied onto a page (CONTRIBUTING section 1; jw.org's terms of use), so he was given a private review page with all 108 content items in English and German, each reference as a link that opens its chapter in the Study Edition in both languages, and a sheet with one row per item. Four minutes later he wrote "all text agreed"; the sheet was empty. Asked what to record, with what clearing means stated to him, he chose "Clear all 108 as checked" (decision 151). He then read the points the writing agents had left for him on a second page and answered them (decision 152).
+
+**What changed**
+
+- `docs/content-check.md`: all 108 items `[x]`, set by the lead on his word, with a dated note; the rule that an agent never sets the mark stands for the future. The open questions are marked settled with his answers at their head. `src/content/status.json` is the sync tool's output.
+- The game: no "not yet checked" mark while an item is checked; the title says "This is an unfinished prototype." when every item is checked (a new key, the first sentence of the old line in each language) and the old two sentences as soon as one is not. A text that changes makes its item `needs-check` again through its fingerprint, and the mark and the longer notice come back by themselves.
+- Tests hold in both states; a test hook `content=unchecked` shows the unchecked state in the browser (it can show more marks, never fewer).
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R38 | His answer to the open points was "all other approved" after four he named | Read as "keep as written" for every point, also where a point asked which of two wordings or asked him to hold a line against a source himself. The record says what he answered, not what he compared | `docs/decisions.md`, row 152; `docs/content-check.md` |
+| R39 | CONTRIBUTING says what the title shows while an item is `needs-check`, and nothing for when all are cleared | The title then says only that the game is an unfinished prototype; written into CONTRIBUTING section 1 as the lead's reading | `src/ui/title/screen.ts`, `CONTRIBUTING.md` |
+
+**Review:** the `reviewer` agent: the record holds (his words quoted, the questions given, nothing claims he compared verses); the code is right in a mixed state; nothing can make the game claim more than is recorded. It found the type check failing on the builder's head, though the builder had reported it passing, and a test hook described more narrowly than it works: both corrected before the push.
+
+**Test status:** see the pull request; CI runs the gate in parts on its exact head.
+
+**Pictures:** `docs/checkpoints/2026-12-07-content-cleared/`. The private pages: the review of the wording, the open questions, and the sheet of verdicts (addresses with the maintainer).
+
 ## 2026-12-07 · Morning: step 12, the sound wired into the game (decisions 92 to 94, 97, 110 to 115, 120, 138 to 140)
 
 Pull request 47, merged on 2026-12-07 at 07:55 UTC under decision 120 after review, the measurement told below and CI on its exact head (1b7c11e); with it the notes entry on the music's instruments (pull request 44, merged into it so that the sound and its note are published together). Marco listened to the captures the same morning: decision 142. Before it the engine's last parts reached `main` on their own: the ambience (`setScene`, `strike`, `useAmbience`) with the guard test rewritten on the TypeScript parser (pull request 40), and two more spellings caught by that test (pull request 43). Until this step nothing was audible in the published game.
