@@ -528,6 +528,72 @@ On 2026-12-06 at 18:15 UTC Marco opened issue 37, "Refactor gameplay loop to Rea
 
 **About the voice** (decision 164). The issue's one comment, also Marco's, lists three ways to a voice for the clips and recommends one: a voice that the Qwen3 TTS model designs from a written description, used as the reference for every English and German clip. The other two are one of the model's stock speakers and a real voice from an open data set. His brief of 2026-12-07 speaks of "Qwen3-TTS `VoiceDesign` clips". Decision 72 says "a stock voice", and its reading rules out a voice cloned from a real person. Which voice is used is open and was put to him on 2026-12-07.
 
+### The definition: fourteen questions, answered on 2026-12-07
+
+The lead gave the rules draft to Gemini 4 Neon through the Antigravity command line (decision 166) and had every earlier decision checked against the draft. It then put fourteen questions to Marco. Four went to him first with the question tool; he stopped the dialog and wrote: **"give me the questions as html page in claude with your suggestion and a bit more context. You refer to my decisions which i dont remember anymore"**, and of the one option he had picked there: "figures not twice as fast. I selected wrongly". The lead made a private page (https://claude.ai/artifact/LANZt6KitVsSLZLmLv3uCn) with, for each question, why it comes up, the earlier decision quoted with its date, the options, the lead's suggestion and where the second review stood. He asked one thing back: "when an outing spans seasons. the person would not be back for the worship evenings? explain the time lapse in more detail"; the answer is rules section 1, and the rule that an evening is never held without all eight (rules section 7) was written after that question. At about 20:40 CET he pasted his answers into the session, first hand: **for all fourteen the option the lead had suggested.** The answer column gives the option's name as it stood on the page and what it said.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 167 | Whether the tag `v1-turn-based` waits for CI on `main`. The lead had held the push: CI's runs on the last two merges were unfinished, and the two publishing runs before them had failed. Said to the lead on 2026-12-07 at about 20:08 CET, first hand | **"I think we can skip ci on main right now. game will change significantly during refactoring"**. The tag was already on GitHub at 27a1aaf when the lead pushed it (the push had nothing to do); who pushed it first the lead does not know. | |
+| 168 | How walking relates to the calendar. On the game's map a walk from home to the middle woods takes most of a minute at a pace the eye can follow, while decision 158 lets a year pass in one to two minutes | **"Time lapse"**: two minutes a year; figures really walk in the simulation at about 4 m a second; outings span seasons, and the notes view says that a walk, a load or an evening shown once stands for many; 80 to 90 minutes at 1× for 40 to 45 years. The second review chose the same and moved the lead from 3 to 4 m a second. | Figures twice as fast; longer years (four to five minutes, which would change decision 158); walking only shown |
+| 169 | What makes a season count as a worship evening kept, now that the routine is set once (decision 159) and the family cannot be shown coming home every season. Decision 52 had kept neglect strict, and decision 89 had kept the evening "a choice every season" | **"The evening that is held counts"**: each evening the family is seen holding counts for the seasons until the next one is due, in the format it had; if none is held when one is due, those seasons count as neglected, as strictly as decision 52 set it. Decision 52 stands; decision 89's "chosen each season" is replaced by decision 159. | The routine counts, every season while one is arranged (the second review's way); ask at every evening |
+| 170 | How often the family is seen coming home for its evening | **"Every 3 years"**: every six minutes at 1×, about 15 evenings in a campaign. The page said this costs the household about a tenth of its time; with rest seen at home (decision 171) that is the time at home, and the walking comes on top (rules section 7). | Every 4 years; every 2 years; every year |
+| 171 | How rest days show and what they cost | **"Seen at home"**: after each evening the family stays home and rests for a while; the time away from work is the cost; switching rest off shortens the stay and costs unity as today. | A flat 6% that is not shown (the second review's way); both |
+| 172 | What a new game starts with | **"Rest on, the evening still to arrange"**: the game starts paused after the commission and says in words that no worship evening is arranged; the player arranges it once, and the first evening is held at once. | Both already arranged |
+| 173 | Where talking a disagreement through and comforting one another are chosen. Issue 37 lists "disagreement/comfort triggers" in the routine's drawer | **"On the event, and in the drawer while it applies"**: the game pauses on the disagreement or on the death and that panel offers it; the drawer shows the setting only while it applies. | Standing switches from the first year, as the issue lists them; on the event's panel only (the second review's way) |
+| 174 | When a threat alert pauses the game (decision 160: "with optional auto-pause") | **"On, and only when a member is concerned"**: on at the start, with a switch; it pauses only when a member is in the region, on the way into it or would be cut off beyond it; every other alert is a notice. | On for every alert; off at the start |
+| 175 | Saved games of the turn-based game | **"They keep loading"**: a migration; everything the household has and has built carries over; the game opens paused with one notice; the old save is kept beside the new one, untouched. | The same with the old game kept playable at an address of its own; a notice and a new game |
+| 176 | The selection mark, now that no hex is shown (CONTRIBUTING section 3 said "a hex outline") | **"A hollow diamond at the feet, a soft outline for a zone"**: a small hollow diamond on the ground at a selected member's feet, heavier and in another colour than the diamond at a path's end; a work zone as a soft, uneven outline with irregular gaps; never a ring, a "+" or an "x". | No mark on the map for a member; his own wording |
+| 177 | When narration clips may be loaded (decision 164 against "no network request of its own after it has loaded") | **"One exception, for narration only"**: from the game's own address, for the language in use, when their scene is next, and only while narration is on; without a connection the scene is shown as text. | All clips of the language right after loading; keep the rule |
+| 178 | The narration's voice (decision 72: "a stock voice") | **"A voice designed from a description"**: the way the issue's comment recommends; no real person's voice is used. This changes "a stock voice" in decision 72. | A stock speaker; decide when the first texts are cleared |
+| 179 | Whether a sound still marks a season's end, which now comes every 30 seconds (decision 146: a harp sound "when a season ends") | **"No"**: the season's end has no sound; the stroke, the panel sounds, the skill's sound and the cue stay. This changes decision 146 in that one sound. | Only at the turn of a year; every season |
+| 180 | The three commits on the local branch `step/14b-still-animals`, made after its pull request was merged (the fence's and wall's end and gap pieces, never loaded, removed; two model files deleted) | **"Into the refactor branch"**: a small step of its own on `refactor/rtwp`, after the gate and the reviewer. | Into `main` now; drop them |
+| 181 | What "start definition" covers | **"The documents, then I stop"**: the rules and the plan made final, the lines of `CONTRIBUTING.md` applied, the decisions recorded, the reviewer's check, a pull request into `refactor/rtwp`; phase 1's code waits for his go-ahead. | The documents, then phase 1 at once |
+
+### What decisions 156 to 181 do to earlier decisions
+
+A later decision outranks an earlier one (the first paragraph of this file). So that this never happens unseen, the `reviewer` agent read every row of this file and the lead's readings in `docs/progress.md` against the real-time rules on 2026-12-07. Of the 155 numbered decisions 122 are not touched. The rows themselves stay as they were written.
+
+**Replaced, wholly or in the part named**
+
+| Earlier | What it said | Replaced by |
+| --- | --- | --- |
+| 2 | The lead merges into `main` when the gate has passed and the step is reviewed | 165, for the refactor: its steps go into `refactor/rtwp`, and nothing reaches `main` before the whole of it has passed the gate and Marco's playtest |
+| 31 (its reading), 78, 137 | The hex grid as a quiet line; his approval of the ground, the mist, the region borders and the fields as they looked | 156 and 163: that look changes. The new one goes back to him at the checkpoint of phase 2. The flat planning view stands |
+| 72 | Narration for "the intro and the scene texts", "with a stock voice" | 164 (also key moments, milestones and the closing) and 178 (the voice) |
+| 89 | "the worship evening chosen each season" | 159 and 172. Rest on at the start stands, and so does saying in words when no evening is arranged |
+| 99 (its reading), 104 | "one round button to end the season"; a member's orders as rows; each order saying what it gives and takes | 157 and 158. The strip, the tracker, the portraits and the notices stand. What an order gave and took has a successor: what a role brings in a season at the present pace (rules section 17) |
+| 124 | "while keeping the current turn-based structure"; a playback of the season; "purely presentation" | 157 and 158: time runs, and the simulation says where everybody is. A living map, calm pacing and every rule of CONTRIBUTING for a figure that moves stand |
+| 125, 126, 129 (its third phase), 131 (in part), 132 | The season's playback: on by default, before the report, also on phones | 158. It was never built |
+| 146 | A harp sound "when a season ends" | 179, in that one sound |
+| No number: "No request to a server while the game runs" (after decisions 36 to 38) | Every asset ships with the game | 164 and 177, for narration clips only |
+| No number: "The lead cannot call Gemini" (the kickoff's defaults) | Documents for another model's review are put in `docs/review/` | 166 |
+| U14, U32, R46, R47 (`docs/progress.md`) | The warning before a season is ended into a threatened region; what a new plan starts with; where an idle member stands; when the evening scene shows | 158 to 160, 172 |
+
+**Standing, with a reading for real time**
+
+| Earlier | What it protects | Read as |
+| --- | --- | --- |
+| 15 | Saves after every turn, yearly restore points | Rules sections 13 and 18 |
+| 21 | Farming names for the year's four turns | The four seasons keep their names |
+| 35 | Nothing round behind a head "from the camera's usual angles" | From every direction; the shape itself has to be safe (plan section 5) |
+| 41, 48 | A visit to the smith, and a warning visit, "for a season" | A direct order whose cost is the walk (rules section 6) |
+| 46 | The smith's offer told in a text panel | A notice that opens the whole text (rules section 15) |
+| 52 | Neglect of the worship evening kept strict | Applies to every season after an evening was due and none arranged (decision 169) |
+| 60 | Ridicule weighs once in a season | Unchanged: counted at each season's end (rules section 14) |
+| 64 | A note when several warn and the family is not prepared | Said when a further member is sent to warn (rules section 6) |
+| 75 | The Nephilim never within two hexes of the family | 40 m from every member, wherever they stand (rules section 3) |
+| 79 | The ark's footprint as one place for orders | The building ground is one place and one team (rules section 9) |
+| 87 | The ark's look approved | Approved as seen from the south; its other sides go back to him at the checkpoint of phase 2 |
+| 92 | Which piece plays where, "in the report of a season" | On the events themselves (plan section 6) |
+| 122 | How to play, checked against the harness's careful player | Written anew in phase 3 against the reference policy |
+| 123 | The skill in focus carries over | A standing setting (rules section 7) |
+| 127 | "Stay where I left it. The map never moves by itself." | Holds for the turning camera too: it never moves or turns by itself (plan section 5) |
+| 128 | "The member goes and works there. The living map is the preview; no extra lines." | No route lines; a zone's outline shows only while it is chosen or set (plan section 5) |
+| 153 | The compact wide layout | Kept, with the drawer in place of the season card (plan section 6) |
+| U9, U17, U25 | The footprint as one place; keyboard play; the narrow windows' tests | Rules section 9; plan section 6 |
+| R14, R16, R17, R37, R42 to R44, R54 | The Nephilim's neck seen from behind; the focus on a return to a year; horns; the pieces "in the report"; the panel sounds; the member's panel beside the season card | Plan sections 5 and 6; rules section 13 (a return brings back roles and routine as they stood) |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

@@ -42,6 +42,45 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-07 · Night: step 17, phase 0 of the real-time refactor (issue 37; decisions 156 to 181)
+
+On the branch `refactor/rtwp`, not on `main`. **No game code changed.** Marco started the refactor of the game from turn-based play on a hex map into real time with pause (decision 165). This step is its definition: what is reused, the rules, his decisions, and the lines of `CONTRIBUTING.md` that follow from them.
+
+**Done**
+
+- **Before anything else:** issue 37 read with its comment; the tag `v1-turn-based` is on GitHub at 27a1aaf (decision 167); the branch `refactor/rtwp` made from the same commit and pushed.
+- **The audit** of what steps 11 to 16 landed: four read-only audits (renderer and art, interface, sound, tools and tests) and the lead's reading of `src/sim`. `docs/rtwp-plan.md` section 2 has the result. Two things the records had not said plainly: the season's playback of decision 124 was never built, and the family's `walk` movement is used nowhere yet.
+- **The rules**, `docs/rtwp-rules.md`, and **the plan**, `docs/rtwp-plan.md`: the simulation in ticks, the map without hexes and with a camera that turns, the interface, sound and texts, the saved games, the steps 17 to 32.
+- **A second review** (decision 166): the rules draft went to Gemini 4 Neon through the Antigravity command line. It found the architecture right and the draft not ready. The lead checked each point and took these into the rules: a threatened region always has its whole window; Lamech's death told at the season's end and comfort counted from when the family is gathered; no way to keep the unity of a worship evening and skip the walk home; failures return to the moment the alert appeared; a farmer never away at sowing, and a reaped crop never lost; decision 64's note kept; a reserve in the larder; the hauler's rule; the building ground as one place; the alert naming members who would be cut off; the pause only for alerts that concern a member; older save formats and their restore points in the migration; whole millimetres along a way and no angles in the simulation. Where the two differed after that (what counts as an evening kept, how rest shows, where talking and comfort are chosen) Marco decided: decisions 169, 171 and 173.
+- **The earlier decisions**: the `reviewer` agent read all 155 and the lead's readings against the draft. 122 untouched, 17 standing with a reading for real time, 13 replaced, 3 conflicts, which became questions. `docs/decisions.md` lists them under decisions 156 to 181. It also found that the lead's first record of issue 37 said more or less than the issue in places; decisions 156 to 164 now quote the issue word for word.
+- **Fourteen questions**, on a private page with each earlier decision quoted (https://claude.ai/artifact/LANZt6KitVsSLZLmLv3uCn); answered on 2026-12-07, each with the option the lead had suggested: decisions 168 to 181.
+- **`CONTRIBUTING.md`**: nineteen lines, listed in `docs/rtwp-plan.md` section 3. `CLAUDE.md` and `AGENTS.md` name the new documents and the branch.
+
+**The lead's readings, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R58 | How fast a member walks | 4 m a second; 0.85 in a wood, 0.75 on a hill and at a ford, 0.9 with a load, 1.5 when recalled. Numbers, to be tuned by the balance runs and judged by eye in phase 2 | rules section 3 |
+| R59 | How long the household stays prepared, now that evenings are held every three years (tier 1: four seasons) | Until the fourth evening after the one that prepared it: the same share as before | rules section 7 |
+| R60 | How long the family is at home | The evening 12 seconds, rest 20, talking a disagreement through 20; the next coming home 12 seasons after the last ended. **The page said a coming home every three years costs about a tenth of the household's time. That is the time at home; the walking comes on top, for members in the woods about as much again** | rules section 7 |
+| R61 | When repaired tools count | The price is paid on arrival at the smith; the set is in full condition when the member is home | rules section 6 |
+| R62 | What a farmer does in the fallow season | Carries in what was reaped, stores if that is possible, otherwise hews at the building ground; never a walk that could not be back at sowing. What is reaped lies bundled at the field and is safe | rules sections 5 and 8 |
+| R63 | Which pile a hauler fetches from; how much the storekeeper leaves | The pile that gives the most for the walk, each load spoken for; 20 food stay in the larder | rules section 5 |
+| R64 | A skill learned, at 4× | A notice, and a notice that stays while no skill is in focus. No pause: decision 158's list has none for skills | rules section 15 |
+| R65 | Texts that do not pause the game (a response, the smith's offer, an evening's topic) | A notice that opens the whole text | rules section 15 |
+| R66 | What a return to a restore point brings back | Everything as it stood, roles and routine included; only design changes after a design that did not match are kept | rules section 13 |
+| R67 | A member on an errand when an evening is due | The evening is called only when nobody is on an errand or cut off, and never held without all eight (CONTRIBUTING section 3); written after Marco's question about outings | rules section 7 |
+| R68 | How exact the simulation is about where a member stands | Exact on the ways; inside a place of work it knows the place, and the layout of step 15 keeps placing the figure. This keeps that step's rules where they are | plan section 4 |
+| R69 | Reduced motion in a game where time runs | Time still runs; figures change place without playing their movements, the mist stands still, the camera does not ease | `CONTRIBUTING.md` section 4 |
+| R70 | The far planning view and the turning camera | It turns with the camera. Nothing turns the view back but the compass button: the lead had planned an automatic turn to north and dropped it against decision 127 | plan section 5 |
+| R71 | The second model's text | Kept out of the repository: it may tell what a verse says without a lookup. On record are the points taken and the questions put to Marco | decision 166 |
+| R72 | How often an alert comes | The window is two seasons. How often regions become threatened and how long they stay unsafe is to be set anew, aiming at an alert that concerns the family every few minutes | rules sections 11 and 19 |
+| R73 | The agent definitions that still describe a hex map and the season's resolution | Left as they are in this step; each changes with the first step of the phase it serves | plan section 3 |
+
+**Not built:** everything. Phase 1 (the simulation) waits for Marco's go-ahead (decisions 165 and 181).
+
+**Test status:** lint, the type check, the string check, the content check and 2,629 unit tests locally on this branch; CI runs the whole gate on the pull request into `refactor/rtwp`.
+
 ## 2026-12-07 · Evening: step 11d, a compact wide layout for low laptop windows (decision 153)
 
 The review of the stocks' names found that a window at least 1100 px wide but under 740 px high got the phone's layout: a typical laptop in a browser (1366 × 768 or 1280 × 800 leave about 650 px under the browser's bars). Marco chose "A compact wide layout".
