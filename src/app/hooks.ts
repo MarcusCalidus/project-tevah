@@ -1,4 +1,5 @@
 import { parseLanguage } from '../i18n/index.ts';
+import { FIXTURES } from '../sim/index.ts';
 import type { Language } from '../i18n/index.ts';
 
 /** The side screens that `?screen=` can mount alone (the same names as `PREVIEW_SCREENS` in `src/ui/preview.ts`). */
@@ -20,9 +21,11 @@ export interface Hooks {
   readonly refuse: 'save_conflict' | undefined;
   /** `panel=none` with a fixture: the play screen with the plan closed and no start texts; for the finished ark, the state "Look at the ark". */
   readonly panel: 'none' | undefined;
-  /** `content=unchecked` with a fixture or `nosave=1`: every content item counts as not yet checked (`forceChecked`), to test the marks and the title's long notice in a browser. Never in a real game, which has neither. */
+  /** `content=unchecked` with a known fixture or `nosave=1`: every content item counts as not yet checked (`forceChecked`), to test the marks and the title's long notice in a browser. A player can turn it on with `nosave=1` (it is ignored with an unknown fixture name and with neither); it only adds marks and never hides one. */
   readonly content: 'unchecked' | undefined;
 }
+
+const isKnownFixture = (name: string | null): boolean => (FIXTURES as readonly string[]).includes(name ?? '');
 
 export function parseHooks(search: string): Hooks {
   const params = new URLSearchParams(search);
@@ -37,7 +40,7 @@ export function parseHooks(search: string): Hooks {
     nosave: params.get('nosave') === '1',
     panel: params.get('panel') === 'none' ? 'none' : undefined,
     failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
-    content: params.get('content') === 'unchecked' && (fixtureText || params.get('nosave') === '1') ? 'unchecked' : undefined,
+    content: params.get('content') === 'unchecked' && (isKnownFixture(fixtureText) || params.get('nosave') === '1') ? 'unchecked' : undefined,
     refuse: params.get('refuse') === 'save_conflict' ? 'save_conflict' : undefined,
   };
 }

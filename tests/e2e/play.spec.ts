@@ -39,11 +39,31 @@ test('a new game: the title, the commission, and the map', async ({ page }) => {
 });
 
 
-test('with the content unchecked the commission and every start text carry the mark', async ({ page }) => {
+test('with the content unchecked every start text carries its own mark', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low&fixture=start&content=unchecked');
-  await expect(dialog(page, 'commission')).toBeVisible();
-  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveCount(markCount(undefined, true));
-  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveText(text('ui.not_checked_mark'));
+  const panel = dialog(page, 'commission');
+  await expect(panel).toBeVisible();
+  for (let step = 0; step < 6; step++) {
+    await expect(panel.locator('.check-mark')).toHaveCount(markCount(undefined, true));
+    await expect(panel.locator('.check-mark')).toHaveText(text('ui.not_checked_mark'));
+    const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
+    await panel.locator('.btn-primary').click();
+    if (last) break;
+  }
+});
+
+test('with the content unchecked the worship evening and the report carry the mark', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=early&content=unchecked');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  await readAndClose(page);
+  await openSeason(page);
+  await expect(page.locator('#worship-format').locator('xpath=..').locator('.check-mark')).toHaveCount(markCount(undefined, true));
+  await page.locator('#worship-format').selectOption({ index: 1 });
+  await endSeason(page);
+  const report = dialog(page, 'report');
+  await expect(report).toBeVisible();
+  await expect(report.locator('.text-panel .check-mark').last()).toHaveCount(markCount(undefined, true));
 });
 
 test('orders by hex first and by member first, the worship evening, the forecast, the end of the season and the report', async ({ page }) => {
