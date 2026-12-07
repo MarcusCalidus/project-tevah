@@ -96,7 +96,22 @@ export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
 
 /** Section 9: a load is 30 logs or 30 raw tar, times the factors for practice, unity and `log_sledges`; it has no team factor. */
 export const HAUL_LOAD = 30;
-/** Section 8 (the lead's contract for step 19): what a farmer carries home from the bundled crop in one walk. Round 2 uses it. */
+/** Section 8 (the lead's contract for step 19): what a farmer carries home from the bundled crop in one walk. */
 export const CROP_LOAD = 30;
-/** Section 5: the food a storekeeper keeps in the larder for the household's meal and the smith. Round 2 uses it. */
+/** Section 5: the food a storekeeper (and a farmer who stores) keeps in the larder for the household's meal and the smith. */
 export const STORE_RESERVE = 20;
+
+/**
+ * Section 5 (the lead's reading of 2026-12-07): a feller goes first to the nearest piece of its zone
+ * that holds at least a season's work for one member without practice (tier 1: 10 × FELL_FACTOR
+ * logs), and stays there until it is felled bare; only when no piece holds that much, to the nearest
+ * with any timber. So a feller does not walk for the regrowth of a log or two.
+ */
+export const FELL_MIN_LOGS = 10;
+
+/**
+ * Section 9: a set of tools' condition is kept on a grid of 1 ÷ 3000 of a point, so that a tick's wear
+ * (tier 1 section 22: 1 or 0.8 a season, divided by the ticks of a season) is a whole number of steps
+ * and a season's wear comes out exactly.
+ */
+export const WEAR_GRID = 3000;

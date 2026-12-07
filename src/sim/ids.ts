@@ -304,12 +304,27 @@ export type EventId = (typeof EVENT_IDS)[number];
 
 /**
  * Events of the engine in real time (docs/rtwp-rules.md) that the season engine tells as report
- * entries instead. Kept apart from EVENT_IDS so that the season engine's list, and the texts and
- * tests built on it, stay as they are until the season engine is removed. Parameters:
+ * entries instead, or does not tell. Kept apart from EVENT_IDS so that the season engine's list, and
+ * the texts and tests built on it, stay as they are until the season engine is removed. Parameters:
  * - region_threatened {region}; region_unsafe {region}; region_safe {region}: a region changed its
  *   state at a season's end (rules section 11).
+ * - stage_finished {stage}; section_passed {section}: a stage reached its amount, a design section
+ *   passed its check (rules section 10). design_needed {stage, section}: the current stage began to
+ *   wait for a design section that is not set; `section` is the first one missing (also at a
+ *   campaign's first tick).
+ * - skill_learned {skill}: the skill in focus was learned; tools_worn {set, condition}: a set of
+ *   tools became `worn` or `blunt` (rules section 9).
  */
-export const RT_EVENT_IDS = Object.freeze(['region_threatened', 'region_unsafe', 'region_safe'] as const);
+export const RT_EVENT_IDS = Object.freeze([
+  'region_threatened',
+  'region_unsafe',
+  'region_safe',
+  'stage_finished',
+  'section_passed',
+  'design_needed',
+  'skill_learned',
+  'tools_worn',
+] as const);
 export type RtEventId = (typeof RT_EVENT_IDS)[number];
 
 /*
@@ -366,8 +381,6 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  * - `fields_need_nothing`: in `fallow`, or the household's fields need no sowing or tending.
  * - `stores_full`: the ark's stores hold their target; `larder_low`: the larder holds no more than
  *   the food kept back for the household's meal and the smith.
- * - `role_pending`: round 1 of step 19 only. The joiner, the pitch worker, the farmer and the
- *   storekeeper wait at home until round 2 builds their loops; the id goes with that round.
  */
 export const IDLE_REASONS = Object.freeze([
   'no_role',
@@ -387,7 +400,6 @@ export const IDLE_REASONS = Object.freeze([
   'fields_need_nothing',
   'stores_full',
   'larder_low',
-  'role_pending',
 ] as const);
 export type WhyId = (typeof IDLE_REASONS)[number];
 
@@ -422,6 +434,13 @@ export const ROLE_REFUSALS = Object.freeze([
   'region_threatened',
 ] as const);
 export type RoleRefusal = (typeof ROLE_REFUSALS)[number];
+
+/**
+ * docs/rtwp-rules.md section 7 and tier 1 section 6: why a skill cannot be the focus. `invalid_value`:
+ * no such skill; `already_learned`; `earlier_skill_missing`: the skill before it is not learned.
+ */
+export const FOCUS_REFUSALS = Object.freeze(['invalid_value', 'already_learned', 'earlier_skill_missing'] as const);
+export type FocusRefusal = (typeof FOCUS_REFUSALS)[number];
 
 /**
  * Section 20 (decision 104): what an order's outlook names as given or taken (`orderOutlook`).

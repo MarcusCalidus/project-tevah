@@ -58,10 +58,12 @@ export function newRtGame(seed: number): RtState {
     lastWarnSeason: g.lastWarnTurn,
     skillPoints: g.skillPoints,
     learned: g.learned,
+    focus: null,
     design: g.design,
     passed: g.passed,
     built: g.built,
     recentBuilt: g.recentBuilt,
+    seasonBuilt: 0,
     lastEvents: g.lastEvents,
   };
   return deepFreeze(state);

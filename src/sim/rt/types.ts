@@ -3,6 +3,7 @@ import type {
   DesignRefusal,
   DoingId,
   EventId,
+  FocusRefusal,
   LoadCargo,
   MemberId,
   PracticeGroup,
@@ -119,8 +120,8 @@ export interface RtRegion {
  * load, fields with their reaped and bundled crop, the two seasons named by their index in place of
  * the two turns, and no report.
  *
- * Left out until a later step adds them: the standing routine and what it counts, `worshipNeglect`,
- * `restNeglect`, `lastWorship`, `nextTopic`, `preparedUntil` and the skill in focus (step 20); the
+ * Left out until a later step adds them: the rest of the standing routine and what it counts,
+ * `worshipNeglect`, `restNeglect`, `lastWorship`, `nextTopic` and `preparedUntil` (step 20); the
  * alert, the recall and the consent to a threatened region (step 21).
  */
 export interface RtState {
@@ -128,7 +129,7 @@ export interface RtState {
   readonly seed: number;
   /** Ticks since the campaign began: tick 0 is the first tick of the sowing season of year 1. */
   readonly tick: number;
-  /** True once the end of tier 1 is reached (tier 1 section 19). Round 2 of step 19 sets it. */
+  /** True once the end of tier 1 is reached (tier 1 section 19, rules section 10): checked on every tick. */
   readonly complete: boolean;
   readonly members: readonly RtMember[];
   /** Stocks at the site and the home (tier 1 sections 5 and 9). */
@@ -162,16 +163,20 @@ export interface RtState {
   readonly smithOfferTold: boolean;
   /** Tier 1 section 13: index of the season of the last warning visit; −1 if none. Not a count. Hidden. */
   readonly lastWarnSeason: number;
-  /** Learning points per skill. */
+  /** Learning points per skill. Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
   readonly skillPoints: Readonly<Record<SkillId, number>>;
   readonly learned: readonly SkillId[];
+  /** The skill in focus (rules section 7, tier 1 section 6), or null. It is empty again once learned. */
+  readonly focus: SkillId | null;
   readonly design: DesignValues;
   /** Design sections whose check has passed (locked). */
   readonly passed: readonly SectionId[];
   /** Material built into each stage. */
   readonly built: Readonly<Record<StageId, number>>;
-  /** Material built into stages in each of the last four seasons, oldest first. Round 2 of step 19 fills it, when stages are built. */
+  /** Material built into stages in each of the last four seasons, oldest first, kept at each season's end. */
   readonly recentBuilt: readonly number[];
+  /** Material built into stages so far in the current season; moved into `recentBuilt` at its end. */
+  readonly seasonBuilt: number;
   /** The events of the tick that led to this state (at tick 0: the commission). */
   readonly lastEvents: readonly RtEvent[];
 }
@@ -188,14 +193,16 @@ export type TickResult =
  *   out for a hauler, and for a farmer, who then gets the household's fields); `role: null` sends the
  *   member home.
  * - `set_zone`: moves the zone of the member's role; `null` takes it away where the role allows that.
+ * - `set_focus`: the skill in focus, or none (rules section 7, tier 1 section 6).
  */
 export type RtAction =
   | { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues }
   | { readonly type: 'set_role'; readonly member: MemberId; readonly role: RoleId | null; readonly zone?: Point | null }
-  | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null };
+  | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null }
+  | { readonly type: 'set_focus'; readonly skill: SkillId | null };
 
 /** Why an action is refused. */
-export type ActRefusal = DesignRefusal | RoleRefusal;
+export type ActRefusal = DesignRefusal | RoleRefusal | FocusRefusal;
 
 /** Result of `act`: the state with the action carried out, or the reason it was refused (and no state). */
 export type ActResult = { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: ActRefusal };
