@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Vector3 } from 'three';
-import type { CameraRig, CameraState } from '../../../src/render/camera.ts';
-import { Gestures, TAP_TIME } from '../../../src/render/gesture.ts';
+import { CameraRig } from '../../../src/render/camera.ts';
+import type { CameraState } from '../../../src/render/camera.ts';
+import { mapRect } from '../../../src/render/coords.ts';
+import { getMap } from '../../../src/sim/index.ts';
+import { eventTime, Gestures, TAP_TIME } from '../../../src/render/gesture.ts';
 import type { PointerAt } from '../../../src/render/gesture.ts';
 
 /**
@@ -101,6 +104,112 @@ describe('a tap on the map', () => {
     g.down(at(500, 300, 110, 2));
     g.up(at(500, 300, 150, 2), false);
     g.up(at(300, 300, 160, 1), false);
+    expect(taps).toEqual([]);
+    expect(g.count).toBe(0);
+  });
+
+  it('an event without a usable time stamp is timed by the clock at handling, with the same origin', () => {
+    expect(eventTime(4980, 6000)).toBe(4980);
+    expect(eventTime(0, 6000)).toBe(6000);
+    expect(eventTime(Number.NaN, 6000)).toBe(6000);
+    // A synthetic press without a stamp and a real release a moment later still make a tap.
+    const { g, taps } = setUp();
+    g.down(at(400, 300, eventTime(0, 5000)));
+    g.up(at(400, 300, eventTime(5040, 5100)), false);
+    expect(taps).toHaveLength(1);
+  });
+});
+
+/** The real camera over the real map at the tablet's size, with the gestures driving it as the map does (index.ts). */
+function onRealRig(): { g: Gestures; rig: CameraRig; cam: () => CameraState; taps: number[]; anchors: { x: number; y: number }[] } {
+  const rig = new CameraRig(mapRect(getMap()));
+  rig.resize(1180, 820);
+  let cam: CameraState = rig.clamp({ x: 10, z: 7, dist: rig.distOf(0.4) });
+  const taps: number[] = [];
+  const anchors: { x: number; y: number }[] = [];
+  const g = new Gestures({
+    rig,
+    state: () => cam,
+    jump: (s) => {
+      cam = s;
+    },
+    glide: () => {},
+    anchor: (px, py) => {
+      anchors.push({ x: px, y: py });
+      return rig.onPlane(cam, px, py, 0);
+    },
+    tap: () => taps.push(1),
+  });
+  return { g, rig, cam: () => cam, taps, anchors };
+}
+
+/** Where a ground point shows on screen with the camera as it is. */
+function shown(rig: CameraRig, cam: CameraState, p: Vector3 | null): { x: number; y: number } {
+  if (!p) throw new Error('no ground point');
+  const q = rig.project(p, cam);
+  return { x: q.x, y: q.y };
+}
+
+describe('the gestures move the camera as the fingers do', () => {
+  it('a drag keeps the grabbed ground point under the finger: the map moves as far as the finger and the same way', () => {
+    const { g, rig, cam, taps } = onRealRig();
+    const before = cam();
+    const grabbed = rig.onPlane(before, 590, 410, 0);
+    g.down(at(590, 410, 100));
+    g.move(at(510, 380, 120));
+    g.move(at(430, 350, 140));
+    const after = cam();
+    const p = shown(rig, after, grabbed);
+    expect(p.x).toBeCloseTo(430, 0);
+    expect(p.y).toBeCloseTo(350, 0);
+    // Dragged to the left and up: the view goes east (north is up, never rotated) and the land comes up from the south.
+    expect(after.x).toBeGreaterThan(before.x);
+    expect(after.z).toBeGreaterThan(before.z);
+    expect(after.dist).toBe(before.dist);
+    g.up(at(430, 350, 160), false);
+    expect(taps).toEqual([]);
+  });
+
+  it('a pinch zooms by the ratio of the spans between the fingers, round the point between them, and moves with them', () => {
+    const { g, rig, cam, taps, anchors } = onRealRig();
+    const before = cam();
+    const between = rig.onPlane(before, 400, 300, 0);
+    g.down(at(300, 300, 100, 1));
+    g.down(at(500, 300, 110, 2));
+    expect(anchors.at(-1)).toEqual({ x: 400, y: 300 });
+    // The fingers spread from 200 px to 300 px apart and their middle goes 40 px to the right.
+    g.move(at(290, 300, 130, 1));
+    g.move(at(590, 300, 140, 2));
+    const after = cam();
+    expect(after.dist / before.dist).toBeCloseTo(200 / 300, 5);
+    const p = shown(rig, after, between);
+    expect(p.x).toBeCloseTo(440, 0);
+    expect(p.y).toBeCloseTo(300, 0);
+    // Pinched together again: the camera goes back out, by the same rule.
+    g.move(at(390, 300, 160, 1));
+    g.move(at(490, 300, 170, 2));
+    expect(cam().dist / after.dist).toBeCloseTo(300 / 100, 5);
+    expect(taps).toEqual([]);
+  });
+
+  it('the finger left after a pinch drags on from where it is, without a jump, and selects nothing on release', () => {
+    const { g, rig, cam, taps, anchors } = onRealRig();
+    g.down(at(300, 300, 100, 1));
+    g.down(at(500, 300, 110, 2));
+    g.move(at(280, 300, 130, 1));
+    g.move(at(520, 300, 140, 2));
+    const atLift = cam();
+    g.up(at(520, 300, 150, 2), false);
+    // Lifting a finger does not move the camera, and the ground is grabbed again under the finger that stays.
+    expect(cam()).toEqual(atLift);
+    expect(anchors.at(-1)).toEqual({ x: 280, y: 300 });
+    const underFinger = rig.onPlane(atLift, 280, 300, 0);
+    // A move smaller than a tap's slop: the map follows it all the same, by that much and no more.
+    g.move(at(284, 303, 160, 1));
+    const p = shown(rig, cam(), underFinger);
+    expect(p.x).toBeCloseTo(284, 0);
+    expect(p.y).toBeCloseTo(303, 0);
+    g.up(at(284, 303, 170, 1), false);
     expect(taps).toEqual([]);
     expect(g.count).toBe(0);
   });

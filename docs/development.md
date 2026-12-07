@@ -140,6 +140,8 @@ Test hooks never cost a player a save.
 
 The map's container (`.map-view`) carries data attributes for browser tests: `data-map-ready`, `data-painted`, `data-assets` (the model set, textures and sky are loaded, or failed and the stand-ins stay), `data-figures` (how many of the family's figures stand on the map), `data-selected`, `data-zoom`, `data-centre-hex`, `data-quality`, `data-frames`. `src/render/index.ts` describes them and the map's interface.
 
+The map's gestures are judged in `src/render/gesture.ts`, which has no DOM: a tap (moved at most 6 px with a mouse, 12 px with a finger, and up within 700 ms), a press held longer (selects nothing), a drag and a two-finger pinch. It goes by the events' own time stamps and positions, never by when the page handled them, so a long frame between press and release does not lose a short tap; an event without a time stamp is timed when it is handled. `src/render/input.ts` only turns the DOM's pointer, wheel, gesture and key events into calls of it and of the camera, and reads no layout for a mouse that only hovers (`tests/unit/render/gesture.test.ts`, `input.test.ts`).
+
 ## Checks that guard the rules
 
 | Rule | Where |

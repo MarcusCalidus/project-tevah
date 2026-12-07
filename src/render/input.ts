@@ -11,7 +11,7 @@
  */
 
 import type { CameraState } from './camera.ts';
-import { Gestures } from './gesture.ts';
+import { eventTime, Gestures } from './gesture.ts';
 import type { InputTarget, PointerAt } from './gesture.ts';
 
 export class MapInput {
@@ -31,10 +31,10 @@ export class MapInput {
       this.off.push(() => node.removeEventListener(name, fn, opts));
     };
     on(el, 'pointerdown', (e) => this.down(e as PointerEvent));
-    on(el, 'pointermove', (e) => this.gestures.move(this.at(e as PointerEvent)));
-    on(el, 'pointerup', (e) => this.gestures.up(this.at(e as PointerEvent), false));
-    on(el, 'pointercancel', (e) => this.gestures.up(this.at(e as PointerEvent), true));
-    on(el, 'lostpointercapture', (e) => this.gestures.up(this.at(e as PointerEvent), true));
+    on(el, 'pointermove', (e) => this.tracked(e as PointerEvent, (at) => this.gestures.move(at)));
+    on(el, 'pointerup', (e) => this.tracked(e as PointerEvent, (at) => this.gestures.up(at, false)));
+    on(el, 'pointercancel', (e) => this.tracked(e as PointerEvent, (at) => this.gestures.up(at, true)));
+    on(el, 'lostpointercapture', (e) => this.tracked(e as PointerEvent, (at) => this.gestures.up(at, true)));
     on(el, 'wheel', (e) => this.wheel(e as WheelEvent), { passive: false });
     on(el, 'contextmenu', (e) => e.preventDefault());
     // Safari's own pinch: zoom the map with it, never the page.
@@ -52,7 +52,12 @@ export class MapInput {
   /** The event as the gestures read it: where it is in the view, and its own time stamp (when the finger did it, not when it is handled). */
   private at(e: PointerEvent): PointerAt {
     const p = this.local(e.clientX, e.clientY);
-    return { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, t: e.timeStamp };
+    return { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, t: eventTime(e.timeStamp, performance.now()) };
+  }
+
+  /** Hands on an event of a pointer that is down on the map; a mouse that only hovers costs no layout read. */
+  private tracked(e: PointerEvent, fn: (at: PointerAt) => void): void {
+    if (this.gestures.has(e.pointerId)) fn(this.at(e));
   }
 
   private down(e: PointerEvent): void {

@@ -40,6 +40,15 @@ export interface PointerAt {
   readonly t: number;
 }
 
+/**
+ * The time of a pointer event: its own time stamp, measured from the page's time origin as `performance.now()`
+ * is. A stamp that is missing (0, as some synthetic events carry) or not a number is replaced by `now`, the
+ * clock at handling, which has the same origin: such a tap is timed by when it is handled, and is not lost for a missing stamp.
+ */
+export function eventTime(stamp: number, now: number): number {
+  return Number.isFinite(stamp) && stamp > 0 ? stamp : now;
+}
+
 interface Pointer {
   x: number;
   y: number;
@@ -60,6 +69,11 @@ export class Gestures {
   /** How many pointers are down on the map. */
   get count(): number {
     return this.pointers.size;
+  }
+
+  /** Whether this pointer is down on the map (a mouse that only hovers is not). */
+  has(id: number): boolean {
+    return this.pointers.has(id);
   }
 
   down(e: PointerAt): void {
