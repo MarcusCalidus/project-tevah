@@ -13,6 +13,9 @@ import { layerOf } from './layers.ts';
  *    another file counts): `HOLDERS`;
  *  - a property that is hidden may not be read, named in a destructuring, or indexed: `HIDDEN_PROPERTIES`.
  *
+ * The engine in real time: `rtEngine` (what makes and advances its state) and the `Rt…` types that hold its state are
+ * holders; `rt` (the calendar, the geometry, the ways and the id list) is allowed.
+ *
  * Allowed from the simulation: `PlayerView`, the id lists, the map, the question functions (they take a `Source`).
  * `tests/unit/lint-hidden.test.ts` proves that every name below is a real export of `src/sim/index.ts`.
  */
@@ -41,6 +44,13 @@ export const HOLDERS: readonly string[] = [
   'fixtureCampaign',
   'referenceSeason',
   'referenceTurn',
+  // The engine in real time (step 18): what makes and advances its state, the state itself, the region with its
+  // hidden `changeAt`, and the results that carry a state.
+  'rtEngine',
+  'RtState',
+  'RtRegion',
+  'RtTickResult',
+  'RtActResult',
 ];
 
 /**
@@ -48,7 +58,7 @@ export const HOLDERS: readonly string[] = [
  * and `prepared.violence` (yes or no), which the interface shows. The unity number and the violence level are reached
  * through the full state only, and the imports above keep that type out of these layers.
  */
-export const HIDDEN_PROPERTIES: readonly string[] = ['safeAfter', 'preparedUntil', 'lastWarnTurn'];
+export const HIDDEN_PROPERTIES: readonly string[] = ['safeAfter', 'preparedUntil', 'lastWarnTurn', 'changeAt', 'lastWarnSeason'];
 
 const HOLDER_SET = new Set(HOLDERS);
 const HIDDEN_SET = new Set(HIDDEN_PROPERTIES);

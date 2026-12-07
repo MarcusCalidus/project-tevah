@@ -84,6 +84,18 @@ What each action does to the stored text:
 
 While the record is `unknown`, `new_campaign`, `load_save` and `delete_save` read it first (`load_save` and `delete_save` are refused with `save_unreachable` if that fails), `keep_this_game` is refused with `no_conflict`, and the controller's own writes read it before they write. A new game is then played in memory, and it is saved once a later read finds the record empty or the player consents with a token.
 
+### The engine in real time (`src/sim/rt`, being built)
+
+The game is being rebuilt as real time with pause (issue 37; `docs/rtwp-plan.md` has the steps and how far they have come, `docs/rtwp-rules.md` the rules). Until the last step of that work the season engine described above is the game, and the new engine stands beside it:
+
+- `src/sim/rt/` is exported from `src/sim/index.ts` as two frozen objects, and its types with the prefix `Rt`. `rt` holds what every layer may use: the calendar of a tick, the geometry, the ways. `rtEngine` holds what makes or advances the state, and only `src/app` and the tools may import it: `rtEngine.tick(state)` advances one tick of a tenth of a second (300 to a season) and returns the next state with its events, or a failure; `rtEngine.act(state, action)` carries out one action of the player at once, without advancing time. Both are pure and the state is plain JSON.
+- Places are whole millimetres from the map's north-west corner (`geometry.ts`: `centreOf`, `hexAt`, `distanceMm`); a hex is 20 m across. The renderer's units follow as `(mm − offset) ÷ 20000`.
+- `network.ts` builds the one network of ways: the cheapest way from home to every hex that is explored, walkable and in a region neither `unsafe` nor `threatened` (one such region can be opened for one walker). It is a tree, so ways fork and never cross; ties go to the lower hex index, so it is the same on every machine.
+- `season.ts` ends a season with tier 1's arithmetic (food, spoilage, regions, forests) and the new rule that a threatened region always has its whole window.
+- Rule values are in `src/sim/data/rt.ts`.
+- **Guards:** the lint rule `tevah/sim-rt` allows only exact arithmetic in `src/sim/rt` (no sine, cosine, power, `**`), and `tests/unit/sim/rt/closure.test.ts` holds every file a tick runs through to the same; `tevah/hidden` keeps the interface, the renderer, the art and the sound from importing `rtEngine` or the state; `tests/unit/sim/rt/tick.test.ts` holds a fixed fingerprint of a run, and `network.test.ts` holds two properties of the map the rules rest on (no one or two regions cut land off from home; a recalled member is out of every region within four fifths of the window).
+- The campaign harness plays through `tools/campaign/driver.ts`; the season engine is its one driver until the new engine has policies of its own.
+
 ## Text
 
 - Code holds keys. `src/lang/en/*.json` holds the English text, `src/lang/de/*.json` holds `[text, fingerprint]` pairs, where the fingerprint is that of the English line the German was made from.

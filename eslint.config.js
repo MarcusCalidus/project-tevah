@@ -8,6 +8,7 @@ import importMetaEnv from './tools/eslint-rules/env.ts';
 import layers from './tools/eslint-rules/layers.ts';
 import network from './tools/eslint-rules/network.ts';
 import sim from './tools/eslint-rules/sim.ts';
+import simRt from './tools/eslint-rules/sim-rt.ts';
 import skips from './tools/eslint-rules/skips.ts';
 import vacuousTests from './tools/eslint-rules/vacuous-tests.ts';
 
@@ -57,7 +58,7 @@ export default tseslint.config(
   {
     plugins: {
       tevah: {
-        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim },
+        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim, 'sim-rt': simRt },
       },
     },
     rules: {
@@ -142,5 +143,10 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+  {
+    // The engine in real time: only + − × ÷ and the square root, no Math function whose last digit may differ between machines.
+    files: [`src/sim/rt/**/*.${code}`],
+    rules: { 'tevah/sim-rt': 'error' },
   },
 );

@@ -120,6 +120,33 @@ export { comfortPossible, talkPossible } from './api.ts';
 /** skillStatus(source): each skill's progress and whether it can be the focus. stageStatus(source): each stage's progress. */
 export { skillStatus, stageStatus } from './api.ts';
 
+// The engine in real time (docs/rtwp-rules.md), beside the season engine until it carries a whole
+// campaign: two frozen objects and the types with the prefix `Rt`. `rtEngine` and the types that hold
+// the state (RtState, RtRegion, RtTickResult, RtActResult) hold the whole state, hidden values
+// included: the interface, the map, the art and the sound may not import them
+// (tools/eslint-rules/hidden.ts, HOLDERS).
+/**
+ * rt: the calendar (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick,
+ * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
+ * wayHome, wayBetween, wayTicks) and RT_EVENT_IDS. Nothing in it holds or advances a state.
+ * rtEngine: newRtGame(seed), tick(state), act(state, action).
+ */
+export { rt, rtEngine } from './rt/index.ts';
+export type {
+  RtState,
+  RtMember,
+  RtRegion,
+  RtEvent,
+  RtAction,
+  ActRefusal as RtActRefusal,
+  ActResult as RtActResult,
+  TickResult as RtTickResult,
+  Point as RtPoint,
+  Network as RtNetwork,
+  RegionLike as RtRegionLike,
+  RtEventId,
+} from './rt/index.ts';
+
 // Reference strategy and fixtures.
 /** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
 export { referenceTurn, referenceSeason, REFERENCE_DEFAULTS } from './strategy.ts';
