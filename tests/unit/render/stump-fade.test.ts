@@ -1,3 +1,4 @@
+import { Matrix4 } from 'three';
 import type { BatchedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../../../src/render/camera.ts';
@@ -8,12 +9,12 @@ import { ObjectLayer, STUMP_FADE, stumpFade, STUMPS } from '../../../src/render/
 import { QUALITIES } from '../../../src/render/quality.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 
-/** A pale cut face of a few pixels is drawn as a plus sign (CONTRIBUTING section 3): stumps are gone before that. */
+/** A pale cut face of a few pixels is drawn as a plus sign (CONTRIBUTING section 3): stumps are square blocks before that. */
 
 const map = getMap();
 const VIEWS = [[1440, 900], [1180, 820], [820, 1180], [844, 390], [2560, 1440]] as const;
 
-describe('the stumps sink away as their cut faces get small (objects.ts stumpFade)', () => {
+describe('the stumps give way to square blocks as their cut faces get small (objects.ts stumpFade)', () => {
   it('stands above the band, is gone below it, and falls without a step between', () => {
     expect(STUMP_FADE.to).toBeGreaterThanOrEqual(4);
     expect(stumpFade(STUMP_FADE.from)).toBe(1);
@@ -30,7 +31,7 @@ describe('the stumps sink away as their cut faces get small (objects.ts stumpFad
   });
 
   for (const [w, h] of VIEWS) {
-    it(`${w} x ${h}: stands at the closest zoom, gone wherever a face is under 4 pixels`, () => {
+    it(`${w} x ${h}: stands at the closest zoom, no round one wherever a face is under 4 pixels`, () => {
       const rig = new CameraRig(mapRect(map));
       rig.resize(w, h);
       for (const { face } of Object.values(STUMPS)) {
@@ -53,27 +54,60 @@ describe('the stumps sink away as their cut faces get small (objects.ts stumpFad
     expect((rig.project(at, s).x - a.x) / 0.01).toBeCloseTo(rig.pxPerUnit(s.dist), 0);
   });
 
-  it('lowers the stumps\' own batches as a whole and stops drawing them once they are gone', () => {
+  it('builds the stand-in as a square block with a flat top, its sides along the axes', () => {
+    const model = standInLibrary().get('stumpBlock', 0);
+    expect(model?.parts.length).toBe(1);
+    const pos = model?.parts[0]?.geometry.getAttribute('position');
+    if (!pos) throw new Error('no block');
+    for (let i = 0; i < pos.count; i++) {
+      expect(Math.abs(pos.getX(i))).toBeCloseTo(0.5, 6);
+      expect(Math.abs(pos.getZ(i))).toBeCloseTo(0.5, 6);
+      expect([0, 1]).toContain(pos.getY(i));
+    }
+  });
+
+  it('changes the models for the blocks by the band, one block to a stump, never turned, and hides nothing else', () => {
     const r = mapRect(map);
     const heights = HeightGrid.forMap(map, { x0: r.x0 - 1, z0: r.z0 - 1, x1: r.x1 + 1, z1: r.z1 + 1 }, 0.2);
-    const layer = new ObjectLayer(map, standInLibrary(), heights, QUALITIES.high);
-    layer.update(playerView(fixtureState('late')));
-    const stumps = layer.group.children.filter((c) => c.name.startsWith('batch-stump-')) as BatchedMesh[];
-    const others = layer.group.children.filter((c) => c.name.startsWith('batch-') && !stumps.includes(c as BatchedMesh));
-    expect(stumps.length).toBeGreaterThan(0);
-    expect(stumps.some((b) => b.instanceCount > 0)).toBe(true);
-    const px = (face: number): void => layer.setStumpFade(face / STUMPS.stump.face);
-    for (const b of stumps) expect([b.visible, b.position.y]).toEqual([true, 0]);
-    px((STUMP_FADE.from + STUMP_FADE.to) / 2);
-    for (const b of stumps) {
-      expect(b.visible).toBe(true);
-      expect(b.position.y).toBeCloseTo(-STUMPS.stump.sink / 2, 6);
+    for (const quality of [QUALITIES.high, QUALITIES.low]) {
+      const layer = new ObjectLayer(map, standInLibrary(), heights, quality);
+      layer.update(playerView(fixtureState('late')));
+      const named = (start: string): BatchedMesh[] => layer.group.children.filter((c) => c.name.startsWith(start)) as BatchedMesh[];
+      const stumps = named('batch-stump-');
+      const blocks = named('batch-stumpBlock-');
+      const others = named('batch-').filter((b) => !stumps.includes(b) && !blocks.includes(b));
+      expect(stumps.length).toBe(1);
+      expect(blocks.length).toBe(1);
+      const [stump, block] = [stumps[0] as BatchedMesh, blocks[0] as BatchedMesh];
+      expect(stump.instanceCount).toBeGreaterThan(50);
+      expect(block.instanceCount).toBe(stump.instanceCount);
+      const m = new Matrix4();
+      for (let id = 0; id < block.instanceCount; id++) {
+        block.getMatrixAt(id, m);
+        const e = m.elements;
+        // No turn and no tilt: only the sizes stand on the diagonal, and the two sides are equal.
+        for (const k of [1, 2, 4, 6, 8, 9]) expect(Math.abs(e[k] as number)).toBeLessThan(1e-9);
+        expect(e[0]).toBeGreaterThan(0);
+        expect(e[0]).toBeCloseTo(e[10] as number, 9);
+      }
+      const px = (face: number): void => layer.setStumpFade(face / STUMPS.stump.face);
+      const shown = (b: BatchedMesh): [boolean, number] => [b.visible, b.position.y];
+      px(STUMP_FADE.from + 1);
+      expect(shown(stump)).toEqual([true, 0]);
+      expect(block.visible).toBe(false);
+      px((STUMP_FADE.from + STUMP_FADE.to) / 2);
+      for (const b of [stump, block]) {
+        expect(b.visible).toBe(true);
+        expect(b.position.y).toBeCloseTo(-STUMPS.stump.sink / 2, 6);
+      }
+      // Beyond the band the block stands, however far out.
+      for (const face of [STUMP_FADE.to - 0.01, 2, 0.5]) {
+        px(face);
+        expect(stump.visible).toBe(false);
+        expect(shown(block)).toEqual([true, 0]);
+      }
+      for (const b of others) expect(shown(b)).toEqual([true, 0]);
+      layer.dispose();
     }
-    px(STUMP_FADE.to - 0.01);
-    for (const b of stumps) expect(b.visible).toBe(false);
-    for (const b of others) expect([b.visible, b.position.y]).toEqual([true, 0]);
-    px(STUMP_FADE.from + 1);
-    for (const b of stumps) expect([b.visible, b.position.y]).toEqual([true, 0]);
-    layer.dispose();
   });
 });

@@ -123,27 +123,30 @@ function patchSquash(material: Material): void {
 }
 
 /**
- * The band over which stumps sink into the ground, in CSS pixels of a cut face's width at the view's
- * middle: standing above it, gone below it. A pale round face of two or three pixels is drawn as a
- * small plus sign (CONTRIBUTING section 3). The band ends above the 4 pixels that a face needs, as the
+ * The band over which a stump gives way to its far stand-in, in CSS pixels of a cut face's width at
+ * the view's middle: the model above it, a square block below it. A pale round face of two or three
+ * pixels is drawn as a small plus sign (CONTRIBUTING section 3). The band ends well above that, as the
  * stumps towards the view's top edge are further off and smaller. It is in pixels and not in zoom
  * because one zoom shows a stump more than twice as large on a desktop as on a phone.
  */
 export const STUMP_FADE = { from: 7, to: 5 } as const;
 
-/** How much of the stumps stands where a cut face is `px` CSS pixels wide: 1 above the band, 0 below it, a smooth step between. */
+/** How much of the stump models stands where a cut face is `px` CSS pixels wide: 1 above the band, 0 below it, a smooth step between. The blocks stand by the rest. */
 export function stumpFade(px: number): number {
   const t = Math.min(1, Math.max(0, (px - STUMP_FADE.to) / (STUMP_FADE.from - STUMP_FADE.to)));
   return t * t * (3 - 2 * t);
 }
 
 /**
- * The stumps that sink away (world units): the width of the smallest one's cut face, and how deep the
- * tallest one sinks to be gone. `stump` is what felling leaves, `oldStump` the forest floor's broken ones.
+ * The stumps that change over (world units): the width of the smallest one's cut face, and how deep the
+ * tallest one sinks to be gone; `side` and `top` are the block's side and height in metres of the
+ * model. `stump` is what felling leaves, `oldStump` the forest floor's broken ones.
  */
-export const STUMPS = { stump: { face: 0.0135, sink: 0.018 }, oldStump: { face: 0.021, sink: 0.062 } } as const;
+export const STUMPS = { stump: { face: 0.0135, sink: 0.018, side: 0.67, top: 0.5 }, oldStump: { face: 0.021, sink: 0.062, side: 0.55, top: 0.7 } } as const;
 type StumpKind = keyof typeof STUMPS;
-const STUMP_KINDS = Object.keys(STUMPS) as StumpKind[];
+/** The stumps' own batches: each kind's models and its blocks. */
+type StumpBatch = StumpKind | `${StumpKind}Block`;
+const STUMP_BATCHES = ['stump', 'stumpBlock', 'oldStump', 'oldStumpBlock'] as const satisfies readonly StumpBatch[];
 
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
 const CROWN_FILL = 1.3;
@@ -165,7 +168,7 @@ export class ObjectLayer {
   private quality: Quality;
   private readonly batches = new Map<Material, BatchedMesh>();
   /** The stumps' own batches: they share materials with trees and logs, and sink as a whole (setStumpFade). */
-  private readonly stumpBatches: Record<StumpKind, Map<Material, BatchedMesh>> = { stump: new Map(), oldStump: new Map() };
+  private readonly stumpBatches: Record<StumpBatch, Map<Material, BatchedMesh>> = { stump: new Map(), stumpBlock: new Map(), oldStump: new Map(), oldStumpBlock: new Map() };
   private readonly geometryIds = new Map<BatchedMesh, Map<BufferGeometry, number>>();
   private readonly capacity = new Map<BatchedMesh, { verts: number; index: number }>();
   /** Instances by owner: "hex:<index>" for what the state changes, "static" for the rest. */
@@ -199,7 +202,7 @@ export class ObjectLayer {
   // ----- Batches -----
 
   /** The batch of a material, made on first use, grown when full. */
-  private batch(material: Material, geometry: BufferGeometry, stump?: StumpKind): BatchedMesh {
+  private batch(material: Material, geometry: BufferGeometry, stump?: StumpBatch): BatchedMesh {
     const batches = stump ? this.stumpBatches[stump] : this.batches;
     let b = batches.get(material);
     if (!b) {
@@ -252,7 +255,7 @@ export class ObjectLayer {
    * gate for everything placed: nothing stands on a hex that is not shown (explored.ts), whatever
    * placed it and whichever hex it was placed for.
    */
-  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }, stump?: StumpKind): Placed[] {
+  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }, stump?: StumpBatch): Placed[] {
     const e = matrix.elements;
     if (!shownAt(this.map, this.view, e[12] as number, e[14] as number)) return [];
     const list = this.owners.get(owner) ?? [];
@@ -735,6 +738,7 @@ export class ObjectLayer {
     const tint = plant ? this.tint.setRGB(k, k, k) : null;
     if (tint && p.kind === 'grass') tint.setRGB(k * GRASS_LIGHT, k * GRASS_LIGHT, k * GRASS_LIGHT);
     this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), p.kind === 'scrub' ? this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT) : tint, undefined, p.kind === 'oldStump' ? 'oldStump' : undefined);
+    if (p.kind === 'oldStump') this.stumpBlock(owner, 'oldStump', p.x, y, p.y, STUMPS.oldStump.side * s, STUMPS.oldStump.top * s);
   }
 
   /** A lone conifer on open ground: its natural crown, not narrowed to a stand's spacing. */
@@ -836,9 +840,11 @@ export class ObjectLayer {
       const k = (2 * s.radius * 0.8) / (Math.max(model.size.x, model.size.z) * M);
       const sc = M * clamp(k, 0.4, 1.2);
       this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, sc, sc, sc), null, undefined, 'stump');
+      this.stumpBlock(owner, 'stump', s.x, y, s.y, STUMPS.stump.side * sc, STUMPS.stump.top * sc);
       return;
     }
     this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, s.radius * 0.75, s.height, s.radius * 0.75), null, undefined, 'stump');
+    this.stumpBlock(owner, 'stump', s.x, y, s.y, s.radius * 1.25, s.height);
   }
 
   private pile(owner: string, index: number, logs: number, rawTar: number): void {
@@ -947,20 +953,29 @@ export class ObjectLayer {
   private grassUp = 1;
 
   /**
-   * How large a world unit is on screen, in CSS pixels: the stumps sink into the ground as their cut
-   * faces get small (stumpFade), and are not drawn at all once they would read as specks. A stump
-   * batch is lowered as a whole, shadow and all: no instance and no shader is touched.
+   * How large a world unit is on screen, in CSS pixels: as their cut faces get small (stumpFade) the
+   * stump models sink into the ground and the square blocks rise in their places. A batch moves as a
+   * whole, shadow and all: no instance and no shader is touched.
    */
   setStumpFade(pxPerUnit: number): void {
     if (pxPerUnit === this.stumpPx) return;
     this.stumpPx = pxPerUnit;
-    for (const kind of STUMP_KINDS) for (const b of this.stumpBatches[kind].values()) this.sinkStumps(kind, b);
+    for (const kind of STUMP_BATCHES) for (const b of this.stumpBatches[kind].values()) this.sinkStumps(kind, b);
   }
 
-  private sinkStumps(kind: StumpKind, b: BatchedMesh): void {
-    const up = stumpFade(STUMPS[kind].face * this.stumpPx);
-    b.position.y = (up - 1) * STUMPS[kind].sink;
+  private sinkStumps(batch: StumpBatch, b: BatchedMesh): void {
+    const block = batch === 'stumpBlock' || batch === 'oldStumpBlock';
+    const { face, sink } = STUMPS[batch === 'stump' || batch === 'stumpBlock' ? 'stump' : 'oldStump'];
+    const model = stumpFade(face * this.stumpPx);
+    const up = block ? 1 - model : model;
+    b.position.y = up === 1 ? 0 : (up - 1) * sink;
     b.visible = up > 0;
+  }
+
+  /** A stump's far stand-in: a square block, never turned, so that it stays a square on screen (the camera keeps north up). */
+  private stumpBlock(owner: string, kind: StumpKind, x: number, y: number, z: number, side: number, height: number): void {
+    const block = this.library.get('stumpBlock', 0);
+    if (block) this.add(owner, block, this.compose(x, y, z, 0, side, height, side), null, undefined, `${kind}Block`);
   }
 
   /** CSS pixels per world unit (setStumpFade); a fresh layer starts with its stumps standing. */
@@ -968,7 +983,7 @@ export class ObjectLayer {
 
   /** Every batch with its material, the stumps' own too. */
   private allBatches(): [Material, BatchedMesh][] {
-    return [this.batches, ...STUMP_KINDS.map((k) => this.stumpBatches[k])].flatMap((m) => [...m]);
+    return [this.batches, ...STUMP_BATCHES.map((k) => this.stumpBatches[k])].flatMap((m) => [...m]);
   }
 
   private fullShadows = true;
@@ -1006,7 +1021,7 @@ export class ObjectLayer {
   dispose(): void {
     for (const [, b] of this.allBatches()) b.dispose();
     this.batches.clear();
-    for (const k of STUMP_KINDS) this.stumpBatches[k].clear();
+    for (const k of STUMP_BATCHES) this.stumpBatches[k].clear();
     this.owners.clear();
     this.contacts.dispose();
     // The posed tools' geometries are this layer's own (the library keeps the model set's).

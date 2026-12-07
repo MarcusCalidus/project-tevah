@@ -85,6 +85,7 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   pine: 4,
   cypress: 4,
   stump: 2,
+  stumpBlock: 1,
   dwelling: 6,
   store: 6,
   house: 6,
@@ -392,6 +393,21 @@ function stump(variant: number): StandInPart[] {
   return [{ geometry: finish(g), material: 'bark' }];
 }
 
+/**
+ * A stump far out: a square block with a flat top, its sides along the map's axes. A round cut face of
+ * a few pixels is drawn as a plus sign (CONTRIBUTING section 3: make it a small square). Its top is
+ * darker than the cut face, so that it is less of a dot.
+ */
+function stumpBlock(): StandInPart[] {
+  const g = new BoxGeometry(1, 1, 1);
+  g.translate(0, 0.5, 0);
+  g.deleteAttribute('uv');
+  const top = tone('wood', 'shade').lerp(tone('bark', 'light'), 0.5);
+  const side = tone('bark', 'shade');
+  paint(g, (_p, n) => (n.y > 0.5 ? top : side));
+  return [{ geometry: finish(g), material: 'wood' }];
+}
+
 // ----- Mud houses -----
 
 /** The outline of a rounded rectangle (half size 0.5), as points round it, counter-clockwise seen from above. */
@@ -692,6 +708,8 @@ export function buildStandIn(kind: ModelKind, variant: number, detail: Detail): 
       return cypress(variant, fine);
     case 'stump':
       return stump(variant);
+    case 'stumpBlock':
+      return stumpBlock();
     case 'dwelling':
     case 'store':
     case 'house':
