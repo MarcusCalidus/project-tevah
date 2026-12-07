@@ -232,7 +232,24 @@ Workers: `TEVAH_E2E_WORKERS=<n>` sets them; otherwise 2 on CI (the runner has 4 
 
 ## Publishing
 
-`.github/workflows/ci.yml` runs the gate on every pull request and on every push to `main`. In the same workflow, a second job deploys the `dist/` of the gate run to GitHub Pages on a push to `main`, and only after the gate job has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.
+`.github/workflows/ci.yml` runs the gate on every pull request and on every push to `main`, in parts. In the same workflow, the `deploy` job publishes the `dist/` of the `checks` job to GitHub Pages on a push to `main`, and only after the job named `gate` has passed (decided 2026-12-05). The build uses relative paths, so it works under any address.
+
+### How CI runs the gate
+
+Locally `npm run gate` is one command and runs everything. In CI the same commands run in parts, because the browser tests (about 1,700) took 85 minutes in one job. Nothing is skipped or sampled: every command of the gate runs on every pull request and every push to `main`, on the exact commit.
+
+| Job | What it runs |
+| --- | --- |
+| `checks` | the gate's commands before the browser tests, one per step and in the gate's order: lint, typecheck, strings, content check, unit tests, the quick campaign, clean, build, build:e2e, the asset check. On a push to `main` it also packages its `dist/` for Pages |
+| `browser` (five matrix jobs) | each builds and checks what it tests (clean, build, build:e2e, assets, as the gate does just before the browser tests), then runs `npm run test:e2e -- --project=...` for its share of the projects |
+| `gate` | needs `checks` and `browser`, runs always, and fails unless both results are `success` (it reads them itself: a skipped job counts as success for `needs`, a failed one would otherwise stop it before it could report). This is the check the repository requires |
+| `deploy` | after `gate`, on a push to `main` only; a running deploy is never cancelled |
+
+The shares are by project, so a failing share names its viewport: `desktop` (270 tests), `tablet` (273), `phone-landscape` (274), `upright` = tablet-portrait and tablet-slide-over (404), `narrow-and-slow` = desktop-narrow, phone-portrait, phone-landscape-slow and map-heavy (481); together 1,702, as `npx playwright test --list` counts. They are not balanced by count: the map tests of the three gate sizes cost several times a layout test, and the narrow and upright projects have none of them. The real durations are known only from CI's first runs; adjust the shares then (the guard test allows any partition of the projects).
+
+Why each browser job builds instead of taking `dist/` from `checks` as an artifact: an artifact travels between machines and could be of another commit or be altered, and a job that builds and runs the asset check itself tests exactly the files that were checked. The build takes seconds. The site that is deployed is the `dist/` of `checks`, built from the same commit and checked just before.
+
+Every shard uploads its Playwright report (`playwright-report-<name>`) when it fails. Each job has a time limit against a hung run, with a comment; it is not a check. The guard is `tests/unit/ci-workflow.test.ts`: the commands of `checks` equal the gate's (a check added to the gate and not to CI fails it), the shards together run every project of `playwright.config.ts` exactly once, `gate` needs every other job and checks each result, and the deploy waits for `gate` only.
 
 ## Sound engine
 
