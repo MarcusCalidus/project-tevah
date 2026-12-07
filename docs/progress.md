@@ -46,13 +46,13 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 On the branch `refactor/rtwp`, not on `main`. Marco gave the go-ahead for phase 1 and asked for subagents with the model and effort chosen for each task (decision 183). The lead wrote each step's contract; step 18 was built by the `sim-core` agent (Opus, high effort), step 18b by the `test-harness` agent (Sonnet, medium effort).
 
-**Step 18: `src/sim/rt/`.** The new engine beside the season engine, which is untouched: every one of its 2,629 tests passes unedited.
+**Step 18: `src/sim/rt/`.** The new engine beside the season engine, which is untouched: its tests pass as they were. One existing test, that of the hidden names, was extended for the new state.
 
-- The tick (a tenth of a second, 300 to a season) and the action: `rt.tick(state)` and `rt.act(state, action)`, pure, the state plain JSON. The only action yet is setting a design section.
+- The tick (a tenth of a second, 300 to a season) and the action: `rtEngine.tick(state)` and `rtEngine.act(state, action)`, pure, the state plain JSON. The only action yet is setting a design section.
 - Places in whole millimetres; the one network of ways from home, a tree whose ties go to the lower hex index.
 - A season's end with tier 1's arithmetic for food, spoilage, the fields, the violence level, the regions and the forests, held against `resolveSeason` in a test, and the new rule that a threatened region always has its whole window of two seasons.
-- Guards: a lint rule that allows only exact arithmetic in `src/sim/rt`; the hidden rule extended so that the interface, the renderer, the art and the sound cannot import the new state or what advances it; a fixed fingerprint of a run of 2,400 ticks.
-- **Two properties of the map the rules rest on, now tests:** no one and no two of the seven regions that can become unsafe cut any land off from home; and a recalled member is out of every region within 32.3 seconds at the worst (the upper river), against a window of 60.
+- Guards: a lint rule that allows only exact arithmetic in `src/sim/rt`; what makes or advances the state on an object of its own, `rtEngine`, which the interface, the renderer, the art and the sound cannot import; a test that walks every file a tick runs through for inexact arithmetic; a fixed fingerprint of a run of three years with a named event, a disagreement, a region's whole course, regrowth, cleared fields and three actions.
+- **Two properties of the map the rules rest on, now tests:** no one and no two of the seven regions that can become unsafe cut any land off from home; and a recalled member has left every region for good within 33.4 seconds at the worst (the northern hills), against a window of 60. Both are measured with the whole map explored.
 - Not in this step: members that walk and work (19), direct orders and the routine (20), the alert, the recall, failures by restore points and saves (21), the harness's policies and the balance (22).
 
 **Step 18b: `tools/campaign/`.** The harness's playing loop behind one driver interface, with the season engine as its only driver, so that the same command line, batches, reports and statistics can later play the new engine. Nothing a user of the harness sees changes: the lead's own runs before and after give byte-identical JSON and Markdown on six seeds and the same text from `npm run campaign -- --quick`.
@@ -61,14 +61,16 @@ On the branch `refactor/rtwp`, not on `main`. Marco gave the go-ahead for phase 
 
 | # | What came up | What was done | Where to look |
 | --- | --- | --- | --- |
-| R81 | How the new engine is exported, since a test asks that every exported object of the core is frozen | As one frozen object `rt`, and its types with the prefix `Rt`; no existing name changes | `src/sim/index.ts` |
+| R81 | How the new engine is exported, since a test asks that every exported object of the core is frozen | As two frozen objects: `rt` with what every layer may use (the calendar, the geometry, the ways) and `rtEngine` with what makes or advances the state, refused at the import outside `src/app` and the tools; its types with the prefix `Rt`. No existing name changes | `src/sim/index.ts` |
 | R82 | The ids of the three region events (`region_threatened`, `region_unsafe`, `region_safe`), which the season engine tells as report lines | A list of their own, so that no text or content item is asked for before phase 3 writes them | `src/sim/ids.ts` |
 | R83 | A named event that falls on a region already unsafe, which the real-time rules do not name | Tier 1's rule: its end is drawn anew | `src/sim/rt/season.ts` |
 | R84 | A new game with nobody farming runs out of food at the end of its sixth season | As tier 1; the run that holds the fingerprint starts with a larger larder | `tests/unit/sim/rt/tick.test.ts` |
 
+**Review of step 18:** the `reviewer` agent: no blocker; the season's end follows the season engine, the network is a tree for every input, and the nearest-hex function agrees with a brute-force search at 1.2 million points. Cured before the push: the recall was measured to a region's first exit and not its last (33.4 seconds, not 32.3); the guard on the new engine could be got round by renaming, so what advances the state is refused at the import now; the fingerprint covered one region's change only; the lint rule for exact arithmetic covered the new folder but not the older files a tick runs through. Left with a comment in the code, for steps 19 and 20: the fog lifted as members walk, and the unity word, the food eaten and spoiled and the cleared fields told as events.
+
 **Review of step 18b:** the `reviewer` agent held the old loop against the new one line by line: every branch keeps its behaviour; push. Its cures are in: the serialised campaign pinned by a hash, tests for three paths no seed takes, one doubled comment. Left for step 22: a field that only the season engine can fill (`maxHaulCost`) is still part of the shared records, and the statistics turn a turn into a year with the season engine's function.
 
-**Test status:** step 18: lint, the type check and 2,723 unit tests locally. Step 18b: lint, the type check, 2,641 unit tests and the quick campaign locally. CI runs the whole gate on each pull request into `refactor/rtwp`.
+**Test status:** step 18: lint, the type check and 2,720 unit tests locally. Step 18b: lint, the type check, 2,641 unit tests and the quick campaign locally. CI runs the whole gate on each pull request into `refactor/rtwp`.
 
 ## 2026-12-07 · Night: step 17, phase 0 of the real-time refactor (issue 37; decisions 156 to 181)
 
