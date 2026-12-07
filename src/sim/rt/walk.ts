@@ -106,6 +106,54 @@ export function setOff(w: Working, m: WorkingMember, target: number): 'here' | '
 }
 
 /**
+ * The ticks a walk along `hexes` takes (rules section 3), counted with the arithmetic of `walkTick`:
+ * the first stretch from `hexes[0]` to `hexes[1]`, `mm` already gone along it, each stretch at the pace
+ * of the hex it enters (with a load, the loaded pace), and what is left of a tick at a stretch's end
+ * carried into the next one. A member who sets off at tick T with this many ticks stands at the end in
+ * the state of tick T + ticks, if the network does not change on the way. 0 for a walk of one hex.
+ */
+export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean): number {
+  if (hexes.length < 2) return 0;
+  let speed = speedInto(hexes[1] as number, loaded);
+  let avail = speed;
+  let ticks = 1;
+  let gone = mm;
+  for (let k = 1; ; k++) {
+    const left = stretchLength(hexes[k - 1] as number, hexes[k] as number) - gone;
+    if (avail < left) {
+      // `walkTick` stays on this stretch for as many more ticks as it takes, each giving `speed`.
+      const rest = left - avail;
+      const more = Math.ceil(rest / speed);
+      ticks += more;
+      avail = more * speed - rest;
+    } else {
+      avail -= left;
+    }
+    if (k === hexes.length - 1) return ticks;
+    const nextSpeed = speedInto(hexes[k + 1] as number, loaded);
+    avail = Math.floor((avail * nextSpeed) / speed);
+    speed = nextSpeed;
+    gone = 0;
+  }
+}
+
+/**
+ * The ticks a member takes from where they are to `target` along their network (`ticksAlong`): from
+ * a place, the way from it; on a way, the rest of the stretch and the way on from its end, as a
+ * member who is sent elsewhere walks it. `loaded`: at the loaded pace. Null where no way leads there.
+ */
+export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: boolean): number | null {
+  const net = networkFor(w, m);
+  if (m.where.kind === 'place') {
+    if (m.where.hex === target) return 0;
+    const way = wayBetween(net, m.where.hex, target);
+    return way ? ticksAlong(way, 0, loaded) : null;
+  }
+  const way = wayBetween(net, m.where.to, target);
+  return way ? ticksAlong([m.where.from, ...way], m.where.mm, loaded) : null;
+}
+
+/**
  * One tick of walking for a member on a way (rules section 3).
  * - Where the stretch ahead leads into land that is closed to them (a region that has just become
  *   `unsafe`, or `threatened` and not theirs), they turn round at once, on the stretch, and take the
