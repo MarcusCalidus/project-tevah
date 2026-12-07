@@ -1703,23 +1703,82 @@ svg.glyph .glyph-dashed {
   font-size: 1.1875rem;
 }
 
+/* On the wide layout (desktop and tablet, 1100 px and more) each stock shows its name under its picture and number: small, whole, never broken.
+   The name under the pair keeps the pebble as narrow as the name itself, so that the strip stays one row in German too. */
+.play-screen[data-layout='full'] .hud-stock {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 0;
+  padding: 3px 16px 3px 12px;
+}
+
+.play-screen[data-layout='full'] .hud-stock svg.stock-icon {
+  grid-area: 1 / 1;
+}
+
+.play-screen[data-layout='full'] .hud-stock .hud-num {
+  grid-area: 1 / 2;
+  line-height: 1.1;
+}
+
+.play-screen[data-layout='full'] .hud-stock .name {
+  position: static;
+  grid-area: 2 / 1 / 3 / 3;
+  justify-self: center;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  font-family: var(--font-control);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  hyphens: none;
+  overflow-wrap: normal;
+}
+
 /* Where the window is under 1440 px wide the strip is tighter (the names under the round buttons need room), so that it stays one row with a wide font too. */
 @media (max-width: 1439px) {
   .play-screen[data-layout='full'] .hud-stock {
-    padding-right: 12px;
+    padding: 3px 6px 3px 4px;
+    margin-left: -3px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stocks li:first-child .hud-stock {
+    margin-left: 0;
   }
 
   .play-screen[data-layout='full'] .hud-stock svg.stock-icon {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stock .name {
+    font-size: 0.6875rem;
   }
 
   .play-screen[data-layout='full'] .hud-stock .hud-num {
-    font-size: 1.0625rem;
+    font-size: 0.9375rem;
+  }
+
+  .play-screen[data-layout='full'] .hud-top {
+    gap: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .play-screen[data-layout='full'] .hud-time {
+    gap: 4px;
   }
 
   .play-screen[data-layout='full'] .hud-season-chip {
-    padding-right: 14px;
+    padding-right: 10px;
   }
 
   .play-screen[data-layout='full'] .hud-season-chip svg.medal {
@@ -1736,7 +1795,7 @@ svg.glyph .glyph-dashed {
   }
 
   .play-screen[data-layout='full'] .hud-unity {
-    padding: 2px 12px;
+    padding: 2px 9px;
   }
 
   .play-screen[data-layout='full'] .hud-unity small {

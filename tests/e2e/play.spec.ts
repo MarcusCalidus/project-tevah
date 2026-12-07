@@ -904,6 +904,68 @@ test.describe('the folds of each layout', () => {
   });
 });
 
+const STOCK_IDS = ['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'] as const;
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the six stocks show their names on the wide layout and not on the phone, whole, in their pebbles and clear of each other, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    const layout = await page.locator('.play-screen').getAttribute('data-layout');
+    const names = STOCK_IDS.map((id) => text(`resource.${id}`, lang));
+    const probe = (): Promise<string[]> =>
+      page.evaluate(({ ids, names }) => {
+        const out: string[] = [];
+        let previous = -Infinity;
+        ids.forEach((id, i) => {
+          const pebble = document.querySelector<HTMLElement>(`.hud-top .hud-stock[data-stock="${id}"]`);
+          const name = pebble?.querySelector<HTMLElement>('.name');
+          if (!pebble || !name) { out.push(`${id}: missing`); return; }
+          const shown = name.getBoundingClientRect().width > 6 && getComputedStyle(name).visibility === 'visible';
+          if (!shown) { out.push(`${id}: the name is not shown`); return; }
+          if (name.textContent !== names[i]) out.push(`${id}: says "${name.textContent}", not "${names[i]}"`);
+          const p = pebble.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+          if (new Set(rects.map((r) => Math.round(r.top / 3))).size > 1) out.push(`${id}: the name is on more than one line`);
+          const r = range.getBoundingClientRect();
+          if (r.left < p.left - 0.5 || r.right > p.right + 0.5 || r.top < p.top - 0.5 || r.bottom > p.bottom + 0.5) out.push(`${id}: the name is outside its pebble`);
+          if (name.scrollWidth > name.clientWidth + 1 || getComputedStyle(name).textOverflow === 'ellipsis') out.push(`${id}: the name is cut`);
+          if (p.left < previous - 6) out.push(`${id}: the pebble overlaps its neighbour by more than the overlap of the design`);
+          if (i > 0) {
+            const before = document.querySelector<HTMLElement>(`.hud-top .hud-stock[data-stock="${ids[i - 1]}"] .name`)!.getBoundingClientRect();
+            if (r.left < before.right + 4) out.push(`${id}: the name stands against the name before`);
+          }
+          previous = p.right;
+        });
+        const top = document.querySelector('.hud-top')!;
+        const rows = new Set([...top.querySelectorAll('.hud-stocks, .hud-time')].map((n) => Math.round((n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2) / 24))).size;
+        if (rows !== 1) out.push(`the strip is on ${rows} rows`);
+        if (top.scrollWidth > top.clientWidth) out.push('the strip is wider than its box');
+        return out;
+      }, { ids: [...STOCK_IDS], names });
+    if (layout === 'full') {
+      expect(await probe()).toEqual([]);
+      expect(await withWideFont(page, probe), 'wide font').toEqual([]);
+      // The number of a pebble still fits with four digits and a decimal.
+      await page.evaluate(() => { for (const n of document.querySelectorAll('.hud-top .hud-stock .hud-num')) n.textContent = '8888.8'; });
+      expect(await probe(), 'large numbers').toEqual([]);
+      expect(await withWideFont(page, probe), 'large numbers, wide font').toEqual([]);
+    } else {
+      for (const id of STOCK_IDS) {
+        const box = await page.locator(`.hud-top .hud-stock[data-stock="${id}"] .name`).boundingBox();
+        expect(box === null || box.width <= 2, `${id}: the name is hidden on the ${layout} layout`).toBe(true);
+      }
+    }
+    // A tap on a stock still opens its hint, with its name; the pebble's accessible name is its name and its number, once.
+    const first = page.locator('.hud-top .hud-stock[data-stock="logs"]');
+    const label = await first.evaluate((n) => n.textContent ?? '');
+    expect(label.split(names[0]!).length - 1, 'the name is said once').toBe(1);
+    await first.click();
+    await expect(page.locator('.popover-stock')).toContainText(names[0]!);
+  });
+}
+
 for (const lang of ['en', 'de'] as const) {
   test(`the strip is one row at 1180, 1280, 1366 and 1440 px, with its glyphs and the whole line of the year, in ${lang}`, async ({ browser }) => {
     for (const width of [1180, 1280, 1366, 1440]) {
