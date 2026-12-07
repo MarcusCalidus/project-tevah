@@ -89,8 +89,12 @@ function end(state: RtState): TickResult {
   if (newDisagreement) delta -= DISAGREEMENT_LOSS;
   s.unity = Math.min(UNITY_MAX, Math.max(0, state.unity + delta));
   if (s.unity <= UNITY_LOST_AT) return fail('unity_lost');
+  // Tier 1 reports a change of the unity word (`unity_word`). Step 20 tells it as an event, once
+  // unity is complete and the interface's notices are defined.
 
-  // Step 3: eating, spoilage, clearing the fields.
+  // Step 3: eating, spoilage, clearing the fields. Tier 1 reports the food eaten and spoiled and the
+  // fields cleared (`food_eaten`, `food_spoiled`, `fields_cleared`); step 20 tells them as events
+  // when the interface's notices are defined.
   const available = s.stock.larder + s.stock.stores;
   if (available < FOOD_PER_SEASON - 1e-9) return fail('food_out', { needed: FOOD_PER_SEASON, available: r1(available) });
   const fromLarder = Math.min(FOOD_PER_SEASON, s.stock.larder);
@@ -152,6 +156,8 @@ function end(state: RtState): TickResult {
   s.violence = Math.round(Math.min(VIOLENCE_MAX, VIOLENCE_START + VIOLENCE_RISE * (turn + 1)) * 100) / 100;
 
   // Step 5: forests grow (tier 1 section 10, decision 54: up to half of the full amount; above it, none).
+  // Tier 1 also lifts the fog round the members here; in real time land is explored as the members
+  // walk (rules section 2), which step 19 adds.
   for (const h of map.forests) {
     const full = map.hexes[h]?.fullTimber ?? 0;
     const cap = FOREST_REGROWTH_CAP * full;

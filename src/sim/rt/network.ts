@@ -17,7 +17,10 @@ const MILLI = 1000;
 export interface Network {
   /** The hex one step nearer home on the way; −1 at home and where the hex cannot be reached. */
   readonly prev: readonly number[];
-  /** The ticks the way home takes at the pace of open ground, in whole thousandths of a tick; −1 where the hex cannot be reached. */
+  /**
+   * The ticks the way home takes, each hex entered at its own terrain's pace (PACE) and with no
+   * factor for a load or hurrying, in whole thousandths of a tick; −1 where the hex cannot be reached.
+   */
   readonly cost: readonly number[];
 }
 
