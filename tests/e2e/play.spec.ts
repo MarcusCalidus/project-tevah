@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -1304,6 +1305,16 @@ for (const lang of ['en', 'de'] as const) {
     await expect(selection(page)).toBeVisible();
     await page.waitForTimeout(500);
     expect(await measure()).toEqual([]);
+    // The test can fail: with every badge moved up into the face, it reports each of the eight.
+    await page.evaluate(() => {
+      for (const badge of document.querySelectorAll<HTMLElement>('.hud-family .badge')) {
+        badge.style.bottom = 'auto';
+        badge.style.top = '25%';
+        badge.style.right = '10%';
+      }
+    });
+    const moved = await measure();
+    expect(moved.filter((line) => line.includes('covers the face')).length, moved.join('; ')).toBe(8);
   });
 }
 
@@ -1349,6 +1360,21 @@ test('the round button of the season card has a picture of its own, not the year
   for (const other of others) expect(other).not.toBe(picture);
   await expect(page.locator('.hud-btn[data-k="season"] .btn-name')).toHaveText(text('ui.hud.this_season'));
 });
+
+/**
+ * The chin (or the end of the beard) of each portrait, as a fraction of the picture's height, read off the picture by eye, pinned to
+ * the picture's checksum: a portrait that is rendered again no longer matches, and the test fails until its chin is measured again.
+ */
+const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: string }>> = {
+  noah: { y: 0.7, sha256: 'c19e3fd635c2e50ffda45a302c7089307293abe821938d1f29a94dbdb6c2e3f1' },
+  noah_wife: { y: 0.6, sha256: '1bcd8275e2d8442cfd0d9d22b99630d8328d71ad3ccaeb28fa4911ac51aedd8c' },
+  shem: { y: 0.68, sha256: 'd56acb4f0e096c28b3445ba8f37b58bc9990595d091a4cb685d6896810f79bb7' },
+  shem_wife: { y: 0.6, sha256: 'd506f059a7cbcf3e6a719e8d929b66539b61dea14f82ca621e70a3665c40d561' },
+  ham: { y: 0.67, sha256: '7d22c262cbf845175247ccc964216c82e80efdeb5042c2361656d4ba66be3e6b' },
+  ham_wife: { y: 0.6, sha256: '62b83a62ba3e4b8920ad15ed44785470fda4b3bf6d93e606fb1b5232dc0f8d9d' },
+  japheth: { y: 0.63, sha256: 'ca339703bb3193c54033d8b644311fc2375d2f90bae2d081f649ed0dbc81cbb4' },
+  japheth_wife: { y: 0.6, sha256: 'ea841a728b7b27d34c9ab3a2f4f79f5bce4d450c8af56b264536a188e94eb4a0' },
+};
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
   await openFixture(page, 'midgame');
@@ -1404,9 +1430,122 @@ test('every portrait\'s head lies inside the face box that the badge is kept cle
     expect(head.x0, `${member}: head's left edge inside the box`).toBeGreaterThanOrEqual(bx0 - 0.01);
     expect(head.x1, `${member}: head's right edge inside the box`).toBeLessThanOrEqual(bx1 + 0.01);
     expect(head.y0, `${member}: head's top inside the box`).toBeGreaterThanOrEqual(by0 - 0.01);
+    // The bottom, which is the edge the order's badge sits under: the chin or the end of the beard, read off the eight pictures by eye
+    // (the lowest point of the face as a fraction of the picture's height; the neck and the collar lie below it).
+    expect(CHIN[member], `${member}: a chin is listed`).toBeDefined();
+    expect(createHash('sha256').update(readFileSync(resolve('assets', 'textures', 'portraits', `portrait_${member}.webp`))).digest('hex'), `${member}: the picture is the one whose chin was measured`).toBe(CHIN[member]!.sha256);
+    expect(CHIN[member]!.y, `${member}: chin inside the box`).toBeLessThanOrEqual(by1 + 0.01);
   }
+  expect(by1 - Math.max(...Object.values(CHIN).map((c) => c.y)), 'the box does not reach far under the lowest chin').toBeLessThan(0.06);
   // The box is the heads' union, widened a little: not a box that a badge could never stand clear of.
   expect(Math.min(...members.map((m) => heads[m]!.x0)) - bx0).toBeLessThan(0.06);
   expect(bx1 - Math.max(...members.map((m) => heads[m]!.x1))).toBeLessThan(0.06);
   expect(Math.min(...members.map((m) => heads[m]!.y0)) - by0).toBeLessThan(0.06);
 });
+
+for (const lang of ['en', 'de'] as const) {
+  test(`a scripture reference in the start texts and in the report is never split over two lines, with a wide font too, in ${lang}`, async ({ page }) => {
+    await openGame(page, `lang=${lang}&fixture=start&quality=low`);
+    await expect(page.locator('.play-screen')).toBeVisible();
+    let seen = 0;
+    const lines = (): Promise<{ refs: number; split: string[] }> =>
+      page.evaluate(() => {
+        const split: string[] = [];
+        const refs = [...document.querySelectorAll<HTMLElement>('.dialog .ref')];
+        for (const ref of refs) {
+          const tops = new Set([...ref.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
+          if (tops.size > 1) split.push(ref.textContent ?? '');
+        }
+        return { refs: refs.length, split };
+      });
+    // The intro and every instruction panel, one after the other.
+    for (let step = 0; step < 12 && (await page.locator('.overlay').isVisible()); step++) {
+      for (const run of [lines, () => withWideFont(page, lines)]) {
+        const found = await run();
+        seen += found.refs;
+        expect(found.split, `start text ${step}: references split over two lines`).toEqual([]);
+      }
+      await page.locator('.dialog .btn-primary').click();
+      await page.waitForTimeout(30);
+    }
+    expect(seen, 'the start texts show references').toBeGreaterThan(0);
+  });
+}
+
+for (const lang of ['en', 'de'] as const) {
+  test(`a short stock names itself in the row's weight and sets the next step apart, with a small arrow, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'start', lang);
+    await readAndClose(page);
+    await tile(page, 'noah').click();
+    await selection(page).locator('.place-row').first().click();
+    // Nothing is felled yet at the start: hewing has no logs to take, which is the stock that is short.
+    const row = selection(page).locator('.order-row[data-task="hew"]');
+    await expect(row).toHaveAttribute('data-possible', 'true');
+    const limit = row.locator('.outlook-limit');
+    const next = row.locator('.outlook-next');
+    await expect(limit).toHaveText(text('ui.outlook.limit.stock_named', lang).replace('{stock}', text('ui.outlook.stock.logs', lang)));
+    await expect(next).toHaveText(text('ui.outlook.stock_help.logs', lang));
+    await expect(next.locator('svg')).toHaveCount(1);
+    const weights = await row.evaluate((node) => ({
+      limit: Number(getComputedStyle(node.querySelector('.outlook-limit')!).fontWeight),
+      next: Number(getComputedStyle(node.querySelector('.outlook-next')!).fontWeight),
+      name: Number(getComputedStyle(node.querySelector('.order-name')!).fontWeight),
+    }));
+    expect(weights.limit, 'the shortfall is in the normal weight').toBeLessThanOrEqual(500);
+    expect(weights.next, 'the next step is bold').toBeGreaterThanOrEqual(600);
+    // Both lines are whole inside their row, at every layout.
+    await expectLayout(page, 'the row with a short stock');
+  });
+}
+
+test('the chosen member stays at the top of the selection panel while its orders scroll under it, and the close button stays reachable', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  await tile(page, 'noah').click();
+  await selection(page).locator('.place-row').first().click();
+  await expect(selection(page).locator('.order-row').first()).toBeVisible();
+  const body = selection(page).locator('[data-scroll="select"]');
+  const scrolled = await scrollToEnd(body);
+  const found = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>('.hud-select [data-scroll="select"]')!.getBoundingClientRect();
+    const who = document.querySelector<HTMLElement>('.hud-select .sel-id')!.getBoundingClientRect();
+    const close = document.querySelector<HTMLElement>('.hud-select .hud-close')!.getBoundingClientRect();
+    const panel = document.querySelector<HTMLElement>('.hud-select')!.getBoundingClientRect();
+    return { whoTop: who.top - scroller.top, whoBottom: who.bottom - scroller.top, scrollerHeight: scroller.height, closeReachable: document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2)?.closest('.hud-close') !== null && close.left >= 0 && close.right <= window.innerWidth && close.top >= 0 && close.bottom <= window.innerHeight && panel.height > 0, closeSize: Math.min(close.width, close.height) };
+  });
+  // At the end of the list the header still stands at the top of the scrolling part.
+  expect(found.whoTop, `the header is at the top (the list ${scrolled.scrollable ? 'scrolls' : 'does not scroll'} here)`).toBeLessThanOrEqual(8);
+  expect(found.whoTop).toBeGreaterThanOrEqual(-1);
+  expect(found.whoBottom).toBeGreaterThan(30);
+  expect(found.closeReachable, 'the close button is in the window and nothing lies over it').toBe(true);
+  expect(found.closeSize).toBeGreaterThanOrEqual(43.5);
+  // A row that the keyboard focuses is brought into view below the header, never under it (first from the end, then from the top).
+  const rows = selection(page).locator('.order-row');
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(2);
+  for (const index of [0, count - 1, 1]) {
+    await scrollToEnd(body);
+    await rows.nth(index).focus();
+    const under = await page.evaluate((i) => {
+      const header = document.querySelector<HTMLElement>('.hud-select .sel-id')!.getBoundingClientRect();
+      const scroller = document.querySelector<HTMLElement>('.hud-select [data-scroll="select"]')!.getBoundingClientRect();
+      const row = document.querySelectorAll<HTMLElement>('.hud-select .order-row')[i]!.getBoundingClientRect();
+      return { belowHeader: row.top >= header.bottom - 1 || row.bottom <= header.top + 1, inside: row.bottom <= scroller.bottom + 1 };
+    }, index);
+    expect(under.belowHeader, `order ${index} is not under the header`).toBe(true);
+    expect(under.inside, `order ${index} is inside the panel`).toBe(true);
+  }
+  await selection(page).locator('.hud-close').click();
+  await expect(selection(page)).toBeHidden();
+});
+
+for (const lang of ['en', 'de'] as const) {
+  test(`no word of the report's short lines is broken, with a wide font too, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'late', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await page.locator('[data-focus="notice-report"]').click();
+    await expect(dialog(page, 'report')).toBeVisible();
+    await expect(dialog(page, 'report').locator('.report-lines li').first()).toBeVisible();
+    expect(await brokenWordsUnder(page, '.dialog')).toEqual([]);
+    expect(await withWideFont(page, () => brokenWordsUnder(page, '.dialog')), 'with a wide font').toEqual([]);
+  });
+}

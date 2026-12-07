@@ -1,3 +1,4 @@
+import { brokenWordsUnder } from './hud-helpers.ts';
 import type { Page } from '@playwright/test';
 import { contentItems, isChecked } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
@@ -302,4 +303,41 @@ for (const fixture of ['start', 'late'] as const) {
       expect(y1).not.toBe(y2);
     }
   });
+}
+
+test('the years to return to, with forty: the list opens at its newest year, and the focus ring of the first has room', async ({ page }) => {
+  await openScreen(page, 'restore', 'complete');
+  const found = await page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('.year-list')!;
+    const buttons = [...list.querySelectorAll<HTMLElement>('.year-button')];
+    const box = list.getBoundingClientRect();
+    const last = buttons[buttons.length - 1]!.getBoundingClientRect();
+    const overflows = list.scrollHeight > list.clientHeight + 1;
+    const newestInView = last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
+    const allInView = buttons.every((n) => { const r = n.getBoundingClientRect(); return r.top >= box.top - 1 && r.bottom <= box.bottom + 1; });
+    const focusedYear = (document.activeElement as HTMLElement | null)?.dataset['year'] ?? '';
+    // Scrolled to the top, the first button stands clear of the box's edge by more than its ring (3 px and 2 px of offset).
+    list.scrollTop = 0;
+    const first = buttons[0]!.getBoundingClientRect();
+    return { count: buttons.length, overflows, allInView, focusedYear, newestInView, left: first.left - box.left, top: first.top - box.top };
+  });
+  expect(found.count).toBe(40);
+  // Either the list scrolls (and then it stands at its end), or all forty fit in view; on the low phone they cannot all fit.
+  expect(found.overflows || found.allInView, 'the list scrolls or shows every year').toBe(true);
+  if ((page.viewportSize()?.height ?? 900) <= 500) expect(found.overflows, 'forty years do not fit on a low phone: the list scrolls').toBe(true);
+  expect(found.focusedYear, 'the focus is on the newest year').toBe('40');
+  expect(found.newestInView, 'the newest year is in view when the dialog opens').toBe(true);
+  expect(found.left, 'room for the ring at the left').toBeGreaterThanOrEqual(5);
+  expect(found.top, 'room for the ring above').toBeGreaterThanOrEqual(5);
+});
+
+for (const lang of ['en', 'de'] as const) {
+  for (const screen of ['menu', 'skills', 'notes', 'title'] as const) {
+    test(`no word of a short line is broken on the ${screen} screen, with a wide font too, in ${lang}`, async ({ page }) => {
+      await openScreen(page, screen, 'late', lang);
+      await expect(page.locator('.aside-screen')).toBeVisible();
+      expect(await brokenWordsUnder(page, '.aside-screen')).toEqual([]);
+      expect(await withWideFont(page, () => brokenWordsUnder(page, '.aside-screen')), 'with a wide font').toEqual([]);
+    });
+  }
 }
