@@ -261,13 +261,12 @@ describe('rules section 6: explore', () => {
     expect(refusal(allExplored(fresh), { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(water) } })).toBe('water');
     const deep = Array.from({ length: HEX_COUNT }, (_, h) => h).find((h) => map.hexes[h]?.terrain !== 'water' && fresh.explored[h] !== 1 && neighbours(h).every((n) => fresh.explored[n] !== 1)) as number;
     expect(refusal(fresh, { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(deep) } })).toBe('deep_unexplored');
-    const region = map.hexes[edge]?.region === 'home_valley' ? null : map.hexes[edge]?.region;
-    expect(region).toBeNull();
+    // A point of river_bend at the edge of the explored land: possible while the region is safe, refused while it is unsafe or threatened.
     const river = map.hexes.findIndex((h, k) => h.region === 'river_bend' && h.terrain !== 'water' && neighbours(k).some((n) => fresh.explored[n] === 1));
-    if (river >= 0) {
-      expect(refusal(withRegions(fresh, { river_bend: 'unsafe' }), { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(river) } })).toBe('region_unsafe');
-      expect(refusal(withRegions(fresh, { river_bend: 'threatened' }), { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(river) } })).toBe('region_threatened');
-    }
+    expect(river).toBeGreaterThanOrEqual(0);
+    expect(refusal(fresh, { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(river) } })).toBeNull();
+    expect(refusal(withRegions(fresh, { river_bend: 'unsafe' }), { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(river) } })).toBe('region_unsafe');
+    expect(refusal(withRegions(fresh, { river_bend: 'threatened' }), { type: 'order', member: 'noah', order: { kind: 'explore', ...centreOf(river) } })).toBe('region_threatened');
     expect(refusal(fresh, { type: 'order', member: 'noah', order: { kind: 'explore', x: -5, y: 10 } })).toBe('invalid_value');
   });
 });
