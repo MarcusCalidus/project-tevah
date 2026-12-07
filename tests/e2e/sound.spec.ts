@@ -423,7 +423,7 @@ test('Lamech\'s death with the compartments finished: the mourning once, no cue,
   await endTheSeason(page);
   await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "music.mourning"']);
   const music = await engineMusic(page);
-  expect(music).toContain('playRotation ["music.coating"]');
+  expect(music).toContain('playRotation ["music.coating"] {"pauseMs":30000}');
   expect(music).toContain('playRotation ["music.coating","music.seasons"] {"pauseMs":30000}');
   expect(music.some((call) => call.includes('sound.stage_checked'))).toBe(false);
   expect(await passedSounds(page)).toContain('sound.season_end');

@@ -70,7 +70,7 @@ export const keyWakes = (key: string): boolean => !QUIET_KEYS.includes(key);
 export const SWITCH_HOOK = '[data-role="sound"]';
 /** The fade when the music stops for a failed season. */
 export const FADE_OUT_MS = 1500;
-/** The stretch of ambient sound alone between the stage piece and the building music: what the pieces were written with (the engine's own default). */
+/** The engine's pause between the stage piece and the building music, counted from after a piece has rung out: what the pieces were written with (the engine's own default); heard as about 35 seconds without music (the lead's reading 1, docs/development.md). */
 export const ROTATION_PAUSE_MS = 30_000;
 
 /**
@@ -132,6 +132,9 @@ export function createSound(options: SoundOptions): Sound {
 
   /** The stage piece that the rotation of the building music was last asked for with; null while no rotation is asked for. */
   let rotation: string | null = null;
+  /** The stage piece before the last change of it, and the season of that change (see `askRotation`). */
+  let rotationFrom: string | null = null;
+  let changedIn: number | undefined;
   /** The report that tells a stage is finished is up: the cue owns the slot for pieces in between until it is gone. */
   let cueActive = false;
   /** The season whose report told a stage finished has been dealt with (once for each report). */
@@ -141,8 +144,14 @@ export function createSound(options: SoundOptions): Sound {
     const phase = build ? phaseOf(build) : undefined;
     return phase ? pieceOfPhase(phase) : undefined;
   };
-  /** The building music: the stage's piece and the building music in turn (decision 146), the stage's first and with 30 seconds between (the lead's readings 1 and 2, docs/development.md "Readings"). */
-  const askRotation = (piece: string): void => {
+  /** The building music: the stage's piece and the building music in turn (decision 146), the stage's first and with the engine's pause of 30 seconds between (the lead's readings 1 and 2, docs/development.md "Readings"). */
+  const askRotation = (piece: string, season?: number): void => {
+    // Where the stage's piece changes, note from which piece and in which season's turn: the report that tells the stage is finished comes
+    // after the view has changed (the same `season`), and it must still know that the piece is a different one.
+    if (rotation !== null && rotation !== piece) {
+      rotationFrom = rotation;
+      changedIn = season;
+    }
     audio.playRotation([piece, PIECES.building], { pauseMs: ROTATION_PAUSE_MS });
     rotation = piece;
   };
@@ -151,7 +160,7 @@ export function createSound(options: SoundOptions): Sound {
     base = next;
     rotation = null;
     if (next === PIECES.building && piece !== undefined) {
-      askRotation(piece);
+      askRotation(piece, undefined);
       return;
     }
     // The opening, the not yet and the finished ark are played once; the title and the building music go round.
@@ -237,9 +246,13 @@ export function createSound(options: SoundOptions): Sound {
       if (!stageEnds) cueActive = false;
       if (stageEnds && situation.season !== handledSeason && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
         handledSeason = situation.season;
-        if (piece !== rotation) {
-          audio.playRotation([piece]);
-          askRotation(piece);
+        // The piece is a different one if it changes now, or if it changed a moment ago in this same season's turn (the view changes before the
+        // report comes, and the single call made for that change did not drop the waiting music).
+        const changed = piece !== rotation || (rotationFrom !== null && rotationFrom !== piece && changedIn !== undefined && changedIn === situation.season);
+        if (changed) {
+          // Both calls name the pause (the first one's counts where a piece is ringing out), from the one constant.
+          audio.playRotation([piece], { pauseMs: ROTATION_PAUSE_MS });
+          askRotation(piece, situation.season);
         }
         if (cue.interlude === null) {
           cueActive = true;
@@ -265,7 +278,7 @@ export function createSound(options: SoundOptions): Sound {
           audio.stopMusic({ fadeMs: FADE_OUT_MS });
         }
       } else if (wanted !== base) playBase(wanted, piece);
-      else if (wanted === PIECES.building && piece !== undefined && piece !== rotation) askRotation(piece);
+      else if (wanted === PIECES.building && piece !== undefined && piece !== rotation) askRotation(piece, situation.season);
       if (!cueActive && cue.interlude !== null && cue.interlude !== interlude) {
         interlude = cue.interlude;
         // The mourning plays once; the others go round while their text is up.

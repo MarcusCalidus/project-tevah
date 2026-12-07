@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
-import { createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
+import { ROTATION_PAUSE_MS, createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
@@ -827,7 +827,7 @@ describe('the stage pieces', () => {
     t.sound.situation(ending('deck_1'));
     t.sound.situation(ending('deck_1'));
     expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual([
-      'playRotation ["music.decks"]',
+      'playRotation ["music.decks"] {"pauseMs":30000}',
       'playRotation ["music.decks","music.seasons"] {"pauseMs":30000}',
       'playInterlude "sound.stage_checked"',
     ]);
@@ -835,6 +835,40 @@ describe('the stage pieces', () => {
     t.sound.situation(at('deck_1'));
     expect(calls(t, /^(playMusic|stopMusic|endInterlude)/)).toEqual([]);
     expect(calls(t, /^playRotation/)).toHaveLength(2);
+  });
+
+  it('names the pause in both calls at a stage\'s end, from the one constant', () => {
+    const t = make();
+    t.sound.situation(at('door'));
+    t.calls.length = 0;
+    t.sound.situation(ending('deck_1'));
+    const named = calls(t, /^playRotation/).map((call) => JSON.parse(call.slice(call.lastIndexOf(' {')).trim()) as { pauseMs?: number });
+    expect(named).toEqual([{ pauseMs: ROTATION_PAUSE_MS }, { pauseMs: ROTATION_PAUSE_MS }]);
+    expect(ROTATION_PAUSE_MS).toBe(30_000);
+  });
+
+  it('knows in the real order (the view changes, then the report comes) that the stage\'s piece changed: the two calls and the cue', () => {
+    const t = make();
+    t.sound.situation(at('compartments', true, { season: 7 }));
+    t.calls.length = 0;
+    // The view has the next stage already (season 8); the report with the finished line comes a moment later.
+    t.sound.situation(at('coating', true, { season: 8 }));
+    t.sound.situation({ ...ending('coating', true, 8) });
+    expect(calls(t, /^(playRotation|playInterlude)/)).toEqual([
+      'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}',
+      'playRotation ["music.coating"] {"pauseMs":30000}',
+      'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}',
+      'playInterlude "sound.stage_checked"',
+    ]);
+  });
+
+  it('knows in the real order that the piece is the same (deck to deck): the cue only', () => {
+    const t = make();
+    t.sound.situation(at('deck_1', true, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('deck_2', true, { season: 8 }));
+    t.sound.situation({ ...ending('deck_2', true, 8) });
+    expect(calls(t, /^(playRotation|playInterlude)/)).toEqual(['playInterlude "sound.stage_checked"']);
   });
 
   it('asks for nothing but the cue where the next stage has the same piece (the frame to the entrance, deck to deck)', () => {
@@ -876,7 +910,7 @@ describe('the stage pieces', () => {
     t.sound.situation({ ...ending('coating'), texts: ['event.lamech_death'] });
     t.sound.situation({ ...ending('coating'), texts: ['event.lamech_death'] });
     expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"']);
-    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.coating"]', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.coating"] {"pauseMs":30000}', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
     t.sound.situation({ ...ending('coating'), texts: ['event.nephilim_event_1'], season: 2 });
     expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"', 'playInterlude "music.danger" {"loop":true}']);
     expect(calls(t, /^(playMusic|stopMusic)/)).toEqual([]);
@@ -910,10 +944,14 @@ describe('the stage pieces', () => {
     expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"']);
     t.sound.situation(map);
     expect(t.calls.at(-1)).toBe('endInterlude');
-    // After danger, before the warning, the worship evening and the market.
+    // Before every other piece in between: danger, the warning, the worship evening and the market.
     expect(cueOf(lines(['event.lamech_death', 'worship.prayer', 'event.smith_offer'])).interlude).toBe(PIECES.mourning);
     expect(cueOf(lines(['event.lamech_death', 'response.ridicule'])).interlude).toBe(PIECES.mourning);
-    expect(cueOf(lines(['event.lamech_death', 'event.nephilim_event_1'])).interlude).toBe(PIECES.danger);
+    expect(cueOf(lines(['event.lamech_death', 'event.nephilim_event_1'])).interlude).toBe(PIECES.mourning);
+    expect(cueOf(lines(['event.lamech_death'], 'region_unsafe')).interlude).toBe(PIECES.mourning);
+    expect(cueOf(lines(['event.lamech_death'], 'region_threatened', 'warned')).interlude).toBe(PIECES.mourning);
+    // Without Lamech's death the danger piece still comes first.
+    expect(cueOf(lines(['worship.prayer'], 'region_unsafe')).interlude).toBe(PIECES.danger);
   });
 });
 

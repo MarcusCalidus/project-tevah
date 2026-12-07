@@ -92,9 +92,10 @@ const MARKET_LINES: ReadonlySet<string> = new Set(['tools_repaired', 'tools_unpa
 function interludeOf(texts: readonly string[], lines: readonly string[]): Interlude | null {
   const text = (test: (id: string) => boolean): boolean => texts.some(test);
   const line = (set: ReadonlySet<string>): boolean => lines.some((id) => set.has(id));
-  if (text(isNephilim) || line(DANGER_LINES)) return PIECES.danger;
-  // Mourning ranks after danger and before the others (the lead's reading 12, docs/development.md "Readings").
+  // Mourning outranks every other piece in between: "under that event's text" (decision 146) and "mourning only" (decision 150), also where a
+  // region turned threatened or unsafe in the same season (docs/development.md, "Decided" and "Readings" 12).
   if (text((id) => id === 'event.lamech_death')) return PIECES.mourning;
+  if (text(isNephilim) || line(DANGER_LINES)) return PIECES.danger;
   if (text((id) => kindOf.get(id) === 'response') || line(WARNING_LINES)) return PIECES.warning;
   if (text((id) => kindOf.get(id) === 'worship')) return PIECES.worship;
   if (text((id) => id === 'event.smith_offer') || line(MARKET_LINES)) return PIECES.market;
