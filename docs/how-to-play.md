@@ -24,17 +24,16 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 ![The strip at the top of the screen at the start of a game: six stocks on the left, the year and season, the family unity word, and the round buttons Design, Skills, Notes, Earlier years and Menu.](checkpoints/how-to-play/strip-en.png)
 
 - **The map.** The land around the family's home, in six-sided tiles. Drag to move it; scroll or pinch to zoom. Tap a place to see what can be done there. Each region is Safe, Threatened, Unsafe or Unexplored.
-- **The strip at the top.** On the left, your six stocks in this order: Logs, Beams, Raw tar, Prepared tar, Food, Ark stores. Then the year and season, and **Family unity** as a word; tap the word for a hint. On the right, round buttons with their names: **Design**, **Skills**, **Notes**, **Earlier years** and **Menu**. On a small screen some sit under **More**.
+- **The strip at the top.** On the left, your six stocks in this order: Logs, Beams, Raw tar, Prepared tar, Food, Ark stores. Then the year and season, and **Family unity** as a word; tap the word for a hint. On the right, round buttons with their names: **Design**, **Skills**, **Notes**, **Earlier years** and **Menu**. On a smaller screen some sit under **More**; on a phone, **Earlier years** is in the **Menu**.
 - **Building and Learning.** Two cards on the left: the stage under way with what's in place, and the skill in focus.
-- **The family.** Eight portraits with names along the bottom. Tap one to give that person an order.
+- **The family.** Eight portraits along the bottom, with their names on a wide screen; on a narrower one, a tap shows who it is. Tap one to give that person an order.
 - **The order panel.** Use **Choose on the map**, or pick a place from the list. On a place, each job says what it **Gives**, what it **Takes** and its travel cost. A job that isn't possible says why; when a stock is short, it names the step that comes first, such as "Hew beams first."
 - **This season.** **Same orders as last season** (the orders, nothing else), **Form of the evening**, **Keep rest days**, **Skill in focus**. **Talk about the disagreement** and **Comfort the grieving** appear only when they apply.
 - **Expected this season.** What your plan should bring, and short warnings.
 - **The round button.** It ends the season. Its label names what's still open ("8 without orders", "Design not set", "No worship evening planned") and says **End season** when nothing is. While something is open, it asks before ending and offers the way to it: **Open the design**, **Choose an evening**, **Keep planning**, or **End the season** anyway.
-- **Notices**, top right. **Report** opens "What happened this season". **Not possible** says why an order was refused.
+- **Notices**, top right: the season's **Report**, and **Not possible** when an order was refused.
 - **The design screen.** The parts in order: Hull, Entrance, Decks, Compartments, Coating, Window, each marked Not set, Set it now, Set, Being built or Checked. Beside the options stands **The commission**, the game's own text for that part, with a link to the passage on wol.jw.org. **What it takes** shows the material each choice needs.
-- **Skills.** Ten skills in four rows: Building, Timber, Tar, Food. Each says what it opens and what it needs first. **Focus on this** is the same choice as **Skill in focus**.
-- **Notes.** What comes from the account and what the game assumes.
+- **Skills.** Ten skills in four rows: Building, Timber, Tar, Food. Each says what it opens and what it needs first.
 
 ![The order panel for Shem at the ark site: Hew beams with what it gives and takes; Join beams and Boil tar with the stock that is short and the step that comes first; Coat the hull greyed out with its reason.](checkpoints/how-to-play/orders-en.png)
 
@@ -60,13 +59,11 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 
 **Harvest.** The farmers bring in the crop. The rest **Hew beams** at the ark site, turning logs into beams. Hewing practises **Carpentry**, so change the skill in focus to that. Any member can go to a settlement to **Warn**; it costs that member's season. Here the careful player sends Noah. If nobody has gone for a year, the game reminds you.
 
-**Fallow.** No field work is possible. Fell and haul, with **Felling craft** back in focus. Choose a form for the evening, as every season; **Preparing ahead** also asks for a topic.
+**Fallow.** No field work is possible. Fell and haul, with **Felling craft** back in focus; it's learned by the end of the season. If you choose **Preparing ahead** for the evening, it asks for a topic.
 
-**Year 2.** Early in the year Carpentry is learned, and members can **Join beams** into the hull frame. Put **Joinery** in focus next: hewing and joining practise it, and the entrance, built right after the frame, needs it.
+**Year 2.** Now no skill is in focus. Put **Carpentry** in focus and keep hewing: it's learned after the first season of the year, and from then on members can **Join beams** into the hull frame. Put **Joinery** in focus next: hewing and joining practise it, and the entrance, built right after the frame, needs it.
 
-**From tree to ark:** fell, haul, hew, join. A step with nothing to work on produces nothing.
-
-**When food matters.** The family eats 8 food a season, from Food first, then from Ark stores; it starts with 60. Sow in Sowing, tend in Growing, bring in at Harvest; a crop left in the field is lost in Fallow. **Expected this season** says whether the food lasts until the next harvest.
+**When food matters.** The family eats 8 food a season, from Food first, then from Ark stores. Sow in Sowing, tend in Growing, bring in at Harvest; a crop left in the field is lost in Fallow. **Expected this season** says whether the food lasts until the next harvest.
 
 **The warnings in Expected this season:**
 
@@ -76,7 +73,6 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 - *A stage: first set this in the design*: set the part it names.
 - *No skill is in focus this season*: choose one under **Skill in focus**, or with **Focus on this** in **Skills**.
 - *Felling tools: Worn*, *Shaping tools: Blunt* and the like: send one member to **Visit the smith** at a settlement that has one. He takes 6 food per set.
-- *Several of you are going to warn*: the note says what an evening of preparing ahead does.
 
 ## When you're stuck
 
@@ -84,19 +80,19 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 | --- | --- |
 | "… without orders" on the round button | Give each of them an order. Anyone without one stays at home. |
 | Logs, but no beams | **Haul** the logs from the pile to the ark site and hew them there. |
-| The food ran out | Start the season again with more members farming, and from the next Sowing on, sow more. |
+| The food ran out | Start the season again with more members farming. In Fallow nobody can farm: go back to the start of the year with **Earlier years** and sow more from Sowing on. |
 | "Design not set" | Open the design and set the part marked **Set it now**. In the first season, the design comes first and the orders second. |
 | "The household hasn't learned the skill for this yet" | Put that skill, or the one before it, in focus. One skill grows at a time, and only through the work that belongs to it: hewing for Carpentry; hewing and joining for Joinery and Scaffolding; felling for Felling craft; hauling for Log sledges; gathering tar for Tar boiling; boiling tar and coating for Hull coating; farming for Field care and Food drying; storing food for Store keeping. |
-| A region is Threatened | Nobody may end the season there: it turns Unsafe at the season's end. Passing through is still possible. |
+| A region is Threatened | Nobody may end the season there: it turns Unsafe at the season's end. |
 | A region is Unsafe | Nobody can work there or reach its piles. Work elsewhere until it's safe again. |
 | The unity word keeps sliding | Tap the word for its hint, and read Expected this season. Besides the evening and rest days, the game offers **Talk about the disagreement**, **Comfort the grieving** and **Preparing ahead**, each where it applies. |
 | A season failed | Change the plan first: the same plan gives the same result. Or go back to the start of an earlier year (**Earlier years**). |
-| On a phone, the pictures in the strip have no names | Tap or hold a picture to see its name. In order they are Logs, Beams, Raw tar, Prepared tar, Food and Ark stores. |
+| The pictures in the strip have no names | Tap a picture to see its name. In order they are Logs, Beams, Raw tar, Prepared tar, Food and Ark stores. |
+| On a phone, the round buttons have no names | Rest a finger on one for half a second to see its name; a tap opens it. |
 
 ## Good habits for the long run
 
-- Choose a form for the evening every season. **Same orders as last season** copies only the orders.
-- Keep rest days on.
+- Choose a form for the evening every season, and keep rest days on. **Same orders as last season** copies only the orders.
 - Keep a skill in focus that the family's work practises, building skills first. It stays until it's learned or you change it; then choose the next.
 - Once the hull frame is done, put two members on tar: gather it at a tar pit, haul it, and boil it once **Tar boiling** is learned. The coating needs a lot of it.
 - Felled forest grows back only to half. Fell farther out as the near forest thins.
@@ -111,4 +107,4 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 - **Nobody to convert.** A warning costs the member's season. People answer with ridicule or indifference. There's no reward, no target and no count. If nobody has warned for a year, a reminder appears; it never fails the game.
 - **No way to lose the ark.** A failed season begins again, and you can return to an earlier year.
 
-Why the game is made this way, and what comes from the account, is in **Notes**, under "What the account says" and "What the game assumes".
+Why, and what comes from the account, is in **Notes**, under "What the account says" and "What the game assumes".

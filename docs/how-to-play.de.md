@@ -24,19 +24,18 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 ![Die Leiste oben am Bildschirm zu Beginn eines Spiels: links sechs Vorräte, dann Jahr und Jahreszeit, das Wort für die Einheit der Familie und die runden Knöpfe Bauplan, Fertigkeiten, Anmerkungen, Frühere Jahre und Spielmenü.](checkpoints/how-to-play/strip-de.png)
 
 - **Die Karte.** Das Land um das Zuhause der Familie, in sechseckigen Feldern. Zum Verschieben ziehen, zum Zoomen scrollen oder mit zwei Fingern ziehen. Tippe einen Ort an, um zu sehen, was man dort tun kann. Jede Region ist Sicher, Bedroht, Unsicher oder Unerkundet.
-- **Die Leiste oben.** Links deine sechs Vorräte in dieser Reihenfolge: Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung, Archenvorrat. Dann Jahr und Jahreszeit und die **Einheit der Familie** als Wort; tippst du es an, erscheint ein Hinweis. Rechts runde Knöpfe mit ihren Namen: **Bauplan**, **Fertigkeiten**, **Anmerkungen**, **Frühere Jahre** und **Spielmenü**. Auf einem kleinen Bildschirm stehen manche unter **Mehr**.
+- **Die Leiste oben.** Links deine sechs Vorräte in dieser Reihenfolge: Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung, Archenvorrat. Dann Jahr und Jahreszeit und die **Einheit der Familie** als Wort; tippst du es an, erscheint ein Hinweis. Rechts runde Knöpfe mit ihren Namen: **Bauplan**, **Fertigkeiten**, **Anmerkungen**, **Frühere Jahre** und **Spielmenü**. Auf einem kleineren Bildschirm stehen manche unter **Mehr**; auf dem Handy findest du **Frühere Jahre** im **Spielmenü**.
 - **Im Bau und Lernen.** Zwei Karten links: der Bauabschnitt, an dem gebaut wird, mit dem, was schon verbaut ist, und die Schwerpunkt-Fertigkeit.
-- **Die Familie.** Acht Bilder mit Namen am unteren Rand. Tippe eine an, um dieser Person einen Auftrag zu geben.
-- **Die Auftragsleiste.** Nimm **Auf der Karte wählen** oder einen Ort aus der Liste. An einem Ort sagt jede Arbeit, was sie **Ergibt**, was sie **Braucht** und wie weit der Weg ist. Was nicht geht, sagt dir, warum; fehlt ein Vorrat, nennt es den Schritt, der zuerst kommt, etwa „Zuerst Balken behauen.“
+- **Die Familie.** Acht Bilder am unteren Rand, auf einem breiten Bildschirm mit Namen; auf einem schmaleren zeigt ein Tippen, wer es ist. Tippe eins an, um dieser Person einen Auftrag zu geben.
+- **Das Auftragsfenster.** Nimm **Auf der Karte wählen** oder einen Ort aus der Liste. An einem Ort sagt jede Arbeit, was sie **Ergibt**, was sie **Braucht** und wie weit der Weg ist. Was nicht geht, sagt dir, warum; fehlt ein Vorrat, nennt es den Schritt, der zuerst kommt, etwa „Zuerst Balken behauen.“
 - **Diese Jahreszeit.** **Dieselben Aufträge wie zuletzt** (nur die Aufträge), **Form des Abends**, **Ruhetage einhalten**, **Schwerpunkt-Fertigkeit**. **Über die Meinungsverschiedenheit sprechen** und **Die Trauernden trösten** erscheinen nur, wenn sie passen.
 - **Erwartet in dieser Jahreszeit.** Was dein Plan bringen soll, und kurze Warnungen.
 - **Der runde Knopf.** Er beendet die Jahreszeit. Seine Aufschrift nennt, was noch offen ist („8 ohne Auftrag“, „Bauplan nicht festgelegt“, „Kein Familienstudierabend geplant“), und sagt **Jahreszeit beenden**, wenn nichts mehr offen ist. Solange etwas offen ist, fragt er vor dem Beenden nach und bietet dir den Weg dorthin an: **Bauplan öffnen**, **Familienstudierabend wählen**, **Weiter planen** oder trotzdem **Jahreszeit beenden**.
-- **Hinweise**, oben rechts. **Bericht** öffnet „Was in dieser Jahreszeit passiert ist“. **Nicht möglich** sagt, warum ein Auftrag abgelehnt wurde.
+- **Hinweise**, oben rechts: der **Bericht** der Jahreszeit, und **Nicht möglich**, wenn ein Auftrag abgelehnt wurde.
 - **Der Bauplan.** Die Teile der Reihe nach: Rumpf, Eingang, Decks, Räume, Teerschicht, Lichtöffnung, jeweils mit Offen, Jetzt festlegen, Festgelegt, Im Bau oder Geprüft. Neben den Optionen steht **Der Auftrag**, der Text des Spiels zu diesem Teil, mit einem Link zur Stelle auf wol.jw.org. **Das braucht es** zeigt, wie viel Material jede Wahl braucht.
-- **Die Fertigkeiten.** Zehn Fertigkeiten in vier Reihen: Bau, Holz, Teer, Nahrung. Jede sagt, was sie freischaltet und was sie vorher braucht. **Als Schwerpunkt wählen** ist dieselbe Wahl wie die **Schwerpunkt-Fertigkeit**.
-- **Anmerkungen.** Was aus dem Bericht stammt und was das Spiel annimmt.
+- **Die Fertigkeiten.** Zehn Fertigkeiten in vier Reihen: Bau, Holz, Teer, Nahrung. Jede sagt, was sie freischaltet und was sie vorher braucht.
 
-![Die Auftragsleiste für Sem auf der Archenbaustelle: Balken behauen mit dem, was es ergibt und braucht; Balken verbinden und Teer kochen mit dem fehlenden Vorrat und dem Schritt, der zuerst kommt; Rumpf teeren ausgegraut mit Begründung.](checkpoints/how-to-play/orders-de.png)
+![Das Auftragsfenster für Sem auf der Archenbaustelle: Balken behauen mit dem, was es ergibt und braucht; Balken verbinden und Teer kochen mit dem fehlenden Vorrat und dem Schritt, der zuerst kommt; Rumpf teeren ausgegraut mit Begründung.](checkpoints/how-to-play/orders-de.png)
 
 ![Die Rückfrage des runden Knopfs, solange etwas offen ist: wer ohne Auftrag ist, welche Teile des Bauplans fehlen, dass kein Abend geplant ist; mit den Knöpfen Jahreszeit beenden, Weiter planen, Bauplan öffnen und Familienstudierabend wählen.](checkpoints/how-to-play/end-question-de.png)
 
@@ -60,13 +59,11 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 
 **Ernte.** Die beiden auf dem Feld bringen die Ernte ein. Alle anderen: **Balken behauen** auf der Archenbaustelle. So werden aus Stämmen Balken. Behauen übt das **Zimmerhandwerk**, also wechselst du den Schwerpunkt dorthin. Jeder aus der Familie kann zum **Warnen** in eine Siedlung gehen; das kostet seine oder ihre Jahreszeit. Hier schickt der umsichtige Spieler Noah. Hat ein Jahr lang niemand gewarnt, erinnert dich das Spiel daran.
 
-**Brache.** Feldarbeit geht jetzt nicht. Fällen und transportieren, mit der **Fälltechnik** wieder als Schwerpunkt. Wähl wie jede Jahreszeit eine Form des Abends; bei **Sich vorbereiten** kommt noch ein Thema dazu.
+**Brache.** Feldarbeit geht jetzt nicht. Fällen und transportieren, mit der **Fälltechnik** wieder als Schwerpunkt; am Ende der Jahreszeit ist sie gelernt. Wählst du für den Abend **Sich vorbereiten**, kommt noch ein Thema dazu.
 
-**Jahr 2.** Früh im Jahr ist das Zimmerhandwerk gelernt, und dann kann die Familie **Balken verbinden**, also in den Rumpfrahmen einbauen. Als Nächstes kommt die **Holzverbindung** in den Schwerpunkt: Behauen und Verbinden üben sie, und der Eingang, der direkt nach dem Rahmen gebaut wird, braucht sie.
+**Jahr 2.** Jetzt ist keine Fertigkeit im Schwerpunkt. Wähl das **Zimmerhandwerk** und lass weiter Balken behauen: Nach der ersten Jahreszeit des Jahres ist es gelernt, und von da an kann die Familie mit **Balken verbinden** am Rumpfrahmen bauen. Als Nächstes kommt die **Holzverbindung** in den Schwerpunkt: Behauen und Verbinden üben sie, und der Eingang, der direkt nach dem Rahmen gebaut wird, braucht sie.
 
-**Vom Baum zur Arche:** fällen, transportieren, behauen, verbinden. Ein Schritt ohne Material bringt nichts.
-
-**Wann die Nahrung zählt.** Die Familie isst jede Jahreszeit 8 Nahrung, zuerst aus der Nahrung, dann aus dem Archenvorrat; am Anfang hat sie 60. Gesät wird in der Aussaat, gepflegt im Wachstum, eingebracht in der Ernte; was auf dem Feld bleibt, ist in der Brache verloren. **Erwartet in dieser Jahreszeit** sagt dir, ob die Nahrung bis zur nächsten Ernte reicht.
+**Wann die Nahrung zählt.** Die Familie isst jede Jahreszeit 8 Nahrung, zuerst aus der Nahrung, dann aus dem Archenvorrat. Gesät wird in der Aussaat, gepflegt im Wachstum, eingebracht in der Ernte; was auf dem Feld bleibt, ist in der Brache verloren. **Erwartet in dieser Jahreszeit** sagt dir, ob die Nahrung bis zur nächsten Ernte reicht.
 
 **Die Warnungen unter „Erwartet in dieser Jahreszeit“:**
 
@@ -76,7 +73,6 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 - *Ein Bauabschnitt: Lege zuerst im Bauplan fest*: Leg den genannten Teil fest.
 - *In dieser Jahreszeit ist keine Fertigkeit im Schwerpunkt*: Wähl eine unter **Schwerpunkt-Fertigkeit** oder mit **Als Schwerpunkt wählen** unter **Fertigkeiten**.
 - *Fällwerkzeug: Abgenutzt*, *Zimmermannswerkzeug: Stumpf* und Ähnliches: Schick jemanden mit **Zum Schmied gehen** in eine Siedlung, die einen hat. Er nimmt 6 Nahrung je Werkzeugsatz.
-- *Mehrere von euch wollen warnen*: Der Hinweis sagt, was ein Abend zur Vorbereitung bewirkt.
 
 ## Wenn du nicht weiterkommst
 
@@ -84,19 +80,19 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 | --- | --- |
 | „… ohne Auftrag“ auf dem runden Knopf | Gib jedem von ihnen einen Auftrag. Wer keinen hat, bleibt zu Hause. |
 | Stämme, aber keine Balken | **Transportier** die Stämme vom Haufen zur Archenbaustelle und behau sie dort. |
-| Die Nahrung ist ausgegangen | Beginn die Jahreszeit noch einmal mit mehr Leuten auf den Feldern, und bestell ab der nächsten Aussaat mehr. |
+| Die Nahrung ist ausgegangen | Beginn die Jahreszeit noch einmal mit mehr Leuten auf den Feldern. In der Brache kann niemand Felder bestellen: Geh mit **Frühere Jahre** zum Anfang des Jahres zurück und bestell ab der Aussaat mehr. |
 | „Bauplan nicht festgelegt“ | Öffne den Bauplan und leg den Teil mit **Jetzt festlegen** fest. In der ersten Jahreszeit kommt der Bauplan zuerst, die Aufträge danach. |
 | „Die Familie hat die Fertigkeit dafür noch nicht gelernt“ | Wähl diese Fertigkeit oder die davor als Schwerpunkt. Es wächst immer nur eine Fertigkeit, und nur durch die Arbeit, die zu ihr gehört: Behauen für Zimmerhandwerk; Behauen und Verbinden für Holzverbindung und Gerüstbau; Fällen für Fälltechnik; Transportieren für Baumschlitten; Teer sammeln für Teerkochen; Teer kochen und Teeren für Rumpfbeschichtung; Felder bestellen für Feldpflege und Nahrungstrocknung; Nahrung einlagern für Vorratshaltung. |
-| Eine Region ist „Bedroht“ | Niemand darf die Jahreszeit dort beenden: Am Ende der Jahreszeit wird sie unsicher. Durchqueren geht noch. |
+| Eine Region ist „Bedroht“ | Niemand darf die Jahreszeit dort beenden: Am Ende der Jahreszeit wird sie unsicher. |
 | Eine Region ist „Unsicher“ | Dort kann niemand arbeiten, und ihre Haufen sind nicht erreichbar. Arbeite woanders, bis sie wieder sicher ist. |
 | Das Wort für die Einheit sinkt weiter | Tipp das Wort an, um den Hinweis zu lesen, und lies „Erwartet in dieser Jahreszeit“. Außer dem Abend und den Ruhetagen bietet das Spiel **Über die Meinungsverschiedenheit sprechen**, **Die Trauernden trösten** und **Sich vorbereiten**, jeweils wenn es passt. |
 | Eine Jahreszeit ist gescheitert | Ändere zuerst den Plan: Derselbe Plan bringt dasselbe Ergebnis. Oder geh zum Anfang eines früheren Jahres zurück (**Frühere Jahre**). |
-| Auf dem Handy haben die Bilder in der Leiste keine Namen | Tipp ein Bild an oder halt den Finger darauf, dann siehst du seinen Namen. Der Reihe nach sind es Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung und Archenvorrat. |
+| Die Bilder in der Leiste haben keine Namen | Tipp ein Bild an, dann siehst du seinen Namen. Der Reihe nach: Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung, Archenvorrat. |
+| Auf dem Handy haben die runden Knöpfe keine Namen | Lass einen Finger eine halbe Sekunde auf einem Knopf liegen, dann siehst du seinen Namen; ein Tippen öffnet ihn. |
 
 ## Gute Gewohnheiten auf lange Sicht
 
-- Wähl jede Jahreszeit eine Form des Abends. **Dieselben Aufträge wie zuletzt** übernimmt nur die Aufträge.
-- Lass die Ruhetage an.
+- Wähl jede Jahreszeit eine Form des Abends und lass die Ruhetage an. **Dieselben Aufträge wie zuletzt** übernimmt nur die Aufträge.
 - Halte eine Fertigkeit im Schwerpunkt, die die Arbeit der Familie übt, die Baufertigkeiten zuerst. Sie bleibt, bis sie gelernt ist oder du sie änderst; dann wähl die nächste.
 - Sobald der Rumpfrahmen fertig ist, lass zwei aus der Familie mit dem Teer arbeiten: Sie sammeln ihn in einer Teergrube, transportieren ihn und kochen ihn, sobald **Teerkochen** gelernt ist. Die Teerschicht braucht viel davon.
 - Gefällter Wald wächst nur bis zur Hälfte nach. Fäll weiter draußen, wenn der nahe Wald dünner wird.
@@ -111,4 +107,4 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 - **Niemanden zu bekehren.** Das Warnen kostet die Jahreszeit dessen, der geht. Die Leute antworten mit Spott oder Gleichgültigkeit. Es gibt keine Belohnung, kein Ziel und keine Zählung. Hat ein Jahr lang niemand gewarnt, erscheint eine Erinnerung; sie lässt das Spiel nie scheitern.
 - **Keine Arche, die verloren geht.** Eine gescheiterte Jahreszeit beginnt noch einmal, und du kannst zu einem früheren Jahr zurückkehren.
 
-Warum das Spiel so gemacht ist und was aus dem Bericht stammt, steht in den **Anmerkungen**, unter „Was der Bericht sagt“ und „Was das Spiel annimmt“.
+Warum, und was aus dem Bericht stammt, steht in den **Anmerkungen**, unter „Was der Bericht sagt“ und „Was das Spiel annimmt“.
