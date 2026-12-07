@@ -10,6 +10,10 @@ import { resolve } from 'node:path';
  * (and not on a phone), and the interface says which texts stand on the screen. What is heard is judged by ear, not here.
  */
 
+// Most of these tests open the play screen, which paints the 3D map behind the interface: a software renderer, on CI or on a loaded machine, is slow.
+// A time limit is not a check. (On CI the longest of them takes 44 s on a normal run and over 60 s on a slow one.)
+test.describe.configure({ timeout: 120_000 });
+
 const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a', 'market/market-a.m4a'];
 const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
 
@@ -353,7 +357,7 @@ test('the commission and the instruction panels of a new game make no short soun
 });
 
 test('"Same orders as last season" gives one stroke however many orders it copies', async ({ page }, info) => {
-  // Two orders, a season and a report on the throttled phone take about 23 s here and longer on a slower runner: the allowance play.spec gives its long walks.
+  // Two orders, a season and a report take 23 s on the throttled phone here, 44 s on a desktop runner and more on a slow one: the file's limit covers a slow runner, and the throttled phone, where every step paints the map slowly, gets three times that.
   test.slow(info.project.name === 'phone-landscape-slow', 'the throttled phone paints the map behind every step slowly');
   await openFixture(page, 'early');
   await orderByMember(page, 'ham');
