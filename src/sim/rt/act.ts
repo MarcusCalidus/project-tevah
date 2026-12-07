@@ -12,6 +12,7 @@ import { decide } from './loops.ts';
 import { carryOut, layDown } from './members.ts';
 import type { ActResult, RtAction, RtState } from './types.ts';
 import { openAt } from './walk.ts';
+import { factsOf, isFinished } from './stages.ts';
 import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
 
 /**
@@ -29,7 +30,11 @@ export function act(input: RtState, action: RtAction): ActResult {
   switch (action.type) {
     case 'set_design': {
       const result = setDesign(state, action.section, action.values);
-      return deepFreeze(result.ok ? { ok: true, state: result.state } : { ok: false, reason: result.reason });
+      if (!result.ok) return deepFreeze({ ok: false, reason: result.reason });
+      // Rules section 10: a stage the change finished is told at the next tick, before its section is checked.
+      const finished = factsOf(result.state.design).list.filter((st) => isFinished(result.state, st) && !isFinished(state, st));
+      const untold = finished.filter((st) => !state.finishedUntold.includes(st));
+      return deepFreeze({ ok: true, state: untold.length > 0 ? { ...result.state, finishedUntold: [...state.finishedUntold, ...untold] } : result.state });
     }
     case 'set_role':
       return deepFreeze(setRole(state, action.member, action.role, action.zone ?? null));
@@ -98,10 +103,19 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
     }
   }
   if (m.role === role && sameZone(m.zone, zone)) return { ok: true, state };
-  // Rules section 6: a load is never lost. Logs and raw tar are laid on a pile where the member
-  // stands (on a way: at the end of the stretch they are nearer to); a farmer's crop is carried home
-  // first (round 2 of step 19).
-  layDown(w, m);
+  const sameTask = m.role === role;
+  if (sameTask && m.load !== null) {
+    // Rules section 6: a new zone for the same role is not another task. A member who carries keeps
+    // the load, brings it in, and goes to the new zone after; a hauler's claim on a pile is dropped.
+    m.zone = zone;
+    m.job = { ...m.job, claim: null };
+    if (m.where.kind === 'place') carryOut(w, m, decide(w, m), false, new Set());
+    return { ok: true, state: stateOf(w) };
+  }
+  // Rules section 6: a load is never lost. Given another task, a member lays logs and raw tar on a
+  // pile where they stand (on a way: at the end of the stretch they are nearer to); a farmer carries
+  // the crop home first.
+  if (!sameTask) layDown(w, m);
   m.role = role;
   m.zone = zone;
   m.job = { claim: null, walkTicks: 0, field: m.job.field };

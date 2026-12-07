@@ -7,11 +7,14 @@ import { act } from '../../../../src/sim/rt/act.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
-import { fittingLand, stretchLength } from '../../../../src/sim/rt/zones.ts';
-import { acting, allExplored, at, fedGame, member, patchRt, runUntil, withMembers, withRegions } from './helpers.ts';
+import { fittingLand, stretchLength, zoneLand } from '../../../../src/sim/rt/zones.ts';
+import type { Point } from '../../../../src/sim/rt/geometry.ts';
+import { acting, allExplored, at, fedGame, hexOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
 const map = getMap();
 const regionOf = (h: number): RegionId => map.hexes[h]?.region as RegionId;
+/** The land of a wood zone at a point, everything explored and safe. */
+const zoneLandOf = (s: RtState, point: Point): readonly number[] => zoneLand(s, 'wood', point, []).land;
 const nearWood = (s: RtState) => map.forests.find((h) => s.explored[h] === 1) as number;
 
 function refusal(state: RtState, action: RtAction): string | null {
@@ -146,5 +149,49 @@ describe('rules section 6: a load is never lost', () => {
     expect(member(changed, 'noah')).toMatchObject({ where: w, route: [], doing: 'walk_to_work', role: 'hewer' });
     const next = tick(changed);
     expect(next.ok).toBe(true);
+  });
+});
+
+describe('rules section 6: a new zone for the same role is not another task', () => {
+  const s0 = allExplored(fedGame(1));
+  const woods = map.forests.filter((h) => regionOf(h) === 'home_valley');
+  const [a, b] = [woods[0], woods[woods.length - 1]] as [number, number];
+
+  it('lets a hauler keep its load, bring it in, and then fetch from the new zone; a new role lays it down', () => {
+    const piles = [
+      { hex: a, logs: 30, rawTar: 0 },
+      { hex: b, logs: 30, rawTar: 0 },
+    ].sort((x, y) => x.hex - y.hex);
+    const start = acting(withMembers(patchRt(s0, { piles }), { ham: { where: at(map.ark) } }), { type: 'set_role', member: 'ham', role: 'hauler', zone: centreOf(a) });
+    const carrying = runUntil(start, (x) => member(x, 'ham').load !== null, 1000);
+    const walking = run(carrying, 3);
+    expect(member(walking, 'ham')).toMatchObject({ doing: 'carry', load: { cargo: 'logs', amount: 30 } });
+    const moved = acting(walking, { type: 'set_zone', member: 'ham', zone: centreOf(b) });
+    expect(member(moved, 'ham')).toMatchObject({ zone: centreOf(b), doing: 'carry', load: { cargo: 'logs', amount: 30 } });
+    expect(member(moved, 'ham').where).toEqual(member(walking, 'ham').where);
+    expect(moved.piles).toEqual(walking.piles);
+    const delivered = runUntil(moved, (x) => x.stock.logs > 0, 1000);
+    expect(delivered.stock.logs).toBe(30);
+    // Then to the new zone.
+    expect(member(delivered, 'ham').job.claim?.hex).toBe(b);
+    // Another role lays the load where the member stands.
+    const other = acting(walking, { type: 'set_role', member: 'ham', role: 'hewer' });
+    expect(member(other, 'ham').load).toBeNull();
+    expect(other.piles.reduce((sum, p) => sum + p.logs, 0)).toBe(walking.piles.reduce((sum, p) => sum + p.logs, 0) + 30);
+  });
+
+  it('lets a feller who is hauling keep its load, bring it in, and then fell in the new zone', () => {
+    const bare = patchRt(s0, { timber: s0.timber.map((t, k) => (k === a ? 0 : t)), piles: [{ hex: a, logs: 12, rawTar: 0 }] });
+    const point = { x: centreOf(a).x, y: centreOf(a).y };
+    // A zone that takes in the bare wood alone.
+    const lone = zoneLandOf(bare, point);
+    const start = acting(withMembers(patchRt(bare, { timber: bare.timber.map((t, k) => (lone.includes(k) ? 0 : t)) }), { noah: { where: at(a) } }), { type: 'set_role', member: 'noah', role: 'feller', zone: point });
+    expect(member(start, 'noah')).toMatchObject({ doing: 'carry', why: 'no_timber', load: { cargo: 'logs', amount: 12 } });
+    const moved = acting(start, { type: 'set_zone', member: 'noah', zone: centreOf(b) });
+    expect(member(moved, 'noah').load).toEqual({ cargo: 'logs', amount: 12 });
+    const delivered = runUntil(moved, (x) => x.stock.logs > 0, 1000);
+    expect(delivered.stock.logs).toBe(12);
+    const felling = runUntil(delivered, (x) => member(x, 'noah').doing === 'fell', 2000);
+    expect(zoneLandOf(felling, centreOf(b))).toContain(hexOf(felling, 'noah'));
   });
 });
