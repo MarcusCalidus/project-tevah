@@ -33,9 +33,9 @@ jobs:
   checks:
     name: checks
     runs-on: ubuntu-latest
-    # A limit against a hung run, not a check. Not measured yet: lint, types, strings, the unit tests (they start a browser
-    # for the checkpoint script), the quick campaign, both builds and the asset check have not run as a job of their
-    # own. Change this after the first real run.
+    # A limit against a hung run, not a check. Measured once, on 2026-12-07: lint, types, strings, the unit tests (they
+    # start a browser for the checkpoint script), the quick campaign, both builds and the asset check took 5 minutes
+    # as a job of their own.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -95,9 +95,10 @@ jobs:
     name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
     # A limit against a hung run, not a check. With the 3D map, software rendering and runners that differ in speed by
-    # a factor of two from run to run. Not measured yet: the whole suite took 85 minutes in one job, and these shares hold
-    # 270 to 481 of its 1,702 tests; an hour is a guess. Change it after the first real run.
-    timeout-minutes: 60
+    # a factor of two from run to run. Measured once, on 2026-12-07 with 1,702 tests: the five shares took 10 to 26
+    # minutes. The same day the single job took 64 to 118 minutes for the whole suite, so a slow runner may need twice
+    # the measured time, and the suite grows: two hours leave room.
+    timeout-minutes: 120
     strategy:
       # Every share runs to its end, so that one failing share does not hide what the others found; the gate fails
       # when any of them failed or was cancelled.
@@ -105,17 +106,18 @@ jobs:
       matrix:
         include:
           # The shares are by project (playwright.config.ts), so that a failing share names the viewport it failed in.
-          # Counts are from `npx playwright test --list`. Not balanced by count alone: the map tests (the three gate
+          # `npx playwright test --list --project=<name>` says how many tests a share holds (on 2026-12-07: 302, 305,
+          # 306, 450 and 527 of 1,890). Not balanced by count alone: the map tests (the three gate
           # sizes) cost several times what a layout test costs, and the narrow and upright projects have none of them.
-          - name: desktop # 270 tests
+          - name: desktop
             projects: --project=desktop
-          - name: tablet # 273 tests
+          - name: tablet
             projects: --project=tablet
-          - name: phone-landscape # 274 tests
+          - name: phone-landscape
             projects: --project=phone-landscape
-          - name: upright # 404 tests, layout without the map suite
+          - name: upright # layout without the map suite
             projects: --project=tablet-portrait --project=tablet-slide-over
-          - name: narrow-and-slow # 481 tests: narrow window, upright phone, throttled phone, and the 5 long map tests
+          - name: narrow-and-slow # narrow window, upright phone, throttled phone, and the 5 long map tests
             projects: --project=desktop-narrow --project=phone-portrait --project=phone-landscape-slow --project=map-heavy
     steps:
       - uses: actions/checkout@v4

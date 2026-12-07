@@ -104,7 +104,7 @@ function expectedWorkflow(): Json {
       browser: {
         name: 'browser (${{ matrix.name }})',
         'runs-on': 'ubuntu-latest',
-        'timeout-minutes': 60,
+        'timeout-minutes': 120,
         strategy: { 'fail-fast': false, matrix: { include: SHARES } },
         steps: [
           ...setup,
