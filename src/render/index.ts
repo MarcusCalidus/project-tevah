@@ -688,7 +688,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
-      if (lastView) ark.update(lastView);
+      if (lastView) ark.update(lastView, lastPlan);
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
@@ -776,7 +776,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       figures.update(view, lastPlan);
       herds.update(view);
       container.dataset['herds'] = String(herds.count);
-      ark.update(view);
+      ark.update(view, lastPlan);
       const plan = ark.current;
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
       container.dataset['figures'] = String(figures.count);
@@ -786,8 +786,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     setPlan(orders: PlannedOrders | null): void {
       lastPlan = orders ? plannedOrders(orders) : null;
       if (!lastView) return;
-      // Only the family follows the plan: the figures whose place changed are moved, nothing else is rebuilt.
+      // Only the family and the work's stations follow the plan: the figures whose place changed are
+      // moved, a station is set up or cleared away; nothing else is rebuilt.
       figures.update(lastView, lastPlan);
+      ark.update(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
       invalidate();
     },

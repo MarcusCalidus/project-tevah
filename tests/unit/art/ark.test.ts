@@ -299,7 +299,9 @@ describe('the work at the entrance, which follows the frame', () => {
       expect(site.gear.some((g) => g.kind === 'scaffold')).toBe(false);
       expect(site.gear.some((g) => g.kind === 'hewing')).toBe(true);
       const join = site.spots.filter((p) => p.doing === 'join');
-      expect(join.length).toBe(3);
+      // Three places as before plans reached the map, and one for each of the eight under a plan.
+      expect(join.filter((p) => p.legacy).length).toBe(3);
+      expect(new Set(join.filter((p) => p.slot >= 0).map((p) => p.slot)).size).toBe(8);
       if (at === 'end') {
         // Off the end wall, facing it.
         for (const p of join) {

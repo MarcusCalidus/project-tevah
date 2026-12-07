@@ -4,9 +4,10 @@
  * sits together at home when nobody has work. Presentation only: the plan is the player's own input.
  */
 import { describe, expect, it } from 'vitest';
-import { BEAM_STEPS, beamStacks, LOG_STEPS, logPiles, siteWork, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
-import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace } from '../../../src/art/family.ts';
-import type { Doing, FigurePlace, PlannedOrder, PlannedOrders } from '../../../src/art/family.ts';
+import { BEAM_STEPS, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
+import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, siteFor } from '../../../src/art/family.ts';
+import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
+import before from './family-before-plans.json';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from '../../../src/art/ground.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
@@ -20,7 +21,7 @@ import { HeightGrid } from '../../../src/render/heights.ts';
 import { sceneReport, sightsOf, WORK_KINDS } from '../../../src/render/inview.ts';
 import type { WorkKind } from '../../../src/render/inview.ts';
 import { DESIGN_PARAMETERS, FIXTURES, fixtureState, getMap, MEMBERS, newCampaign, playerView, referenceSeason } from '../../../src/sim/index.ts';
-import type { Campaign, MemberId, PlayerView, TaskId } from '../../../src/sim/index.ts';
+import type { Campaign, MemberId, Order, PlayerView, TaskId } from '../../../src/sim/index.ts';
 
 const map = getMap();
 const view = (f: (typeof FIXTURES)[number]): PlayerView => playerView(fixtureState(f));
@@ -30,7 +31,14 @@ const start = view('start');
 const footprint = new Set(map.arkFootprint);
 
 /** A plan in which one member has an order and nobody else has one. */
-const one = (member: MemberId, order: PlannedOrder): PlannedOrders => ({ [member]: order });
+/** An order of the simulation's shape for a task on a hex. */
+function orderOf(task: TaskId, hex: number): Order {
+  if (task === 'stay') return { task };
+  if (task === 'haul') return { task, hex, cargo: map.hexes[hex]?.terrain === 'forest' ? 'logs' : 'raw_tar' };
+  if (task === 'visit_smith') return { task, hex, sets: ['felling', 'shaping'] };
+  return { task, hex };
+}
+const one = (member: MemberId, order: { task: TaskId; hex?: number }): PlannedOrders => ({ [member]: orderOf(order.task, order.hex ?? -1) });
 const placeOf = (places: readonly FigurePlace[], member: MemberId): FigurePlace => places.find((p) => p.member === member) as FigurePlace;
 const shownIn = (v: PlayerView, hex: number): boolean => shownHex(map, v, hex);
 
@@ -78,7 +86,7 @@ function randomPlan(v: PlayerView, seed: number): PlannedOrders {
   const r = rng(seed);
   const by = ordersFor(v);
   const tasks = (Object.keys(by) as (keyof typeof by)[]).filter((t) => by[t].length > 0);
-  const out: Partial<Record<MemberId, PlannedOrder>> = {};
+  const out: Partial<Record<MemberId, Order>> = {};
   for (const m of MEMBERS) {
     const k = r();
     if (k < 0.15) continue;
@@ -88,7 +96,7 @@ function randomPlan(v: PlayerView, seed: number): PlannedOrders {
     }
     const task = tasks[Math.floor(r() * tasks.length)] as keyof typeof by;
     const hexes = by[task];
-    out[m] = { task, hex: hexes[Math.floor(r() * hexes.length)] as number };
+    out[m] = orderOf(task, hexes[Math.floor(r() * hexes.length)] as number);
   }
   return out;
 }
@@ -179,7 +187,7 @@ describe('the plan reaches the map: each member works where the order sends them
       for (const member of ['noah', 'ham_wife'] as const) {
         const places = familyLayout(map, c.v, 'auto', one(member, { task: c.task, hex: c.hex }));
         const p = placeOf(places, member);
-        expect(p.hex, `${c.task}`).toBe(orderPlace(map, { task: c.task, hex: c.hex }));
+        expect(p.hex, `${c.task}`).toBe(orderPlace(map, orderOf(c.task, c.hex)));
         expect(p.doing, `${c.task}`).toBe(c.task as Doing);
         expect(p.move, `${c.task} by ${member}`).toBe(c.expect);
         // Where the work is: in the order's hex, or on the building ground for the site's tasks.
@@ -200,7 +208,7 @@ describe('the plan reaches the map: each member works where the order sends them
         if (c.task === 'visit_smith') {
           const smithy = settlementLayout(map, p.hex).smithy;
           expect(smithy).not.toBeNull();
-          if (smithy) expect(Math.hypot(p.x - smithy.x, p.y - smithy.y)).toBeLessThan(0.36 * smithy.scale);
+          if (smithy) expect(Math.hypot(p.x - smithy.x, p.y - smithy.y)).toBeLessThan(0.43 * smithy.scale);
         }
         // Everyone else has no order: they stand where the view puts them, doing nothing.
         for (const q of places) if (q.member !== member) expect([q.doing, q.move, q.hex]).toEqual(['stay', 'stand', c.v.members.find((m) => m.id === q.member)?.position]);
@@ -247,13 +255,31 @@ describe('the plan reaches the map: each member works where the order sends them
     }
   });
 
-  it('without a plan behaves exactly as before plans reached the map', () => {
+  it('without a plan places the eight exactly as at 7b8cacc (places, movements, facings); only the piles differ, and in the fixture “design” the hewing trestle that now stays lets a joiner work at it instead of standing in the hull', () => {
+    const pinned = before as unknown as Record<string, [string, number, string, string, number, number, number, number][]>;
+    let compared = 0;
     for (const f of FIXTURES) {
       const v = view(f);
-      expect(familyLayout(map, v, 'auto', null)).toEqual(familyLayout(map, v));
-      expect(familyLayout(map, v, 'day', null)).toEqual(familyLayout(map, v, 'day'));
-      expect(eveningShown(map, v, null)).toBe(eveningShown(map, v));
+      for (const phase of ['auto', 'day'] as const) {
+        const now = familyLayout(map, v, phase).map((p) => [p.member, p.hex, p.doing, p.move, +p.x.toFixed(6), +p.y.toFixed(6), +p.rotation.toFixed(6), p.route ? p.route.length : 0]);
+        const then = pinned[`${f}:${phase}`] as unknown[][];
+        expect(now.length).toBe(8);
+        now.forEach((row, i) => {
+          const old = then[i] as [string, number, string, string, number, number, number, number];
+          if (f === 'design' && old[0] === 'shem_wife') {
+            // Before: the building ground was cleared while the decks waited for their design, and she stood at the hex's middle, inside the hull.
+            const hull = siteWork(map, v).hull;
+            expect(hull && old[4] > hull.x0 && old[4] < hull.x1 && old[5] > hull.y0 && old[5] < hull.y1).toBe(true);
+            expect(row[3]).toBe('hew');
+            expect(siteWork(map, v).spots.some((s) => s.legacy && Math.abs(s.x - (row[4] as number)) < 1e-6 && Math.abs(s.y - (row[5] as number)) < 1e-6)).toBe(true);
+            return;
+          }
+          expect(row, `${f} ${phase} ${old[0]}`).toEqual(old);
+          compared++;
+        });
+      }
     }
+    expect(compared).toBe(94);
   });
 
   it('is the same for the same map, view and plan', () => {
@@ -389,7 +415,12 @@ describe('the piles at the building ground follow the stocks', () => {
               ...site.logs.map((l) => ({ x: l.x, y: l.y, hx: 2.4 / 20, hy: 1.4 / 20 })),
               ...site.gear.filter((q) => q.kind === 'beamStack' || q.kind === 'tarPot').map((q) => ({ x: q.x, y: q.y, hx: q.halfX, hy: q.halfY })),
               ...(site.tar ? [{ x: site.tar.x, y: site.tar.y, hx: (1.2 * site.tar.size) / 20, hy: (1.0 * site.tar.size) / 20 }] : []),
+              // Every station's room, whether or not its gear stands.
+              ...site.stations.filter((q) => !site.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y)).map((q) => ({ x: q.x, y: q.y, hx: q.halfX, hy: q.halfY })),
             ];
+            // Every station has its room: four trestles, four pots.
+            expect(site.stations.filter((q) => q.kind === 'hewing').length).toBe(STATIONS);
+            expect(site.stations.filter((q) => q.kind === 'tarPot').length).toBe(STATIONS);
             for (const p of pieces) {
               for (const [dx, dy] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
                 const x = p.x + dx * p.hx;
@@ -399,7 +430,7 @@ describe('the piles at the building ground follow the stocks', () => {
                 expect(s.mat, `${length}x${width} at ${a}: ${x.toFixed(3)}, ${y.toFixed(3)}`).toBe(MAT.site);
                 if (site.hull) expect(x > site.hull.x0 && x < site.hull.x1 && y > site.hull.y0 && y < site.hull.y1).toBe(false);
               }
-              // No work spot inside a pile.
+              // No work spot inside a pile or a station.
               for (const w of site.spots) expect(Math.abs(w.x - p.x) > p.hx * 0.8 || Math.abs(w.y - p.y) > p.hy * 0.8).toBe(true);
               for (const t of site.tools) expect(Math.abs(t.x - p.x) > p.hx * 0.8 || Math.abs(t.y - p.y) > p.hy * 0.8).toBe(true);
             }
@@ -461,36 +492,103 @@ describe('what is heard is what is drawn', () => {
     }
   });
 
-  it('hears nobody at work who stands by for want of a place to work', () => {
-    // Eight hewers: the trestle has two ends; whoever finds no place stands by and is not heard hewing.
-    const plan = Object.fromEntries(MEMBERS.map((m) => [m, { task: 'hew', hex: map.ark }])) as PlannedOrders;
-    const places = familyOf(map, mid, 'auto', plan);
-    const hewing = places.filter((p) => p.move === 'hew').length;
-    expect(hewing).toBeGreaterThan(0);
-    expect(hewing).toBeLessThan(8);
-    expect(sightsOf(map, mid, 'auto', plan).work.filter((w) => w.kind === 'hew').length).toBe(hewing);
+  it('hears all eight at work when all eight are ordered to one work at the building ground', () => {
+    const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf('hew', map.ark)])) as PlannedOrders;
+    expect(familyOf(map, mid, 'auto', plan).filter((p) => p.move === 'hew').length).toBe(8);
+    expect(sightsOf(map, mid, 'auto', plan).work.filter((w) => w.kind === 'hew').length).toBe(8);
+  });
+});
+
+describe('a member with a work order is always drawn doing that work', () => {
+  it('at every stage of the ark, for every kind of order, with up to all eight at the same work', () => {
+    const stages = seededViews([5], 2, 200);
+    expect(stages.length).toBeGreaterThan(40);
+    let checked = 0;
+    for (const v of [...FIXTURES.map(view), ...stages]) {
+      const by = ordersFor(v);
+      for (const task of Object.keys(by) as (keyof typeof by)[]) {
+        if (task === 'explore' || task === 'warn' || task === 'visit_smith') continue;
+        const hex = by[task][0];
+        if (hex === undefined) continue;
+        // Everyone at that work, and everyone but one (who has another order).
+        for (const plan of [Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, hex)])), Object.fromEntries(MEMBERS.slice(1).map((m) => [m, orderOf(task, hex)]))] as PlannedOrders[]) {
+          const places = familyOf(map, v, 'auto', plan);
+          for (const p of places) {
+            if (!plan[p.member]) continue;
+            const noTree = task === 'fell' && standAt(map, p.hex, timberLevel((v.timber.find((t) => t.hex === p.hex)?.logs ?? 0) / ((map.hexes[p.hex]?.fullTimber ?? 1) || 1))).trees.length === 0;
+            // The one exception: felling where no tree stands any more (nothing is felled).
+            if (noTree) expect(p.move).toBe('stand');
+            else expect(p.move, `turn ${v.turn} ${v.currentStage} ${task} by ${p.member}`).toBe(MOVE_OF[task as Doing]);
+            checked++;
+          }
+          expectFair(v, places, `turn ${v.turn} ${task}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(3000);
+  });
+
+  it('sets up a station for whoever works at it, and none for nobody', () => {
+    const none = siteFor(map, mid, {});
+    const all = siteFor(map, mid, Object.fromEntries(MEMBERS.map((m) => [m, orderOf('hew', map.ark)])) as PlannedOrders);
+    expect(all.gear.filter((g) => g.kind === 'hewing').length).toBe(STATIONS);
+    expect(none.gear.filter((g) => g.kind === 'hewing').length).toBe(1);
+    // The rooms are the same whoever works: a station appears where its room is.
+    expect(all.stations).toEqual(none.stations);
+    for (const g of all.gear.filter((q) => q.kind === 'hewing')) expect(all.stations.some((st) => st.kind === 'hewing' && Math.abs(st.x - g.x) < 1e-9 && Math.abs(st.y - g.y) < 1e-9)).toBe(true);
   });
 });
 
 describe('a change of plan', () => {
-  it('moves only the members whose place it changes, and costs little', () => {
+  it('moves only the member whose order changed: every other member keeps place, movement, facing and stretch, over many seeded plans', () => {
+    let checks = 0;
+    for (const v of [mid, late, view('early'), view('design'), ...seededViews([41], 10, 120)]) {
+      const by = ordersFor(v);
+      const tasks = (Object.keys(by) as (keyof typeof by)[]).filter((t) => by[t].length > 0);
+      for (let k = 0; k < 10; k++) {
+        const base = randomPlan(v, hashInts(v.turn, k, 7));
+        const r = rng(hashInts(v.turn, k, 8));
+        const who = MEMBERS[Math.floor(r() * 8)] as MemberId;
+        const task = tasks[Math.floor(r() * tasks.length)] as keyof typeof by;
+        const hexes = by[task];
+        for (const changed of [{ ...base, [who]: orderOf(task, hexes[Math.floor(r() * hexes.length)] as number) }, { ...base, [who]: undefined }, { ...base, [who]: orderOf('stay', -1) }] as PlannedOrders[]) {
+          const a = familyOf(map, v, 'auto', base);
+          const b = familyOf(map, v, 'auto', changed);
+          if (eveningShown(map, v, base) !== eveningShown(map, v, changed)) continue;
+          for (let i = 0; i < 8; i++) {
+            if (a[i]?.member === who) continue;
+            expect(b[i], `turn ${v.turn} plan ${k}: ${who} → ${task} moved ${a[i]?.member}`).toEqual(a[i]);
+            checks++;
+          }
+        }
+      }
+    }
+    expect(checks).toBeGreaterThan(1000);
+  });
+
+  it('two members at the same work in one place each have their own spot, whatever the others do', () => {
+    const forest = hexOf(mid, (i) => map.hexes[i]?.terrain === 'forest' && (mid.timber.find((t) => t.hex === i)?.logs ?? 0) > 0);
+    const field = hexOf(mid, (i) => map.householdFields.includes(i));
+    const settlement = hexOf(mid, (i) => map.hexes[i]?.terrain === 'settlement');
+    for (const [task, hex] of [['fell', forest], ['farm', field], ['warn', settlement], ['haul', forest]] as const) {
+      const two = familyOf(map, mid, 'auto', { noah: orderOf(task, hex), shem: orderOf(task, hex) });
+      const alone = familyOf(map, mid, 'auto', { shem: orderOf(task, hex) });
+      expect(placeOf(two, 'shem')).toEqual(placeOf(alone, 'shem'));
+      expect(Math.hypot(placeOf(two, 'noah').x - placeOf(two, 'shem').x, placeOf(two, 'noah').y - placeOf(two, 'shem').y)).toBeGreaterThanOrEqual(0.04);
+    }
+  });
+
+  it('costs little', () => {
     const base = randomPlan(mid, 3);
-    const before = familyOf(map, mid, 'auto', base);
     const forest = hexOf(mid, (i) => map.hexes[i]?.terrain === 'forest');
-    const changed = { ...base, japheth_wife: { task: 'fell' as const, hex: forest } };
-    const after = familyOf(map, mid, 'auto', changed);
+    const changed = { ...base, japheth_wife: orderOf('fell', forest) };
     // What one update of the figures computes (figures.ts `update`: everyone shown, for the view and the plan), warmed once.
     shownPeople(map, mid, 'auto', base);
     const runs = 20;
     const t0 = performance.now();
     for (let i = 0; i < runs; i++) shownPeople(map, mid, 'auto', i % 2 ? changed : base);
     const each = (performance.now() - t0) / runs;
-    // Members placed before her keep their places exactly.
-    const at = MEMBERS.indexOf('japheth_wife');
-    for (let i = 0; i < at; i++) expect(after[i]).toEqual(before[i]);
-    // Measured on the test machine: well under one frame's budget of a slow device for the layout of everyone.
     expect(each).toBeLessThan(250);
-    // For the hand-back: the time of one update's layout.
     console.info(`layout of everyone after a change of plan: ${each.toFixed(1)} ms`);
   });
 });

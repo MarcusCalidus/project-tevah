@@ -17,7 +17,7 @@
  */
 
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
-import { buildingGround } from './ground.ts';
+import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
 import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
@@ -144,6 +144,33 @@ export interface WorkSpot {
   readonly x: number;
   readonly y: number;
   readonly rotation: number;
+  /**
+   * Whose place it is, 0 to 7: the member at that index of the view's members (family.ts). Each kind of
+   * work has a place for each of the eight, so that nobody's place depends on who else works.
+   */
+  readonly slot: number;
+  /** One of the places the layout had before plans reached the map (used without a plan, as then). */
+  readonly legacy: boolean;
+}
+
+/** Work stations of the building ground: four hewing trestles and four tar pots, two places at each. */
+export const STATIONS = 4;
+
+/** Which stations someone works at this season (index 0 to 3): a station's gear stands while it is used. */
+export interface SiteBusy {
+  readonly hew: readonly boolean[];
+  readonly boil: readonly boolean[];
+}
+export const NOT_BUSY: SiteBusy = { hew: [], boil: [] };
+
+/** A station's room on the ground, whether or not its gear stands (nobody else stands there). */
+export interface StationPlace {
+  readonly kind: 'hewing' | 'tarPot';
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  readonly halfX: number;
+  readonly halfY: number;
 }
 
 export interface ArkPlan {
@@ -706,6 +733,8 @@ export interface TarHeapPlace {
 
 export interface SiteWork {
   readonly gear: readonly GearPlace[];
+  /** Every station's room (its gear stands only while it is used, or as the work's own gear). */
+  readonly stations: readonly StationPlace[];
   readonly logs: readonly LogsPlace[];
   /** The raw tar at the site, or null when there is none. */
   readonly tar: TarHeapPlace | null;
@@ -729,9 +758,9 @@ export interface SiteWork {
  * top, facing the wall (never in front of the staging's rails); the tar boilers on both sides of the
  * pot.
  */
-export function siteWork(map: GameMap, view: PlayerView): SiteWork {
+export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
   const g = buildingGround(map);
-  if (!g) return { gear: [], logs: [], tar: null, tools: [], spots: [], hull: null };
+  if (!g) return { gear: [], stations: [], logs: [], tar: null, tools: [], spots: [], hull: null };
   const plan = arkPlan(map, view);
   const shape = plan?.shape ?? null;
   // With a hull: the row of gear stands off its south wall. Without one, nothing of a width is known:
@@ -757,29 +786,23 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
     stagingEast = top + 1.9 * M;
   }
 
-  // The row of stacks and trestles, packed along x round the work (or the east end). The place of
-  // one stack of beams and of one pile of logs is kept whether or not the stocks fill it, so the row
-  // does not shift when a stock runs out; a second stack or pile joins the row beside the first, and
-  // the tar pot and the heap of raw tar join it while there is tar.
+  // The row of stacks and trestles, packed along x round the work (or the east end): the work's own
+  // gear, as it has stood since the ark was first drawn. The place of one stack of beams and of one
+  // pile of logs is kept whether or not the stocks fill it, so the row does not shift with them.
   const stock = view.stock;
   const tarShown = tarHeapSize(stock.rawTar);
   const tarAtSite = tarShown > 0 || shown(stock.pitch);
   const stacks = beamStacks(stock.beams);
   const piles = logPiles(stock.logs);
-  const row: (Exclude<GearKind, 'scaffold'> | 'logs' | 'tarHeap')[] = [];
-  const beamPlaces = (least: number): 'beamStack'[] => new Array<'beamStack'>(Math.max(least, stacks)).fill('beamStack');
-  if (!work || work.kind === 'carpentry') {
-    row.push(...(work?.planks ? (['plankStack'] as const) : []), ...beamPlaces(1), 'hewing', 'chips');
-    if (tarAtSite) row.push('tarPot');
-  } else row.push(...beamPlaces(0), 'tarPot');
-  if (tarShown > 0) row.push('tarHeap');
-  row.push('logs');
-  if (piles.length >= 2) row.push('logs');
+  const carpentry = !work || work.kind === 'carpentry';
+  const row: (Exclude<GearKind, 'scaffold'> | 'logs')[] = [];
+  if (carpentry) row.push(...(work?.planks ? (['plankStack'] as const) : []), 'beamStack', 'hewing', 'chips', 'logs');
+  else row.push('tarPot', 'logs');
   // Cleared away once every stage is finished; while the next stage waits for its design, the
   // ground keeps its gear and its piles (hewing needs no design).
   const complete = plan !== null && !work && view.currentStage === null;
   if (complete) row.length = 0;
-  const sizeOfItem = (k: (typeof row)[number]): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : k === 'tarHeap' ? TAR_HEAP_SIZE : GEAR_SIZE[k]);
+  const sizeOfItem = (k: (typeof row)[number]): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : GEAR_SIZE[k]);
   const widths = row.map((k) => sizeOfItem(k).x * 2 * M);
   const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, row.length - 1) * GEAR_GAP * M;
   // The entrance's ramp reaches out over the gear's row: the row keeps east of it once it stands.
@@ -791,64 +814,162 @@ export function siteWork(map: GameMap, view: PlayerView): SiteWork {
   start = Math.max(start, west);
   let x = start;
   const logs: LogsPlace[] = [];
+  const stations: StationPlace[] = [];
   let tar: TarHeapPlace | null = null;
-  let beamsPlaced = 0;
-  let pilesPlaced = 0;
+  let coreHewing: GearPlace | null = null;
+  let corePot: GearPlace | null = null;
   row.forEach((kind, i) => {
     const w = widths[i] as number;
     const mx = x + w / 2;
     if (kind === 'logs') {
-      const count = complete ? undefined : piles[pilesPlaced++];
+      const count = piles[0];
       if (count !== undefined) logs.push({ x: mx, y: rowY, count, rotation: 0.3 });
-    } else if (kind === 'tarHeap') tar = { x: mx, y: rowY, size: tarShown, rotation: 0.7 };
-    else if (kind === 'beamStack') {
-      // The beams' place is kept in the row; a stack stands there only while there are beams.
-      const size = GEAR_SIZE[kind];
-      if (beamsPlaced++ < stacks) gear.push({ kind, level: 0, x: mx, y: rowY, rotation: 0, halfX: size.x * M, halfY: size.y * M });
     } else {
       const size = GEAR_SIZE[kind];
-      gear.push({ kind, level: 0, x: mx, y: rowY + (kind === 'hewing' ? 0.4 * M : 0), rotation: 0, halfX: size.x * M, halfY: size.y * M });
+      const q: GearPlace = { kind, level: 0, x: mx, y: rowY + (kind === 'hewing' ? 0.4 * M : 0), rotation: 0, halfX: size.x * M, halfY: size.y * M };
+      // The beams' place is kept in the row; a stack stands there only while there are beams.
+      if (kind !== 'beamStack' || stacks > 0) gear.push(q);
+      if (kind === 'hewing') coreHewing = q;
+      if (kind === 'tarPot') corePot = q;
     }
     x += w + GEAR_GAP * M;
   });
+  const coreEnd = start + total;
+
+  // Beside the row, each in a room of its own that is kept whether or not it is filled (so nothing
+  // moves when a stock or an order changes): the second stack of beams, the heap of raw tar, the
+  // second pile of logs, and the stations beyond the work's own: hewing trestles and tar pots, two
+  // workers at each, so that every member ordered to that work has a place at it.
+  type Extra = { id: string; kind: 'beamStack' | 'tarHeap' | 'logs' | 'hewing' | 'tarPot'; index: number };
+  const extras: Extra[] = [];
+  if (!complete) {
+    if (!carpentry) extras.push({ id: 'beams', kind: 'beamStack', index: 0 });
+    extras.push({ id: 'beams', kind: 'beamStack', index: 1 }, { id: 'heap', kind: 'tarHeap', index: 0 }, { id: 'logs', kind: 'logs', index: 1 });
+    for (let k = carpentry ? 1 : 0; k < STATIONS; k++) extras.push({ id: 'hew', kind: 'hewing', index: k });
+    for (let k = carpentry ? 0 : 1; k < STATIONS; k++) extras.push({ id: 'pot', kind: 'tarPot', index: k });
+  }
+  const half = (k: Extra['kind']): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : k === 'tarHeap' ? TAR_HEAP_SIZE : GEAR_SIZE[k]);
+  // Room for a worker at each end of a station (AT_END and a body) besides the gap between rooms.
+  const room = (k: Extra['kind']): number => (half(k).x + (k === 'hewing' || k === 'tarPot' ? 1.4 : 0)) * 2 * M;
+  const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  for (const q of gear) taken.push({ x0: q.x - q.halfX - 1.6 * M, x1: q.x + q.halfX + 1.6 * M, y0: q.y - q.halfY, y1: q.y + q.halfY });
+  // The tools south of the work's trestle, and the third pile of logs at the north edge.
+  if (coreHewing) {
+    const t = coreHewing as GearPlace;
+    taken.push({ x0: t.x - 2.6 * M, x1: t.x + 2.6 * M, y0: t.y + 1.4 * M, y1: t.y + 3.2 * M });
+  }
+  const northPile = { x: Math.min(east - 0.12, g.arkEast - 1.0), y: g.y0 + 0.07 };
+  taken.push({ x0: northPile.x - 3 * M, x1: northPile.x + 3 * M, y0: northPile.y - 2 * M, y1: northPile.y + 2 * M });
+  const model = groundModel(map);
+  const sample = newSample();
+  // The rooms beside the row may lie anywhere on the ground, also west of a short hull.
+  const groundWest = g.x0 + 0.03;
+  const fits = (cx: number, cy: number, hx: number, hy: number): boolean => {
+    if (cx - hx < groundWest || cx + hx > east) return false;
+    if (shape && cx + hx > shape.west - 0.02 && cx - hx < shape.east + 0.02 && cy + hy > shape.rowY - shape.halfWidth - 0.03 && cy - hy < shape.rowY + shape.halfWidth + 0.03) return false;
+    // Trodden earth all round it, a little beyond its edge (the ground's edge wanders).
+    for (let i = 0; i <= 6; i++) {
+      for (let j = 0; j <= 2; j++) {
+        const px = cx + (i / 3 - 1) * (hx + 0.015);
+        const py = cy + (j - 1) * (hy + 0.015);
+        if (!onBuildingGround(g, px, py)) return false;
+        sampleGround(model, px, py, 64, sample);
+        if (sample.mat !== MAT.site) return false;
+      }
+    }
+    return !taken.some((r) => cx + hx > r.x0 && cx - hx < r.x1 && cy + hy > r.y0 && cy - hy < r.y1);
+  };
+  // Lines to fill, in order: the row east of the work's gear, the row west of it (east of the
+  // entrance's ramp), a second line on the hull's side away from it, and the north edge.
+  // The north edge's line runs down the middle of the strip north of the hull (or near the edge without one).
+  const northY = shape ? (g.y0 + shape.rowY - shape.halfWidth) / 2 : g.y0 + 0.13;
+  // Last, the ark's own line west of a short hull.
+  const lineY = [rowY, rowY, shape ? rowY + 2.9 * M : rowY - 2.9 * M, northY, shape ? shape.rowY : northY];
+  const cursor = [coreEnd + GEAR_GAP * M, start - GEAR_GAP * M, east, east, shape ? shape.west - 0.05 : groundWest];
+  const LINES = lineY.length;
+  const rooms = new Map<string, { x: number; y: number }>();
+  for (const e of extras) {
+    const w = room(e.kind);
+    // A trestle stands a little south of the row's line (as the work's own): its room reaches that far.
+    const hy = half(e.kind).y * M + (e.kind === 'hewing' ? 0.4 * M : 0);
+    let at: { x: number; y: number } | null = null;
+    for (let line = 0; line < LINES && !at; line++) {
+      const y = lineY[line] as number;
+      const east1 = line === 0;
+      const stop = line === 1 ? Math.max(groundWest, doorX + 0.02) : groundWest;
+      for (let c = cursor[line] as number; east1 ? c + w <= east : c - w >= stop; c += east1 ? 0.02 : -0.02) {
+        const cx = east1 ? c + w / 2 : c - w / 2;
+        if (!fits(cx, y, w / 2, hy)) continue;
+        at = { x: cx, y };
+        cursor[line] = east1 ? c + w + GEAR_GAP * M : c - w - GEAR_GAP * M;
+        break;
+      }
+      if (!at && line === 0) cursor[0] = east;
+    }
+    if (!at) continue;
+    taken.push({ x0: at.x - w / 2 - GEAR_GAP * M * 0.5, x1: at.x + w / 2 + GEAR_GAP * M * 0.5, y0: at.y - hy, y1: at.y + hy });
+    rooms.set(`${e.id}:${e.kind}:${e.index}`, at);
+    const size = half(e.kind);
+    if (e.kind === 'beamStack' && e.index < stacks) gear.push({ kind: 'beamStack', level: 0, x: at.x, y: at.y, rotation: 0, halfX: size.x * M, halfY: size.y * M });
+    else if (e.kind === 'tarHeap' && tarShown > 0) tar = { x: at.x, y: at.y, size: tarShown, rotation: 0.7 };
+    else if (e.kind === 'logs' && piles[1] !== undefined) logs.push({ x: at.x, y: at.y, count: piles[1], rotation: 0.3 });
+    else if (e.kind === 'hewing' || e.kind === 'tarPot') {
+      const y = at.y + (e.kind === 'hewing' ? 0.4 * M : 0);
+      stations.push({ kind: e.kind, index: e.index, x: at.x, y, halfX: size.x * M, halfY: size.y * M });
+      const used = e.kind === 'hewing' ? busy.hew[e.index] === true : busy.boil[e.index] === true || (e.index === 0 && tarAtSite);
+      if (used) gear.push({ kind: e.kind, level: 0, x: at.x, y, rotation: 0, halfX: size.x * M, halfY: size.y * M });
+    }
+  }
+  if (coreHewing) stations.push({ kind: 'hewing', index: 0, x: (coreHewing as GearPlace).x, y: (coreHewing as GearPlace).y, halfX: (coreHewing as GearPlace).halfX, halfY: (coreHewing as GearPlace).halfY });
+  if (corePot) stations.push({ kind: 'tarPot', index: 0, x: (corePot as GearPlace).x, y: (corePot as GearPlace).y, halfX: (corePot as GearPlace).halfX, halfY: (corePot as GearPlace).halfY });
+  stations.sort((a, b) => (a.kind === b.kind ? a.index - b.index : a.kind < b.kind ? -1 : 1));
   // A third pile north of the hull, against the ground's north edge.
   const third = complete ? undefined : piles[2];
-  if (third !== undefined) logs.push({ x: Math.min(east - 0.12, g.arkEast - 1.0), y: g.y0 + 0.07, count: third, rotation: -0.25 });
-  // The tools laid by, south of the hewing trestle. Each lies at a slant to the view (a handle level
-  // across the picture or straight into it, with its head across, would read as a T: CONTRIBUTING
-  // section 3), the axe with its head in the block.
+  if (third !== undefined) logs.push({ x: northPile.x, y: northPile.y, count: third, rotation: -0.25 });
+  // The tools laid by, south of the work's hewing trestle. Each lies at a slant to the view (a handle
+  // level across the picture or straight into it, with its head across, would read as a T:
+  // CONTRIBUTING section 3), the axe with its head in the block.
   const tools: ToolPlace[] = [];
-  for (const t of gear.filter((q) => q.kind === 'hewing')) {
+  if (coreHewing) {
+    const t = coreHewing as GearPlace;
     (['axe', 'adze', 'mallet'] as const).forEach((kind, k) => tools.push({ kind, x: t.x + (k - 1) * 1.4 * M, y: t.y + 2.3 * M, rotation: TOOL_SLANT[k] as number }));
   }
   if (work && work.kind === 'coat_in' && shape) {
     gear.push({ kind: 'climbPole', level: 0, x: Math.min(shape.east - 0.04, work.x + 0.6 * M), y: wallY + 0.15 * M, rotation: 0, halfX: GEAR_SIZE.climbPole.x * M, halfY: GEAR_SIZE.climbPole.y * M });
   }
 
-  // People at the hewing trestle's ends, looking along its log.
-  for (const t of gear.filter((q) => q.kind === 'hewing')) {
-    for (const side of [1, -1]) {
-      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
-    }
+  // People at the trestles' ends, looking along the log: two at each station, the work's own first.
+  for (const t of stations.filter((q) => q.kind === 'hewing')) {
+    [1, -1].forEach((side, k) => {
+      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: t.index === 0 && coreHewing !== null });
+    });
   }
   // At the entrance in the end wall, while it is built: off the west end, facing the wall (east).
   const atEndDoor = work !== null && shape !== null && work.stage === 'door' && view.design.door_position === 'end';
   if (atEndDoor && shape) {
-    for (let k = 0; k < 3; k++) spots.push({ doing: 'join', x: shape.west - OFF_WALL * M, y: shape.rowY + (k - 1) * 1.3 * M, rotation: Math.PI / 2 });
+    const across = [-1, 0, 1, -2, 2, -3, 3, 4];
+    across.forEach((a, k) => spots.push({ doing: 'join', x: shape.west - OFF_WALL * M, y: shape.rowY + a * 1.3 * M, rotation: Math.PI / 2, slot: k, legacy: k < 3 }));
   }
-  // At the wall just past the staging's top (or at the bay under work), facing the wall.
+  // At the wall just past the staging's top (or at the bay under work), facing the wall; where the
+  // wall runs out to the east, further places west of the staging's foot, never in front of it.
   if (!atEndDoor && work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
     const base = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M : work.x;
-    for (let k = 0; k < 3; k++) {
-      const wx = Math.min(shape.east - 0.03, base + k * 1.3 * M);
-      spots.push({ doing: work.kind === 'carpentry' ? 'join' : 'coat', x: wx, y: wallY + OFF_WALL * M, rotation: Math.PI });
-    }
+    const stagingWest = Number.isFinite(stagingEast) ? stagingEast - 1.9 * M - (work.level - 1) * SECTION_STEP * M - 5 * M : base;
+    const doing = work.kind === 'carpentry' ? 'join' : 'coat';
+    // The three places the layout had before plans reached the map (used without a plan).
+    for (let k = 0; k < 3; k++) spots.push({ doing, x: Math.min(shape.east - 0.03, base + k * 1.3 * M), y: wallY + OFF_WALL * M, rotation: Math.PI, slot: -1, legacy: true });
+    // One place for each of the eight, never two in one place.
+    const xs: number[] = [];
+    for (let k = 0; xs.length < 8 && base + k * 1.3 * M <= shape.east - 0.03; k++) xs.push(base + k * 1.3 * M);
+    const from = (Number.isFinite(stagingEast) ? stagingWest : base) - 1.2 * M;
+    for (let k = 0; xs.length < 8 && from - k * 1.3 * M >= shape.west + 0.03; k++) xs.push(from - k * 1.3 * M);
+    xs.forEach((wx, k) => spots.push({ doing, x: wx, y: wallY + OFF_WALL * M, rotation: Math.PI, slot: k, legacy: false }));
   }
-  for (const p of gear.filter((q) => q.kind === 'tarPot')) {
-    for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+  for (const p of stations.filter((q) => q.kind === 'tarPot')) {
+    [1, -1].forEach((side, k) => spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: p.index * 2 + k, legacy: p.index === 0 && corePot !== null }));
   }
   const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
-  return { gear, logs, tar, tools, spots, hull };
+  return { gear, stations, logs, tar, tools, spots, hull };
 }
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */

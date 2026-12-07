@@ -23,7 +23,9 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
+import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, stepNode, trimCoat } from '../art/ark.ts';
+import { siteFor } from '../art/family.ts';
+import type { PlannedOrders } from '../art/family.ts';
 import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -388,23 +390,37 @@ export class ArkLayer {
   // ----- Building from the view -----
 
   /** Brings the ark and the gear in line with a view (rebuilt only when what they show changed). */
-  update(view: PlayerView): void {
+  update(view: PlayerView, orders: PlannedOrders | null = null): void {
     this.view = view;
     const plan = arkPlan(this.map, view);
-    const site = siteWork(this.map, view);
+    // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
+    const site = siteFor(this.map, view, orders);
     this.plan = plan;
     this.site = site;
     if (!this.kit) return;
     const coat = plan?.coat ? `${plan.coat.node}:${plan.coat.at.toFixed(3)}` : '';
-    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), coat, site.gear]);
-    if (key === this.key) return;
+    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), coat]);
+    const gearKey = JSON.stringify(site.gear);
+    if (key === this.key && gearKey === this.gearKey) return;
+    if (key === this.key) {
+      // Only the gear changed (an order given or taken back): the ark stays, the gear is placed again.
+      this.gearKey = gearKey;
+      for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
+      this.gearPlaced = [];
+      this.buildGear(site);
+      this.counted = null;
+      return;
+    }
     this.key = key;
+    this.gearKey = gearKey;
     this.clear();
     if (plan) this.build(plan);
     this.buildGear(site);
     this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
     this.show();
   }
+
+  private gearKey = '';
 
   /** The ark's base: the lowest ground under its hull, so it never stands off the ground. */
   private base(plan: ArkPlan): number {
