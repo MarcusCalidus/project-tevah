@@ -1,9 +1,29 @@
 import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../data/food.ts';
 import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from '../data/forest.ts';
 import { NAMED_EVENT_REGIONS, REGION_DEFS } from '../data/map.ts';
-import { THREAT_WINDOW_SEASONS } from '../data/rt.ts';
+import { PREPARED_SPAN_SEASONS, THREAT_WINDOW_SEASONS } from '../data/rt.ts';
 import { SEASONS_PER_YEAR } from '../data/time.ts';
-import { DISAGREEMENT_CHANCE, DISAGREEMENT_LOSS, NAMED_EVENT_LOSS, NEIGHBOUR_UNSAFE_LOSS, UNITY_LOST_AT, UNITY_MAX } from '../data/unity.ts';
+import {
+  COMFORT_GAIN,
+  DISAGREEMENT_CHANCE,
+  DISAGREEMENT_LOSS,
+  LAMECH_DEATH_LOSS,
+  NAMED_EVENT_LOSS,
+  NEIGHBOUR_UNSAFE_LOSS,
+  PREPARED_FACTOR,
+  REST_GAIN,
+  REST_NEGLECT,
+  SETTLEMENT_RIDICULE_FACTOR,
+  SETTLEMENT_RIDICULE_LOSS,
+  TALK_GAIN,
+  UNITY_LOST_AT,
+  UNITY_MAX,
+  WARN_RIDICULE_LOSS,
+  WORSHIP_GAIN,
+  WORSHIP_NEGLECT,
+  WORSHIP_VARIETY_GAIN,
+} from '../data/unity.ts';
+import { WARN_REMINDER_SEASONS } from '../data/warning.ts';
 import {
   NAMED_EVENT_LEVELS,
   NAMED_UNSAFE_MAX_SEASONS,
@@ -16,20 +36,25 @@ import {
   VIOLENCE_START,
 } from '../data/violence.ts';
 import { HUSBANDS, VARIANT_COUNT } from '../ids.ts';
-import type { EventId, FailureId, HusbandId, RegionId } from '../ids.ts';
+import type { EventId, FailureId, HusbandId, PrepareTopic, RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { draw, drawInt } from '../random.ts';
 import type { Params } from '../types.ts';
+import { unityWordOf } from '../work.ts';
 import { clone, deepFreeze, owned } from '../world.ts';
 import type { Draft } from '../world.ts';
+import { currentOf } from './stages.ts';
 import { seasonIndexOf, seasonOfTick } from './time.ts';
 import type { RtEvent, RtRegion, RtState, TickResult } from './types.ts';
 
 /*
  * Rules section 14, "A season's end". The arithmetic is tier 1's and follows `resolve.ts` (steps 5
  * to 9 of `resolve`) line by line: the same values, the same draws with the same tags and indices,
- * the season's index as the draw's `turn`. Where a part of it belongs to a later step, a comment
- * says so.
+ * the season's index as the draw's `turn`. What a season held is read from the state the ticks left:
+ * the worship evening and rest as counted from the evenings held (rules section 7), whether a warning
+ * met ridicule and whether a member worked near a settlement (yes or no for the season), whether a
+ * disagreement was talked through, whether the family is together to comfort one another. Where a
+ * part belongs to a later step, a comment says so.
  */
 
 const r1 = (x: number): number => Math.round(x * 10) / 10;
@@ -58,12 +83,22 @@ function end(state: RtState): TickResult {
   const s: Draft<RtState> = clone(state);
   const events: RtEvent[] = [];
   let delta = 0;
+  /** Tier 1 section 12: a drop from a topic the household is prepared for in this season is halved, rounded towards zero. */
+  const drop = (loss: number, topic: PrepareTopic): number => (state.preparedUntil[topic] >= turn ? Math.trunc(loss * PREPARED_FACTOR) : loss);
 
   // Step 1: events. Unity changes are collected and applied in step 2.
-  // Step 20 adds here: ridicule after the season's warnings, weighed once; ridicule near a settlement;
-  // Lamech's death; the yearly reminder.
+  // Ridicule after the season's warnings weighs once (decision 60): each response was told when its
+  // member arrived; the season keeps only whether one was ridicule.
+  if (state.ridiculed) delta -= drop(WARN_RIDICULE_LOSS, 'ridicule');
+  // Ridicule near a settlement: a member other than a warner worked within 40 m of one in this season.
+  if (state.nearSettlement && draw(seed, turn, 'settlement_ridicule', 0) < (state.violence / 100) * SETTLEMENT_RIDICULE_FACTOR) {
+    events.push({ id: 'settlement_ridicule', params: { variant: drawInt(seed, turn, 'settlement_ridicule_variant', 0, 0, VARIANT_COUNT - 1) } });
+    delta -= drop(SETTLEMENT_RIDICULE_LOSS, 'ridicule');
+  }
+  // A new disagreement, drawn while none is open; not in a season in which one was talked through, as
+  // tier 1 draws it only when none was open at the season's start.
   let newDisagreement = false;
-  if (state.disagreement === null && draw(seed, turn, 'disagreement', 0) < DISAGREEMENT_CHANCE) {
+  if (state.disagreement === null && !state.talked && draw(seed, turn, 'disagreement', 0) < DISAGREEMENT_CHANCE) {
     const pair = COUPLE_PAIRS[drawInt(seed, turn, 'disagreement_pair', 0, 0, COUPLE_PAIRS.length - 1)] ?? COUPLE_PAIRS[0];
     const variant = drawInt(seed, turn, 'disagreement_variant', 0, 0, VARIANT_COUNT - 1);
     if (pair) {
@@ -79,23 +114,55 @@ function end(state: RtState): TickResult {
     namedRegion = NAMED_EVENT_REGIONS[state.namedEvents] ?? 'eastern_plain';
     events.push({ id: `nephilim_event_${state.namedEvents + 1}` as EventId, params: { region: namedRegion } });
     s.namedEvents = state.namedEvents + 1;
-    // Step 20 halves this drop while the household is prepared for violence.
-    delta -= NAMED_EVENT_LOSS;
+    delta -= drop(NAMED_EVENT_LOSS, 'violence');
+  }
+  // Lamech's death, told at the end of the season in which the coating became the current stage; never halved.
+  if (state.lamechDeathSeason < 0 && currentOf(state) === 'coating') {
+    events.push({ id: 'lamech_death', params: {} });
+    s.lamechDeathSeason = turn;
+    delta -= LAMECH_DEATH_LOSS;
+  }
+  // The yearly reminder (tier 1 section 13): at the end of `fallow`, when nobody has arrived at a
+  // settlement to warn for WARN_REMINDER_SEASONS or more. No effect; the season stays hidden.
+  if ((turn + 1) % SEASONS_PER_YEAR === 0 && turn - state.lastWarnSeason >= WARN_REMINDER_SEASONS) {
+    events.push({ id: 'warn_reminder', params: { ever_warned: state.lastWarnSeason >= 0 } });
   }
 
   // Step 2: unity.
-  // Step 20 adds here: the worship evening and rest as counted from the evenings held (rules section
-  // 7), comfort, and a disagreement that was talked through (it ends, +2).
-  if (state.disagreement) delta -= DISAGREEMENT_LOSS;
+  // The worship evening and rest, as counted from the evenings held (rules section 7, decision 169).
+  const r = state.routine;
+  if (r.worshipKept) {
+    delta += WORSHIP_GAIN + (r.different ? WORSHIP_VARIETY_GAIN : 0);
+    s.worshipNeglect = 0;
+  } else {
+    delta -= WORSHIP_NEGLECT[Math.min(state.worshipNeglect, WORSHIP_NEGLECT.length - 1)] ?? 0;
+    s.worshipNeglect = state.worshipNeglect + 1;
+  }
+  if (r.restKept) {
+    delta += REST_GAIN;
+    s.restNeglect = 0;
+  } else {
+    delta -= REST_NEGLECT[Math.min(state.restNeglect, REST_NEGLECT.length - 1)] ?? 0;
+    s.restNeglect = state.restNeglect + 1;
+  }
+  // A disagreement talked through in this season ends with a gain and costs nothing in it; an open one costs.
+  if (state.talked) delta += TALK_GAIN;
+  else if (state.disagreement) delta -= DISAGREEMENT_LOSS;
   if (newDisagreement) delta -= DISAGREEMENT_LOSS;
+  // A season's end while the family is together to comfort one another (two in all).
+  if (state.comfort?.stage === 'together') delta += COMFORT_GAIN;
+  // An evening with `prepare` held in this season prepares for the seasons after it.
+  if (r.lastSeason === turn && r.last?.format === 'prepare' && r.last.topic) s.preparedUntil[r.last.topic] = turn + PREPARED_SPAN_SEASONS;
   s.unity = Math.min(UNITY_MAX, Math.max(0, state.unity + delta));
   if (s.unity <= UNITY_LOST_AT) return fail('unity_lost');
-  // Tier 1 reports a change of the unity word (`unity_word`). Step 20 tells it as an event, once
-  // unity is complete and the interface's notices are defined.
+  // The season's yes-or-no values start again.
+  s.ridiculed = false;
+  s.nearSettlement = false;
+  s.talked = false;
 
   // Step 3: eating, spoilage, clearing the fields. Tier 1 reports the food eaten and spoiled and the
-  // fields cleared (`food_eaten`, `food_spoiled`, `fields_cleared`); step 20 tells them as events
-  // when the interface's notices are defined.
+  // fields cleared (`food_eaten`, `food_spoiled`, `fields_cleared`); the engine in real time tells
+  // none of them: the stocks and the fields are in the view.
   const available = s.stock.larder + s.stock.stores;
   if (available < FOOD_PER_SEASON - 1e-9) return fail('food_out', { needed: FOOD_PER_SEASON, available: r1(available) });
   const fromLarder = Math.min(FOOD_PER_SEASON, s.stock.larder);
@@ -138,8 +205,7 @@ function end(state: RtState): TickResult {
         ? drawInt(seed, turn, 'named_unsafe', k, NAMED_UNSAFE_MIN_SEASONS, NAMED_UNSAFE_MAX_SEASONS)
         : drawInt(seed, turn, 'unsafe_duration', k, UNSAFE_MIN_SEASONS, UNSAFE_MAX_SEASONS);
       events.push({ id: 'region_unsafe', params: { region: r.id } });
-      // Step 20 halves this drop while the household is prepared for violence.
-      if (homeNeighbours.includes(r.id)) neighbourLoss += NEIGHBOUR_UNSAFE_LOSS;
+      if (homeNeighbours.includes(r.id)) neighbourLoss += drop(NEIGHBOUR_UNSAFE_LOSS, 'violence');
       return { id: r.id, status: 'unsafe', changeAt: turn + seasons, named: false };
     }
     if (named) {
@@ -172,6 +238,9 @@ function end(state: RtState): TickResult {
   // What was built into stages in the season, kept for the last four seasons (as tier 1 does).
   s.recentBuilt = [...state.recentBuilt, state.seasonBuilt].slice(-SEASONS_PER_YEAR);
   s.seasonBuilt = 0;
+
+  // A change of the unity word is told (tier 1 reports it as `unity_word`).
+  if (unityWordOf(state.unity) !== unityWordOf(s.unity)) events.push({ id: 'unity_word', params: { word: unityWordOf(s.unity) } });
 
   // Step 6: the restore point comes with step 21. Completion is checked on every tick (rules section 10).
   const next: RtState = s;
