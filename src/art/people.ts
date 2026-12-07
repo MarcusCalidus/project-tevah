@@ -119,8 +119,18 @@ export function settlementPieces(map: GameMap, hex: number): { x: number; y: num
   ];
 }
 
-/** The village people of one settlement. */
-export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
+const villages = new WeakMap<GameMap, Map<number, readonly PersonPlace[]>>();
+
+/** The village people of one settlement (a function of the map alone, so it is worked out once per hex). */
+export function villageLayout(map: GameMap, hex: number): readonly PersonPlace[] {
+  let byHex = villages.get(map);
+  if (!byHex) villages.set(map, (byHex = new Map()));
+  let hit = byHex.get(hex);
+  if (!hit) byHex.set(hex, (hit = placeVillage(map, hex)));
+  return hit;
+}
+
+function placeVillage(map: GameMap, hex: number): PersonPlace[] {
   const h = map.hexes[hex];
   if (!h || h.terrain !== 'settlement') return [];
   const l = settlementLayout(map, hex);
@@ -231,13 +241,17 @@ export function villageLayout(map: GameMap, hex: number): PersonPlace[] {
 
 /** All village people on the map. */
 export function villagersOf(map: GameMap): PersonPlace[] {
-  return map.settlements.flatMap((s) => villageLayout(map, s));
+  return map.settlements.flatMap((s) => [...villageLayout(map, s)]);
 }
 
-/** The Nephilim shown for a view: in threatened and unsafe regions only, never near the family. */
-export function nephilimOf(map: GameMap, view: PlayerView): PersonPlace[] {
+/**
+ * The Nephilim shown for a view: in threatened and unsafe regions only, never near the family. The
+ * family's hexes are where the view puts the members and, when the map shows a plan, every hex a
+ * figure of the family stands on (render/figures.ts `peopleOf` passes them).
+ */
+export function nephilimOf(map: GameMap, view: PlayerView, familyHexes: readonly number[] = []): PersonPlace[] {
   const out: PersonPlace[] = [];
-  const family = view.members.map((m) => m.position);
+  const family = [...view.members.map((m) => m.position), ...familyHexes];
   const footprint = new Set(map.arkFootprint ?? []);
   for (const region of view.regions) {
     if (region.status !== 'threatened' && region.status !== 'unsafe') continue;

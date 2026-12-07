@@ -143,11 +143,11 @@ describe('the sounds as they are written', () => {
     expect(buildTimeline(piece).parts.every((part) => part === 'harp' || part === 'drum')).toBe(true);
   });
 
-  it('are played louder than they are written, by the levels that were chosen by ear: the stroke for an order by 12 dB, the four on the harp by 6; nothing else is', () => {
+  it('are played louder than they are written, by the level the maintainer chose from three he heard: each by 6 dB; nothing else is', () => {
     expect(Object.fromEntries(small.map((piece) => [piece.id, piece.lift]))).toEqual({
       'sound.season_end': 6,
       'sound.skill_learned': 6,
-      'sound.order_given': 12,
+      'sound.order_given': 6,
       'sound.panel_open': 6,
       'sound.panel_close': 6,
     });

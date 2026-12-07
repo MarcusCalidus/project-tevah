@@ -1,6 +1,7 @@
 import { expect, languages, test } from './fixtures.ts';
 import { centre, data, map, openFixtureShown, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
 import { SUN_FROM } from '../../src/art/light.ts';
+import { fixtureState, getMap } from '../../src/sim/index.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -136,6 +137,19 @@ test('the family stands on the map, and a still picture holds still', async ({ p
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+  // Orders given while planning move two members to their work (decision 128): still eight figures, and a still picture holds still.
+  const explored = fixtureState('start').explored;
+  const forest = getMap().hexes.find((h) => h.terrain === 'forest' && explored[h.index] === 1)?.index ?? -1;
+  expect(forest).toBeGreaterThanOrEqual(0);
+  await page.evaluate(
+    ([ark, forestHex]) => (window as unknown as { __tevahMap: { setPlan(o: unknown): void } }).__tevahMap.setPlan({ noah: { task: 'hew', hex: ark }, shem: { task: 'haul', hex: forestHex, cargo: 'logs' } }),
+    [getMap().ark, forest] as const,
+  );
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await page.waitForTimeout(300);
+  const after = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(after);
 });
 
 test('the sun shines from the south-east at every level, also where it casts no shadow', async ({ page }, testInfo) => {

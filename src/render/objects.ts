@@ -21,7 +21,7 @@ import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { arkOutline, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { arkOutline, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
@@ -477,18 +477,21 @@ export class ObjectLayer {
   }
 
   /**
-   * The furniture of the building ground that does not follow the work: the logs brought from the
-   * forest and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
+   * The furniture of the building ground that does not follow the work: the logs and the raw tar
+   * brought to the site, in steps that follow the stocks (art/ark.ts), and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
    * the ark layer's (ark.ts), as the work moves along the hull.
    */
   private site(view: PlayerView): void {
     const s = siteWork(this.map, view);
-    const key = JSON.stringify([s.logs, s.tools]);
+    const key = JSON.stringify([s.logs, s.tar, s.tools]);
     if (key === this.siteKey) return;
     this.siteKey = key;
     const owner = 'site';
     this.clearOwner(owner);
     for (const l of s.logs) this.logs(owner, l.x, l.y, l.count, l.rotation, 0.11);
+    // The raw tar brought to the site: the tar pits' heap, at the size of its step (art/ark.ts tarHeapSize).
+    const heap = s.tar ? this.library.get('tarHeap', 0) : null;
+    if (s.tar && heap) this.add(owner, heap, this.compose(s.tar.x, this.heights.at(s.tar.x, s.tar.y) - 0.002, s.tar.y, s.tar.rotation, M * s.tar.size, M * s.tar.size, M * s.tar.size), null);
     for (const tool of s.tools) {
       // Tools are shown a little larger than life, so they read on the map, their handles set at a
       // slant (tools.ts), never level and never upright.
@@ -722,7 +725,8 @@ export class ObjectLayer {
     if (!this.library.fromFile('grass') && !this.library.fromFile('fern') && !this.library.fromFile('reeds')) return;
     const share = this.quality.groundCover;
     const rest = Math.sqrt(share);
-    for (const p of coverAt(this.map, index)) {
+    const view = this.view;
+    for (const p of coverAt(this.map, index, (hex) => shownHex(this.map, view, hex))) {
       const keep = (hashInts(Math.round(p.x * 4096), Math.round(p.y * 4096), 61) % 1000) / 1000;
       if (keep >= (p.kind === 'grass' ? share : rest)) continue;
       this.coverOne(owner, p);
@@ -767,12 +771,15 @@ export class ObjectLayer {
   }
 
   private stand(owner: string, index: number, level: number): void {
-    const { trees, stumps } = standAt(this.map, index, Math.min(TIMBER_LEVELS - 1, level));
+    const view = this.view;
+    const { trees, stumps } = standAt(this.map, index, Math.min(TIMBER_LEVELS - 1, level), (hex) => shownHex(this.map, view, hex));
     const share = this.quality.treeShare;
     const fuller = 1 / Math.pow(share, 0.35);
     const pines = this.pineShare(index);
     for (const t of trees) {
-      if (share < 1 && (hashInts(t.seed, 17) % 1000) / 1000 >= share) continue;
+      // The thinning of the quality level keeps the trees at the wood's edge toward the camera, where
+      // the fellers work (art/family.ts), and every tree of a wood nearly felled (art/placement.ts).
+      if (!keptTree(trees, t, level, share)) continue;
       this.tree(owner, t, fuller, pines);
     }
     for (const s of stumps) this.stump(owner, s);

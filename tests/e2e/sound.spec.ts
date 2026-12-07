@@ -6,11 +6,11 @@ import { resolve } from 'node:path';
 
 /**
  * The sound in the page (decisions 92 to 94 and 120): nothing is made before the first tap, click or key press, the switch
- * on the title works and is stored, the game plays with the sound off, the four ambient recordings are fetched from the start
+ * on the title works and is stored, the game plays with the sound off, the five ambient recordings are fetched from the start
  * (and not on a phone), and the interface says which texts stand on the screen. What is heard is judged by ear, not here.
  */
 
-const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a'];
+const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a', 'market/market-a.m4a'];
 const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
 
 /** Counts the audio contexts the page makes, and the audio and video elements it has. */
@@ -29,7 +29,7 @@ async function countContexts(page: Page): Promise<void> {
 }
 const contexts = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __contexts: number }).__contexts);
 const said = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; quiet?: boolean; notes?: boolean } | undefined } }).__tevahSound.situation());
+  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; phase?: string; notes?: boolean } | undefined } }).__tevahSound.situation());
 
 /** The options a visit left behind, as the page stores them. */
 const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(window.localStorage.getItem('tevah.options') ?? 'null'));
@@ -114,7 +114,7 @@ test('the game plays with the sound off: a new game, its texts and the map, with
   expect(await contexts(page)).toBe(0);
 });
 
-test('the four ambient recordings are fetched from the start, from the game\'s own address, and not on a phone', async ({ page }, info) => {
+test('the five ambient recordings are fetched from the start, from the game\'s own address, and not on a phone', async ({ page }, info) => {
   const asked: string[] = [];
   page.on('response', (response) => {
     if (response.url().includes('/audio/')) asked.push(`${response.status()} ${new URL(response.url()).pathname}`);
@@ -126,14 +126,14 @@ test('the four ambient recordings are fetched from the start, from the game\'s o
     expect(asked).toEqual([]);
     return;
   }
-  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(4);
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(5);
   expect([...asked].sort()).toEqual(FILES.map((file) => `200 /audio/ambience/${file}`).sort());
   // They are in the build as recorded in the manifest, and nothing was asked for twice or later.
   const manifest = JSON.parse(readFileSync(resolve('assets', 'manifest.json'), 'utf8')) as { files: { path: string }[] };
   for (const file of FILES) expect(manifest.files.map((entry) => entry.path)).toContain(`assets/audio/ambience/${file}`);
   await page.keyboard.press('Shift');
   await page.waitForTimeout(500);
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(5);
 });
 
 test('the interface says which texts stand on the screen: the title, the commission, each instruction panel, and then the map', async ({ page }) => {
@@ -167,13 +167,23 @@ test('the design screen holds the silence with the instruction panel of the open
   expect((await said(page))?.map).toBe(true);
 });
 
-test('a failed season and the finished ark ask for no music, and the notes view holds the sound', async ({ page }) => {
+test('a failed season, the closing and the notes view are reported as what they are', async ({ page }) => {
+  // A failed season: `not yet` is asked for (the phase says so), with no map in view.
   await openGame(page, 'lang=en&quality=low&fixture=design&failure=design_mismatch');
   await expect(page.locator('.aside-failure')).toBeVisible();
-  expect(await said(page)).toMatchObject({ title: false, map: false, quiet: true });
+  expect(await said(page)).toMatchObject({ title: false, map: false, phase: 'failed' });
+  // The closing: its first page, then the last panel (held), then "Look at the ark": the phase is complete throughout, the map in view.
+  await openGame(page, 'lang=en&quality=low&fixture=complete');
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  expect(await said(page)).toMatchObject({ map: true, phase: 'complete', texts: ['event.complete'] });
+  await page.locator('[data-role="next"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual(['instruction.did_so']);
+  await page.locator('[data-role="look"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect(await said(page)).toMatchObject({ map: true, phase: 'complete' });
   await openGame(page, 'lang=en&quality=low&fixture=complete&panel=none');
   await expect(page.locator('.play-screen')).toBeVisible();
-  await expect.poll(async () => (await said(page))?.quiet).toBe(true);
+  await expect.poll(async () => (await said(page))?.phase).toBe('complete');
   expect((await said(page))?.map).toBe(true);
   await openGame(page, 'lang=en');
   await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();
@@ -235,4 +245,21 @@ test('tabbing to the switch makes no audio context, Enter turns the sound off, a
   await page.keyboard.press('Enter');
   await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
   await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('a new game begun from the menu over a running game shows the commission\'s first text again, reported as a new opening', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=midgame');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  expect((await said(page))?.texts).toEqual([]);
+  // The menu: by its round button, or from the "more" card where the window is narrow.
+  const menu = page.locator('.hud-buttons [data-focus="menu"], .hud-time [data-focus="menu"]');
+  if ((await menu.count()) === 0) {
+    await page.locator('.hud-buttons [data-focus="more"]').click();
+    await page.locator('[data-focus="more-menu"]').click();
+  } else await menu.first().click();
+  await page.locator('[data-role="new_game"]').click();
+  await page.locator('[data-role="confirm_new"]').click();
+  await expect.poll(async () => (await said(page))?.texts, { timeout: 30_000 }).toEqual(['event.commission']);
+  expect(await said(page)).toMatchObject({ title: false, map: true });
 });

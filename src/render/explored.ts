@@ -64,6 +64,28 @@ export function shownAt(map: GameMap, view: PlayerView | null, x: number, z: num
 }
 
 /**
+ * `shownAt` for one view, as a function that remembers each hex's hidden sides: for placing people,
+ * who ask about many points of the same few hexes.
+ */
+export function shownAtFor(map: GameMap, view: PlayerView | null): (x: number, z: number) => boolean {
+  const sides = new Map<number, number>();
+  return (x: number, z: number): boolean => {
+    const hex = hexAtPoint(map, x, z);
+    if (!shownHex(map, view, hex)) return false;
+    let s = sides.get(hex);
+    if (s === undefined) sides.set(hex, (s = hiddenSides(map, view, hex)));
+    if (s === 0) return true;
+    const c = hexCentre(map, hex);
+    for (let k = 0; k < 6; k++) {
+      if ((s & (1 << k)) === 0) continue;
+      const a = (k * Math.PI) / 3;
+      if (0.5 - ((x - c.x) * Math.cos(a) + (z - c.z) * Math.sin(a)) < MIST_SPILL) return false;
+    }
+    return true;
+  };
+}
+
+/**
  * What decides whether the things of hex `hex` may stand for this view: 'u' when the hex is hidden,
  * otherwise 'e' with the sides on which a hidden neighbour lies (the mist spills over those borders,
  * `shownAt`). Whatever was placed for a hex must be placed again when this changes, also when only a
