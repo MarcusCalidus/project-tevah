@@ -42,7 +42,11 @@ export interface Program {
   /**
    * Plays a piece in between: once, or with `loop` round and round until `endInterlude()`. The music that was
    * playing fades and waits; when the piece has rung out, or when `endInterlude()` is called, that music goes on
-   * from the bar it had reached. An id that names no piece changes nothing: the music plays on.
+   * from the bar it had reached. A piece that is played once and was set aside while it rang out, or with less
+   * than eight seconds of its bars left, counted from the beginning of the bar it was in, is over instead: it is
+   * not brought back for its last bar alone, and in a rotation the next piece has its turn after the pause, which
+   * is counted from the end of the piece in between (the maintainer's choice, 2026-12-07). An id that names no
+   * piece changes nothing: the music plays on.
    *
    * Asked with `loop` for the piece in between that already plays or waits, it changes nothing but the loop, so
    * it can be called on every change of a screen; only a piece that is already ringing out is begun again.
@@ -74,10 +78,10 @@ export interface Program {
    * silence over two seconds; a piece that had not begun begins as it is written. This holds for a piece in
    * between as for the music.
    *
-   * A piece that was held while it rang out, or with less than eight seconds of its bars left, is over: it does
-   * not come back for a last chord. In a rotation the next piece follows after the pause. A looped piece always
-   * goes on, in between as well. The pause of a rotation does not run during a hold: what was left of it is
-   * waited out afterwards.
+   * A piece that was held while it rang out, or with less than eight seconds of its bars left, counted from the
+   * beginning of the bar it was in, is over: it does not come back for a last chord. In a rotation the next
+   * piece follows after the pause. A looped piece always goes on, in between as well. The pause of a rotation
+   * does not run during a hold: what was left of it is waited out afterwards.
    */
   release(): void;
   /**
@@ -122,7 +126,11 @@ export const HOLD_FADE = 1.5;
 export const RETURN = 0.6;
 /** Seconds over which a piece that goes on in its middle after a hold comes up from silence. */
 export const RISE = 2;
-/** A piece that is held with fewer seconds of its bars left than this is over. */
+/**
+ * A piece that is held, or set aside for a piece in between, with fewer seconds of its bars left than this is
+ * over: it is not brought back for its last bar alone. The seconds are counted from the beginning of the bar it
+ * is in, which is where it would go on.
+ */
 export const LAST = 8;
 /**
  * A rotation whose pause is shorter than this many seconds names its next piece while one still plays. With a
@@ -313,7 +321,8 @@ export function createProgram(options: ProgramOptions = {}): Program {
       rise: from > 0 ? rise : 0,
       parts: partsOf(id),
       onEnded: () => {
-        // It has rung out: the music that waited goes on, unless something else was asked for meanwhile.
+        // It has rung out: what waits behind it begins, if anything does, unless something else was asked for
+        // meanwhile.
         if (aside !== wanted) return;
         aside = undefined;
         beginMain();
@@ -327,7 +336,8 @@ export function createProgram(options: ProgramOptions = {}): Program {
 
   /**
    * Lets the main piece fade within `seconds` and notes the bar line at which it goes on. With `last`, a piece
-   * that is not looped and has fewer seconds of its bars left than that is over, as one that rings out is.
+   * that is not looped and has fewer seconds of its bars left than that, from the bar line on, is over, as one
+   * that rings out is.
    */
   const setMainAside = (seconds = CHANGE_FADE, last = 0): void => {
     if (!main) return;
@@ -343,8 +353,8 @@ export function createProgram(options: ProgramOptions = {}): Program {
       // before it; one that only waited to go on owes nothing.
       main.wait = main.rotation && !main.begun ? playback.owes() : 0;
     } else if (playback.position() >= playback.timeline.length || (!main.loop && playback.timeline.length - line < last)) {
-      // Its last bar was over and it was ringing out, or it was held in its last bars: it has been heard, and
-      // is not begun again. In a rotation the next piece has its turn, after the pause.
+      // Its last bar was over and it was ringing out, or it was held or set aside in its last bars: it has been
+      // heard, and is not begun again. In a rotation the next piece has its turn, after the pause.
       note(main);
       main = main.rotation ? turn(main.rotation, main.at, main.id, main.rotation.pause) : undefined;
     } else {
@@ -482,7 +492,7 @@ export function createProgram(options: ProgramOptions = {}): Program {
       const fades = sounding(before ? before.playback : main?.playback);
       if (!beginAside(id, Math.max(fades ? BREATH : 0, breath()), loop)) return;
       if (before) leave(before.playback, CHANGE_FADE);
-      else setMainAside();
+      else setMainAside(CHANGE_FADE, LAST);
     },
     endInterlude,
     stopMusic(options) {
