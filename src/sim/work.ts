@@ -51,7 +51,7 @@ export function toolWordOf(condition: number): ToolCondition {
 }
 
 /** Sections 5 and 22: the `tools` factor of a task, from the condition of the set it uses at the season's start (1 for tasks without tools). */
-export function toolFactor(state: GameState, task: TaskId): number {
+export function toolFactor(state: Pick<GameState, 'tools'>, task: TaskId): number {
   const set = TOOL_OF_TASK[task];
   if (!set) return 1;
   const condition = state.tools[set];
@@ -75,7 +75,7 @@ export function travelFactor(d: number): number {
 }
 
 /** Section 6: whether a skill can be chosen as focus now. */
-export function canFocus(state: GameState, skill: SkillId): boolean {
+export function canFocus(state: Pick<GameState, 'learned'>, skill: SkillId): boolean {
   if (!SKILLS.includes(skill) || hasSkill(state, skill)) return false;
   const requires = SKILL_DEFS[skill].requires;
   return requires === null || hasSkill(state, requires);
@@ -133,7 +133,7 @@ export function planFactor(state: GameState, plan: SeasonPlan, member: MemberId)
 }
 
 /** Section 6: the skill multiplier of a task. */
-export function skillFactor(state: GameState, task: TaskId): number {
+export function skillFactor(state: Pick<GameState, 'learned'>, task: TaskId): number {
   switch (task) {
     case 'fell':
       return hasSkill(state, 'felling_craft') ? FELLING_CRAFT_FACTOR : 1;

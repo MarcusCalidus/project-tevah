@@ -43,7 +43,7 @@ export function isProtected(region: RegionId): boolean {
   return REGION_DEFS[region].protected;
 }
 
-export function hasSkill(state: GameState, skill: SkillId): boolean {
+export function hasSkill(state: Pick<GameState, 'learned'>, skill: SkillId): boolean {
   return state.learned.includes(skill);
 }
 
