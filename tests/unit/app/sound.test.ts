@@ -3,6 +3,7 @@ import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambi
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
 import { createSound, SCENE_EVERY_MS } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
+import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
 import { PIECES, cueOf } from '../../../src/app/sound/situation.ts';
 import type { SoundSituation } from '../../../src/app/sound/situation.ts';
@@ -326,6 +327,29 @@ describe('the map in view', () => {
     t.sound.situation(map);
     t.tick();
     expect(t.calls.filter((call) => call.startsWith('setScene'))).toEqual(['setScene undefined']);
+  });
+
+  it('is read from the map that is mounted, and none when there is no map', () => {
+    const held: { view?: { sceneInView(): { land: { forest: number }; nearness: number } } } = {};
+    const source = sceneOfMap(() => held.view);
+    expect(source()).toBeUndefined();
+    held.view = { sceneInView: () => ({ land: { forest: 1 }, nearness: 0.5 }) };
+    expect(source()).toEqual({ land: { forest: 1 }, nearness: 0.5 });
+  });
+
+  it('is told to the engine while the map is in view and never while the page is hidden, and again when it is shown', () => {
+    let reads = 0;
+    const t = make({ scene: () => (reads++, { land: { forest: reads }, nearness: 0 }) });
+    t.sound.situation(map);
+    const told = () => t.calls.filter((call) => call.startsWith('setScene')).length;
+    expect(told()).toBe(1);
+    t.hide(true);
+    t.tick();
+    t.tick();
+    expect(told()).toBe(1);
+    expect(reads).toBe(1);
+    t.hide(false);
+    expect(told()).toBe(2);
   });
 
   it('calls no strike: the engine of the controller has none', () => {

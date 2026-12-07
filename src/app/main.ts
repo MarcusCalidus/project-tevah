@@ -8,7 +8,7 @@ import type { SoundSituation } from './sound/index.ts';
 import { createAmbienceFiles } from './sound/ambience.ts';
 import { loadBytes } from './sound/load.ts';
 import { browserHost, isPhone } from './sound/browser.ts';
-import { sceneInView } from './sound/scene.ts';
+import { sceneOfMap } from './sound/scene.ts';
 import { isFixture, parseMapHooks } from './map-page.ts';
 import { mountMap } from '../render/index.ts';
 import type { MapView } from '../render/index.ts';
@@ -51,6 +51,8 @@ async function start(app: HTMLElement): Promise<void> {
   const fonts = settleFonts();
   // The sound: one audio object, made now; it makes no AudioContext and no sound until the player's first tap, click or key press.
   // The ambient recordings are fetched from here on, in the background, but not on a phone.
+  /** The map that is mounted now, for the sound's scene. */
+  let mounted: MapView | undefined;
   const options = readOptions(optionsStorage());
   const sound = createSound({
     audio: createAudio(),
@@ -59,7 +61,7 @@ async function start(app: HTMLElement): Promise<void> {
     store: (on) => writeOptions(optionsStorage(), { sound: on }),
     phone: isPhone(),
     ambience: () => createAmbienceFiles(loadBytes),
-    scene: sceneInView,
+    scene: sceneOfMap(() => mounted),
   });
   // For the browser tests, as `__tevahMap` is for the map: what the interface last said is on the screen, as ids.
   let said: SoundSituation | undefined;
@@ -98,6 +100,12 @@ async function start(app: HTMLElement): Promise<void> {
       });
       // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).
       (window as unknown as { __tevahMap?: MapView }).__tevahMap = view;
+      mounted = view;
+      const dispose = view.dispose.bind(view);
+      view.dispose = () => {
+        if (mounted === view) mounted = undefined;
+        dispose();
+      };
       return view;
     },
     paletteCss: paletteCssText(),

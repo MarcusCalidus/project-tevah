@@ -63,13 +63,19 @@ export function createSound(options: SoundOptions): Sound {
 
   // ------------------------------------------------------------ The gesture, the page's visibility
 
+  /** The page is hidden: nothing is told to the engine then. */
+  let hidden = false;
   const wake = (): void => {
     if (on) audio.unlock().catch(() => undefined);
   };
   const stopGestures = host.gestures(wake);
-  const stopVisibility = host.visibility((hidden) => {
+  const stopVisibility = host.visibility((now) => {
+    hidden = now;
     if (hidden) audio.pause().catch(() => undefined);
-    else if (on) audio.resume().catch(() => undefined);
+    else {
+      if (on) audio.resume().catch(() => undefined);
+      if (mapIn) tellScene();
+    }
   });
 
   // ------------------------------------------------------------ What plays
@@ -97,6 +103,7 @@ export function createSound(options: SoundOptions): Sound {
   /** What the engine was last told ('' for no scene); it starts with none. */
   let told = '';
   const tellScene = (): void => {
+    if (hidden) return;
     const scene = options.scene();
     const key = scene === undefined ? '' : JSON.stringify(scene);
     if (key === told) return;
