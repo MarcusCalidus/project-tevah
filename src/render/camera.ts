@@ -111,6 +111,11 @@ export class CameraRig {
     return PITCH_CLOSE + (PITCH_NEAR - PITCH_CLOSE) * smoothstep(0, 1, z / ZOOM_CLOSE);
   }
 
+  /** CSS pixels that one world unit (a hex's width) across the view spans at its middle, at a distance. */
+  pxPerUnit(dist: number): number {
+    return this.height / (2 * dist * Math.tan(MathUtils.degToRad(FOV / 2)));
+  }
+
   /** How far the flat planning view has taken over (0 none, 1 complete) at a distance. */
   planningOf(dist: number): number {
     return smoothstep(PLAN_START + (PLAN_FULL - PLAN_START) * 0.45, PLAN_FULL, this.upper(dist));

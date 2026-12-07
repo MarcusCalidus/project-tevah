@@ -397,8 +397,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "0abe7769670bcf4dc7e4adfb016140403dc60a4dd63f646592fdb783dd003b12"
+      "date": "2026-12-07",
+      "sha256": "ba337d8b6d32193b873be6de4cf67bcdc0d2a70b7e80bed515a90ae91a9c8a9a"
     },
     {
       "path": "assets/models/conifer_pine_a_lod1.glb",
@@ -407,8 +407,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "ae36ad85710bc58804b5cc11995aaa1091b8c7cc492760bf0ff49cb3d0a756c3"
+      "date": "2026-12-07",
+      "sha256": "30aa41a69ff9405021504b0f503d8ccb43f4bdc4317e231be57330759511a46a"
     },
     {
       "path": "assets/models/conifer_pine_b.glb",
@@ -417,8 +417,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2cb0a22c3b9332336ff189621bb4c1b019cefe4c7b888c67af55995a1fed1c8f"
+      "date": "2026-12-07",
+      "sha256": "b8670590a6f0cc792f235f5d2a47c77c2a1bcc568470e3f5f95de2a2099465f1"
     },
     {
       "path": "assets/models/conifer_pine_b_lod1.glb",
@@ -427,8 +427,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6a8c8b6235b2df0d0fe3d6fd7139633b53b6fb7a3dedb708b8d80418ab34714e"
+      "date": "2026-12-07",
+      "sha256": "5abe66f73e1d0ac44db1d10a1e7fd3bb7f45d2cab496476b9f67c7f88e4eb380"
     },
     {
       "path": "assets/models/conifer_pine_c.glb",
@@ -437,8 +437,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5f7be8315eb27452115270a9d4194d4367196075ee05fa275dd666ed93894b15"
+      "date": "2026-12-07",
+      "sha256": "043d1521246943ee10404b0c9e69f2bf7dea333a7afa710aec2a78ce83c8c759"
     },
     {
       "path": "assets/models/conifer_pine_c_lod1.glb",
@@ -447,8 +447,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "a7b05c95819bb7386c40b1d573f37b6d58b42f01092fa94d7da407f90f5e7710"
+      "date": "2026-12-07",
+      "sha256": "35a1963dd5d0bcd57b1d79e2153c987307b63198456fd9ec140e488097df798f"
     },
     {
       "path": "assets/models/conifer_pine_d.glb",
@@ -457,8 +457,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "c4d9e39ee3c9b120a346871c4aaac26edc2369f58c331208bf485ba02af4c66b"
+      "date": "2026-12-07",
+      "sha256": "4dee1b6370d7c5747e0d294564f19ce567fb03972806d3a1090c260750eb6a32"
     },
     {
       "path": "assets/models/conifer_pine_d_lod1.glb",
@@ -467,8 +467,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "36e96b934d94ba8439db8d8e08535ed69fba962af86263c790043f7e9cb964e5"
+      "date": "2026-12-07",
+      "sha256": "cbccfa4f2d2977819b9c4597f0e928f37b5537faecf68b036a0c8960d526b3cc"
     },
     {
       "path": "assets/models/conifer_pine_e.glb",
@@ -477,8 +477,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "9fb7f1900ce4b72ad60a7e673e4336df5597e0f59fec0a135d18977e81e3b286"
+      "date": "2026-12-07",
+      "sha256": "2d227e333ad015e3c46179f79f4823a692be39dafd256d98ea4008ba37b03bf8"
     },
     {
       "path": "assets/models/conifer_pine_e_lod1.glb",
@@ -487,8 +487,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "121838324594299184ace6d4c76741c146e25f1e99f52b492c0a57341a6a87dc"
+      "date": "2026-12-07",
+      "sha256": "ab406333d3b84418db668ef45a03a9c6b9d4d5005af6d4ac577cb4251337cf68"
     },
     {
       "path": "assets/models/conifer_pine_f.glb",
@@ -497,8 +497,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "4f451e30ef5735acf3b1d74e3f493f01d3d2dd3c148740e57dc5098728992d2b"
+      "date": "2026-12-07",
+      "sha256": "ec2f9d7b852f982a7f8a4ae6db763bb594588003b2c1681b53213ba3d0dd3aae"
     },
     {
       "path": "assets/models/conifer_pine_f_lod1.glb",
@@ -507,8 +507,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "6f465f5aae766952c2996816e97e8c6fdc1b17a7e8fd2126a68ad91ef9feafb7"
+      "date": "2026-12-07",
+      "sha256": "9b6d3e1935cd779e92b73c92bf9a64fe2e94f91483d3e33cefa76ec350607788"
     },
     {
       "path": "assets/models/conifer_pine_young_a.glb",
@@ -517,8 +517,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "542033b7d7e31f75b36dc44e1bc097ea2a1797d928c5a802c7047dfcd4894e01"
+      "date": "2026-12-07",
+      "sha256": "d994a5b94d3e55c5f7080dd944bed505b4c2b774b7a2570336ed8f6866b700b0"
     },
     {
       "path": "assets/models/conifer_pine_young_a_lod1.glb",
@@ -527,8 +527,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "2b436c1375e10bba289c63982611ae4b471741ed03061aebb7952042ed0b33c6"
+      "date": "2026-12-07",
+      "sha256": "08797aae600f7d934911c17def6306573b4f97591737a107e0bd63a269694ebc"
     },
     {
       "path": "assets/models/conifer_pine_young_b.glb",
@@ -537,8 +537,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "70aabf20b029401b2c3ecae5d1ff9d487577a26d6ba3884b3736f4f07f34aed5"
+      "date": "2026-12-07",
+      "sha256": "72ef0a08f4309f4c5e0609c6ab6f6f87235e2339cce7ff2354100dcc9c917f6b"
     },
     {
       "path": "assets/models/conifer_pine_young_b_lod1.glb",
@@ -547,8 +547,8 @@
       "source": "tools/blender/models_conifers.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "1e787d0706465dfc77d6d265c70fb309a25525b7014bddbf08e6a713a97d7e43"
+      "date": "2026-12-07",
+      "sha256": "a283566796ceb531ba963cdca078bd49d5232e1f0a4f1df1697c235acf7314fa"
     },
     {
       "path": "assets/models/dwelling_a.glb",
@@ -2157,8 +2157,8 @@
       "source": "tools/blender/models_trees.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "5cbadba943fe6453d47902687de278c72be78e219c6b37059d546a683632f758"
+      "date": "2026-12-07",
+      "sha256": "99db5d5e1b0f1d2fc229016e6f31ca291e4b66421009013ceab85f793ea1fe56"
     },
     {
       "path": "assets/models/tree_stump.glb",
