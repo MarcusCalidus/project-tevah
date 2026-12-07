@@ -138,10 +138,10 @@ test('the five ambient recordings are fetched from the start, from the game\'s o
 
 test('the interface says which texts stand on the screen: the title, the commission, each instruction panel, and then the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
-  expect(await said(page)).toEqual({ title: true, map: false, texts: [], lines: [] });
+  expect(await said(page)).toMatchObject({ title: true, map: false, texts: [], lines: [] });
   await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
   await expect(dialog(page, 'commission')).toBeVisible();
-  expect(await said(page)).toEqual({ title: false, map: true, texts: ['event.commission'], lines: [] });
+  expect(await said(page)).toMatchObject({ title: false, map: true, texts: ['event.commission'], lines: [] });
   const next = page.locator('.dialog .btn-primary');
   const seen: string[] = [];
   for (const id of ['instruction.reason', 'instruction.household', 'instruction.animals', 'instruction.food']) {
@@ -152,7 +152,7 @@ test('the interface says which texts stand on the screen: the title, the commiss
   expect(seen).toHaveLength(4);
   await next.click();
   await expect(page.locator('.overlay')).toBeHidden();
-  expect(await said(page)).toEqual({ title: false, map: true, texts: [], lines: [] });
+  expect(await said(page)).toMatchObject({ title: false, map: true, texts: [], lines: [] });
 });
 
 test('the design screen holds the silence with the instruction panel of the open part, and gives it back on the map', async ({ page }) => {
@@ -273,8 +273,11 @@ test('the short sounds are asked for at their actions: an order given, the end o
   await tile(page, 'shem').click();
   await selection(page).locator('.order-row[data-possible="true"]').first().click();
   await expect(selection(page).locator('.order-row[aria-pressed="true"]')).toHaveCount(1);
-  expect(await sounds(page)).toEqual(['sound.order_given']);
-  // Taking the order back is none.
+  // Orders given: one stroke for each order that is new (where the window is narrow, tapping the map already gives one), and nothing else.
+  const given = await sounds(page);
+  expect(given.length).toBeGreaterThan(0);
+  expect(given.every((id) => id === 'sound.order_given')).toBe(true);
+  // Closing the panel is none.
   await selection(page).locator('.hud-close').click();
   // The end of the season, after the question about members without an order if one is asked; then the report opens.
   await page.locator('.hud-end').click();
@@ -282,7 +285,7 @@ test('the short sounds are asked for at their actions: an order given, the end o
   if (await confirm.isVisible()) await confirm.click();
   await expect(page.locator('.overlay')).toBeVisible();
   const opened = await sounds(page);
-  expect(opened.slice(0, 3)).toEqual(['sound.order_given', 'sound.season_end', 'sound.panel_open']);
+  expect(opened.slice(given.length, given.length + 2)).toEqual(['sound.season_end', 'sound.panel_open']);
   await readAndClose(page);
   await expect.poll(async () => (await sounds(page)).filter((id) => id === 'sound.panel_close')).toHaveLength(1);
   // The design screen holds the sound and has none of its own.

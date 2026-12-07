@@ -19,7 +19,7 @@ import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
 import { layoutFor, stepHex } from './logic.ts';
 import type { ArrowKey } from './logic.ts';
-import { commissionTextIds, placeText, regionTexts } from './places.ts';
+import { commissionTextIds, placeText, regionTexts, sameOrder } from './places.ts';
 import { contentIdOfEvent } from './logic.ts';
 import { getMap } from '../../sim/index.ts';
 
@@ -171,6 +171,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   async function act(action: Action): Promise<string | null> {
     // A finished game is only looked at: no order, no setting, nothing is sent.
     if (host.status().kind === 'complete') return null;
+    const before = action.type === 'set_order' ? host.plan().orders[action.member] : undefined;
     const result = await host.dispatch(action);
     if (!result.ok) {
       ui.notice = refusalText(result.refusal);
@@ -179,7 +180,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     }
     ui.notice = null;
     // An order given (not one taken back, and not one that was refused) and the end of the season each have a short sound.
-    if (action.type === 'set_order') options.sound?.('sound.order_given');
+    // (The same order given again is no new order.)
+    if (action.type === 'set_order' && !sameOrder(before, action.order)) options.sound?.('sound.order_given');
     if (action.type === 'end_season') options.sound?.('sound.season_end');
     if (action.type === 'end_season') {
       ui.confirmEnd = false;
