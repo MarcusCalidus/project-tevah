@@ -2,16 +2,16 @@
 
 [English: How to play](how-to-play.md)
 
-Für alle, die in einem Spiel dieser Art noch nie weit gekommen sind. Alles hier beschreibt, was das Spiel wirklich tut, und die Ratschläge folgen dem umsichtigen Spieler, mit dem das Spiel getestet wird.
+Für alle, die in einem Spiel dieser Art noch nie weit gekommen sind. Die Ratschläge folgen dem umsichtigen Spieler, mit dem das Spiel getestet wird.
 
 > **Wenn du nur eines liest: deine erste Jahreszeit**
 >
-> 1. Öffne den **Bauplan** (der erste runde Knopf oben rechts). Lege **Rumpf** und **Eingang** so fest, wie es der Auftrag neben den Optionen sagt. Gebaut wird erst, wenn beide festgelegt sind.
+> 1. Öffne den **Bauplan** (der erste runde Knopf oben rechts), bevor du Aufträge gibst. Lege **Rumpf** und **Eingang** so fest, wie es der Auftrag neben den Optionen sagt. Gebaut wird erst, wenn beide festgelegt sind.
 > 2. Tippe unten zwei aus der Familie an und schick beide zum **Felder bestellen** auf dasselbe Feld nahe beim Zuhause.
 > 3. Schick die übrigen fünf, außer Noah, zum **Bäume fällen** in den nächsten Wald. Noah schickst du zum **Erkunden** in Land, das noch niemand gesehen hat.
 > 4. Wähle unter **Diese Jahreszeit** eine **Form des Abends**. Lass **Ruhetage einhalten** eingeschaltet.
 > 5. Wähle als **Schwerpunkt-Fertigkeit** die **Fälltechnik**, also die Fertigkeit, die die Arbeit dieser Jahreszeit übt.
-> 6. Drück den großen runden Knopf unten rechts. Nennt seine Aufschrift noch etwas, das fehlt, kümmere dich zuerst darum.
+> 6. Drück den großen runden Knopf unten rechts. Ist noch etwas offen, fragt er vorher nach und bietet dir den Weg dorthin an.
 
 **Inhalt:** [Das Spiel in fünf Sätzen](#das-spiel-in-fünf-sätzen) · [Der Bildschirm, Stück für Stück](#der-bildschirm-stück-für-stück) · [Deine ersten zwei Jahre](#deine-ersten-zwei-jahre) · [Wenn du nicht weiterkommst](#wenn-du-nicht-weiterkommst) · [Gute Gewohnheiten auf lange Sicht](#gute-gewohnheiten-auf-lange-sicht) · [Was das Spiel nie von dir verlangt](#was-das-spiel-nie-von-dir-verlangt)
 
@@ -21,27 +21,30 @@ Du leitest Noahs achtköpfige Familie beim Bau der Arche, Teil für Teil, so wie
 
 ## Der Bildschirm, Stück für Stück
 
-<!-- Bildschirmfoto: die Karte bei 1440×900 auf Deutsch, früh im Jahr 1, mit den unten genannten Teilen markiert. -->
+![Die Leiste oben am Bildschirm zu Beginn eines Spiels: links sechs Vorräte, dann Jahr und Jahreszeit, das Wort für die Einheit der Familie und die runden Knöpfe Bauplan, Fertigkeiten, Anmerkungen, Frühere Jahre und Spielmenü.](checkpoints/how-to-play/strip-de.png)
 
 - **Die Karte.** Das Land um das Zuhause der Familie, in sechseckigen Feldern. Zum Verschieben ziehen, zum Zoomen scrollen oder mit zwei Fingern ziehen. Tippe einen Ort an, um zu sehen, was man dort tun kann. Jede Region ist Sicher, Bedroht, Unsicher oder Unerkundet.
-- **Die Leiste oben.** Links deine sechs Vorräte in dieser Reihenfolge: Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung, Archenvorrat. Dann Jahr und Jahreszeit und die **Einheit der Familie** als Wort. Rechts runde Knöpfe: **Bauplan**, **Fertigkeiten**, **Anmerkungen**, **Frühere Jahre** (sobald es eines gibt) und **Spielmenü**. Auf einem kleinen Bildschirm stehen manche unter **Mehr**.
-- **Im Bau und Lernen.** Zwei Karten links: der Bauabschnitt, an dem gerade gebaut wird, wie viel davon verbaut ist und wie viele Jahre es bei diesem Tempo ungefähr noch dauert; und die Schwerpunkt-Fertigkeit mit ihrem Fortschritt.
-- **Die Familie.** Acht Kacheln am unteren Rand. Tippe eine an, um dieser Person einen Auftrag zu geben.
-- **Die Auftragsleiste.** Nimm **Auf der Karte wählen** oder einen Ort aus der Liste. An einem Ort sagt jede Arbeit, was sie **Ergibt**, was sie **Braucht** und wie weit der Weg ist. Was noch nicht geht, sagt dir, warum.
-- **Diese Jahreszeit.** **Wie zuletzt** (übernimmt nur die Aufträge), **Form des Abends**, **Ruhetage einhalten**, **Schwerpunkt-Fertigkeit**. **Über die Meinungsverschiedenheit sprechen** und **Die Trauernden trösten** erscheinen nur, wenn sie passen.
-- **Erwartet in dieser Jahreszeit.** Was dein Plan bringen soll, und kurze Warnungen. Lies sie, bevor du eine Jahreszeit beendest.
-- **Der runde Knopf.** Er beendet die Jahreszeit. Seine Aufschrift nennt, was noch fehlt („8 ohne Auftrag“, „Bauplan festlegen“, „Kein Familienstudierabend geplant“), und sagt **Jahreszeit beenden**, wenn nichts mehr fehlt. Hat jemand keinen Auftrag oder wäre am Ende in einer Region, die gleich unsicher wird, fragt er vorher nach.
+- **Die Leiste oben.** Links deine sechs Vorräte in dieser Reihenfolge: Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung, Archenvorrat. Dann Jahr und Jahreszeit und die **Einheit der Familie** als Wort; tippst du es an, erscheint ein Hinweis. Rechts runde Knöpfe mit ihren Namen: **Bauplan**, **Fertigkeiten**, **Anmerkungen**, **Frühere Jahre** und **Spielmenü**. Auf einem kleinen Bildschirm stehen manche unter **Mehr**.
+- **Im Bau und Lernen.** Zwei Karten links: der Bauabschnitt, an dem gebaut wird, mit dem, was schon verbaut ist, und die Schwerpunkt-Fertigkeit.
+- **Die Familie.** Acht Bilder mit Namen am unteren Rand. Tippe eine an, um dieser Person einen Auftrag zu geben.
+- **Die Auftragsleiste.** Nimm **Auf der Karte wählen** oder einen Ort aus der Liste. An einem Ort sagt jede Arbeit, was sie **Ergibt**, was sie **Braucht** und wie weit der Weg ist. Was nicht geht, sagt dir, warum; fehlt ein Vorrat, nennt es den Schritt, der zuerst kommt, etwa „Zuerst Balken behauen.“
+- **Diese Jahreszeit.** **Dieselben Aufträge wie zuletzt** (nur die Aufträge), **Form des Abends**, **Ruhetage einhalten**, **Schwerpunkt-Fertigkeit**. **Über die Meinungsverschiedenheit sprechen** und **Die Trauernden trösten** erscheinen nur, wenn sie passen.
+- **Erwartet in dieser Jahreszeit.** Was dein Plan bringen soll, und kurze Warnungen.
+- **Der runde Knopf.** Er beendet die Jahreszeit. Seine Aufschrift nennt, was noch offen ist („8 ohne Auftrag“, „Bauplan nicht festgelegt“, „Kein Familienstudierabend geplant“), und sagt **Jahreszeit beenden**, wenn nichts mehr offen ist. Solange etwas offen ist, fragt er vor dem Beenden nach und bietet dir den Weg dorthin an: **Bauplan öffnen**, **Familienstudierabend wählen**, **Weiter planen** oder trotzdem **Jahreszeit beenden**.
 - **Hinweise**, oben rechts. **Bericht** öffnet „Was in dieser Jahreszeit passiert ist“. **Nicht möglich** sagt, warum ein Auftrag abgelehnt wurde.
 - **Der Bauplan.** Die Teile der Reihe nach: Rumpf, Eingang, Decks, Räume, Teerschicht, Lichtöffnung, jeweils mit Offen, Jetzt festlegen, Festgelegt, Im Bau oder Geprüft. Neben den Optionen steht **Der Auftrag**, der Text des Spiels zu diesem Teil, mit einem Link zur Stelle auf wol.jw.org. **Das braucht es** zeigt, wie viel Material jede Wahl braucht.
 - **Die Fertigkeiten.** Zehn Fertigkeiten in vier Reihen: Bau, Holz, Teer, Nahrung. Jede sagt, was sie freischaltet und was sie vorher braucht. **Als Schwerpunkt wählen** ist dieselbe Wahl wie die **Schwerpunkt-Fertigkeit**.
-- **Anmerkungen.** Was aus dem Bibelbericht stammt und was das Spiel annimmt, mit Links, damit du jede Stelle selbst nachlesen kannst.
+- **Anmerkungen.** Was aus dem Bericht stammt und was das Spiel annimmt.
 
-<!-- Bildschirmfoto: die Auftragsleiste auf der Archenbaustelle mit „Balken behauen“ und „Balken verbinden“, jeweils mit „Ergibt“ und „Braucht“. -->
-<!-- Bildschirmfoto: der Bauplan mit dem geöffneten Teil „Rumpf“ und dem Auftrag daneben. -->
+![Die Auftragsleiste für Sem auf der Archenbaustelle: Balken behauen mit dem, was es ergibt und braucht; Balken verbinden und Teer kochen mit dem fehlenden Vorrat und dem Schritt, der zuerst kommt; Rumpf teeren ausgegraut mit Begründung.](checkpoints/how-to-play/orders-de.png)
+
+![Die Rückfrage des runden Knopfs, solange etwas offen ist: wer ohne Auftrag ist, welche Teile des Bauplans fehlen, dass kein Abend geplant ist; mit den Knöpfen Jahreszeit beenden, Weiter planen, Bauplan öffnen und Familienstudierabend wählen.](checkpoints/how-to-play/end-question-de.png)
+
+![Der Bauplan zu Beginn eines Spiels: links die sechs Teile, Rumpf und Eingang mit „Jetzt festlegen“, daneben die Optionen für Holz, Länge, Breite und Höhe des Rumpfs.](checkpoints/how-to-play/design-de.png)
+
+![Die Fertigkeiten, erste Reihe, Bau: Zimmerhandwerk und Holzverbindung gelernt, Gerüstbau teilweise gelernt, mit dem Knopf Als Schwerpunkt wählen.](checkpoints/how-to-play/skills-de.png)
 
 ## Deine ersten zwei Jahre
-
-Jahreszeit für Jahreszeit, so wie der umsichtige Spieler es macht.
 
 **Bevor es losgeht.** Das Spiel beginnt mit dem Auftrag. Lies ihn und drück dann **Die erste Jahreszeit beginnen**.
 
@@ -59,11 +62,11 @@ Jahreszeit für Jahreszeit, so wie der umsichtige Spieler es macht.
 
 **Brache.** Feldarbeit geht jetzt nicht. Fällen und transportieren, mit der **Fälltechnik** wieder als Schwerpunkt. Wähl wie jede Jahreszeit eine Form des Abends; bei **Sich vorbereiten** kommt noch ein Thema dazu.
 
-**Jahr 2.** Weiter fällen, transportieren und behauen. Früh im Jahr ist das Zimmerhandwerk gelernt, und dann kann die Familie **Balken verbinden**, also in den Rumpfrahmen einbauen. Als Nächstes kommt die **Holzverbindung** in den Schwerpunkt: Behauen und Verbinden üben sie, und der Eingang, der direkt nach dem Rahmen gebaut wird, braucht sie.
+**Jahr 2.** Früh im Jahr ist das Zimmerhandwerk gelernt, und dann kann die Familie **Balken verbinden**, also in den Rumpfrahmen einbauen. Als Nächstes kommt die **Holzverbindung** in den Schwerpunkt: Behauen und Verbinden üben sie, und der Eingang, der direkt nach dem Rahmen gebaut wird, braucht sie.
 
-**Wie aus Material die Arche wird.** Bäume fällen: Stämme im Wald. Transportieren: Stämme zur Archenbaustelle. Balken behauen: aus Stämmen werden Balken. Balken verbinden: die Balken kommen in den Bauabschnitt, der gerade dran ist. Was früher in einer Jahreszeit erarbeitet wird, kann später in derselben Jahreszeit weiterverarbeitet werden. Aber ein Schritt ohne Material bringt nichts.
+**Vom Baum zur Arche:** fällen, transportieren, behauen, verbinden. Ein Schritt ohne Material bringt nichts.
 
-**Wann die Nahrung zählt.** Die Familie isst jede Jahreszeit 8 Nahrung, zuerst aus der Nahrung, dann aus dem Archenvorrat. Am Anfang hat sie 60. Gesät wird in der Aussaat, gepflegt im Wachstum, eingebracht in der Ernte; was keiner einbringt, ist in der Brache verloren. Nahrung verdirbt auch jede Jahreszeit ein wenig. **Erwartet in dieser Jahreszeit** sagt dir, ob sie bis zur nächsten Ernte reicht.
+**Wann die Nahrung zählt.** Die Familie isst jede Jahreszeit 8 Nahrung, zuerst aus der Nahrung, dann aus dem Archenvorrat; am Anfang hat sie 60. Gesät wird in der Aussaat, gepflegt im Wachstum, eingebracht in der Ernte; was auf dem Feld bleibt, ist in der Brache verloren. **Erwartet in dieser Jahreszeit** sagt dir, ob die Nahrung bis zur nächsten Ernte reicht.
 
 **Die Warnungen unter „Erwartet in dieser Jahreszeit“:**
 
@@ -71,7 +74,8 @@ Jahreszeit für Jahreszeit, so wie der umsichtige Spieler es macht.
 - *Keine Ruhetage geplant*: Schalt **Ruhetage einhalten** wieder ein.
 - *Die Nahrung reicht nicht bis zur nächsten Ernte*: Schick gleich mehr Leute auf die Felder, solange die Felder ihre Arbeit aufnehmen. In der Aussaat: mehr Felder bestellen.
 - *Ein Bauabschnitt: Lege zuerst im Bauplan fest*: Leg den genannten Teil fest.
-- *Fällwerkzeug: Abgenutzt*, *Zimmermannswerkzeug: Stumpf* und Ähnliches: Schick jemanden mit **Zum Schmied gehen** in eine Siedlung, die einen hat. Er nimmt 6 Nahrung je Werkzeugsatz, und nur, wenn die Nahrung nach der Mahlzeit dafür reicht.
+- *In dieser Jahreszeit ist keine Fertigkeit im Schwerpunkt*: Wähl eine unter **Schwerpunkt-Fertigkeit** oder mit **Als Schwerpunkt wählen** unter **Fertigkeiten**.
+- *Fällwerkzeug: Abgenutzt*, *Zimmermannswerkzeug: Stumpf* und Ähnliches: Schick jemanden mit **Zum Schmied gehen** in eine Siedlung, die einen hat. Er nimmt 6 Nahrung je Werkzeugsatz.
 - *Mehrere von euch wollen warnen*: Der Hinweis sagt, was ein Abend zur Vorbereitung bewirkt.
 
 ## Wenn du nicht weiterkommst
@@ -79,22 +83,21 @@ Jahreszeit für Jahreszeit, so wie der umsichtige Spieler es macht.
 | Was du siehst | Der Ausweg |
 | --- | --- |
 | „… ohne Auftrag“ auf dem runden Knopf | Gib jedem von ihnen einen Auftrag. Wer keinen hat, bleibt zu Hause. |
-| Stämme, aber keine Balken | Transportier die Stämme zur Archenbaustelle und behau sie dort. |
-| Stämme liegen im Wald | Schick jemanden zum **Transportieren** vom Haufen. |
+| Stämme, aber keine Balken | **Transportier** die Stämme vom Haufen zur Archenbaustelle und behau sie dort. |
 | Die Nahrung ist ausgegangen | Beginn die Jahreszeit noch einmal mit mehr Leuten auf den Feldern, und bestell ab der nächsten Aussaat mehr. |
-| „Bauplan festlegen“ | Öffne den Bauplan und leg den Teil mit **Jetzt festlegen** fest. |
-| „Die Familie hat die Fertigkeit dafür noch nicht gelernt“ | Wähl diese Fertigkeit oder die davor als Schwerpunkt. Sie wächst nur, solange jemand die Arbeit tut, die sie übt, und immer nur eine zur Zeit. |
+| „Bauplan nicht festgelegt“ | Öffne den Bauplan und leg den Teil mit **Jetzt festlegen** fest. In der ersten Jahreszeit kommt der Bauplan zuerst, die Aufträge danach. |
+| „Die Familie hat die Fertigkeit dafür noch nicht gelernt“ | Wähl diese Fertigkeit oder die davor als Schwerpunkt. Es wächst immer nur eine Fertigkeit, und nur durch die Arbeit, die zu ihr gehört: Behauen für Zimmerhandwerk; Behauen und Verbinden für Holzverbindung und Gerüstbau; Fällen für Fälltechnik; Transportieren für Baumschlitten; Teer sammeln für Teerkochen; Teer kochen und Teeren für Rumpfbeschichtung; Felder bestellen für Feldpflege und Nahrungstrocknung; Nahrung einlagern für Vorratshaltung. |
 | Eine Region ist „Bedroht“ | Niemand darf die Jahreszeit dort beenden: Am Ende der Jahreszeit wird sie unsicher. Durchqueren geht noch. |
 | Eine Region ist „Unsicher“ | Dort kann niemand arbeiten, und ihre Haufen sind nicht erreichbar. Arbeite woanders, bis sie wieder sicher ist. |
-| Das Wort für die Einheit sinkt weiter | Lies den Hinweis, der beim Wort steht, und die Warnungen unter „Erwartet in dieser Jahreszeit“. Außer dem Abend und den Ruhetagen bietet das Spiel **Über die Meinungsverschiedenheit sprechen**, solange zwei Paare uneins sind, **Die Trauernden trösten** nach einem Todesfall und **Sich vorbereiten** mit einem Thema. |
+| Das Wort für die Einheit sinkt weiter | Tipp das Wort an, um den Hinweis zu lesen, und lies „Erwartet in dieser Jahreszeit“. Außer dem Abend und den Ruhetagen bietet das Spiel **Über die Meinungsverschiedenheit sprechen**, **Die Trauernden trösten** und **Sich vorbereiten**, jeweils wenn es passt. |
 | Eine Jahreszeit ist gescheitert | Ändere zuerst den Plan: Derselbe Plan bringt dasselbe Ergebnis. Oder geh zum Anfang eines früheren Jahres zurück (**Frühere Jahre**). |
+| Auf dem Handy haben die Bilder in der Leiste keine Namen | Tipp ein Bild an oder halt den Finger darauf, dann siehst du seinen Namen. Der Reihe nach sind es Stämme, Balken, Teer (roh), Teer (gekocht), Nahrung und Archenvorrat. |
 
 ## Gute Gewohnheiten auf lange Sicht
 
-- Wähl jede Jahreszeit eine Form des Abends. **Wie zuletzt** übernimmt nur die Aufträge.
+- Wähl jede Jahreszeit eine Form des Abends. **Dieselben Aufträge wie zuletzt** übernimmt nur die Aufträge.
 - Lass die Ruhetage an.
 - Halte eine Fertigkeit im Schwerpunkt, die die Arbeit der Familie übt, die Baufertigkeiten zuerst. Sie bleibt, bis sie gelernt ist oder du sie änderst; dann wähl die nächste.
-- Halt jeden Schritt der Holzkette gleichzeitig in Gang.
 - Sobald der Rumpfrahmen fertig ist, lass zwei aus der Familie mit dem Teer arbeiten: Sie sammeln ihn in einer Teergrube, transportieren ihn und kochen ihn, sobald **Teerkochen** gelernt ist. Die Teerschicht braucht viel davon.
 - Gefällter Wald wächst nur bis zur Hälfte nach. Fäll weiter draußen, wenn der nahe Wald dünner wird.
 - Lass das Werkzeug reparieren, wenn es **Abgenutzt** zeigt.
