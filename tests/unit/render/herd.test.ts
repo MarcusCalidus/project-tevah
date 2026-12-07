@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { kindOfFile, lodBaseOf } from '../../../src/render/models.ts';
+import { ANIMAL_BODY } from '../../../src/art/herds.ts';
+import { HERD_MOVES_FILE, kindOfFile, lodBaseOf } from '../../../src/render/models.ts';
 
 /**
- * The herd's animated files (decision 102; tools/blender/animals_build.py is their contract): what the
- * renderer will rely on when it wires them, and that today's loader leaves them alone until then.
+ * The herd's animated files (decision 102; tools/blender/animals_build.py is their contract): what
+ * render/herds.ts relies on when it plays them, and that the static model loader leaves them to it.
  */
 
 const MODELS = join(process.cwd(), 'assets', 'models');
@@ -84,10 +85,12 @@ describe('the herd files', () => {
     }
   }
 
-  it('are not taken by the static model loader for any kind it places on the map', () => {
+  it('are no kind of the static model loader: render/herds.ts loads each by its animal\'s name, with the moves', () => {
     for (const n of files) expect(kindOfFile(n)).toBeNull();
     expect(kindOfFile('herd_cow')).toBeNull();
-    // the still models the map shows today keep their kind
-    for (const n of ['cattle_standing', 'cattle_grazing', 'sheep_standing', 'sheep_grazing', 'goat_standing', 'goat_grazing']) expect(kindOfFile(n)).toBe('animal');
+    expect(HERD_MOVES_FILE).toBe('herd_moves');
+    // every animal art/herds.ts places has its file and its low-detail file, and every file is one of them
+    expect(Object.keys(ANIMAL_BODY).sort()).toEqual([...animals].sort());
+    expect([...files].sort()).toEqual([HERD_MOVES_FILE, ...animals.flatMap((a) => [`herd_${a}`, `herd_${a}_lod1`])].sort());
   });
 });

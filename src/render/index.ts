@@ -66,7 +66,6 @@ import { Crops } from './crops.ts';
 import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
 import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
-import type { ModelKind } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
@@ -677,8 +676,6 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const q = quality;
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
-    // The still animals are not drawn: the herds (herds.ts) stand where they stood.
-    const skip = new Set<ModelKind>(['animal']);
     const herdsDone = herds.load(catalog).then(() => {
       if (lastView) herds.update(lastView);
       container.dataset['herds'] = String(herds.count);
@@ -696,7 +693,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
     skyLoading = skyPromise;
     const [models, layers, skyEnv] = await Promise.all([
-      loadModels(catalog, store, skip, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
+      loadModels(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
       skyPromise,
     ]);

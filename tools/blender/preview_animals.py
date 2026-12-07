@@ -3,12 +3,8 @@
 The skinned animals are posed from the files as the game would do it: herd_<animal>.glb skinned on the
 CPU from its own joints and inverse bind matrices, the joints set by a clip of herd_moves.glb.
 
-  a_stills.png        the six still models the game loads (cattle, sheep, goat, standing and grazing):
-                      the game's tilt at its closest zoom (36 degrees), at the middle zoom (50) and
-                      from the side at eye height, stacked
   a_herd_rest.png     the six skinned animals (cow, bull, ewe, lamb, nanny, billy) in their rest pose
                       and their low-detail files behind them, at 36 degrees and from the side
-  b_old_new.png       the old still models (back row) beside the new ones (front row), 36 and side
   c_pen_desktop.png   a stone pen with the herder and a mixed herd, the game's perspective camera on a
                       20 m hex: close (36 degrees, the hex 72 % of the view's height) and the middle
                       zoom (50 degrees) enlarged 3x
@@ -29,9 +25,7 @@ from mathutils import Vector
 import animals_build as AB
 import models_animals as A
 
-OLD = os.environ.get("TEVAH_OLD_ANIMALS", "")
 HERD = ["cow", "bull", "ewe", "lamb", "nanny", "billy"]
-STILLS = ["cattle_standing", "cattle_grazing", "sheep_standing", "sheep_grazing", "goat_standing", "goat_grazing"]
 
 
 def flat(objs):
@@ -74,13 +68,11 @@ def pen_scene(P):
     P.hex_outline()
     pen = P.import_model("pen_stone")
     pen.location = (0.0, 0.0, 0.0)
-    herd_spots = [("cattle_standing", -2.6, 0.6, 0.0), ("cattle_grazing", 1.2, 1.4, math.pi), ("sheep_grazing", -1.0, -1.2, math.pi), ("sheep_standing", 0.4, -0.4, 0.0),
-                  ("sheep_grazing", 2.6, -1.0, 0.0), ("goat_standing", -3.2, -1.3, math.pi), ("goat_grazing", 3.4, 0.6, math.pi), ("sheep_standing", -0.2, 2.2, math.pi),
-                  ("goat_grazing", -6.0, -5.2, 0.2), ("sheep_grazing", -4.0, -5.6, math.pi - 0.2)]
-    for n, x, y, r in herd_spots:
-        o = P.import_model(n)
-        o.location = (x, y, 0.0)
-        o.rotation_euler = (0, 0, r)
+    herd_spots = [("cow", "idle", -2.6, 0.6, 0.0), ("cow", "eating", 1.2, 1.4, math.pi), ("ewe", "eating", -1.0, -1.2, math.pi), ("ewe", "idle", 0.4, -0.4, 0.0),
+                  ("ewe", "eating", 2.6, -1.0, 0.0), ("nanny", "idle", -3.2, -1.3, math.pi), ("billy", "eating", 3.4, 0.6, math.pi), ("ewe", "idle", -0.2, 2.2, math.pi),
+                  ("billy", "eating", -6.0, -5.2, 0.2), ("ewe", "eating", -4.0, -5.6, math.pi - 0.2)]
+    for n, clip, x, y, r in herd_spots:
+        herd(P, f"herd_{n}", clip, 1.6 if clip == "idle" else 3.0, at=(x, y), turn=r)
     P.figure_objects("villager_herder", "herd", 0.4, at=(1.2, -4.6), turn=math.pi / 2 + 0.3)
     return sc
 
@@ -88,29 +80,13 @@ def pen_scene(P):
 def run(P):
     out_dir = os.path.join(P.OUT, "animals")
     os.makedirs(out_dir, exist_ok=True)
-    # (a) the still models in a row; the skinned animals at rest with their low-detail files
-    sc = P.reset()
-    P.ground(200, Vector((0, 0, 0)))
-    for k, n in enumerate(STILLS):
-        o = P.import_model(n)
-        o.location = (-8.0 + k * 3.2, 0.0, 0.0)
-    views(P, sc, (0.0, 0.0, 0.5), 19.5, (2600, 700), os.path.join(out_dir, "a_stills"))
+    # (a) the skinned animals at rest with their low-detail files
     sc = P.reset()
     P.ground(200, Vector((0, 0, 0)))
     for k, n in enumerate(HERD):
         herd(P, f"herd_{n}", at=(-8.0 + k * 3.2, 0.0))
         herd(P, f"herd_{n}_lod1", at=(-8.0 + k * 3.2, 2.2))
     views(P, sc, (0.0, 1.1, 0.5), 19.5, (2600, 800), os.path.join(out_dir, "a_herd_rest"), ((36, 0), (4, 0)))
-    # (b) old and new
-    if OLD and os.path.isdir(OLD):
-        sc = P.reset()
-        P.ground(200, Vector((0, 0, 0)))
-        for k, n in enumerate(STILLS):
-            o = P.import_model(n)
-            o.location = (-8.0 + k * 3.2, 0.0, 0.0)
-            old = import_path(P, os.path.join(OLD, n + ".glb"))
-            old.location = (-8.0 + k * 3.2, 2.6, 0.0)
-        views(P, sc, (0.0, 1.3, 0.5), 19.5, (2600, 900), os.path.join(out_dir, "b_old_new"), ((36, 0), (4, 0)))
     # (c) the pen at game size
     sc = pen_scene(P)
     tan = math.tan(math.radians(P.FOV / 2))

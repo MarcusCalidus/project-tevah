@@ -112,7 +112,6 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   wares: 0,
   tent: 0,
   pen: 0,
-  animal: 0,
   cluster: 0,
   fence: 0,
   fieldBank: 0,

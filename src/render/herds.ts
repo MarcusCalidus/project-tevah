@@ -151,7 +151,7 @@ export class Herds {
           let s = materials.get(key);
           if (!s) {
             s = mat;
-            // Facets as the still animals show them; the colours are in the vertices.
+            // The pack's flat facets; the colours are in the vertices.
             (s as MeshStandardMaterial).flatShading = true;
             (s as MeshStandardMaterial).vertexColors = true;
             patchObject(s, 'herd');

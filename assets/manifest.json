@@ -187,50 +187,6 @@
       "sha256": "d32cbdaf2b49493703309ffd787cfa2a6a2b0f66839a6ef0565932d48364b890"
     },
     {
-      "path": "assets/models/cattle_grazing.glb",
-      "kind": "model",
-      "title": "Cattle, grazing: the cow of the pack, head down in its eating clip",
-      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "5326f9f992c4e0d4d3ae6464f1668b366b75e5b5fc5127e0dada876e08af391c"
-    },
-    {
-      "path": "assets/models/cattle_standing.glb",
-      "kind": "model",
-      "title": "Cattle, standing: the cow of the pack, in a frame of its idle clip",
-      "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "f80066af02c8be837424a49dd0d7ed8054de12b4d740be52ee445115acd21829"
-    },
-    {
       "path": "assets/models/conifer_cypress_a.glb",
       "kind": "model",
       "title": "Cypress-like conifer a: a dense, narrow, leaning column with a shoulder, a gap and a blunt round top",
@@ -1195,48 +1151,6 @@
       "sha256": "667faa45c7335452ebfe83b1bb018c5060458626fcb7117d8834910759d0b4f5"
     },
     {
-      "path": "assets/models/goat_grazing.glb",
-      "kind": "model",
-      "title": "Goat, grazing: our billy goat on the pack's skeleton, head down in the eating clip",
-      "source": "tools/blender/models_animals.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.2 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "d9782d07403bf37a0af8478661cc8663a40a38c61dc676fd1239eeb427c9c6b7"
-    },
-    {
-      "path": "assets/models/goat_standing.glb",
-      "kind": "model",
-      "title": "Goat, standing: our nanny goat on the pack's skeleton, in a frame of the idle clip",
-      "source": "tools/blender/models_animals.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.185 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "01ea4eab31d82df0dc976548fe73372b7ad9c0676f9cf119247b10d9e941fd1d"
-    },
-    {
       "path": "assets/models/grass_patch_a.glb",
       "kind": "model",
       "title": "Patch of grass tufts on open meadow, about 3 m across",
@@ -1977,48 +1891,6 @@
       "licence": "own",
       "date": "2026-12-06",
       "sha256": "8a35523c388c752e6a5ca986fd87b85fa501cce91e6c4101533974748d0dd7df"
-    },
-    {
-      "path": "assets/models/sheep_grazing.glb",
-      "kind": "model",
-      "title": "Sheep, grazing: our ewe on the pack's skeleton, head down in the eating clip",
-      "source": "tools/blender/models_animals.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "21aff0dc477d3495f27a8e110d5e8cf253d843136b81f05f3a139227493a9730"
-    },
-    {
-      "path": "assets/models/sheep_standing.glb",
-      "kind": "model",
-      "title": "Sheep, standing: our ewe on the pack's skeleton, in a frame of the idle clip",
-      "source": "tools/blender/models_animals.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "note": "Built on the skeleton and clips of Quaternius's Ultimate Animated Animal Pack (CC0). Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints); scaled 0.17 from the pack's units to metres; ambient occlusion baked into the colours; posed by the pack's clip and written as a still model",
-      "builtOn": [
-        {
-          "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
-          "author": "Quaternius",
-          "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-          "licence": "CC0-1.0",
-          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
-        }
-      ],
-      "date": "2026-12-06",
-      "sha256": "8579dc9a87579c4bea08661cc6a3c4ad277fb85f009742f34b9c7e307fc916c6"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",

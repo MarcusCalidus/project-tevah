@@ -291,7 +291,7 @@ function flattest(map: GameMap, c: Point, spots: readonly Point[], radius: numbe
   return best;
 }
 
-/** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, an animal). */
+/** A thing of the model set placed whole (a house cluster, a smithy, a tent, a pen, a stall). */
 export interface ThingPlace {
   readonly x: number;
   readonly y: number;
@@ -311,10 +311,9 @@ export interface SettlementLayout {
   /** The smith's open shelter and his wares beside it, at a settlement with a smith. */
   readonly smithy: ThingPlace | null;
   readonly wares: ThingPlace | null;
-  /** Tents, a pen of rough stones and the animals in and round it, at a settlement with tents. */
+  /** Tents and a pen of rough stones (its herd: art/herds.ts), at a settlement with tents. */
   readonly tents: ThingPlace[];
   readonly pen: ThingPlace | null;
-  readonly animals: (ThingPlace & { readonly grazing: boolean })[];
   /** Some settlements close their front with wattle fences instead of low walls (model set). */
   readonly fences: FencePlace[];
   /** One or two market stalls on open ground in the yard, their fronts to the south (model set). */
@@ -335,13 +334,13 @@ const STALL_SPOTS: readonly Point[] = [
 /**
  * A settlement. With the model set: a cluster of houses standing roof to roof at the back of the
  * yard and single dwellings close to it; the smithy and its wares to the east where the map names a
- * smith; tents to the west and a stone pen with a few standing or grazing animals to the south where
- * it names tents. The middle of the yard stays open (where a figure stands). Without the model set:
+ * smith; tents to the west and a stone pen to the south where it names tents (its herd is
+ * art/herds.ts's). The middle of the yard stays open (where a figure stands). Without the model set:
  * four or five plain dwellings round the open middle (`buildings`). A low wall across the front in
  * two runs (or, at some settlements, a wattle fence along the same line), except where the pen stands.
  */
 export function settlementLayout(map: GameMap, index: number): SettlementLayout {
-  const empty: SettlementLayout = { buildings: [], walls: [], clusters: [], dwellings: [], smithy: null, wares: null, tents: [], pen: null, animals: [], fences: [], stalls: [] };
+  const empty: SettlementLayout = { buildings: [], walls: [], clusters: [], dwellings: [], smithy: null, wares: null, tents: [], pen: null, fences: [], stalls: [] };
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'settlement') return empty;
   const c = worldCentre(hex.col, hex.row);
@@ -378,13 +377,10 @@ export function settlementLayout(map: GameMap, index: number): SettlementLayout 
   // neither sinks into a slope nor stands off it.
   const penAt = tented ? flattest(map, c, PEN_SPOTS, 0.15) : null;
   const pen = penAt ? at(penAt.x, penAt.y, m.range(-0.12, 0.12), 0.58) : null;
-  const animals: (ThingPlace & { grazing: boolean })[] = [];
-  if (pen && penAt) {
-    // Inside the pen (about 0.3 by 0.22 at this size), and two grazing just outside it.
-    const n = m.int(3, 5);
-    for (let i = 0; i < n; i++) animals.push({ ...at(penAt.x + m.range(-0.1, 0.11), penAt.y + m.range(-0.06, 0.07), m.next() < 0.5 ? 0 : Math.PI, 1), grazing: m.next() < 0.5 });
-    for (let i = 0; i < 2; i++) animals.push({ ...at(m.range(-0.42, -0.12), m.range(0.42, 0.5), m.next() < 0.5 ? 0.2 : Math.PI - 0.2, 1), grazing: true });
-  }
+  // The still animals that stood in and by the pen took their draws here: three to five inside
+  // (seven draws each) and two outside (six each). The same draws are passed over, so that the
+  // stalls, and the herds and people that keep clear of them, stay where they stand.
+  if (pen) for (let i = 0, n = 7 * m.int(3, 5) + 12; i < n; i++) m.next();
   const wy = c.y + 0.4;
   const walls: WallPlace[] = tented
     ? []
@@ -415,7 +411,7 @@ export function settlementLayout(map: GameMap, index: number): SettlementLayout 
     if (pieces.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + 0.08) || stalls.some((q) => Math.hypot(q.x - x, q.y - y) < 0.2)) continue;
     stalls.push({ x, y, rotation: m.range(-0.12, 0.12), scale: 1, variation: m.next() });
   }
-  return { buildings, walls, clusters, dwellings, smithy, wares, tents, pen, animals, fences, stalls };
+  return { buildings, walls, clusters, dwellings, smithy, wares, tents, pen, fences, stalls };
 }
 
 // ----- The building ground -----

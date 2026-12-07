@@ -210,9 +210,9 @@ def main():
         entries.extend(f_entries)
         report.extend(f_report)
         problems.extend(f_problems)
-    # the herd animals: the pack's cattle, our sheep and goats on its skeleton, still models and
-    # skinned files with their moves (tools/blender/animals_build.py)
-    if not only or any(n.startswith(("herd", "cattle", "sheep", "goat")) or n == "animals" for n in only):
+    # the herd animals: the pack's cattle, our sheep and goats on its skeleton, skinned files with
+    # their moves (tools/blender/animals_build.py)
+    if not only or any(n.startswith("herd") or n == "animals" for n in only):
         h_entries, h_report, h_problems = animals_build.build(OUT, only)
         entries.extend(h_entries)
         report.extend(h_report)

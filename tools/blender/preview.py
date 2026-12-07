@@ -25,7 +25,7 @@ writes the ark's sheets into tools/out/models/ark/ (tools/blender/preview_ark.py
 
     blender ... --python tools/blender/preview.py -- --animals
 writes the herd animals' sheets into tools/out/models/animals/ (tools/blender/preview_animals.py says
-which; set TEVAH_OLD_ANIMALS to a folder with the earlier still models for the comparison).
+which).
 
     blender ... --python tools/blender/preview.py -- --stand
 writes the stand sheets, the picture that matters for the trees: forty trees of mixed habits on one
@@ -112,7 +112,6 @@ PAGES = [
     ("houses", ["home_courtyard", "store_home", "dwelling_a", "dwelling_b", "dwelling_c", "dwelling_d"]),
     ("settlement", ["settlement_cluster_a", "settlement_cluster_b", "smithy", "smith_wares_weapons"]),
     ("camp", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "camp"]),
-    ("animals", ["cattle_standing", "cattle_grazing", "sheep_standing", "sheep_grazing", "goat_standing", "goat_grazing"]),
     ("market", [m[0] for m in models_camp.MODELS if models_camp.CATEGORY[m[0]] == "market"]),
     ("walls", ["wall_straight", "wall_end", "wall_gap", "fence_straight", "fence_end", "fence_gap"]),
     ("ground", ["trestle", "beam_stack", "plank_stack", "pegs_line"]),
@@ -877,10 +876,11 @@ def render_village():
     ground(160, Vector((0, 0, 0)))
     o = import_model("tent_family")
     o.location = (0.0, 5.0, 0.0)
-    for k, (n, x, y, r) in enumerate((("sheep_grazing", -2.0, 0.5, 0.3), ("sheep_standing", -0.6, 1.0, 2.8), ("goat_grazing", 0.8, 0.2, 0.1), ("sheep_grazing", 1.9, 1.2, 3.4), ("goat_standing", -1.4, -0.6, 0.5))):
-        a = import_model(n)
-        a.location = (x, y, 0.0)
-        a.rotation_euler = (0, 0, r)
+    for n, clip, x, y, r in (("ewe", "eating", -2.0, 0.5, 0.3), ("ewe", "idle", -0.6, 1.0, 2.8), ("billy", "eating", 0.8, 0.2, 0.1), ("ewe", "eating", 1.9, 1.2, 3.4), ("nanny", "idle", -1.4, -0.6, 0.5)):
+        # the herd's animals as the game poses them, with the pack's flat facets
+        for o in figure_objects(f"herd_{n}", clip, 1.6 if clip == "idle" else 3.0, at=(x, y), turn=r, with_props=False, moves_file="herd_moves"):
+            for poly in o.data.polygons:
+                poly.use_smooth = False
     figure_objects("villager_herder", "herd", 0.4, at=(0.5, -2.2), turn=math.pi / 2 + 0.3)
     co = ortho_view(sc, (0.0, 1.0, 1.0), PITCH_CLOSE, 0, 14.0)
     render(sc, os.path.join(out_dir, "d_herder.png"), (1800, 1400))
