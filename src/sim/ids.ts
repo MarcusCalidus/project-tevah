@@ -303,6 +303,16 @@ export const EVENT_IDS = Object.freeze([
 export type EventId = (typeof EVENT_IDS)[number];
 
 /**
+ * Events of the engine in real time (docs/rtwp-rules.md) that the season engine tells as report
+ * entries instead. Kept apart from EVENT_IDS so that the season engine's list, and the texts and
+ * tests built on it, stay as they are until the season engine is removed. Parameters:
+ * - region_threatened {region}; region_unsafe {region}; region_safe {region}: a region changed its
+ *   state at a season's end (rules section 11).
+ */
+export const RT_EVENT_IDS = Object.freeze(['region_threatened', 'region_unsafe', 'region_safe'] as const);
+export type RtEventId = (typeof RT_EVENT_IDS)[number];
+
+/**
  * Section 20 (decision 104): what an order's outlook names as given or taken (`orderOutlook`).
  * Stocks at the site and home: `logs`, `beams`, `raw_tar`, `pitch`, `larder`, `stores`. On the
  * order's hex: `pile_logs`, `pile_raw_tar` (a pile), `timber` (standing logs), `sown`, `tended`,
