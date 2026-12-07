@@ -66,6 +66,14 @@ export function linkOf(contentId: string): string | undefined {
  */
 export const START_INSTRUCTIONS: readonly string[] = ['instruction.reason', 'instruction.household', 'instruction.animals', 'instruction.food'];
 
+/**
+ * The ids of the texts that the commission shows one at a time at the start: the opening text of each event of the first
+ * turn (the commission's intro), then the instruction panels (the content ids that `report.ts` shows in the same order).
+ */
+export function commissionTextIds(events: readonly GameEvent[]): readonly string[] {
+  return [...events.map(contentIdOfEvent), ...START_INSTRUCTIONS];
+}
+
 const isKey = (key: string): key is TextKey => key in english;
 
 /** An instruction panel (title, text, mark, link) from the content index. */

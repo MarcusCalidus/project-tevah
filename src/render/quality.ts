@@ -67,10 +67,15 @@ export function softwareRenderer(f: DeviceFacts): boolean {
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(f.renderer);
 }
 
+/** A phone held in the hand: a touch screen whose shorter side is under 600 CSS pixels (an iPad in Slide Over has a wide screen and is none). The sound uses it too. */
+export function isPhoneFacts(f: DeviceFacts): boolean {
+  return f.coarsePointer && f.shortSide < 600;
+}
+
 export function guessQuality(f: DeviceFacts): QualityName {
   if (softwareRenderer(f)) return 'low';
   if (f.maxTexture > 0 && f.maxTexture < 4096) return 'low';
-  if (f.coarsePointer && f.shortSide < 600) return 'low';
+  if (isPhoneFacts(f)) return 'low';
   if (f.memory > 0 && f.memory <= 3) return 'low';
   if (f.coarsePointer) return 'medium';
   if ((f.cores > 0 && f.cores <= 4) || (f.memory > 0 && f.memory <= 4)) return 'medium';

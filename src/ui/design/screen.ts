@@ -38,6 +38,11 @@ export interface DesignScreenOptions {
   readonly readOnly?: boolean;
   /** With `readOnly`: say why (a failed season). A finished game needs no line; the design is simply what it is. */
   readonly readOnlyNote?: boolean;
+  /**
+   * Called with the content id of the instruction panel that the screen shows (`instruction.hull`, ...) every time it is drawn,
+   * and with null when the screen goes: the sound is silent while that panel is up.
+   */
+  readonly onPanel?: (content: string | null) => void;
 }
 
 export interface DesignScreen {
@@ -372,6 +377,7 @@ function parameterGroup(section: SectionId, def: DesignParameterDef, current: Pl
     cost.append(costTitle, costContent(current, section));
 
     const left = el('div', 'column column-choices');
+    options.onPanel?.(instructionKeys(section).content);
     left.append(params, cost);
     const right = el('div', 'column column-reading');
     right.append(commission(section), notices, sketch(current));
@@ -388,6 +394,7 @@ function parameterGroup(section: SectionId, def: DesignParameterDef, current: Pl
     refresh: render,
     destroy: () => {
       stop();
+      options.onPanel?.(null);
       root.replaceChildren();
     },
   };
