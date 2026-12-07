@@ -593,6 +593,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     frames++;
     container.dataset['frames'] = String(frames);
     container.dataset['mapReady'] = '1';
+    container.dataset['stumps'] = objectsRef.current.stumpsShown;
     const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
     const arkNow = ark.stats();
     container.dataset['ark'] = String(arkNow.triangles);

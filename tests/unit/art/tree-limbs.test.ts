@@ -20,8 +20,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readGlb } from '../glb.ts';
 
-const LIMB_MIN = 30;
+/**
+ * Guards what the scripts build: limbs and stubs rise 44 degrees or more, the felled trunk's boughs
+ * about 40, and measured against the trunk's own lean the shallowest of all is 40.0. The renderer may
+ * widen a crown by 1.15, which turns 39 degrees into 35.
+ */
+const LIMB_MIN = 39;
 const PAIR_DZ = 0.6;
 const PAIR_OPPOSITE = 120;
 /** Two limbs this steep or steeper make a fork (a Y), not the arms of a cross: they may part on opposite sides. */
@@ -33,14 +39,6 @@ const MIXED_APART = 45;
 const GROUND = 0.02;
 
 type V3 = [number, number, number];
-
-interface Glb {
-  nodes: { mesh?: number; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
-  meshes: { primitives: { material?: number; indices?: number; attributes: Record<string, number> }[] }[];
-  materials: { name: string }[];
-  accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }[];
-  bufferViews: { byteOffset?: number; byteStride?: number }[];
-}
 
 interface Manifest {
   files: { path: string; kind: string; source?: string }[];
@@ -59,29 +57,11 @@ const TREES = manifest.files
 
 /** The bark's triangles of one model file, as positions. */
 function barkTriangles(file: string): V3[][] {
-  const b = readFileSync(join('assets', 'models', `${file}.glb`));
-  const len = b.readUInt32LE(12);
-  const json = JSON.parse(b.subarray(20, 20 + len).toString()) as Glb;
-  const bin = b.subarray(20 + len + 8);
-  for (const n of json.nodes) {
-    if (n.mesh === undefined) continue;
-    if (n.matrix || n.scale || (n.rotation && Math.abs((n.rotation[3] ?? 1) - 1) > 1e-6)) throw new Error(`${file}: a node with a rotation or scale is not read here`);
-  }
   const tris: V3[][] = [];
-  for (const m of json.meshes) {
-    for (const p of m.primitives) {
-      if (json.materials[p.material ?? -1]?.name !== 'bark_conifer') continue;
-      const pa = json.accessors[p.attributes['POSITION'] ?? -1];
-      if (!pa) throw new Error(`${file}: no positions`);
-      const po = (json.bufferViews[pa.bufferView]?.byteOffset ?? 0) + (pa.byteOffset ?? 0);
-      const ps = json.bufferViews[pa.bufferView]?.byteStride ?? 12;
-      const pos = (i: number): V3 => [bin.readFloatLE(po + i * ps), bin.readFloatLE(po + i * ps + 4), bin.readFloatLE(po + i * ps + 8)];
-      const ia = json.accessors[p.indices ?? -1];
-      if (!ia) throw new Error(`${file}: no indices`);
-      const io = (json.bufferViews[ia.bufferView]?.byteOffset ?? 0) + (ia.byteOffset ?? 0);
-      const idx = (k: number): number => (ia.componentType === 5125 ? bin.readUInt32LE(io + k * 4) : ia.componentType === 5123 ? bin.readUInt16LE(io + k * 2) : bin.readUInt8(io + k));
-      for (let k = 0; k + 2 < ia.count; k += 3) tris.push([pos(idx(k)), pos(idx(k + 1)), pos(idx(k + 2))]);
-    }
+  for (const p of readGlb(file)) {
+    if (p.material !== 'bark_conifer') continue;
+    const at = (k: number): V3 => p.position.slice((p.index[k] ?? 0) * 3, (p.index[k] ?? 0) * 3 + 3) as V3;
+    for (let k = 0; k + 2 < p.index.length; k += 3) tris.push([at(k), at(k + 1), at(k + 2)]);
   }
   return tris;
 }

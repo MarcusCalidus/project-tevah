@@ -3,8 +3,9 @@
  * settlements, their walls, the furniture of the building ground, piles of logs and raw tar, tar
  * seeps, rocks on the hills, stones in the fords. Places come from the art's layout functions
  * (art/placement.ts); shapes come from the model library. All of it is drawn as a few batched meshes
- * (one per material), so the whole map costs a handful of draw calls, and each instance is culled on
- * its own.
+ * (one per material; the stumps and their far blocks, which sink and rise as a whole, have their own:
+ * one per stump kind and material), so the whole map costs a handful of draw calls, and each instance
+ * is culled on its own.
  *
  * What the game state changes is rebuilt per hex: the stand of a forest hex when its timber level or
  * its explored flag changes, the piles of a hex when they change. Nothing stands on an unexplored hex.
@@ -14,6 +15,7 @@
  */
 
 import { BatchedMesh, Color, Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
@@ -125,8 +127,9 @@ function patchSquash(material: Material): void {
 /**
  * The band over which a stump gives way to its far stand-in, in CSS pixels of a cut face's width at
  * the view's middle: the model above it, a square block below it. A pale round face of two or three
- * pixels is drawn as a small plus sign (CONTRIBUTING section 3). The band ends well above that, as the
- * stumps towards the view's top edge are further off and smaller. It is in pixels and not in zoom
+ * pixels is drawn as a small plus sign (CONTRIBUTING section 3). The band ends above that, but not by
+ * much for the stumps towards the view's top edge, which are further off: on a phone a face there is
+ * about 3 by 0.7 pixels halfway through the band, too flat for a plus sign. It is in pixels and not in zoom
  * because one zoom shows a stump more than twice as large on a desktop as on a phone.
  */
 export const STUMP_FADE = { from: 7, to: 5 } as const;
@@ -270,6 +273,9 @@ export class ObjectLayer {
       const id = mesh.addInstance(useNear ? nearId : farId);
       mesh.setMatrixAt(id, matrix);
       mesh.setColorAt(id, colour ?? this.tint.setRGB(1, 1, 1));
+      // A batch keeps the bounds it was first drawn with: one placed outside them (a pile at the site
+      // in a later season) would be culled as out of view. Dropping them has them made again once.
+      keepInBounds(mesh, e[12] as number, e[13] as number, e[14] as number);
       const placed: Placed = tree && farId !== nearId ? { mesh, id, near: nearId, far: farId, x: tree.x, z: tree.z } : { mesh, id };
       list.push(placed);
       placedNow.push(placed);
@@ -974,8 +980,17 @@ export class ObjectLayer {
 
   /** A stump's far stand-in: a square block, never turned, so that it stays a square on screen (the camera keeps north up). */
   private stumpBlock(owner: string, kind: StumpKind, x: number, y: number, z: number, side: number, height: number): void {
-    const block = this.library.get('stumpBlock', 0);
+    // Its top is as light as what it stands in for: a felled tree's fresh cut, or an old stump's dark wood.
+    const block = this.library.get('stumpBlock', kind === 'oldStump' ? 1 : 0);
     if (block) this.add(owner, block, this.compose(x, y, z, 0, side, height, side), null, undefined, `${kind}Block`);
+  }
+
+  /** What is drawn of the stumps now: the models, their far blocks, both (within the band), or '' where no stump stands. */
+  get stumpsShown(): '' | 'models' | 'both' | 'blocks' {
+    const drawn = (kinds: readonly StumpBatch[]): boolean => kinds.some((k) => [...this.stumpBatches[k].values()].some((b) => b.visible && b.instanceCount > 0));
+    const models = drawn(['stump', 'oldStump']);
+    const blocks = drawn(['stumpBlock', 'oldStumpBlock']);
+    return models ? (blocks ? 'both' : 'models') : blocks ? 'blocks' : '';
   }
 
   /** CSS pixels per world unit (setStumpFade); a fresh layer starts with its stumps standing. */

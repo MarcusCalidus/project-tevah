@@ -85,7 +85,7 @@ export const STAND_IN_VARIANTS: Readonly<Record<ModelKind, number>> = {
   pine: 4,
   cypress: 4,
   stump: 2,
-  stumpBlock: 1,
+  stumpBlock: 2,
   dwelling: 6,
   store: 6,
   house: 6,
@@ -396,13 +396,14 @@ function stump(variant: number): StandInPart[] {
 /**
  * A stump far out: a square block with a flat top, its sides along the map's axes. A round cut face of
  * a few pixels is drawn as a plus sign (CONTRIBUTING section 3: make it a small square). Its top is
- * darker than the cut face, so that it is less of a dot.
+ * darker than the cut face, so that it is less of a dot. Variant 0 stands for a felled tree's stump,
+ * variant 1 for an old broken one, which is brown all over.
  */
-function stumpBlock(): StandInPart[] {
+function stumpBlock(variant: number): StandInPart[] {
   const g = new BoxGeometry(1, 1, 1);
   g.translate(0, 0.5, 0);
   g.deleteAttribute('uv');
-  const top = tone('wood', 'shade').lerp(tone('bark', 'light'), 0.5);
+  const top = variant === 1 ? tone('bark', 'base').lerp(tone('bark', 'light'), 0.5) : tone('wood', 'shade').lerp(tone('bark', 'light'), 0.5);
   const side = tone('bark', 'shade');
   paint(g, (_p, n) => (n.y > 0.5 ? top : side));
   return [{ geometry: finish(g), material: 'wood' }];
@@ -709,7 +710,7 @@ export function buildStandIn(kind: ModelKind, variant: number, detail: Detail): 
     case 'stump':
       return stump(variant);
     case 'stumpBlock':
-      return stumpBlock();
+      return stumpBlock(variant);
     case 'dwelling':
     case 'store':
     case 'house':

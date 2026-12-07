@@ -121,3 +121,15 @@ test('the sun shines from the south-east at every level, also where it casts no 
   await expect(map(page)).toHaveAttribute('data-quality', 'medium');
   await expect(map(page)).toHaveAttribute('data-sun', expected);
 });
+
+test('the stumps are models close up and square blocks far out, as the player zooms', async ({ page }, testInfo) => {
+  await openFixtureShown(page, testInfo, 'fixture=late&quality=low&still=1&panel=none&hex=271&zoom=0');
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-stumps', 'models');
+  const zoomTo = (zoom: number) =>
+    page.evaluate((z) => (window as unknown as { __tevahMap: { moveTo(hex: number, o: { zoom: number; instant: boolean }): void } }).__tevahMap.moveTo(271, { zoom: z, instant: true }), zoom);
+  await zoomTo(0.6);
+  await expect(map(page)).toHaveAttribute('data-stumps', 'blocks');
+  await zoomTo(0);
+  await expect(map(page)).toHaveAttribute('data-stumps', 'models');
+});
