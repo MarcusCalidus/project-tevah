@@ -174,3 +174,21 @@ test('a failed season and the finished ark ask for no music, and the notes view 
   await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();
   await expect.poll(async () => (await said(page))?.notes).toBe(true);
 });
+
+test('the notes view opened from the play screen holds the sound, and the building music is asked for again when it closes', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=midgame&panel=none');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  expect((await said(page))?.notes).toBeUndefined();
+  // The round button for the notes stands in the strip, or in the "more" card where the window is narrow.
+  const notes = page.locator('.hud-buttons [data-focus="notes"]');
+  if ((await notes.count()) === 0) await page.locator('.hud-buttons [data-focus="more"]').click();
+  await (((await notes.count()) > 0 ? notes : page.locator('[data-focus="more-notes"]')).first()).click();
+  await expect(page.locator('.aside-notes')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
+  expect((await said(page))?.title).toBe(false);
+  await page.getByRole('button', { name: text('en', 'ui.notes.back') }).first().click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => await said(page)).toMatchObject({ title: false, map: true, texts: [] });
+  expect((await said(page))?.notes).toBeUndefined();
+});

@@ -252,6 +252,30 @@ describe('which piece plays where', () => {
     expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'release', 'hold', 'release']);
   });
 
+  it('keeps the sound held in every order the screens can come in: design to notes and back, and notes from play', () => {
+    // The screens are exclusive: the notes view replaces the design screen, it is never open over it. Two orders can happen.
+    const design = { title: false, map: false, texts: ['instruction.hull'], lines: [] as string[] };
+    const notes = { title: false, map: false, texts: [] as string[], lines: [] as string[], notes: true };
+    const held = (calls: string[]) => calls.filter((call) => call === 'hold' || call === 'release');
+    // 1. Design, then the notes view, then the map: hold, hold before release, release.
+    const a = make();
+    a.sound.situation(design);
+    a.sound.situation(notes);
+    a.sound.situation(map);
+    expect(held(a.calls)).toEqual(['hold', 'hold', 'release', 'release']);
+    // 2. The notes view closes onto the design screen (its panel is up again): held throughout, released when the design screen goes.
+    const b = make();
+    b.sound.situation(design);
+    b.sound.situation(notes);
+    b.calls.length = 0;
+    b.sound.situation(design);
+    expect(held(b.calls)).toEqual(['hold', 'release']);
+    b.calls.length = 0;
+    b.sound.situation(map);
+    expect(held(b.calls)).toEqual(['release']);
+    // Counted: two holds and two releases in all, so the engine is free at the end.
+  });
+
   it('keeps the worship piece for the worship evening that tells of the ark\'s instructions', () => {
     const cue = cueOf(lines(['worship.topic.ark_instructions']));
     expect(cue.interlude).toBe(PIECES.worship);
