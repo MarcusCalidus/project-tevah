@@ -29,7 +29,7 @@ async function countContexts(page: Page): Promise<void> {
 }
 const contexts = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __contexts: number }).__contexts);
 const said = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; quiet?: boolean; notes?: boolean } | undefined } }).__tevahSound.situation());
+  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; phase?: string; notes?: boolean } | undefined } }).__tevahSound.situation());
 
 /** The options a visit left behind, as the page stores them. */
 const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(window.localStorage.getItem('tevah.options') ?? 'null'));
@@ -167,13 +167,23 @@ test('the design screen holds the silence with the instruction panel of the open
   expect((await said(page))?.map).toBe(true);
 });
 
-test('a failed season and the finished ark ask for no music, and the notes view holds the sound', async ({ page }) => {
+test('a failed season, the closing and the notes view are reported as what they are', async ({ page }) => {
+  // A failed season: `not yet` is asked for (the phase says so), with no map in view.
   await openGame(page, 'lang=en&quality=low&fixture=design&failure=design_mismatch');
   await expect(page.locator('.aside-failure')).toBeVisible();
-  expect(await said(page)).toMatchObject({ title: false, map: false, quiet: true });
+  expect(await said(page)).toMatchObject({ title: false, map: false, phase: 'failed' });
+  // The closing: its first page, then the last panel (held), then "Look at the ark": the phase is complete throughout, the map in view.
+  await openGame(page, 'lang=en&quality=low&fixture=complete');
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  expect(await said(page)).toMatchObject({ map: true, phase: 'complete', texts: ['event.complete'] });
+  await page.locator('[data-role="next"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual(['instruction.did_so']);
+  await page.locator('[data-role="look"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect(await said(page)).toMatchObject({ map: true, phase: 'complete' });
   await openGame(page, 'lang=en&quality=low&fixture=complete&panel=none');
   await expect(page.locator('.play-screen')).toBeVisible();
-  await expect.poll(async () => (await said(page))?.quiet).toBe(true);
+  await expect.poll(async () => (await said(page))?.phase).toBe('complete');
   expect((await said(page))?.map).toBe(true);
   await openGame(page, 'lang=en');
   await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();

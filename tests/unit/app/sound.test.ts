@@ -244,20 +244,20 @@ describe('the switch', () => {
 });
 
 describe('which piece plays where', () => {
-  it('loops the title theme on the title, and names the intro as what its buttons lead to', () => {
+  it('loops the title theme on the title, and prepares nothing for what its buttons lead to', () => {
     const t = make();
     t.sound.situation(title);
     t.sound.situation(title);
     expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([`playMusic "music.title_theme" {"loop":true}`]);
-    expect(t.calls).toContain('prepare ["music.intro"]');
+    expect(t.calls.filter((call) => call.startsWith('prepare'))).toEqual(['prepare []']);
   });
 
-  it('plays the intro once under the opening text, never looped, and the building music after the first instruction panel', () => {
+  it('plays the opening once under the first text, never looped, and the building music after the first instruction panel', () => {
     const t = make();
     t.sound.situation(title);
     t.calls.length = 0;
     t.sound.situation(text('event.commission'));
-    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual(['playMusic "music.intro"']);
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual(['playMusic "music.opening"']);
     t.calls.length = 0;
     // The same text again changes nothing.
     t.sound.situation(text('event.commission'));
@@ -266,7 +266,7 @@ describe('which piece plays where', () => {
     expect(t.calls).toEqual(['hold', 'playMusic "music.seasons" {"loop":true}']);
   });
 
-  it('never begins the intro again for the same opening, but does for a new game after the title', () => {
+  it('never begins the opening again for the same opening, but does for a new game after the title', () => {
     const t = make();
     t.sound.situation(text('event.commission'));
     t.sound.situation(text('instruction.reason'));
@@ -278,7 +278,7 @@ describe('which piece plays where', () => {
     expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([]);
     t.sound.situation(title);
     t.sound.situation(text('event.commission'));
-    expect(t.calls).toContain('playMusic "music.intro"');
+    expect(t.calls).toContain('playMusic "music.opening"');
   });
 
   it('plays the building music, looped, on the map', () => {
@@ -297,35 +297,110 @@ describe('which piece plays where', () => {
     expect(t.calls.filter((call) => /playMusic|stopMusic/.test(call))).toEqual([]);
   });
 
-  it('stops the music with a fade when a season fails, and begins the building music again when the season begins again', () => {
+  const failed = { title: false, map: false, texts: [] as string[], lines: [] as string[], phase: 'failed' as const };
+
+  it('plays not yet once, not looped, as music when a season fails, and the building music from its beginning when it begins again', () => {
     const t = make();
     t.sound.situation(map);
     t.calls.length = 0;
-    t.sound.situation({ title: false, map: false, texts: [], lines: [], quiet: true });
-    t.sound.situation({ title: false, map: false, texts: [], lines: [], quiet: true });
-    expect(t.calls.filter((call) => /playMusic|stopMusic/.test(call))).toEqual(['stopMusic {"fadeMs":1500}']);
+    t.sound.situation(failed);
+    // The menu, the design screen read-only: still the failed season, nothing is asked again.
+    t.sound.situation({ ...failed, texts: ['instruction.hull'] });
+    t.sound.situation(failed);
+    expect(t.calls.filter((call) => /playMusic|stopMusic|playInterlude/.test(call))).toEqual(['playMusic "music.not_yet"']);
+    t.calls.length = 0;
     t.sound.situation(map);
-    expect(t.calls.at(-1)).toBe('playMusic "music.seasons" {"loop":true}');
+    expect(t.calls.filter((call) => /playMusic|stopMusic/.test(call))).toEqual(['playMusic "music.seasons" {"loop":true}']);
   });
 
-  it('places no music at the closing: not under its pages, not at "Look at the ark"; the ambience follows the map', () => {
+  it('plays not yet once when the page opens on a failed season, from the first asking on', () => {
+    const t = make();
+    t.sound.situation(failed);
+    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual(['playMusic "music.not_yet"']);
+  });
+
+  const closing = { title: false, phase: 'complete' as const, lines: [] as string[] };
+  const calls = (t: { calls: string[] }, pattern: RegExp): string[] => t.calls.filter((call) => pattern.test(call));
+
+  it('places the finished ark only when the closing\'s last panel has been read, once, and begins no other music there', () => {
     const t = make({ scene: () => ({ land: {}, nearness: 0 }) });
     t.sound.situation(map);
     t.calls.length = 0;
-    const closing = { title: false, quiet: true, lines: [] as string[] };
+    // The report that ends the campaign, the first page and the last panel: no music, and the last panel holds.
+    t.sound.situation({ ...closing, map: true, texts: [], lines: ['stage_finished'] });
     t.sound.situation({ ...closing, map: true, texts: ['event.complete'] });
     t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    expect(calls(t, /playMusic|playInterlude/)).toEqual([]);
+    expect(calls(t, /^(hold|release)$/)).toEqual(['hold']);
+    // "Look at the ark": the panel is read, the piece begins, once, not looped.
     t.sound.situation({ ...closing, map: true, texts: [] });
-    expect(t.calls.filter((call) => /playMusic|playInterlude/.test(call))).toEqual([]);
-    expect(t.calls.filter((call) => call.startsWith('stopMusic'))).toHaveLength(1);
-    // The panel holds as any instruction panel does, and the map stays in view.
-    expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'release']);
+    expect(calls(t, /playMusic|playInterlude/)).toEqual(['playMusic "music.finished_ark"']);
+    expect(calls(t, /^(hold|release)$/)).toEqual(['hold', 'release']);
     expect(t.timers()).toBe(1);
   });
 
-  it('plays no piece in between at a failure or the closing', () => {
-    expect(cueOf({ ...lines(['worship.prayer'], 'warned'), quiet: true }).interlude).toBeNull();
-    expect(cueOf({ ...map, quiet: true }).base).toBeNull();
+  it('keeps the finished ark going through the menu, the earlier years, the notes view and the panel, and never begins it twice', () => {
+    const t = make();
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    t.calls.length = 0;
+    t.sound.situation({ ...closing, map: false, texts: [] });
+    t.sound.situation({ ...closing, map: false, texts: [], notes: true });
+    t.sound.situation({ ...closing, map: false, texts: [] });
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    expect(calls(t, /playMusic|stopMusic|playInterlude/)).toEqual([]);
+    expect(calls(t, /^(hold|release)$/)).toEqual(['hold', 'release', 'hold', 'release']);
+  });
+
+  it('begins the finished ark in the menu over the finished campaign when the panel was read and the player goes there', () => {
+    const t = make();
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: false, texts: [] });
+    expect(calls(t, /playMusic/)).toEqual(['playMusic "music.finished_ark"']);
+  });
+
+  it('has no finished ark for a closing shown again from the title until its panel is read again, and gives the title its theme', () => {
+    const t = make();
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    t.sound.situation(title);
+    t.calls.length = 0;
+    t.sound.situation({ ...closing, map: true, texts: ['event.complete'] });
+    expect(calls(t, /playMusic|playInterlude/)).toEqual([]);
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    expect(calls(t, /playMusic/)).toEqual(['playMusic "music.finished_ark"']);
+  });
+
+  it('goes back to the building music when the campaign is played again from an earlier year', () => {
+    const t = make();
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    t.calls.length = 0;
+    t.sound.situation(map);
+    expect(calls(t, /playMusic/)).toEqual(['playMusic "music.seasons" {"loop":true}']);
+  });
+
+  it('plays the long intro nowhere, and no piece in between at a failure or the closing', () => {
+    const t = make();
+    for (const one of [title, text('event.commission'), map, failed, { ...closing, map: true, texts: [] }]) t.sound.situation(one);
+    expect(calls(t, /music\.intro/)).toEqual([]);
+    expect(cueOf({ ...lines(['worship.prayer'], 'warned'), phase: 'failed' }).interlude).toBeNull();
+    expect(cueOf({ ...lines(['worship.prayer'], 'warned'), phase: 'complete' }).interlude).toBeNull();
+  });
+
+  it('asks for each of the three pieces in its place and nowhere else', () => {
+    const t = make();
+    for (const one of [title, text('event.commission'), text('instruction.reason'), map, lines(['worship.prayer']), failed, map, { ...closing, map: true, texts: ['instruction.did_so'] }, { ...closing, map: true, texts: [] }]) t.sound.situation(one);
+    expect(calls(t, /^playMusic/)).toEqual([
+      'playMusic "music.title_theme" {"loop":true}',
+      'playMusic "music.opening"',
+      'playMusic "music.seasons" {"loop":true}',
+      'playMusic "music.not_yet"',
+      'playMusic "music.seasons" {"loop":true}',
+      'playMusic "music.finished_ark"',
+    ]);
   });
 
   it('holds the sound while the notes view is open, from the title and from play, and releases it when it closes', () => {

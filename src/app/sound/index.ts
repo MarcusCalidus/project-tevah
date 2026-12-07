@@ -1,6 +1,6 @@
 import { VOLUME_SETTLED_S } from './engine.ts';
 import type { AmbientFiles, Engine, RecordedState } from './engine.ts';
-import { PIECES, cueOf } from './situation.ts';
+import { CLOSING_PANEL, PIECES, cueOf } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
 import { createSeam } from './recorded.ts';
 import type { SceneSource } from './scene.ts';
@@ -113,17 +113,21 @@ export function createSound(options: SoundOptions): Sound {
   type Base = NonNullable<ReturnType<typeof cueOf>['base']>;
   let base: Base | null | undefined;
   let interlude: string | null = null;
-  /** The intro was asked for in this opening; it is never begun again (it is let go of when a title comes). */
-  let introAsked = false;
+  /** The opening was asked for in this opening of a game; it is never begun again (it is let go of when a title comes). */
+  let openingAsked = false;
+  /** The closing's last panel (`instruction.did_so`) has been shown: from when it is gone the finished ark may begin. */
+  let closingPanelSeen = false;
+  /** The finished ark was begun in this closing; it is never begun twice. */
+  let finishedAsked = false;
   /** The instruction panel that holds the sound now. */
   let holding: string | null = null;
   let prepared: boolean | undefined;
 
   const playBase = (next: Base): void => {
     base = next;
-    // The intro is played once; the title and the building music go round.
-    if (next === PIECES.intro) audio.playMusic(next);
-    else audio.playMusic(next, { loop: true });
+    // The opening, the not yet and the finished ark are played once; the title and the building music go round.
+    if (next === PIECES.title || next === PIECES.building) audio.playMusic(next, { loop: true });
+    else audio.playMusic(next);
   };
 
   // ------------------------------------------------------------ The scene
@@ -167,20 +171,31 @@ export function createSound(options: SoundOptions): Sound {
         if (before !== null) audio.release();
       }
 
-      // The music. The title lets a new game have its intro again.
-      if (cue.base === PIECES.title) introAsked = false;
+      // The music. The title lets a new game have its opening again, and a closing its finished ark.
+      if (cue.base === PIECES.title) openingAsked = false;
+      if (cue.base === PIECES.title || situation.phase !== 'complete') {
+        closingPanelSeen = false;
+        finishedAsked = false;
+      }
+      if (cue.instruction === CLOSING_PANEL) closingPanelSeen = true;
       let wanted: Base | null = cue.base;
-      // Under the opening text the intro is asked for once; if it has rung out, silence follows, and nothing is asked again.
-      if (wanted === PIECES.intro && base !== PIECES.intro) {
-        if (introAsked) wanted = PIECES.building;
-        else introAsked = true;
+      // Under the opening text the opening is asked for once; if it has rung out, silence follows, and nothing is asked again.
+      if (wanted === PIECES.opening && base !== PIECES.opening) {
+        if (openingAsked) wanted = PIECES.building;
+        else openingAsked = true;
+      }
+      if (wanted === PIECES.finishedArk) {
+        // Silence until the closing's last panel has been read; then the piece, once, and it goes on through the screens after it
+        // (the engine holds it under a panel and gives it back from its bar).
+        if (finishedAsked || (closingPanelSeen && cue.instruction !== CLOSING_PANEL)) finishedAsked = true;
+        else wanted = null;
       }
       if (interlude !== null && cue.interlude === null) {
         interlude = null;
         audio.endInterlude();
       }
       if (wanted === null) {
-        // A failed season or the closing: the music fades out, and nothing is placed (FINISHED_ARK_PIECE is the place for the closing's piece).
+        // The closing before its last panel has been read: the music fades out, and nothing is placed.
         if (base !== null) {
           base = null;
           audio.stopMusic({ fadeMs: FADE_OUT_MS });
@@ -191,11 +206,10 @@ export function createSound(options: SoundOptions): Sound {
         audio.playInterlude(cue.interlude, { loop: true });
       }
 
-      // What the buttons of this screen lead to: the title leads to the intro.
-      const title = cue.base === PIECES.title;
-      if (title !== prepared) {
-        prepared = title;
-        seam.prepare(title ? [PIECES.intro] : []);
+      // What the buttons of this screen lead to: nothing is prepared for now (the long intro plays nowhere).
+      if (prepared !== false) {
+        prepared = false;
+        seam.prepare([]);
       }
 
       mapView(cue.map);
