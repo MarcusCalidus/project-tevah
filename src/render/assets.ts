@@ -32,6 +32,9 @@ export const TILE_METRES: Readonly<Record<string, number>> = {
   earth_trodden: 2.0,
   sand_gravel: 2.0,
   thatch: 1.5,
+  // The ark's timber (tools/blender/ark_textures.py): eleven tiles to a bay of 25 cubits, so that a plank
+  // running over a bay border goes on without a jump in its grain.
+  wood_adzed: (25 * 0.445) / 11,
 };
 /** A material that borrows another's texture set. */
 const BORROW: Readonly<Record<string, string>> = { wood_end: 'wood_hewn' };
