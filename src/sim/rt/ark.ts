@@ -27,7 +27,7 @@ function waiting(state: Pick<RtState, 'design' | 'built'>): { readonly stage: St
  * and the events told; or the failure `design_mismatch` (the tick ends and nothing of it is kept).
  *
  * - Rules section 10: a stage that reaches its amount (tier 1's tolerance) is finished
- *   (`stage_finished`). Every design section that has not passed and whose stages are all finished
+ *   (`stage_finished`); so is one a design change finished since the last tick (`finishedUntold`). Every design section that has not passed and whose stages are all finished
  *   is compared with the commission on every tick, so that a design changed so that a stage fell away
  *   is caught too: a match passes (`section_passed`), a difference fails.
  * - When the current stage begins to wait for a design section that is not set, `design_needed` is
@@ -41,7 +41,9 @@ export function closeTick(before: RtState, after: RtState): TickResult {
   const events: RtEvent[] = [];
   const facts = factsOf(after.design);
   for (const stage of facts.list) {
-    if (isFinished(after, stage) && !isFinished(before, stage)) events.push({ id: 'stage_finished', params: { stage } });
+    // Finished in this tick, or by a design change since the last one.
+    const told = !isFinished(before, stage) || before.finishedUntold.includes(stage);
+    if (isFinished(after, stage) && told) events.push({ id: 'stage_finished', params: { stage } });
   }
   const passed = [...after.passed];
   for (const section of DESIGN_SECTIONS) {
@@ -72,5 +74,6 @@ export function closeTick(before: RtState, after: RtState): TickResult {
   }
   // Only what changed is new; the rest stays shared with the state the core froze.
   const changed = passed.length !== after.passed.length;
-  return { ok: true, state: { ...after, passed: changed ? passed : after.passed, complete, learned, focus }, events };
+  const finishedUntold = after.finishedUntold.length > 0 ? [] : after.finishedUntold;
+  return { ok: true, state: { ...after, passed: changed ? passed : after.passed, complete, learned, focus, finishedUntold }, events };
 }

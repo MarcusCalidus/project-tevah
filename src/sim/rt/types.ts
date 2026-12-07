@@ -66,7 +66,11 @@ export interface RtJob {
    * arrives at the site (rules section 9). Back to 0 when the load arrives or the errand is dropped.
    */
   readonly walkTicks: number;
-  /** The field whose bundled crop a farmer carries home, or −1 (rules section 8; round 2 of step 19). */
+  /**
+   * The field whose bundled crop a farmer carries home, or −1 (rules section 8). Written when the
+   * crop is picked up; step 21's recall reads it, when a recalled farmer lays the crop back at that
+   * field (rules section 6).
+   */
   readonly field: number;
 }
 
@@ -177,6 +181,11 @@ export interface RtState {
   readonly recentBuilt: readonly number[];
   /** Material built into stages so far in the current season; moved into `recentBuilt` at its end. */
   readonly seasonBuilt: number;
+  /**
+   * Stages that a design change finished (a smaller amount reached by what was built): told as
+   * `stage_finished` at the next tick, before their section is checked (rules section 10), then cleared.
+   */
+  readonly finishedUntold: readonly StageId[];
   /** The events of the tick that led to this state (at tick 0: the commission). */
   readonly lastEvents: readonly RtEvent[];
 }

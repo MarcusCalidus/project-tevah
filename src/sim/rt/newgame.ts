@@ -64,6 +64,7 @@ export function newRtGame(seed: number): RtState {
     built: g.built,
     recentBuilt: g.recentBuilt,
     seasonBuilt: 0,
+    finishedUntold: [],
     lastEvents: g.lastEvents,
   };
   return deepFreeze(state);

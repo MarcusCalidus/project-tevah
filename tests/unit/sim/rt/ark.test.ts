@@ -108,3 +108,26 @@ describe('rules section 10: the ark’s progress and its checks at once', () => 
     expect(five.recentBuilt).toHaveLength(4);
   });
 });
+
+describe('rules section 10: a stage that a design change finishes', () => {
+  it('is told at the next tick, before its section passes, and once', () => {
+    const longer: DesignValues = { ...commandedDesign(), hull_length: 350 };
+    const amount350 = stageAmount(longer, 'frame') ?? 0;
+    expect(amount350).toBeGreaterThan(740);
+    // The frame built past the commanded amount (720) but short of the longer hull's.
+    const s = patchRt(fedGame(1), { design: longer, built: { ...newGame(1).built, frame: 740 }, learned: ALL_SKILLS });
+    const quiet = run(s, 1);
+    expect(quiet.lastEvents).toEqual([]);
+    const back = acting(quiet, { type: 'set_design', section: 'hull', values: { hull_length: 300 } });
+    expect(back.built.frame).toBe(720);
+    expect(back.finishedUntold).toEqual(['frame']);
+    const r = tick(back);
+    expect(r.ok && ids(r.events)).toEqual([
+      ['stage_finished', 'frame'],
+      ['section_passed', 'hull'],
+    ]);
+    if (!r.ok) return;
+    expect(r.state.finishedUntold).toEqual([]);
+    expect(run(r.state, 3).lastEvents).toEqual([]);
+  });
+});
