@@ -369,3 +369,20 @@ test('"Same orders as last season" gives one stroke however many orders it copie
   await page.waitForTimeout(300);
   expect((await sounds(page)).filter((id) => id === 'sound.order_given').length).toBe(before + 1);
 });
+
+test('closing a report that has a piece in between passes no panel sound on to the engine, though one was asked for', async ({ page }) => {
+  await openFixture(page, 'early');
+  await openSeason(page);
+  // A prayer for the evening: the report tells it, and the worship piece plays under it.
+  await page.locator('#worship-format').selectOption({ index: 1 });
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.locator('.overlay')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.texts.some((id) => id.startsWith('worship.'))).toBe(true);
+  const passed = (): Promise<readonly string[]> => page.evaluate(() => (window as unknown as { __tevahSound: { passed(): readonly string[] } }).__tevahSound.passed());
+  await readAndClose(page);
+  // Asked for, because the interface asks at every close; not passed on, because the controller still knew the piece when it was asked.
+  await expect.poll(async () => (await sounds(page)).filter((id) => id === 'sound.panel_close')).toHaveLength(1);
+  expect((await passed()).filter((id) => id === 'sound.panel_close' || id === 'sound.panel_open')).toEqual([]);
+});

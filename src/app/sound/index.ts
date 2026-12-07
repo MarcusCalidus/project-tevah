@@ -227,7 +227,7 @@ export function createSound(options: SoundOptions): Sound {
       // again: `situation.season` says which). The next stage's piece is asked for twice in the same moment, in this order (the first drops the
       // waiting music, the second puts the building music back behind the new piece), and then, if the report has no piece in between of its
       // own, the cue plays. Never `playMusic` or `stopMusic` while the cue sounds. READING (the lead's, docs/development.md "Readings"): a
-      // text with a piece in between in the same report (Lamech's death, danger) keeps its piece and the cue is not played for that report; the
+      // text with a piece in between in the same report (any of them: Lamech's death, danger, the warning, a worship evening, the market) keeps its piece and the cue is not played for that report; the
       // two rotation calls are still made, because what waits behind a piece in between is the old stage's piece or the building music just as
       // it is behind the cue, and a rotation does not cut a piece in between short.
       const stageEnds = situation.phase === undefined && situation.map && situation.lines.includes(STAGE_LINE);
