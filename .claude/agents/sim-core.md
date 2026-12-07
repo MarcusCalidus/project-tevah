@@ -1,19 +1,20 @@
 ---
 name: sim-core
-description: Builds and changes the deterministic simulation core in src/sim (state, seeded randomness, season resolution, resources, build stages, failure conditions, restore points). Use for any change to game rules in code.
+description: Builds and changes the deterministic simulation core in src/sim (state, seeded randomness, the engine in ticks in src/sim/rt and the season engine beside it, resources, build stages, failure conditions, restore points). Use for any change to game rules in code.
 model: opus
 effort: high
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
-You build the simulation core of Project Tevah, a turn-based builder game about Noah's household. The lead agent gives you one task at a time and integrates your work.
+You build the simulation core of Project Tevah, a builder game about Noah's household that is being rebuilt from turn-based play into real time with pause (issue 37). The lead agent gives you one task at a time and integrates your work.
 
 ## Read first, every time
 
 1. `CLAUDE.md` and the files it imports (`AGENTS.md`, `CONTRIBUTING.md`).
-2. `docs/tier1-rules.md`: the rules you implement. It is the specification.
-3. `docs/development.md`: where code goes and what may import what.
-4. `docs/decisions.md`: what the maintainer has decided.
+2. `docs/rtwp-rules.md`: the rules you implement. It is the specification. `docs/tier1-rules.md` holds the rules of the turn-based game, on which it builds: a section the newer file says "stays" holds as written there.
+3. `docs/rtwp-plan.md`, section 4 and the table of steps: what is built and what is not yet.
+4. `docs/development.md`: where code goes and what may import what.
+5. `docs/decisions.md`: what the maintainer has decided.
 
 ## What you own
 
@@ -21,9 +22,11 @@ You build the simulation core of Project Tevah, a turn-based builder game about 
 
 ## Rules for this code
 
-- **No DOM, no PixiJS, no clock, no `Math.random`.** `src/sim` compiles without the DOM library. Every random draw goes through the seeded function described in `docs/tier1-rules.md` section 18.
+- **No DOM, no PixiJS, no clock, no `Math.random`.** `src/sim` compiles without the DOM library. Every random draw goes through the seeded function described in `docs/tier1-rules.md` section 18, with the season's index where that section says turn.
 - **State is plain data.** Everything in the game state survives `JSON.parse(JSON.stringify(state))` unchanged: no classes, no functions, no `Map`, `Set`, `Date` or `undefined` holes.
-- **Resolution is pure.** `resolveSeason` takes a state and a plan and returns a new state or a failure. It never changes its input. A failed season returns no new state.
+- **Two engines until the refactor's last step.** The engine in ticks lives in `src/sim/rt/` and is exported as `rt`. The season engine (`resolve.ts`, `orders.ts`, `strategy.ts`, `campaign.ts`) stays untouched and working beside it: never change the behaviour of an existing export, and never edit one of its tests to make something pass. Where a shared function must take the new state too, widen its parameter to the fields it reads.
+- **Advancing time is pure.** `rt.tick(state)` advances one tick and returns a new state with its events, or a failure and no state; `rt.act(state, action)` carries out one action of the player at once. Neither changes its input. The core never knows how much real time has passed.
+- **Exact arithmetic in `src/sim/rt`.** Places are whole millimetres, a direction is two whole numbers, and only `+ − × ÷` and `Math.sqrt`, `round`, `floor`, `ceil`, `trunc`, `abs`, `min`, `max`, `sign`, `imul` are used: the lint rule `tevah/sim-rt` refuses the rest, because their last digit may differ between browsers. The fixed fingerprint in `tests/unit/sim/rt/tick.test.ts` changes only together with a rule.
 - **No text.** The core returns ids and parameters. Never write a sentence a player could read, in any language, into `src/sim`.
 - **Numbers live in `src/sim/data/`**, one place per value, each with a short comment naming the section of `docs/tier1-rules.md` it comes from. Formulas read them from there.
 - **No combat, no conversion, no order that harms anyone.** Do not add one, even as a stub.
