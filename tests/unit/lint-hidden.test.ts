@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HIDDEN_PROPERTIES, HOLDERS } from '../../tools/eslint-rules/hidden.ts';
+import { HIDDEN_PROPERTIES, HOLDERS, RT_HOLDERS, RT_NAMESPACE } from '../../tools/eslint-rules/hidden.ts';
 import { lintAs } from './helpers.ts';
 
 const only = (messages: string[], rule: string) => messages.filter((m) => m.startsWith(`${rule}:`));
@@ -15,8 +15,8 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     for (const name of HOLDERS) expect(new RegExp(`\\b${name}\\b`).test(index), name).toBe(true);
   });
 
-  it('lists the three properties of the full state and the names the maintainer named', () => {
-    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['lastWarnTurn', 'preparedUntil', 'safeAfter']);
+  it('lists the properties of the full states and the names the maintainer named', () => {
+    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['changeAt', 'lastWarnSeason', 'lastWarnTurn', 'preparedUntil', 'safeAfter']);
     for (const name of ['GameState', 'Campaign', 'resolveSeason', 'endSeason', 'newGame', 'newCampaign', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
   });
 
@@ -78,7 +78,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     const view = readFileSync('src/sim/view.ts', 'utf8');
     expect(view).toMatch(/readonly unity: UnityWord/);
     expect(view).toMatch(/prepared: Readonly<Record<PrepareTopic, boolean>>/);
-    const types = readFileSync('src/sim/types.ts', 'utf8');
+    const types = readFileSync('src/sim/types.ts', 'utf8') + readFileSync('src/sim/rt/types.ts', 'utf8');
     for (const name of HIDDEN_PROPERTIES) expect(types, name).toMatch(new RegExp(`\\b${name}\\b`));
   });
 
@@ -103,6 +103,57 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     expect(await hiddenIn('src/app/probe.ts', code.replace(SIM, "'../sim/index.ts'"))).toEqual([]);
     expect(await hiddenIn('src/content/probe.ts', 'export const a = (s: { unity: number }) => s.unity;')).toEqual([]);
     expect(await hiddenIn('tests/unit/probe.ts', code)).toEqual([]);
+  });
+
+  describe('the engine in real time, rt (step 18)', () => {
+    it('names only real members of rt, which src/sim/index.ts makes from src/sim/rt/index.ts', () => {
+      const index = readFileSync('src/sim/index.ts', 'utf8');
+      expect(index).toContain("import * as rtEngine from './rt/index.ts';");
+      expect(index).toContain(`export const ${RT_NAMESPACE} = Object.freeze({ ...rtEngine });`);
+      const rtIndex = readFileSync('src/sim/rt/index.ts', 'utf8');
+      for (const name of RT_HOLDERS) expect(new RegExp(`export \\{ ${name} \\}`).test(rtIndex), name).toBe(true);
+      expect([...RT_HOLDERS].sort()).toEqual(['act', 'endSeason', 'newRtGame', 'tick']);
+      for (const name of ['RtState', 'RtRegion', 'RtTickResult', 'RtActResult']) expect(HOLDERS).toContain(name);
+    });
+
+    it.each(RT_HOLDERS)('refuses rt.%s in every layer that works from the view', async (name) => {
+      for (const path of LAYERS) {
+        expect((await hiddenIn(path, `import { rt } from ${SIM};\nexport const a = rt.${name};`)).length, `${path} ${name}`).toBeGreaterThan(0);
+        expect((await hiddenIn(path, `import { rt } from ${SIM};\nexport type A = typeof rt.${name};`)).length, `${path} type ${name}`).toBeGreaterThan(0);
+      }
+    });
+
+    it.each([
+      `import * as sim from ${SIM};\nexport const a = sim.rt.tick;`,
+      `import * as sim from ${SIM};\nexport type A = typeof sim.rt.act;`,
+      `import type { RtState } from ${SIM};\nexport type A = RtState;`,
+      `import * as sim from ${SIM};\nexport type A = sim.RtTickResult;`,
+      `import { rt as r } from ${SIM};\nexport const a = r.newRtGame;`,
+      `import { rt } from ${SIM};\nexport const { act } = rt;`,
+      `import * as sim from ${SIM};\nexport const { endSeason } = sim.rt;`,
+      `import * as sim from ${SIM};\nexport const { rt: { tick } } = sim;`,
+      `export const a = async () => { const { rt } = await import(${SIM}); return rt.tick; };`,
+      `export type A = typeof import(${SIM}).rt.tick;`,
+      `export { rt } from ${SIM};`,
+      `export { rt as engine } from ${SIM};`,
+    ])('refuses the state in real time in other spellings: %s', async (code) => {
+      expect((await hiddenIn('src/ui/probe.ts', code)).length).toBeGreaterThan(0);
+    });
+
+    it('allows the calendar, the geometry and the id list of rt', async () => {
+      const code = [
+        `import { rt } from ${SIM};`,
+        'export const a = [rt.centreOf, rt.hexAt, rt.SEASON_TICKS, rt.seasonOfTick, rt.RT_EVENT_IDS];',
+        `export type P = import(${SIM}).RtPoint;`,
+      ].join('\n');
+      for (const path of LAYERS) expect(await hiddenIn(path, code), path).toEqual([]);
+    });
+
+    it('refuses the hidden properties of the state in real time', async () => {
+      for (const name of ['changeAt', 'lastWarnSeason']) {
+        expect((await hiddenIn('src/render/probe.ts', `export const a = (s: Record<string, number>) => s.${name};`)).length, name).toBe(1);
+      }
+    });
   });
 
   it('is in force on the real configuration for every file in those folders', async () => {
