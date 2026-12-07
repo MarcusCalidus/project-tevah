@@ -222,8 +222,9 @@ export interface PropPlace {
 }
 
 /**
- * A low wattle fence along these ground points, laid in pieces of about 4 m (0.2 world units). A
- * run ends in an end piece; a gap piece leaves a way through. No stake stands proud of the weave.
+ * A low wattle fence along these ground points, laid in straight pieces of about 4 m (0.2 world
+ * units) end to end; the piece at `gap` is left out, which leaves a way through. No stake stands
+ * proud of the weave.
  */
 export interface FencePlace {
   readonly points: readonly Point[];
