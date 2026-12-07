@@ -244,12 +244,16 @@ describe('the switch', () => {
 });
 
 describe('which piece plays where', () => {
-  it('loops the title theme on the title, and prepares nothing for what its buttons lead to', () => {
+  it('loops the title theme on the title, and prepares the opening that its New game button leads to; nothing once the title is left', () => {
     const t = make();
     t.sound.situation(title);
     t.sound.situation(title);
     expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([`playMusic "music.title_theme" {"loop":true}`]);
-    expect(t.calls.filter((call) => call.startsWith('prepare'))).toEqual(['prepare []']);
+    expect(t.calls.filter((call) => call.startsWith('prepare'))).toEqual(['prepare ["music.opening"]']);
+    t.sound.situation(map);
+    expect(t.calls.filter((call) => call.startsWith('prepare'))).toEqual(['prepare ["music.opening"]', 'prepare []']);
+    // The long intro is prepared nowhere: it plays nowhere.
+    expect(t.calls.some((call) => call.includes('music.intro'))).toBe(false);
   });
 
   it('plays the opening once under the first text, never looped, and the building music after the first instruction panel', () => {

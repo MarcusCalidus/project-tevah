@@ -206,10 +206,12 @@ export function createSound(options: SoundOptions): Sound {
         audio.playInterlude(cue.interlude, { loop: true });
       }
 
-      // What the buttons of this screen lead to: nothing is prepared for now (the long intro plays nowhere).
-      if (prepared !== false) {
-        prepared = false;
-        seam.prepare([]);
+      // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing until
+      // recorded instruments exist; the long intro plays nowhere and is prepared nowhere).
+      const title = cue.base === PIECES.title;
+      if (title !== prepared) {
+        prepared = title;
+        seam.prepare(title ? [PIECES.opening] : []);
       }
 
       mapView(cue.map);
