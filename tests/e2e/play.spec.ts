@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
@@ -932,6 +932,14 @@ test.describe('the folds of each layout', () => {
     }
   });
 });
+
+for (const lang of ['en', 'de'] as const) {
+  test(`the six stocks show their names on the wide layout and not on the phone, whole, in their pebbles and clear of each other, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expectStockNames(page, lang);
+  });
+}
 
 for (const lang of ['en', 'de'] as const) {
   test(`the strip is one row at 1180, 1280, 1366 and 1440 px, with its glyphs and the whole line of the year, in ${lang}`, async ({ browser }) => {

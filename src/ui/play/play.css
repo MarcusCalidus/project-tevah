@@ -1703,23 +1703,96 @@ svg.glyph .glyph-dashed {
   font-size: 1.1875rem;
 }
 
+/* On the wide layout (desktop and tablet) and on an upright tablet each stock shows its name under its picture and number: small, whole, never broken.
+   The name under the pair keeps the pebble as narrow as the name itself, so that the strip stays one row in German too. */
+.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 0;
+  padding: 3px 16px 3px 12px;
+}
+
+.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock svg.stock-icon {
+  grid-area: 1 / 1;
+}
+
+.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock .hud-num {
+  grid-area: 1 / 2;
+  line-height: 1.1;
+}
+
+.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock .name {
+  position: static;
+  grid-area: 2 / 1 / 3 / 3;
+  justify-self: center;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  font-family: var(--font-control);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  hyphens: none;
+  overflow-wrap: normal;
+}
+
 /* Where the window is under 1440 px wide the strip is tighter (the names under the round buttons need room), so that it stays one row with a wide font too. */
 @media (max-width: 1439px) {
   .play-screen[data-layout='full'] .hud-stock {
-    padding-right: 12px;
+    padding: 3px 6px 3px 4px;
+    margin-left: -3px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stocks li:first-child .hud-stock {
+    margin-left: 0;
   }
 
   .play-screen[data-layout='full'] .hud-stock svg.stock-icon {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stock .name {
+    font-size: 0.6875rem;
   }
 
   .play-screen[data-layout='full'] .hud-stock .hud-num {
-    font-size: 1.0625rem;
+    font-size: 0.9375rem;
+  }
+
+  /* Room that is left over goes into the pebbles' padding (up to a width of 600 px); with a wide font there is none, and nothing wraps. */
+  .play-screen[data-layout='full'] .hud-stocks {
+    flex: 1 1 auto;
+    max-width: 600px;
+  }
+
+  .play-screen[data-layout='full'] .hud-stocks li {
+    flex: 1 1 auto;
+  }
+
+  .play-screen[data-layout='full'] .hud-stocks li .hud-stock {
+    width: 100%;
+  }
+
+  .play-screen[data-layout='full'] .hud-top {
+    gap: 4px;
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .play-screen[data-layout='full'] .hud-time {
+    gap: 4px;
   }
 
   .play-screen[data-layout='full'] .hud-season-chip {
-    padding-right: 14px;
+    padding-right: 10px;
   }
 
   .play-screen[data-layout='full'] .hud-season-chip svg.medal {
@@ -1736,7 +1809,7 @@ svg.glyph .glyph-dashed {
   }
 
   .play-screen[data-layout='full'] .hud-unity {
-    padding: 2px 12px;
+    padding: 2px 9px;
   }
 
   .play-screen[data-layout='full'] .hud-unity small {
@@ -1752,6 +1825,24 @@ svg.glyph .glyph-dashed {
     width: 46px;
     height: 46px;
   }
+}
+
+/* On an upright tablet (700 to 1099 px) the stocks have a row of their own: a little less than on the desktop, so that six pebbles fit with a wide font and four digits. */
+.play-screen[data-layout='mid'] .hud-stock {
+  padding: 3px 8px 3px 6px;
+}
+
+.play-screen[data-layout='mid'] .hud-stock svg.stock-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.play-screen[data-layout='mid'] .hud-stock .hud-num {
+  font-size: 1rem;
+}
+
+.play-screen[data-layout='mid'] .hud-stock .name {
+  font-size: 0.6875rem;
 }
 
 /* Under 700 px wide the two cards of the tracker lie side by side and are short, so that the middle of the map stays free. */
