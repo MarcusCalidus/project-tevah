@@ -286,3 +286,21 @@ describe('the lead’s minimums of 2026-12-07: nobody walks for crumbs', () => {
     expect(targetOf({ ...member(acting(poor, { type: 'set_role', member: 'noah', role: 'feller', zone: point }), 'noah') })).toBe(first);
   });
 });
+
+describe('rules section 5: an idle member waits at the building ground if the role’s work is there, otherwise at home', () => {
+  it('sends a feller on a bare piece of wood whose only pile a hauler has spoken for home', () => {
+    const wood = map.forests.find((h) => fedGame(1).explored[h] === 1) as number;
+    const bare = patchRt(fedGame(1), { timber: fedGame(1).timber.map(() => 0), piles: [{ hex: wood, logs: 10, rawTar: 0 }] });
+    // A hauler speaks for the pile's 10 logs (nobody adds to it: its last part).
+    const spoken = acting(withMembers(bare, { ham: { where: at(map.ark) } }), { type: 'set_role', member: 'ham', role: 'hauler' });
+    expect(member(spoken, 'ham').job.claim).toEqual({ hex: wood, cargo: 'logs', amount: 10 });
+    // The feller stands on the bare wood with nothing left to fell or haul: home, to wait.
+    const feller = acting(withMembers(spoken, { noah: { where: at(wood) } }), { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) });
+    expect(member(feller, 'noah')).toMatchObject({ doing: 'walk_home', why: 'no_timber' });
+    const home = runUntil(feller, (x) => member(x, 'noah').where.kind === 'place', 400);
+    expect(member(home, 'noah')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'no_timber' });
+    // A hewer, whose work is at the building ground, waits there.
+    const hewer = run(withMembers(fedGame(1), { shem: { where: at(map.ark), role: 'hewer' } }), 5);
+    expect(member(hewer, 'shem')).toMatchObject({ where: at(map.ark), doing: 'idle', why: 'no_logs' });
+  });
+});

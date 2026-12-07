@@ -197,14 +197,11 @@ function shortfallStep(shortfall: string | null, otherwise: WhyId): Step {
 const AT_THE_SITE: readonly RoleId[] = ['hewer', 'joiner', 'pitch_worker'];
 
 /**
- * The last line of a loop, idle (the lead's reading of 2026-12-07): a member who stands at the
- * building ground or at a pile walks home and waits there, unless the role's place of work is the
- * building ground; anyone else waits where they stand.
+ * The last line of a loop, idle (rules section 5): the member waits at the building ground if the
+ * role's work is there, and otherwise at home, wherever they stand when the loop comes to it.
  */
-function lastLine(w: Working, m: WorkingMember, here: number, why: WhyId): Step {
-  const atPile = w.piles.some((p) => p.hex === here);
-  const atSite = here === getMap().ark && (m.role === null || !AT_THE_SITE.includes(m.role));
-  return idle(why, atPile || atSite);
+function lastLine(m: WorkingMember, why: WhyId): Step {
+  return idle(why, m.role === null || !AT_THE_SITE.includes(m.role));
 }
 
 /** Rules section 5: the next step of a member who stands at a place. */
@@ -252,14 +249,14 @@ function feller(w: Working, m: WorkingMember, here: number): Step {
   if (standsInZone(w, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
   const zone = zoneLand(zoneState(w), 'wood', point, openAt(w, here));
   if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_timber');
-  if (zone.shortfall) return lastLine(w, m, here, 'no_timber');
+  if (zone.shortfall) return lastLine(m, 'no_timber');
   const timber = zone.land.filter((h) => (w.timber[h] ?? 0) > PRODUCED_MIN);
   if (timber.length > 0) {
     const full = timber.filter((h) => (w.timber[h] ?? 0) >= FELL_MIN_LOGS - PRODUCED_MIN);
     const nearest = (full.length > 0 ? nearestByWay(w, m, here, full) : null) ?? nearestByWay(w, m, here, timber);
     return nearest === null ? idle('no_way') : go(nearest, 'walk_to_work');
   }
-  return haulStep(w, m, here, zone.land, 'no_timber') ?? lastLine(w, m, here, 'no_timber');
+  return haulStep(w, m, here, zone.land, 'no_timber') ?? lastLine(m, 'no_timber');
 }
 
 /** `hauler`: fetch one load from a pile and bring it to the site, by the hauler's rule; with no pile to fetch from, idle at home. */
