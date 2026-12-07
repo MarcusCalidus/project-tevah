@@ -313,3 +313,29 @@ for (const fixture of FIXTURES_SHOWN) {
     }
   });
 }
+
+for (const lang of ['en', 'de'] as const) {
+  test(`a scripture reference in the commission is never split over two lines, with a wide font too, in ${lang}`, async ({ page }) => {
+    await open(page, 'late', lang);
+    let seen = 0;
+    const lines = (): Promise<{ refs: number; split: string[] }> =>
+      page.evaluate(() => {
+        const split: string[] = [];
+        const refs = [...document.querySelectorAll<HTMLElement>('.commission .ref')];
+        for (const ref of refs) {
+          const tops = new Set([...ref.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
+          if (tops.size > 1) split.push(ref.textContent ?? '');
+        }
+        return { refs: refs.length, split };
+      });
+    for (const section of SECTIONS) {
+      await step(page, section).click();
+      for (const run of [lines, () => withWideFont(page, lines)]) {
+        const found = await run();
+        seen += found.refs;
+        expect(found.split, `${section}: references split over two lines`).toEqual([]);
+      }
+    }
+    expect(seen, 'the commission shows references').toBeGreaterThan(0);
+  });
+}

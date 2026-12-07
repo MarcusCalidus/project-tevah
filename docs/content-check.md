@@ -144,7 +144,7 @@ These are points an agent could not settle. They are not content items. The page
 - [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
 - [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
-- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:bb21a22e · de:fc7c90af
+- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:67f9d925 · de:91a7b6d2
 - [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
 - [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
@@ -462,6 +462,7 @@ Five reads with the same fetch tool, one page each, each asking narrow yes-or-no
 - `note.assumption.ark_details` (new; decision 134): names the corner timbers and the blocks under the hull as game assumptions, and says that Genesis 6:14-16 names neither and the account does not say what the ark stood on while it was built. No reason and no building method is given. Genesis 6:14-16 is cited, not told again.
 - `note.assumption.roof_window` (changed; decision 134): the roof's edge now juts out a little over the light gap, so that the look of roof and window is labelled in one entry; the rest says the same as before.
 - `note.assumption.entrance` (changed; decision 134): "earth ramp" became the framed entrance and the ramp of earth and timber; the rest says the same as before. The entrance's parts stay in this one entry, so that each of the four parts is named once (`docs/tier1-rules.md`, section 17, items 25 and 37).
+- `note.assumption.entrance` (changed again, 2026-12-07; no new look-up): with the entrance in the roof the game draws a frame of beams round the hatch and the leaf thrown back on the roof, but no ramp, so the ramp is now named only for an entrance in a wall (side or end, where the models draw the framed doorway, the leaf and the ramp: `tools/blender/models_ark.py`, `door_side`, `door_end`, `door_top`). The title became "How the entrance looks" / „Wie der Eingang aussieht“. The text names no place for the entrance as the right one; it still says that Genesis 6:16 and 7:16 describe neither its look nor a way up.
 
 ### 2026-12-07: the music's instruments, `content` agent
 
