@@ -179,10 +179,13 @@ describe('rules sections 3 and 5: the network of ways', () => {
         const net = buildNetwork(everything, statuses({ [region]: 'threatened' }), [region]);
         let worst = 0;
         for (const h of ALL.filter((x) => walkable(x) && regionOf(x) === region)) {
-          const way = wayHome(net, h);
-          expect(way, `${h}`).not.toBeNull();
-          const out = (way ?? []).findIndex((x) => regionOf(x) !== region);
-          worst = Math.max(worst, wayTicks((way ?? []).slice(0, out + 1), HURRY_PACE));
+          const way = wayHome(net, h) ?? [];
+          expect(way.length, `${h}`).toBeGreaterThan(0);
+          // A way home may leave the region and come back into it: the member is out only after the
+          // last hex of the way that lies in the region, on the hex after it.
+          const last = way.findLastIndex((x) => regionOf(x) === region);
+          expect(last + 1, `${h}`).toBeLessThan(way.length);
+          worst = Math.max(worst, wayTicks(way.slice(0, last + 2), HURRY_PACE));
         }
         expect(worst, region).toBeLessThanOrEqual(limit);
       }
