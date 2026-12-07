@@ -95,8 +95,18 @@ function createStage(mixer: Mixer, timeline: Timeline, setup: Setup = {}): Mixer
   const track = new GainNode(context, { gain: 1 });
   const trackRoom = new GainNode(context, { gain: 1 });
   const single = setup.bus === 'sound';
-  track.connect(single ? mixer.sound : mixer.music);
-  trackRoom.connect(single ? mixer.room : mixer.musicRoom);
+  // A piece that is played louder than it is written is so as a whole, behind its own fades, and in its room too.
+  const lift = timeline.piece.lift ?? 0;
+  const lifts: GainNode[] = [];
+  const lifted = (to: AudioNode): AudioNode => {
+    if (lift === 0) return to;
+    const louder = new GainNode(context, { gain: 10 ** (lift / 20) });
+    louder.connect(to);
+    lifts.push(louder);
+    return louder;
+  };
+  track.connect(lifted(single ? mixer.sound : mixer.music));
+  trackRoom.connect(lifted(single ? mixer.room : mixer.musicRoom));
 
   // A stage that settles later may be given another arrangement, with parts that the piece as written has not.
   const settles = setup.settle;
@@ -207,6 +217,7 @@ function createStage(mixer: Mixer, timeline: Timeline, setup: Setup = {}): Mixer
       free();
       track.disconnect();
       trackRoom.disconnect();
+      for (const louder of lifts) louder.disconnect();
     },
   };
 }
