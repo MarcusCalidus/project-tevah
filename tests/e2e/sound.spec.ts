@@ -215,3 +215,19 @@ test('the switch as the very first gesture, by click and by key, turns the sound
   await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
   await expect.poll(() => contexts(page)).toBe(1);
 });
+
+test('tabbing to the switch makes no audio context, Enter turns the sound off, and Enter again turns it on and begins it', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  for (let stops = 0; stops < 30 && !(await sound(page).evaluate((node) => node === document.activeElement)); stops++) await page.keyboard.press('Tab');
+  await expect(sound(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});

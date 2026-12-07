@@ -1,6 +1,6 @@
 import { deviceFacts } from '../../render/device.ts';
 import { isPhoneFacts } from '../../render/quality.ts';
-import { SWITCH_HOOK } from './index.ts';
+import { SWITCH_HOOK, keyWakes } from './index.ts';
 import type { SoundHost } from './index.ts';
 
 /**
@@ -13,7 +13,11 @@ const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as
 export function browserHost(): SoundHost {
   return {
     gestures(listener) {
-      const heard = (event: Event): void => listener(event.target instanceof Element && event.target.closest(SWITCH_HOOK) !== null);
+      const heard = (event: Event): void => {
+        // A key that only moves the focus or modifies another key is no gesture for the sound (`QUIET_KEYS`).
+        if (event instanceof KeyboardEvent && !keyWakes(event.key)) return;
+        listener(event.target instanceof Element && event.target.closest(SWITCH_HOOK) !== null);
+      };
       for (const name of GESTURES) window.addEventListener(name, heard, { capture: true, passive: true });
       return () => {
         for (const name of GESTURES) window.removeEventListener(name, heard, { capture: true });

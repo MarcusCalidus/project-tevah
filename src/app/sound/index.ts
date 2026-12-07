@@ -52,6 +52,15 @@ export interface Sound {
 
 /** How often the map's view is read while the map is in view. */
 export const SCENE_EVERY_MS = 250;
+/**
+ * Keys that only move the focus or modify another key. They do not wake the sound: a keyboard player reaches the switch
+ * with Tab (it is several stops in), and the title theme must not sound the whole way there, nor a context be made for a
+ * player who means to turn the sound off.
+ */
+export const QUIET_KEYS: readonly string[] = ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
+/** Whether a key press wakes the sound: every key but the quiet ones. */
+export const keyWakes = (key: string): boolean => !QUIET_KEYS.includes(key);
+
 /** The one stable hook on the interface's sound switch (set by the title screen): a gesture on it is left to the switch. */
 export const SWITCH_HOOK = '[data-role="sound"]';
 /** The fade when the music stops for a failed season. */

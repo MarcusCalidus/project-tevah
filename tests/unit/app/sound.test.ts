@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
-import { createSound, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
+import { createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
@@ -182,6 +182,21 @@ describe('the switch', () => {
   it('knows the switch by one hook that the title screen sets', () => {
     expect(SWITCH_HOOK).toBe('[data-role="sound"]');
     expect(readFileSync('src/ui/title/screen.ts', 'utf8')).toContain("soundButton.dataset['role'] = 'sound'");
+  });
+
+  it('does not wake the sound for a key that only moves the focus or modifies, and wakes it for any other', () => {
+    for (const key of ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']) expect(keyWakes(key), key).toBe(false);
+    expect(QUIET_KEYS).toHaveLength(6);
+    for (const key of ['a', 'ArrowDown', 'Enter', ' ', 'Escape']) expect(keyWakes(key), key).toBe(true);
+  });
+
+  it('tabbing to the switch and turning the sound off with Enter makes no unlock', () => {
+    const t = make();
+    // The Tab presses never reach the controller (the page's listener drops them); Enter on the switch is the switch's own.
+    t.tap(true);
+    t.sound.setEnabled(false);
+    t.elapse();
+    expect(t.calls).not.toContain('unlock');
   });
 
   it('still unlocks for a gesture anywhere else first, a key press included', () => {
