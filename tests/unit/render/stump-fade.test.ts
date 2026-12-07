@@ -57,17 +57,18 @@ describe('the stumps give way to square blocks as their cut faces get small (obj
   });
 
   it('makes the old stumps’ block darker on top than the felled trees’', () => {
-    const top = (variant: number): number => {
-      const g = standInLibrary().get('stumpBlock', variant)?.parts[0]?.geometry;
-      if (!g) throw new Error('no block');
-      const [pos, colour] = [g.getAttribute('position'), g.getAttribute('color')];
-      const normal = g.getAttribute('normal');
-      for (let i = 0; i < pos.count; i++) if (normal.getY(i) > 0.5) return colour.getX(i) + colour.getY(i) + colour.getZ(i);
-      throw new Error('no top');
-    };
+    const top = (variant: number): number => topTone(standInLibrary().get('stumpBlock', variant)?.parts[0]?.geometry);
     expect(top(1)).toBeLessThan(top(0) * 0.6);
   });
 });
+
+/** How light a block's top is: the sum of its colour's three channels (for a batch, its first block's). */
+function topTone(g: BufferGeometry | undefined): number {
+  if (!g) throw new Error('no block');
+  const [normal, colour] = [g.getAttribute('normal'), g.getAttribute('color')];
+  for (let i = 0; i < normal.count; i++) if (normal.getY(i) > 0.5) return colour.getX(i) + colour.getY(i) + colour.getZ(i);
+  throw new Error('no top');
+}
 
 // ----- The shipped models in the layer, as the game places them -----
 
@@ -143,6 +144,13 @@ function shape(kind: Kind): { face: number; low: number; top: number } {
 }
 
 describe('the shipped stumps and their blocks (objects.ts STUMPS)', () => {
+  it('old stumps get the darker block, felled trees the lighter one', () => {
+    const layer = new ObjectLayer(map, library(), heights, QUALITIES.high);
+    layer.update(late);
+    expect(topTone(batches(layer, 'oldStump').block.geometry)).toBeLessThan(topTone(batches(layer, 'stump').block.geometry) * 0.6);
+    layer.dispose();
+  });
+
   for (const kind of KINDS) {
     it(`${kind}: the numbers are those of the model file at the sizes it is placed at`, () => {
       const layer = new ObjectLayer(map, library(), heights, QUALITIES.high);
