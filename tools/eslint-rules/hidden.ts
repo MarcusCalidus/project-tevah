@@ -58,7 +58,19 @@ export const HOLDERS: readonly string[] = [
  * and `prepared.violence` (yes or no), which the interface shows. The unity number and the violence level are reached
  * through the full state only, and the imports above keep that type out of these layers.
  */
-export const HIDDEN_PROPERTIES: readonly string[] = ['safeAfter', 'preparedUntil', 'lastWarnTurn', 'changeAt', 'lastWarnSeason'];
+export const HIDDEN_PROPERTIES: readonly string[] = [
+  'safeAfter',
+  'preparedUntil',
+  'lastWarnTurn',
+  'changeAt',
+  'lastWarnSeason',
+  // The engine in real time (step 20): the runs of neglected seasons and the season's yes or no for
+  // work near a settlement. Until when the household is prepared and the season of the last warning
+  // keep the names above (`preparedUntil`, `lastWarnSeason`, also on each member).
+  'worshipNeglect',
+  'restNeglect',
+  'nearSettlement',
+];
 
 const HOLDER_SET = new Set(HOLDERS);
 const HIDDEN_SET = new Set(HIDDEN_PROPERTIES);
