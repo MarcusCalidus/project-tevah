@@ -296,3 +296,54 @@ test('the short sounds are asked for at their actions: an order given, the end o
   await expect(page.locator('.play-screen')).toBeVisible();
   expect(await sounds(page)).toEqual(before);
 });
+
+/** Opens a screen from the play screen's bar: by its round button, or from the "more" card where the window folds it. */
+async function openFromBar(page: Page, name: string): Promise<boolean> {
+  const direct = page.locator(`.hud-buttons [data-focus="${name}"]`);
+  if ((await direct.count()) > 0) {
+    await direct.first().click();
+    return true;
+  }
+  // On the landscape phone "Earlier years" is offered by the menu, not by the bar: no sound of its own there (the menu has sounded).
+  if ((await page.locator('.hud-buttons [data-focus="more"]').count()) === 0) return false;
+  await page.locator('.hud-buttons [data-focus="more"]').click();
+  await page.locator(`[data-focus="more-${name}"]`).click();
+  return true;
+}
+
+test('the skills view, the menu and "Earlier years" open and close with one short sound each, and the design screen, the notes view, the commission and the selection panel with none', async ({ page }) => {
+  await openFixture(page, 'late');
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  // The selection panel is none.
+  await tapMapCentre(page);
+  await selection(page).locator('.hud-close').click();
+  expect(await sounds(page)).toEqual([]);
+  const pair = ['sound.panel_open', 'sound.panel_close'];
+  let heard = 0;
+  for (const [name, back] of [['skills', '.aside-skills [data-role="back"]'], ['menu', '.aside-title [data-role="back"]'], ['years', '.aside-restore [data-role="back"]']] as const) {
+    if (!(await openFromBar(page, name))) continue;
+    await expect(page.locator(name === 'skills' ? '.aside-skills' : name === 'menu' ? '.aside-title' : '.aside-restore')).toBeVisible();
+    await page.locator(back).click();
+    await expect(page.locator('.play-screen')).toBeVisible();
+    heard += 2;
+    expect((await sounds(page)).slice(heard - 2), name).toEqual(pair);
+    expect((await sounds(page)).length, name).toBe(heard);
+  }
+  // The notes view and the design screen: none.
+  await openFromBar(page, 'notes');
+  await expect(page.locator('.aside-notes')).toBeVisible();
+  await page.getByRole('button', { name: text('en', 'ui.notes.back') }).first().click();
+  await openFromBar(page, 'design');
+  await expect(page.locator('.commission')).toBeVisible();
+  await page.locator('.step-back').click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  expect((await sounds(page)).length).toBe(heard);
+});
+
+test('the commission and the instruction panels of a new game make no short sound', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low');
+  await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
+  await expect(dialog(page, 'commission')).toBeVisible({ timeout: 30_000 });
+  await readAndClose(page);
+  expect(await sounds(page)).toEqual([]);
+});
