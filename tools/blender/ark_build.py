@@ -15,13 +15,19 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
 
   N  = hull_length / 25 bays (8, 10, 12 or 14). Bay b (0 = west) is centred at x = (b - (N-1)/2) * 11.125.
        Bay 0 is ark_bay_end as it is; bay N-1 is ark_bay_end mirrored (scale x = -1); the rest are
-       ark_bay_mid. (Mirroring every other middle bay is allowed and breaks the repeat of the joints.)
+       ark_bay_mid. Bays 1 .. N/2 (rounded down: the entrance's bay, D) stand as they are, the middle
+       bays east of D mirrored. So two bays of a kind always meet the same way round, and the plank
+       joints of the walls are staggered across every border; the one border where a bay as it is
+       meets a mirrored one (D's east side, the seam) is planned for in D's own walls (below).
   W' = hull_width * C, H' = hull_height * C, g' = window_gap * C, n = deck_count.
   HW = 12.905 (top of the walls as built), Z1 = 0.88 (top of the lowest deck), STOREY = 4.0083.
   s  = (H' - g') / HW  (the walls' height scale), r = s * (HW - Z1) / (n * STOREY).
 
   node                          shown when                           transform (within its bay)
   frame_1 .. frame_4            stage frame, step by step             scale (1, W'/W, s)
+                                (frame_1: the blocks under the hull's edge, the sleepers and the
+                                bottom; frame_2..4: the walls, and in the end bay the corner timbers,
+                                each step to the top of its own courses)
   deck1_1, deck1_2              stage deck_1, west half then east     scale (1, W'/W, s)
   deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n)            position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
                                                                       scale (1, W'/W, r)
@@ -33,9 +39,11 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
                                 (both coated: out_1, out_2, out_3, in_1, in_2 in this order)
   roof_1                        stage window, first step              position z = H' - g', scale (1, W'/W, g'/C)
   roof_2, roof_3                stage window, west half then east     position z = H', scale (1, W'/W, 1)
+                                (the covering's lip reaches 0.12 m out over the gap on every side)
   roof_tar                      with roof_3 done, if outside coated   position z = H', scale (1, W'/W, 1)
   door_side (ark_bay_mid)       stage door, door_position = side      scale (1, W'/W, s), in the middle bay
-                                (the frame's lining, the open leaf, the earth ramp with its planks)
+                                (the heavy frame and its lining, the open leaf, the ramp of earth
+                                with planks along its slope between two edge timbers)
   door_end (ark_bay_end)        stage door, door_position = end       scale (1, W'/W, s), in the west end bay
   door_top (ark_bay_mid)        stage door, door_position = top, once position z = H', scale (1, W'/W, 1)
                                 roof_2_door stands in its bay
@@ -46,6 +54,9 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
     door_position = side  (the middle bay, from ark_bay_mid):  frame_2..4, tar_out_1..3, tar_in_1..2
     door_position = end   (the west end bay, ark_bay_end):     frame_2..4, tar_out_1..3, tar_in_1..2
     door_position = top   (the middle bay, from ark_bay_mid):  roof_2, roof_3, roof_tar
+  and bay D, at the seam, has walls of its own: with an entrance in the side its `_door` variants
+  (above); otherwise a `_seam` variant takes the place of frame_2..4 and tar_out_1..3 (ark_bay_mid
+  and its low-detail file), the same walls with their joints set for the seam.
   A wall variant leaves the opening (4 m wide, from the top of the lowest course to the foot of course
   8): two door posts at its sides in place of the uprights that would stand in it, a head beam over
   it with its ends on the door posts (in frame_3), every course over it stopping at the door posts.
@@ -66,13 +77,15 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
   ark_far.glb: the whole commanded ark (12 bays, 133.5 m), centred on the ground. Every far node
   is scaled x by N/12 and y by W'/W; a far node stands in for a bay node only once that node stands in
   every bay (until then the low-detail bay nodes show):
-    far_shell     open box of fresh planking with its bottom   for frame_1..4        scale z s
+    far_shell     open box of fresh planking with its bottom,  for frame_1..4        scale z s
+                  the blocks under it and the corner timbers
     far_floor     the top deck seen from above; origin its top for deck{n}_1/_2       position z = the top
                   (shown while the hull is open)                                     deck's height, scale z 1
     far_coat      the tarred outside of the walls             for tar_out_1..3       scale z s
     far_gap       the light gap: a dark band one cubit high   for roof_1             position z = H' - g',
                   on every side; origin the walls' top                               scale z g'/C
-    far_roof      the roof, wood; origin the roof's edge      for roof_2 and roof_3  position z = H', scale z 1
+    far_roof      the roof, wood, with its lip; origin the     for roof_2 and roof_3  position z = H', scale z 1
+                  roof's edge
     far_roof_tar  the roof's coat; origin the roof's edge     for roof_tar           position z = H', scale z 1
   No design value is built into the far file's places: no gap while none is set (and no roof), the
   floor at the design's top deck. The entrances, the inside coat, the decks below the top and the rooms
@@ -102,17 +115,24 @@ MAX_ARK_BYTES = 4 * 1024 * 1024
 SOURCE = "tools/blender/models_ark.py"
 
 
+def variant_of(n):
+    """The variant suffix of a node (`_door`, `_seam`) or ""."""
+    return next((v for v in (A.DOOR, A.SEAM) if n.endswith(v)), "")
+
+
 def base_of(n):
-    return n[: -len(A.DOOR)] if n.endswith(A.DOOR) else n
+    v = variant_of(n)
+    return n[: -len(v)] if v else n
 
 
 def compatible(n, name):
-    """Whether node n is in place when node `name` is built (for the shade baked into `name`). A `_door`
-    node stands in its base node's place: with the other `_door` nodes, never beside its base."""
-    door_bay = name.endswith(A.DOOR)
-    if n.endswith(A.DOOR) and not door_bay:
+    """Whether node n is in place when node `name` is built (for the shade baked into `name`). A variant
+    node (`_door`, `_seam`) stands in its base node's place: with the other nodes of its variant, never
+    beside its base."""
+    vn, vname = variant_of(n), variant_of(name)
+    if vn and vn != vname:
         return False
-    if door_bay and not n.endswith(A.DOOR) and (n + A.DOOR) in VARIANTS:
+    if vname and not vn and (n + vname) in VARIANTS:
         return False
     if n.startswith("deck4") and not name.startswith("deck4"):
         return False
@@ -143,8 +163,8 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
     dirs = T._hemisphere(rays)
     order = node_order(kit)
     VARIANTS.clear()
-    VARIANTS.update(n for n in order if n.endswith(A.DOOR))
-    rank = {n: order.index(base_of(n)) + (0.5 if n.endswith(A.DOOR) else 0.0) for n in order}
+    VARIANTS.update(n for n in order if variant_of(n))
+    rank = {n: order.index(base_of(n)) + (0.5 if variant_of(n) else 0.0) for n in order}
     cache = {}
     for name in order:
         ctx = tuple(n for n in order if rank[n] <= rank[name] and compatible(n, name))
@@ -167,10 +187,23 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
             for k, p in enumerate(pts):
                 # pull the sample point a little into the face, off its edges
                 centre = sum(pts, Vector()) / len(pts)
-                origin = p + (centre - p) * 0.04 + nrm * 0.01
+                pull = centre - p
+                # A side wall's corner on a bay border (planks, coat, plate) meets the next bay's (as it
+                # is or mirrored, of another kind, or the entrance's): it is pulled up or down its face
+                # by a fixed amount but not along it, and a ray that would leave the bay over the border is turned back
+                # into it (the neighbour taken as the bay's mirror), so the shade under the lip above
+                # stays and both sides of the border see alike.
+                border = abs(abs(p.x) - A.BAY / 2) < 1e-4 and abs(p.y) > A.Y_POST - 0.06 and not (kit.end and p.x < 0)
+                if border:
+                    # a fixed pull (1 cm) toward the face's middle, whatever its size (the opening splits faces)
+                    pull = Vector((0.0, pull.y, pull.z))
+                    pull = pull.normalized() * 0.25 if pull.length > 1e-6 else pull
+                origin = p + pull * 0.04 + nrm * 0.01
                 hit = 0.0
                 for d in dirs:
                     w = basis @ d
+                    if border and w.x * p.x > 0:
+                        w = Vector((-w.x, w.y, w.z))
                     loc, _n, _i, dist = tree.ray_cast(origin, w, max_dist)
                     if loc is not None:
                         hit += 1 - 0.5 * (dist / max_dist)
