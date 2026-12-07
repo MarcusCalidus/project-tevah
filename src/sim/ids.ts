@@ -341,6 +341,9 @@ export type OutlookResource = (typeof OUTLOOK_RESOURCES)[number];
 export const OUTLOOK_LIMITS = Object.freeze(['timber', 'pile', 'stock', 'stage', 'field', 'price'] as const);
 export type OutlookLimit = (typeof OUTLOOK_LIMITS)[number];
 
-/** Named prepared states (fixtures). */
-export const FIXTURES = Object.freeze(['start', 'early', 'midgame', 'design', 'late', 'complete'] as const);
+/**
+ * Named prepared states (fixtures). `stage_end` and `lamech` come with a plan of their own
+ * (`fixturePlan`): ending their season with it finishes a stage, or brings Lamech's death.
+ */
+export const FIXTURES = Object.freeze(['start', 'early', 'midgame', 'design', 'late', 'complete', 'stage_end', 'lamech'] as const);
 export type FixtureName = (typeof FIXTURES)[number];

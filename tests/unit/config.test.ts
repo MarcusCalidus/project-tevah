@@ -143,8 +143,10 @@ describe('CI (step 1b, point 9)', () => {
     expect(ci).not.toMatch(/never cancelled/i);
   });
 
-  it('runs the same gate as the laptop', () => {
-    expect(ci).toContain('run: npm run gate');
+  it('runs the same gate as the laptop, in parts: tests/unit/ci-workflow.test.ts holds the parts equal to `npm run gate`', () => {
+    // CI used to run `npm run gate` in one job; the browser tests are now split over several jobs (docs/development.md, "How CI runs the gate").
+    expect(ci).toContain('npm run test:e2e -- ');
+    expect(ci).toMatch(/^ {4}name: gate$/m);
   });
 });
 
