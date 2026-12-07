@@ -2,6 +2,7 @@
  * The title screen and the menu that opens over a running game. The flow rules are in `flow.ts`; this file
  * draws what they say. Nothing here deletes or replaces anything without the question on the screen.
  */
+import { allChecked } from '../../content/index.ts';
 import { raisedNoticeKey, savingKey } from '../controller-keys.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
 import type { Params } from '../../i18n/index.ts';
@@ -254,7 +255,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     root.setAttribute('aria-labelledby', 'title-heading');
     intro.append(heading);
     if (deps.mode === 'menu') intro.append(el('p', 'menu-heading', 'ui.menu.heading'));
-    intro.append(el('p', 'aside-notice prototype-notice', 'ui.prototype_notice'));
+    intro.append(el('p', 'aside-notice prototype-notice', allChecked() ? 'ui.prototype_notice_checked' : 'ui.prototype_notice'));
     const stored = el('p', 'title-stored');
     stored.textContent = storedText(model.stored);
     intro.append(stored);

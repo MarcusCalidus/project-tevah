@@ -20,6 +20,8 @@ export interface Hooks {
   readonly refuse: 'save_conflict' | undefined;
   /** `panel=none` with a fixture: the play screen with the plan closed and no start texts; for the finished ark, the state "Look at the ark". */
   readonly panel: 'none' | undefined;
+  /** `content=unchecked` with a fixture or `nosave=1`: every content item counts as not yet checked (`forceChecked`), to test the marks and the title's long notice in a browser. Never in a real game, which has neither. */
+  readonly content: 'unchecked' | undefined;
 }
 
 export function parseHooks(search: string): Hooks {
@@ -35,6 +37,7 @@ export function parseHooks(search: string): Hooks {
     nosave: params.get('nosave') === '1',
     panel: params.get('panel') === 'none' ? 'none' : undefined,
     failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
+    content: params.get('content') === 'unchecked' && (fixtureText || params.get('nosave') === '1') ? 'unchecked' : undefined,
     refuse: params.get('refuse') === 'save_conflict' ? 'save_conflict' : undefined,
   };
 }

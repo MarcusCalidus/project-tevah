@@ -1,4 +1,5 @@
 import { resolveLanguage, setLanguage } from '../i18n/index.ts';
+import { forceChecked } from '../content/index.ts';
 import { parseHooks } from './hooks.ts';
 import { readOptions, soundIsOn, writeOptions } from './options.ts';
 import type { OptionsStorage } from './options.ts';
@@ -30,6 +31,7 @@ import './style.css';
 const KNOWN_FIXTURES: readonly string[] = FIXTURES;
 
 const hooks = parseHooks(window.location.search);
+if (hooks.content === 'unchecked') forceChecked('none');
 
 /** Where the options are stored: nowhere with `?nosave=1`, and nowhere if the browser blocks it. */
 function optionsStorage(): OptionsStorage | undefined {

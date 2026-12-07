@@ -2,8 +2,10 @@ import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+
+import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -28,7 +30,7 @@ test('a new game: the title, the commission, and the map', async ({ page }) => {
   await page.getByRole('button', { name: text('ui.title.new_game') }).click();
   await expect(dialog(page, 'commission')).toBeVisible();
   await expect(dialog(page, 'commission')).toContainText(text('event.commission.intro'));
-  await expect(dialog(page, 'commission').locator('.check-mark')).toBeVisible();
+  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveCount(markCount(['event.commission']));
   await expect(dialog(page, 'commission').locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
   await expectLayout(page, 'commission');
   await readAndClose(page);
@@ -36,6 +38,13 @@ test('a new game: the title, the commission, and the map', async ({ page }) => {
   await expect(page).toHaveURL(/#play$/);
 });
 
+
+test('with the content unchecked the commission and every start text carry the mark', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=start&content=unchecked');
+  await expect(dialog(page, 'commission')).toBeVisible();
+  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveCount(markCount(undefined, true));
+  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveText(text('ui.not_checked_mark'));
+});
 
 test('orders by hex first and by member first, the worship evening, the forecast, the end of the season and the report', async ({ page }) => {
   await openFixture(page, 'early');
@@ -289,7 +298,7 @@ test('the start is a sequence of texts: the intro, then the four instruction pan
     const panel = dialog(page, 'commission');
     titles.push(await panel.locator('.text-title').innerText());
     await expect(panel.locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/\d+$/);
-    await expect(panel.locator('.check-mark')).toBeVisible();
+    await expect(panel.locator('.check-mark')).toHaveCount(markCount(['event.commission', ...START_INSTRUCTIONS]));
     await expectLayout(page, `start text ${step}`);
     const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
     await panel.locator('.btn-primary').click();

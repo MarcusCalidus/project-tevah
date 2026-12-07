@@ -1,9 +1,9 @@
 import { brokenWordsUnder } from './hud-helpers.ts';
 import type { Page } from '@playwright/test';
-import { contentItems, isChecked } from '../../src/content/index.ts';
+import { contentItems } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, markCount, noticeKey, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { openScreen } from './screens-harness.ts';
 
 /**
@@ -111,7 +111,7 @@ test.describe('in the pseudo-language', () => {
 test('the title shows the prototype notice, the stored game and the links; a new game asks first and then starts', async ({ page }) => {
   await openScreen(page, 'title', 'start');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
-  await expect(page.locator('.prototype-notice')).toHaveText(text('en', 'ui.prototype_notice'));
+  await expect(page.locator('.prototype-notice')).toHaveText(text('en', noticeKey()));
   // The fixture's controller holds a game and has written it, so a game is stored; a new game replaces it only after the question.
   await expect(page.locator('.title-stored')).toContainText('year 1');
   await expect(page.locator('[data-role="continue"]')).toHaveCount(0);
@@ -137,6 +137,21 @@ test('the menu offers the way back and the return to an earlier year, and asks b
   await expect(page.locator('.aside-restore')).toBeVisible();
 });
 
+test('with the content unchecked the title carries the long notice and the notes view marks every entry, as the status asks', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=start&screen=title&content=unchecked');
+  await expect(page.locator('.prototype-notice')).toHaveText(text('en', 'ui.prototype_notice'));
+  await openGame(page, 'lang=en&fixture=start&screen=notes&content=unchecked');
+  const first = contentItems.find((i) => i.kind === 'note');
+  expect(first).toBeDefined();
+  await page.locator(`.notes-item[data-id="${first?.id}"]`).click();
+  await expect(page.locator('.notes-entry .check-mark')).toHaveCount(1);
+  await openGame(page, 'lang=en&fixture=start&screen=failure&content=unchecked');
+  await expect(page.locator('.aside-failure .check-mark')).toHaveCount(1);
+  await openGame(page, 'lang=en&fixture=complete&screen=complete&content=unchecked');
+  await page.locator('[data-role="next"]').click();
+  await expect(page.locator('.aside-complete .check-mark')).toHaveCount(1);
+});
+
 test('the notes view lists every note of the content index, each with its mark when unchecked, and opens links in a new tab', async ({ page }) => {
   await openScreen(page, 'notes', 'start');
   const notes = contentItems.filter((item) => item.kind === 'note');
@@ -149,7 +164,7 @@ test('the notes view lists every note of the content index, each with its mark w
   for (const id of entryIds) {
     await page.locator(`.notes-item[data-id="${id}"]`).click();
     await expect(page.locator('.notes-entry h2')).toBeVisible();
-    await expect(page.locator('.notes-entry .check-mark')).toHaveCount(isChecked(id) ? 0 : 1);
+    await expect(page.locator('.notes-entry .check-mark')).toHaveCount(markCount([id]));
     const item = contentItems.find((i) => i.id === id);
     if (item && item.references.length > 0) {
       const links = page.locator('.notes-entry .aside-link');
@@ -207,7 +222,7 @@ test('the failure panel shows the fixed headline, the text with its link and mar
   await openScreen(page, 'failure', 'start');
   await expect(page.locator('#failure-headline')).toHaveText(text('en', 'failure.headline'));
   await expect(page.locator('.aside-failure .aside-link')).toHaveAttribute('href', /wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-  await expect(page.locator('.aside-failure .check-mark')).toHaveCount(1);
+  await expect(page.locator('.aside-failure .check-mark')).toHaveCount(markCount(['failure.headline', 'failure.food_out', 'failure.member_in_danger', 'failure.design_mismatch', 'failure.unity_lost']));
   await expect(page.locator('.aside-failure :is(button)')).not.toHaveCount(0);
 });
 
@@ -217,7 +232,7 @@ test('the completion panels come in order: the event, then Genesis 6:22, then th
   await page.locator('[data-role="next"]').click();
   await expect(page.locator('#complete-title')).toHaveText(text('en', 'instruction.did_so.title'));
   await expect(page.locator('.aside-complete .aside-link')).toHaveAttribute('href', /wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-  await expect(page.locator('.aside-complete .check-mark')).toHaveCount(1);
+  await expect(page.locator('.aside-complete .check-mark')).toHaveCount(markCount(['instruction.did_so']));
   await page.locator('[data-role="title"]').click();
   await expect(page.locator('.aside-title')).toBeVisible();
 });
