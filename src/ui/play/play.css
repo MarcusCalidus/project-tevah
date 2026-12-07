@@ -656,6 +656,15 @@ svg.glyph .glyph-dashed {
   overscroll-behavior: contain;
 }
 
+/* The member's header stands at the top of the scrolling part: what the keyboard focuses is brought into view below it, not under it. */
+.hud-select > .frame-body {
+  scroll-padding-top: 88px;
+}
+
+.play-screen[data-layout='phone'] .hud-select > .frame-body {
+  scroll-padding-top: 62px;
+}
+
 .hud-select .frame-body {
   gap: 8px;
 }

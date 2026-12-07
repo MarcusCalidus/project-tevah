@@ -314,12 +314,18 @@ test('the years to return to, with forty: the list opens at its newest year, and
     const last = buttons[buttons.length - 1]!.getBoundingClientRect();
     const overflows = list.scrollHeight > list.clientHeight + 1;
     const newestInView = last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
+    const allInView = buttons.every((n) => { const r = n.getBoundingClientRect(); return r.top >= box.top - 1 && r.bottom <= box.bottom + 1; });
+    const focusedYear = (document.activeElement as HTMLElement | null)?.dataset['year'] ?? '';
     // Scrolled to the top, the first button stands clear of the box's edge by more than its ring (3 px and 2 px of offset).
     list.scrollTop = 0;
     const first = buttons[0]!.getBoundingClientRect();
-    return { count: buttons.length, overflows, newestInView, left: first.left - box.left, top: first.top - box.top };
+    return { count: buttons.length, overflows, allInView, focusedYear, newestInView, left: first.left - box.left, top: first.top - box.top };
   });
   expect(found.count).toBe(40);
+  // Either the list scrolls (and then it stands at its end), or all forty fit in view; on the low phone they cannot all fit.
+  expect(found.overflows || found.allInView, 'the list scrolls or shows every year').toBe(true);
+  if ((page.viewportSize()?.height ?? 900) <= 500) expect(found.overflows, 'forty years do not fit on a low phone: the list scrolls').toBe(true);
+  expect(found.focusedYear, 'the focus is on the newest year').toBe('40');
   expect(found.newestInView, 'the newest year is in view when the dialog opens').toBe(true);
   expect(found.left, 'room for the ring at the left').toBeGreaterThanOrEqual(5);
   expect(found.top, 'room for the ring above').toBeGreaterThanOrEqual(5);

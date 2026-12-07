@@ -1,3 +1,4 @@
+import { isMarked } from '../i18n/index.ts';
 import { splitReferences } from './reference-split.ts';
 
 /** The DOM side of src/ui/reference-split.ts: each reference of a drawn text is put in a span that does not break (`.ref`, play.css). */
@@ -11,7 +12,7 @@ export function wrapReferences(root: Node): void {
     if (!parent || parent.closest('.ref, script, style, textarea')) continue;
     // (The pseudo-language marks every text with brackets that must stay in one piece; it is not played, so it is left as it is.)
     const own = node.textContent ?? '';
-    if (/\d:\d/.test(own) && !own.includes('⟦')) found.push(node as Text);
+    if (/\d:\d/.test(own) && !isMarked(own)) found.push(node as Text);
   }
   for (const node of found) {
     const pieces = splitReferences(node.textContent ?? '');
