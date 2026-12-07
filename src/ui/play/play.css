@@ -1853,7 +1853,7 @@ svg.glyph .glyph-dashed {
  * their round button (the card that hangs from the strip, which stops above the end button), and the selection panel scrolls inside itself.
  */
 .play-screen[data-layout='compact'] .hud-tracker {
-  width: 270px;
+  width: 340px;
 }
 
 .play-screen[data-layout='compact'] svg.ark-pic {
@@ -1873,11 +1873,38 @@ svg.glyph .glyph-dashed {
   min-height: 120px;
 }
 
+/* The card ends above the notices under it and the end button (124 px and its gaps), and scrolls inside itself. */
 .play-screen[data-layout='compact'] .popover-season {
-  max-height: calc(100dvh - var(--strip-h, 62px) - 124px - 36px);
+  max-height: max(160px, calc(100dvh - var(--strip-h, 62px) - var(--notices-h, 0px) - 190px));
+}
+
+/* While the card of "this season" is open, the member's panel steps aside (it comes back when the card closes): the two do not fit one above the other. */
+.play-screen[data-layout='compact'][data-season='true'] .hud-select {
+  display: none;
+}
+
+/* While the question about ending the season is asked, its panel takes the width of the row: the round button of "this season" waits (the question has its own way to the evening's choice). */
+.play-screen[data-layout='compact'] .hud-bottom:has(.hud-confirm) .hud-btn {
+  display: none;
+}
+
+/* Under 1180 px the right column is a little narrower, so that it never reaches the last portrait's name tag. */
+@media (max-width: 1179px) {
+  .play-screen[data-layout='compact'] .hud-right {
+    width: 440px;
+  }
 }
 
 @media (max-height: 659px) {
+  .play-screen[data-layout='compact'] .hud-card .go {
+    margin-top: 2px;
+    padding: 5px 12px;
+  }
+
+  .play-screen[data-layout='compact'] .hud-card .frame-body {
+    padding: 4px 12px 6px;
+  }
+
   .play-screen[data-layout='compact'] svg.ark-pic {
     width: 110px;
     margin-bottom: 0;
@@ -2746,6 +2773,14 @@ button.hud-season-chip[aria-expanded='true'] {
   white-space: nowrap;
   hyphens: none;
   color: var(--ui-text);
+}
+
+/* The button that opens "this season" stands over the map, not on the strip: its name sits on a small plaster tag, so that it reads over trees and fields. */
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .hud-bottom .hud-btn .btn-name {
+  padding: 1px 6px 2px;
+  background: var(--ui-plaster);
+  border-radius: var(--ui-r-small);
+  box-shadow: 0 1px 3px var(--ui-shadow);
 }
 
 /* Where there is room (every layout but the landscape phone) the name stands under each round button, so a touch player sees it too. */

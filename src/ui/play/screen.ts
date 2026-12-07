@@ -393,6 +393,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     // Where the selection panel is open the tracker steps aside on a window with little room (see play.css).
     root.dataset['panel'] = String(ui.hexOpen && !failed && !viewing);
     root.dataset['popover'] = String(ui.popover !== null);
+    root.dataset['season'] = String(ui.popover === 'season');
     root.dataset['selection'] = String(ui.hexOpen && ui.hex !== null && !failed && !viewing);
 
     if (failed) ui.popover = null;

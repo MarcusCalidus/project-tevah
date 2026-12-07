@@ -79,7 +79,7 @@ for (const size of SIZES) {
           const out: string[] = [];
           if (r.bottom > window.innerHeight + 0.5 || r.top < -0.5 || r.right > window.innerWidth + 0.5) out.push(`${name} is outside the window: ${JSON.stringify(r)}`);
           const end = document.querySelector('.hud-end')?.getBoundingClientRect();
-          if (end && r.bottom > end.top + 0.5 && r.right > end.left + 0.5 && r.left < end.right - 0.5) out.push(`${name} lies over the end button`);
+          if (end && selector !== '.hud-end' && r.bottom > end.top + 0.5 && r.right > end.left + 0.5 && r.left < end.right - 0.5) out.push(`${name} lies over the end button`);
           return out;
         }, { name, selector });
       expect(await check('the card of this season', '.popover-season'), where).toEqual([]);
@@ -87,8 +87,16 @@ for (const size of SIZES) {
       await expectLayout(page, `the season card, ${where}`);
       await page.keyboard.press('Escape');
       await expect(season).toBeHidden();
-      // A member's panel: inside the window, scrolling inside itself.
+      // A member's panel: inside the window, scrolling inside itself. While the season card is open it steps aside, and the end button stays in view.
       await tile(page, 'noah').click();
+      await expect(selection(page)).toBeVisible();
+      await toggle.click();
+      await expect(season).toBeVisible();
+      await expect(selection(page)).toBeHidden();
+      expect(await check('the card of this season, with a member chosen', '.popover-season'), where).toEqual([]);
+      expect(await check('the end button', '.hud-end'), where).toEqual([]);
+      await toggle.click();
+      await expect(season).toBeHidden();
       await expect(selection(page)).toBeVisible();
       expect(await check('the selection panel', '.hud-select'), where).toEqual([]);
       await expectLayout(page, `the selection panel, ${where}`);
@@ -96,6 +104,19 @@ for (const size of SIZES) {
         const body = document.querySelector('.hud-select > .frame-body') as HTMLElement | null;
         return body && body.scrollHeight > body.clientHeight + 1 && getComputedStyle(body).overflowY !== 'auto' ? ['the panel is cut and does not scroll'] : [];
       }))), `${where}, wide font`).toEqual([]);
+    });
+
+    test(`the question about ending the season is in view, and the button of this season waits, at ${where}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openFixture(page, 'midgame', lang);
+      if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+      await page.locator('.hud-end').click();
+      const confirm = page.locator('.hud-confirm');
+      await expect(confirm).toBeVisible();
+      await expect(page.locator('.hud-season-btn')).toBeHidden();
+      const inside = await confirm.evaluate((node) => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth && r.left >= 0; });
+      expect(inside, `the question is inside the window, ${where}`).toBe(true);
+      await expectLayout(page, `the question, ${where}`);
     });
 
     test(`the commission fits the window or scrolls inside itself with its button in view, at ${where}`, async ({ page }) => {

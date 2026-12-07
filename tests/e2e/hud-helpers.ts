@@ -125,7 +125,14 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         const n = notice.getBoundingClientRect();
         for (const other of document.querySelectorAll<HTMLElement>('.hud-select, .hud-plan, .hud-season, .hud-confirm, .hud-end, .hud-card, .hud-top, .hud-family .tile, .popover, .hud-notice')) {
           if (other === notice || !visible(other)) continue;
-          if (covers(n, other.getBoundingClientRect())) out.push(`${other.className} lies over a notice`);
+          // What a card that scrolls inside itself holds out of sight (the plan's lines in the season card) is clipped by the card.
+          let box = other.getBoundingClientRect();
+          const card = other.closest('.popover');
+          if (card && card !== other) {
+            const c = card.getBoundingClientRect();
+            box = new DOMRect(Math.max(box.left, c.left), Math.max(box.top, c.top), Math.max(0, Math.min(box.right, c.right) - Math.max(box.left, c.left)), Math.max(0, Math.min(box.bottom, c.bottom) - Math.max(box.top, c.top)));
+          }
+          if (covers(n, box)) out.push(`${other.className} lies over a notice`);
         }
       }
       const tracker = document.querySelector<HTMLElement>('.hud-tracker');
@@ -210,6 +217,9 @@ export async function expectStockNames(page: Page, lang: Lang): Promise<void> {
       const top = document.querySelector('.hud-top')!;
       // On `full` and `compact` the whole strip is one row; on `mid` the stocks have a row of their own, and the six pebbles stand on one line.
       const parts = layout === 'full' || layout === 'compact' ? [...top.querySelectorAll('.hud-stocks, .hud-time')] : [...top.querySelectorAll('.hud-stock')];
+      // Always: the six pebbles stand on one line (the strip itself may be two rows with a wide font under 1180 px).
+      const centres = [...top.querySelectorAll('.hud-stock')].map((n) => n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2);
+      if (Math.max(...centres) - Math.min(...centres) > 12) out.push('the six stocks are not on one row');
       const rows = new Set(parts.map((n) => Math.round((n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2) / 24))).size;
       if (rows !== 1) out.push(`the strip is on ${rows} rows`);
       if (top.scrollWidth > top.clientWidth) out.push('the strip is wider than its box');
