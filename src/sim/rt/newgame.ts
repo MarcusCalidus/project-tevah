@@ -1,4 +1,4 @@
-import { THREAT_WINDOW_SEASONS } from '../data/rt.ts';
+import { COMING_HOME_FIRST_SEASON, THREAT_WINDOW_SEASONS } from '../data/rt.ts';
 import { getMap } from '../mapgen.ts';
 import { newGame } from '../newgame.ts';
 import type { RegionState } from '../types.ts';
@@ -16,11 +16,13 @@ function regionOf(r: RegionState, season: number): RtRegion {
 }
 
 /**
- * The routine of a new campaign (rules section 7, decision 172): rest days on, no worship evening
- * arranged, and the first coming home due at tick 0, when all eight are at home: the family is
- * gathered, and at the first tick it rests (or holds its evening first, if one is arranged before)
- * before it goes to work. Until an evening is arranged the seasons count as worship neglected, from
- * the first; rest counts as kept, since the family is called home with rest days on.
+ * The routine of a new campaign (rules section 7, decision 172, and the lead's reading of 2026-12-08):
+ * rest days on, no worship evening arranged, all eight at home and nobody held there: work begins at
+ * the first tick. An evening arranged at tick 0 is held at once, for its 12 seconds, with no rest stay
+ * after it (the family has not worked yet); one arranged later calls the family at once. Until an
+ * evening is arranged the seasons count as worship neglected, from the first; with rest days on, rest
+ * counts as kept from the first season without any stay. The next coming home on the calendar is due
+ * at the start of the `fallow` season of year 3.
  */
 function firstRoutine(nextTopic: number): RtRoutine {
   return {
@@ -28,12 +30,13 @@ function firstRoutine(nextTopic: number): RtRoutine {
     next: 0,
     topic: nextTopic,
     rest: true,
-    dueSeason: 0,
-    stay: 'gathered',
-    callDue: 0,
+    dueSeason: COMING_HOME_FIRST_SEASON,
+    stay: 'none',
+    callDue: -1,
+    offCalendar: false,
     ends: -1,
     evening: null,
-    withRest: true,
+    withRest: false,
     last: null,
     lastSeason: -1,
     different: false,
@@ -46,9 +49,8 @@ function firstRoutine(nextTopic: number): RtRoutine {
  * A new campaign in real time at tick 0, the first tick of the sowing season of year 1: every value
  * is read from `newGame`, so the two engines start alike (the turn 0 is season 0, a turn is a season's
  * index), with everybody at home, in no role and with no zone, carrying nothing (rules section 4),
- * and the fields with nothing reaped or bundled. The family is gathered for its first coming home
- * (`firstRoutine`). The commission is in `lastEvents`. The campaign starts paused; the controller asks
- * for ticks.
+ * and the fields with nothing reaped or bundled; the routine as `firstRoutine` has it. The commission
+ * is in `lastEvents`. The campaign starts paused; the controller asks for ticks.
  */
 export function newRtGame(seed: number): RtState {
   const g = newGame(seed);

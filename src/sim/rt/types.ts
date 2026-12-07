@@ -156,12 +156,22 @@ export interface RtRoutine {
   readonly topic: number;
   /** Rest days on or off. */
   readonly rest: boolean;
-  /** The index of the season at whose start the next coming home is due. */
+  /** The index of the season at whose start the next coming home on the calendar is due (11, 23, 35 …). */
   readonly dueSeason: number;
   /** Where the coming home under way stands. */
   readonly stay: StayStage;
-  /** While `called` or `gathered`: the tick by which every member is to be home; −1 otherwise. */
+  /**
+   * While a coming home is under way: the tick it was called for, by which every member is to be home
+   * (the calendar's due moment, or the tick an evening arranged later called the family at once; 0
+   * for the evening of the start, which has no rest stay); −1 while nothing is under way.
+   */
   readonly callDue: number;
+  /**
+   * Whether the coming home under way is off the calendar: an evening arranged later, or one held
+   * after its due moment (put off). After such a stay the next date is skipped when it falls less than
+   * COMING_HOME_GAP_SEASONS after the stay's end.
+   */
+  readonly offCalendar: boolean;
   /** While `evening` or `rest`: the tick at which it ends; −1 otherwise. */
   readonly ends: number;
   /** The evening of the coming home under way (taken from the rotation when it was called), or null: it has none. */

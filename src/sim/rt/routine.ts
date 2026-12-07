@@ -1,4 +1,14 @@
-import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, LOADED_PACE, REST_TICKS, SEASON_TICKS, TALK_TICKS } from '../data/rt.ts';
+import {
+  COMFORT_STAY_SEASONS,
+  COMING_HOME_FIRST_SEASON,
+  COMING_HOME_GAP_SEASONS,
+  COMING_HOME_SEASONS,
+  EVENING_TICKS,
+  LOADED_PACE,
+  REST_TICKS,
+  SEASON_TICKS,
+  TALK_TICKS,
+} from '../data/rt.ts';
 import { COMFORT_SEASONS } from '../data/unity.ts';
 import { PREPARE_TOPICS, WORSHIP_FORMATS, WORSHIP_TOPICS } from '../ids.ts';
 import type { MemberId, RoutineRefusal } from '../ids.ts';
@@ -12,14 +22,31 @@ import type { RtEvent, RtGathering, RtMember, RtRoutine, RtState, RtWorship } fr
 import { networkFor, ticksTo } from './walk.ts';
 
 /*
- * Rules section 7: the household's standing routine. A coming home is due at the start of a season;
- * the family is called before it (each member sets off in time to be home at that moment, the
- * farthest first); the evening begins when the last of the eight is home and not before it is due,
- * and the family rests after it. Talking a disagreement through and comforting one another call the
- * couples, or everybody, home as well. This file holds the household's part (rules section 14, step
- * 1 of a tick, and the player's actions); what each member does about it is `nextStep`'s
- * (priority.ts).
+ * Rules section 7, with the lead's reading of 2026-12-08: the household's standing routine. At the
+ * start an evening arranged at tick 0 is held at once, with no rest stay after it. Every later coming
+ * home is due on a fixed calendar, at the start of the `fallow` season of every third year (season
+ * indices 11, 23, 35 …); the family is called before it (each member sets off in time to be home at
+ * that moment, the farthest first); the evening begins when the last of the eight is home and not
+ * before it is due, and the family rests after it, the stay ending before `sowing` when it began on
+ * time. An evening arranged later, when a coming home had been due with none arranged, calls the
+ * family at once. After a stay held late or arranged later, the next date is skipped when it falls
+ * less than four seasons after the stay's end. Talking a disagreement through and comforting one
+ * another call the couples, or everybody, home as well. This file holds the household's part (rules
+ * section 14, step 1 of a tick, and the player's actions); what each member does about it is
+ * `nextStep`'s (priority.ts).
  */
+
+/**
+ * The calendar of comings home: the first date (a season index 11, 23, 35 …) whose start is at or after
+ * tick `end`, the end of a stay. When the stay was off the calendar (held late, or an evening arranged
+ * later) and that date's start falls less than COMING_HOME_GAP_SEASONS after `end`, the date after it.
+ */
+export function nextDue(end: number, offCalendar: boolean): number {
+  const season = Math.ceil(end / SEASON_TICKS);
+  const k = season <= COMING_HOME_FIRST_SEASON ? 0 : Math.ceil((season - COMING_HOME_FIRST_SEASON) / COMING_HOME_SEASONS);
+  const date = COMING_HOME_FIRST_SEASON + k * COMING_HOME_SEASONS;
+  return offCalendar && date * SEASON_TICKS - end < COMING_HOME_GAP_SEASONS * SEASON_TICKS ? date + COMING_HOME_SEASONS : date;
+}
 
 /** The four members of the two couples of a disagreement, husbands first. */
 export function couplesOf(d: Pick<Disagreement, 'a' | 'b'>): MemberId[] {
@@ -80,16 +107,19 @@ function takeEvening(r: Mutable<RtRoutine>): RtWorship | null {
 }
 
 /**
- * Calls the family home for the moment `due` (a tick; now, for an evening arranged later): with the
- * rotation's next evening if one is arranged, and with rest as rest days are set. The worship evening
+ * Calls the family home for the moment `due` (a tick: the calendar's, or now, for an evening arranged
+ * later): with the rotation's next evening if one is arranged, and with rest as rest days are set,
+ * but with no rest stay at the start (tick 0: the family has not worked yet). The worship evening
  * counts as kept from this season when one is called, rest by its setting from this season.
+ * `offCalendar`: an evening arranged later.
  */
-function callHome(r: Mutable<RtRoutine>, due: number): void {
+function callHome(r: Mutable<RtRoutine>, due: number, offCalendar: boolean): void {
   r.stay = 'called';
   r.callDue = due;
+  r.offCalendar = offCalendar;
   r.ends = -1;
   r.evening = takeEvening(r);
-  r.withRest = r.rest;
+  r.withRest = r.rest && due !== 0;
   if (r.evening) r.worshipKept = true;
   r.restKept = r.rest;
 }
@@ -107,8 +137,7 @@ function eveningEvent(r: Mutable<RtRoutine>, e: RtWorship): RtEvent {
 
 /**
  * The family is home and the moment has come: the evening begins (with rest after it), or the rest
- * alone. The next coming home is due 12 seasons after the season in which this one is held: on time,
- * that is 12 seasons after it was due; put off or arranged later, 12 after it was held.
+ * alone. One that begins after the moment it was called for was put off: it is off the calendar.
  */
 function begin(r: Mutable<RtRoutine>, t: number, events: RtEvent[]): void {
   const season = seasonIndexOf(t);
@@ -125,12 +154,15 @@ function begin(r: Mutable<RtRoutine>, t: number, events: RtEvent[]): void {
     r.stay = 'rest';
     r.ends = t + REST_TICKS;
   }
-  r.callDue = -1;
-  r.dueSeason = season + COMING_HOME_SEASONS;
+  if (t > r.callDue) r.offCalendar = true;
 }
 
-function endStay(r: Mutable<RtRoutine>): void {
+/** The stay ends at tick `t`: the next coming home is the next on the calendar (`nextDue`). */
+function endStay(r: Mutable<RtRoutine>, t: number): void {
+  r.dueSeason = nextDue(t, r.offCalendar);
   r.stay = 'none';
+  r.callDue = -1;
+  r.offCalendar = false;
   r.ends = -1;
   r.evening = null;
 }
@@ -172,7 +204,7 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
   if (r.stay === 'none') {
     const due = r.dueSeason * SEASON_TICKS;
     if (arranged || r.rest) {
-      if (t >= due || someoneMustSetOff(state, due - t)) callHome(r, due);
+      if (t >= due || someoneMustSetOff(state, due - t)) callHome(r, due, false);
     } else if (t >= due) {
       // With both off nobody is called: worship and rest are neglected from the season it would have been due.
       r.worshipKept = false;
@@ -194,10 +226,10 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
       r.stay = 'rest';
       r.ends = t + REST_TICKS;
     } else {
-      endStay(r);
+      endStay(r, t);
     }
   } else if (r.stay === 'rest' && t >= r.ends) {
-    endStay(r);
+    endStay(r, t);
   }
 
   const routine = sameRoutine(r, state.routine) ? state.routine : r;
@@ -225,8 +257,9 @@ const sameEntry = (a: RtWorship, b: RtWorship): boolean => a.format === b.format
  * The action `set_worship` (rules section 7): the rotation, each entry once; an empty list takes the
  * arrangement back. A changed rotation starts at its first entry. An evening already called is held
  * as it was called. When a coming home was due and no evening was arranged (as at the start),
- * arranging one calls the family home at once: it is held as soon as all eight are there, and the 12
- * seasons count from it.
+ * arranging one calls the family home at once: it is held as soon as all eight are there, with its
+ * rest stay if rest days are on (none at tick 0), and the next coming home is the next on the
+ * calendar (`nextDue`, off the calendar).
  */
 export function setWorship(state: RtState, rotation: unknown): { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: RoutineRefusal } {
   if (!Array.isArray(rotation) || !rotation.every(isEntry)) return { ok: false, reason: 'invalid_value' };
@@ -238,15 +271,16 @@ export function setWorship(state: RtState, rotation: unknown): { readonly ok: tr
   const t = state.tick;
   if (entries.length > 0 && !r.worshipKept) {
     if (r.stay === 'none') {
-      callHome(r, t);
+      callHome(r, t, true);
     } else if ((r.stay === 'called' || r.stay === 'gathered') && r.evening === null) {
       r.evening = takeEvening(r);
       r.worshipKept = true;
       r.callDue = Math.min(r.callDue, t);
+      r.offCalendar = true;
     } else if (r.stay === 'rest' && r.evening === null) {
       // The family rests after a coming home without an evening: the evening is held now, and the rest after it.
-      endStay(r);
-      callHome(r, t);
+      endStay(r, t);
+      callHome(r, t, true);
     }
   }
   if (sameRoutine(r, old)) return { ok: true, state };
@@ -255,18 +289,21 @@ export function setWorship(state: RtState, rotation: unknown): { readonly ok: tr
 
 /**
  * The action `set_rest`. Until the rest of a coming home under way has begun, the coming home follows
- * the setting, and rest counts by it; a coming home with neither an evening nor rest left is not
- * called any more.
+ * the setting (the evening of the start has no rest stay), and rest counts by it; a coming home with
+ * neither an evening nor rest left is not called any more. At the start (tick 0) rest counts by the
+ * setting from the first season, with no stay.
  */
 export function setRest(state: RtState, on: unknown): { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: RoutineRefusal } {
   if (typeof on !== 'boolean') return { ok: false, reason: 'invalid_value' };
   const r: Mutable<RtRoutine> = { ...state.routine, rest: on };
+  if (state.tick === 0) r.restKept = on;
   if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'evening') {
-    r.withRest = on;
+    r.withRest = on && r.callDue !== 0;
     r.restKept = on;
     if (!on && r.evening === null && r.stay !== 'evening') {
       r.stay = 'none';
       r.callDue = -1;
+      r.offCalendar = false;
     }
   }
   if (sameRoutine(r, state.routine)) return { ok: true, state };

@@ -72,9 +72,18 @@ function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefus
   return { ok: false, reason };
 }
 
-/** Each member's next step decided at once: at a place, carried out without walking; on a way, turned home at the stretch's end where something calls them there. */
+/**
+ * Each member's next step decided at once: at a place, carried out without walking; on a way, turned
+ * home at the stretch's end where something calls them there. A member who has set off and not moved
+ * yet (no millimetre along the stretch) still stands where they set off: so an evening arranged at
+ * tick 0 after the roles were given finds all eight at home, as at the start.
+ */
 function settle(w: Working): void {
   for (const m of w.members) {
+    if (m.where.kind === 'way' && m.where.mm === 0) {
+      m.where = { kind: 'place', hex: m.where.from };
+      m.route = [];
+    }
     if (m.where.kind === 'place') carryOut(w, m, nextStep(w, m), false, new Set());
     else headHome(w, m);
   }
