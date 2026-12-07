@@ -1,4 +1,5 @@
 import { deepFreeze, owned } from '../world.ts';
+import { membersTick } from './members.ts';
 import { endSeason } from './season.ts';
 import { endsSeason } from './time.ts';
 import type { RtEvent, RtState, TickResult } from './types.ts';
@@ -12,16 +13,21 @@ const NO_EVENTS: readonly RtEvent[] = deepFreeze([]);
  * failure at any step ends the tick and nothing of it is kept. When the tick is the last of its
  * season, the season's end is run (`endSeason`). Throws if the campaign is complete.
  *
- * In step 18 a tick does nothing but count and end seasons. Step 19 adds the members' walking and
- * work, step 20 the routine, step 21 the alert and the safety check.
+ * Step 19 adds the members' part (step 2: each member decides, walks, works, explores). Its round 2
+ * adds steps 3 and 4 (stages closed and checked, completion, skills learned, tools worn), step 20
+ * the routine (step 1) and the errands, step 21 the alert and the safety check.
  */
 export function tick(input: RtState): TickResult {
   if (input.complete) throw new Error('campaign_complete');
   const state = owned(input);
-  let next = state;
+  // Step 1, the routine: step 20.
+  // Step 2: the members.
+  let next = membersTick(state);
+  // Steps 3 and 4: round 2 of step 19.
   let events = NO_EVENTS;
+  // Step 5: the season's end.
   if (endsSeason(state.tick)) {
-    const result = endSeason(state);
+    const result = endSeason(next);
     if (!result.ok) return result;
     next = result.state;
     events = result.events;
