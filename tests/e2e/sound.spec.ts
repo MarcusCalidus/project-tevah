@@ -320,9 +320,11 @@ test('the skills view, the menu and "Earlier years" open and close with one shor
   // The selection panel is none.
   await tapMapCentre(page);
   await selection(page).locator('.hud-close').click();
-  expect(await sounds(page)).toEqual([]);
+  // (Where the window is narrow, tapping the map already gives an order and so its stroke; nothing else.)
+  const start = await sounds(page);
+  expect(start.every((id) => id === 'sound.order_given')).toBe(true);
   const pair = ['sound.panel_open', 'sound.panel_close'];
-  let heard = 0;
+  let heard = start.length;
   for (const [name, back] of [['skills', '.aside-skills [data-role="back"]'], ['menu', '.aside-title [data-role="back"]'], ['years', '.aside-restore [data-role="back"]']] as const) {
     if (!(await openFromBar(page, name))) continue;
     await expect(page.locator(name === 'skills' ? '.aside-skills' : name === 'menu' ? '.aside-title' : '.aside-restore')).toBeVisible();
