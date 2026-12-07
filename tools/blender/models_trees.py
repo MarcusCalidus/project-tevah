@@ -293,7 +293,10 @@ def felled_trunk(name):
         c = p0.lerp(p1, t)
         r = r0 + (r1 - r0) * t
         az = rng.uniform(-1.2, 1.2) + (math.pi if j % 2 else 0)
-        d = Vector((0.35, math.cos(az), max(0.1, math.sin(az)))).normalized()
+        # each cut bough points toward the crown's end, as it grew, at least about 40 degrees off
+        # square to the trunk: a stub standing straight out of a lying log reads as a T (CONTRIBUTING
+        # section 3)
+        d = Vector((0.9, math.cos(az), max(0.1, math.sin(az)))).normalized()
         s = c + d * r * 0.8
         e = s + d * rng.uniform(0.18, 0.35)
         bb = b.sweep([s, e], ring_profile(lambda i, s_: 0.05 * (1 - 0.2 * i), 5, sd + j), "bark_conifer", bark_col(sd + j), cap0=False, cap1=False)
