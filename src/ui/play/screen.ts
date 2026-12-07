@@ -1,6 +1,7 @@
 /**
- * The play screen: the map fills the window, and the interface lies over it. A bar on top, the plan (a sheet,
- * or beside the map on a wide window), the hex panel and a panel for what must be read. The failure, the closing
+ * The play screen: the map fills the window, and the interface lies over it, anchored to the edges and corners: a strip on
+ * top, the tracker, the family row, the selection panel, "this season" and the round button that ends the season, and a panel
+ * for what must be read. The failure, the closing
  * and the return to an earlier year are screens of the shell.
  *
  * It keeps only what the interface itself needs (`UiState`): what is open and who is chosen. The game is read from
@@ -8,17 +9,15 @@
  */
 import type { Action, Controller } from '../../app/controller-interface.ts';
 import { t } from '../../i18n/index.ts';
-import { memberKey } from '../../i18n/keys.ts';
 import type { MemberId, PlayerView } from '../../sim/index.ts';
-import { button, h, redraw } from '../dom.ts';
+import { h, redraw } from '../dom.ts';
+import { refusalAnnouncement } from '../../i18n/keys.ts';
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
-import { buildBar, buildPopover } from './bar.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
-import { buildHexPanel } from './hex-panel.ts';
-import { buildPlanPanel } from './plan-panel.ts';
+import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
-import { stepHex } from './logic.ts';
+import { layoutFor, stepHex } from './logic.ts';
 import type { ArrowKey } from './logic.ts';
 import { placeText, regionTexts } from './places.ts';
 import { getMap } from '../../sim/index.ts';
@@ -49,41 +48,38 @@ export interface PlayScreen {
   dispose(): void;
 }
 
-const COMPACT = '(max-width: 1279px), (max-height: 500px)';
-const WIDE = '(min-width: 1100px) and (min-height: 600px)';
+/** The window's size decides the layout; these queries tell the screen when it changes. */
+const QUERIES = ['(max-height: 500px)', '(min-width: 1100px)', '(min-width: 700px)'] as const;
 
 export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const { host } = options;
   const root = h('main', 'screen map-screen play-screen');
   const mapHost = h('div', 'map-view');
-  const barHost = h('div', 'bar-host');
-  const stage = h('div', 'stage');
-  const planHost = h('aside', 'sheet plan-sheet');
-  const hexHost = h('aside', 'sheet hex-sheet');
-  const popHost = h('div', 'popover-host');
-  const bannerHost = h('div', 'banner-host');
+  const hudHost = h('div', 'hud');
   const live = h('div', 'visually-hidden');
   live.setAttribute('aria-live', 'polite');
   live.setAttribute('role', 'status');
+  // A refusal's notice stands at the edge, away from the focus: it is announced politely from a region of its own.
+  // (A status role is polite by itself; the hex announcement above keeps the explicit attribute that the closing's test reads.)
+  const noticeLive = h('div', 'visually-hidden');
+  noticeLive.setAttribute('role', 'status');
+  noticeLive.dataset['live'] = 'notices';
   const overlay = h('div', 'overlay');
   const dialog = h('div', 'dialog');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   overlay.append(dialog);
-  stage.append(planHost, hexHost, popHost, bannerHost);
   mapHost.tabIndex = 0;
   mapHost.dataset['focus'] = 'map';
   mapHost.setAttribute('role', 'group');
   mapHost.setAttribute('aria-label', t('ui.map.label'));
-  root.append(mapHost, barHost, stage, overlay, live);
+  root.append(mapHost, hudHost, overlay, live, noticeLive);
 
   const ui: UiState = {
-    planOpen: false,
     hexOpen: false,
     hex: null,
     member: 'noah',
     picking: null,
-    expanded: null,
     popover: null,
     reportOpen: false,
     commissionOpen: false,
@@ -95,8 +91,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     notice: null,
   };
 
-  const compactQuery = window.matchMedia(COMPACT);
-  const wideQuery = window.matchMedia(WIDE);
+  const queries = QUERIES.map((query) => window.matchMedia(query));
   let active = true;
   let closing = false;
   let lastTurn = -1;
@@ -105,6 +100,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let lastSelection: number | null | undefined;
   let lastPathKey = '';
   let mountedKey = '';
+  let stripWatch: ResizeObserver | undefined;
 
   const map = options.mountMap(mapHost);
 
@@ -115,14 +111,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const ctx: Ctx = {
     host,
     ui,
-    get compact() {
-      return compactQuery.matches;
+    get layout() {
+      return layoutFor(window.innerWidth, window.innerHeight);
     },
     viewing: false,
-    quiet: options.quiet === true,
-    get wide() {
-      return wideQuery.matches;
-    },
     arkSketch: options.arkSketch,
     render,
     closeOverlay,
@@ -131,6 +123,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     closeHex,
     showOnMap,
     startPicking,
+    selectMember,
     openScreen: (name) => {
       // What hung from the bar is closed when a screen opens; it is not there when the screen closes.
       ui.popover = null;
@@ -192,7 +185,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       ui.picking = null;
     }
     if (member) ui.member = member;
-    if (!ctx.wide) ui.planOpen = false;
     render();
   }
 
@@ -207,7 +199,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   function showOnMap(hex: number): void {
     ui.hex = hex;
     ui.hexOpen = false;
-    if (!ctx.wide) ui.planOpen = false;
     render();
     map.moveTo(hex);
   }
@@ -217,7 +208,24 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     ui.member = member;
     ui.hexOpen = false;
     ui.hex = null;
-    if (!ctx.wide) ui.planOpen = false;
+    render();
+  }
+
+  /** A tile of the family row: the member gets the orders, and the selection panel opens (or closes, for the one that is open). */
+  function selectMember(member: MemberId): void {
+    if (ui.hexOpen && ui.member === member) {
+      ui.hexOpen = false;
+      ui.notice = null;
+      render();
+      restoreFocus();
+      return;
+    }
+    if (!ui.hexOpen) rememberOpener();
+    ui.member = member;
+    ui.hexOpen = true;
+    ui.notice = null;
+    ui.popover = null;
+    ui.picking = null;
     render();
   }
 
@@ -334,43 +342,48 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       ui.opener = 'map';
     }
     if (status === 'playing' && view.turn !== 0) ui.commissionOpen = false;
-    const wide = ctx.wide;
-    if (wide && options.quiet !== true) ui.planOpen = true;
     const failed = status === 'failed';
-    const compact = ctx.compact;
+    const viewing = status === 'complete';
 
     root.dataset['status'] = status;
     root.dataset['turn'] = String(view.turn);
-    root.dataset['compact'] = String(compact);
-    root.dataset['wide'] = String(wide);
+    root.dataset['layout'] = ctx.layout;
+    const noticeSaid = refusalAnnouncement(ui.notice);
+    if (noticeLive.textContent !== noticeSaid) noticeLive.textContent = noticeSaid;
     root.dataset['closing'] = String(closing);
-    root.dataset['viewing'] = String(status === 'complete');
+    root.dataset['viewing'] = String(viewing);
+    // Where the selection panel is open the tracker steps aside on a window with little room (see play.css).
+    root.dataset['panel'] = String(ui.hexOpen && !failed && !viewing);
+    root.dataset['popover'] = String(ui.popover !== null);
+    root.dataset['selection'] = String(ui.hexOpen && ui.hex !== null && !failed && !viewing);
 
-    redraw(barHost, () => [buildBar(ctx, view)]);
-    const viewing = status === 'complete';
-    const planShown = ui.planOpen && !failed && !viewing;
-    planHost.hidden = !planShown;
-    if (planShown) redraw(planHost, () => buildPlanPanel(ctx, view));
-    const hexShown = ui.hexOpen && ui.hex !== null && !failed && !viewing;
-    hexHost.hidden = !hexShown;
-    if (hexShown) redraw(hexHost, () => buildHexPanel(ctx, view));
-    else hexHost.replaceChildren();
-    const popover = viewing ? null : buildPopover(ctx, view);
-    popHost.hidden = popover === null;
-    redraw(popHost, () => (popover ? [popover] : []));
-
-    redraw(bannerHost, () => {
-      if (!ui.picking) return [];
-      const banner = h('div', 'banner');
-      banner.append(
-        h('p', undefined, t('ui.plan.picking', { member: t(memberKey(ui.picking)) })),
-        button(t('ui.play.cancel'), () => {
-          ui.picking = null;
-          render();
-        }, { focus: 'cancel-pick' }),
-      );
-      return [banner];
-    });
+    if (failed) ui.popover = null;
+    redraw(hudHost, () => (failed ? [] : buildHud(ctx, view)));
+    // The strip may be one row or (with the longest texts) two: what hangs under it starts where it ends.
+    const strip = hudHost.querySelector<HTMLElement>('.hud-top');
+    // The notices hang under it; the right column (the place panel, the plan) ends below them, never over them.
+    const notices = hudHost.querySelector<HTMLElement>('.hud-notices');
+    const head = hudHost.querySelector<HTMLElement>('.hud-head');
+    const dock = hudHost.querySelector<HTMLElement>('.hud-dock');
+    const setStripHeight = (): void => {
+      hudHost.style.setProperty('--strip-h', `${strip?.offsetHeight ?? 56}px`);
+      hudHost.style.setProperty('--notices-h', `${notices?.offsetHeight ?? 0}px`);
+      // Where the dock is one column at the bottom (a narrower window), it ends under the strip and the tracker, and a card that hangs from the strip ends above it.
+      hudHost.style.setProperty('--head-h', `${head?.offsetHeight ?? 0}px`);
+      hudHost.style.setProperty('--dock-h', `${dock?.offsetHeight ?? 0}px`);
+      // A card that hangs under the strip at the right (unity, the season) pushes the notices down: it never lies over one.
+      const hanging = hudHost.querySelector<HTMLElement>('.hud-popover-host[data-side="right"] .popover')?.offsetHeight ?? 0;
+      hudHost.style.setProperty('--popover-h', hanging > 0 ? `${hanging + 8}px` : '0px');
+    };
+    setStripHeight();
+    stripWatch?.disconnect();
+    if (strip && typeof ResizeObserver !== 'undefined') {
+      stripWatch = new ResizeObserver(setStripHeight);
+      stripWatch.observe(strip);
+      if (notices) stripWatch.observe(notices);
+      if (head) stripWatch.observe(head);
+      if (dock) stripWatch.observe(dock);
+    }
 
     const covered = renderOverlay(view);
     root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
@@ -418,7 +431,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     const height = mapHost.clientHeight;
     const frame = mapHost.getBoundingClientRect();
     // The part of the map that is free: below the bar, and beside or above the panel.
-    const free = { x0: 0, y0: closing ? 0 : barHost.offsetHeight, x1: width, y1: height };
+    const free = { x0: 0, y0: closing ? 0 : (hudHost.querySelector<HTMLElement>('.hud-top')?.offsetHeight ?? 0), x1: width, y1: height };
     if (panel) {
       const r = panel.getBoundingClientRect();
       // A panel that is as tall as the window stands at the side; otherwise it stands low.
@@ -441,23 +454,41 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
         break;
       }
     }
-    spans(zoom);
     // Which hex to put in the middle of the window, so that the ark ends up in the middle of the free part. (The camera
-    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.)
-    const centre = { x: width / 2, y: height / 2 };
-    const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
-    const now = map.screenOf(mid) ?? centre;
-    const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
-    let best = mid;
-    let bestD = Infinity;
-    for (const hex of getMap().hexes) {
-      const p = map.screenOf(hex.index);
-      if (!p) continue;
-      const d = Math.hypot(p.x - want.x, p.y - want.y);
-      if (d < bestD) {
-        bestD = d;
-        best = hex.index;
+    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.) The camera
+    // can only stand on a hex, so the ark may end up a half hex to one side: when an end of the row would then lie outside the free
+    // part, the next zoom (farther away) is tried.
+    const centreOn = (at: number): number => {
+      spans(at);
+      const centre = { x: width / 2, y: height / 2 };
+      const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
+      const now = map.screenOf(mid) ?? centre;
+      const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
+      let best = mid;
+      let bestD = Infinity;
+      for (const hex of getMap().hexes) {
+        const p = map.screenOf(hex.index);
+        if (!p) continue;
+        const d = Math.hypot(p.x - want.x, p.y - want.y);
+        if (d < bestD) {
+          bestD = d;
+          best = hex.index;
+        }
       }
+      return best;
+    };
+    const holds = (at: number, hex: number): boolean => {
+      map.moveTo(hex, { zoom: at, instant: true });
+      return row.every((index) => {
+        const p = map.screenOf(index);
+        return p !== null && p.visible && p.x >= free.x0 + 6 && p.x <= free.x1 - 6 && p.y >= free.y0 + 6 && p.y <= free.y1 - 6;
+      });
+    };
+    let best = centreOn(zoom);
+    for (const farther of ARK_ZOOMS.filter((candidate) => candidate > zoom)) {
+      if (holds(zoom, best)) break;
+      zoom = farther;
+      best = centreOn(zoom);
     }
     map.moveTo(best, { zoom });
   }
@@ -489,16 +520,12 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     else if (ui.commissionOpen) ui.commissionOpen = false;
     else if (ui.reportOpen) ui.reportOpen = false;
     else if (ui.popover) {
-      const toggle = ui.popover === 'unity' ? 'unity' : ui.popover === 'saving' ? 'saving' : ui.popover === 'stage' ? 'stage' : 'more';
+      ui.opener = ui.popover;
       ui.popover = null;
-      ui.opener = toggle;
     } else if (ui.picking) ui.picking = null;
     else if (ui.hexOpen) {
       ui.hexOpen = false;
       ui.hex = null;
-    } else if (ui.planOpen && !ctx.wide) {
-      ui.planOpen = false;
-      ui.opener = 'plan-toggle';
     } else return;
     event.preventDefault();
     render();
@@ -508,8 +535,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   document.addEventListener('keydown', onKey);
   const stop = host.subscribe(() => render());
   const onQuery = (): void => render();
-  compactQuery.addEventListener('change', onQuery);
-  wideQuery.addEventListener('change', onQuery);
+  for (const query of queries) query.addEventListener('change', onQuery);
+  window.addEventListener('resize', onQuery);
   render();
 
   return {
@@ -534,9 +561,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     frameArk: (panel) => frameArk(panel),
     dispose() {
       stop();
+      stripWatch?.disconnect();
       document.removeEventListener('keydown', onKey);
-      compactQuery.removeEventListener('change', onQuery);
-      wideQuery.removeEventListener('change', onQuery);
+      for (const query of queries) query.removeEventListener('change', onQuery);
+      window.removeEventListener('resize', onQuery);
       map.dispose();
       root.remove();
     },

@@ -9,6 +9,8 @@
  * The screen holds no game state: only which section is open, which parameter the cost panel looks at, and
  * the last refusal. It redraws from the controller's view after every change.
  */
+import { glyph } from '../play/glyphs.ts';
+import type { GlyphName } from '../play/glyphs.ts';
 import { chapterAddress, contentItems } from '../../content/index.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
 import { designOptionText, designParameterKey, instructionKeys, sectionKey, stageKey } from '../../i18n/keys.ts';
@@ -160,9 +162,11 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     button.dataset['focus'] = `option:${def.id}:${String(option)}`;
     button.dataset['parameter'] = def.id;
     button.dataset['value'] = String(option);
+    const picture = el('span', 'option-icon');
+    picture.append(glyph(PARAMETER_GLYPHS[def.id]));
     const main = el('span', 'option-main');
     main.textContent = designOptionText(def.id, option);
-    button.append(main);
+    button.append(picture, main);
     if (CUBIT_PARAMETERS.has(def.id)) {
       const sub = el('span', 'option-sub');
       sub.textContent = metresOf(Number(option));
@@ -180,7 +184,23 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     return button;
   }
 
-  function parameterGroup(section: SectionId, def: DesignParameterDef, current: PlayerView): HTMLElement {
+  /**
+ * The picture of a kind of choice (the same for every option of a parameter, so that no option is told from another by its
+ * picture, and none is marked: only the player's own choice differs).
+ */
+const PARAMETER_GLYPHS: Readonly<Record<DesignParameterId, GlyphName>> = {
+  hull_material: 'fell',
+  hull_length: 'measure',
+  hull_width: 'measure',
+  hull_height: 'measure',
+  door_position: 'stay',
+  deck_count: 'decks',
+  compartments_layout: 'store',
+  coating_sides: 'coat',
+  window_gap: 'window',
+};
+
+function parameterGroup(section: SectionId, def: DesignParameterDef, current: PlayerView): HTMLElement {
     const group = el('div', 'param');
     group.setAttribute('role', 'group');
     const name = el('span', 'param-label');
@@ -214,7 +234,12 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
       name.textContent = t(sectionKey(section));
       const status = el('span', 'step-state');
       status.textContent = t(STATE_KEYS[state]);
-      button.append(num, name, status);
+      // A part that is checked and built carries a tick; a part that is needed now, a dashed mark; the state is also said in words.
+      const mark = el('span', `step-mark${state === 'needed' ? ' is-needed' : ''}`);
+      if (state === 'locked') mark.append(glyph('check'));
+      else if (state === 'needed') mark.append(glyph('empty'));
+      else mark.hidden = true;
+      button.append(num, name, status, mark);
       button.addEventListener('click', () => {
         open = section;
         refusal = null;

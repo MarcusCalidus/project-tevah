@@ -1,0 +1,192 @@
+import type { Locator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, openGame, test, withWideFont } from './fixtures.ts';
+
+/**
+ * What the specs of the play screen share: opening a fixture, closing the start texts, tapping the map, the tiles and rows of
+ * the interface laid over the map, and the layout check that must hold at every moment.
+ */
+export type Lang = 'en' | 'de';
+
+/** The line of a key in a language: interface lines are in ui.json, the rest in content.json. */
+export function text(key: string, lang: Lang = 'en'): string {
+  const file = key.startsWith('ui.') ? 'ui' : 'content';
+  const entries = JSON.parse(readFileSync(resolve('src', 'lang', lang, `${file}.json`), 'utf8')) as Record<string, string | [string, string]>;
+  const entry = entries[key];
+  if (entry === undefined) throw new Error(`No ${lang} text for ${key}`);
+  return typeof entry === 'string' ? entry : entry[0];
+}
+
+export const map = (page: Page): Locator => page.locator('.map-view');
+export const dialog = (page: Page, kind: string): Locator => page.locator(`.dialog[data-kind="${kind}"]`);
+/** The selection panel: the member who gets the orders, the hex, and the orders possible there. */
+export const selection = (page: Page): Locator => page.locator('.hud-select');
+/** The tile of a member in the family row. */
+export const tile = (page: Page, member: string): Locator => page.locator(`.hud-family .tile[data-member="${member}"]`);
+/** The order a member has, as the tile says it (its accessible label). */
+export const tileOrder = async (page: Page, member: string): Promise<string> => (await tile(page, member).getAttribute('aria-label')) ?? '';
+
+export async function openFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', quality = 'low'): Promise<void> {
+  await openGame(page, `lang=${lang}&fixture=${fixture}&quality=${quality}`);
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+}
+
+/** Closes the commission (or whatever must be read) so that the map can be reached. */
+export async function readAndClose(page: Page): Promise<void> {
+  const next = page.locator('.dialog .btn-primary');
+  await expect(next).toBeVisible();
+  // The start is a short sequence of texts: the intro, then the instruction panels.
+  for (let step = 0; step < 12 && (await page.locator('.overlay').isVisible()); step++) {
+    await next.click();
+    await page.waitForTimeout(30);
+  }
+  await expect(page.locator('.overlay')).toBeHidden();
+}
+
+/** Taps the map where no part of the interface is, and waits for the selection panel to show the hex. */
+export async function tapMapCentre(page: Page, at = 0.6): Promise<void> {
+  const box = await map(page).boundingBox();
+  if (!box) throw new Error('no map');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height * at;
+  if (test.info().project.use.hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(selection(page)).toBeVisible();
+  await expect(selection(page).locator('.order-row').first()).toBeVisible();
+}
+
+/** The folded card "this season" opens by its round button where the window has no room for it open; elsewhere it stands open. */
+export async function openSeason(page: Page): Promise<void> {
+  if ((await page.locator('.hud-season').count()) > 0) return;
+  const button = page.locator('[data-focus="season"]');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await expect(page.locator('.popover-season')).toBeVisible();
+}
+
+/** Opens the plan's lines (they stand open on a wide window, in the card "this season" elsewhere). */
+export async function openPlanLines(page: Page): Promise<Locator> {
+  await openSeason(page);
+  return page.locator('.hud-plan');
+}
+
+/** Gives a member an order by choosing a place in the selection panel: the member's tile, the first suggested place, the first possible order. */
+export async function orderByMember(page: Page, member: string): Promise<void> {
+  await tile(page, member).click();
+  await expect(selection(page)).toBeVisible();
+  await selection(page).locator('.place-row').first().click();
+  await selection(page).locator('.order-row[data-possible="true"]').first().click();
+  await selection(page).locator('.hud-close').click();
+  await expect(selection(page)).toBeHidden();
+}
+
+/**
+ * Everything that must hold at every moment: no scrolling page, nothing cut off or outside the window, a hit target of 44 px,
+ * the strip's children inside the strip, and the middle of the map free (the hex at the centre can be tapped).
+ */
+export async function expectLayout(page: Page, where: string): Promise<void> {
+  const measure = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const out: string[] = [];
+      const root = document.documentElement;
+      if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
+      if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
+      const visible = (node: Element): boolean => {
+        const r = node.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return false;
+        for (let n: Element | null = node; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false;
+        return true;
+      };
+      const boxes = '.hud-top, .hud-tracker, .frame, .dialog, .popover, .sheet-head, .sheet-body, .sheet-foot, .hud-notice, .tile, .hud-round, .hud-stock, .hud-unity, .hud-end, .hud-card, .btn, .select, .text-link, .hud-season-chip';
+      for (const node of document.querySelectorAll<HTMLElement>(boxes)) {
+        if (!visible(node)) continue;
+        if (node.closest('.sr-only, .name')) continue;
+        const r = node.getBoundingClientRect();
+        const label = `${node.className} "${(node.textContent ?? '').slice(0, 24)}"`;
+        const style = getComputedStyle(node);
+        // The reed band of a frame reaches over the frame's thick clay rim (that is how a frame is drawn), so a frame may overflow by its own
+        // rim; every other box gets the 1 px that main allowed. (The order's picture hangs over a tile's corner: tiles are not measured here.)
+        const rim = node.matches('.frame') ? (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0) : 0;
+        if (!node.matches('.tile') && node.scrollWidth > node.clientWidth + rim + 1 && style.display !== 'inline') out.push(`${label} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+        // A panel that scrolls inside itself may hold things that are out of sight; only the panel must be inside the window.
+        let scrolls: Element | null = node.closest('[data-scroll], .sheet-body');
+        // Only a panel that really scrolls (its overflow says so) may hold things out of sight.
+        if (scrolls && !['auto', 'scroll'].includes(getComputedStyle(scrolls).overflowY)) scrolls = null;
+        if ((r.right > window.innerWidth + 0.5 || r.left < -0.5 || r.bottom > window.innerHeight + 0.5 || r.top < -0.5) && (!scrolls || scrolls === node)) out.push(`${label} is outside the window`);
+        if (node.matches('.btn, .select, .text-link, .hud-round, .hud-stock, .hud-unity, .hud-season-chip, .tile, .hud-card, .hud-notice, .hud-end .label') && (r.width < 43.5 || r.height < 43.5)) {
+          out.push(`${label} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
+        }
+      }
+      // Nothing lies over a notice, and the tracker holds all it has: no card is cut by it, and the family row stands below it.
+      const covers = (a: DOMRect, b: DOMRect): boolean => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      for (const notice of document.querySelectorAll<HTMLElement>('.hud-notice')) {
+        if (!visible(notice)) continue;
+        const n = notice.getBoundingClientRect();
+        for (const other of document.querySelectorAll<HTMLElement>('.hud-select, .hud-plan, .hud-season, .hud-confirm, .hud-end, .hud-card, .hud-top, .hud-family .tile, .popover, .hud-notice')) {
+          if (other === notice || !visible(other)) continue;
+          if (covers(n, other.getBoundingClientRect())) out.push(`${other.className} lies over a notice`);
+        }
+      }
+      const tracker = document.querySelector<HTMLElement>('.hud-tracker');
+      if (tracker && visible(tracker)) {
+        if (tracker.scrollHeight > tracker.clientHeight + 1) out.push(`the tracker is cut: ${tracker.scrollHeight} > ${tracker.clientHeight}`);
+        const family = document.querySelector<HTMLElement>('.hud-family');
+        if (family && visible(family) && covers(tracker.getBoundingClientRect(), family.getBoundingClientRect())) out.push('the tracker lies over the family row');
+      }
+      // In short lines (everything over the map: the strip, cards, notices, order rows, buttons, labels, the plan's list) no word is ever
+      // broken, by a hyphen or without one: the box or the wording gives way. Long reading text (instruction panels, notes) may be.
+      const reading = '.text-panel, .aside-panel p, .notes-entry p, .commission-body';
+      // (The pseudo-language builds its "words" from brackets, which may break between each other: it is not measured for broken words.)
+      for (const leaf of document.querySelectorAll<HTMLElement>('.hud *')) {
+        // (Text that is only there for a screen reader is a clipped box a pixel wide: not a line that anyone reads.)
+        if (!visible(leaf) || leaf.getBoundingClientRect().width < 6 || leaf.closest(reading) || leaf.closest('.sr-only, .name, .visually-hidden')) continue;
+        if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+        for (const node of leaf.childNodes) {
+          if (node.nodeType !== Node.TEXT_NODE) continue;
+          const text = node.textContent ?? '';
+          if (text.includes('⟦')) continue;
+          for (const word of text.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, word.index ?? 0);
+            range.setEnd(node, (word.index ?? 0) + word[0].length);
+            const lines = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
+            if (lines.size > 1) out.push(`the word "${word[0]}" of ${leaf.className || leaf.tagName} is broken over two lines`);
+          }
+        }
+      }
+      const top = document.querySelector('.hud-top');
+      if (top) {
+        const b = top.getBoundingClientRect();
+        for (const child of top.querySelectorAll<HTMLElement>('.hud-stocks, .hud-time, .hud-season-chip, .hud-unity, .hud-buttons')) {
+          if (!visible(child)) continue;
+          const r = child.getBoundingClientRect();
+          if (r.right > b.right + 0.5 || r.bottom > b.bottom + 0.5) out.push(`strip child ${child.className} sticks out`);
+        }
+      }
+      return out;
+    });
+  expect(await measure(), where).toEqual([]);
+  // The same with a wide font (Linux, Android and Windows have wider ones than a Mac's).
+  expect(await withWideFont(page, measure), `${where}, wide font`).toEqual([]);
+}
+
+/** The element at the middle of the map is the map itself: no part of the interface lies there. */
+export async function expectMiddleFree(page: Page, where: string): Promise<void> {
+  const hit = await page.evaluate(() => {
+    const map = document.querySelector('.map-view') as HTMLElement;
+    const r = map.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return at === map || (at !== null && map.contains(at)) ? 'map' : `${at?.className ?? 'nothing'}`;
+  });
+  expect(hit, `${where}: the middle of the map`).toBe('map');
+}
+
+/** Scrolls a panel that scrolls inside itself to its end, and says whether it moved. */
+export async function scrollToEnd(panel: Locator): Promise<{ scrollable: boolean; atEnd: boolean }> {
+  return panel.evaluate((node) => {
+    const scrollable = node.scrollHeight > node.clientHeight + 1;
+    node.scrollTo({ top: node.scrollHeight });
+    return { scrollable, atEnd: node.scrollTop + node.clientHeight >= node.scrollHeight - 1 };
+  });
+}

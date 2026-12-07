@@ -94,7 +94,9 @@ test('a choice changes the view, the state of the part, the sketch and the cost'
   await expect(option(page, 'hull_material', 'resinous')).toHaveAttribute('aria-pressed', 'false');
   expect(await page.locator('.cost-list').innerText()).not.toBe(costBefore);
   // Every option of the open part shows what the part would take with it.
-  for (const o of await page.locator('.option').all()) await expect(o.locator('.option-cost')).toBeVisible();
+  const options = await page.locator('.option').all();
+  expect(options.length, 'the open part has options to check').toBeGreaterThan(0);
+  for (const o of options) await expect(o.locator('.option-cost')).toBeVisible();
 });
 
 test('a part whose check has passed shows its values and cannot be changed', async ({ page }) => {
@@ -156,13 +158,29 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
           if (r.width < 44 || r.height < 44) out.push(`${node.className} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
         }
         // A panel may scroll up and down inside itself, but what it holds must not be cut off sideways, and the options must be seen.
-        for (const node of document.querySelectorAll<HTMLElement>('.option, .step')) {
+        const parts = document.querySelectorAll<HTMLElement>('.option, .step');
+        if (parts.length === 0) out.push('no option or step on the screen to check');
+        for (const node of parts) {
           const box = node.getBoundingClientRect();
           for (const parent of ['.params', '.cost', '.commission', '.stepper']) {
             const holder = node.closest<HTMLElement>(parent);
             if (!holder) continue;
             const h = holder.getBoundingClientRect();
             if (!narrow && (box.bottom > h.bottom + 0.5 || box.top < h.top - 0.5)) out.push(`${node.className} is cut off by ${parent} (scroll)`);
+          }
+        }
+        // Short lines (names, options, labels, buttons) never have a word broken, by a hyphen or without one; the commission's text may be.
+        for (const leaf of document.querySelectorAll<HTMLElement>('.design-screen *')) {
+          if (leaf.getBoundingClientRect().width < 6 || leaf.closest('.commission-body')) continue;
+          if (getComputedStyle(leaf).hyphens === 'auto') out.push(`${leaf.className || leaf.tagName} hyphenates by itself`);
+          for (const node of leaf.childNodes) {
+            if (node.nodeType !== Node.TEXT_NODE) continue;
+            for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(node, word.index ?? 0);
+              range.setEnd(node, (word.index ?? 0) + word[0].length);
+              if (new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3))).size > 1) out.push(`the word "${word[0]}" is broken over two lines`);
+            }
           }
         }
         return out;
@@ -265,3 +283,33 @@ test.describe('in the pseudo-language', () => {
     expect(wide).toEqual([]);
   });
 });
+
+for (const fixture of FIXTURES_SHOWN) {
+  test(`every option of a choice has the same picture, a part's mark is its state, and nothing marks the commissioned option, from the ${fixture} fixture`, async ({ page }) => {
+    await open(page, fixture);
+    for (const section of SECTIONS) {
+      await step(page, section).click();
+      const groups = await page.locator('.param').all();
+      expect(groups.length, `${section} has choices to check`).toBeGreaterThan(0);
+      for (const group of groups) {
+        const pictures = await group.locator('.option .option-icon').evaluateAll((nodes) => nodes.map((n) => n.innerHTML));
+        const options = await group.locator('.option').count();
+        // A picture on a phone is folded away (it is not displayed there), but it is in every option or in none.
+        expect([0, options]).toContain(pictures.length);
+        expect(new Set(pictures).size, `${section}: the options of one choice share one picture`).toBeLessThanOrEqual(1);
+      }
+      // What differs between two options is the player's own choice: the pressed state and the colours that follow from it.
+      const marked = await page.locator('.option').evaluateAll((nodes) => nodes.filter((n) => n.getAttribute('aria-pressed') !== 'true').map((n) => `${n.className}|${n.getAttribute('aria-pressed')}`));
+      for (const entry of marked) expect(entry.split('|')[0]).not.toMatch(/chosen|commanded|suggested|recommended/);
+    }
+    // Each part has a state in words, and its mark agrees: a tick for a checked part, a dashed mark for the part that is needed now.
+    for (const section of SECTIONS) {
+      const state = await step(page, section).getAttribute('data-state');
+      const mark = step(page, section).locator('.step-mark');
+      if (state === 'locked') await expect(mark.locator('svg')).toHaveCount(1);
+      else if (state === 'needed') await expect(mark).toHaveClass(/is-needed/);
+      else await expect(mark).toBeHidden();
+      await expect(step(page, section).locator('.step-state')).not.toHaveText('');
+    }
+  });
+}
