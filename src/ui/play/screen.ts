@@ -19,7 +19,8 @@ import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
 import { layoutFor, stepHex } from './logic.ts';
 import type { ArrowKey } from './logic.ts';
-import { placeText, regionTexts } from './places.ts';
+import { commissionTextIds, placeText, regionTexts } from './places.ts';
+import { contentIdOfEvent } from './logic.ts';
 import { getMap } from '../../sim/index.ts';
 
 export interface PlayScreenOptions {
@@ -34,11 +35,23 @@ export interface PlayScreenOptions {
   readonly quiet?: boolean;
   /** The test hooks `hex=` or `zoom=` say where the camera is to be: the closing does not move it. */
   readonly keepCamera?: boolean;
+  /** Called after the screen has been drawn again: what texts stand on it may have changed (`PlayScreen.texts`). */
+  readonly onChange?: () => void;
+}
+
+/** The texts on the play screen, as ids (never as words): for the sound, which plays a piece under some of them. */
+export interface PlayTexts {
+  /** The content ids of the texts in the panel that is up (`src/content/items.ts`). */
+  readonly texts: readonly string[];
+  /** The ids of the report's lines in the panel that is up. */
+  readonly lines: readonly string[];
 }
 
 export interface PlayScreen {
   readonly root: HTMLElement;
   refresh(): void;
+  /** The texts that the panel over the map shows now: the commission's text of the moment, or the report's events and lines. None if no panel is up. */
+  texts(): PlayTexts;
   /** False while another screen covers this one: the keys then belong to that screen. */
   setActive(active: boolean): void;
   /** The closing's panels are over the map: the bar is hidden. When they go, the camera frames the ark in the whole window. */
@@ -292,6 +305,22 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     return true;
   }
 
+  /** The texts of the panel over the map, as ids: the commission's text of the moment, or the events and lines of the report. */
+  function texts(): PlayTexts {
+    const view = viewNow();
+    if (!view) return { texts: [], lines: [] };
+    if (ui.commissionOpen) {
+      const ids = commissionTextIds(view.lastEvents);
+      const at = ids[Math.min(ui.commissionStep, Math.max(0, ids.length - 1))];
+      return { texts: at !== undefined ? [at] : [], lines: [] };
+    }
+    if (ui.reportOpen) {
+      const report = host.report();
+      return { texts: report.events.filter((event) => event.id !== 'complete').map(contentIdOfEvent), lines: report.entries.map((entry) => entry.id) };
+    }
+    return { texts: [], lines: [] };
+  }
+
   // ------------------------------------------------------------ Drawing
 
   function syncMap(view: PlayerView): void {
@@ -393,6 +422,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       ui.completeOpen = false;
       queueMicrotask(() => options.openScreen('complete'));
     }
+    options.onChange?.();
   }
 
   /** Zooms tried, nearest first (0 closest, 1 the planning view); the first at which the whole ark fits is used. */
@@ -542,6 +572,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   return {
     root,
     refresh: render,
+    texts,
     setActive(next) {
       active = next;
       root.hidden = !next;

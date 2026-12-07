@@ -47,7 +47,7 @@ test("the title loads its two typefaces from the game's own address and no reque
   });
 });
 
-test('the title has a picture of its own, which is only a picture, whole and not cut, and a sound switch that keeps its state of the published game', async ({ page }) => {
+test('the title has a picture of its own, which is only a picture, whole and not cut, and a sound switch', async ({ page }) => {
   await openGame(page, 'lang=en');
   const picture = page.locator('.title-picture');
   const layout = page.viewportSize()?.height ?? 0;
@@ -66,15 +66,15 @@ test('the title has a picture of its own, which is only a picture, whole and not
   await expect(picture.locator('img, text, image')).toHaveCount(0);
 });
 
-test('the sound switch says what is so: off until the sound is wired, and it turns on and off', async ({ page }) => {
+test('the sound switch says what is so: on for a new player, and it turns off and on', async ({ page }) => {
   await openGame(page, 'lang=en');
   const sound = page.locator('[data-role="sound"]');
   await expect(sound).toBeVisible();
-  await expect(sound).toHaveAttribute('aria-pressed', 'false');
-  await expect(sound).toHaveText(text('en', 'ui.title.sound_off'));
-  await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'true');
   await expect(sound).toHaveText(text('en', 'ui.title.sound_on'));
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+  await expect(sound).toHaveText(text('en', 'ui.title.sound_off'));
 });
 
 for (const lang of languages) {

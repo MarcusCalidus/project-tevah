@@ -805,6 +805,13 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.tents.title', 'note.assumption.tents.body'],
     references: ['Genesis 4:20'],
   },
+  // Decision 120; docs/history-notes.md, C5 (Jubal, Genesis 4:21). The other instruments are the game's choice.
+  {
+    id: 'note.assumption.music',
+    kind: 'note',
+    textKeys: ['note.assumption.music.title', 'note.assumption.music.body'],
+    references: ['Genesis 4:21'],
+  },
   // Decision 50.
   {
     id: 'note.assumption.stores_water',
