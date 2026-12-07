@@ -426,7 +426,8 @@ test('Lamech\'s death with the compartments finished: the mourning once, no cue,
   await endTheSeason(page);
   await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "music.mourning"']);
   const music = await engineMusic(page);
-  // Nothing was asked at the view's change; at the report exactly the two calls and the mourning, in this order.
+  // Nothing was asked at the view's change (so the building rotation for the coating is asked once, at the report); there exactly the two calls and the mourning, in this order.
+  expect(music.filter((call) => call === 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}')).toHaveLength(1);
   const at = music.indexOf('playRotation ["music.coating"] {"pauseMs":30000}');
   expect(at).toBeGreaterThanOrEqual(0);
   expect(music.slice(at)).toEqual(['playRotation ["music.coating"] {"pauseMs":30000}', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}', 'playInterlude "music.mourning"']);

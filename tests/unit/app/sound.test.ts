@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
-import { ROTATION_PAUSE_MS, createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
+import { PENDING_MS, ROTATION_PAUSE_MS, createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
@@ -49,7 +49,8 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
 /** A page that the test drives by hand. */
 function page() {
   const gestures = new Set<(onSwitch: boolean) => void>();
-  const waiting = new Map<number, { run: () => void; ms: number }>();
+  const waiting = new Map<number, { run: () => void; ms: number; due: number }>();
+  let clock = 0;
   const visible = new Set<(hidden: boolean) => void>();
   const timers = new Map<number, () => void>();
   let next = 0;
@@ -58,7 +59,7 @@ function page() {
     visibility: (listener) => (visible.add(listener), () => void visible.delete(listener)),
     after: (run, ms) => {
       const id = next++;
-      waiting.set(id, { run, ms });
+      waiting.set(id, { run, ms, due: clock + ms });
       return () => void waiting.delete(id);
     },
     every: (run) => {
@@ -72,6 +73,13 @@ function page() {
     tap: (onSwitch = false) => gestures.forEach((listener) => listener(onSwitch)),
     /** The waits that are pending, and the moment they come: the test says when. */
     pending: () => [...waiting.values()].map((one) => one.ms),
+    /** Moves the stand-in clock on by `ms` and runs what has come due. */
+    advance: (ms: number) => {
+      clock += ms;
+      const due = [...waiting.entries()].filter(([, one]) => one.due <= clock);
+      for (const [id] of due) waiting.delete(id);
+      due.forEach(([, one]) => one.run());
+    },
     elapse: () => {
       const due = [...waiting.values()];
       waiting.clear();
@@ -895,7 +903,7 @@ describe('the stage pieces', () => {
     expect(calls(first, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
   });
 
-  it('never leaves the old stage\'s piece playing if the report does not come: the timer asks, and so does the next season or a failure', () => {
+  it('never leaves the old stage\'s piece playing if the report does not come: the timer asks, and so does the next season', () => {
     const t = make();
     t.sound.situation(at('compartments', true, { season: 7 }));
     t.calls.length = 0;
@@ -911,6 +919,50 @@ describe('the stage pieces', () => {
     expect(calls(u, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
     u.elapse();
     expect(calls(u, /^playRotation/)).toHaveLength(1);
+  });
+
+  it('asks for no rotation when the season fails while a piece waits for its report: not yet plays, and the timer is cleared', () => {
+    const t = make();
+    t.sound.situation(at('compartments', true, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('coating', true, { season: 8 }));
+    t.sound.situation({ title: false, map: false, texts: [], lines: [], phase: 'failed', season: 8, build: build('coating') });
+    expect(calls(t, /^(playRotation|playMusic)/)).toEqual(['playMusic "music.not_yet"']);
+    expect(t.pending()).toEqual([]);
+    t.elapse();
+    expect(calls(t, /^playRotation/)).toEqual([]);
+  });
+
+  it('clears the waiting piece at the title and at dispose: the clock moving on asks nothing of the engine', () => {
+    const title2 = make();
+    title2.sound.situation(at('compartments', true, { season: 7 }));
+    title2.sound.situation(at('coating', true, { season: 8 }));
+    title2.sound.situation(title);
+    title2.calls.length = 0;
+    title2.advance(PENDING_MS * 2);
+    expect(title2.calls).toEqual([]);
+    const gone = make();
+    gone.sound.situation(at('compartments', true, { season: 7 }));
+    gone.sound.situation(at('coating', true, { season: 8 }));
+    gone.sound.dispose();
+    gone.calls.length = 0;
+    gone.advance(PENDING_MS * 2);
+    expect(gone.calls).toEqual([]);
+    expect(gone.pending()).toEqual([]);
+  });
+
+  it('lets the waiting piece go at PENDING_MS and not before', () => {
+    const t = make();
+    t.sound.situation(at('compartments', true, { season: 7 }));
+    t.calls.length = 0;
+    t.sound.situation(at('coating', true, { season: 8 }));
+    expect(t.pending()).toEqual([PENDING_MS]);
+    t.advance(PENDING_MS - 1);
+    expect(calls(t, /^playRotation/)).toEqual([]);
+    t.advance(1);
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+    t.advance(PENDING_MS * 3);
+    expect(calls(t, /^playRotation/)).toHaveLength(1);
   });
 
   it('knows in the real order that the piece is the same (deck to deck): the cue only', () => {

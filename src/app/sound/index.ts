@@ -321,6 +321,7 @@ export function createSound(options: SoundOptions): Sound {
         if (seasonEnded && !reportUp) {
           // The stage's piece changes with a season's end: it is asked for at the report, not now.
           pending = { piece, season: situation.season as number };
+          // A report later than `PENDING_MS` still brings the new piece's first note before the cue back; the timer makes that rarer, it does not remove it.
           cancelPending = host.after(releasePending, PENDING_MS);
         } else askRotation(piece, situation.season);
       }
