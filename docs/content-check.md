@@ -14,7 +14,7 @@ These are points an agent could not settle. They are not content items. The page
 
 **Settled on 2026-12-05** (`docs/decisions.md`): decisions 17 to 22 (hull frame and no keel, the German failure message, the window's wording, the building time (decision 20, since replaced by decision 49: "perhaps 40 to 50 years"), farming names and no cold or rain, tools, boiled tar and clothing as game assumptions) and decisions 23 to 29 (both verbs of Genesis 6:19, 20; 1 Peter 3:20 as a fact with the game rule beside it; Lamech's age stays; one wording per verse in the notes view; German deck names by position; „Teer (roh)“ and „Teer (gekocht)“; "Ark stores" / „Archenvorrat“), and decisions 48 to 59 with the findings recorded beside them. These settle the old questions 1 ("entrance" / „Eingang“, decision 57), 2 (no saw, decision 56), 3 (the German working title, decision 59), 7 (ridicule cites no verse) and 8 („Familie“, and „Hausgemeinschaft“ only for Hebräer 11:7, decision 58). Decisions 64 to 71 settle the old questions 9 ("holy myriads" keeps the term with a few words on it, decision 70), 13 (Enoch lived 365 years, decision 69), 15 („Familienstudierabend“, decision 71), 16 ("Just so" only when the ark is complete, decision 68) and 23 (the responses name the member, decision 67).
 
-**Still open** (each question keeps the number it was first given, so that the notes under "Looked up" still point to it)
+**Settled on 2026-12-07** (decision 152). Marco read the questions below on a page of their own, each with links to the lines it is about and to the Study Edition, and answered: "Q6 acceptable no tense", "Q5 acceptable", "Q14 non formal. use indicative in reported speech", "C2 correct", "all other approved". Every text stays as written, so no item became `needs-check` again. The questions are kept as they were asked (each keeps the number it was first given, so that the notes under "Looked up" still point to it)
 
 - 4. **Names longer than five words.** The tree in Genesis 2 (`worship.topic.garden`) and "the sons of the true God" in Genesis 6:4 (`note.account.violence`) are kept as names, although each is a run of five to eight words of the verse. Acceptable as distinctive terms?
 - 5. **Genesis 3:15 in German.** The page summary said twice that the serpent's offspring is plural and the woman's singular; the German line follows that. English "offspring" is neutral. Please check 1. Mose 3:15.
@@ -38,12 +38,14 @@ These are points an agent could not settle. They are not content items. The page
 - 30. **"As they're often pictured"** (`note.assumption.family_look`, decision 74). That the sons are often pictured with different skin and hair tones is taken from the decision; no publication was looked up for it, and the note gives no reason for the tones and cites no verse. Keep the phrase, or say only that the game shows them so?
 - 31. **The Nephilim's look** (`note.assumption.nephilim_shown`, decisions 75, 76). The note says the figures are drawn taller and broader than other men "after the way" the video pictures them. The video pictures them as huge men (`docs/history-notes.md`, D, point 2, and D2), more than the game draws; "after the way" / „angelehnt an“ is meant to say that the game follows it only in part. The note gives no height and does not use the word giants. It names only the video, not *Insight*, because *Insight* "Nephilim" says that Genesis gives no size. Is that the tone you want?
 
-**To compare with the source** (wordings the review asked you to hold against the page; not reworded, because no run of six words was seen without the page)
+**To compare with the source** (wordings the review asked you to hold against the page; not reworded, because no run of six words was seen without the page). Settled on 2026-12-07 with the questions above (decision 152); on his page they were numbered C1 to C4 in this order: C2 "correct", the other three "approved"
 
 - The German Matthäus 24:38, 39 sentence in `note.assumption.settlement_people` and `note.assumption.trade` (one shared wording): does it keep the verses' clauses in their order?
 - "two of every animal that is not clean" / „von den unreinen Tieren aber nur zwei“ in `note.account.animals` (Genesis 7:2).
 - Genesis 4:20 in `note.assumption.tents`, and Genesis 4:22 in `note.assumption.tools`, `.smith` and `.weapons`, in both languages.
 - "perhaps 40 to 50 years" in `note.assumption.building_time` against the chapter on Noah in "Imitate Their Faith" / „Ahmt ihren Glauben nach“.
+
+**Still open:** nothing.
 
 ## Items
 
