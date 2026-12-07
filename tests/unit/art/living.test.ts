@@ -4,11 +4,14 @@
  * sits together at home when nobody has work. Presentation only: the plan is the player's own input.
  */
 import { describe, expect, it } from 'vitest';
-import { BEAM_STEPS, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, BEAM_STEPS, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
 import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, siteFor } from '../../../src/art/family.ts';
 import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
 import before from './family-before-plans.json';
-import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround, SEEP } from '../../../src/art/ground.ts';
+import { groundThing, roundBehindHead } from '../../../src/art/rounds.ts';
+import type { RoundThing } from '../../../src/art/rounds.ts';
+import { hiddenByTrees } from '../../../src/art/sight.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout } from '../../../src/art/people.ts';
@@ -116,6 +119,15 @@ function seededViews(seeds: readonly number[], every: number, upTo: number): Pla
   return out;
 }
 
+/** Points of a seep's crusted rim and of its middle, as round things (family.ts keeps them from behind a head). */
+function seepRim(hex: number): RoundThing[] {
+  const h = map.hexes[hex] as { col: number; row: number };
+  const c = worldCentre(h.col, h.row);
+  const out: RoundThing[] = [];
+  for (let k = 0; k < 24; k++) for (const f of [0.35, 0.7, 1]) for (const up of [0.3, 0.8]) out.push(groundThing(map, c.x + SEEP.x + Math.cos((k / 24) * Math.PI * 2) * SEEP.rx * f, c.y + SEEP.y + Math.sin((k / 24) * Math.PI * 2) * SEEP.ry * f, up, 0.3));
+  return out;
+}
+
 /** Every rule of a figure's place: on the ground it may stand on, clear of every other figure and of the houses. */
 function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string): void {
   const model = groundModel(map);
@@ -127,6 +139,10 @@ function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string)
   expect(new Set(places.map((p) => p.member)).size, what).toBe(8);
   places.forEach((p, i) => {
     sampleGround(model, p.x, p.y, 64, s);
+    // Nobody but a tar gatherer on the stained ground round a seep.
+    if (s.mat === MAT.stain) expect(p.doing, `${what}: ${p.member} on the stain`).toBe('gather_tar');
+    // A tar gatherer with no part of the seep's crust behind the head.
+    if (p.doing === 'gather_tar') expect(roundBehindHead(map, p.x, p.y, 1.62, seepRim(p.hex)), `${what}: ${p.member} framed by the crust`).toBe(false);
     expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
     for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${what}: ${p.member} and ${q.member}`).toBeGreaterThanOrEqual(0.04);
     if (p.hex === map.home) {
@@ -431,8 +447,16 @@ describe('the piles at the building ground follow the stocks', () => {
             const site = siteWork(map, v);
             const complete = site.gear.length === 0 && site.spots.length === 0 && site.hull !== null;
             if (complete) continue;
-            expect(site.logs.map((l) => l.count)).toEqual(logPiles(a));
-            expect(site.gear.filter((q) => q.kind === 'beamStack').length).toBe(beamStacks(a));
+            // Every step's piles, but where the largest hull leaves no room in sight for one more, it is shown with the pile before it.
+            expect(logPiles(a).slice(0, site.logs.length)).toEqual(site.logs.map((l) => l.count));
+            expect(site.logs.length).toBeGreaterThanOrEqual(Math.min(1, logPiles(a).length));
+            const stackCount = site.gear.filter((q) => q.kind === 'beamStack').length;
+            expect(stackCount).toBeLessThanOrEqual(beamStacks(a));
+            expect(stackCount).toBeGreaterThanOrEqual(Math.min(1, beamStacks(a)));
+            if (length === null || (length as number) < 350) {
+              expect(site.logs.length).toBe(logPiles(a).length);
+              expect(stackCount).toBe(beamStacks(a));
+            }
             expect(site.tar === null).toBe(tarHeapSize(a / 3) === 0);
             if (site.tar) expect(site.tar.size).toBe(tarHeapSize(a / 3));
             // The tar pot stands with tar at the site.
@@ -546,19 +570,29 @@ describe('a member with a work order is always drawn doing that work', () => {
     let checked = 0;
     for (const v of [...FIXTURES.map(view), ...stages]) {
       const by = ordersFor(v);
+      // Every kind, and exploring both a known hex and one still under the mist.
+      const jobs: [keyof typeof by, number][] = [];
       for (const task of Object.keys(by) as (keyof typeof by)[]) {
-        if (task === 'explore' || task === 'warn' || task === 'visit_smith') continue;
-        const hex = by[task][0];
-        if (hex === undefined) continue;
+        const list = by[task];
+        const picks = task === 'explore' ? [list.find((i) => shownIn(v, i)), list.find((i) => !shownIn(v, i))] : [list[0]];
+        for (const hex of picks) if (hex !== undefined) jobs.push([task, hex]);
+      }
+      for (const [task, hex] of jobs) {
         // Everyone at that work, and everyone but one (who has another order).
         for (const plan of [Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, hex)])), Object.fromEntries(MEMBERS.slice(1).map((m) => [m, orderOf(task, hex)]))] as PlannedOrders[]) {
           const places = familyOf(map, v, 'auto', plan);
           for (const p of places) {
             if (!plan[p.member]) continue;
-            const noTree = task === 'fell' && standAt(map, p.hex, timberLevel((v.timber.find((t) => t.hex === p.hex)?.logs ?? 0) / ((map.hexes[p.hex]?.fullTimber ?? 1) || 1))).trees.length === 0;
-            // The one exception: felling where no tree stands any more (nothing is felled).
-            if (noTree) expect(p.move).toBe('stand');
+            const timber = v.timber.find((t) => t.hex === p.hex)?.logs ?? 0;
+            // The one exception: felling in a wood with no timber left, which brings nothing: the member stands among the stumps.
+            if (task === 'fell' && timber <= 0) expect(p.move).toBe('stand');
             else expect(p.move, `turn ${v.turn} ${v.currentStage} ${task} by ${p.member}`).toBe(MOVE_OF[task as Doing]);
+            // A wood with timber left keeps trees, and the feller is at one of them.
+            if (task === 'fell' && timber > 0) {
+              const trees = standAt(map, p.hex, timberLevel(timber / ((map.hexes[p.hex]?.fullTimber ?? 1) || 1))).trees;
+              expect(trees.length).toBeGreaterThan(0);
+              expect(Math.min(...trees.map((t) => Math.hypot(t.x - p.x, t.y - p.y)))).toBeLessThan(0.04);
+            }
             checked++;
           }
           expectFair(v, places, `turn ${v.turn} ${task}`);
@@ -572,11 +606,71 @@ describe('a member with a work order is always drawn doing that work', () => {
   it('sets up a station for whoever works at it, and none for nobody', () => {
     const none = siteFor(map, mid, {});
     const all = siteFor(map, mid, Object.fromEntries(MEMBERS.map((m) => [m, orderOf('hew', map.ark)])) as PlannedOrders);
-    expect(all.gear.filter((g) => g.kind === 'hewing').length).toBe(STATIONS);
+    // The work's own trestle, and the four stations with a plan's hewers.
+    expect(all.gear.filter((g) => g.kind === 'hewing').length).toBe(STATIONS + 1);
     expect(none.gear.filter((g) => g.kind === 'hewing').length).toBe(1);
     // The rooms are the same whoever works: a station appears where its room is.
     expect(all.stations).toEqual(none.stations);
-    for (const g of all.gear.filter((q) => q.kind === 'hewing')) expect(all.stations.some((st) => st.kind === 'hewing' && Math.abs(st.x - g.x) < 1e-9 && Math.abs(st.y - g.y) < 1e-9)).toBe(true);
+    expect(all.gear.filter((q) => q.kind === 'hewing' && all.stations.some((st) => st.kind === 'hewing' && Math.abs(st.x - q.x) < 1e-9 && Math.abs(st.y - q.y) < 1e-9)).length).toBe(STATIONS);
+  });
+});
+
+describe('what the camera sees of the work', () => {
+  it('every place at the building ground’s work is in sight past the full forest, off the staging and the entrance’s ramp, for every design', () => {
+    const options = (id: string): readonly (number | string)[] => (DESIGN_PARAMETERS.find((p) => p.id === id)?.options ?? []) as readonly (number | string)[];
+    let checked = 0;
+    let close = 0;
+    for (const base of [view('early'), mid, view('design'), late]) {
+      for (const length of [null, ...options('hull_length')]) {
+        for (const width of options('hull_width')) {
+          const v: PlayerView = length === null ? base : { ...base, design: { ...base.design, hull_length: length, hull_width: width } as PlayerView['design'] };
+          const site = siteWork(map, v);
+          for (const q of site.spots.filter((p) => p.slot >= 0)) {
+            // Seen from the middle zoom always; from the closest too, wherever the ground in front of the trees leaves room.
+            expect(hiddenByTrees(map, q.x, q.y, 'middle'), `${length}x${width}: ${q.doing} ${q.slot} hidden by trees`).toBe(false);
+            if (!hiddenByTrees(map, q.x, q.y, 'all')) close++;
+            // The staging runs from its lowest section's west end to just past its top (art/ark.ts: the climbing way's model ends 1.9 m past the top section's middle).
+            const sections = site.gear.filter((g) => g.kind === 'scaffold');
+            if (sections.length > 0) {
+              const from = Math.min(...sections.map((g) => g.x - g.halfX));
+              const to = Math.max(...sections.map((g) => g.x)) + 1.9 / 20;
+              expect(q.x <= from - 0.5 / 20 || q.x >= to + 0.5 / 20 || q.y > (sections[0] as { y: number }).y + 2 / 20, `${length}x${width}: ${q.doing} against the staging`).toBe(true);
+            }
+            checked++;
+          }
+          const plan = arkPlan(map, v);
+          const door = plan?.pieces.some((p) => p.node === 'door_side') && plan.shape;
+          if (door && plan) {
+            const bx = plan.shape.bayX[plan.shape.doorBay] as number;
+            for (const q of site.spots.filter((p) => p.slot >= 0 && (p.doing === 'join' || p.doing === 'coat'))) expect(Math.abs(q.x - bx) > (BAY_M / 20) * 0.5, `${length}x${width}: under the ramp`).toBe(true);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+    // Most places are seen from the closest zoom as well.
+    expect(close / checked).toBeGreaterThan(0.8);
+  });
+
+  it('puts fellers at the trees on the wood’s edge toward the camera, and explorers on open land before a field or a wood', () => {
+    for (const v of [mid, late, view('early')]) {
+      for (const f of map.forests.filter((i) => shownIn(v, i) && (v.timber.find((t) => t.hex === i)?.logs ?? 0) > 0).slice(0, 4)) {
+        const trees = standAt(map, f, timberLevel((v.timber.find((t) => t.hex === f)?.logs ?? 0) / ((map.hexes[f]?.fullTimber ?? 1) || 1))).trees;
+        const front = (t: { x: number; y: number }): boolean => !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);
+        const places = familyOf(map, v, 'auto', { noah: orderOf('fell', f), shem: orderOf('fell', f) });
+        for (const who of ['noah', 'shem'] as const) {
+          const p = placeOf(places, who);
+          const tree = trees.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? a : b));
+          expect(front(tree), `${f}: ${who} inside the wood`).toBe(true);
+        }
+      }
+      const hidden = map.hexes.filter((h) => !shownIn(v, h.index) && map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(v, n.index)));
+      for (const h of hidden.slice(0, 20)) {
+        const p = placeOf(familyOf(map, v, 'auto', { ham: orderOf('explore', h.index) }), 'ham');
+        const open = map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(v, n.index) && n.terrain !== 'forest' && n.terrain !== 'field');
+        if (open) expect(['forest', 'field'], `${h.index}: explored from ${map.hexes[p.hex]?.terrain}`).not.toContain(map.hexes[p.hex]?.terrain);
+      }
+    }
   });
 });
 

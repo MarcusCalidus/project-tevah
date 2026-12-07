@@ -337,7 +337,8 @@ describe('the work at the entrance, which follows the frame', () => {
       } else {
         // At the south wall by the entrance's bay, facing it.
         const x = plan.shape.bayX[bay] as number;
-        for (const p of join) {
+        // The places as before plans reached the map; a plan's own places go where the camera sees them past the trees (living.test.ts).
+        for (const p of join.filter((q) => q.legacy)) {
           expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5);
           expect(p.rotation).toBeCloseTo(Math.PI, 9);
         }
@@ -466,7 +467,8 @@ describe('the gear and the people at the work', () => {
         }
         const top = site.gear.filter((q) => q.kind === 'scaffold').at(-1);
         if (top && plan.work) expect(Math.abs(top.x - plan.work.x)).toBeLessThan(0.6);
-        for (const s of site.spots) expect(s.y).toBeGreaterThan(hull.y1);
+        // South of the hull, or (the stations of a plan, placed where the camera sees them) off its ends.
+        for (const s of site.spots) expect(s.y > hull.y1 || s.x < hull.x0 || s.x > hull.x1).toBe(true);
       }
     }
   });

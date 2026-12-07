@@ -286,6 +286,15 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   }
   const onSite = onFootprint(map, hex);
   const rounds = onSite ? [...roundThingsAt(map, hex), ...env.siteRounds] : [...roundThingsAt(map, hex)];
+  // With a plan, the seep's crusted rim (tar_seep.glb, an arc as high as a hip) is a round thing: no part of it behind a head.
+  if (planned && h.terrain === 'tarpit') {
+    const sx = c.x + SEEP.x;
+    const sy = c.y + SEEP.y;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      for (const f of [0.35, 0.7, 1]) for (const up of [0.3, 0.8]) rounds.push(groundThing(map, sx + Math.cos(a) * SEEP.rx * f, sy + Math.sin(a) * SEEP.ry * f, up, 0.3));
+    }
+  }
   // With a plan, a heap of raw tar waiting at a tar pit is a round thing too (and is kept clear of).
   const pile = planned ? view.piles.find((q) => q.hex === hex) : undefined;
   const heap = pile ? pileLayout(map, hex, pile.logs, pile.rawTar).tar : null;
@@ -332,6 +341,15 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       const x = c.x + ((i % n) / (n - 1) - 0.5) * 0.8;
       const y = c.y + (Math.floor(i / n) / (n - 1) - 0.5) * 0.8;
       if (clear(x, y)) return { x, y };
+    }
+    // With a plan, a finer grid over the hex before giving up: no place skips the rules.
+    if (planned) {
+      const n2 = 41;
+      for (let k = 0; k < n2 * n2; k++) {
+        const x = c.x + ((k % n2) / (n2 - 1) - 0.5) * 0.92;
+        const y = c.y + (Math.floor(k / n2) / (n2 - 1) - 0.5) * 0.92;
+        if (clear(x, y)) return { x, y };
+      }
     }
     // With a plan, on the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull).
     if (planned && onSite && ground) {
@@ -574,8 +592,8 @@ function wantOf(map: GameMap, view: PlayerView, plan: PlannedOrders, m: PlayerVi
   // Exploring a hex still under the mist: from the edge of the shown neighbour nearest the member,
   // looking across (nothing stands on a hidden hex, and nothing of it is read).
   if (doing === 'explore') {
-    // Open shown land before a shown wood (where the trees would hide the member), then the nearest.
-    const wood = (n: { terrain: string }): number => (n.terrain === 'forest' ? 1 : 0);
+    // Open shown land before a field (whose rows nobody stands on) and a wood (where the trees would hide the member), then the nearest.
+    const wood = (n: { terrain: string }): number => (n.terrain === 'forest' ? 2 : n.terrain === 'field' ? 1 : 0);
     const from = map.hexes.filter((n) => hexSteps(map, n.index, at) === 1 && hexShown(map, view, n.index)).sort((a, b) => wood(a) - wood(b) || hexSteps(map, m.position, a.index) - hexSteps(map, m.position, b.index) || a.index - b.index)[0];
     if (from) return { hex: from.index, doing, target: at };
   }

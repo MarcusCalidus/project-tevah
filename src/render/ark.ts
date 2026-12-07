@@ -28,6 +28,7 @@ import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, stepNode, trimCoat } from '../art/ark.ts';
 import { siteFor } from '../art/family.ts';
+import { rebound } from './bounds.ts';
 import type { PlannedOrders } from '../art/family.ts';
 import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
@@ -433,12 +434,9 @@ export class ArkLayer {
     this.rebound();
   }
 
-  /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with). */
+  /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with: bounds.ts). */
   private rebound(): void {
-    for (const b of this.batches.values()) {
-      b.computeBoundingBox();
-      b.computeBoundingSphere();
-    }
+    rebound(this.batches.values());
   }
 
   private gearKey = '';

@@ -26,9 +26,14 @@ import { fbm } from './noise.ts';
 /** Timber is shown at five levels; the scene keeps one stand per level. */
 export const TIMBER_LEVELS = 5;
 
-/** The level (0 = cleared, TIMBER_LEVELS − 1 = full) for a share of full timber, 0 to 1. */
+/**
+ * The level (0 = cleared, TIMBER_LEVELS − 1 = full) for a share of full timber, 0 to 1. A wood with
+ * any timber left keeps at least the first level's trees: it is cleared only when nothing is left to
+ * fell, so a feller always has a tree while felling still brings logs.
+ */
 export function timberLevel(share: number): number {
-  return Math.round(Math.min(1, Math.max(0, share)) * (TIMBER_LEVELS - 1));
+  const s = Math.min(1, Math.max(0, share));
+  return s > 0 ? Math.max(1, Math.round(s * (TIMBER_LEVELS - 1))) : 0;
 }
 
 /**
