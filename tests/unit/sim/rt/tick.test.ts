@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
+import { act } from '../../../../src/sim/rt/act.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
-import type { RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { map } from '../helpers.ts';
 import { fedGame, fnv1a, lastTickOf, patchRt, run } from './helpers.ts';
 
@@ -115,9 +116,50 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(JSON.stringify({ ...b, seed: 7 })).not.toBe(a);
   });
 
-  it('holds a fixed fingerprint for seed 7 after 2,400 ticks', () => {
+  it('holds a fixed fingerprint for a pinned run that covers a whole season’s end and the actions', () => {
+    // Seed 1 from a prepared start, 3,600 ticks (three years), three design changes through `act`.
+    // The run covers, and the test asserts each: a named event (the level starts at 18), a region
+    // threatened by its seeded chance, made unsafe after its window and safe again, a disagreement,
+    // the fields cleared at the end of fallow (they start sown and tended), felled woods growing
+    // back, the spoilage with store_keeping, and the design changes at their ticks.
+    const base = newRtGame(1);
+    const felled = (k: number) => map.forests.includes(k) && k % 3 === 0;
+    const start = patchRt(base, {
+      violence: 18,
+      learned: ['field_care', 'food_drying', 'store_keeping'],
+      stock: { ...base.stock, larder: 400, stores: 40 },
+      timber: base.timber.map((t, k) => (felled(k) ? Math.round(t * 0.2) : t)),
+      fields: base.fields.map((f, k) => ({ hex: f.hex, sown: 10 + (k % 5), tended: 5 + (k % 4) })),
+    });
+    const actions: Readonly<Record<number, RtAction>> = {
+      150: { type: 'set_design', section: 'hull', values: { hull_material: 'resinous', hull_length: 300, hull_width: 50, hull_height: 30 } },
+      1000: { type: 'set_design', section: 'door', values: { door_position: 'side' } },
+      2500: { type: 'set_design', section: 'decks', values: { deck_count: 3 } },
+    };
+    let s: RtState = start;
+    const events: RtEvent[] = [];
+    while (s.tick < 3600) {
+      const action = actions[s.tick];
+      if (action) {
+        const done = act(s, action);
+        if (!done.ok) throw new Error(done.reason);
+        expect(done.state.tick).toBe(s.tick);
+        s = done.state;
+      }
+      const result = tick(s);
+      if (!result.ok) throw new Error(JSON.stringify(result.failure));
+      events.push(...result.events);
+      s = result.state;
+    }
+    const ids = new Set(events.map((e) => e.id));
+    for (const id of ['nephilim_event_1', 'region_threatened', 'region_unsafe', 'region_safe', 'disagreement']) expect(ids, id).toContain(id);
+    expect(start.fields.some((f) => f.sown > 0)).toBe(true);
+    expect(s.fields.every((f) => f.sown === 0 && f.tended === 0)).toBe(true);
+    expect(map.forests.filter(felled).some((k) => (s.timber[k] as number) > (start.timber[k] as number))).toBe(true);
+    expect(s.learned).toContain('store_keeping');
+    expect([s.design.hull_length, s.design.door_position, s.design.deck_count]).toEqual([300, 'side', 3]);
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(after(7)))).toBe('e841c42a');
+    expect(fnv1a(JSON.stringify(s))).toBe('f4534514');
   });
 });
