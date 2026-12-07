@@ -128,13 +128,22 @@ export { skillStatus, stageStatus } from './api.ts';
 /**
  * rt: the calendar (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick,
  * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
- * wayHome, wayBetween, wayTicks) and RT_EVENT_IDS. Nothing in it holds or advances a state.
- * rtEngine: newRtGame(seed), tick(state), act(state, action).
+ * wayHome, wayBetween, wayTicks) and the engine's id lists (RT_EVENT_IDS, ROLES, MEMBER_DOINGS,
+ * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS). Nothing in it holds or advances a state.
+ * rtEngine: newRtGame(seed), tick(state), act(state, action), view(state). RtView, the view, holds no
+ * hidden value and may be read by every layer.
  */
 export { rt, rtEngine } from './rt/index.ts';
 export type {
   RtState,
   RtMember,
+  RtWhere,
+  RtLoad,
+  RtClaim,
+  RtJob,
+  RtField,
+  RtView,
+  RtViewMember,
   RtRegion,
   RtEvent,
   RtAction,
@@ -145,6 +154,11 @@ export type {
   Network as RtNetwork,
   RegionLike as RtRegionLike,
   RtEventId,
+  RoleId as RtRoleId,
+  DoingId as RtDoingId,
+  WhyId as RtWhyId,
+  LoadCargo as RtLoadCargo,
+  RoleRefusal as RtRoleRefusal,
 } from './rt/index.ts';
 
 // Reference strategy and fixtures.
