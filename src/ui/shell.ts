@@ -6,7 +6,7 @@
  * the finished ark and a return to an earlier year are mounted here with `deps` made from the controller.
  */
 
-import type { Controller, SoundPort } from '../app/controller-interface.ts';
+import type { Controller, ShortSound, SoundPort } from '../app/controller-interface.ts';
 import { getLanguage, t } from '../i18n/index.ts';
 import type { PlayerView, SectionId } from '../sim/index.ts';
 import { seasonOf } from '../sim/index.ts';
@@ -99,6 +99,13 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen } | null = null;
 
   function go(name: ScreenName): void {
+    // The skills view, the menu and "Earlier years" over the game open and close with a short sound (never over the title).
+    const covers = (screen: ScreenName): boolean => screen === 'skills' || screen === 'menu' || screen === 'restore';
+    const atTitle = controller.status().kind === 'no_campaign' || resume;
+    if (!atTitle) {
+      if (open === 'play' && covers(name)) deps.sound?.sound('sound.panel_open');
+      else if (covers(open) && name === 'play') deps.sound?.sound('sound.panel_close');
+    }
     if (name === 'restore' && open !== 'restore') restoreFrom = open;
     if (open === 'play' && name !== 'play') {
       const active = document.activeElement;
@@ -243,6 +250,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
       ...(deps.quiet === true ? { quiet: true } : {}),
       ...(deps.keepCamera === true ? { keepCamera: true } : {}),
       onChange: report,
+      ...(deps.sound ? { sound: (id: ShortSound) => deps.sound?.sound(id) } : {}),
     });
     slot.prepend(made.root);
     return made;
@@ -255,8 +263,11 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     const onMap = shown === 'play' || shown === 'complete';
     const panel = play && onMap && !play.root.hidden ? play.texts() : { texts: [], lines: [] };
     const kind = controller.status().kind;
+    const view = controller.view();
     deps.sound.situation({
       title,
+      // The stage of the ark under way, as the view says it, for the stage piece.
+      ...(view ? { build: { id: view.currentStage, stages: view.stages.map((stage) => ({ built: stage.built, finished: stage.finished })) }, season: view.turn } : {}),
       // A failed season and the finished ark have their own pieces; the notes view shows the instructions in full and holds the sound.
       ...(kind === 'failed' || kind === 'complete' ? { phase: kind } : {}),
       ...(shown === 'notes' ? { notes: true } : {}),

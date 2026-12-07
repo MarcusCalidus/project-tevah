@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { expect, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 /** The English line of a key: interface lines are in ui.json, the commission's in content.json. */
 function text(_lang: 'en', key: string): string {
@@ -18,11 +18,23 @@ function text(_lang: 'en', key: string): string {
  */
 const FIXTURES_SHOWN = ['start', 'design', 'midgame', 'late'] as const;
 const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;
+/** The content items of the commission panels of the sections (`instruction.<section>`, `instructionKeys`). */
+const INSTRUCTION_IDS = SECTIONS.map((section) => `instruction.${section}`);
 
 const open = (page: Page, fixture: string, lang = 'en') => openGame(page, `lang=${lang}&fixture=${fixture}&screen=design`);
 
 const step = (page: Page, section: string) => page.locator(`.step[data-section="${section}"]`);
 const option = (page: Page, parameter: string, value: string | number) => page.locator(`.option[data-parameter="${parameter}"][data-value="${value}"]`);
+
+test('with the content unchecked the commission of every section carries the mark', async ({ page }) => {
+  await openGame(page, 'lang=en&fixture=design&screen=design&content=unchecked');
+  await expect(page.locator('.commission h2')).toBeVisible();
+  await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(undefined, true));
+  for (const section of SECTIONS) {
+    await step(page, section).click();
+    await expect(page.locator('.commission .check-mark')).toHaveCount(1);
+  }
+});
 
 for (const fixture of FIXTURES_SHOWN) {
   test(`the screen opens from the ${fixture} fixture, with its six parts, the commission and the sketch`, async ({ page }) => {
@@ -31,7 +43,7 @@ for (const fixture of FIXTURES_SHOWN) {
     for (const section of SECTIONS) await expect(step(page, section)).toBeVisible();
     await expect(page.locator('.commission h2')).toBeVisible();
     await expect(page.locator('.commission-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-    await expect(page.locator('.commission .check-mark')).toBeVisible();
+    await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(INSTRUCTION_IDS));
     await expect(page.locator('.plan-art svg')).toBeVisible();
     await expect(page.locator('.step[aria-current="step"]')).toHaveCount(1);
     await expect(page.locator('.option').first()).toBeVisible();

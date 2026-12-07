@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { allChecked, isChecked } from '../../src/content/index.ts';
 import { installRecorder } from './recorder.ts';
 import type { Recorder } from './recorder.ts';
 
@@ -99,4 +100,19 @@ export async function expectFontsFromOwnOrigin(page: Page, query: string, expect
     return [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family.replace(/"/g, ''));
   });
   for (const family of expected) expect(faces).toContain(family);
+}
+
+/**
+ * How many "not yet checked" marks the content status asks for on a panel that shows these items (none given: any item of the
+ * game): one if any of them is unchecked, else none. With the page hook `content=unchecked` every item is unchecked, so a test
+ * that opens the page with it expects 1 whatever the recorded status is.
+ */
+export function markCount(ids?: readonly string[], forcedUnchecked = false): 0 | 1 {
+  if (forcedUnchecked) return 1;
+  return (ids === undefined ? !allChecked() : ids.some((id) => !isChecked(id))) ? 1 : 0;
+}
+
+/** The key of the title's notice for the content status now (`forcedUnchecked`: the page was opened with `content=unchecked`). */
+export function noticeKey(forcedUnchecked = false): 'ui.prototype_notice' | 'ui.prototype_notice_checked' {
+  return forcedUnchecked || !allChecked() ? 'ui.prototype_notice' : 'ui.prototype_notice_checked';
 }

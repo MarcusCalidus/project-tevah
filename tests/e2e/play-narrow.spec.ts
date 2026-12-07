@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, withWideFont } from './fixtures.ts';
+import { expect, markCount, test, withWideFont } from './fixtures.ts';
 import { dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
 
@@ -143,7 +143,7 @@ for (const lang of LANGS) {
     await expect(report).toBeVisible();
     await expect(report.locator('.text-panel')).not.toHaveCount(0);
     expect((await scrollToEnd(report.locator('.sheet-body'))).atEnd).toBe(true);
-    await expect(report.locator('.text-panel .check-mark').last()).toBeVisible();
+    await expect(report.locator('.text-panel .check-mark').last()).toHaveCount(markCount());
     await expect(report.locator('.text-panel .text-link').last()).toBeVisible();
     await expect(report.locator('.text-panel .text-link').last()).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\//);
     await expectLayout(page, 'report with a text panel');

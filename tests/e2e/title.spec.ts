@@ -1,12 +1,22 @@
-import { expect, expectFontsFromOwnOrigin, languages, openGame, test, text } from './fixtures.ts';
+import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test, text } from './fixtures.ts';
 
 for (const lang of languages) {
   test(`title and prototype notice are shown in ${lang}`, async ({ page }) => {
     await openGame(page, `lang=${lang}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(text(lang, 'ui.game_title'));
-    await expect(page.getByText(text(lang, 'ui.prototype_notice'), { exact: true })).toBeVisible();
+    await expect(page.getByText(text(lang, noticeKey()), { exact: true })).toBeVisible();
     await expect(page).toHaveTitle(text(lang, 'ui.game_title'));
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
+  });
+}
+
+for (const lang of languages) {
+  test(`with the content unchecked the title shows the long notice in ${lang}, and with the status as recorded the one it asks for`, async ({ page }) => {
+    await openGame(page, `lang=${lang}&content=unchecked`);
+    await expect(page.locator('.prototype-notice')).toHaveText(text(lang, 'ui.prototype_notice'));
+    await openGame(page, `lang=${lang}`);
+    await expect(page.locator('.prototype-notice')).toHaveText(text(lang, noticeKey()));
+    expect(markCount()).toBe(noticeKey() === 'ui.prototype_notice' ? 1 : 0);
   });
 }
 
