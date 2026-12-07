@@ -5,9 +5,10 @@ import type { Bar, PartId } from './score.ts';
  * bar.
  *
  * Every piece keeps to the same seven notes, G A Bb C D E F, which a harp plays without retuning a string. They
- * differ in which of the seven is home: G for the title theme and for the seasons, F for the worship evening,
- * D for the warning, A for danger, C for the market. That, the instruments and the room are what makes them
- * one score. Each piece has a tune of its own that moves in its own way; the title theme is the main theme,
+ * differ in which of the seven is home: G for the title theme, the seasons, the opening, not yet, the finished
+ * ark, mourning, the frame and the stores; F for the worship evening and the compartments; D for the warning and
+ * the coating; A for danger; C for the market, the clearing and the window; B flat for the decks. That, the
+ * instruments and the room are what makes them one score. Each piece has a tune of its own that moves in its own way; the title theme is the main theme,
  * and a bar of it is heard once, in passing, in most of the others.
  */
 
@@ -44,6 +45,12 @@ export const FIGURES = {
   step: '. 2 . 3 . 2 . 4',
   /** Up and down again in three beats. */
   cradle: '0 2 3 4 3 2',
+  /** Three beats felt as two: twice three eighths, each with a weight on its first. */
+  lilt: '0! 2 3 4! 3 2',
+  /** Three beats, a string to each: laid down one after the other. */
+  lay: '0 . 2 . 3 .',
+  /** Three beats, straight up through the chord. */
+  climb: '0 1 2 3 4 5',
 } as const;
 
 export type Figure = keyof typeof FIGURES;
