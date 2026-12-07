@@ -62,7 +62,7 @@ export interface PlayScreen {
 }
 
 /** The window's size decides the layout; these queries tell the screen when it changes. */
-const QUERIES = ['(max-height: 500px)', '(min-width: 1100px)', '(min-width: 700px)'] as const;
+const QUERIES = ['(max-height: 500px)', '(min-height: 600px)', '(min-height: 740px)', '(min-width: 1100px)', '(min-width: 700px)'] as const;
 
 export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   const { host } = options;

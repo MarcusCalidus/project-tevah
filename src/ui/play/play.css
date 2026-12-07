@@ -5,8 +5,10 @@
  * src/art/palette.ts (--tevah-<name>[-<tone>]); there is no colour literal here. The surfaces are drawn in CSS (no texture file).
  * Movement is gentle and stops for a player whose device asks for reduced motion (see the reduced-motion block below).
  *
- * Four layouts, chosen by the window and named in `data-layout` on the screen (src/ui/play/logic.ts `layoutFor`):
+ * Five layouts, chosen by the window and named in `data-layout` on the screen (src/ui/play/logic.ts `layoutFor`):
  *   full    1100 px wide or more, at least 740 px high (FULL_MIN_HEIGHT): everything stands open (the plan's lines and "this season" too).
+ *   compact 1100 px wide or more, 600 to 739 px high (a laptop's browser): the wide layout with shorter cards, and "this season" and the plan's lines
+ *           folded behind a round button; the selection panel scrolls inside itself.
  *   mid     700 to 1099 px wide (an upright tablet): two rows of strip; the selection, the family and the end button stack at the bottom.
  *   narrow  under 700 px (a narrow window, Slide Over): the same, the family in two staggered rows, fewer buttons in the strip.
  *   phone   500 px high or less (a landscape phone): one row of strip, compact cards, the plan's lines and "this season" in a card.
@@ -1705,7 +1707,7 @@ svg.glyph .glyph-dashed {
 
 /* On the wide layout (desktop and tablet) and on an upright tablet each stock shows its name under its picture and number: small, whole, never broken.
    The name under the pair keeps the pebble as narrow as the name itself, so that the strip stays one row in German too. */
-.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid']) .hud-stock {
   display: inline-grid;
   grid-template-columns: auto auto;
   grid-template-rows: auto auto;
@@ -1717,16 +1719,16 @@ svg.glyph .glyph-dashed {
   padding: 3px 16px 3px 12px;
 }
 
-.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock svg.stock-icon {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid']) .hud-stock svg.stock-icon {
   grid-area: 1 / 1;
 }
 
-.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock .hud-num {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid']) .hud-stock .hud-num {
   grid-area: 1 / 2;
   line-height: 1.1;
 }
 
-.play-screen:is([data-layout='full'], [data-layout='mid']) .hud-stock .name {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid']) .hud-stock .name {
   position: static;
   grid-area: 2 / 1 / 3 / 3;
   justify-self: center;
@@ -1745,83 +1747,83 @@ svg.glyph .glyph-dashed {
 
 /* Where the window is under 1440 px wide the strip is tighter (the names under the round buttons need room), so that it stays one row with a wide font too. */
 @media (max-width: 1439px) {
-  .play-screen[data-layout='full'] .hud-stock {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stock {
     padding: 3px 6px 3px 4px;
     margin-left: -3px;
   }
 
-  .play-screen[data-layout='full'] .hud-stocks li:first-child .hud-stock {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stocks li:first-child .hud-stock {
     margin-left: 0;
   }
 
-  .play-screen[data-layout='full'] .hud-stock svg.stock-icon {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stock svg.stock-icon {
     width: 24px;
     height: 24px;
   }
 
-  .play-screen[data-layout='full'] .hud-stock .name {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stock .name {
     font-size: 0.6875rem;
   }
 
-  .play-screen[data-layout='full'] .hud-stock .hud-num {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stock .hud-num {
     font-size: 0.9375rem;
   }
 
   /* Room that is left over goes into the pebbles' padding (up to a width of 600 px); with a wide font there is none, and nothing wraps. */
-  .play-screen[data-layout='full'] .hud-stocks {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stocks {
     flex: 1 1 auto;
     max-width: 600px;
   }
 
-  .play-screen[data-layout='full'] .hud-stocks li {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stocks li {
     flex: 1 1 auto;
   }
 
-  .play-screen[data-layout='full'] .hud-stocks li .hud-stock {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-stocks li .hud-stock {
     width: 100%;
   }
 
-  .play-screen[data-layout='full'] .hud-top {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-top {
     gap: 4px;
     padding-left: max(8px, env(safe-area-inset-left, 0px));
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  .play-screen[data-layout='full'] .hud-time {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-time {
     gap: 4px;
   }
 
-  .play-screen[data-layout='full'] .hud-season-chip {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-season-chip {
     padding-right: 10px;
   }
 
-  .play-screen[data-layout='full'] .hud-season-chip svg.medal {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-season-chip svg.medal {
     width: 42px;
     height: 42px;
   }
 
-  .play-screen[data-layout='full'] .chip-text b {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .chip-text b {
     font-size: 1.125rem;
   }
 
-  .play-screen[data-layout='full'] .chip-text i {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .chip-text i {
     display: none;
   }
 
-  .play-screen[data-layout='full'] .hud-unity {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-unity {
     padding: 2px 9px;
   }
 
-  .play-screen[data-layout='full'] .hud-unity small {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-unity small {
     display: none;
   }
 
   /* The names under the round buttons need clear room on both sides: at least 10 px between two names (tested in play.spec.ts). */
-  .play-screen[data-layout='full'] .hud-buttons {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-buttons {
     gap: 10px;
   }
 
-  .play-screen[data-layout='full'] .hud-round {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-round {
     width: 46px;
     height: 46px;
   }
@@ -1843,6 +1845,47 @@ svg.glyph .glyph-dashed {
 
 .play-screen[data-layout='mid'] .hud-stock .name {
   font-size: 0.6875rem;
+}
+
+/*
+ * The compact wide layout (1100 px wide or more, 600 to 739 px high): the wide layout's parts in the wide layout's places, made to fit the height.
+ * The cards of the tracker are shorter (the picture of the ark is smaller, lower still under 660 px), "this season" and the plan's lines are behind
+ * their round button (the card that hangs from the strip, which stops above the end button), and the selection panel scrolls inside itself.
+ */
+.play-screen[data-layout='compact'] .hud-tracker {
+  width: 270px;
+}
+
+.play-screen[data-layout='compact'] svg.ark-pic {
+  width: 140px;
+  margin: 0 auto 2px;
+}
+
+.play-screen[data-layout='compact'] .hud-card .frame-body {
+  padding: 5px 12px 7px;
+}
+
+.play-screen[data-layout='compact'] .hud-card .what {
+  font-size: 1rem;
+}
+
+.play-screen[data-layout='compact'] .hud-select {
+  min-height: 120px;
+}
+
+.play-screen[data-layout='compact'] .popover-season {
+  max-height: calc(100dvh - var(--strip-h, 62px) - 124px - 36px);
+}
+
+@media (max-height: 659px) {
+  .play-screen[data-layout='compact'] svg.ark-pic {
+    width: 110px;
+    margin-bottom: 0;
+  }
+
+  .play-screen[data-layout='compact'] .hud-tracker .hud-card:nth-child(2) {
+    margin-top: -10px;
+  }
 }
 
 /* Under 700 px wide the two cards of the tracker lie side by side and are short, so that the middle of the map stays free. */
@@ -2031,7 +2074,7 @@ svg.tool-pic {
 }
 
 /* Tags only where there is room for them: the wide layout. A tag is no wider than its tile, so it never lies under a neighbour's. */
-.play-screen[data-layout='full'] .tile .tag {
+.play-screen:is([data-layout='full'], [data-layout='compact']) .tile .tag {
   position: absolute;
   /* Below the order's badge, which hangs off the tile's corner. */
   top: calc(100% + 24px);
@@ -2054,7 +2097,7 @@ svg.tool-pic {
   hyphens: manual;
 }
 
-.play-screen[data-layout='full'] .tile.is-selected .tag {
+.play-screen:is([data-layout='full'], [data-layout='compact']) .tile.is-selected .tag {
   color: var(--tevah-paper);
   background: var(--p-terra);
   border-color: var(--ui-fired-deep);
@@ -2199,11 +2242,11 @@ svg.tool-pic {
  * While a place is chosen the panel needs the whole height of the right column: the notices step aside to its left, under the strip
  * (the map's middle stays free), and the column reaches up to the strip.
  */
-.play-screen[data-layout='full'][data-selection='true'] .hud-notices {
+.play-screen:is([data-layout='full'], [data-layout='compact'])[data-selection='true'] .hud-notices {
   right: calc(max(12px, env(safe-area-inset-right)) + 490px + 12px);
 }
 
-.play-screen[data-layout='full'][data-selection='true'] .hud-right {
+.play-screen:is([data-layout='full'], [data-layout='compact'])[data-selection='true'] .hud-right {
   max-height: calc(100% - var(--strip-h, 62px) - var(--popover-h, 0px) - 20px);
 }
 
@@ -2706,7 +2749,7 @@ button.hud-season-chip[aria-expanded='true'] {
 }
 
 /* Where there is room (every layout but the landscape phone) the name stands under each round button, so a touch player sees it too. */
-.play-screen:is([data-layout='full'], [data-layout='mid'], [data-layout='narrow']) .btn-name {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .btn-name {
   display: block;
   margin-top: 1px;
 }
@@ -2733,7 +2776,7 @@ button.hud-season-chip[aria-expanded='true'] {
   transform: none;
 }
 
-.play-screen:is([data-layout='full'], [data-layout='mid'], [data-layout='narrow']) .hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
   position: static;
   margin-top: 1px;
   padding: 0;
@@ -2791,7 +2834,7 @@ button.hud-season-chip[aria-expanded='true'] {
 
 /* Under 1440 px a name tag is a little smaller, so that a name of one word ("Japheth's") is whole under its tile, also with a wide font. */
 @media (max-width: 1439px) {
-  .play-screen[data-layout='full'] .tile .tag {
+  .play-screen:is([data-layout='full'], [data-layout='compact']) .tile .tag {
     padding: 1px 3px 2px;
     font-size: 0.625rem;
   }

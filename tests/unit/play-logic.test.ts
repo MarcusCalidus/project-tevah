@@ -151,7 +151,7 @@ describe('the label of the round button that ends the season', () => {
 });
 
 describe('the layout of the play screen', () => {
-  it('is chosen by the window: phone by height, then full, mid and narrow by width', () => {
+  it('is chosen by the window: phone by height, then full, compact, mid and narrow by width', () => {
     expect(layoutFor(844, 390)).toBe('phone');
     expect(layoutFor(1440, 900)).toBe('full');
     expect(layoutFor(1180, 820)).toBe('full');
@@ -159,8 +159,27 @@ describe('the layout of the play screen', () => {
     expect(layoutFor(500, 800)).toBe('narrow');
     expect(layoutFor(320, 1180)).toBe('narrow');
     expect(layoutFor(1100, 500)).toBe('phone');
-    // A wide but low window has no room for the plan beside the map: it is laid out as the phone is.
-    expect(layoutFor(1280, 600)).toBe('phone');
+  });
+
+  it('keeps the wide layout for 740 px high and more, and gives a laptop window of 600 to 739 px the compact one', () => {
     expect(layoutFor(1280, 740)).toBe('full');
+    expect(layoutFor(1280, 739)).toBe('compact');
+    expect(layoutFor(1366, 650)).toBe('compact');
+    expect(layoutFor(1100, 600)).toBe('compact');
+    expect(layoutFor(1280, 620)).toBe('compact');
+    // Under 600 px high a wide window is laid out as the phone is, as is every window up to 500 px high.
+    expect(layoutFor(1280, 599)).toBe('phone');
+    expect(layoutFor(1280, 501)).toBe('phone');
+    expect(layoutFor(1280, 500)).toBe('phone');
+    expect(layoutFor(1920, 500)).toBe('phone');
+  });
+
+  it('keeps the width boundaries of the wide layouts', () => {
+    expect(layoutFor(1100, 800)).toBe('full');
+    expect(layoutFor(1099, 800)).toBe('mid');
+    expect(layoutFor(1099, 650)).toBe('mid');
+    expect(layoutFor(700, 800)).toBe('mid');
+    expect(layoutFor(699, 800)).toBe('narrow');
+    expect(layoutFor(1099, 501)).toBe('mid');
   });
 });

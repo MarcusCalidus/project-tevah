@@ -139,12 +139,24 @@ export function endLabel(plan: SeasonPlan, designMissing: readonly SectionId[]):
 /** The layouts of the play screen, from the window: where the parts stand and what is folded (docs/development.md). */
 /** The least height at which the wide layout has room for the selection panel and "this season" open together. */
 export const FULL_MIN_HEIGHT = 740;
+/**
+ * The least height of the compact wide layout: the strip (about 80 px), the two cards of the tracker made short (about 290 px) and the family's
+ * tiles with their name tags (about 140 px) stand one above the other with room left over, and the other screens switch to their roomy layouts
+ * (min-height 600 px) at the same height. A laptop's browser leaves 600 to 740 px.
+ */
+export const COMPACT_MIN_HEIGHT = 600;
+/** The widest window that is a phone held sideways, by height. */
+export const PHONE_MAX_HEIGHT = 500;
 
-export type Layout = 'full' | 'mid' | 'narrow' | 'phone';
+export type Layout = 'full' | 'compact' | 'mid' | 'narrow' | 'phone';
 
 export function layoutFor(width: number, height: number): Layout {
-  // A low window (a phone held sideways, or a wide window under 740 px high) has no room for "this season" open beside the map.
-  if (height <= 500 || (width >= 1100 && height < FULL_MIN_HEIGHT)) return 'phone';
-  if (width >= 1100) return 'full';
+  // A phone held sideways, and any window up to 500 px high, has no room for the wide layout.
+  if (height <= PHONE_MAX_HEIGHT) return 'phone';
+  if (width >= 1100) {
+    if (height >= FULL_MIN_HEIGHT) return 'full';
+    // A wide window of 600 to 739 px high (a laptop): the wide layout with "this season" and the plan's lines folded behind a button.
+    return height >= COMPACT_MIN_HEIGHT ? 'compact' : 'phone';
+  }
   return width >= 700 ? 'mid' : 'narrow';
 }

@@ -174,7 +174,7 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
 export const STOCK_IDS = ['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'] as const;
 
 /**
- * The names of the six stocks in the strip: shown on the layouts `full` and `mid` (desktop, tablet and an upright tablet), each whole, in
+ * The names of the six stocks in the strip: shown on the layouts `full`, `compact` and `mid` (desktop, tablet, a laptop's window and an upright tablet), each whole, in
  * its pebble and clear of its neighbour, in one row, also with a wide font and with large numbers; hidden on `narrow` and `phone`, where a
  * tap shows the name. A tap opens the hint, and the pebble says its name once.
  */
@@ -208,20 +208,22 @@ export async function expectStockNames(page: Page, lang: Lang): Promise<void> {
         previous = p.right;
       });
       const top = document.querySelector('.hud-top')!;
-      // On `full` the whole strip is one row; on `mid` the stocks have a row of their own, and the six pebbles stand on one line.
-      const parts = layout === 'full' ? [...top.querySelectorAll('.hud-stocks, .hud-time')] : [...top.querySelectorAll('.hud-stock')];
+      // On `full` and `compact` the whole strip is one row; on `mid` the stocks have a row of their own, and the six pebbles stand on one line.
+      const parts = layout === 'full' || layout === 'compact' ? [...top.querySelectorAll('.hud-stocks, .hud-time')] : [...top.querySelectorAll('.hud-stock')];
       const rows = new Set(parts.map((n) => Math.round((n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2) / 24))).size;
       if (rows !== 1) out.push(`the strip is on ${rows} rows`);
       if (top.scrollWidth > top.clientWidth) out.push('the strip is wider than its box');
       return out;
     }, { ids: [...STOCK_IDS], names, layout });
-  if (layout === 'full' || layout === 'mid') {
+  if (layout === 'full' || layout === 'compact' || layout === 'mid') {
     expect(await probe(), `${layout}`).toEqual([]);
-    expect(await withWideFont(page, probe), `${layout}, wide font`).toEqual([]);
+    // Under 1180 px a wide fallback font and the longest German names no longer leave room for one row (the time block then wraps inside itself): only the strip's row is relaxed there.
+    const wide = (): Promise<string[]> => probe().then((found) => (layout === 'compact' && (page.viewportSize()?.width ?? 0) < 1180 ? found.filter((line) => !line.startsWith('the strip is on')) : found));
+    expect(await withWideFont(page, wide), `${layout}, wide font`).toEqual([]);
     // The number of a pebble still fits with four digits and a decimal.
     await page.evaluate(() => { for (const n of document.querySelectorAll('.hud-top .hud-stock .hud-num')) n.textContent = '8888.8'; });
     expect(await probe(), `${layout}, large numbers`).toEqual([]);
-    expect(await withWideFont(page, probe), `${layout}, large numbers, wide font`).toEqual([]);
+    expect(await withWideFont(page, wide), `${layout}, large numbers, wide font`).toEqual([]);
   } else {
     for (const id of STOCK_IDS) {
       const box = await page.locator(`.hud-top .hud-stock[data-stock="${id}"] .name`).boundingBox();

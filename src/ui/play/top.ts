@@ -94,12 +94,12 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
   const buttons = h('div', 'hud-buttons');
   const hasYears = (ctx.host.restoreYears() ?? []).length > 0;
   buttons.append(named(roundButton('design', t('ui.bar.design'), () => ctx.openScreen('design'), 'design'), t('ui.bar.design')));
-  if (layout === 'full' || layout === 'phone' || layout === 'mid') {
+  if (layout === 'full' || layout === 'compact' || layout === 'phone' || layout === 'mid') {
     // The window has room (or, on the phone, the menu offers the earlier years): skills and notes stand in the strip.
     buttons.append(named(roundButton('skills', t('ui.bar.skills'), () => ctx.openScreen('skills'), 'skills'), t('ui.bar.skills')), named(roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'), t('ui.bar.notes')));
   }
-  if (layout === 'full' && hasYears) buttons.append(named(roundButton('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'), t('ui.bar.earlier_years')));
-  if (layout === 'full' || layout === 'phone') buttons.append(named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')));
+  if ((layout === 'full' || layout === 'compact') && hasYears) buttons.append(named(roundButton('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'), t('ui.bar.earlier_years')));
+  if (layout === 'full' || layout === 'compact' || layout === 'phone') buttons.append(named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')));
   if (layout === 'mid' || layout === 'narrow') {
     buttons.append(named(roundButton('more', t('ui.bar.more'), () => {
       ctx.ui.popover = ctx.ui.popover === 'more' ? null : 'more';
