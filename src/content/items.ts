@@ -750,12 +750,20 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.ark_shape.title', 'note.assumption.ark_shape.body'],
     references: ['Genesis 6:14-16'],
   },
-  // The entrance's leaf and ramp on the map. Genesis 6:16 in the panel's own text; Genesis 7:16 cited only.
+  // The entrance's frame, leaf and ramp on the map. Genesis 6:16 in the panel's own text; Genesis 7:16 cited only.
   {
     id: 'note.assumption.entrance',
     kind: 'note',
     textKeys: ['note.assumption.entrance.title', 'instruction.door.body', 'note.assumption.entrance.body'],
     references: ['Genesis 6:16', 'Genesis 7:16'],
+  },
+  // Decision 134: corner timbers and the blocks the hull rests on while it is built. The roof's lip stands in
+  // `note.assumption.roof_window`, the entrance's frame and ramp in `note.assumption.entrance`. Genesis 6:14-16 is cited only.
+  {
+    id: 'note.assumption.ark_details',
+    kind: 'note',
+    textKeys: ['note.assumption.ark_details.title', 'note.assumption.ark_details.body'],
+    references: ['Genesis 6:14-16'],
   },
   {
     id: 'note.assumption.building_time',

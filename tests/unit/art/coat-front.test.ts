@@ -161,6 +161,72 @@ describe('the front of the outer coat', () => {
     expect(Math.abs(bias / samples)).toBeLessThan(1.2);
   });
 
+  it('steps from course to course: a course ends at most about seven metres from the course below, in every hull length', () => {
+    let samples = 0;
+    for (const length of [200, 250, 300, 350]) {
+      for (let k = 1; k < 60; k++) {
+        const v = coatedTo((k / 60) * 0.6);
+        const plan = arkPlan(map, { ...v, design: { ...v.design, hull_length: length } });
+        const front = plan?.coat;
+        if (!plan || !front) continue;
+        const ends = coatEnds(front, plan.shape.bays, jointsFor(plan, front));
+        for (const wall of ['south', 'north'] as const) {
+          const g = globalEnds(front, ends, wall, plan.shape.bays);
+          for (let j = 1; j < g.length; j++) expect(Math.abs((g[j] as number) - (g[j - 1] as number)), `${length} ${k} ${wall} ${j}`).toBeLessThanOrEqual(7);
+          samples++;
+        }
+      }
+    }
+    expect(samples).toBeGreaterThan(200);
+  });
+
+  it('coats a corner timber whole or not at all: no bands of tar and bare wood across it', () => {
+    // The corner timbers' coat (models_ark.py, corner_coat): within 0.45 m of the end bay's end and 0.2 m of the side.
+    // (all corners of a face near the same end and the same side: the walls' top edges run past both)
+    const near = (vs: number[], limit: number): boolean => Math.min(...vs.map((v) => v * Math.sign(vs[0] as number))) > limit;
+    const corner = (xs: number[], zs: number[]): boolean => near(xs, BAY_M / 2 - 0.45) && near(zs, (50 * 0.445) / 2 - 0.2);
+    let whole = 0;
+    let none = 0;
+    for (let k = 1; k < 240; k++) {
+      const plan = arkPlan(map, coatedTo((k / 240) * 0.6));
+      const front = plan?.coat;
+      if (!plan || !front) continue;
+      const ends = coatEnds(front, plan.shape.bays, jointsFor(plan, front));
+      for (const b of [0, plan.shape.bays - 1].filter((q) => front.reach.includes(q))) {
+        const p = [...plan.pieces, ...front.pieces].find((q) => q.bay === b && stepNode(q.node) === front.node);
+        const cut = ends.get(b);
+        if (!p || !cut) continue;
+        const g = nodeGeometry(fileOf(p), p.node, p.mirror);
+        const vertex = (t: number, c: number): number[] => {
+          const i = g.index[t * 3 + c] as number;
+          return [...g.pos.subarray(i * 3, i * 3 + 3), ...g.nor.subarray(i * 3, i * 3 + 3), 0, 0, 1, 1, 1, 1];
+        };
+        // Each side's corner timber goes with its own wall's ends (south: z > 0).
+        const all: [number, number] = [0, 0];
+        for (let t = 0; t < g.index.length / 3; t++) {
+          const v = [0, 1, 2].map((c) => vertex(t, c));
+          const zs = v.map((q) => q[2] as number);
+          if (corner(v.map((q) => q[0] as number), zs)) all[(zs[0] as number) > 0 ? 0 : 1] += 1;
+        }
+        const out = trimCoat(g.index.length / 3, vertex, cut, front.first, front.count);
+        const kept: [number, number] = [0, 0];
+        for (let t = 0; t < out.length / COAT_STRIDE / 3; t++) {
+          const at = (c: number, m: number): number => out[(t * 3 + c) * COAT_STRIDE + m] as number;
+          const zs = [0, 1, 2].map((c) => at(c, 2));
+          if (corner([0, 1, 2].map((c) => at(c, 0)), zs)) kept[(zs[0] as number) > 0 ? 0 : 1] += 1;
+        }
+        for (const side of [0, 1] as const) {
+          expect(all[side]).toBeGreaterThan(0);
+          expect([0, all[side]], `share ${k}/240 bay ${b} ${side ? 'north' : 'south'}`).toContain(kept[side]);
+          if (kept[side] === all[side]) whole++;
+          else none++;
+        }
+      }
+    }
+    expect(whole).toBeGreaterThan(0);
+    expect(none).toBeGreaterThan(0);
+  });
+
   it('cuts the coat back course by course: each course keeps its coat up to its own end and no further', () => {
     const plan = arkPlan(map, late);
     const front = plan?.coat;
