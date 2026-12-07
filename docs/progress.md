@@ -42,6 +42,56 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-07 · Morning: step 12, the sound wired into the game (decisions 92 to 94, 110 to 115, 120, 138 to 140)
+
+Pull request 47, merged on 2026-12-07 at 07:55 UTC under decision 120 after review, the measurement told below and CI on its exact head (1b7c11e); with it the notes entry on the music's instruments (pull request 44, merged into it so that the sound and its note are published together). Marco listened to the captures the same morning: decision 142. Before it the engine's last parts reached `main` on their own: the ambience (`setScene`, `strike`, `useAmbience`; pull request 40) and the guard test rewritten with the TypeScript parser (pull request 43). Until this step nothing was audible in the published game.
+
+**What plays where**, each piece as the music session wrote it for (decision 92)
+
+- The title theme on the title, looped. The intro once, from a new game's opening text until the first instruction panel; never begun again for the same opening.
+- The building music on the play screen's map and on what opens over it: the season's report, the skills view, the menu, "Earlier years", an event's text.
+- A piece in between while its text or screen is up, after which the building music goes on from where it was: danger, the response to a warning, the worship evening, the smith and market.
+- Silence under every instruction panel (decision 93): the four at the start, the closing's panel, and (the lead's readings, below) the design screen and the notes view for as long as they are open. A second panel holds before the first releases.
+- No music at a failed season (it fades and begins again with the season) and none anywhere in the closing (decision 92); a named place is left for the finished ark's piece.
+- Ambient sound from what is in view on the map, through a new read-only report of the map (`sceneInView()`, `src/render/inview.ts`): wind, tar and tools synthesized; a stream, leaves, birds and a herd from four recordings (CC0 and CC BY 4.0; 2.07 of 40 MiB; on record in `assets/manifest.json` and `docs/assets.md`). They are fetched in the background from the start, never later on demand (decision 112). Phones fetch none and play the synthesized layers only (decision 113). The market has no recording (decision 139).
+- The switch is on for a new player (decision 94), stored with the options apart from saved games; off is silent.
+
+**Review:** the `reviewer` agent, two passes. The first found the building music playing at a failed season and through the closing, against decision 92: fixed, with tests. Verdict: merge after gate and CI.
+
+**Measured, not heard.** Nobody can listen here. The music session ran the real game in a headless browser and recorded what reached the audio output, in nine runs laid against marks of what the interface said was on screen (reports and the captures themselves, for Marco's ear: `/Users/marcowarm/Developer/games/noahs-ark-audio-sources/measurements/2026-12-07-wiring-7b8cacc/`, outside the repository; a private page for him with the nine captures and twelve things to listen for: https://claude.ai/artifact/TprjJsvN4TgdEziaZX1SQj). What it showed:
+
+- Nothing before the first gesture in any run: no audio context, no audio or video element.
+- Silence under each of the four opening panels (22 s without a sound between them), under the design screen, under the notes view from the map and from the title, and under the closing's panel; after each the ambience returns at once and the music about half a second later, the held piece going on from its bar.
+- The intro once only, to its end, and not again; the title theme falls into it without a gap.
+- The building music unbroken over the map, the skills view, "Earlier years", the menu and the report; five seasons' ends without a silence.
+- A failed season: the music 36 dB down after 1.5 s and silent after 1.9 s, silent while the failure is up; begun again from its beginning at once. The closing: no music anywhere; ambience where the map is in view; the menu over a finished campaign wholly silent.
+- **Two faults of the wiring, found by the measurement and by no test, both fixed before the merge:** turning the sound off as the very first gesture still made and started an audio context (for 80 ms, silent); and switching off while music played stopped the clock before the volume had fallen, a cut mid-wave at full level. Measured again after the fix, by click and by key: no context with "off" first; the clock stops when the level is at -82 dB (before: -26 dB). Measured a third time on the merged head (1b7c11e): the same, and tabbing to the switch and turning the sound off with Enter makes no audio context at all (R35).
+- Not measured: Safari and iOS, phones, German, the four pieces in between while playing, anything by ear.
+
+**For Marco's ear, with the session's numbers**
+
+- The intro ends 5 to 7 dB louder than the building music that follows the panels (intro -16.9 LUFS whole, its last 40 s -13 to -15; building music -19.7). The title theme (-17.1) and the intro reach the limiter.
+- The pieces in between, from renders only: market -19.4, worship evening -20.7, warning -21.1, danger -23.5 LUFS: danger is the quietest piece.
+- The ambience alone is 18 to 24 dB under the building music (-37.5 to -43.7 LUFS by place), and returns half a second before the music after every hold.
+- After a hold a piece goes on from its bar, so 1 to 2.5 s are heard twice. The building music comes round every 62.5 s.
+- After a failed season the music begins again at once at full level, with no fade in.
+
+**The lead's readings in this step, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R29 | The design screen always shows the commission's instruction panel for the part that is open | It is silent for as long as it is open (decision 93 says "during instruction panels"; that this makes the whole design screen silent is the lead's reading) | `src/ui/shell.ts`, `src/app/sound/situation.ts` |
+| R30 | The notes view shows the ten instruction panels' texts in full, and could be opened while music played | Silent for as long as it is open, from the title and from play | the same |
+| R31 | A worship evening whose topic tells of the ark's instructions | Keeps the worship evening's piece: that screen is the family's worship evening, not an instruction panel. Marco may see it differently | `src/app/sound/situation.ts` |
+| R32 | The menu reached from the closing | Silent like the rest of the closing, ambience too. After a reload the title screen plays the title theme as always | run `c3-closing` of the measurement |
+| R33 | The warning's piece | Plays for the response to a warning visit. A line of ridicule met while working near a settlement does not start it | `src/app/sound/situation.ts` |
+| R34 | The gate for this step | The local gate run was stopped: several sessions' browser runs had the machine at a load of 60, which makes a local run slow and gives false failures, and the measurement needed a quiet machine. CI ran the whole gate on the exact head, as `npm run gate` in one job. Locally lint, the type check, strings, the content check, the asset check and the unit tests passed on that head | pull request 47's checks |
+| R35 | A keyboard player reaches the switch with Tab, and that Tab, as the first key press, began the title theme | Tab and the bare modifier keys (Shift, Control, Alt, Meta, Caps Lock) do not wake the sound; every other key, a tap and a click do. CONTRIBUTING section 4 says "the player's first tap, click or key press": leaving out the keys that only move the focus is the lead's reading, in favour of a player who wants quiet | `src/app/sound/index.ts` (`QUIET_KEYS`) |
+
+**Known limits of the sound's guard test** (`tests/unit/audio/rules.test.ts`; a scan of the code cannot close them, only review does): a name put together at run time (`c['decode' + 'AudioData']`, `Reflect.get`), and a request made through something that is not a call (`new Image().src = …`, `location.href`, `FontFace.load`). Open as a follow-up: the lint rule `tevah/no-network` should allow no opener at all under `src/audio/`.
+
+**Test status:** 57 unit tests for the controller's side and a browser spec at every size but the upright phone; CI's whole gate on the merged head.
+
 ## 2026-12-07 · Morning: step 13d, the polish pass's follow-ups
 
 Three small follow-ups after 13c, from the same session (noahs-ark-da); pull request 51, merged on 2026-12-07 after the lead's reviewer had read the reworded entrance note (merge) and CI was green on its exact head (50217a2). Done unattended (decision 141); nothing that needs Marco's word was decided. No change to `src/sim`, `src/ui` or `src/app`.
