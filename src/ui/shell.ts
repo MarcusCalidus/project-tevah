@@ -267,7 +267,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     deps.sound.situation({
       title,
       // The stage of the ark under way, as the view says it, for the stage piece.
-      ...(view ? { build: { id: view.currentStage, begun: view.stages.some((stage) => stage.built > 0 || stage.finished) } } : {}),
+      ...(view ? { build: { id: view.currentStage, stages: view.stages.map((stage) => ({ built: stage.built, finished: stage.finished })) }, season: view.turn } : {}),
       // A failed season and the finished ark have their own pieces; the notes view shows the instructions in full and holds the sound.
       ...(kind === 'failed' || kind === 'complete' ? { phase: kind } : {}),
       ...(shown === 'notes' ? { notes: true } : {}),

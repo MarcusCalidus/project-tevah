@@ -9,7 +9,8 @@ import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
 import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
 import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
-import { PHASE_OF_STAGE, phaseOf, pieceOfPhase } from '../../../src/app/sound/stages.ts';
+import { seasonEndSound } from '../../../src/ui/play/logic.ts';
+import { PHASE_OF_STAGE, begun, phaseOf, pieceOfPhase } from '../../../src/app/sound/stages.ts';
 import { BUILD_PHASES, CATALOG } from '../../../src/audio/catalog.ts';
 import { STAGES } from '../../../src/sim/index.ts';
 import { PIECES, SHORT_SOUNDS, cueOf } from '../../../src/app/sound/situation.ts';
@@ -766,9 +767,12 @@ describe('the phone test', () => {
   });
 });
 
+/** What the view says of the stages: one that holds material when something was begun, none when nothing was. */
+const build = (id: string | null, begun = true) => ({ id, stages: begun ? [{ built: 1, finished: false }] : [] });
+
 describe('the stage pieces', () => {
   const calls = (t: { calls: string[] }, pattern: RegExp): string[] => t.calls.filter((call) => pattern.test(call));
-  const at = (id: string | null, begun = true, extra: Partial<SoundSituation> = {}): SoundSituation => ({ ...map, build: { id, begun }, ...extra });
+  const at = (id: string | null, begun = true, extra: Partial<SoundSituation> = {}): SoundSituation => ({ ...map, build: build(id, begun), ...extra });
 
   it('has a piece for every stage of the game, every phase, and the piece in the catalog', () => {
     for (const stage of STAGES) {
@@ -778,9 +782,13 @@ describe('the stage pieces', () => {
     }
     // The entrance takes the frame's piece; nothing built is the clearing; every stage finished is the stores.
     expect(PHASE_OF_STAGE.door).toBe(PHASE_OF_STAGE.frame);
-    expect(phaseOf({ id: 'frame', begun: false })).toBe('before_frame');
-    expect(phaseOf({ id: null, begun: true })).toBe('stores');
-    expect(phaseOf({ id: 'mystery', begun: true })).toBeUndefined();
+    expect(phaseOf(build('frame', false))).toBe('before_frame');
+    expect(phaseOf(build(null))).toBe('stores');
+    // Whether any stage was begun is worked out here from what the view says: material built, or a stage finished.
+    expect(begun({ id: 'frame', stages: [{ built: 0, finished: false }] })).toBe(false);
+    expect(begun({ id: 'door', stages: [{ built: 0, finished: true }] })).toBe(true);
+    expect(begun({ id: 'frame', stages: [{ built: 0.5, finished: false }] })).toBe(true);
+    expect(phaseOf(build('mystery'))).toBeUndefined();
     const used = new Set([...STAGES.map((stage) => PHASE_OF_STAGE[stage]), 'before_frame', 'stores']);
     expect([...used].sort()).toEqual([...BUILD_PHASES].sort());
     expect(CATALOG.filter((entry) => entry.phase !== undefined)).toHaveLength(BUILD_PHASES.length);
@@ -810,7 +818,7 @@ describe('the stage pieces', () => {
     expect(calls(t, /^(playRotation|playMusic)/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
   });
 
-  const ending = (id: string | null, begun = true): SoundSituation => ({ ...map, build: { id, begun }, lines: ['stage_finished'] });
+  const ending = (id: string | null, begun = true, season = 1): SoundSituation => ({ ...map, build: build(id, begun), season, lines: ['stage_finished'] });
 
   it('cues a stage finished and checked once, with the next piece asked for twice in the same moment, in order, and never after the cue', () => {
     const t = make();
@@ -829,15 +837,16 @@ describe('the stage pieces', () => {
     expect(calls(t, /^playRotation/)).toHaveLength(2);
   });
 
-  it('puts the cue before the report\'s own piece in between for that report, and does not cut it', () => {
+  it('plays the report\'s own piece (a worship evening) and no cue when a stage ends in the same report, and does not cut it', () => {
     const t = make();
     t.sound.situation(at('compartments'));
     t.calls.length = 0;
     t.sound.situation({ ...ending('coating'), texts: ['worship.prayer'] });
     t.sound.situation({ ...ending('coating'), texts: ['worship.prayer'] });
-    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "sound.stage_checked"']);
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.worship_evening" {"loop":true}']);
     t.sound.situation(at('coating'));
-    expect(calls(t, /^(playMusic|stopMusic|endInterlude)/)).toEqual([]);
+    expect(calls(t, /^(playMusic|stopMusic)/)).toEqual([]);
+    expect(calls(t, /^endInterlude/)).toEqual(['endInterlude']);
   });
 
   it('cues no stage at the campaign\'s end, where the closing\'s rules hold', () => {
@@ -846,6 +855,38 @@ describe('the stage pieces', () => {
     t.calls.length = 0;
     t.sound.situation({ ...ending(null), phase: 'complete' });
     expect(calls(t, /^playInterlude/)).toEqual([]);
+  });
+
+  it('keeps an event\'s own piece when a stage ends in the same report: no cue for that report, the next stage\'s rotation asked for as always', () => {
+    const t = make();
+    t.sound.situation(at('compartments'));
+    t.calls.length = 0;
+    t.sound.situation({ ...ending('coating'), texts: ['event.lamech_death'] });
+    t.sound.situation({ ...ending('coating'), texts: ['event.lamech_death'] });
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"']);
+    expect(calls(t, /^playRotation/)).toEqual(['playRotation ["music.coating"]', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+    t.sound.situation({ ...ending('coating'), texts: ['event.nephilim_event_1'], season: 2 });
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"', 'playInterlude "music.danger" {"loop":true}']);
+    expect(calls(t, /^(playMusic|stopMusic)/)).toEqual([]);
+  });
+
+  it('cues a stage once for the report of a season, however often the report is left and entered again, and again for the next season', () => {
+    const t = make();
+    t.sound.situation(at('frame'));
+    t.calls.length = 0;
+    t.sound.situation(ending('door', true, 5));
+    t.sound.situation(at('door'));
+    t.sound.situation(ending('door', true, 5));
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "sound.stage_checked"']);
+    expect(calls(t, /^playRotation/)).toHaveLength(2);
+    t.sound.situation(at('door'));
+    t.sound.situation(ending('deck_1', true, 6));
+    expect(calls(t, /^playInterlude/)).toHaveLength(2);
+    // Back to an earlier year: the same turn number comes round again, and its report is a new one.
+    t.sound.situation(at('door'));
+    t.sound.situation(at('frame'));
+    t.sound.situation(ending('door', true, 3));
+    expect(calls(t, /^playInterlude/)).toHaveLength(3);
   });
 
   it('plays the mourning once under the text of Lamech\'s death, without loop, and ends it with the text', () => {
@@ -861,6 +902,17 @@ describe('the stage pieces', () => {
     expect(cueOf(lines(['event.lamech_death', 'worship.prayer', 'event.smith_offer'])).interlude).toBe(PIECES.mourning);
     expect(cueOf(lines(['event.lamech_death', 'response.ridicule'])).interlude).toBe(PIECES.mourning);
     expect(cueOf(lines(['event.lamech_death', 'event.nephilim_event_1'])).interlude).toBe(PIECES.danger);
+  });
+});
+
+describe('the short sounds of the interface', () => {
+  it('has a season\'s-end sound for a season that was resolved, and none for a failed one', () => {
+    expect(seasonEndSound('playing')).toBe('sound.season_end');
+    expect(seasonEndSound('complete')).toBe('sound.season_end');
+    expect(seasonEndSound('failed')).toBeNull();
+    // The play screen asks through it.
+    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).toMatch(/seasonEndSound\(host\.status\(\)\.kind\)/);
+    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).not.toContain("options.sound?.('sound.season_end')");
   });
 });
 

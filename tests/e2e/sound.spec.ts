@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openGame, test, text } from './fixtures.ts';
-import { dialog, map, openFixture, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
+import { dialog, map, openFixture, openSeason, orderByMember, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -138,9 +138,11 @@ test('the five ambient recordings are fetched from the start, from the game\'s o
 
 test('the interface says which texts stand on the screen: the title, the commission, each instruction panel, and then the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
-  expect(await said(page)).toMatchObject({ title: true, map: false, texts: [], lines: [] });
+  expect(await said(page)).toEqual({ title: true, map: false, texts: [], lines: [] });
   await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
   await expect(dialog(page, 'commission')).toBeVisible();
+  // The fields are named, so that an extra one is caught.
+  expect(Object.keys((await said(page)) ?? {}).sort()).toEqual(['build', 'lines', 'map', 'season', 'texts', 'title']);
   expect(await said(page)).toMatchObject({ title: false, map: true, texts: ['event.commission'], lines: [] });
   const next = page.locator('.dialog .btn-primary');
   const seen: string[] = [];
@@ -152,6 +154,7 @@ test('the interface says which texts stand on the screen: the title, the commiss
   expect(seen).toHaveLength(4);
   await next.click();
   await expect(page.locator('.overlay')).toBeHidden();
+  expect(Object.keys((await said(page)) ?? {}).sort()).toEqual(['build', 'lines', 'map', 'season', 'texts', 'title']);
   expect(await said(page)).toMatchObject({ title: false, map: true, texts: [], lines: [] });
 });
 
@@ -346,4 +349,21 @@ test('the commission and the instruction panels of a new game make no short soun
   await expect(dialog(page, 'commission')).toBeVisible({ timeout: 30_000 });
   await readAndClose(page);
   expect(await sounds(page)).toEqual([]);
+});
+
+test('"Same orders as last season" gives one stroke however many orders it copies', async ({ page }) => {
+  await openFixture(page, 'early');
+  await orderByMember(page, 'ham');
+  await orderByMember(page, 'shem');
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.locator('.overlay')).toBeVisible();
+  await readAndClose(page);
+  const before = (await sounds(page)).filter((id) => id === 'sound.order_given').length;
+  await openSeason(page);
+  await page.locator('[data-focus="same-as-last"]').click();
+  await expect.poll(async () => (await sounds(page)).filter((id) => id === 'sound.order_given').length).toBe(before + 1);
+  await page.waitForTimeout(300);
+  expect((await sounds(page)).filter((id) => id === 'sound.order_given').length).toBe(before + 1);
 });

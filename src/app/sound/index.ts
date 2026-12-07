@@ -134,12 +134,14 @@ export function createSound(options: SoundOptions): Sound {
   let rotation: string | null = null;
   /** The report that tells a stage is finished is up: the cue owns the slot for pieces in between until it is gone. */
   let cueActive = false;
+  /** The season whose report told a stage finished has been dealt with (once for each report). */
+  let handledSeason: number | undefined;
 
   const stagePiece = (build: BuildState | undefined): string | undefined => {
     const phase = build ? phaseOf(build) : undefined;
     return phase ? pieceOfPhase(phase) : undefined;
   };
-  /** The building music: the stage's piece and the building music in turn, the stage's first (decision 146). */
+  /** The building music: the stage's piece and the building music in turn (decision 146), the stage's first and with 30 seconds between (the lead's readings 1 and 2, docs/development.md "Readings"). */
   const askRotation = (piece: string): void => {
     audio.playRotation([piece, PIECES.building], { pauseMs: ROTATION_PAUSE_MS });
     rotation = piece;
@@ -221,18 +223,25 @@ export function createSound(options: SoundOptions): Sound {
         else wanted = null;
       }
       const piece = stagePiece(situation.build);
-      // A stage finished and checked: the cue in between, once for the report that tells it, with the next stage's piece asked for twice
-      // in the same moment, in this order (the first drops the waiting building music, the second puts it back behind the new piece).
-      // Never `playMusic` or `stopMusic` while the cue sounds.
+      // A stage finished and checked (the report line `stage_finished`; once for the report of a season, however often it is left and entered
+      // again: `situation.season` says which). The next stage's piece is asked for twice in the same moment, in this order (the first drops the
+      // waiting music, the second puts the building music back behind the new piece), and then, if the report has no piece in between of its
+      // own, the cue plays. Never `playMusic` or `stopMusic` while the cue sounds. READING (the lead's, docs/development.md "Readings"): a
+      // text with a piece in between in the same report (Lamech's death, danger) keeps its piece and the cue is not played for that report; the
+      // two rotation calls are still made, because what waits behind a piece in between is the old stage's piece or the building music just as
+      // it is behind the cue, and a rotation does not cut a piece in between short.
       const stageEnds = situation.phase === undefined && situation.map && situation.lines.includes(STAGE_LINE);
-      if (stageEnds && !cueActive && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
-        cueActive = true;
+      if (situation.season !== undefined && handledSeason !== undefined && situation.season < handledSeason) handledSeason = undefined;
+      if (!stageEnds) cueActive = false;
+      if (stageEnds && situation.season !== handledSeason && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
+        handledSeason = situation.season;
         audio.playRotation([piece]);
         askRotation(piece);
-        audio.playInterlude(PIECES.stageChecked);
-        interlude = PIECES.stageChecked;
-      } else if (!stageEnds) {
-        cueActive = false;
+        if (cue.interlude === null) {
+          cueActive = true;
+          audio.playInterlude(PIECES.stageChecked);
+          interlude = PIECES.stageChecked;
+        }
       }
       if (interlude === PIECES.stageChecked && !cueActive) {
         // The cue rings out by itself, and the music returns with it: `endInterlude` would cut it short.
@@ -273,7 +282,7 @@ export function createSound(options: SoundOptions): Sound {
     enabled: () => on,
     sound(id) {
       if (!on) return;
-      // The two panel sounds are not for a text that has a piece in between (the cue's report included).
+      // The two panel sounds are not for a text that has a piece in between (the lead's reading 8, docs/development.md "Readings").
       if ((id === 'sound.panel_open' || id === 'sound.panel_close') && interlude !== null) return;
       audio.playSound(id);
     },

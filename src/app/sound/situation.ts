@@ -21,6 +21,8 @@ export interface SoundSituation {
   readonly phase?: 'failed' | 'complete';
   /** The stage of the ark under way (an id, never text), for the stage piece that takes turns with the building music. Left out where there is no game. */
   readonly build?: BuildState;
+  /** The turn of the game: it names the season whose report is up, so that a report is dealt with once however often it is opened. */
+  readonly season?: number;
   /** The notes view is open: it shows the instruction panels' texts in full, so the sound is held (decision 93). */
   readonly notes?: boolean;
 }
@@ -91,7 +93,7 @@ function interludeOf(texts: readonly string[], lines: readonly string[]): Interl
   const text = (test: (id: string) => boolean): boolean => texts.some(test);
   const line = (set: ReadonlySet<string>): boolean => lines.some((id) => set.has(id));
   if (text(isNephilim) || line(DANGER_LINES)) return PIECES.danger;
-  // Mourning ranks after danger and before the others (the lead's reading): the text of Lamech's death is a solemn one.
+  // Mourning ranks after danger and before the others (the lead's reading 12, docs/development.md "Readings").
   if (text((id) => id === 'event.lamech_death')) return PIECES.mourning;
   if (text((id) => kindOf.get(id) === 'response') || line(WARNING_LINES)) return PIECES.warning;
   if (text((id) => kindOf.get(id) === 'worship')) return PIECES.worship;

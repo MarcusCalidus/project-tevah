@@ -17,7 +17,7 @@ import type { AnyRefusal } from '../refusal.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
-import { layoutFor, stepHex } from './logic.ts';
+import { layoutFor, seasonEndSound, stepHex } from './logic.ts';
 import type { ArrowKey } from './logic.ts';
 import { commissionTextIds, placeText, regionTexts, sameOrder } from './places.ts';
 import { contentIdOfEvent } from './logic.ts';
@@ -182,7 +182,10 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     // An order given (not one taken back, and not one that was refused) and the end of the season each have a short sound.
     // (The same order given again is no new order.)
     if (action.type === 'set_order' && !sameOrder(before, action.order)) options.sound?.('sound.order_given');
-    if (action.type === 'end_season') options.sound?.('sound.season_end');
+    if (action.type === 'end_season') {
+      const ending = seasonEndSound(host.status().kind);
+      if (ending) options.sound?.(ending);
+    }
     if (action.type === 'end_season') {
       ui.confirmEnd = false;
       const status = host.status().kind;
