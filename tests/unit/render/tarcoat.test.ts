@@ -155,6 +155,35 @@ describe('the coat of tar: seams where planks meet', () => {
     }
   });
 
+  it('the corner timbers: their coat looks the same at every join of its steps, from foot to top', async () => {
+    // A corner timber's coat comes in the outside coat's three steps (tar_out_1..3), one piece each;
+    // the shader must give the pieces one tone, gloss and brush strokes, or the timber reads as spliced.
+    let joins = 0;
+    for (const [file, banded] of [['ark_bay_end', false], ['ark_bay_end_lod1', true]] as const) {
+      const coat = await coatOf(file);
+      for (const suffix of ['', '_door']) {
+        const steps = [1, 2, 3].map((k) => {
+          const geo = coat.get(`tar_out_${k}${suffix}`);
+          if (!geo) throw new Error(`no tar_out_${k}${suffix} in ${file}`);
+          return tarFaces(geo, banded).faces.filter((f) => f.d !== 0 && !(f.flags & TAR_FLAG.seams));
+        });
+        // The pieces' upright faces at the corner: a face of step k that meets a face of step k + 1 end
+        // to end along the grain (V, which runs down in the loaded file), on one plane and one span across.
+        const plane = (f: TarFace): string => [...f.normal.map((x) => Math.round(x * 100)), Math.round(f.d * 1000), Math.round(f.u0 * 1000), Math.round(f.u1 * 1000)].join('|');
+        for (let k = 0; k + 1 < steps.length; k++) {
+          for (const lo of steps[k] as TarFace[]) {
+            const hi = (steps[k + 1] as TarFace[]).find((f) => plane(f) === plane(lo) && Math.min(Math.abs(f.v0 - lo.v1), Math.abs(f.v1 - lo.v0)) < 1e-3);
+            if (!hi) continue;
+            joins++;
+            expect([hi.flags, hi.course], `${file}${suffix} tar_out_${k + 1}|${k + 2} at ${plane(lo)}`).toEqual([lo.flags, lo.course]);
+          }
+        }
+      }
+    }
+    // four faces a timber (end, side, toward the bay, toward the end wall's middle) in full detail, fewer in low
+    expect(joins).toBeGreaterThanOrEqual(2 * 2 * (8 + 3));
+  });
+
   it('a geometry without a coat is left alone', () => {
     const plain = new BufferGeometry();
     plain.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));

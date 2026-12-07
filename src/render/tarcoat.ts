@@ -96,7 +96,7 @@ export interface TarFace {
   readonly up: number;
   readonly flags: number;
   readonly key: number;
-  /** The course (counted from the lowest, 0) that the face's foot lies on. */
+  /** The course (counted from the lowest, 0) that the face's foot lies on; 0 for an upright timber. */
   readonly course: number;
 }
 
@@ -202,7 +202,12 @@ export function tarFaces(geo: BufferGeometry, banded: boolean): { faces: TarFace
     // never on the narrow lips under the courses, the coat's ends at the entrance or the wide panels inside.
     const wall = Math.abs(n[1] as number) < 0.6 && Math.abs(v[1] as number) < 0.5;
     const seams = wall && (banded ? height >= 0.3 : height >= 0.15 && height < 0.6);
-    return { n, d: a.d / a.c, u0: a.u0, u1: a.u1, v0: a.v0, v1: a.v1, up: (u[1] as number) >= 0 ? 1 : -1, seams, course: Math.max(0, Math.round((a.y0 - COURSE_FOOT) / TAR_SURFACE.course)) };
+    // An upright timber (its grain runs up: the corner timbers) is one timber from foot to top, though
+    // its coat comes in the coat's steps: every piece takes the tone of the lowest course, so that no
+    // step in tone or gloss runs across it where two pieces meet.
+    const upright = Math.abs(v[1] as number) >= 0.5;
+    const course = upright ? 0 : Math.max(0, Math.round((a.y0 - COURSE_FOOT) / TAR_SURFACE.course));
+    return { n, d: a.d / a.c, u0: a.u0, u1: a.u1, v0: a.v0, v1: a.v1, up: (u[1] as number) >= 0 ? 1 : -1, seams, course };
   });
   // The wall's ends in this file: the farthest ends of its faces along it (by the face's normal).
   const ends = new Map<string, { lo: number; hi: number }>();
