@@ -67,8 +67,60 @@ const GRASS_LIGHT = 1.45;
 const SCRUB_LIGHT = 1.7;
 /** The file name's mark of the dry grass patch, drawn on hills. */
 const DRY_PATCH = 'grass_patch_c';
-/** Materials of things too small to see beyond the close zooms, which are not drawn there at all (setCloseDetail): the grass tufts. */
+/** Materials of things too small to see beyond the close zooms, which shrink into the ground there (setGrassFade): the grass tufts. */
 const CLOSE_ONLY = /^grass_card$/;
+
+/**
+ * The band of zoom over which the grass tufts shrink into the ground (0 closest, 1 farthest): fully up
+ * before it, gone beyond it, where a tuft is a pixel or two and a field of them reads as speckle.
+ */
+export const GRASS_FADE = { from: 0.35, to: 0.44 } as const;
+
+/**
+ * How much of the grass stands at a zoom: 1 before the band, 0 beyond it, and a smooth step between
+ * (no jump, flat at both ends), so the tufts shrink and grow with the zoom and never pop.
+ */
+export function grassFade(zoom: number): number {
+  const t = Math.min(1, Math.max(0, (zoom - GRASS_FADE.from) / (GRASS_FADE.to - GRASS_FADE.from)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * How far below its foot a tuft ends up as it is pressed flat, in the model's own units (a tuft
+ * stands about half a unit high, its foot a little under the ground): what is left of it lies under the sward.
+ */
+const SINK_BASE = 0.06;
+
+/** Materials already given the squash (one batch per material, but never twice). */
+const squashed = new WeakSet<Material>();
+
+/**
+ * How much of the grass stands (0 to 1): one uniform for every grass material, kept here and not in a
+ * layer, because the materials outlive a layer (a change of quality builds a new one).
+ */
+const grassUniform = { value: 1 };
+
+/**
+ * Lets a material's shape shrink into the ground in its own frame: its height is scaled by `grassUniform`
+ * and it sinks by the rest of SINK_BASE, so the whole tuft gets lower and less of it shows, evenly,
+ * rather than only its sparse tips staying. After the additions every object gets (shaders.ts
+ * patchObject). One uniform for every batch: no instance is touched, and a still view stays still.
+ */
+function patchSquash(material: Material): void {
+  if (squashed.has(material)) return;
+  squashed.add(material);
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${key()}-squash`;
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.uniforms['uGrassUp'] = grassUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uGrassUp;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed.y = transformed.y * uGrassUp - (1.0 - uGrassUp) * ${SINK_BASE.toFixed(3)};`);
+  };
+  material.needsUpdate = true;
+}
 
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
 const CROWN_FILL = 1.3;
@@ -110,6 +162,8 @@ export class ObjectLayer {
     this.heights = heights;
     this.quality = quality;
     this.group.name = 'objects';
+    // The grass's uniform outlives a layer: a fresh one starts with its grass standing.
+    grassUniform.value = 1;
     this.contacts = new ContactShadows(heights, 32);
     this.group.add(this.contacts.mesh);
   }
@@ -128,7 +182,10 @@ export class ObjectLayer {
       b = new BatchedMesh(2048, verts, index, material);
       this.capacity.set(b, { verts, index });
       b.castShadow = this.casts(material);
-      b.visible = this.closeDetail || !CLOSE_ONLY.test(material.name);
+      if (CLOSE_ONLY.test(material.name)) {
+        patchSquash(material);
+        b.visible = this.grassUp > 0;
+      }
       b.receiveShadow = true;
       b.sortObjects = false;
       b.perObjectFrustumCulled = true;
@@ -845,16 +902,20 @@ export class ObjectLayer {
   }
 
   /**
-   * Whether the grass tufts are drawn: at the close zooms only. Further out a tuft is a pixel or two,
-   * and a field of them reads as speckle, not as grass.
+   * How much of the grass tufts stands (grassFade of the zoom): 1 up, 0 shrunk into the ground and not
+   * drawn at all. Further out a tuft is a pixel or two, and a field of them reads as speckle, not as
+   * grass; over the band between, the tufts shrink with the zoom rather than switch off in one frame.
    */
-  setCloseDetail(on: boolean): void {
-    if (on === this.closeDetail) return;
-    this.closeDetail = on;
-    for (const [material, b] of this.batches) if (CLOSE_ONLY.test(material.name)) b.visible = on;
+  setGrassFade(up: number): void {
+    const v = Math.min(1, Math.max(0, up));
+    if (v === this.grassUp) return;
+    this.grassUp = v;
+    grassUniform.value = v;
+    for (const [material, b] of this.batches) if (CLOSE_ONLY.test(material.name)) b.visible = v > 0;
   }
 
-  private closeDetail = true;
+  /** How much of the grass stands (setGrassFade; the shader reads the module's uniform). */
+  private grassUp = 1;
 
   private fullShadows = true;
 

@@ -148,6 +148,9 @@ def compatible(n, name):
 
 
 VARIANTS = set()
+# The steps that carry the corner timbers up, each with the last step of its series (corner_timbers,
+# corner_coat; lod_corners in low detail).
+CORNER_SERIES = {"frame_2": "frame_4", "frame_3": "frame_4", "tar_out_1": "tar_out_3", "tar_out_2": "tar_out_3"}
 
 
 def world_faces(kit, name):
@@ -166,7 +169,8 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
     VARIANTS.update(n for n in order if variant_of(n))
     rank = {n: order.index(base_of(n)) + (0.5 if variant_of(n) else 0.0) for n in order}
     cache = {}
-    for name in order:
+
+    def tree_for(name):
         ctx = tuple(n for n in order if rank[n] <= rank[name] and compatible(n, name))
         verts, polys = [], []
         for n in ctx:
@@ -176,18 +180,32 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                 base = len(verts)
                 verts.extend(f)
                 polys.append(list(range(base, base + len(f))))
-        tree = BVHTree.FromPolygons(verts, polys, all_triangles=False, epsilon=0.0)
+        return BVHTree.FromPolygons(verts, polys, all_triangles=False, epsilon=0.0)
+
+    for name in order:
+        tree = tree_for(name)
+        # The corner timbers are one timber from foot to top, built up in the steps of a series: their
+        # pieces are shaded against what stands when the series is done, so that the top of one piece
+        # and the foot of the next see the same (the piece above included) and meet in one shade.
+        last = CORNER_SERIES.get(base_of(name))
+        last = last + variant_of(name) if kit.end and last else None
+        tree_last = tree_for(last) if last in kit.nodes else None
         b = kit.nodes[name]
         wf = cache[name]
         new_faces = []
         for (idx, mat, uvs, smooth, cols), pts in zip(b.faces, wf):
             nrm = T._newell(pts)
             basis = nrm.to_track_quat("Z", "Y").to_matrix()
+            # an upright face of a corner timber (or of its coat): outside the end wall, by the side walls
+            upright = kit.end and abs(nrm.z) < 0.1 and all(q.x < A.X_IN + A.TAR + 1e-4 and abs(q.y) > A.Y_IN - A.TAR - 1e-4 and q.z > A.Z_SLEEPER - 1e-4 for q in pts)
             out_cols = []
             for k, p in enumerate(pts):
                 # pull the sample point a little into the face, off its edges
                 centre = sum(pts, Vector()) / len(pts)
                 pull = centre - p
+                if upright:
+                    # across the timber only, never up or down it: a join is sampled at the join
+                    pull.z = 0.0
                 # A side wall's corner on a bay border (planks, coat, plate) meets the next bay's (as it
                 # is or mirrored, of another kind, or the entrance's): it is pulled up or down its face
                 # by a fixed amount but not along it, and a ray that would leave the bay over the border is turned back
@@ -204,7 +222,7 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                     w = basis @ d
                     if border and w.x * p.x > 0:
                         w = Vector((-w.x, w.y, w.z))
-                    loc, _n, _i, dist = tree.ray_cast(origin, w, max_dist)
+                    loc, _n, _i, dist = (tree_last if upright and tree_last is not None else tree).ray_cast(origin, w, max_dist)
                     if loc is not None:
                         hit += 1 - 0.5 * (dist / max_dist)
                     elif w.z < -1e-4 and origin.z > -0.01:

@@ -33,8 +33,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "dce4c29c10a1a5624c4aab6108103e3eb796dd85e160466218ba17721d5f65a8"
+      "date": "2026-12-07",
+      "sha256": "d3341a4028b709870c3468a38488c591eeb4b80dd54278fb919c6d297d709464"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -43,8 +43,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "0c6dbfef74293f0b7adbb422b0828520bfe4b51d8b98afd4d7acbcd65225ee36"
+      "date": "2026-12-07",
+      "sha256": "3fa8b4548dc11450a2dcb04278a1a55ed1075455d960c2591e58a04421f383b2"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",

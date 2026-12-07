@@ -310,6 +310,52 @@ describe('the baked shade at the bay borders (ark_build.py, bake)', () => {
   });
 });
 
+describe('the corner timbers (models_ark.py, corner_timbers and corner_coat)', () => {
+  it('are one timber from foot to top: the pieces of two steps meet without a jog or a step in shade', () => {
+    const lum = (c: Float32Array, i: number): number => 0.2126 * (c[i * 3] as number) + 0.7152 * (c[i * 3 + 1] as number) + 0.0722 * (c[i * 3 + 2] as number);
+    // A corner timber's upright faces: out past the end wall's outer face and its coat, by the side walls.
+    const corner = (file: string, node: string): Map<string, number>[] => {
+      const out = new Map<string, number>();
+      let top = -Infinity;
+      let foot = Infinity;
+      for (const g of prims(file, node)) {
+        if (g.col.length === 0) continue;
+        for (let i = 0; i < g.pos.length / 3; i++) {
+          const [x, y, z] = [0, 1, 2].map((k) => g.pos[i * 3 + k] as number) as [number, number, number];
+          if (x > -BAY_M / 2 - 0.1 || Math.abs(z) < 10.9 || Math.abs(g.nor[i * 3 + 1] as number) > 0.1) continue;
+          top = Math.max(top, y);
+          foot = Math.min(foot, y);
+          out.set([x, y, z, ...[0, 2].map((k) => g.nor[i * 3 + k] as number)].map((v) => v.toFixed(3)).join(','), lum(g.col, i));
+        }
+      }
+      // the corners at the piece's foot and at its top, keyed without their height
+      const at = (h: number): Map<string, number> => new Map([...out].filter(([k]) => Math.abs(Number(k.split(',')[1]) - h) < 1e-3).map(([k, v]) => [k.split(',').filter((_, j) => j !== 1).join(','), v]));
+      return [at(foot), at(top)];
+    };
+    let joins = 0;
+    for (const file of ['ark_bay_end', 'ark_bay_end_lod1']) {
+      for (const suffix of ['', '_door']) {
+        for (const steps of [['frame_2', 'frame_3', 'frame_4'], ['tar_out_1', 'tar_out_2', 'tar_out_3']]) {
+          for (let k = 0; k + 1 < steps.length; k++) {
+            const where = `${file} ${steps[k]}${suffix}|${steps[k + 1]}${suffix}`;
+            const lo = (corner(file, `${steps[k]}${suffix}`)[1]) as Map<string, number>;
+            const hi = (corner(file, `${steps[k + 1]}${suffix}`)[0]) as Map<string, number>;
+            // the same corners in plan (x and z to the millimetre) and the same faces, so no jog
+            expect([...hi.keys()].sort(), where).toEqual([...lo.keys()].sort());
+            expect(lo.size, where).toBeGreaterThanOrEqual(4);
+            for (const [key, a] of lo) {
+              const b = hi.get(key) as number;
+              joins++;
+              expect(Math.abs(b - a) / Math.max(a, 1e-3), `${where} at ${key}: ${a.toFixed(4)} | ${b.toFixed(4)}`).toBeLessThan(0.03);
+            }
+          }
+        }
+      }
+    }
+    expect(joins).toBeGreaterThan(50);
+  });
+});
+
 describe('the stalls in a middle bay (models_ark.py, PARTITIONS)', () => {
   it('have no partition inside the side entrance’s opening', () => {
     let partitions = 0;
