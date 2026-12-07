@@ -13,8 +13,11 @@ export interface FailureRecord {
   readonly step: 'plan' | 'restart';
 }
 
-/** What one played season contributed. Rolled back when the run returns to an earlier year. */
-export interface SeasonRecord {
+/**
+ * What one played unit contributed (shared by the engines; rolled back when the run returns to an earlier point).
+ * `turn` is the season engine's turn number: it stays the calendar position of the unit; the year follows from it.
+ */
+export interface UnitRecord {
   readonly turn: number;
   readonly tasks: Record<TaskId, number>;
   /** Stocks at the end of the season. */
@@ -22,14 +25,21 @@ export interface SeasonRecord {
   readonly unity: UnityWord;
   readonly regionsThreatened: number;
   readonly regionsUnsafe: number;
-  /** Largest path cost of a haul order this season (0 without one). */
-  readonly maxHaulCost: number;
   /** The larder would have lasted less than two seasons (the forecast before the season). */
   readonly larderShort: boolean;
   readonly started: readonly StageId[];
   readonly finished: readonly StageId[];
   readonly learned: readonly SkillId[];
 }
+
+/** Fields of the season engine alone (orders on hexes); the tick engine's driver gets a part of its own. */
+export interface SeasonOwnRecord {
+  /** Largest path cost of a haul order this season (0 without one). */
+  readonly maxHaulCost: number;
+}
+
+/** One played season: the shared unit record and the season engine's own part. */
+export type SeasonRecord = UnitRecord & SeasonOwnRecord;
 
 export interface BandRecord {
   /** 0 for years 1 to 5. */
@@ -45,6 +55,7 @@ export interface BandRecord {
   /** Region-seasons: the number of regions threatened (unsafe), summed over the seasons of the band. */
   readonly regionsThreatened: number;
   readonly regionsUnsafe: number;
+  /** Season engine's own (path cost of a haul): see `SeasonOwnRecord`. */
   readonly maxHaulCost: number;
   readonly larderShortSeasons: number;
 }
@@ -66,6 +77,7 @@ export interface RunRecord {
   /** When stuck: the failure that could not be corrected and its turn. */
   readonly stuck: { readonly kind: FailureId; readonly turn: number } | null;
   /** Turn at the end of the run (the finishing turn when completed). */
+  /** (The season engine's turn number.) */
   readonly finishTurn: number;
   /** Year of the last season played (the finishing year when completed). */
   readonly finishYear: number;
