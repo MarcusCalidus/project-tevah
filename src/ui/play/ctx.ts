@@ -49,7 +49,7 @@ export interface UiState {
 export interface Ctx {
   readonly host: Controller;
   readonly ui: UiState;
-  /** Which of the four layouts the window has: what stands where and what is folded away (docs/development.md). */
+  /** Which of the five layouts the window has: what stands where and what is folded away (docs/development.md). */
   readonly layout: Layout;
   /** The game is finished: the map is only looked at (no plan, no hex panel, no order). */
   viewing: boolean;

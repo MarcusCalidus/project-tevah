@@ -13,7 +13,7 @@ import { labelled } from './parts.ts';
 import { buildNotices } from './notices.ts';
 import { buildEnd, buildPlanLines, buildSeasonCard } from './season.ts';
 import { buildSelection } from './selection.ts';
-import { buildTop } from './top.ts';
+import { buildTop, focusSeasonCard } from './top.ts';
 import { buildTracker } from './tracker.ts';
 
 export function buildHud(ctx: Ctx, view: PlayerView): HTMLElement[] {
@@ -44,9 +44,11 @@ export function buildHud(ctx: Ctx, view: PlayerView): HTMLElement[] {
     toggle.title = label;
     toggle.dataset['k'] = 'season';
     toggle.append(glyph('plan'));
-    toggle.addEventListener('click', () => {
+    toggle.addEventListener('click', (event) => {
       ctx.ui.popover = open ? null : 'season';
       ctx.render();
+      // From the keyboard (Enter or Space: a click without a pointer) the focus goes into the card, whose controls stand far from the button in the page's order.
+      if (!open && event.detail === 0) focusSeasonCard();
     });
     bottom.append(labelled(toggle, label));
   }

@@ -42,6 +42,123 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U32 | The balance pass found the most likely first failure of a new player: a new season's plan starts with no worship evening and with rest off, "Same as last season" copies the orders only, and a player who sets only orders fails on lost unity in the eighth season, while the plan says nothing | The plan says in words, first among its forecast notes, when no evening together and no rest days are planned. No number, no count, no rule or default changed. Whether a new plan should start with rest on, or carry worship and rest over, is the maintainer's to decide | `ui.forecast.no_worship`, `ui.forecast.no_rest`, `src/ui/play/` |
 | U33 | The bar wrapped to two lines on a desktop screen when the plan was closed | One row at every width. Stock cells are as wide as their label and number need, also with a wider system font; below 1,440 px the bar is compact, with the buttons behind "More". A long stage line is cut with an ellipsis and opens in full on a tap, a click or Enter. Many laptops are narrower than 1,440 px and so get the compact bar: to be looked at again when the interface gets its own font | `src/ui/play/` |
 
+## 2026-12-07 · Evening: step 11d, a compact wide layout for low laptop windows (decision 153)
+
+The review of the stocks' names found that a window at least 1100 px wide but under 740 px high got the phone's layout: a typical laptop in a browser (1366 × 768 or 1280 × 800 leave about 650 px under the browser's bars). Marco chose "A compact wide layout".
+
+**What the player sees**
+
+- A fifth layout, `compact`, for windows at least 1100 px wide and 600 to 739 px high: the wide layout's parts in the wide layout's places, with the stocks' names, the portraits' name tags and the round buttons' labels.
+- Made to fit the height: the two cards are shorter, and "This season" with the plan's lines is behind its round button beside the end button. It opens as a card under the strip that scrolls inside itself, with a soft fade at its lower edge while there is more below.
+- 740 px and more keeps the wide layout; under 600 px, and every window up to 500 px high as before, keeps the phone's.
+- For every layout that folds that card: opened from the keyboard, the focus goes into it, Tab walks through it and back to its button, and Escape closes it. The button's name stands on a small plaster tag, so that it reads over the map.
+
+**Review:** the `reviewer` agent, two passes: no blocker in the first, three things to cure (the season button's name lost its tag exactly while the card was open; a keyboard player could not tab into the opened card; the card looked cut off, not scrolling), cured and tested; then: merge after the gate.
+
+**The lead's readings, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R53 | "Down to about 600 px high" (decision 153) | Exactly 600: there the strip, the shortened cards and the family's row fit, and the game's other screens have their roomy layout from that height | `layoutFor` in `src/ui/play/logic.ts` |
+| R54 | With a member chosen and the season card open, both want the same place | The member's panel steps aside while the card is open and comes back when it closes; the member stays marked in the row | `docs/checkpoints/2026-12-07-compact-wide/season-member-*` |
+| R55 | A system's wide fallback font in German at exactly 1100 px | The round buttons go to a second row there, and the six stocks stay on one line beside the year and the unity word; from 1180 px everything is one row. With the bundled typefaces it is one row at every width | `widefont-1100x600-de.png` there |
+| R56 | Under 1180 px wide the portraits are 64 px, in the wide layout too | So that eight tiles with their name tags clear the right column in German; two-word names may take two lines | `midgame-1100x600-de.png` there |
+
+**Not covered:** no device was held in the hand. An iPad held sideways in Safari leaves about 1180 × 735 px, which is this layout with touch: one browser test runs it with touch at that size.
+
+**Test status:** `npm run gate` passed locally on b8d0a45, the step with `main` merged in: lint, the type check, strings, the content check, 2,626 unit tests, the quick campaign, the build, the asset check and 2,033 browser tests. After it came the test changes of the entry below (one helper and two time limits) and these records; CI runs the gate in parts on the pull request's head.
+
+**Pictures:** `docs/checkpoints/2026-12-07-compact-wide/` (three laptop sizes in English and German; the other screens at that height; the season card on the upright tablet and in a narrow window).
+
+## 2026-12-07 · Evening: two publishing runs failed, and nothing was published by them
+
+After pull request 64 the runs on `main` failed twice on one browser test each, with every other part green; the deploy was skipped both times, as it must be. Until the next green run the published game stayed at the build of 17:27 CET (the content cleared).
+
+- **The first** (the merge of 64): a tap on the map's centre selected nothing, on the upright tablet. It is the fault of step 15b below, which was merged half an hour later.
+- **The second** (the merge of 66): the sound spec's test of "Same orders as last season" ran out of its 60 seconds on a desktop job that was a third slower than usual (33 minutes against 24). The lead first read it as a race in the test, and was wrong: the builder showed that the question is rendered at once, and CI's own timings showed the cause. In a green run that test takes 44 s on desktop and 52 s on the tablet, and others of that spec 46 to 56 s on the throttled phone.
+- **The cure:** `playwright.config.ts` asks specs that open the 3D map to set their own, longer limit ("a limit is not a check"), and the map's and the play screen's other specs have 120 seconds. `sound.spec.ts` and `fonts.spec.ts` open the play screen and had not set it; they have it now (R57). One helper now ends a season in every spec and waits for whichever of the question, the report or the failure comes.
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R57 | Two specs that open the play screen ran under the general limit of 60 seconds and came close to it on CI | The limit of 120 seconds that the configuration asks for and the sibling specs have. No assertion, no retry and no other limit changed; a test that hangs still fails | `tests/e2e/sound.spec.ts`, `tests/e2e/fonts.spec.ts` |
+
+## 2026-12-07 · Evening: step 11c, the stocks show their names (decision 150)
+
+Pull request 65. Two reviewers of the rebuilt interface had named the strip's six pictures without names as a place where a first-time player stalls. "Names on wide screens": each stock shows its name under its number on the wide layout and, read from his words "desktop and tablet", on a tablet held upright too (R51). On a phone and in narrow windows a tap shows the name, as before.
+
+- One row at 1440 and 1180 px in English and German, also with four-digit numbers and a system's wide fallback font; a browser test forces both and checks that each name is whole, inside its pebble and clear of its neighbours.
+- **Review:** the `reviewer` agent, two passes: merge. It found the names missing on the upright tablet, and that a wide window under 740 px high got the phone's layout, which became decision 153 and step 11d.
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R51 | "On desktop and tablet" (decision 150): the first build showed names only on the wide layout, which a tablet held upright does not get | Names also on the layout of the upright tablet; narrow windows and phones as before | `src/ui/play/play.css`; `docs/checkpoints/2026-12-07-stock-names/` |
+| R52 | The gate for this step | CI's gate in parts on the merged head; locally lint, the type check, strings and the unit tests. No whole local gate run: the step is a stylesheet and two tests, and the machine was kept quiet for a sound measurement while it was built | pull request 65's checks |
+
+**Pictures:** `docs/checkpoints/2026-12-07-stock-names/`.
+
+## 2026-12-07 · Evening: step 15b, a tap on the map is judged by what the finger did
+
+Pull request 67. A fault of the published game, found through a browser test that failed once in CI ("a tap or click selects the hex under it", tablet) while every other part of that run was green.
+
+- **The fault:** the map timed a tap with the clock read inside its handlers: when the finger's going down was handled, and when its coming up was handled. A long frame between the two made a short tap count as a long press (700 ms or more), and nothing was selected. A player on a slow phone or tablet could lose taps that way, more so since the map shows the family at work. On CI's software renderer the pointer's going down was handled 0.9 to 1.5 s after its own time stamp.
+- **Shown:** with a stall of one second put in after the pointer goes down, the test fails exactly as in CI; with the cure it passes.
+- **The cure:** a tap is judged by the events' own time stamps. The handling of pointers moved, otherwise unchanged, into `src/render/gesture.ts`, which has no DOM and reads no clock; `src/render/input.ts` only converts the events. A long press is what it was: no timer, a hold of 700 ms or more selects nothing.
+
+**Review:** the `reviewer` agent held the old handling against the new line by line (drag, pinch, zoom between two fingers, mouse buttons, pointer capture, picking): unchanged apart from where the time comes from; merge. Not tested: Safari on iPad and iPhone; there the cure rests on the standard, by which both events' time stamps share an origin.
+
+**Left for a step of its own:** the hold that shows a button's name on touch (`src/ui/play/parts.ts`) uses a timer of half a second, which a stall can let fire during a short tap: the name shows and the tap is swallowed.
+
+**Test status:** ten unit tests of the gestures and four of `input.ts` driven by events (two of the first fail on the old code); lint, the type check and 2,578 unit tests locally; the 42 browser tests of the map's gestures locally; CI's gate on the merged head.
+
+## 2026-12-07 · Late afternoon: step 12h, the stage pieces in turns, the cue, mourning and the short sounds (decisions 145, 146, 148, 150, 154 and 155)
+
+Pull request 64, the third part of the sound's wiring. The pieces and sounds themselves came from the music session (pull requests 58 and 61; tests of the engine's program at a stage's end in 60 and 62; `src/audio` and its tests only). Marco approved them by ear on the listening page ("all approved as heard", decision 145, relayed) and placed them with three answers (decision 146, relayed); the order's stroke is 6 dB louder than written, like the other four short sounds (decision 148, relayed).
+
+**What plays**
+
+- **The stage's piece and the building music take turns** on the map, each played through, with the engine's pause between them: 30 seconds after a piece has rung out, heard as about 35 seconds with ambient sound only.
+- **A stage finished and checked:** the cue, with the music waiting. Where the next stage has a piece of its own, that piece follows the cue; where it shares its piece (the frame and the entrance; the decks), the piece goes on.
+- **Mourning** once under the text of the event in which Lamech dies, before every other piece in between. In the game that event always falls in the season in which the compartments are finished, so that stage's end has mourning and no cue ("Mourning only", decision 150).
+- **The short sounds:** a soft drum stroke for an order given (one for "Same orders as last season", none for the same order given again); a harp sound when the report, the skills view, the menu or "Earlier years" opens and closes, when a season ends without failing, and when a skill is learned. None for an instruction panel, the commission, the design screen or the notes view, none before the first gesture, none with the sound off.
+
+**Review:** the `reviewer` agent, three passes on the step and one on the last two commits: merge. The first pass turned one rule round: the cue had displaced an event's own piece, so mourning would never have been heard.
+
+**Measured, not heard.** The music session recorded what the game sends to the audio output, muted and in real time, in two batches (kept outside the repository, in its folder `measurements/2026-12-07-stage-pieces-c4f5c1e/`). The second batch, ten captures on 136af9b, found no fault:
+
+- The frame's end (the entrance keeps the piece, so the cue alone): the piece fades, the cue begins 0.7 to 1.0 s after the click, and after it the frame's piece goes on from the beginning of the bar it was in. With the design screen opened during the cue: silent within a second, and the cue does not come back.
+- The entrance's end (frame to decks): the frame's piece fades at once, and the decks' piece begins from its first note 11.5 s after the cue began.
+- Lamech's death: no cue; mourning from its first note. Left open, mourning is over after 64.5 s and the coating's piece begins 7.4 s later under the text; closed after 20 s, mourning fades in about half a second and the coating's piece begins a second later.
+- The turns: 35.3 and 34.1 s from a last bar to the next first note; ambience alone at -39.5 dB. An order's stroke peaks at -14.8 dBFS (its render: -14.6); six quick orders give six strokes.
+- One capture was spoiled by a browser run of the lead's own agent on the same machine and was taken again.
+
+**Found on the way**
+
+- By the first browser test on the new fixtures (`stage_end`, `lamech`: one season before a stage's end and before Lamech's death; test hooks, no rule changed): in play the view changes before the report arrives, and the next stage's piece was never asked for. No unit test had seen it.
+- By the second measurement: the new piece was asked for twice, once when the view changed. On a slow device its first note could have sounded before the cue. It is now asked for at the season's report only; if no report comes within two seconds, it is asked for then. A report later than that brings the fault back, only rarer.
+- By CI: one of the fixture tests needed more than 60 s on the throttled phone (22.8 s on the lead's machine). It and one like it have three times the time on that project only.
+
+**Approved by ear on the music session's page** (decision 155, said to the lead: "listening page https://claude.ai/artifact/22NeS4VvQXQ3dyzs2aTKda approved. so all that can go live"). What he heard there are the captures of this measurement, not the game in play; the page marked four things for his ear:
+
+- The pause between two pieces is heard as about 35 seconds.
+- After the cue's last bar only ambient sound is heard for about 5 seconds before music goes on or begins.
+- Mourning closed early fades in half a second, and the next piece begins a second later.
+- Left open, the mourning text has the coating's piece begin under it after mourning has ended.
+
+**Decided after the measurement (decision 154, relayed):** a piece set aside for a piece in between with under 8 seconds left counts as heard; before, its last bar came back alone (2.8 s in one capture). The music session's pull request 66 (`src/audio/engine/program.ts`), merged after this step. The captures he approved were taken before it; it changes only that rare case.
+
+**The lead's readings in this step, for Marco's review.** `docs/development.md` ("Sound": what is decided and what is read) lists them all; the ones a player can hear:
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R40 | Seven pieces for eleven build stages: the entrance's stage and the time before the first stage have none of their own | The entrance's stage keeps the frame's piece (the entrance is planned with the hull and built right after its frame, decision 91); before the first stage the piece for felling and hewing plays; the deck stages (three in the commanded design, up to four) share the decks' piece | `src/app/sound/stages.ts` |
+| R41 | "A stretch of ambient sound alone between them" (decision 146) names no length | The engine's pause of 30 seconds after a piece has rung out | `ROTATION_PAUSE_MS` in `src/app/sound/index.ts` |
+| R42 | A stage's end in a season whose report holds an event with a piece of its own | The event's piece plays and the cue does not; decision 150 settles this for mourning, and the lead reads it the same way for danger, the warning, the worship evening and the market | `src/app/sound/situation.ts` |
+| R43 | "When a panel that is no instruction panel opens and closes" (decision 146) | The report, the skills view, the menu and "Earlier years". Not the design screen and the notes view, which are silent (decision 150), and not an event's text | `src/ui/shell.ts` |
+| R44 | When "a season ends" and "a skill is learned" sound | The season's end when the report opens, and not at a failed season (Not yet plays there); the skill's sound with the report that tells of it | `src/app/sound/index.ts` |
+| R45 | The gate for this step | The whole gate ran locally on the last head merged with `main` (2,596 unit and 1,980 browser tests) and in CI in parts. In CI one test of the map failed once, in a job that was then run again and passed; its cause was a fault of the game and is step 15b above | pull request 64's checks; pull request 67 |
+
+**Test status:** `npm run gate` passed locally on 233dbed merged with `main` at 2d277f8; CI's gate green on 233dbed.
+
 ## 2026-12-07 · Afternoon: the content cleared by the maintainer (decisions 151 and 152)
 
 **What happened.** Marco asked for a page with the game's wording beside the original wording of the Study Edition, to approve or reject in a separate tabular document. The original wording cannot be copied onto a page (CONTRIBUTING section 1; jw.org's terms of use), so he was given a private review page with all 108 content items in English and German, each reference as a link that opens its chapter in the Study Edition in both languages, and a sheet with one row per item. Four minutes later he wrote "all text agreed"; the sheet was empty. Asked what to record, with what clearing means stated to him, he chose "Clear all 108 as checked" (decision 151). He then read the points the writing agents had left for him on a second page and answered them (decision 152).
@@ -64,6 +181,96 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 **Test status:** see the pull request; CI runs the gate in parts on its exact head.
 
 **Pictures:** `docs/checkpoints/2026-12-07-content-cleared/`. The private pages: the review of the wording, the open questions, and the sheet of verdicts (addresses with the maintainer).
+
+## 2026-12-07 · Afternoon: steps 12f and 12g, the opening, Not yet and The finished ark placed; the market's recording (decisions 143 and 144)
+
+Pull request 57 (it carried pull request 54's commits, the market's recording); the three pieces came with the music session's pull request 55.
+
+- `music.opening` plays once under a new game's first text, in place of the long intro, wherever the new game is begun. The long intro plays nowhere now; it is kept for a later scene with narration (decision 97).
+- `music.not_yet` plays once when a season fails; then silence while the message stays; the building music from its beginning when the season begins again ("Yes, both places", decision 144, relayed; this changes decision 92 in that point).
+- `music.finished_ark` plays once in the closing, beginning when the closing's panel has been read: at "Look at the ark", or in the menu if the player goes there from the panel ("After the panel", decision 144, relayed). The first page keeps its ambient sound only, and the panel is read in silence.
+- **The market's murmur:** 45 seconds of "Outdoor Market #1" (CC0), which Marco approved by ear on a page that held the whole cut by itself (decision 143, relayed). On record in `assets/manifest.json` and `docs/assets.md`; fetched with the other four recordings in the background; none on phones. Audio is 2.76 of 40 MiB.
+
+**Review:** the `reviewer` agent on each part: merge. Each piece plays where asked and nowhere else; none can start under an instruction panel, the design screen or the notes view; none can be begun twice by a re-render, a language change or the switch.
+
+**Measured, not heard:** nine real-time captures by the music session on 5b8afa7 (outside the repository, `measurements/2026-12-07-placement-5b8afa7/`).
+
+- Nothing sounds that should not; no two pieces together; the long intro nowhere; one audio context, made at the first gesture.
+- A new game: the title theme fades in 0.9 s and the opening begins about a second after the click; cut by the first panel, it is 10 dB down after 0.3 s and silent after 1.5 s; after the panels the building music begins from its first note, and the opening does not come back.
+- A failed season: the building music fades in about 0.9 s and Not yet begins from its first note; silence after it while the failure stays, ambient sound too.
+- The closing: the first page ambient sound alone; the panel silent within 0.4 s; The finished ark from its first note at "Look at the ark", unbroken into the menu and back; not begun twice.
+- The market's layer adds 1.9 dB over the stalls and lies about 21 dB under the building music.
+
+**For Marco's ear:** The finished ark's fullest bars are about as loud as the title theme's loudest (-14.5 against -14.7 LUFS), and in the game they come after ambient sound at -40 dB and a silent panel.
+
+**Found on the way:** a new game begun from the menu after some seasons got the building music under its first text (fixed in 12g). Still open, interface and not sound: a second new game begun from the menu at the very first turn shows no first text and no panels.
+
+**Test status:** 2,305 unit tests, the build and the asset check locally on the merged head; the sound, title, closing and screens specs at every size on the commit before `main` was merged in; CI's whole gate on the merged head.
+
+## 2026-12-07 · Afternoon: step 15, the living world, phase 1: the family works where the plan sends them (decisions 124 to 132)
+
+Pull request 59. Presentation only: turn-based planning stays as it is, and the 3D map shows the plan. No rule changed; the one addition to `src/sim` is the export of a pure function.
+
+**What the player sees**
+
+- **An order puts the member at its place at once** (decision 128): felling at a tree on the wood's edge, carrying at the hex, hewing at a trestle, joining and coating at the part of the ark being built, stooping in a field or at the tar seep, in front of the smithy, at a settlement's edge well apart from its people, exploring from open land beside the hex. One order moves one figure; nobody else jumps.
+- **A member with no order stands where they are**, never at last season's work.
+- **The evening scene**, the family sitting together at home, shows when all eight ended the last season at home and nobody has a work order yet.
+- **Piles at the building ground follow the stocks:** logs, beams and tar in clear steps, nothing at nothing.
+- **A wood keeps a tree** while any timber is left, so a member ordered to fell never stands among stumps.
+
+**Rules held to**
+
+- Nothing about unexplored land shapes what is drawn: a test changes every unexplored hex's terrain and woods and requires the whole layout to be identical. Two such leaks were found by the review and closed.
+- Exactly eight figures, never two in one spot, nobody in a wall, a pen, the hull or water; no figure of the Nephilim within two hexes of a member; nobody of a settlement faces the member who warns.
+- A member with a work order is always drawn doing that work, at the part being built. Where truth and sight cannot both be had, truth wins.
+- No cross shapes or rings at the stations and piles (looked at in pictures at two sizes); nothing flashes; still for reduced motion and `?still=1`.
+
+**Review:** the `reviewer` agent, four passes on the code and two on 64 pictures, with probes of its own (a crowd of eight at one place, exploring toward hidden land, one order changing one figure, everything unexplored altered): merge.
+
+**The lead's readings, for Marco's review**
+
+| # | What came up | What was done | Where to look |
+| --- | --- | --- | --- |
+| R46 | Where a member with no order stands | Where they stood last, at rest; never shown at last season's work, which would say something untrue about this season | `src/art/people.ts` (`familyLayout`) |
+| R47 | When the evening scene shows | Only while nobody has a work order. A worship evening planned for the season is not shown while anyone has work | the same |
+| R48 | At the closest zoom about 15 % of work places are hidden behind trees: joiners and coaters at the hull; none from the middle zoom | Left: the member is drawn where the work is, and the portrait tiles say who does what | `docs/checkpoints/2026-12-07-living-1/` |
+| R49 | The work places at the hull move from season to season as the work moves along it | Left: it follows the part being built | the same |
+| R50 | Joining shows the adze's movement and coating a stoop | Left until those movements are built (phase 2) | `src/art/people.ts` |
+
+**Test status:** `npm run gate` passed locally on 3990ad6 (2,209 unit and 1,768 browser tests); after three merges of `main` and one small fix (the thinning of trees at the low quality level keeps the trees the fellers stand at), lint, the type check, strings, the content check, 2,326 unit tests, the builds, the asset check and 363 browser tests of the map and sound specs passed locally, and CI ran the whole gate on the merged head.
+
+**Pictures:** `docs/checkpoints/2026-12-07-living-1/`.
+
+**Not built yet:** phase 2 (walking along paths, logs dragged, beams shouldered, a sledge, movements of their own for joining, coating and tar), phase 3 (the season played back in about eight seconds), phase 4 (work sounds).
+
+## 2026-12-07 · Midday: CI runs the gate in parts (decision 147); things on land explored later are drawn
+
+**CI** (pull request 50; "take the CI split, merge pull request 50"). With about 1,900 browser tests a run of the single job took 64 to 118 minutes that day. The gate now runs as a job `checks`, five `browser` jobs side by side (desktop, tablet, phone-landscape, upright, narrow-and-slow) and a job `gate` that always runs and is green only if every part succeeded and every part built the same `dist`. A run takes about 25 minutes. `tests/unit/ci-workflow.test.ts` pins the whole workflow, so that no part can be dropped or made optional unnoticed. Locally `npm run gate` is one command as before.
+
+- What it showed on its first day: three pull requests went red on one part each while the others were green, and none merged. Two were tests their builders had written without being able to run them (the machine was kept quiet for a sound measurement); one was a fault of the game (step 15b, above).
+- Follow-ups for the test harness: the checksum steps should use `xargs -0r` (an empty folder must not yield a sum); the guard should fail on a second workflow file.
+
+**The map's batches** (pull request 52). Objects on land explored later could go undrawn: a batch kept the bounds of what it held first and was skipped whole when only later objects were in view. Found by the review of step 13e by calculation, not seen in a browser; its count on `main`: something in view was skipped in 48,015 of 56,802 views of a 157-season campaign. Bounds are made again when an object lies outside them (`src/render/bounds.ts`), and after the ark is built anew.
+
+## 2026-12-07 · Morning: step 13e, no accidental cross shapes in the forest
+
+Two shape fixes under CONTRIBUTING section 3, found after 13d, from the same session (noahs-ark-da); pull request 56. Done unattended (decision 141). No change to `src/sim`, to a text or to a rule.
+
+- **Branches:** the pine-like trees' dead stubs and lower bough left the upright trunk almost level and read as a T. The stubs now rise at 44° to 56° and the bough's limb at 48°; the felled trunk's cut boughs lean to about 40°. Crowns and triangle counts are unchanged; their baked shade differs slightly.
+- **Stumps far out:** their round cut faces shrank to 2 or 3 pixels and were drawn as plus marks. Once a cut face is smaller than 7 to 5 CSS pixels, the stump sinks and a square, unturned block rises in its place, so felled hexes still read as felled. It follows the zoom only. A first version let the stumps fade out; it was dropped because a felled hex then looked like a meadow.
+- **Things missing on land explored later:** the review found that batches kept their first bounds and were skipped whole. The cure is the lead's (pull request 52); this step carries the same lines and a test of the call itself.
+
+**Review:** the `reviewer` agent, two passes: first not to merge (stumps vanished on newly felled hexes; weak tests), then merge. Its count over a 157-season campaign, calculated outside a browser: something in view was skipped in 48,015 of 56,802 views on `main` bddc7ac, in none with the cure.
+
+**Test status:** `npm run gate` passes at 3b28c13 with `main` at ada51a2 merged: lint, type check, strings, the content check, 2,253 unit tests, the quick campaign, the build, and 1,890 browser tests. After it only the checkpoint was added. Desktop frame time is not slower; no phone was measured.
+
+**Pictures:** `docs/checkpoints/2026-12-07-polish-trees/`; before and after for Marco: `pair-trees-before-after.png` and `pair-stumps-before-after.png` there.
+
+**For Marco's review**
+- The lower bough's limb is longer and barer than before.
+- At the middle zooms a lower bough that points toward the camera can still look level. It is small there and better than before; taking the bough away would cure it but change the approved outline.
+- Around zoom 0.3 on desktop, while stumps change to blocks, the blocks look like flat tiles.
 
 ## 2026-12-07 · Morning: step 12, the sound wired into the game (decisions 92 to 94, 97, 110 to 115, 120, 138 to 140)
 
@@ -103,14 +310,14 @@ Pull request 47, merged on 2026-12-07 at 07:55 UTC under decision 120 after revi
 
 | # | What came up | What was done | Where to look |
 | --- | --- | --- | --- |
-| R29 | The design screen always shows the commission's instruction panel for the part that is open | It is silent for as long as it is open (decision 93 says "during instruction panels"; that this makes the whole design screen silent is the lead's reading) | `src/ui/shell.ts`, `src/app/sound/situation.ts` |
-| R30 | The notes view shows the ten instruction panels' texts in full, and could be opened while music played | Silent for as long as it is open, from the title and from play | the same |
+| R29 | The design screen always shows the commission's instruction panel for the part that is open | It is silent for as long as it is open (decision 93 says "during instruction panels"; that this makes the whole design screen silent is the lead's reading) **Decided:** "Keep both silent" (decision 150). | `src/ui/shell.ts`, `src/app/sound/situation.ts` |
+| R30 | The notes view shows the ten instruction panels' texts in full, and could be opened while music played | Silent for as long as it is open, from the title and from play **Decided:** "Keep both silent" (decision 150). | the same |
 | R31 | A worship evening whose topic tells of the ark's instructions | Keeps the worship evening's piece: that screen is the family's worship evening, not an instruction panel. Marco may see it differently | `src/app/sound/situation.ts` |
 | R32 | The menu reached from the closing | Silent like the rest of the closing, ambience too. After a reload the title screen plays the title theme as always | run `c3-closing` of the measurement |
 | R33 | The warning's piece | Plays for the response to a warning visit. A line of ridicule met while working near a settlement does not start it | `src/app/sound/situation.ts` |
 | R34 | The gate for this step | The local gate run was stopped: several sessions' browser runs had the machine at a load of 60, which makes a local run slow and gives false failures, and the measurement needed a quiet machine. CI ran the whole gate on the exact head, as `npm run gate` in one job. Locally lint, the type check, strings, the content check, the asset check and the unit tests passed on that head | pull request 47's checks |
 | R35 | A keyboard player reaches the switch with Tab, and that Tab, as the first key press, began the title theme | Tab and the bare modifier keys (Shift, Control, Alt, Meta, Caps Lock) do not wake the sound; every other key, a tap and a click do. CONTRIBUTING section 4 says "the player's first tap, click or key press": leaving out the keys that only move the focus is the lead's reading, in favour of a player who wants quiet | `src/app/sound/index.ts` (`QUIET_KEYS`) |
-| R36 | Decision 97 changed decision 92 in one point: a new game opens with a short piece of its own (`music.opening`), and the long intro is kept for the later intro scene with narration. That short piece is not on `main`: Marco has not judged it | The long intro stands in for it at the opening text of a new game, once, as before decision 97. On the page of captures he heard it in that place (decision 142); the place itself is still the lead's reading until the short opening is judged and placed | `src/app/sound/situation.ts` |
+| R36 | Decision 97 changed decision 92 in one point: a new game opens with a short piece of its own (`music.opening`), and the long intro is kept for the later intro scene with narration. That short piece is not on `main`: Marco has not judged it | The long intro stands in for it at the opening text of a new game, once, as before decision 97. On the page of captures he heard it in that place (decision 142); the place itself is still the lead's reading until the short opening is judged and placed **Ended by decision 143 (relayed) and step 12g:** the short opening is approved and plays under a new game's first text; the long intro plays nowhere. | `src/app/sound/situation.ts` |
 | R37 | Decision 92 places the pieces for the worship evening, the warning and the market "in the report of a season in which that happened", and danger "when a region turns threatened or unsafe" | The wiring plays each also while its own text or screen is up: the worship evening's text, the response to a warning visit, the smith's offer, a Nephilim event's text; and from the report's lines for the warning, the market and danger. That is wider than the decision's words | `src/app/sound/situation.ts` (lines 70 to 80) |
 
 **Known limits of the sound's guard test** (`tests/unit/audio/rules.test.ts`; a scan of the code cannot close them, only review does): a name put together at run time (`c['decode' + 'AudioData']`, `Reflect.get`), and a request made through something that is not a call (`new Image().src = …`, `location.href`, `FontFace.load`). Open as a follow-up: the lint rule `tevah/no-network` should allow no opener at all under `src/audio/`.

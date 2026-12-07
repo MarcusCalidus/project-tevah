@@ -94,12 +94,12 @@ export function buildTop(ctx: Ctx, view: PlayerView): HTMLElement {
   const buttons = h('div', 'hud-buttons');
   const hasYears = (ctx.host.restoreYears() ?? []).length > 0;
   buttons.append(named(roundButton('design', t('ui.bar.design'), () => ctx.openScreen('design'), 'design'), t('ui.bar.design')));
-  if (layout === 'full' || layout === 'phone' || layout === 'mid') {
+  if (layout === 'full' || layout === 'compact' || layout === 'phone' || layout === 'mid') {
     // The window has room (or, on the phone, the menu offers the earlier years): skills and notes stand in the strip.
     buttons.append(named(roundButton('skills', t('ui.bar.skills'), () => ctx.openScreen('skills'), 'skills'), t('ui.bar.skills')), named(roundButton('notes', t('ui.bar.notes'), () => ctx.openScreen('notes'), 'notes'), t('ui.bar.notes')));
   }
-  if (layout === 'full' && hasYears) buttons.append(named(roundButton('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'), t('ui.bar.earlier_years')));
-  if (layout === 'full' || layout === 'phone') buttons.append(named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')));
+  if ((layout === 'full' || layout === 'compact') && hasYears) buttons.append(named(roundButton('earlier', t('ui.bar.earlier_years'), () => openYears(ctx), 'years'), t('ui.bar.earlier_years')));
+  if (layout === 'full' || layout === 'compact' || layout === 'phone') buttons.append(named(roundButton('menu', t('ui.bar.menu'), () => ctx.openScreen('menu'), 'menu'), t('ui.bar.menu')));
   if (layout === 'mid' || layout === 'narrow') {
     buttons.append(named(roundButton('more', t('ui.bar.more'), () => {
       ctx.ui.popover = ctx.ui.popover === 'more' ? null : 'more';
@@ -133,6 +133,17 @@ function buildBanner(ctx: Ctx): HTMLElement | null {
 }
 
 /** The card that hangs under the strip, or null. */
+/** What a key can reach inside a card, in the page's order. */
+function focusablesOf(root: Element | null): HTMLElement[] {
+  const found = root?.querySelectorAll<HTMLElement>('button, select, a[href], input, [tabindex]:not([tabindex="-1"])') ?? [];
+  return [...found].filter((node) => !node.hasAttribute('disabled') && node.getClientRects().length > 0);
+}
+
+/** After the card of "this season" opened from the keyboard: the focus goes to its first control. */
+export function focusSeasonCard(): void {
+  focusablesOf(document.querySelector('.popover-season'))[0]?.focus({ preventScroll: true });
+}
+
 function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
   const { ui } = ctx;
   if (ui.popover === null) return null;
@@ -173,6 +184,15 @@ function buildPopover(ctx: Ctx, view: PlayerView): HTMLElement | null {
     host.dataset['side'] = 'right';
     box.classList.add('popover-season');
     box.append(heading(t('ui.hud.this_season')), buildSeasonCard(ctx, true), buildPlanLines(ctx, view));
+    // The card sits in the strip and its round button in the dock: Tab walks through the card and then goes back to the button, whose next neighbour is the end button.
+    box.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const list = focusablesOf(box);
+      const edge = event.shiftKey ? list[0] : list[list.length - 1];
+      if (list.length === 0 || document.activeElement !== edge) return;
+      event.preventDefault();
+      document.querySelector<HTMLElement>('[data-focus="season"]')?.focus({ preventScroll: true });
+    });
   } else {
     // A stock: its name and what is in store (the ark stores also say what they are).
     host.dataset['side'] = 'left';

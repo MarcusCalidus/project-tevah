@@ -1,9 +1,8 @@
-import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { brokenWordsUnder, dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
@@ -16,13 +15,6 @@ test.describe.configure({ timeout: 120_000 });
  * three sizes of the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in
  * rotate-screens.spec.ts and the upright tablet and the narrow windows are in play-narrow.spec.ts.
  */
-
-/** Ends the season by the round button, answering the question about members without an order. */
-async function endSeason(page: Page): Promise<void> {
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
-}
 
 test('a new game: the title, the commission, and the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
@@ -1586,3 +1578,12 @@ for (const lang of ['en', 'de'] as const) {
     expect(await withWideFont(page, () => brokenWordsUnder(page, '.dialog')), 'with a wide font').toEqual([]);
   });
 }
+
+test('where "this season" is folded into a card (the landscape phone) the card is walked by keyboard; where it stands open (the wide layouts) it is there', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+  const layout = await page.locator('.play-screen').getAttribute('data-layout');
+  // On the wide layout "this season" stands open: there is no card to walk.
+  if (layout === 'full') await expect(page.locator('.hud-season')).toBeVisible();
+  else await expectSeasonCardKeyboard(page, `${layout}`);
+});

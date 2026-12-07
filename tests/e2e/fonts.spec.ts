@@ -7,6 +7,10 @@ import { openFixture, selection, tile } from './hud-helpers.ts';
  * short while for the two files; if they came in time the whole visit is in them, if not the whole visit stays in the
  * system fonts, whenever the files arrive (src/app/fonts.ts). And each kind of text takes the face the style sheet gives it.
  */
+// Most of these tests open the play screen, which paints the 3D map behind the interface: a software renderer, on CI or on a loaded machine, is slow.
+// A time limit is not a check.
+test.describe.configure({ timeout: 120_000 });
+
 const TEXT_FACE = 'Literata';
 const CONTROL_FACE = 'Source Sans 3';
 

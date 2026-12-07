@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openGame, test, text } from './fixtures.ts';
-import { dialog, map, openFixture, openSeason, orderByMember, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
+import { dialog, endSeason, map, openFixture, openSeason, orderByMember, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -9,6 +9,10 @@ import { resolve } from 'node:path';
  * on the title works and is stored, the game plays with the sound off, the five ambient recordings are fetched from the start
  * (and not on a phone), and the interface says which texts stand on the screen. What is heard is judged by ear, not here.
  */
+
+// Most of these tests open the play screen, which paints the 3D map behind the interface: a software renderer, on CI or on a loaded machine, is slow.
+// A time limit is not a check. (On CI the longest of them takes 44 s on a normal run and over 60 s on a slow one.)
+test.describe.configure({ timeout: 120_000 });
 
 const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a', 'market/market-a.m4a'];
 const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
@@ -284,9 +288,7 @@ test('the short sounds are asked for at their actions: an order given, the end o
   // Closing the panel is none.
   await selection(page).locator('.hud-close').click();
   // The end of the season, after the question about members without an order if one is asked; then the report opens.
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   const opened = await sounds(page);
   expect(opened.slice(given.length, given.length + 2)).toEqual(['sound.season_end', 'sound.panel_open']);
@@ -355,14 +357,12 @@ test('the commission and the instruction panels of a new game make no short soun
 });
 
 test('"Same orders as last season" gives one stroke however many orders it copies', async ({ page }, info) => {
-  // Two orders, a season and a report on the throttled phone take about 23 s here and longer on a slower runner: the allowance play.spec gives its long walks.
+  // Two orders, a season and a report take 23 s on the throttled phone here, 44 s on a desktop runner and more on a slow one: the file's limit covers a slow runner, and the throttled phone, where every step paints the map slowly, gets three times that.
   test.slow(info.project.name === 'phone-landscape-slow', 'the throttled phone paints the map behind every step slowly');
   await openFixture(page, 'early');
   await orderByMember(page, 'ham');
   await orderByMember(page, 'shem');
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   await readAndClose(page);
   const before = (await sounds(page)).filter((id) => id === 'sound.order_given').length;
@@ -378,9 +378,7 @@ test('closing a report that has a piece in between passes no panel sound on to t
   await openSeason(page);
   // A prayer for the evening: the report tells it, and the worship piece plays under it.
   await page.locator('#worship-format').selectOption({ index: 1 });
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   await expect.poll(async () => (await said(page))?.texts.some((id) => id.startsWith('worship.'))).toBe(true);
   const passed = (): Promise<readonly string[]> => page.evaluate(() => (window as unknown as { __tevahSound: { passed(): readonly string[] } }).__tevahSound.passed());
@@ -397,9 +395,7 @@ const passedSounds = (page: Page): Promise<readonly string[]> =>
 
 /** Ends the season with the plan the fixture came with (the question about members without an order is answered). */
 async function endTheSeason(page: Page): Promise<void> {
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
 }
 

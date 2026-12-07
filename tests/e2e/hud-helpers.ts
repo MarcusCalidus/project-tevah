@@ -33,6 +33,18 @@ export async function openFixture(page: Page, fixture: string, lang: Lang | 'xx'
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
 }
 
+/**
+ * Ends the season by the round button. Whether the question about members without an order comes depends on the plan, so this waits
+ * for the first of the states that can follow (the question, the report, the failure) and acts on the one that came; it never reads
+ * the question's presence once and branches on it. Returns once the question is answered or the season has ended.
+ */
+export async function endSeason(page: Page): Promise<void> {
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  await expect(confirm.or(page.locator('.overlay, .aside-failure')).first()).toBeVisible();
+  if (await confirm.isVisible()) await confirm.click();
+}
+
 /** Closes the commission (or whatever must be read) so that the map can be reached. */
 export async function readAndClose(page: Page): Promise<void> {
   const next = page.locator('.dialog .btn-primary');
@@ -125,7 +137,14 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
         const n = notice.getBoundingClientRect();
         for (const other of document.querySelectorAll<HTMLElement>('.hud-select, .hud-plan, .hud-season, .hud-confirm, .hud-end, .hud-card, .hud-top, .hud-family .tile, .popover, .hud-notice')) {
           if (other === notice || !visible(other)) continue;
-          if (covers(n, other.getBoundingClientRect())) out.push(`${other.className} lies over a notice`);
+          // What a card that scrolls inside itself holds out of sight (the plan's lines in the season card) is clipped by the card.
+          let box = other.getBoundingClientRect();
+          const card = other.closest('.popover');
+          if (card && card !== other) {
+            const c = card.getBoundingClientRect();
+            box = new DOMRect(Math.max(box.left, c.left), Math.max(box.top, c.top), Math.max(0, Math.min(box.right, c.right) - Math.max(box.left, c.left)), Math.max(0, Math.min(box.bottom, c.bottom) - Math.max(box.top, c.top)));
+          }
+          if (covers(n, box)) out.push(`${other.className} lies over a notice`);
         }
       }
       const tracker = document.querySelector<HTMLElement>('.hud-tracker');
@@ -174,7 +193,7 @@ export async function expectLayout(page: Page, where: string): Promise<void> {
 export const STOCK_IDS = ['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'] as const;
 
 /**
- * The names of the six stocks in the strip: shown on the layouts `full` and `mid` (desktop, tablet and an upright tablet), each whole, in
+ * The names of the six stocks in the strip: shown on the layouts `full`, `compact` and `mid` (desktop, tablet, a laptop's window and an upright tablet), each whole, in
  * its pebble and clear of its neighbour, in one row, also with a wide font and with large numbers; hidden on `narrow` and `phone`, where a
  * tap shows the name. A tap opens the hint, and the pebble says its name once.
  */
@@ -208,20 +227,25 @@ export async function expectStockNames(page: Page, lang: Lang): Promise<void> {
         previous = p.right;
       });
       const top = document.querySelector('.hud-top')!;
-      // On `full` the whole strip is one row; on `mid` the stocks have a row of their own, and the six pebbles stand on one line.
-      const parts = layout === 'full' ? [...top.querySelectorAll('.hud-stocks, .hud-time')] : [...top.querySelectorAll('.hud-stock')];
+      // On `full` and `compact` the whole strip is one row; on `mid` the stocks have a row of their own, and the six pebbles stand on one line.
+      const parts = layout === 'full' || layout === 'compact' ? [...top.querySelectorAll('.hud-stocks, .hud-time')] : [...top.querySelectorAll('.hud-stock')];
+      // Always: the six pebbles stand on one line (the strip itself may be two rows with a wide font under 1180 px).
+      const centres = [...top.querySelectorAll('.hud-stock')].map((n) => n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2);
+      if (Math.max(...centres) - Math.min(...centres) > 12) out.push('the six stocks are not on one row');
       const rows = new Set(parts.map((n) => Math.round((n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2) / 24))).size;
       if (rows !== 1) out.push(`the strip is on ${rows} rows`);
       if (top.scrollWidth > top.clientWidth) out.push('the strip is wider than its box');
       return out;
     }, { ids: [...STOCK_IDS], names, layout });
-  if (layout === 'full' || layout === 'mid') {
+  if (layout === 'full' || layout === 'compact' || layout === 'mid') {
     expect(await probe(), `${layout}`).toEqual([]);
-    expect(await withWideFont(page, probe), `${layout}, wide font`).toEqual([]);
+    // Under 1180 px a wide fallback font and the longest German names no longer leave room for one row (the time block then wraps inside itself): only the strip's row is relaxed there.
+    const wide = (): Promise<string[]> => probe().then((found) => (layout === 'compact' && (page.viewportSize()?.width ?? 0) < 1180 ? found.filter((line) => !line.startsWith('the strip is on')) : found));
+    expect(await withWideFont(page, wide), `${layout}, wide font`).toEqual([]);
     // The number of a pebble still fits with four digits and a decimal.
     await page.evaluate(() => { for (const n of document.querySelectorAll('.hud-top .hud-stock .hud-num')) n.textContent = '8888.8'; });
     expect(await probe(), `${layout}, large numbers`).toEqual([]);
-    expect(await withWideFont(page, probe), `${layout}, large numbers, wide font`).toEqual([]);
+    expect(await withWideFont(page, wide), `${layout}, large numbers, wide font`).toEqual([]);
   } else {
     for (const id of STOCK_IDS) {
       const box = await page.locator(`.hud-top .hud-stock[data-stock="${id}"] .name`).boundingBox();
@@ -234,6 +258,63 @@ export async function expectStockNames(page: Page, lang: Lang): Promise<void> {
   expect(label.split(names[0]!).length - 1, 'the name is said once').toBe(1);
   await first.click();
   await expect(page.locator('.popover-stock')).toContainText(names[0]!);
+}
+
+/**
+ * The button of "this season" (where the card is folded away): with the card open and the button focused, its name stands on its plaster tag
+ * (a background of its own, in every state), over the map where the button lies.
+ */
+export async function expectSeasonTag(page: Page, where: string): Promise<void> {
+  const toggle = page.locator('.hud-season-btn');
+  await toggle.click();
+  await expect(page.locator('.popover-season')).toBeVisible();
+  await toggle.focus();
+  const name = page.locator('.hud-bottom .hud-btn:has(.hud-season-btn) .btn-name');
+  await expect(name).toBeVisible();
+  const found = await name.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { background: style.backgroundColor, shadow: style.boxShadow, position: style.position };
+  });
+  expect(found.background, `${where}: the name has a background of its own`).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(found.position, `${where}: the name stands under its button`).toBe('static');
+  await toggle.click();
+  await expect(page.locator('.popover-season')).toBeHidden();
+}
+
+/**
+ * The card of "this season" by keyboard: Enter on its button puts the focus in the card's first control, Tab walks through every control of the
+ * card in order and then goes back to the button, and Escape closes the card and returns the focus to the button.
+ */
+export async function expectSeasonCardKeyboard(page: Page, where: string): Promise<void> {
+  const toggle = page.locator('.hud-season-btn');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  const card = page.locator('.popover-season');
+  await expect(card).toBeVisible();
+  const order = await card.evaluate((node) => [...node.querySelectorAll<HTMLElement>('button, select, a[href], input')].filter((n) => !n.hasAttribute('disabled') && n.getClientRects().length > 0).map((n) => n.dataset['focus'] ?? n.id ?? n.className));
+  expect(order.length, `${where}: the card has controls`).toBeGreaterThan(2);
+  const focused = (): Promise<string> => page.evaluate(() => { const n = document.activeElement as HTMLElement | null; return n?.closest('.popover-season') ? (n.dataset['focus'] ?? n.id ?? n.className) : n?.dataset['focus'] ?? `outside: ${n?.className}`; });
+  expect(await focused(), `${where}: Enter puts the focus on the card's first control`).toBe(order[0]);
+  for (let i = 1; i < order.length; i++) {
+    await page.keyboard.press('Tab');
+    expect(await focused(), `${where}: Tab to control ${i}`).toBe(order[i]);
+  }
+  await page.keyboard.press('Tab');
+  await expect(toggle, `${where}: Tab from the last control goes back to the button`).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.hud-end'), `${where}: the button's next neighbour is the end button`).toBeFocused();
+  // Shift+Tab from the first control also goes to the button; Escape closes the card and the focus is on the button.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(toggle, `${where}: Shift+Tab from the first control goes to the button`).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(toggle, `${where}: Escape returns the focus to the button`).toBeFocused();
 }
 
 /** The element at the middle of the map is the map itself: no part of the interface lies there. */

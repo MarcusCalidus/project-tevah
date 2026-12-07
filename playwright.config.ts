@@ -41,16 +41,17 @@ const FONTS = spec('fonts'); // the two typefaces: no change of face in view, an
 const PLAY_NARROW = spec('play-narrow'); // the play screen on an upright tablet and in narrow windows: the three layout projects only
 const INTERFACE = [spec('screens'), spec('design'), spec('sound'), TITLE]; // not on the upright phone, where rotate-screens.spec asserts that they are hidden
 const ROTATE_SCREENS = spec('rotate-screens'); // the upright phone only
+const PLAY_COMPACT = spec('play-compact'); // the play screen in a wide window of 600 to 739 px high (a laptop's browser): one project, `desktop`, which opens its own windows
 const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
-const layoutOnly = { testIgnore: [PLAY, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
+const layoutOnly = { testIgnore: [PLAY, PLAY_COMPACT, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [ROTATE_SCREENS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
-  { name: 'tablet', testIgnore: [ROTATE_SCREENS, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
+  { name: 'tablet', testIgnore: [PLAY_COMPACT, ROTATE_SCREENS, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1180, height: 820 }, hasTouch: true }, metadata: { rotateScreen: false } },
   {
     name: 'phone-landscape',
-    testIgnore: [ROTATE_SCREENS, MAP_ROTATE, ...NOT_GATE],
+    testIgnore: [PLAY_COMPACT, ROTATE_SCREENS, MAP_ROTATE, ...NOT_GATE],
     use: { ...common, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: false },
   },
@@ -80,12 +81,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [PLAY, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
+    testIgnore: [PLAY, PLAY_COMPACT, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [PLAY, PLAY_NARROW, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
+    testIgnore: [PLAY, PLAY_NARROW, PLAY_COMPACT, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },
