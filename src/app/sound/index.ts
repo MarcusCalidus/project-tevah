@@ -46,6 +46,8 @@ export interface Sound {
 
 /** How often the map's view is read while the map is in view. */
 export const SCENE_EVERY_MS = 250;
+/** The fade when the music stops for a failed season. */
+export const FADE_OUT_MS = 1500;
 
 /**
  * The controller's side of the sound (docs/development.md, "Sound engine"). It decides, from what the interface says is
@@ -80,8 +82,8 @@ export function createSound(options: SoundOptions): Sound {
 
   // ------------------------------------------------------------ What plays
 
-  type Base = ReturnType<typeof cueOf>['base'];
-  let base: Base | undefined;
+  type Base = NonNullable<ReturnType<typeof cueOf>['base']>;
+  let base: Base | null | undefined;
   let interlude: string | null = null;
   /** The intro was asked for in this opening; it is never begun again (it is let go of when a title comes). */
   let introAsked = false;
@@ -139,7 +141,7 @@ export function createSound(options: SoundOptions): Sound {
 
       // The music. The title lets a new game have its intro again.
       if (cue.base === PIECES.title) introAsked = false;
-      let wanted: Base = cue.base;
+      let wanted: Base | null = cue.base;
       // Under the opening text the intro is asked for once; if it has rung out, silence follows, and nothing is asked again.
       if (wanted === PIECES.intro && base !== PIECES.intro) {
         if (introAsked) wanted = PIECES.building;
@@ -149,7 +151,13 @@ export function createSound(options: SoundOptions): Sound {
         interlude = null;
         audio.endInterlude();
       }
-      if (wanted !== base) playBase(wanted);
+      if (wanted === null) {
+        // A failed season or the closing: the music fades out, and nothing is placed (FINISHED_ARK_PIECE is the place for the closing's piece).
+        if (base !== null) {
+          base = null;
+          audio.stopMusic({ fadeMs: FADE_OUT_MS });
+        }
+      } else if (wanted !== base) playBase(wanted);
       if (cue.interlude !== null && cue.interlude !== interlude) {
         interlude = cue.interlude;
         audio.playInterlude(cue.interlude, { loop: true });

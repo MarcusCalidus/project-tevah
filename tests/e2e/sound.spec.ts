@@ -29,7 +29,7 @@ async function countContexts(page: Page): Promise<void> {
 }
 const contexts = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __contexts: number }).__contexts);
 const said = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[] } | undefined } }).__tevahSound.situation());
+  page.evaluate(() => (window as unknown as { __tevahSound: { situation(): { title: boolean; map: boolean; texts: string[]; lines: string[]; quiet?: boolean; notes?: boolean } | undefined } }).__tevahSound.situation());
 
 /** The options a visit left behind, as the page stores them. */
 const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(window.localStorage.getItem('tevah.options') ?? 'null'));
@@ -59,7 +59,7 @@ test('the sound is on for a new player, and the switch turns it off and on, says
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(sound(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
-  expect(await stored(page)).toEqual({ lang: 'en' }.lang ? null : null);
+  expect(await stored(page)).toBeNull();
   await sound(page).click();
   await expect(sound(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
@@ -159,4 +159,17 @@ test('the design screen holds the silence with the instruction panel of the open
   await page.locator('.step-back').click();
   await expect.poll(async () => (await said(page))?.texts).toEqual([]);
   expect((await said(page))?.map).toBe(true);
+});
+
+test('a failed season and the finished ark ask for no music, and the notes view holds the sound', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=design&failure=design_mismatch');
+  await expect(page.locator('[data-screen="failure"]')).toBeVisible();
+  expect(await said(page)).toMatchObject({ title: false, map: false, quiet: true });
+  await openGame(page, 'lang=en&quality=low&fixture=complete&panel=none');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.quiet).toBe(true);
+  expect((await said(page))?.map).toBe(true);
+  await openGame(page, 'lang=en');
+  await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
 });

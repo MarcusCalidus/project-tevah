@@ -1,4 +1,5 @@
 import { deviceFacts } from '../../render/device.ts';
+import { isPhoneFacts } from '../../render/quality.ts';
 import type { SoundHost } from './index.ts';
 
 /**
@@ -28,11 +29,7 @@ export function browserHost(): SoundHost {
   };
 }
 
-/**
- * A phone, held in the hand: a touch screen whose shorter side is under 600 CSS pixels (the same reading as the
- * map's quality level, `guessQuality`). An iPad in Slide Over has a narrow window on a wide screen and is no phone.
- */
+/** A phone (decision 113): the same reading as the map's quality level (`isPhoneFacts`). */
 export function isPhone(): boolean {
-  const facts = deviceFacts(null);
-  return facts.coarsePointer && facts.shortSide < 600;
+  return isPhoneFacts(deviceFacts(null));
 }

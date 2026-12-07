@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
 import { createSound, SCENE_EVERY_MS } from '../../../src/app/sound/index.ts';
@@ -20,6 +22,7 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
   const audio: Engine = {
     unlock: () => (calls.push('unlock'), Promise.resolve()),
     playMusic: note('playMusic'),
+    stopMusic: note('stopMusic'),
     playInterlude: note('playInterlude'),
     endInterlude: note('endInterlude'),
     setScene: note('setScene'),
@@ -196,13 +199,63 @@ describe('which piece plays where', () => {
     expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([`playMusic "music.seasons" {"loop":true}`]);
   });
 
-  it('keeps the building music on the screens that cover the map, and does not ask again', () => {
+  it('keeps the building music on what is opened over the map during play, and does not ask again', () => {
     const t = make();
     t.sound.situation(map);
     t.calls.length = 0;
+    // The know-how view, the menu, the earlier years: the map is covered, the music goes on.
     t.sound.situation({ title: false, map: false, texts: [], lines: [] });
     t.sound.situation(map);
-    expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([]);
+    expect(t.calls.filter((call) => /playMusic|stopMusic/.test(call))).toEqual([]);
+  });
+
+  it('stops the music with a fade when a season fails, and begins the building music again when the season begins again', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation({ title: false, map: false, texts: [], lines: [], quiet: true });
+    t.sound.situation({ title: false, map: false, texts: [], lines: [], quiet: true });
+    expect(t.calls.filter((call) => /playMusic|stopMusic/.test(call))).toEqual(['stopMusic {"fadeMs":1500}']);
+    t.sound.situation(map);
+    expect(t.calls.at(-1)).toBe('playMusic "music.seasons" {"loop":true}');
+  });
+
+  it('places no music at the closing: not under its pages, not at "Look at the ark"; the ambience follows the map', () => {
+    const t = make({ scene: () => ({ land: {}, nearness: 0 }) });
+    t.sound.situation(map);
+    t.calls.length = 0;
+    const closing = { title: false, quiet: true, lines: [] as string[] };
+    t.sound.situation({ ...closing, map: true, texts: ['event.complete'] });
+    t.sound.situation({ ...closing, map: true, texts: ['instruction.did_so'] });
+    t.sound.situation({ ...closing, map: true, texts: [] });
+    expect(t.calls.filter((call) => /playMusic|playInterlude/.test(call))).toEqual([]);
+    expect(t.calls.filter((call) => call.startsWith('stopMusic'))).toHaveLength(1);
+    // The panel holds as any instruction panel does, and the map stays in view.
+    expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'release']);
+    expect(t.timers()).toBe(1);
+  });
+
+  it('plays no piece in between at a failure or the closing', () => {
+    expect(cueOf({ ...lines(['worship.prayer'], 'warned'), quiet: true }).interlude).toBeNull();
+    expect(cueOf({ ...map, quiet: true }).base).toBeNull();
+  });
+
+  it('holds the sound while the notes view is open, from the title and from play, and releases it when it closes', () => {
+    const t = make();
+    t.sound.situation(title);
+    t.calls.length = 0;
+    t.sound.situation({ ...title, notes: true });
+    t.sound.situation(title);
+    t.sound.situation(map);
+    t.sound.situation({ title: false, map: false, texts: [], lines: [], notes: true });
+    t.sound.situation(map);
+    expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'release', 'hold', 'release']);
+  });
+
+  it('keeps the worship piece for the worship evening that tells of the ark\'s instructions', () => {
+    const cue = cueOf(lines(['worship.topic.ark_instructions']));
+    expect(cue.interlude).toBe(PIECES.worship);
+    expect(cue.instruction).toBeNull();
   });
 
   it.each([
@@ -484,5 +537,19 @@ describe('the options', () => {
   it('write nowhere where nothing is stored, and do not fail where storage refuses', () => {
     writeOptions(undefined, { sound: false });
     expect(() => writeOptions({ getItem: () => null, setItem: () => { throw new Error('full'); } }, { sound: false })).not.toThrow();
+  });
+});
+
+describe('the phone test', () => {
+  it('is one function, used by the sound and by the map\'s quality level', () => {
+    const facts = { renderer: 'x', coarsePointer: true, shortSide: 390, cores: 8, memory: 8, maxTexture: 8192 };
+    expect(isPhoneFacts(facts)).toBe(true);
+    expect(guessQuality(facts)).toBe('low');
+    expect(isPhoneFacts({ ...facts, shortSide: 820 })).toBe(false);
+    expect(isPhoneFacts({ ...facts, coarsePointer: false })).toBe(false);
+    const read = (file: string): string => readFileSync(file, 'utf8');
+    expect(read('src/app/sound/browser.ts')).toContain('isPhoneFacts(');
+    expect(read('src/render/quality.ts')).toMatch(/if \(isPhoneFacts\(f\)\)/);
+    expect(read('src/app/sound/browser.ts')).not.toMatch(/shortSide\s*</);
   });
 });

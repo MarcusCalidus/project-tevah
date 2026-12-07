@@ -252,8 +252,12 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
     const title = controller.status().kind === 'no_campaign' || resume;
     const onMap = shown === 'play' || shown === 'complete';
     const panel = play && onMap && !play.root.hidden ? play.texts() : { texts: [], lines: [] };
+    const kind = controller.status().kind;
     deps.sound.situation({
       title,
+      // A failed season and the finished ark have no music (decision 92); the notes view shows the instructions in full and holds the sound.
+      ...(kind === 'failed' || kind === 'complete' ? { quiet: true } : {}),
+      ...(shown === 'notes' ? { notes: true } : {}),
       map: !title && onMap,
       // The map's own panels (the commission, the report) stand on the play screen; a side screen has the one text it shows.
       texts: title ? [] : shown === 'play' ? panel.texts : sideText !== null && (shown === 'design' || shown === 'complete') ? [sideText] : [],

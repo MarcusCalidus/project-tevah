@@ -17,6 +17,7 @@ export interface AmbientFiles {
 export interface Engine {
   unlock(): Promise<void>;
   playMusic(id: string, options?: { readonly loop?: boolean }): void;
+  stopMusic(options?: { readonly fadeMs?: number }): void;
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
   setScene(scene: Scene | undefined): void;
