@@ -1,3 +1,4 @@
+import { VOLUME_SETTLED_S } from './engine.ts';
 import type { AmbientFiles, Engine, RecordedState } from './engine.ts';
 import { PIECES, cueOf } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
@@ -8,8 +9,13 @@ export type { SoundSituation } from './situation.ts';
 
 /** What the page lets the sound listen to; the browser's own (`browser.ts`), or a stand-in in a test. */
 export interface SoundHost {
-  /** Every tap, click and key press of the player; returns the way to stop listening. */
-  gestures(listener: () => void): () => void;
+  /**
+   * Every tap, click and key press of the player; returns the way to stop listening. The listener is told whether the
+   * gesture lands on the sound switch (`SWITCH_HOOK`): the switch's own handler decides what that gesture does.
+   */
+  gestures(listener: (onSwitch: boolean) => void): () => void;
+  /** Calls the function once after `ms` milliseconds; returns the way to cancel it. */
+  after(run: () => void, ms: number): () => void;
   /** The page is hidden, or shown again. */
   visibility(listener: (hidden: boolean) => void): () => void;
   /** Calls the function every `ms` milliseconds; returns the way to stop. */
@@ -46,6 +52,8 @@ export interface Sound {
 
 /** How often the map's view is read while the map is in view. */
 export const SCENE_EVERY_MS = 250;
+/** The one stable hook on the interface's sound switch (set by the title screen): a gesture on it is left to the switch. */
+export const SWITCH_HOOK = '[data-role="sound"]';
 /** The fade when the music stops for a failed season. */
 export const FADE_OUT_MS = 1500;
 
@@ -67,13 +75,24 @@ export function createSound(options: SoundOptions): Sound {
 
   /** The page is hidden: nothing is told to the engine then. */
   let hidden = false;
-  const wake = (): void => {
-    if (on) audio.unlock().catch(() => undefined);
+  /** The clock's stop that waits for the volume to have fallen. */
+  let resting: (() => void) | undefined;
+  const cancelRest = (): void => {
+    resting?.();
+    resting = undefined;
+  };
+  // A gesture on the switch is the switch's own to handle (`setEnabled` unlocks only if the result is on): a player whose
+  // first act is to turn the sound off gets no audio context at all.
+  const wake = (onSwitch: boolean): void => {
+    if (on && !onSwitch) audio.unlock().catch(() => undefined);
   };
   const stopGestures = host.gestures(wake);
   const stopVisibility = host.visibility((now) => {
     hidden = now;
-    if (hidden) audio.pause().catch(() => undefined);
+    if (hidden) {
+      cancelRest();
+      audio.pause().catch(() => undefined);
+    }
     else {
       if (on) audio.resume().catch(() => undefined);
       if (mapIn) tellScene();
@@ -179,11 +198,14 @@ export function createSound(options: SoundOptions): Sound {
       options.store(next);
       audio.setVolume(next ? 1 : 0);
       // A tap turned it on: this is the gesture that lets the engine begin. Off, the clock rests.
+      cancelRest();
       if (next) audio.unlock().catch(() => undefined);
-      else audio.pause().catch(() => undefined);
+      // Off: the clock rests only when the volume has fallen, so that no wave is cut at an audible level.
+      else resting = host.after(() => ((resting = undefined), void audio.pause().catch(() => undefined)), Math.ceil(VOLUME_SETTLED_S * 1000));
     },
     recorded: seam.state,
     dispose() {
+      cancelRest();
       stopGestures();
       stopVisibility();
       stopScene?.();

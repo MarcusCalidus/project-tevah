@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
-import { createSound, SCENE_EVERY_MS } from '../../../src/app/sound/index.ts';
+import { createSound, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
+import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
+import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
 import { PIECES, cueOf } from '../../../src/app/sound/situation.ts';
 import type { SoundSituation } from '../../../src/app/sound/situation.ts';
 import { readOptions, soundIsOn, writeOptions } from '../../../src/app/options.ts';
@@ -40,13 +42,19 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
 
 /** A page that the test drives by hand. */
 function page() {
-  const gestures = new Set<() => void>();
+  const gestures = new Set<(onSwitch: boolean) => void>();
+  const waiting = new Map<number, { run: () => void; ms: number }>();
   const visible = new Set<(hidden: boolean) => void>();
   const timers = new Map<number, () => void>();
   let next = 0;
   const host: SoundHost = {
     gestures: (listener) => (gestures.add(listener), () => void gestures.delete(listener)),
     visibility: (listener) => (visible.add(listener), () => void visible.delete(listener)),
+    after: (run, ms) => {
+      const id = next++;
+      waiting.set(id, { run, ms });
+      return () => void waiting.delete(id);
+    },
     every: (run) => {
       const id = next++;
       timers.set(id, run);
@@ -55,10 +63,17 @@ function page() {
   };
   return {
     host,
-    tap: () => gestures.forEach((listener) => listener()),
+    tap: (onSwitch = false) => gestures.forEach((listener) => listener(onSwitch)),
+    /** The waits that are pending, and the moment they come: the test says when. */
+    pending: () => [...waiting.values()].map((one) => one.ms),
+    elapse: () => {
+      const due = [...waiting.values()];
+      waiting.clear();
+      due.forEach((one) => one.run());
+    },
     hide: (hidden: boolean) => visible.forEach((listener) => listener(hidden)),
     tick: () => [...timers.values()].forEach((run) => run()),
-    listeners: () => gestures.size + visible.size + timers.size,
+    listeners: () => gestures.size + visible.size + timers.size + waiting.size,
     timers: () => timers.size,
   };
 }
@@ -112,6 +127,7 @@ describe('nothing sounds before the first gesture', () => {
     t.hide(false);
     expect(t.calls).toEqual(['setVolume 1', 'useAmbience', 'pause', 'resume']);
     t.sound.setEnabled(false);
+    t.elapse();
     t.calls.length = 0;
     t.hide(true);
     t.hide(false);
@@ -142,10 +158,62 @@ describe('the switch', () => {
     t.calls.length = 0;
     t.sound.setEnabled(false);
     t.sound.setEnabled(false);
+    t.elapse();
     t.sound.setEnabled(true);
     expect(t.calls).toEqual(['setVolume 0', 'pause', 'setVolume 1', 'unlock']);
     expect(t.stored).toEqual([false, true]);
     expect(t.sound.enabled()).toBe(true);
+  });
+
+  it('does not unlock for the first gesture when that gesture is the switch turning the sound off', () => {
+    const t = make();
+    t.tap(true);
+    t.sound.setEnabled(false);
+    t.elapse();
+    expect(t.calls).not.toContain('unlock');
+    // A gesture elsewhere does nothing while it is off; turning it on later unlocks then.
+    t.tap();
+    expect(t.calls).not.toContain('unlock');
+    t.tap(true);
+    t.sound.setEnabled(true);
+    expect(t.calls.filter((call) => call === 'unlock')).toHaveLength(1);
+  });
+
+  it('knows the switch by one hook that the title screen sets', () => {
+    expect(SWITCH_HOOK).toBe('[data-role="sound"]');
+    expect(readFileSync('src/ui/title/screen.ts', 'utf8')).toContain("soundButton.dataset['role'] = 'sound'");
+  });
+
+  it('still unlocks for a gesture anywhere else first, a key press included', () => {
+    const t = make();
+    t.tap();
+    expect(t.calls.filter((call) => call === 'unlock')).toHaveLength(1);
+  });
+
+  it('stops the clock only after the volume has fallen, and not at all if the sound is turned on again meanwhile', () => {
+    const t = make();
+    t.calls.length = 0;
+    t.sound.setEnabled(false);
+    expect(t.calls).toEqual(['setVolume 0']);
+    expect(t.pending()).toEqual([Math.ceil(VOLUME_SETTLED_S * 1000)]);
+    expect(VOLUME_SETTLED_S).toBeGreaterThan(VOLUME_TIME_CONSTANT * 6);
+    t.elapse();
+    expect(t.calls).toEqual(['setVolume 0', 'pause']);
+    t.calls.length = 0;
+    t.sound.setEnabled(false);
+    t.sound.setEnabled(true);
+    t.elapse();
+    expect(t.calls).toEqual(['setVolume 1', 'unlock']);
+    expect(t.pending()).toEqual([]);
+  });
+
+  it('pauses at once when the page is hidden during the fall, and the pending stop is gone', () => {
+    const t = make();
+    t.sound.setEnabled(false);
+    t.calls.length = 0;
+    t.hide(true);
+    expect(t.calls).toEqual(['pause']);
+    expect(t.pending()).toEqual([]);
   });
 
   it('keeps placing the music while it is off, so that turning it on lets the right piece play', () => {

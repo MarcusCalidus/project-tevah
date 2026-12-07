@@ -192,3 +192,26 @@ test('the notes view opened from the play screen holds the sound, and the buildi
   await expect.poll(async () => await said(page)).toMatchObject({ title: false, map: true, texts: [] });
   expect((await said(page))?.notes).toBeUndefined();
 });
+
+test('the switch as the very first gesture, by click and by key, turns the sound off and makes no audio context', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  await sound(page).click();
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  // Turned on again by a tap on the switch: that is the gesture that lets it begin.
+  await sound(page).click();
+  await expect.poll(() => contexts(page)).toBe(1);
+
+  // By keyboard: the switch is focused by the script (no gesture), Space turns it off first of all.
+  await openGame(page, 'lang=en');
+  await sound(page).focus();
+  await page.keyboard.press('Space');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});

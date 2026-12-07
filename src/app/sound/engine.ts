@@ -30,3 +30,5 @@ export interface Engine {
   pause(): Promise<void>;
   resume(): Promise<void>;
 }
+
+export { VOLUME_SETTLED_S } from '../../audio/engine/volume.ts';
