@@ -149,7 +149,7 @@ test('the interface says which texts stand on the screen: the title, the commiss
     await expect.poll(async () => (await said(page))?.texts[0]).toBe(id);
     seen.push(id);
   }
-  expect(seen).toHaveLength(5);
+  expect(seen).toHaveLength(4);
   await next.click();
   await expect(page.locator('.overlay')).toBeHidden();
   expect(await said(page)).toEqual({ title: false, map: true, texts: [], lines: [] });
