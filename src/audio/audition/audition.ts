@@ -188,7 +188,8 @@ function addRow(parent: HTMLElement, entry: CatalogEntry): void {
   const row: Row = { entry, timeline, node, state: el('div', 'state'), muted: new Set(), loop: false, playback: undefined };
 
   const name = el('div', 'name');
-  name.append(el('code', undefined, entry.id), el('small', undefined, `${NOTES[entry.id] ?? ''} ${clock(timeline.length)}`));
+  const lift = entry.piece.lift ? ` Played ${entry.piece.lift} dB louder than written.` : '';
+  name.append(el('code', undefined, entry.id), el('small', undefined, `${NOTES[entry.id] ?? ''}${lift} ${clock(timeline.length)}`));
 
   const buttons = el('div', 'buttons');
   const playButton = el('button', undefined, 'Play');

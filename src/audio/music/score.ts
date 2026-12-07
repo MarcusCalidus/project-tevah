@@ -65,6 +65,12 @@ export interface Piece {
   readonly tail: number;
   /** Seed of the small unevenness in timing and loudness that makes the parts sound played. */
   readonly seed: number;
+  /**
+   * Decibels by which the whole of it is played louder than it is written, in its room as well. No note is struck
+   * differently for it. It is for the short sounds, whose loudness beside the music was chosen by ear. Without
+   * it, as written.
+   */
+  readonly lift?: number;
 }
 
 export interface Token {

@@ -39,13 +39,26 @@ async function desk() {
   const glides: number[] = [];
   /** Every node that something was connected to, once for each connection. */
   const wired: unknown[] = [];
+  /** Every connection: what leads into what. */
+  const routes: (readonly [unknown, unknown])[] = [];
+  /** Every node that was taken off what it led into. */
+  const cut: unknown[] = [];
   class Node {
     connect(to: unknown): void {
       wired.push(to);
+      routes.push([this, to]);
     }
-    disconnect(): void {}
+    disconnect(): void {
+      cut.push(this);
+    }
   }
   class Loudness extends Node {
+    /** The loudness the node was made with. */
+    readonly made: number;
+    constructor(_context?: unknown, options: { readonly gain?: number } = {}) {
+      super();
+      this.made = options.gain ?? 1;
+    }
     readonly gain = {
       setValueAtTime: (): void => undefined,
       setTargetAtTime: (level: number): void => void glides.push(level),
@@ -80,7 +93,11 @@ async function desk() {
   };
   /** How many connections lead into each input of the mixer: the music, its room, the single sounds, their room. */
   const inputs = (): number[] => [mixer.music, mixer.musicRoom, mixer.sound, mixer.room].map((input) => wired.filter((to) => to === input).length);
-  return { player, mixer, made, heard, glides, recorded, tick, inputs };
+  /** The loudness of what leads into an input of the mixer. */
+  const into = (input: unknown): number[] => routes.filter(([, to]) => to === input).map(([from]) => (from as Loudness).made);
+  /** Whether everything that led into an input of the mixer has been taken off it. */
+  const gone = (input: unknown): boolean => routes.filter(([, to]) => to === input).every(([from]) => cut.includes(from));
+  return { player, mixer, made, heard, glides, recorded, tick, inputs, into, gone };
 }
 
 describe('the instruments of a piece', () => {
@@ -118,6 +135,36 @@ describe('the instruments of a piece', () => {
     const whole = await desk();
     whole.player.scheduleAll(whole.mixer, written, 0, [], { bus: 'sound' });
     expect(whole.inputs()).toEqual([0, 0, 1, 1]);
+  });
+
+  it('let go of what made them louder when the piece is over', async () => {
+    const { player, mixer, tick, gone } = await desk();
+    const playing = player.play(mixer, buildTimeline({ ...written.piece, lift: 6 }), {}, { bus: 'sound' });
+    tick(11);
+    expect(gone(mixer.sound) || gone(mixer.room)).toBe(false);
+    playing.stop(0.25);
+    tick(11.5);
+    expect(gone(mixer.sound) && gone(mixer.room)).toBe(true);
+  });
+
+  it('are louder as a whole, and in their room as well, where the piece is played louder than written: by so many decibels, on whichever input', async () => {
+    const lifted = buildTimeline({ ...written.piece, lift: 6 });
+    const plain = await desk();
+    plain.player.play(plain.mixer, written, {}, { bus: 'sound' }).stop();
+    expect(plain.into(plain.mixer.sound)).toEqual([1]);
+    expect(plain.into(plain.mixer.room)).toEqual([1]);
+
+    const single = await desk();
+    single.player.play(single.mixer, lifted, {}, { bus: 'sound' }).stop();
+    expect(single.inputs()).toEqual([0, 0, 1, 1]);
+    expect(single.into(single.mixer.sound)[0]).toBeCloseTo(10 ** (6 / 20), 9);
+    expect(single.into(single.mixer.room)[0]).toBeCloseTo(10 ** (6 / 20), 9);
+
+    const whole = await desk();
+    whole.player.scheduleAll(whole.mixer, lifted, 0, []);
+    expect(whole.inputs()).toEqual([1, 1, 0, 0]);
+    expect(whole.into(whole.mixer.music)[0]).toBeCloseTo(10 ** (6 / 20), 9);
+    expect(whole.into(whole.mixer.musicRoom)[0]).toBeCloseTo(10 ** (6 / 20), 9);
   });
 
   it('are not set up while the piece waits for them, and are the recorded ones when they are there, for the notes they are to play', async () => {

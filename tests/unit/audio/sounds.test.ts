@@ -143,6 +143,18 @@ describe('the sounds as they are written', () => {
     expect(buildTimeline(piece).parts.every((part) => part === 'harp' || part === 'drum')).toBe(true);
   });
 
+  it('are played louder than they are written, by the levels that were chosen by ear: the stroke for an order by 12 dB, the four on the harp by 6; nothing else is', () => {
+    expect(Object.fromEntries(small.map((piece) => [piece.id, piece.lift]))).toEqual({
+      'sound.season_end': 6,
+      'sound.skill_learned': 6,
+      'sound.order_given': 12,
+      'sound.panel_open': 6,
+      'sound.panel_close': 6,
+    });
+    // The cue is as loud as the music that waits for it, and no piece of music is lifted.
+    expect(CATALOG.filter((entry) => entry.kind !== 'sound').map((entry) => entry.piece.lift)).toEqual(CATALOG.filter((entry) => entry.kind !== 'sound').map(() => undefined));
+  });
+
   it('an order is one stroke of the hand drum and nothing else, over in a second', () => {
     const { events, length } = buildTimeline(ORDER_GIVEN);
     expect(events).toHaveLength(1);
