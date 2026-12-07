@@ -57,18 +57,20 @@ describe('a new campaign in real time', () => {
     for (const key of ['seed', 'complete', 'smithOfferTold', 'recentBuilt', 'stock', 'tools', 'piles', 'timber', 'explored', 'violence', 'namedEvents', 'unity', 'disagreement', 'skillPoints', 'learned', 'design', 'passed', 'built', 'lastEvents', 'worshipNeglect', 'restNeglect', 'preparedUntil'] as const) {
       expect(rt[key], key).toEqual(g[key]);
     }
-    // Step 20 (decision 172): rest on, no evening arranged, the family gathered for the first coming home, due at tick 0.
+    // Step 20 (decision 172, the lead's reading of 2026-12-08): rest on, no evening arranged, nobody
+    // held at home; the first coming home on the calendar at the start of season 11 (year 3's fallow).
     expect(rt.routine).toEqual({
       rotation: [],
       next: 0,
       topic: g.nextTopic,
       rest: true,
-      dueSeason: 0,
-      stay: 'gathered',
-      callDue: 0,
+      dueSeason: 11,
+      stay: 'none',
+      callDue: -1,
+      offCalendar: false,
       ends: -1,
       evening: null,
-      withRest: true,
+      withRest: false,
       last: null,
       lastSeason: -1,
       different: false,
@@ -244,14 +246,14 @@ describe('rules section 16: the same seed and the same actions give the same gam
       for (const e of played.events) if (e.event.id === 'unity_word') words.push(String(e.event.params.word));
     }
     expect(s.tick).toBe(24000);
-    expect(s.stock.beams).toBeGreaterThan(500);
-    for (const [id, group] of [['noah', 'fell'], ['ham', 'haul'], ['ham_wife', 'tar']] as const) {
-      expect(s.members.find((m) => m.id === id)?.practice[group], id).toBeGreaterThan(20);
+    // The thresholds are set from what this run gives (measured 2026-12-08, with the routine of step 20
+    // and its calendar: beams 726; practice in fell 34.9 for noah, haul 54.8 for ham, hew 18.0 for
+    // japheth, tar 48.2 for ham_wife), each with a margin of about a sixth below it. The three hewers
+    // share the logs the haulers bring, which is why the hewer's practice is the lowest.
+    expect(s.stock.beams).toBeGreaterThan(600);
+    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 45], ['japheth', 'hew', 15], ['ham_wife', 'tar', 40]] as const) {
+      expect(s.members.find((m) => m.id === id)?.practice[group], id).toBeGreaterThan(least);
     }
-    // The three hewers share the logs the haulers bring. Step 20's routine takes its time from the
-    // haulers too (rules section 7: about a sixth of the household's time, which the balance pass sets
-    // the work rates to): japheth's practice in `hew` is about 19 here, where it was about 25 before.
-    expect(s.members.find((m) => m.id === 'japheth')?.practice.hew, 'japheth').toBeGreaterThan(18);
     // Unity left to the routine: the word at the end, and every word on the way, close or steady.
     expect(unityWordOf(s.unity)).toBe('close');
     expect(words.every((w) => w === 'close' || w === 'steady')).toBe(true);
@@ -269,17 +271,19 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // hauler, two farmers (one becomes the storekeeper at tick 900), a pitch worker and a tar gatherer;
     // the coating is set at tick 600. At tick 1500 a hauler is sent to the smith with both sets, a
     // joiner to explore north of home, the pitch worker to warn at the smith's settlement; a disagreement is
-    // talked through and comfort is taken at the first season's start that offers them; at tick 3650,
-    // during the evening, the tar gatherer is sent to explore, and waits.
-    // What the run tells, and the test asserts each (step 20): the evening at tick 0, in `prepare` for
-    // violence, then the rest, and work from tick 320; the compartments finished and passed, the
-    // coating told as needed and current, Lamech's death at that season's end, comfort taken and two
-    // seasons together; the explore order arriving and exploring; the smith repairing both sets (the
-    // offer told once) and the warning's response there in the same tick; ridicule near a settlement
-    // (the smith's visit counts); the yearly reminder, before any warning and after; the disagreement
-    // at the end of the tenth season talked through; the family called home before tick 3600 and the
-    // evening (account) held at it, then the rest; the order given during the evening waiting until
-    // the stay is over and then begun; the unity word told as it changes. Step 18 and 19's: the named
+    // talked through and comfort is taken at the first season's start that offers them; at tick 3550,
+    // during the second evening, the tar gatherer is sent to explore, and waits.
+    // What the run tells, and the test asserts each (step 20, with the calendar of 2026-12-08): the
+    // evening of the start at tick 0, in `prepare` for violence, with no rest stay, and work from tick
+    // 120; the compartments finished and passed, the coating told as needed and current, Lamech's
+    // death at that season's end, comfort taken and two seasons together; the explore orders arriving
+    // and exploring; the smith repairing both sets (the offer told once); the warning's response;
+    // ridicule near a settlement (the smith's visit counts); the yearly reminder, before any warning
+    // and after; the disagreement at the end of the tenth season, talked through when all four are
+    // home; the family called before the coming home due at the start of `fallow` in year 3 (tick
+    // 3300), the evening (account) put off by the talk until it ends at tick 3500, then the rest; the
+    // next coming home the next on the calendar (season 23); the order given during the evening
+    // waiting until the stay is over and then begun; the unity word told as it changes. Step 18 and 19's: the named
     // event (the level is 18) threatens the eastern plain at the end of the first season, unsafe at the
     // end of the third, safe again at the end of the twelfth and threatened anew at the end of the
     // thirteenth; the shaping tools worn and the felling tools blunt; felling_craft learned; every task
@@ -327,7 +331,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
         { type: 'order', member: 'noah_wife', order: { kind: 'explore', ...centreOf(north) } },
         { type: 'order', member: 'japheth', order: { kind: 'warn', settlement: smithy } },
       ],
-      3650: [{ type: 'order', member: 'japheth_wife', order: { kind: 'explore', ...centreOf(west) } }],
+      3550: [{ type: 'order', member: 'japheth_wife', order: { kind: 'explore', ...centreOf(west) } }],
     };
     const doings = new Set<string>();
     const seasonEnds: { before: number; after: number; fromStores: number }[] = [];
@@ -368,29 +372,32 @@ describe('rules section 16: the same seed and the same actions give the same gam
       s = played.state;
     }
     const told = (id: string) => events.filter((e) => e.event.id === id).map((e) => [e.tick, ...Object.values(e.event.params)]);
-    // Step 20: the routine. The first evening at tick 0, the rest, work from 320; the second called before 3600 and held at it.
+    // Step 20: the routine. The evening of the start at tick 0 with no rest stay, work from 120; the
+    // coming home due at tick 3300 called before it, its evening put off by the talk until 3500.
     expect(told('worship')).toEqual([
       [0, 'prepare', 'violence'],
-      [3600, 'account', 'creation'],
+      [3500, 'account', 'creation'],
     ]);
     expect(stays.filter(([t]) => t < 400)).toEqual([
       [0, 'evening'],
-      [120, 'rest'],
-      [320, 'none'],
+      [120, 'none'],
     ]);
-    const called = stays.find(([t, x]) => t > 3000 && x === 'called')?.[0] as number;
-    expect(called).toBeLessThan(3600);
-    expect(stays.filter(([t]) => t >= 3600)).toEqual([
-      [3600, 'evening'],
-      [3720, 'rest'],
-      [3920, 'none'],
+    const called = stays.find(([t, x]) => t > 2000 && x === 'called')?.[0] as number;
+    expect(called).toBeLessThan(3300);
+    expect(told('disagreement_resolved').map((e) => e[0])).toEqual([3500]);
+    expect(stays.filter(([t]) => t >= 3300)).toEqual([
+      [3500, 'evening'],
+      [3620, 'rest'],
+      [3790, 'none'],
     ]);
+    expect(s.routine.dueSeason).toBe(23);
     // The order given during the evening waited until the stay was over, then began.
     expect(waits.map(([, w, stage]) => [w, stage])).toEqual([
       ['family_home', 'waiting'],
       [null, 'going'],
+      [null, 'returning'],
     ]);
-    expect(waits[1]?.[0]).toBe(3920);
+    expect(waits[1]?.[0]).toBe(3790);
     // The ark, Lamech's death at the end of the season the coating became current, comfort taken.
     expect(told('stage_finished').map((e) => e[1])).toEqual(['compartments']);
     expect(told('section_passed').map((e) => e[1])).toEqual(['compartments']);
@@ -403,7 +410,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(s.comfort).toEqual({ stage: 'done', ends: together + 2 * SEASON_TICKS });
     expect(s.built.coating).toBeGreaterThan(0);
     // The errands: explored, the smith (both sets paid, the offer once), the warning's response.
-    expect(told('explored').map((e) => e[1])).toEqual(['noah_wife']);
+    expect(told('explored').map((e) => e[1])).toEqual(['noah_wife', 'japheth_wife']);
     expect(told('tools_repaired').map((e) => e[2])).toEqual(['felling', 'shaping']);
     expect(told('smith_offer')).toHaveLength(1);
     expect(told('warn_response').map((e) => [e[3], e[4]])).toEqual([[smithy, 'japheth']]);
@@ -411,7 +418,6 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(told('warn_reminder').map((e) => e[1])).toEqual([false, true]);
     // The disagreement at the end of the tenth season, talked through before the evening.
     expect(told('disagreement').map((e) => e[0])).toEqual([2999]);
-    expect((told('disagreement_resolved')[0]?.[0] as number) < 3600).toBe(true);
     expect(told('unity_word').length).toBeGreaterThanOrEqual(2);
     // Step 18 and 19: the named event, and one region's whole course.
     expect(told('nephilim_event_1')).toEqual([[299, 'eastern_plain']]);
@@ -455,6 +461,6 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(isPlainJson(s)).toBe(true);
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(s))).toBe('ba316820');
+    expect(fnv1a(JSON.stringify(s))).toBe('a4290caf');
   });
 });

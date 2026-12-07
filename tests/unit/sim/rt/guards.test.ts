@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { EVENING_TICKS, SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { HEX_COUNT } from '../../../../src/sim/hex.ts';
 import { MEMBERS, TOOL_SETS } from '../../../../src/sim/ids.ts';
 import type { MemberId } from '../../../../src/sim/ids.ts';
@@ -148,7 +148,7 @@ describe('rules section 7: never without all eight', () => {
       if (before.routine.stay !== 'evening' && after.routine.stay === 'evening') evenings++;
     });
     expect(evenings).toBeGreaterThanOrEqual(5);
-    expect(ticks).toBeGreaterThanOrEqual(5 * 320);
+    expect(ticks).toBeGreaterThanOrEqual(evenings * EVENING_TICKS);
     expect(errands).toBeGreaterThan(10);
     expect(end.tick).toBe(60 * SEASON_TICKS);
   });

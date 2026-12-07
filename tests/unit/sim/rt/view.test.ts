@@ -152,8 +152,8 @@ describe('rules section 17: what the player may see', () => {
     const talking = rtEngine.view(acting(s, { type: 'talk' }));
     expect([talking.talkPossible, talking.talk]).toEqual([false, 'called']);
     expect(talking.members.find((m) => m.id === 'shem')?.why).toBe('talk_called');
-    // A new game: the family gathered for its first rest, no evening arranged.
-    expect(rtEngine.view(rtEngine.newRtGame(3)).routine).toEqual({ rotation: [], next: null, arranged: false, rest: true, dueSeason: 0, stay: 'gathered' });
+    // A new game: nobody held at home, no evening arranged, the first coming home due at season 11.
+    expect(rtEngine.view(rtEngine.newRtGame(3)).routine).toEqual({ rotation: [], next: null, arranged: false, rest: true, dueSeason: 11, stay: 'none' });
   });
 
   it('is frozen, plain data, and leaves the state as it was', () => {

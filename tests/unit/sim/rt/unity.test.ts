@@ -17,7 +17,8 @@ import { ACCOUNT, acting, allExplored, lastTickOf, patchRt, PRAYER, PREPARE_RIDI
  * already unsafe), so that the only event of the world is the first named event, at the end of season
  * 23 (the level reaches 18: 10 + 0.35 × 23 = 18.05), on the eastern plain, which is not next to home.
  * Seed 37 draws no disagreement in seasons 0 to 63. The members have no roles and stay at home, so
- * every evening is held on time: at seasons 0, 12, 24, 36 and 48. The numbers: an evening kept +1, +1
+ * every evening is held on time: at the start (season 0, arranged at tick 0) and at the start of
+ * `fallow` every third year, seasons 11, 23, 35 and 47. The numbers: an evening kept +1, +1
  * more in a different format; neglected −3, −5, −7 from the third season in a row; rest kept 0,
  * neglected −4, −5, −6; a named event −5 (−2 prepared); a region next to home becoming unsafe −2 (−1
  * prepared); ridicule after a warning −3 (−1 prepared); a disagreement −2 a season; talked through +2;
@@ -78,7 +79,7 @@ const named = (k: number, loss = 5) => (k === 23 ? -loss : 0);
 
 describe('rules section 7: the worship evening and rest counted from the evenings held, over twelve years', () => {
   it('an evening arranged from the start, two formats in rotation, rest on: +2 every season', () => {
-    // Evenings: account (season 0, the first: different), prayer (12), account (24), prayer (36): each
+    // Evenings: account (season 0, the first: different), prayer (11), account (23), prayer (35): each
     // in another format than the one before, so +2 every season; −5 at the end of season 23.
     // From 5: 7, 9, …, 51 at the end of season 22; 48 at 23; then +2 to 96 at the end of season 47.
     const { unity, events, failed } = seasons(household(5, [ACCOUNT, PRAYER]), 48);
@@ -87,19 +88,21 @@ describe('rules section 7: the worship evening and rest counted from the evening
     expect([unity[22], unity[23], unity[47]]).toEqual([51, 48, 96]);
     expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick / SEASON_TICKS, e.event.params.format])).toEqual([
       [0, 'account'],
-      [12, 'prayer'],
-      [24, 'account'],
-      [36, 'prayer'],
+      [11, 'prayer'],
+      [23, 'account'],
+      [35, 'prayer'],
+      [47, 'account'],
     ]);
   });
 
-  it('a single format: +2 until the second evening, +1 after it', () => {
-    // The first evening counts as different (+2 for seasons 0 to 11); every later one has the same
-    // format (+1). From 5: 29 at the end of season 11; 40 at 22; 36 at 23; 60 at 47.
+  it('a single format: +2 until the second evening, +1 from it', () => {
+    // The first evening counts as different (+2 for seasons 0 to 10); the second, at season 11, and
+    // every later one have the same format (+1). From 5: 27 at the end of season 10; 39 at 22; 35 at
+    // 23; 59 at 47.
     const { unity, failed } = seasons(household(5, [ACCOUNT]), 48);
     expect(failed).toBeNull();
-    expect(unity).toEqual(expected(5, 48, (k) => (k < 12 ? 2 : 1) + named(k)));
-    expect([unity[11], unity[22], unity[23], unity[47]]).toEqual([29, 40, 36, 60]);
+    expect(unity).toEqual(expected(5, 48, (k) => (k < 11 ? 2 : 1) + named(k)));
+    expect([unity[10], unity[22], unity[23], unity[47]]).toEqual([27, 39, 35, 59]);
   });
 
   it('none arranged: neglected from the first season with tier 1’s run, until unity is lost', () => {
@@ -118,14 +121,14 @@ describe('rules section 7: the worship evening and rest counted from the evening
     expect([unity[0], unity[1], unity[2], unity[22]]).toEqual([93, 90, 86, 6]);
     expect(failed).toEqual({ season: 23, id: 'unity_lost' });
     // With rest off the family still comes home for the evening, and does not rest.
-    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, 12 * SEASON_TICKS]);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, 11 * SEASON_TICKS, 23 * SEASON_TICKS]);
   });
 });
 
 describe('rules section 7: prepared for the 48 seasons after a `prepare` evening, and no longer', () => {
   it('halves the named event’s loss and a region next to home becoming unsafe while prepared for violence', () => {
-    // Rotation: prepare for violence (season 0), account (12), retell (24), prayer (36), prepare for
-    // ridicule (48); all different: +2 a season. Prepared for violence in seasons 1 to 48.
+    // Rotation: prepare for violence (season 0), account (11), retell (23), prayer (35), prepare for
+    // ridicule (47); all different: +2 a season. Prepared for violence in seasons 1 to 48.
     // The named event at 23: −2. The test makes the northern hills threatened until the end of season
     // 48 and the southern hills until 49 (both next to home): −1 at 48 (prepared), −2 at 49 (no longer).
     // From 1: 47 at the end of 22; 47 at 23; 95 at 47; 96 at 48; 96 at 49.
@@ -149,8 +152,9 @@ describe('rules section 7: prepared for the 48 seasons after a `prepare` evening
 
   it('halves ridicule after a warning while prepared for ridicule, and no longer', () => {
     // Seed 2968: no disagreement, and river_bend, where the settlement is, stays safe; shem's warnings
-    // there meet ridicule in seasons 45 and 50. Rotation: prepare for ridicule (0), account, retell,
-    // prayer, prepare for violence (48): prepared for ridicule in seasons 1 to 48. All different: +2.
+    // there meet ridicule in seasons 45 and 50 (the first sent so that he is back before the evening of
+    // season 47 is due). Rotation: prepare for ridicule (0), account (11), retell (23), prayer (35),
+    // prepare for violence (47): prepared for ridicule in seasons 1 to 48. All different: +2.
     // The named event at 23: −5 (not prepared for violence). Ridicule in 45: −1; in 50: −3.
     // From 1: 47 at the end of 22; 44 at 23; 86 at 44; 87 at 45; 95 at 49; 94 at 50.
     const warn: RtAction = { type: 'order', member: 'shem', order: { kind: 'warn', settlement: 187 } };
@@ -221,24 +225,24 @@ describe('rules section 7: Lamech’s death, with comfort and without', () => {
   };
 
   it('costs 20, never halved; no comfort taken', () => {
-    // Single format: +2 for seasons 0 to 11, +1 after. From 30: 12 at the end of season 0 (−20);
-    // 34 at 11; 45 at 22; 41 at 23; 65 at 47.
+    // Single format: +2 for seasons 0 to 10, +1 from 11. From 30: 12 at the end of season 0 (−20);
+    // 32 at 10; 44 at 22; 43 at 23 (the named event halved: prepared); 67 at 47.
     const { unity, failed, events } = seasons(patchRt(atCoating(), { preparedUntil: { ridicule: 99, violence: 99 } }), 48);
     expect(failed).toBeNull();
     expect(events.filter((e) => e.event.id === 'lamech_death').map((e) => e.tick)).toEqual([lastTickOf(0)]);
     // Prepared for both topics all along here: the named event is halved (−2), the death is not.
-    expect(unity).toEqual(expected(30, 48, (k) => (k < 12 ? 2 : 1) - (k === 0 ? 20 : 0) + named(k, 2)));
-    expect([unity[0], unity[11], unity[22], unity[23], unity[47]]).toEqual([12, 34, 45, 44, 68]);
+    expect(unity).toEqual(expected(30, 48, (k) => (k < 11 ? 2 : 1) - (k === 0 ? 20 : 0) + named(k, 2)));
+    expect([unity[0], unity[10], unity[22], unity[23], unity[47]]).toEqual([12, 32, 44, 43, 67]);
   });
 
   it('gives +8 at each of the two season ends the family spends together, counted from when the last one is home', () => {
     // Comfort taken at the first tick of season 1: everybody is home, so the two seasons together
-    // run from tick 300 to 900 and hold the ends of seasons 1 and 2. From 30: 12, 22, 32, then as
-    // without: 50 at 11, 61 at 22, 57 at 23, 81 at 47.
+    // run from tick 300 to 900 and hold the ends of seasons 1 and 2. From 30: 12, 22, 32, then 48 at
+    // 10, 60 at 22, 56 at 23 (the named event, not prepared), 80 at 47.
     const { unity, failed, state } = seasons(atCoating(), 48, { [SEASON_TICKS]: [{ type: 'comfort' }] });
     expect(failed).toBeNull();
-    expect(unity).toEqual(expected(30, 48, (k) => (k < 12 ? 2 : 1) - (k === 0 ? 20 : 0) + (k === 1 || k === 2 ? 8 : 0) + named(k)));
-    expect([unity[0], unity[1], unity[2], unity[11], unity[22], unity[23], unity[47]]).toEqual([12, 22, 32, 50, 61, 57, 81]);
+    expect(unity).toEqual(expected(30, 48, (k) => (k < 11 ? 2 : 1) - (k === 0 ? 20 : 0) + (k === 1 || k === 2 ? 8 : 0) + named(k)));
+    expect([unity[0], unity[1], unity[2], unity[10], unity[22], unity[23], unity[47]]).toEqual([12, 22, 32, 48, 60, 56, 80]);
     expect(state.comfort).toEqual({ stage: 'done', ends: 3 * SEASON_TICKS });
   });
 
