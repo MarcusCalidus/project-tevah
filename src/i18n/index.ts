@@ -14,6 +14,9 @@ export type Language = 'en' | 'de' | 'xx';
 /** In the pseudo-language, round the literal parts of a looked-up template, and round a text that came from `t()` as a whole. */
 const MARK_OPEN = '⟦';
 const MARK_CLOSE = '⟧';
+
+/** Whether a text is marked as the pseudo-language marks it (for code outside this file that must leave such a text alone). */
+export const isMarked = (text: string): boolean => text.includes(MARK_OPEN);
 /** In the pseudo-language, round a number that the i18n layer formatted for a template parameter. */
 const NUM_OPEN = '⟪';
 const NUM_CLOSE = '⟫';

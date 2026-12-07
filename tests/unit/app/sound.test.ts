@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { guessQuality, isPhoneFacts } from '../../../src/render/quality.ts';
 import { createAmbienceFiles, AMBIENCE_FILES } from '../../../src/app/sound/ambience.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
-import { createSound, SCENE_EVERY_MS } from '../../../src/app/sound/index.ts';
+import { createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
+import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
+import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
 import { PIECES, cueOf } from '../../../src/app/sound/situation.ts';
 import type { SoundSituation } from '../../../src/app/sound/situation.ts';
 import { readOptions, soundIsOn, writeOptions } from '../../../src/app/options.ts';
@@ -40,13 +42,19 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
 
 /** A page that the test drives by hand. */
 function page() {
-  const gestures = new Set<() => void>();
+  const gestures = new Set<(onSwitch: boolean) => void>();
+  const waiting = new Map<number, { run: () => void; ms: number }>();
   const visible = new Set<(hidden: boolean) => void>();
   const timers = new Map<number, () => void>();
   let next = 0;
   const host: SoundHost = {
     gestures: (listener) => (gestures.add(listener), () => void gestures.delete(listener)),
     visibility: (listener) => (visible.add(listener), () => void visible.delete(listener)),
+    after: (run, ms) => {
+      const id = next++;
+      waiting.set(id, { run, ms });
+      return () => void waiting.delete(id);
+    },
     every: (run) => {
       const id = next++;
       timers.set(id, run);
@@ -55,10 +63,17 @@ function page() {
   };
   return {
     host,
-    tap: () => gestures.forEach((listener) => listener()),
+    tap: (onSwitch = false) => gestures.forEach((listener) => listener(onSwitch)),
+    /** The waits that are pending, and the moment they come: the test says when. */
+    pending: () => [...waiting.values()].map((one) => one.ms),
+    elapse: () => {
+      const due = [...waiting.values()];
+      waiting.clear();
+      due.forEach((one) => one.run());
+    },
     hide: (hidden: boolean) => visible.forEach((listener) => listener(hidden)),
     tick: () => [...timers.values()].forEach((run) => run()),
-    listeners: () => gestures.size + visible.size + timers.size,
+    listeners: () => gestures.size + visible.size + timers.size + waiting.size,
     timers: () => timers.size,
   };
 }
@@ -112,6 +127,7 @@ describe('nothing sounds before the first gesture', () => {
     t.hide(false);
     expect(t.calls).toEqual(['setVolume 1', 'useAmbience', 'pause', 'resume']);
     t.sound.setEnabled(false);
+    t.elapse();
     t.calls.length = 0;
     t.hide(true);
     t.hide(false);
@@ -142,10 +158,82 @@ describe('the switch', () => {
     t.calls.length = 0;
     t.sound.setEnabled(false);
     t.sound.setEnabled(false);
+    t.elapse();
     t.sound.setEnabled(true);
     expect(t.calls).toEqual(['setVolume 0', 'pause', 'setVolume 1', 'unlock']);
     expect(t.stored).toEqual([false, true]);
     expect(t.sound.enabled()).toBe(true);
+  });
+
+  it('does not unlock for the first gesture when that gesture is the switch turning the sound off', () => {
+    const t = make();
+    t.tap(true);
+    t.sound.setEnabled(false);
+    t.elapse();
+    expect(t.calls).not.toContain('unlock');
+    // A gesture elsewhere does nothing while it is off; turning it on later unlocks then.
+    t.tap();
+    expect(t.calls).not.toContain('unlock');
+    t.tap(true);
+    t.sound.setEnabled(true);
+    expect(t.calls.filter((call) => call === 'unlock')).toHaveLength(1);
+  });
+
+  it('knows the switch by one hook that the title screen sets', () => {
+    expect(SWITCH_HOOK).toBe('[data-role="sound"]');
+    expect(readFileSync('src/ui/title/screen.ts', 'utf8')).toContain("soundButton.dataset['role'] = 'sound'");
+  });
+
+  it('does not wake the sound for a key that only moves the focus or modifies, and wakes it for any other', () => {
+    for (const key of ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']) expect(keyWakes(key), key).toBe(false);
+    expect(QUIET_KEYS).toHaveLength(6);
+    for (const key of ['a', 'ArrowDown', 'Enter', ' ', 'Escape']) expect(keyWakes(key), key).toBe(true);
+  });
+
+  it('tabbing to the switch and turning the sound off with Enter makes no unlock', () => {
+    const t = make();
+    // The Tab presses never reach the controller (the page's listener drops them); Enter on the switch is the switch's own.
+    t.tap(true);
+    t.sound.setEnabled(false);
+    t.elapse();
+    expect(t.calls).not.toContain('unlock');
+  });
+
+  it('still unlocks for a gesture anywhere else first, a key press included', () => {
+    const t = make();
+    t.tap();
+    expect(t.calls.filter((call) => call === 'unlock')).toHaveLength(1);
+  });
+
+  it('stops the clock only after the volume has fallen, and not at all if the sound is turned on again meanwhile', () => {
+    const t = make();
+    t.calls.length = 0;
+    t.sound.setEnabled(false);
+    expect(t.calls).toEqual(['setVolume 0']);
+    expect(t.pending()).toEqual([Math.ceil(VOLUME_SETTLED_S * 1000)]);
+    expect(VOLUME_SETTLED_S).toBeGreaterThan(VOLUME_TIME_CONSTANT * 6);
+    t.elapse();
+    expect(t.calls).toEqual(['setVolume 0', 'pause']);
+    expect(t.pending()).toEqual([]);
+    // On again within the fall, in a game of its own: the stop that was waiting is taken back and never comes.
+    const again = make();
+    again.sound.setEnabled(false);
+    expect(again.pending()).toHaveLength(1);
+    again.calls.length = 0;
+    again.sound.setEnabled(true);
+    expect(again.pending()).toEqual([]);
+    again.elapse();
+    expect(again.calls).toEqual(['setVolume 1', 'unlock']);
+    expect(again.calls).not.toContain('pause');
+  });
+
+  it('pauses at once when the page is hidden during the fall, and the pending stop is gone', () => {
+    const t = make();
+    t.sound.setEnabled(false);
+    t.calls.length = 0;
+    t.hide(true);
+    expect(t.calls).toEqual(['pause']);
+    expect(t.pending()).toEqual([]);
   });
 
   it('keeps placing the music while it is off, so that turning it on lets the right piece play', () => {
@@ -250,6 +338,30 @@ describe('which piece plays where', () => {
     t.sound.situation({ title: false, map: false, texts: [], lines: [], notes: true });
     t.sound.situation(map);
     expect(t.calls.filter((call) => call === 'hold' || call === 'release')).toEqual(['hold', 'release', 'hold', 'release']);
+  });
+
+  it('keeps the sound held in every order the screens can come in: design to notes and back, and notes from play', () => {
+    // The screens are exclusive: the notes view replaces the design screen, it is never open over it. Two orders can happen.
+    const design = { title: false, map: false, texts: ['instruction.hull'], lines: [] as string[] };
+    const notes = { title: false, map: false, texts: [] as string[], lines: [] as string[], notes: true };
+    const held = (calls: string[]) => calls.filter((call) => call === 'hold' || call === 'release');
+    // 1. Design, then the notes view, then the map: hold, hold before release, release.
+    const a = make();
+    a.sound.situation(design);
+    a.sound.situation(notes);
+    a.sound.situation(map);
+    expect(held(a.calls)).toEqual(['hold', 'hold', 'release', 'release']);
+    // 2. The notes view closes onto the design screen (its panel is up again): held throughout, released when the design screen goes.
+    const b = make();
+    b.sound.situation(design);
+    b.sound.situation(notes);
+    b.calls.length = 0;
+    b.sound.situation(design);
+    expect(held(b.calls)).toEqual(['hold', 'release']);
+    b.calls.length = 0;
+    b.sound.situation(map);
+    expect(held(b.calls)).toEqual(['release']);
+    // Counted: two holds and two releases in all, so the engine is free at the end.
   });
 
   it('keeps the worship piece for the worship evening that tells of the ark\'s instructions', () => {

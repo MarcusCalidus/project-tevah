@@ -750,7 +750,7 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.ark_shape.title', 'note.assumption.ark_shape.body'],
     references: ['Genesis 6:14-16'],
   },
-  // The entrance's frame, leaf and ramp on the map. Genesis 6:16 in the panel's own text; Genesis 7:16 cited only.
+  // The entrance's frame and leaf on the map, and its ramp where it is in a wall (side or end; none on top). Genesis 6:16 in the panel's own text; Genesis 7:16 cited only.
   {
     id: 'note.assumption.entrance',
     kind: 'note',
@@ -804,6 +804,13 @@ export const contentItems: readonly ContentItem[] = [
     kind: 'note',
     textKeys: ['note.assumption.tents.title', 'note.assumption.tents.body'],
     references: ['Genesis 4:20'],
+  },
+  // Decision 120; docs/history-notes.md, C5 (Jubal, Genesis 4:21). The other instruments are the game's choice.
+  {
+    id: 'note.assumption.music',
+    kind: 'note',
+    textKeys: ['note.assumption.music.title', 'note.assumption.music.body'],
+    references: ['Genesis 4:21'],
   },
   // Decision 50.
   {

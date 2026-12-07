@@ -336,6 +336,7 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 35. The building site: that the ark was built on open ground beside the household's home, with room to work along both its long sides. The account gives the ark's size (Genesis 6:15) and does not describe where or how the site was laid out.
 36. The order of building: that the ark is built in a fixed order of stages, with the entrance planned together with the hull and built right after the hull's frame, so that the walls go up with the opening left out (decision 91). The account names the entrance among the ark's parts (Genesis 6:16) and gives no order of building.
 37. Heavier timbers at the ark's corners, and the timber blocks its hull rests on while it is built (decision 134). The account gives the ark's material, size and parts (Genesis 6:14-16) and describes neither. The entrance's frame and the ramp of earth and timber up to it are told in the entrance's own entry, `note.assumption.entrance`.
+38. The music's instruments (decision 120). The account names the harp and the pipe for the time before the Flood (Genesis 4:21); that the game's music also uses drums, wordless voices, strings and horns is the game's own choice. The music was written for the game.
 
 ## 18. Randomness
 

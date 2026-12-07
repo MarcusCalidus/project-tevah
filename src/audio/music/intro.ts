@@ -4,7 +4,7 @@ import { bar } from './writing.ts';
 /**
  * The music of the game's intro: a little under two minutes for the whole orchestra, played once.
  *
- * It is the one piece with strings and horns beside the harp, the pipe, the voices and the drums. None of these
+ * It has strings and horns beside the harp, the pipe, the voices and the drums. None of these
  * but harp and pipe is recorded in docs/history-notes.md: they are the game's own choice, and the notes view has
  * to say so once the music is in the game.
  *

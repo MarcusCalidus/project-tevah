@@ -43,10 +43,15 @@ test('nothing is made before the first tap, click or key press, and no audio or 
   await page.waitForTimeout(500);
   expect(await contexts(page)).toBe(0);
   expect(await page.locator('audio, video').count()).toBe(0);
+  // A key that only moves the focus or modifies does not begin it.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Shift');
+  await page.waitForTimeout(200);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('a');
   await expect.poll(() => contexts(page)).toBe(1);
   // Later taps and presses wake it again; they never make a second one.
-  await page.keyboard.press('Shift');
+  await page.keyboard.press('a');
   await page.mouse.click(2, 2);
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(1);
@@ -173,4 +178,61 @@ test('a failed season and the finished ark ask for no music, and the notes view 
   await openGame(page, 'lang=en');
   await page.getByRole('button', { name: text('en', 'ui.title.notes') }).click();
   await expect.poll(async () => (await said(page))?.notes).toBe(true);
+});
+
+test('the notes view opened from the play screen holds the sound, and the building music is asked for again when it closes', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=midgame&panel=none');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  expect((await said(page))?.notes).toBeUndefined();
+  // The round button for the notes stands in the strip, or in the "more" card where the window is narrow.
+  const notes = page.locator('.hud-buttons [data-focus="notes"]');
+  if ((await notes.count()) === 0) await page.locator('.hud-buttons [data-focus="more"]').click();
+  await (((await notes.count()) > 0 ? notes : page.locator('[data-focus="more-notes"]')).first()).click();
+  await expect(page.locator('.aside-notes')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
+  expect((await said(page))?.title).toBe(false);
+  await page.getByRole('button', { name: text('en', 'ui.notes.back') }).first().click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => await said(page)).toMatchObject({ title: false, map: true, texts: [] });
+  expect((await said(page))?.notes).toBeUndefined();
+});
+
+test('the switch as the very first gesture, by click and by key, turns the sound off and makes no audio context', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  await sound(page).click();
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  // Turned on again by a tap on the switch: that is the gesture that lets it begin.
+  await sound(page).click();
+  await expect.poll(() => contexts(page)).toBe(1);
+
+  // By keyboard: the switch is focused by the script (no gesture), Space turns it off first of all.
+  await openGame(page, 'lang=en');
+  await sound(page).focus();
+  await page.keyboard.press('Space');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('tabbing to the switch makes no audio context, Enter turns the sound off, and Enter again turns it on and begins it', async ({ page }) => {
+  await countContexts(page);
+  await openGame(page, 'lang=en');
+  for (let stops = 0; stops < 30 && !(await sound(page).evaluate((node) => node === document.activeElement)); stops++) await page.keyboard.press('Tab');
+  await expect(sound(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
 });

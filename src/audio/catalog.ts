@@ -1,6 +1,9 @@
 import { DANGER } from './music/danger.ts';
+import { FINISHED_ARK } from './music/finished-ark.ts';
 import { INTRO } from './music/intro.ts';
 import { MARKET } from './music/market.ts';
+import { NOT_YET } from './music/not-yet.ts';
+import { OPENING } from './music/opening.ts';
 import type { Piece } from './music/score.ts';
 import { SEASONS } from './music/seasons.ts';
 import { TITLE_THEME } from './music/title-theme.ts';
@@ -23,7 +26,7 @@ export interface CatalogEntry {
   readonly piece: Piece;
 }
 
-const MUSIC: readonly Piece[] = [TITLE_THEME, INTRO, SEASONS, WORSHIP_EVENING, WARNING, MARKET, DANGER];
+const MUSIC: readonly Piece[] = [TITLE_THEME, INTRO, OPENING, SEASONS, WORSHIP_EVENING, WARNING, MARKET, DANGER, NOT_YET, FINISHED_ARK];
 
 export const CATALOG: readonly CatalogEntry[] = MUSIC.map((piece) => ({ id: piece.id, kind: 'music', piece }));
 

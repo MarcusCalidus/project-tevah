@@ -67,7 +67,7 @@ import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
 import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
 import type { ModelKind } from './models.ts';
-import { ObjectLayer } from './objects.ts';
+import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
 import { groundHit, pickHex } from './pick.ts';
@@ -197,8 +197,6 @@ const SUN_UP = ((): Vector3 => {
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
-/** Up to which zoom the grass tufts are drawn (objects.ts setCloseDetail): beyond it a tuft is a speck. */
-const GRASS_UNTIL = 0.42;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -590,7 +588,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // (in the haze) and at the far zooms, where a tree is a few pixels.
     objectsRef.current.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
-    objectsRef.current.setCloseDetail(zoom < GRASS_UNTIL);
+    // The grass tufts shrink into the ground over a band of zoom (objects.ts grassFade): a uniform that follows the zoom, no frame of its own.
+    objectsRef.current.setGrassFade(grassFade(zoom));
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
