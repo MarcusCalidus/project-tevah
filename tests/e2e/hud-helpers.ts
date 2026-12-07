@@ -33,6 +33,18 @@ export async function openFixture(page: Page, fixture: string, lang: Lang | 'xx'
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
 }
 
+/**
+ * Ends the season by the round button. Whether the question about members without an order comes depends on the plan, so this waits
+ * for the first of the states that can follow (the question, the report, the failure) and acts on the one that came; it never reads
+ * the question's presence once and branches on it. Returns once the question is answered or the season has ended.
+ */
+export async function endSeason(page: Page): Promise<void> {
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  await expect(confirm.or(page.locator('.overlay, .aside-failure')).first()).toBeVisible();
+  if (await confirm.isVisible()) await confirm.click();
+}
+
 /** Closes the commission (or whatever must be read) so that the map can be reached. */
 export async function readAndClose(page: Page): Promise<void> {
   const next = page.locator('.dialog .btn-primary');
