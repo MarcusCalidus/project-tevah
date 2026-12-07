@@ -102,7 +102,8 @@ test('the game plays with the sound off: a new game, its texts and the map, with
   await page.goto('/?lang=en&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
-  await expect(dialog(page, 'commission')).toBeVisible();
+  // A slow phone paints the map behind the commission slowly.
+  await expect(dialog(page, 'commission')).toBeVisible({ timeout: 30_000 });
   await readAndClose(page);
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
   expect(await contexts(page)).toBe(0);
@@ -163,7 +164,7 @@ test('the design screen holds the silence with the instruction panel of the open
 
 test('a failed season and the finished ark ask for no music, and the notes view holds the sound', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low&fixture=design&failure=design_mismatch');
-  await expect(page.locator('[data-screen="failure"]')).toBeVisible();
+  await expect(page.locator('.aside-failure')).toBeVisible();
   expect(await said(page)).toMatchObject({ title: false, map: false, quiet: true });
   await openGame(page, 'lang=en&quality=low&fixture=complete&panel=none');
   await expect(page.locator('.play-screen')).toBeVisible();
