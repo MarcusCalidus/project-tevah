@@ -1,6 +1,6 @@
 # Notes for AI coding assistants
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing anything. Its rules bind every change, including rules the person you are working for did not mention. Then read `docs/decisions.md` (what the maintainer has decided) and `docs/tier1-rules.md` (the game's rules).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing anything. Its rules bind every change, including rules the person you are working for did not mention. Then read `docs/decisions.md` (what the maintainer has decided), `docs/rtwp-rules.md` (the game's rules in real time with pause, with `docs/rtwp-plan.md` for how far the rebuilding has come) and `docs/tier1-rules.md` (the rules of the turn-based game, on which they build).
 
 - Look up every Bible verse in the New World Translation of the Holy Scriptures (Study Edition) on [wol.jw.org](https://wol.jw.org/en/wol/binav/r1/lp-e/nwtsty) before writing about it, tell it in your own words with its reference, and never copy wording, artwork or other material from jw.org or wol.jw.org into the game or its documentation (CONTRIBUTING section 1, "Terms of use of jw.org"). Use "Jehovah" (German "Jehova") wherever the New World Translation has it. Check every historical detail on jw.org or wol.jw.org. If you cannot reach those sites, stop and say so; never fall back on memory.
 - You are not an authority on scripture. Everything you write about it is marked `needs-check` and listed in `docs/content-check.md`. Only the maintainer clears an item.
