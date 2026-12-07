@@ -18,3 +18,15 @@ export function withDesignMismatch(controller: Controller): Controller {
     available: () => ['restart_season', 'return_to_year', 'new_campaign', 'load_save', 'delete_save'],
   };
 }
+
+/**
+ * Test hook `?fixture=<name>&refuse=save_conflict`: the controller of a fixture, but refusing every action with that refusal (the way
+ * a game is refused when another tab has written another game into the save slot, which a browser test cannot arrange). The screen
+ * then shows the notice of a refusal and announces it. Reading is passed on. Nothing here is used in a game.
+ */
+export function withRefusals(controller: Controller, refusal: 'save_conflict'): Controller {
+  return {
+    ...controller,
+    dispatch: async () => ({ ok: false, refusal }),
+  };
+}

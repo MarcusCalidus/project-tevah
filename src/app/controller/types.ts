@@ -7,6 +7,7 @@ import type {
   MemberId,
   Order,
   OrderCheck,
+  OutlookResult,
   PlayerView,
   PrepareTopic,
   RefusalReason,
@@ -205,6 +206,8 @@ export interface Controller {
   flush(): Promise<void>;
 
   checkOrder(member: MemberId, order: Order): OrderCheck | null;
+  /** What the order would give and take this season, with the plan as it stands (the member's own order replaced): the simulation's own arithmetic. */
+  outlookAt(member: MemberId, order: Order): OutlookResult | null;
   ordersAt(member: MemberId, hex: number): readonly { readonly order: Order; readonly check: OrderCheck }[] | null;
   /** The forecast for the plan as it stands. */
   forecast(): Forecast | null;

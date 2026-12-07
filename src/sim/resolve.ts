@@ -58,11 +58,12 @@ import {
 import { currentStage, sectionMatches, sectionStages, stageAmount, stageFinished, stageList, stageReady } from './design.ts';
 import { distance, hexesWithin } from './hex.ts';
 import { DESIGN_SECTIONS, HUSBANDS, MEMBERS, TOOL_SETS, VARIANT_COUNT, WORSHIP_TOPICS } from './ids.ts';
-import type { EventId, FailureId, HusbandId, MemberId, PrepareTopic, RegionId, TaskId } from './ids.ts';
+import type { EventId, FailureId, HusbandId, MemberId, OutlookLimit, OutlookResource, PracticeGroup, PrepareTopic, RegionId, SkillId, TaskId, ToolSet } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { checkOrder, normalizeOrder } from './orders.ts';
 import { draw, drawInt } from './random.ts';
 import type { GameEvent, GameState, Order, Params, Pile, ReportEntry, SeasonPlan, SeasonResult } from './types.ts';
+import type { OutlookAmount } from './outlook.ts';
 import {
   normalizePlan,
   orderedSets,
@@ -99,11 +100,26 @@ export interface Output {
   readonly amount: number;
 }
 
+/**
+ * Section 20 (decision 104): what one member's order gave and took in step 2, written where the
+ * work is done, so that the outlook of an order is the resolution's own arithmetic.
+ */
+export interface Ledger {
+  readonly gives: OutlookAmount[];
+  readonly takes: OutlookAmount[];
+  /** What cut the yield below the member's work, or null. */
+  limit: OutlookLimit | null;
+  /** Section 22: the set of tools the work wore, or null. */
+  wears: ToolSet | null;
+}
+
 interface WorkOutcome {
   readonly draft: Draft<GameState>;
   readonly effective: Readonly<Record<MemberId, EffectiveOrder>>;
   readonly report: ReportEntry[];
   readonly outputs: Output[];
+  /** Section 20 (decision 104): each member's gives and takes. */
+  readonly ledgers: Readonly<Record<MemberId, Ledger>>;
   /** Material built into stages this season. */
   readonly built: number;
 }
@@ -143,12 +159,30 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
   };
   // Section 5: the `tools` factor is that of the tools as they are at the season's start (section 22).
   const work = (e: EffectiveOrder): number => BASE_WORK * common(e) * travelFactor(e.cost) * toolFactor(state, e.order.task);
+  const ledgers = Object.fromEntries(MEMBERS.map((m) => [m, { gives: [], takes: [], limit: null, wears: null } as Ledger])) as Record<MemberId, Ledger>;
+  /** Section 20: an amount the member's order gives or takes. Step 2 makes no random draw, so every amount is exact. */
+  const entry = (resource: OutlookResource, amount: number, where: Partial<Pick<OutlookAmount, 'hex' | 'stage' | 'skill' | 'set'>> = {}): OutlookAmount => ({
+    resource,
+    amount,
+    exact: true,
+    hex: where.hex ?? null,
+    stage: where.stage ?? null,
+    skill: where.skill ?? null,
+    set: where.set ?? null,
+  });
+  const gives = (member: MemberId, ...amounts: OutlookAmount[]) => ledgers[member].gives.push(...amounts);
+  const takes = (member: MemberId, ...amounts: OutlookAmount[]) => ledgers[member].takes.push(...amounts);
+  /** The limit that cut `got` below `wanted`, if any. */
+  const cut = (member: MemberId, wanted: number, got: number, limit: OutlookLimit) => {
+    if (got < wanted - 1e-9 && ledgers[member].limit === null) ledgers[member].limit = limit;
+  };
   /** Section 22: one member-season of work that produced something wears the set its task uses. */
-  const wear = (task: TaskId, produced: number) => {
+  const wear = (member: MemberId, task: TaskId, produced: number) => {
     const set = TOOL_OF_TASK[task];
     if (!set || produced <= PRODUCED_MIN) return;
     const scale = 10 ** TOOL_DECIMALS;
     s.tools[set] = Math.max(0, Math.round((s.tools[set] - TOOL_WEAR[set]) * scale) / scale);
+    ledgers[member].wears = set;
   };
 
   const pileAt = (hex: number): Draft<Pile> => {
@@ -191,15 +225,20 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           }
           report.push({ id: 'explored', params: { member, hexes: count } });
           out(member, task, 'hexes', count);
+          gives(member, entry('explored', count, { hex }));
           break;
         }
         case 'fell': {
-          const logs = Math.min(FELL_FACTOR * work(e), s.timber[hex] ?? 0);
+          const wanted = FELL_FACTOR * work(e);
+          const logs = Math.min(wanted, s.timber[hex] ?? 0);
           s.timber[hex] = (s.timber[hex] ?? 0) - logs;
           pileAt(hex).logs += logs;
           report.push({ id: 'felled', params: { member, hex, logs: r1(logs) } });
           out(member, task, 'logs', logs);
-          wear(task, logs);
+          gives(member, entry('pile_logs', logs, { hex }));
+          takes(member, entry('timber', logs, { hex }));
+          cut(member, wanted, logs, 'timber');
+          wear(member, task, logs);
           break;
         }
         case 'gather_tar': {
@@ -207,6 +246,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           pileAt(hex).rawTar += tar;
           report.push({ id: 'gathered_tar', params: { member, hex, raw_tar: r1(tar) } });
           out(member, task, 'raw_tar', tar);
+          gives(member, entry('pile_raw_tar', tar, { hex }));
           break;
         }
         case 'haul': {
@@ -223,23 +263,34 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           }
           report.push({ id: 'hauled', params: { member, hex, cargo, amount: r1(amount) } });
           out(member, task, cargo, amount);
+          gives(member, entry(cargo, amount));
+          takes(member, entry(cargo === 'logs' ? 'pile_logs' : 'pile_raw_tar', amount, { hex }));
+          cut(member, capacity, amount, 'pile');
           break;
         }
         case 'hew': {
-          const beams = Math.min(HEW_FACTOR * work(e), s.stock.logs);
+          const wanted = HEW_FACTOR * work(e);
+          const beams = Math.min(wanted, s.stock.logs);
           s.stock.logs -= beams;
           s.stock.beams += beams;
           report.push({ id: 'hewn', params: { member, beams: r1(beams) } });
           out(member, task, 'beams', beams);
-          wear(task, beams);
+          gives(member, entry('beams', beams));
+          takes(member, entry('logs', beams));
+          cut(member, wanted, beams, 'stock');
+          wear(member, task, beams);
           break;
         }
         case 'boil_tar': {
-          const pitch = Math.min(BOIL_FACTOR * work(e), s.stock.rawTar);
+          const wanted = BOIL_FACTOR * work(e);
+          const pitch = Math.min(wanted, s.stock.rawTar);
           s.stock.rawTar -= pitch;
           s.stock.pitch += pitch;
           report.push({ id: 'boiled_tar', params: { member, pitch: r1(pitch) } });
           out(member, task, 'pitch', pitch);
+          gives(member, entry('pitch', pitch));
+          takes(member, entry('raw_tar', pitch));
+          cut(member, wanted, pitch, 'stock');
           break;
         }
         case 'join':
@@ -252,7 +303,12 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           const material = STAGE_DEFS[stage].material;
           const stock = material === 'beams' ? s.stock.beams : s.stock.pitch;
           const factor = task === 'join' ? JOIN_FACTOR : COAT_FACTOR;
-          const n = Math.max(0, Math.min(factor * work(e), stock, amount - s.built[stage]));
+          const wanted = factor * work(e);
+          const room = amount - s.built[stage];
+          const n = Math.max(0, Math.min(wanted, stock, room));
+          gives(member, entry('stage', n, { stage }));
+          takes(member, entry(material, n));
+          cut(member, wanted, n, stock <= room ? 'stock' : 'stage');
           s.built[stage] += n;
           if (material === 'beams') s.stock.beams -= n;
           else s.stock.pitch -= n;
@@ -260,7 +316,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           if (task === 'join') report.push({ id: 'joined', params: { member, stage, beams: r1(n) } });
           else report.push({ id: 'coated', params: { member, pitch: r1(n) } });
           out(member, task, material, n);
-          wear(task, n);
+          wear(member, task, n);
           break;
         }
         case 'farm': {
@@ -272,11 +328,15 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
             field.sown += n;
             report.push({ id: 'sown', params: { member, hex, amount: r1(n) } });
             out(member, task, 'sown', n);
+            gives(member, entry('sown', n, { hex }));
+            cut(member, w, n, 'field');
           } else if (season === 'growing') {
             const n = Math.max(0, Math.min(w, field.sown - field.tended));
             field.tended += n;
             report.push({ id: 'tended', params: { member, hex, amount: r1(n) } });
             out(member, task, 'tended', n);
+            gives(member, entry('tended', n, { hex }));
+            cut(member, w, n, 'field');
           } else if (season === 'harvest') {
             const crop = cropOf(hex);
             const food = Math.min(HARVEST_FACTOR * w, crop);
@@ -284,15 +344,22 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
             s.stock.larder += food;
             report.push({ id: 'harvested', params: { member, hex, food: r1(food) } });
             out(member, task, 'food', food);
+            gives(member, entry('larder', food));
+            takes(member, entry('crop', food, { hex }));
+            cut(member, HARVEST_FACTOR * w, food, 'field');
           }
           break;
         }
         case 'store': {
-          const food = Math.min(STORE_FACTOR * work(e), s.stock.larder);
+          const wanted = STORE_FACTOR * work(e);
+          const food = Math.min(wanted, s.stock.larder);
           s.stock.larder -= food;
           s.stock.stores += food;
           report.push({ id: 'stored', params: { member, food: r1(food) } });
           out(member, task, 'food', food);
+          gives(member, entry('stores', food));
+          takes(member, entry('larder', food));
+          cut(member, wanted, food, 'stock');
           break;
         }
         case 'warn':
@@ -311,11 +378,14 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
           for (const set of due) {
             if (s.stock.larder - FOOD_PER_SEASON < SMITH_PRICE - 1e-9) {
               report.push({ id: 'tools_unpaid', params: { member, set, price: SMITH_PRICE } });
+              cut(member, 1, 0, 'price');
               continue;
             }
             s.stock.larder -= SMITH_PRICE;
             s.tools[set] = TOOL_FULL;
             report.push({ id: 'tools_repaired', params: { member, set, food: SMITH_PRICE } });
+            gives(member, entry('tools_repaired', 1, { set }));
+            takes(member, entry('larder', SMITH_PRICE, { set }));
             repaired++;
           }
           out(member, task, 'sets', repaired);
@@ -335,7 +405,7 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
     if (word !== 'sharp' && word !== toolWordOf(state.tools[set])) report.push({ id: 'tools_worn', params: { set, condition: word } });
   }
   s.piles = s.piles.filter((p) => p.logs > 1e-9 || p.rawTar > 1e-9).sort((a, b) => a.hex - b.hex);
-  return { draft: s, effective, report, outputs, built: builtThisSeason };
+  return { draft: s, effective, report, outputs, ledgers, built: builtThisSeason };
 }
 
 /**
@@ -346,6 +416,18 @@ export function doWork(state: GameState, plan: SeasonPlan): WorkOutcome {
 export function producedSomething(output: Output): boolean {
   if (output.task === 'explore' || output.task === 'warn' || output.task === 'visit_smith' || output.task === 'stay') return false;
   return output.amount > PRODUCED_MIN;
+}
+
+/**
+ * Sections 3 and 6: what one member's season earns in step 4, when its work produced something:
+ * a practice point in the task's group, and learning points for the focus skill if the task is one
+ * of its practice tasks. Step 4 and the outlook of an order (decision 104) both read it here.
+ */
+export function seasonCredit(task: TaskId, produced: boolean, focus: SkillId | null): { readonly practice: PracticeGroup | null; readonly learning: number } {
+  return {
+    practice: produced ? TASK_GROUP[task] : null,
+    learning: produced && focus !== null && SKILL_DEFS[focus].practiceTasks.includes(task) ? LEARNING_PER_MEMBER : 0,
+  };
 }
 
 function fail(id: FailureId, params: Params = {}): SeasonResult {
@@ -396,15 +478,15 @@ function resolve(state: GameState, plan: SeasonPlan): SeasonResult {
 
   // Step 4: practice and learning points, only for work that produced something.
   const productive = new Set(w.outputs.filter(producedSomething).map((o) => o.member));
-  for (const m of s.members) {
-    const group = TASK_GROUP[w.effective[m.id].order.task];
-    if (group && productive.has(m.id)) m.practice[group] += PRACTICE_PER_SEASON;
-  }
   const focus = settings.focusSkill;
+  const credits = MEMBERS.map((m) => seasonCredit(w.effective[m].order.task, productive.has(m), focus));
+  for (const m of s.members) {
+    const group = credits[MEMBERS.indexOf(m.id)]?.practice ?? null;
+    if (group) m.practice[group] += PRACTICE_PER_SEASON;
+  }
   if (focus) {
     const def = SKILL_DEFS[focus];
-    const learners = effective.filter((e) => productive.has(e.member) && def.practiceTasks.includes(e.order.task));
-    const points = learners.length * LEARNING_PER_MEMBER;
+    const points = credits.reduce((sum, c) => sum + c.learning, 0);
     s.skillPoints[focus] += points;
     if (s.skillPoints[focus] >= def.cost) {
       s.learned.push(focus);

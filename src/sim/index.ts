@@ -89,6 +89,14 @@ export { playerView } from './api.ts';
 export type { PlayerView } from './view.ts';
 /** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
 export { checkOrder, ordersAt } from './api.ts';
+/**
+ * orderOutlook(source, plan, member, order): what the order is expected to give and take this
+ * season with the rest of the plan as it stands (decision 104): gives and takes as resource ids
+ * with plain amounts (each says whether it is exact or an expectation), the way's cost, the limit
+ * that cut it, the practice group and the set of tools it wears. A refused order gives its reason.
+ */
+export { orderOutlook } from './api.ts';
+export type { OrderOutlook, OutlookAmount, OutlookResult } from './outlook.ts';
 /** isThreatened(source, hex): the hex lies in a threatened region (warn before accepting the order). */
 export { isThreatened } from './api.ts';
 /** pathTo(source, hex): the cheapest path from the site and its cost d, or null. */
@@ -151,6 +159,8 @@ export {
   REPORT_IDS,
   EVENT_IDS,
   FIXTURES,
+  OUTLOOK_RESOURCES,
+  OUTLOOK_LIMITS,
 } from './ids.ts';
 export type {
   MemberId,
@@ -184,4 +194,6 @@ export type {
   ReportId,
   EventId,
   FixtureName,
+  OutlookResource,
+  OutlookLimit,
 } from './ids.ts';

@@ -234,3 +234,72 @@ test('returning to an earlier year says what is lost and asks once; Escape leave
   await page.locator('[data-role="confirm"]').click();
   await expect(page.locator('.aside-skills')).toBeVisible();
 });
+
+test('the years to return to lie like bricks: no two buttons overlap, none is under 44 px, no plus-shaped gap where four meet, the dialog holds, with few years and with forty', async ({ page }) => {
+  await openScreen(page, 'restore', 'late');
+  // The late fixture has some years; the same list is tried with more (a late campaign has forty), and with odd and even counts.
+  for (const count of [7, 15, 16, 23, 40]) {
+    const found = await page.evaluate((wanted) => {
+      const list = document.querySelector<HTMLElement>('.year-list')!;
+      const first = list.querySelector<HTMLElement>('.year-button')!;
+      while (list.children.length > wanted) list.lastElementChild!.remove();
+      while (list.children.length < wanted) list.append(first.cloneNode(true));
+      const rects = [...list.querySelectorAll<HTMLElement>('.year-button')].map((n) => n.getBoundingClientRect());
+      const which = (x: number, y: number): number => rects.findIndex((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+      const problems: string[] = [];
+      rects.forEach((r, i) => {
+        // Reading order: no button stands higher than the one before it.
+        if (i > 0 && r.top < rects[i - 1]!.top - 1) problems.push(`button ${i} stands higher than button ${i - 1}`);
+        if (r.width < 43.5 || r.height < 43.5) problems.push(`button ${i} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
+        if (r.right > window.innerWidth + 0.5 || r.left < -0.5) problems.push(`button ${i} is outside the window sideways`);
+        for (let j = i + 1; j < rects.length; j++) {
+          const o = rects[j]!;
+          if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 0.5 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 0.5) problems.push(`buttons ${i} and ${j} overlap`);
+        }
+        // At every corner the four points a few pixels round it are probed: four different buttons in the four quarters is a plus.
+        for (const [cx, cy] of [[r.right, r.bottom], [r.left, r.bottom], [r.right, r.top], [r.left, r.top]] as const) {
+          const d = 9;
+          const around = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => which(cx + dx! * d, cy + dy! * d));
+          if (around.every((k) => k >= 0) && new Set(around).size === 4) problems.push(`a plus at ${Math.round(cx)},${Math.round(cy)}`);
+        }
+      });
+      // The dialog stays inside the window and its way back can be reached; the long list scrolls inside it.
+      const panel = document.querySelector<HTMLElement>('.aside-panel')!.getBoundingClientRect();
+      if (panel.bottom > window.innerHeight + 0.5 || panel.top < -0.5 || panel.right > window.innerWidth + 0.5 || panel.left < -0.5) problems.push('the dialog is not inside the window');
+      for (const back of document.querySelectorAll<HTMLElement>('.aside-panel .aside-button')) {
+        const q = back.getBoundingClientRect();
+        if (q.bottom > window.innerHeight + 0.5 || q.top < -0.5) problems.push('the way back is outside the window');
+      }
+      if (list.scrollWidth > list.clientWidth + 1) problems.push('the list is wider than its box');
+      return { count: rects.length, problems };
+    }, count);
+    expect(found.count).toBe(count);
+    expect(found.problems, `${count} years`).toEqual([]);
+  }
+});
+
+for (const fixture of ['start', 'late'] as const) {
+  test(`the skill view shows each skill's tool and its progress as pebbles, and keeps its links slanted, from the ${fixture} fixture`, async ({ page }) => {
+    await openScreen(page, 'skills', fixture);
+    const cards = page.locator('.skill-card');
+    await expect(cards).toHaveCount(10);
+    for (const card of await cards.all()) {
+      await expect(card.locator('.skill-head svg.tool-pic')).toHaveCount(1);
+      const bar = card.locator('.pebbles');
+      await expect(bar).toHaveAttribute('role', 'progressbar');
+      const now = Number(await bar.getAttribute('aria-valuenow'));
+      expect(now).toBeGreaterThanOrEqual(0);
+      expect(now).toBeLessThanOrEqual(100);
+      if ((await card.getAttribute('data-state')) === 'learned') expect(now).toBe(100);
+      await expect(bar.locator('i')).toHaveCount(5);
+    }
+    // The links are slanted lines: not level, not upright (so never a right angle, never a cross).
+    const links = await page.locator('.skill-link line').all();
+    expect(links.length, 'the skill tree has links to check').toBeGreaterThan(0);
+    for (const line of links) {
+      const [x1, y1, x2, y2] = await Promise.all(['x1', 'y1', 'x2', 'y2'].map(async (a) => Number(await line.getAttribute(a))));
+      expect(x1).not.toBe(x2);
+      expect(y1).not.toBe(y2);
+    }
+  });
+}
