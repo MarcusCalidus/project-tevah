@@ -121,6 +121,32 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   const map = options.mountMap(mapHost);
 
+  /**
+   * A card that hangs from the strip and scrolls inside itself: `data-more` says whether there is more below (a soft fade at its lower edge, in CSS),
+   * and the season card never ends on a label whose control is out of sight: it is made a little lower, to end between two fields.
+   */
+  function settleCard(card: HTMLElement | null): void {
+    if (!card) return;
+    card.style.maxHeight = '';
+    const mark = (): void => {
+      card.dataset['more'] = String(card.scrollHeight - card.scrollTop - card.clientHeight > 2);
+    };
+    if (card.classList.contains('popover-season') && card.scrollTop === 0 && card.scrollHeight > card.clientHeight + 1) {
+      const box = card.getBoundingClientRect();
+      for (const field of card.querySelectorAll<HTMLElement>('.field')) {
+        const r = field.getBoundingClientRect();
+        if (r.top < box.bottom - 2 && r.bottom > box.bottom + 2) {
+          const lower = Math.round(r.top - box.top - 6);
+          if (lower >= 120) card.style.maxHeight = `${lower}px`;
+          break;
+        }
+      }
+    }
+    mark();
+    card.addEventListener('scroll', mark, { passive: true });
+    requestAnimationFrame(mark);
+  }
+
   function viewNow(): PlayerView | null {
     return host.view();
   }
@@ -426,6 +452,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
       const hanging = hudHost.querySelector<HTMLElement>('.hud-popover-host[data-side="right"] .popover')?.offsetHeight ?? 0;
       hudHost.style.setProperty('--popover-h', hanging > 0 ? `${hanging + 8}px` : '0px');
     };
+    settleCard(hudHost.querySelector<HTMLElement>('.popover'));
     setStripHeight();
     stripWatch?.disconnect();
     if (strip && typeof ResizeObserver !== 'undefined') {

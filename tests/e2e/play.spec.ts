@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
@@ -1586,3 +1586,12 @@ for (const lang of ['en', 'de'] as const) {
     expect(await withWideFont(page, () => brokenWordsUnder(page, '.dialog')), 'with a wide font').toEqual([]);
   });
 }
+
+test('where "this season" is folded into a card (the landscape phone) the card is walked by keyboard; where it stands open (the wide layouts) it is there', async ({ page }) => {
+  await openFixture(page, 'midgame');
+  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+  const layout = await page.locator('.play-screen').getAttribute('data-layout');
+  // On the wide layout "this season" stands open: there is no card to walk.
+  if (layout === 'full') await expect(page.locator('.hud-season')).toBeVisible();
+  else await expectSeasonCardKeyboard(page, `${layout}`);
+});

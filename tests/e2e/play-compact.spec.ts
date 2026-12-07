@@ -1,5 +1,5 @@
 import { expect, openGame, test, withWideFont } from './fixtures.ts';
-import { dialog, expectLayout, expectMiddleFree, expectStockNames, openFixture, readAndClose, selection, text, tile } from './hud-helpers.ts';
+import { dialog, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectSeasonTag, expectStockNames, openFixture, readAndClose, selection, text, tile } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
@@ -152,4 +152,105 @@ test('the window sizes at the edges of the compact layout: 740 px high is the fu
   await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'phone');
   await page.setViewportSize({ width: 1280, height: 600 });
   await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'compact');
+});
+
+for (const lang of LANGS) {
+  test(`the season button keeps its tag with the card open and the button focused, and the card is walked by keyboard, at 1366 x 650, ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'compact');
+    await expectSeasonTag(page, `compact, ${lang}`);
+    await expectSeasonCardKeyboard(page, `compact, ${lang}`);
+  });
+
+  test(`the card scrolls inside itself with a fade while there is more below, and the member's panel comes back when it closes, at 1100 x 600, ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 600 });
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await tile(page, 'noah').click();
+    await expect(selection(page)).toBeVisible();
+    await page.locator('.hud-season-btn').click();
+    const card = page.locator('.popover-season');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('data-more', 'true');
+    // The card ends between two fields, never on a label whose control is out of sight.
+    const cut = await card.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return [...node.querySelectorAll<HTMLElement>('.field')].filter((f) => { const r = f.getBoundingClientRect(); return r.top < box.bottom - 2 && r.bottom > box.bottom + 2; }).length;
+    });
+    expect(cut, 'a field is cut by the lower edge of the card').toBe(0);
+    await card.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    await expect(card).toHaveAttribute('data-more', 'false');
+    await card.evaluate((node) => { node.scrollTop = 0; });
+    await expect(card).toHaveAttribute('data-more', 'true');
+    // While the card is open the member's panel steps aside; closing the card brings it back, and the member is still the chosen one.
+    await expect(selection(page)).toBeHidden();
+    await page.locator('.hud-season-btn').click();
+    await expect(card).toBeHidden();
+    await expect(selection(page)).toBeVisible();
+    await expect(tile(page, 'noah')).toHaveClass(/is-selected/);
+  });
+}
+
+for (const lang of LANGS) {
+  test(`the wide layout at 1100 x 760 (full) with a member chosen and the question about ending up: nothing reaches the last portrait's name, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'full');
+    await tile(page, 'noah').click();
+    await expect(selection(page)).toBeVisible();
+    await expectLayout(page, `full 1100 x 760, member chosen, ${lang}`);
+    await page.locator('.hud-end').click();
+    await expect(page.locator('.hud-confirm')).toBeVisible();
+    await expectLayout(page, `full 1100 x 760, the question, ${lang}`);
+    const gap = await page.evaluate(() => {
+      const tags = [...document.querySelectorAll('.hud-family .tile .tag')].map((n) => n.getBoundingClientRect());
+      const last = Math.max(...tags.map((r) => r.right));
+      const panels = ['.hud-select', '.hud-confirm'].map((selector) => document.querySelector(selector)?.getBoundingClientRect().left ?? Infinity);
+      return { last, panel: Math.min(...panels) };
+    });
+    expect(gap.last, 'the last name tag is clear of the right column').toBeLessThanOrEqual(gap.panel + 0.5);
+  });
+}
+
+test.describe('with a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 735 } });
+
+  test('an iPad held sideways in Safari (1180 x 735) has the compact layout: a tap on a stock shows its card, a finger resting on the season button keeps its tag, the season card opens and closes by tap', async ({ page }) => {
+    await openFixture(page, 'midgame', 'en');
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'compact');
+    await expectLayout(page, 'compact with touch');
+    // A tap on a stock shows its card, with its name.
+    await page.locator('.hud-top .hud-stock[data-stock="logs"]').tap();
+    await expect(page.locator('.popover-stock')).toContainText(text('resource.logs'));
+    await page.keyboard.press('Escape');
+    // A finger that rests on the season button shows its name on its tag and does not open the card.
+    const toggle = page.locator('.hud-season-btn');
+    const at = await toggle.boundingBox();
+    expect(at).not.toBeNull();
+    const point = { x: (at?.x ?? 0) + (at?.width ?? 0) / 2, y: (at?.y ?? 0) + (at?.height ?? 0) / 2 };
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 0 }] });
+    const box = page.locator('.hud-btn:has(.hud-season-btn)');
+    await expect(box).toHaveClass(/is-named/);
+    const background = await box.locator('.btn-name').evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(background).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await page.waitForTimeout(300);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach();
+    await expect(page.locator('.popover-season')).toBeHidden();
+    // A tap opens the card, a second tap closes it; a tap on a portrait opens the member's panel, and the names stand under the portraits.
+    await toggle.tap();
+    await expect(page.locator('.popover-season')).toBeVisible();
+    await expectLayout(page, 'compact with touch, the season card');
+    await toggle.tap();
+    await expect(page.locator('.popover-season')).toBeHidden();
+    await tile(page, 'noah').tap();
+    await expect(selection(page)).toBeVisible();
+    await expect(page.locator('.hud-family .tile .tag')).toHaveCount(8);
+    await expect(page.locator('.hud-family .tile .tag').first()).toBeVisible();
+  });
 });

@@ -248,6 +248,63 @@ export async function expectStockNames(page: Page, lang: Lang): Promise<void> {
   await expect(page.locator('.popover-stock')).toContainText(names[0]!);
 }
 
+/**
+ * The button of "this season" (where the card is folded away): with the card open and the button focused, its name stands on its plaster tag
+ * (a background of its own, in every state), over the map where the button lies.
+ */
+export async function expectSeasonTag(page: Page, where: string): Promise<void> {
+  const toggle = page.locator('.hud-season-btn');
+  await toggle.click();
+  await expect(page.locator('.popover-season')).toBeVisible();
+  await toggle.focus();
+  const name = page.locator('.hud-bottom .hud-btn:has(.hud-season-btn) .btn-name');
+  await expect(name).toBeVisible();
+  const found = await name.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { background: style.backgroundColor, shadow: style.boxShadow, position: style.position };
+  });
+  expect(found.background, `${where}: the name has a background of its own`).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(found.position, `${where}: the name stands under its button`).toBe('static');
+  await toggle.click();
+  await expect(page.locator('.popover-season')).toBeHidden();
+}
+
+/**
+ * The card of "this season" by keyboard: Enter on its button puts the focus in the card's first control, Tab walks through every control of the
+ * card in order and then goes back to the button, and Escape closes the card and returns the focus to the button.
+ */
+export async function expectSeasonCardKeyboard(page: Page, where: string): Promise<void> {
+  const toggle = page.locator('.hud-season-btn');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  const card = page.locator('.popover-season');
+  await expect(card).toBeVisible();
+  const order = await card.evaluate((node) => [...node.querySelectorAll<HTMLElement>('button, select, a[href], input')].filter((n) => !n.hasAttribute('disabled') && n.getClientRects().length > 0).map((n) => n.dataset['focus'] ?? n.id ?? n.className));
+  expect(order.length, `${where}: the card has controls`).toBeGreaterThan(2);
+  const focused = (): Promise<string> => page.evaluate(() => { const n = document.activeElement as HTMLElement | null; return n?.closest('.popover-season') ? (n.dataset['focus'] ?? n.id ?? n.className) : n?.dataset['focus'] ?? `outside: ${n?.className}`; });
+  expect(await focused(), `${where}: Enter puts the focus on the card's first control`).toBe(order[0]);
+  for (let i = 1; i < order.length; i++) {
+    await page.keyboard.press('Tab');
+    expect(await focused(), `${where}: Tab to control ${i}`).toBe(order[i]);
+  }
+  await page.keyboard.press('Tab');
+  await expect(toggle, `${where}: Tab from the last control goes back to the button`).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.hud-end'), `${where}: the button's next neighbour is the end button`).toBeFocused();
+  // Shift+Tab from the first control also goes to the button; Escape closes the card and the focus is on the button.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(toggle, `${where}: Shift+Tab from the first control goes to the button`).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(toggle, `${where}: Escape returns the focus to the button`).toBeFocused();
+}
+
 /** The element at the middle of the map is the map itself: no part of the interface lies there. */
 export async function expectMiddleFree(page: Page, where: string): Promise<void> {
   const hit = await page.evaluate(() => {

@@ -11,7 +11,7 @@
  *           folded behind a round button; the selection panel scrolls inside itself.
  *   mid     700 to 1099 px wide (an upright tablet): two rows of strip; the selection, the family and the end button stack at the bottom.
  *   narrow  under 700 px (a narrow window, Slide Over): the same, the family in two staggered rows, fewer buttons in the strip.
- *   phone   500 px high or less (a landscape phone): one row of strip, compact cards, the plan's lines and "this season" in a card.
+ *   phone   500 px high or less (a landscape phone), and a window 1100 px wide or more and 501 to 599 px high: one row of strip, compact cards, the plan's lines and "this season" in a card.
  */
 :root {
   --ui-text: var(--tevah-ink);
@@ -1875,7 +1875,7 @@ svg.glyph .glyph-dashed {
 
 /* The card ends above the notices under it and the end button (124 px and its gaps), and scrolls inside itself. */
 .play-screen[data-layout='compact'] .popover-season {
-  max-height: max(160px, calc(100dvh - var(--strip-h, 62px) - var(--notices-h, 0px) - 190px));
+  max-height: max(160px, calc(100dvh - var(--strip-h, 62px) - var(--notices-h, 0px) - 165px));
 }
 
 /* While the card of "this season" is open, the member's panel steps aside (it comes back when the card closes): the two do not fit one above the other. */
@@ -1888,10 +1888,10 @@ svg.glyph .glyph-dashed {
   display: none;
 }
 
-/* Under 1180 px the right column is a little narrower, so that it never reaches the last portrait's name tag. */
+/* Under 1180 px (the wide layouts) the portraits are 64 px, so that the right column (490 px) never reaches the last portrait's name tag. */
 @media (max-width: 1179px) {
-  .play-screen[data-layout='compact'] .hud-right {
-    width: 440px;
+  .play-screen:is([data-layout='full'], [data-layout='compact']) {
+    --tile: 64px;
   }
 }
 
@@ -2819,6 +2819,39 @@ button.hud-season-chip[aria-expanded='true'] {
   border: 0;
   box-shadow: none;
   transform: none;
+}
+
+/* The tag of the season button holds in every state (focus after a click, hover, a finger resting on it): the reset above must not take it away. */
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .hud-bottom .hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
+  padding: 1px 6px 2px;
+  background: var(--ui-plaster);
+  border-radius: var(--ui-r-small);
+  box-shadow: 0 1px 3px var(--ui-shadow);
+}
+
+/* In the card of "this season" the parts keep their height and the card itself scrolls (the plan's lines are not squeezed into a small scrolling list of their own). */
+.popover-season > * {
+  flex: 0 0 auto;
+}
+
+.popover-season .hud-plan {
+  max-height: none;
+}
+
+.popover-season .hud-plan > .facts {
+  overflow: visible;
+}
+
+/* A card that scrolls inside itself says so: a soft fade at its lower edge while there is more below (no arrow, nothing that moves). */
+.popover[data-more='true']::after {
+  content: '';
+  position: sticky;
+  bottom: -8px;
+  flex: 0 0 auto;
+  height: 24px;
+  margin: -24px -12px -10px;
+  background: linear-gradient(to bottom, transparent, var(--ui-plaster) 85%);
+  pointer-events: none;
 }
 
 /* ---- The portrait in a tile: the rendered picture over the drawn bust (the bust is the fallback) ---- */
