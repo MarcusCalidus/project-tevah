@@ -1,83 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { HAUL_LOAD, LOADED_PACE, SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { LOG_SLEDGES_FACTOR } from '../../../../src/sim/data/skills.ts';
-import type { MemberId, PracticeGroup, SkillId, TaskId } from '../../../../src/sim/ids.ts';
+import type { SkillId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
-import { newGame } from '../../../../src/sim/newgame.ts';
-import { doWork } from '../../../../src/sim/resolve.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { loadSize } from '../../../../src/sim/rt/labour.ts';
 import { cargoOrder } from '../../../../src/sim/rt/loops.ts';
 import { buildNetwork, wayBetween, wayTicks } from '../../../../src/sim/rt/network.ts';
-import type { RtMember, RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { targetOf } from '../../../../src/sim/rt/walk.ts';
 import { zoneLand } from '../../../../src/sim/rt/zones.ts';
-import type { GameState, Order, SeasonPlan } from '../../../../src/sim/types.ts';
-import { travelFactor } from '../../../../src/sim/work.ts';
 import { acting, allExplored, at, fedGame, member, patchRt, run, runUntil, withMembers } from './helpers.ts';
+import { pair, pileOf, SETTINGS, standing, tier1, ZERO } from './tier1.ts';
 
 const map = getMap();
-const ZERO: Record<PracticeGroup, number> = { fell: 0, haul: 0, hew: 0, join: 0, tar: 0, farm: 0, store: 0 };
-const NO_PLAN: SeasonPlan = { worship: 'none', prepareTopic: null, rest: false, talk: false, comfort: false, focusSkill: null, orders: {} };
-
-interface Setting {
-  readonly practice: Partial<Record<PracticeGroup, number>>;
-  readonly unity: number;
-  readonly learned: SkillId[];
-  readonly tools: { felling: number; shaping: number };
-}
-
-const SETTINGS: readonly Setting[] = [
-  { practice: {}, unity: 95, learned: [], tools: { felling: 100, shaping: 100 } },
-  { practice: { fell: 13, hew: 5, tar: 29 }, unity: 70, learned: ['felling_craft', 'carpentry'], tools: { felling: 50, shaping: 20 } },
-  { practice: { fell: 30, hew: 28, tar: 4 }, unity: 30, learned: [], tools: { felling: 10, shaping: 59 } },
-];
-
-/** A state in real time and one of tier 1 with the same factors and stocks; everything explored. */
-function pair(setting: Setting, extra: Partial<RtState> = {}): { rt: RtState; game: GameState } {
-  const practice = { ...ZERO, ...setting.practice };
-  const base = allExplored(fedGame(11, 1000));
-  const rt = patchRt(base, {
-    unity: setting.unity,
-    learned: setting.learned,
-    tools: setting.tools,
-    members: base.members.map((m) => ({ ...m, practice })),
-    stock: { ...base.stock, logs: 500, rawTar: 500 },
-    ...extra,
-  });
-  const g = newGame(11);
-  const game: GameState = {
-    ...g,
-    unity: setting.unity,
-    learned: setting.learned,
-    tools: setting.tools,
-    members: g.members.map((m) => ({ ...m, practice })),
-    explored: rt.explored,
-    timber: rt.timber,
-    stock: rt.stock,
-  };
-  return { rt, game };
-}
-
-/** What tier 1 gives these members for a season with these orders, with the travel and plan factors set aside. */
-function tier1(game: GameState, orders: Partial<Record<MemberId, Order>>): number {
-  const result = doWork(game, { ...NO_PLAN, orders });
-  let sum = 0;
-  for (const [m, o] of Object.entries(orders)) {
-    const out = result.outputs.find((x) => x.member === m && x.task === (o.task as TaskId));
-    const e = result.effective[m as MemberId];
-    sum += (out?.amount ?? 0) / (o.task === 'haul' ? 1 : travelFactor(e.cost));
-  }
-  return sum;
-}
-
-/** Members standing at a hex in a role, with a zone at its centre where the role has one. */
-function standing(state: RtState, hex: number, role: RtMember['role'], ids: MemberId[], zone = true): RtState {
-  return withMembers(state, Object.fromEntries(ids.map((id) => [id, { where: at(hex), role, zone: zone ? centreOf(hex) : null }])));
-}
-
-const pileOf = (s: RtState, hex: number) => s.piles.find((p) => p.hex === hex) ?? { hex, logs: 0, rawTar: 0 };
 
 describe('rules section 9: a whole season of work at one place gives what tier 1 gives for a season', () => {
   const wood = map.forests.find((h) => (map.hexes[h]?.fullTimber ?? 0) >= 80) as number;
@@ -137,8 +74,11 @@ describe('rules section 5: the feller', () => {
     expect(member(s, 'noah')).toMatchObject({ doing: 'carry', why: 'no_timber', load: { cargo: 'logs', amount: 10 } });
     const done = runUntil(s, (x) => x.stock.logs > 0, SEASON_TICKS - 2);
     expect(done.stock.logs).toBe(10);
-    expect(member(done, 'noah')).toMatchObject({ doing: 'idle', why: 'no_timber', load: null });
     expect(done.piles).toEqual([]);
+    // Its loop at its last line at the building ground, the feller walks home and waits there (the lead's reading).
+    expect(member(done, 'noah')).toMatchObject({ doing: 'walk_home', why: 'no_timber', load: null });
+    const home = runUntil(done, (x) => member(x, 'noah').where.kind === 'place', 200);
+    expect(member(home, 'noah')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'no_timber' });
   });
 });
 
@@ -214,27 +154,25 @@ describe('rules sections 5 and 9: the hauler', () => {
   });
 
   it('picks up, on arrival, up to one load of what nobody else has spoken for: logs felled meanwhile come along, another’s claim stays', () => {
-    // A feller at work on the pile's hex; two haulers set out from the site for its 12 logs.
+    // Nobody adds to the pile: Ham sets out for its last part, 12 logs. Then a feller begins there.
     const fed = patchRt(fedGame(1), { piles: [{ hex: near, logs: 12, rawTar: 0 }] });
-    const s = acting(
-      // Japheth waits at the site as a hewer (there are no logs) until he is made a hauler.
-      withMembers(standing(fed, near, 'feller', ['noah']), { ham: { where: at(site) }, japheth: { where: at(site), role: 'hewer' } }),
-      { type: 'set_role', member: 'ham', role: 'hauler' },
-    );
+    const s = acting(withMembers(fed, { ham: { where: at(site) } }), { type: 'set_role', member: 'ham', role: 'hauler' });
     expect(member(s, 'ham').job.claim).toEqual({ hex: near, cargo: 'logs', amount: 12 });
-    // While Ham walks, the feller adds to the pile; Japheth then speaks for what is free of it.
-    const later = run(s, 30);
-    const free = pileOf(later, near).logs - 12;
-    expect(free).toBeGreaterThan(0.5);
-    const both = acting(later, { type: 'set_role', member: 'japheth', role: 'hauler' });
-    expect(member(both, 'japheth').job.claim?.amount).toBeCloseTo(free, 12);
-    // Ham arrives first and takes what is his and what was felled after Japheth spoke, never Japheth's part.
-    const hamLoaded = runUntil(both, (x) => member(x, 'ham').load !== null, 1000);
-    const atPile = pileOf(hamLoaded, near).logs;
-    expect(member(hamLoaded, 'ham').load?.amount).toBeGreaterThan(12);
-    expect(atPile).toBeGreaterThanOrEqual(free - 1e-9);
-    const japhethLoaded = runUntil(hamLoaded, (x) => member(x, 'japheth').load !== null, 1000);
-    expect(member(japhethLoaded, 'japheth').load?.amount).toBeGreaterThanOrEqual(free - 1e-9);
+    const felling = standing(s, near, 'feller', ['noah']);
+    const loaded = runUntil(felling, (x) => member(x, 'ham').load !== null, 1000);
+    expect(member(loaded, 'ham').load?.amount).toBeGreaterThan(12);
+    expect(member(loaded, 'ham').load?.amount).toBeLessThanOrEqual(30);
+    // Two claims on one pile: Ham's load and Japheth's last part. A feller then adds to it; Ham, there
+    // first, takes his load and leaves Japheth's part.
+    const two = acting(
+      withMembers(patchRt(fedGame(1), { piles: [{ hex: near, logs: 45, rawTar: 0 }] }), { ham: { where: at(site) }, japheth: { where: at(site) } }),
+      { type: 'set_role', member: 'ham', role: 'hauler' },
+      { type: 'set_role', member: 'japheth', role: 'hauler' },
+    );
+    expect([member(two, 'ham').job.claim?.amount, member(two, 'japheth').job.claim?.amount]).toEqual([30, 15]);
+    const bothLoaded = runUntil(standing(two, near, 'feller', ['noah']), (x) => member(x, 'ham').load !== null && member(x, 'japheth').load !== null, 1000);
+    expect(member(bothLoaded, 'ham').load?.amount).toBe(30);
+    expect(member(bothLoaded, 'japheth').load?.amount).toBeGreaterThan(15);
   });
 
   it('fetches a last part of a load, idles at home with no pile, and adds a load to the site’s stock only when it arrives', () => {
@@ -299,5 +237,52 @@ describe('rules section 9: practice counts time at work', () => {
     const walked = arrived.tick - start.tick;
     expect(member(arrived, 'ham').practice.haul).toBe(walked / SEASON_TICKS);
     expect(walked).toBeGreaterThan(100);
+  });
+});
+
+describe('the lead’s minimums of 2026-12-07: nobody walks for crumbs', () => {
+  const site = map.ark;
+  const near = map.forests.find((h) => fedGame(1).explored[h] === 1) as number;
+
+  it('a hauler does not set out for less than a load while a feller adds to the pile, and sets out once a load is there or the feller has gone', () => {
+    const fed = patchRt(fedGame(1), { piles: [{ hex: near, logs: 5, rawTar: 0 }] });
+    const felling = withMembers(standing(withMembers(fed, { ham: { where: at(site) } }), near, 'feller', ['noah']), { noah: { doing: 'fell' } });
+    const waiting = acting(felling, { type: 'set_role', member: 'ham', role: 'hauler' });
+    expect(member(waiting, 'ham')).toMatchObject({ why: 'no_pile', job: { claim: null } });
+    // A load is there: Ham sets out, though the feller is still at work.
+    const loadThere = runUntil(waiting, (x) => member(x, 'ham').job.claim !== null, 3000);
+    expect(pileOf(loadThere, near).logs).toBeGreaterThanOrEqual(30 - 1e-9);
+    expect(member(loadThere, 'noah').doing).toBe('fell');
+    // The feller gone, the last part is fetched.
+    const gone = acting(patchRt(waiting, { members: waiting.members.map((m) => (m.id === 'ham' ? { ...m, where: at(site), route: [] } : m)) }), { type: 'set_role', member: 'noah', role: 'hewer' });
+    const fetched = run(gone, 1);
+    expect(member(fetched, 'ham').job.claim).toEqual({ hex: near, cargo: 'logs', amount: pileOf(gone, near).logs });
+  });
+
+  it('a feller on the way to the pile counts as adding to it', () => {
+    const fed = patchRt(fedGame(1), { piles: [{ hex: near, logs: 5, rawTar: 0 }] });
+    const walking = acting(withMembers(fed, { ham: { where: at(site) } }), { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(near) });
+    expect(targetOf({ ...member(walking, 'noah') })).toBe(near);
+    expect(member(acting(walking, { type: 'set_role', member: 'ham', role: 'hauler' }), 'ham').job.claim).toBeNull();
+  });
+
+  it('a feller goes to the nearest piece holding a season’s work, stays until it is bare, and takes crumbs only when nothing holds that much', () => {
+    const s = allExplored(fedGame(1));
+    const point = centreOf(near);
+    const land = zoneLand(s, 'wood', point, []).land;
+    const net = buildNetwork(s.explored, s.regions);
+    const byWay = [...land].sort((a, b) => wayTicks(wayBetween(net, map.home, a) ?? []) - wayTicks(wayBetween(net, map.home, b) ?? []) || a - b);
+    const [first, second] = byWay as [number, number];
+    // The nearest holds a log or two: the feller passes it by.
+    const crumbs = patchRt(s, { timber: s.timber.map((t, k) => (k === first ? 2 : t)) });
+    const given = acting(crumbs, { type: 'set_role', member: 'noah', role: 'feller', zone: point });
+    expect(targetOf({ ...member(given, 'noah') })).toBe(second);
+    // Standing on a piece, it fells it bare, below the season's work too.
+    const bare = standing(patchRt(crumbs, { timber: crumbs.timber.map((t, k) => (k === second ? 3 : t)) }), second, 'feller', ['noah']);
+    const felled = runUntil(bare, (x) => (x.timber[second] ?? 0) <= 1e-9, 200);
+    expect(pileOf(felled, second).logs).toBeCloseTo(3, 9);
+    // Only crumbs in the whole zone: the nearest of them.
+    const poor = patchRt(s, { timber: s.timber.map((t, k) => (land.includes(k) ? 2 : t)) });
+    expect(targetOf({ ...member(acting(poor, { type: 'set_role', member: 'noah', role: 'feller', zone: point }), 'noah') })).toBe(first);
   });
 });
