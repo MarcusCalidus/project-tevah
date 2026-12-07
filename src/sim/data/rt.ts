@@ -1,7 +1,7 @@
-import type { TerrainId } from '../ids.ts';
+import type { RoleId, SkillId, TerrainId } from '../ids.ts';
 
 /*
- * Rule values of the engine in real time (step 18). Section numbers refer to docs/rtwp-rules.md.
+ * Rule values of the engine in real time (steps 18 and 19). Section numbers refer to docs/rtwp-rules.md.
  * Every number is provisional and is tuned by the balance pass (rules section 19).
  */
 
@@ -49,3 +49,54 @@ export const EXPLORE_REACH_MM = 80000;
 
 /** Section 11: a `threatened` region becomes `unsafe` at the end of the second season after the alert. */
 export const THREAT_WINDOW_SEASONS = 2;
+
+/*
+ * Step 19: roles, zones, loads.
+ */
+
+/** Section 4: the reach of a zone in a wood: it takes in the land whose centre lies within 50 m of its point. */
+export const WOOD_ZONE_REACH_MM = 50000;
+/** Section 4: the reach of a zone of fields: 60 m. */
+export const FIELD_ZONE_REACH_MM = 60000;
+/**
+ * Section 4: a tar pit's zone is its whole group. The lead's contract leaves open which group a point
+ * names: every group with a pit whose centre lies within this reach of the point (the reach of a zone
+ * in a wood). The game's two groups lie far apart, so a point names one at most.
+ */
+export const TAR_ZONE_REACH_MM = 50000;
+/**
+ * Section 4: a hauler's zone ("a zone may say where from") takes in the piles within this reach of
+ * its point. The rules give no reach for it; this is the reach of a zone in a wood, where most piles lie.
+ */
+export const HAUL_ZONE_REACH_MM = 50000;
+
+/** Section 4: whether a role works in a zone: `needed`, `optional` (the hauler), `fields` (the farmer, the household's fields when none is given), or `none`. */
+export const ROLE_ZONE: Readonly<Record<RoleId, 'needed' | 'optional' | 'fields' | 'none'>> = {
+  feller: 'needed',
+  hauler: 'optional',
+  hewer: 'none',
+  joiner: 'none',
+  tar_gatherer: 'needed',
+  pitch_worker: 'none',
+  farmer: 'fields',
+  storekeeper: 'none',
+};
+
+/** Section 4: the skill a role can be given once (`storekeeper` also needs the compartments finished). */
+export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
+  feller: null,
+  hauler: null,
+  hewer: null,
+  joiner: 'carpentry',
+  tar_gatherer: null,
+  pitch_worker: 'tar_boiling',
+  farmer: null,
+  storekeeper: 'food_drying',
+};
+
+/** Section 9: a load is 30 logs or 30 raw tar, times the factors for practice, unity and `log_sledges`; it has no team factor. */
+export const HAUL_LOAD = 30;
+/** Section 8 (the lead's contract for step 19): what a farmer carries home from the bundled crop in one walk. Round 2 uses it. */
+export const CROP_LOAD = 30;
+/** Section 5: the food a storekeeper keeps in the larder for the household's meal and the smith. Round 2 uses it. */
+export const STORE_RESERVE = 20;

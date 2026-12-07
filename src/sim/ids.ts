@@ -312,6 +312,117 @@ export type EventId = (typeof EVENT_IDS)[number];
 export const RT_EVENT_IDS = Object.freeze(['region_threatened', 'region_unsafe', 'region_safe'] as const);
 export type RtEventId = (typeof RT_EVENT_IDS)[number];
 
+/*
+ * The members of the engine in real time (docs/rtwp-rules.md sections 4 to 6). These lists belong to
+ * that engine and are reached through `rt` (src/sim/rt/index.ts) until it replaces the season engine.
+ */
+
+/** docs/rtwp-rules.md section 4: the eight roles, in the order of its table. Every member can take every role. */
+export const ROLES = Object.freeze(['feller', 'hauler', 'hewer', 'joiner', 'tar_gatherer', 'pitch_worker', 'farmer', 'storekeeper'] as const);
+export type RoleId = (typeof ROLES)[number];
+
+/**
+ * docs/rtwp-rules.md sections 5 and 17: what a member is doing in a tick, so that the roster can say
+ * it in words.
+ * - `idle`: waiting where they are or at home; `why` says the reason.
+ * - `walk_home`: walking home (no role, or to wait at home); `walk_to_work`: walking to the place of
+ *   work (a zone, the building ground, home for a storekeeper); `walk_to_pile`: walking to a pile to
+ *   fetch a load spoken for; `carry`: carrying a load (logs or raw tar to the site; the crop home).
+ * - The work at a place, by its tier 1 task: `fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
+ *   and for the farmer's one task `farm` the three steps of the year `sow`, `tend`, `reap`; `store`.
+ * Steps 20 and 21 add the direct orders, the routine and the recall.
+ */
+export const MEMBER_DOINGS = Object.freeze([
+  'idle',
+  'walk_home',
+  'walk_to_work',
+  'walk_to_pile',
+  'carry',
+  'fell',
+  'hew',
+  'join',
+  'gather_tar',
+  'boil_tar',
+  'coat',
+  'sow',
+  'tend',
+  'reap',
+  'store',
+] as const);
+export type DoingId = (typeof MEMBER_DOINGS)[number];
+
+/**
+ * docs/rtwp-rules.md section 5: why a member is idle or waiting, or why they do a later line of their
+ * role's loop than the first (a feller who hauls because no timber is left: `no_timber`).
+ * - `no_role`: no role; the member stays at home.
+ * - `no_way`: no way leads to the place of work, or a load cannot be brought in from where they are.
+ * - `zone_unsafe`, `zone_threatened`: the zone's land lies in a region that is `unsafe`, or
+ *   `threatened` while the member is not there; the member waits at home.
+ * - `no_timber`: no standing timber left in a feller's zone; `no_pile`: no pile a hauler can fetch from.
+ * - `no_logs`, `no_beams`, `no_raw_tar`, `no_pitch`: the material is not at hand at the site.
+ * - `design_not_set`: the current stage waits for a design section; `skill_missing`: its skill is not
+ *   learned; `not_timber_stage`, `not_coating_stage`: the current stage is not one the joiner or the
+ *   pitch worker builds (or every stage is finished).
+ * - `fields_need_nothing`: in `fallow`, or the household's fields need no sowing or tending.
+ * - `stores_full`: the ark's stores hold their target; `larder_low`: the larder holds no more than
+ *   the food kept back for the household's meal and the smith.
+ * - `role_pending`: round 1 of step 19 only. The joiner, the pitch worker, the farmer and the
+ *   storekeeper wait at home until round 2 builds their loops; the id goes with that round.
+ */
+export const IDLE_REASONS = Object.freeze([
+  'no_role',
+  'no_way',
+  'zone_unsafe',
+  'zone_threatened',
+  'no_timber',
+  'no_pile',
+  'no_logs',
+  'no_beams',
+  'no_raw_tar',
+  'no_pitch',
+  'design_not_set',
+  'skill_missing',
+  'not_timber_stage',
+  'not_coating_stage',
+  'fields_need_nothing',
+  'stores_full',
+  'larder_low',
+  'role_pending',
+] as const);
+export type WhyId = (typeof IDLE_REASONS)[number];
+
+/** docs/rtwp-rules.md sections 5, 8 and 9: what a member carries: logs or raw tar to the site, the crop home. */
+export const LOAD_CARGOS = Object.freeze(['logs', 'raw_tar', 'food'] as const);
+export type LoadCargo = (typeof LOAD_CARGOS)[number];
+
+/**
+ * docs/rtwp-rules.md section 4: why a role or a zone is refused.
+ * - `invalid_value`: no such member or role, or a zone that is not a point on the map in whole millimetres.
+ * - `skill_missing`: the role needs a skill that is not learned (`joiner`: `carpentry`,
+ *   `pitch_worker`: `tar_boiling`, `storekeeper`: `food_drying`); `compartments_not_built`: the
+ *   storekeeper needs the compartments finished and checked.
+ * - `no_role`: a zone for a member who has no role.
+ * - `zone_needed`: the role works in a zone and none was given; `zone_not_used`: a zone for a role
+ *   that works at the building ground or at home.
+ * - `zone_empty`: no land of the fitting kind lies within the zone's reach; `unexplored`: all of it
+ *   is unexplored; `region_unsafe`: all that is explored lies in an `unsafe` region;
+ *   `region_threatened`: all that is left lies in a `threatened` region the member is not in (step 21
+ *   lets the interface ask and accept it).
+ */
+export const ROLE_REFUSALS = Object.freeze([
+  'invalid_value',
+  'skill_missing',
+  'compartments_not_built',
+  'no_role',
+  'zone_needed',
+  'zone_not_used',
+  'zone_empty',
+  'unexplored',
+  'region_unsafe',
+  'region_threatened',
+] as const);
+export type RoleRefusal = (typeof ROLE_REFUSALS)[number];
+
 /**
  * Section 20 (decision 104): what an order's outlook names as given or taken (`orderOutlook`).
  * Stocks at the site and home: `logs`, `beams`, `raw_tar`, `pitch`, `larder`, `stores`. On the

@@ -18,8 +18,9 @@ function regionOf(r: RegionState, season: number): RtRegion {
 /**
  * A new campaign in real time at tick 0, the first tick of the sowing season of year 1: every value
  * is read from `newGame`, so the two engines start alike (the turn 0 is season 0, a turn is a season's
- * index), with everybody at home. The commission is in `lastEvents`. The campaign starts paused; the
- * controller asks for ticks.
+ * index), with everybody at home, in no role and with no zone, carrying nothing (rules section 4),
+ * and the fields with nothing reaped or bundled. The commission is in `lastEvents`. The campaign
+ * starts paused; the controller asks for ticks.
  */
 export function newRtGame(seed: number): RtState {
   const g = newGame(seed);
@@ -29,12 +30,23 @@ export function newRtGame(seed: number): RtState {
     seed: g.seed,
     tick: 0,
     complete: g.complete,
-    members: g.members.map((m) => ({ id: m.id, practice: m.practice, place: home })),
+    members: g.members.map((m) => ({
+      id: m.id,
+      practice: m.practice,
+      where: { kind: 'place', hex: home },
+      route: [],
+      role: null,
+      zone: null,
+      doing: 'idle',
+      why: 'no_role',
+      load: null,
+      job: { claim: null, walkTicks: 0, field: -1 },
+    })),
     stock: g.stock,
     tools: g.tools,
     piles: g.piles,
     timber: g.timber,
-    fields: g.fields,
+    fields: g.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: 0, bundled: 0 })),
     explored: g.explored,
     regions: g.regions.map((r) => regionOf(r, season)),
     violence: g.violence,

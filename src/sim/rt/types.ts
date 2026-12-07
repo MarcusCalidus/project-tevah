@@ -1,6 +1,25 @@
-import type { DesignRefusal, EventId, MemberId, PracticeGroup, RegionId, RegionStatus, RtEventId, SectionId, SkillId, StageId, ToolSet } from '../ids.ts';
+import type {
+  Cargo,
+  DesignRefusal,
+  DoingId,
+  EventId,
+  LoadCargo,
+  MemberId,
+  PracticeGroup,
+  RegionId,
+  RegionStatus,
+  RoleId,
+  RoleRefusal,
+  RtEventId,
+  SectionId,
+  SkillId,
+  StageId,
+  ToolSet,
+  WhyId,
+} from '../ids.ts';
 import type { SectionValues } from '../design.ts';
 import type { DesignValues, Disagreement, Failure, FieldState, Params, Pile } from '../types.ts';
+import type { Point } from './geometry.ts';
 
 /*
  * The state of the engine in real time (docs/rtwp-rules.md). Plain JSON data: it survives
@@ -15,15 +34,69 @@ export interface RtEvent {
 }
 
 /**
- * A member of the household. Step 19 adds the role, the zone, what the member is doing, the walk and
- * the load; step 20 the direct order.
+ * Where a member is (rules section 2): at a place (home, the building ground, a piece of land in a
+ * zone, a settlement's edge), named by the hex it lies in; or on a way, on the stretch from the
+ * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it. A
+ * direction is the two hexes, never an angle (rules section 16).
  */
+export type RtWhere =
+  | { readonly kind: 'place'; readonly hex: number }
+  | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number };
+
+/** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
+export interface RtLoad {
+  readonly cargo: LoadCargo;
+  readonly amount: number;
+}
+
+/** A load a hauler has spoken for on setting out (rules section 5): the pile's hex, the cargo and the amount. */
+export interface RtClaim {
+  readonly hex: number;
+  readonly cargo: Cargo;
+  readonly amount: number;
+}
+
+/** What a member's loop remembers between ticks. Plain data. */
+export interface RtJob {
+  /** The load spoken for on the way to a pile, or null. */
+  readonly claim: RtClaim | null;
+  /**
+   * The ticks walked so far for the load being fetched and brought in: practice in `haul` when it
+   * arrives at the site (rules section 9). Back to 0 when the load arrives or the errand is dropped.
+   */
+  readonly walkTicks: number;
+  /** The field whose bundled crop a farmer carries home, or −1 (rules section 8; round 2 of step 19). */
+  readonly field: number;
+}
+
+/** A member of the household (rules sections 2, 4, 5 and 9). Step 20 adds the direct order. */
 export interface RtMember {
   readonly id: MemberId;
-  /** Practice points per group (tier 1 section 3). */
+  /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
   readonly practice: Readonly<Record<PracticeGroup, number>>;
-  /** The hex of the place the member is at (rules section 2). In step 18 everybody is at home. */
-  readonly place: number;
+  readonly where: RtWhere;
+  /** The hexes still to pass after `where.to`, down to the walk's target; empty at a place. */
+  readonly route: readonly number[];
+  /** The standing role (rules section 4), or null: the member stays at home. */
+  readonly role: RoleId | null;
+  /** The point of the role's work zone in whole millimetres, or null. Its reach comes from the role; what it takes in follows the map and is never stored. */
+  readonly zone: Point | null;
+  /** What the member does in this tick (rules sections 5 and 17). */
+  readonly doing: DoingId;
+  /** Why the member is idle or waiting, or why they do a later line of their loop than the first; null otherwise. */
+  readonly why: WhyId | null;
+  readonly load: RtLoad | null;
+  readonly job: RtJob;
+}
+
+/**
+ * A field in real time (rules section 8): tier 1's `sown` and `tended`, and what was `reaped` of this
+ * year's crop and still lies `bundled` at the field. Round 2 of step 19 reaps and carries; until then
+ * both stay 0.
+ */
+export interface RtField extends FieldState {
+  readonly reaped: number;
+  readonly bundled: number;
 }
 
 /** A region and its state (rules section 11). */
@@ -42,19 +115,20 @@ export interface RtRegion {
 
 /**
  * The whole state of a campaign in real time. It carries what `GameState` carries, with `tick` in
- * place of `turn`, regions with `changeAt`, members with their `place`, the two seasons named by
- * their index in place of the two turns, and no report.
+ * place of `turn`, regions with `changeAt`, members with where they are, their role, zone, walk and
+ * load, fields with their reaped and bundled crop, the two seasons named by their index in place of
+ * the two turns, and no report.
  *
- * Left out until a later step adds them: roles, zones, walks and loads (step 19); the standing
- * routine and what it counts, `worshipNeglect`, `restNeglect`, `lastWorship`, `nextTopic` and
- * `preparedUntil` (step 20); the alert and the recall (step 21).
+ * Left out until a later step adds them: the standing routine and what it counts, `worshipNeglect`,
+ * `restNeglect`, `lastWorship`, `nextTopic`, `preparedUntil` and the skill in focus (step 20); the
+ * alert, the recall and the consent to a threatened region (step 21).
  */
 export interface RtState {
   /** Campaign seed: drives every random draw (rules section 16). */
   readonly seed: number;
   /** Ticks since the campaign began: tick 0 is the first tick of the sowing season of year 1. */
   readonly tick: number;
-  /** True once the end of tier 1 is reached (tier 1 section 19). Never set in step 18. */
+  /** True once the end of tier 1 is reached (tier 1 section 19). Round 2 of step 19 sets it. */
   readonly complete: boolean;
   readonly members: readonly RtMember[];
   /** Stocks at the site and the home (tier 1 sections 5 and 9). */
@@ -71,7 +145,7 @@ export interface RtState {
   readonly piles: readonly Pile[];
   /** Logs standing on each hex (0 except on forest hexes), by hex index. */
   readonly timber: readonly number[];
-  readonly fields: readonly FieldState[];
+  readonly fields: readonly RtField[];
   /** 1 where the hex is explored, by hex index. */
   readonly explored: readonly number[];
   readonly regions: readonly RtRegion[];
@@ -96,7 +170,7 @@ export interface RtState {
   readonly passed: readonly SectionId[];
   /** Material built into each stage. */
   readonly built: Readonly<Record<StageId, number>>;
-  /** Material built into stages in each of the last four seasons, oldest first. Step 19 fills it, when work is done. */
+  /** Material built into stages in each of the last four seasons, oldest first. Round 2 of step 19 fills it, when stages are built. */
   readonly recentBuilt: readonly number[];
   /** The events of the tick that led to this state (at tick 0: the commission). */
   readonly lastEvents: readonly RtEvent[];
@@ -107,11 +181,21 @@ export type TickResult =
   | { readonly ok: true; readonly state: RtState; readonly events: readonly RtEvent[] }
   | { readonly ok: false; readonly failure: Failure };
 
-/** An action of the player, carried out at once by `act` (rules section 4). Step 18 has one. */
-export type RtAction = { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues };
+/**
+ * An action of the player, carried out at once by `act` (rules section 4).
+ * - `set_design`: a design change (tier 1 section 8).
+ * - `set_role`: gives a member a role, with its zone where the role works in one (`zone` may be left
+ *   out for a hauler, and for a farmer, who then gets the household's fields); `role: null` sends the
+ *   member home.
+ * - `set_zone`: moves the zone of the member's role; `null` takes it away where the role allows that.
+ */
+export type RtAction =
+  | { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues }
+  | { readonly type: 'set_role'; readonly member: MemberId; readonly role: RoleId | null; readonly zone?: Point | null }
+  | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null };
 
 /** Why an action is refused. */
-export type ActRefusal = DesignRefusal;
+export type ActRefusal = DesignRefusal | RoleRefusal;
 
 /** Result of `act`: the state with the action carried out, or the reason it was refused (and no state). */
 export type ActResult = { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: ActRefusal };
