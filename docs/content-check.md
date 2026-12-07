@@ -47,114 +47,116 @@ These are points an agent could not settle. They are not content items. The page
 
 ## Items
 
-- [ ] `term.members` · term · Genesis 7:13 · en:39ed4de2 · de:7dfe8156
-- [ ] `term.seasons` · term · - · en:086b87db · de:1e96325c
-- [ ] `term.stages` · term · Genesis 6:14-16 · en:944cdccf · de:55edd589
-- [ ] `term.design` · term · Genesis 6:14-16 · en:ef774c6a · de:8f8fc634
-- [ ] `term.resources` · term · Genesis 6:14, 21 · en:4f84282c · de:b1f43521
-- [ ] `term.tools` · term · - · en:5f703603 · de:212529d4
-- [ ] `term.smith` · term · - · en:7b3498e9 · de:14602bc8
-- [ ] `term.glossary` · term · Genesis 6:14, 15 · en:c03e40ca · de:ce40ae5d
-- [ ] `term.regions` · term · - · en:be47531d · de:ff3ad410
-- [ ] `event.commission` · event · Genesis 6:11; Genesis 6:13-18 · en:424ee209 · de:46269fd3
-- [ ] `instruction.reason` · instruction · Genesis 6:13, 17 · en:37f389cd · de:36aebd72
-- [ ] `instruction.hull` · instruction · Genesis 6:14, 15 · en:0c140b5f · de:90a0506d
-- [ ] `instruction.compartments` · instruction · Genesis 6:14 · en:d781b60a · de:52001c30
-- [ ] `instruction.coating` · instruction · Genesis 6:14 · en:e528dfce · de:3026fb38
-- [ ] `instruction.decks` · instruction · Genesis 6:16 · en:c3ff22b8 · de:c2676bea
-- [ ] `instruction.window` · instruction · Genesis 6:16 · en:1fd62d84 · de:98d78160
-- [ ] `instruction.door` · instruction · Genesis 6:16 · en:ac3e86e6 · de:418176ca
-- [ ] `instruction.household` · instruction · Genesis 6:18 · en:0455a84f · de:83fb20a3
-- [ ] `instruction.animals` · instruction · Genesis 6:19, 20 · en:e2a3c053 · de:6be84ecc
-- [ ] `instruction.food` · instruction · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
-- [ ] `instruction.did_so` · instruction · Genesis 6:22 · en:f6bd0e95 · de:bb275cb9
-- [ ] `failure.headline` · failure · Genesis 6:22 · en:611752bc · de:41df5df6
-- [ ] `failure.food_out` · failure · Genesis 6:21 · en:05ad0e11 · de:036bacaa
-- [ ] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:4da7af92
-- [ ] `failure.design_mismatch` · failure · Genesis 6:14-16, 22 · en:a5248e70 · de:0d018e42
-- [ ] `failure.unity_lost` · failure · - · en:f2e34b9f · de:5b6e77e7
-- [ ] `event.nephilim_event_1` · event · Genesis 6:11 · en:68e12b7a · de:6e1a7867
-- [ ] `event.nephilim_event_2` · event · Genesis 6:11 · en:620ae291 · de:70f79fbb
-- [ ] `event.nephilim_event_3` · event · Genesis 6:11 · en:d676776a · de:ecd18471
-- [ ] `event.nephilim_event_4` · event · Genesis 6:11 · en:72fde77a · de:636218fc
-- [ ] `event.lamech_death` · event · Genesis 5:28-31 · en:75ad29b6 · de:c0ea1654
-- [ ] `event.warn_reminder` · event · 2 Peter 2:5 · en:e8fa949f · de:db5edde2
-- [ ] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
-- [ ] `event.disagreement` · event · - · en:aeb1fb59 · de:37757527
-- [ ] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
-- [ ] `event.complete` · event · - · en:f12d6a22 · de:f62f5642
-- [ ] `event.smith_offer` · event · - · en:bcc065af · de:87e9d2bb
-- [ ] `response.ridicule` · response · - · en:0680b7e3 · de:660670d8
-- [ ] `response.indifference` · response · Matthew 24:38, 39 · en:0cfb4a0a · de:1d7e73a2
-- [ ] `worship.formats` · worship · - · en:80725ff5 · de:42263522
-- [ ] `worship.topic.creation` · worship · Genesis 1 · en:39858a38 · de:b6aa7a19
-- [ ] `worship.topic.garden` · worship · Genesis 2 · en:6065614c · de:17adae4d
-- [ ] `worship.topic.promise` · worship · Genesis 3:14, 15 · en:899027cf · de:68f3e6c4
-- [ ] `worship.topic.abel` · worship · Genesis 4:2-10 · en:eb45d1d7 · de:05806f17
-- [ ] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:eb52adc5 · de:3f3106ef
-- [ ] `worship.topic.ark_instructions` · worship · Genesis 6:14-22 · en:5773e5e7 · de:37da406a
-- [ ] `worship.prayer` · worship · - · en:f633ea86 · de:8c42551c
-- [ ] `worship.prepare.ridicule` · worship · - · en:c1b4e348 · de:bbe9f25d
-- [ ] `worship.prepare.violence` · worship · - · en:af72ea4e · de:a6cc1b59
-- [ ] `note.intro` · note · - · en:5fdb0559 · de:d41929fb
-- [ ] `note.independent` · note · - · en:e1ab6891 · de:05ad721b
-- [ ] `note.account.violence` · note · Genesis 6:4, 11, 12 · en:3461dbcf · de:849c28f8
-- [ ] `note.account.commission` · note · Genesis 6:18 · en:6df44a86 · de:7bc02bec
-- [ ] `note.account.size` · note · Genesis 6:14, 15 · en:c1e307a6 · de:9dc3b376
-- [ ] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
-- [ ] `note.account.decks_window_door` · note · Genesis 6:16 · en:1af498fb · de:d27676a7
-- [ ] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
-- [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:6c7bb1f4
-- [ ] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
-- [ ] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
-- [ ] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
-- [ ] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
-- [ ] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
-- [ ] `note.assumption.seasons` · note · - · en:dd6d787f · de:4f661328
-- [ ] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
-- [ ] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
-- [ ] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
-- [ ] `note.assumption.practice` · note · - · en:cc549b3c · de:8a76c2ae
-- [ ] `note.assumption.amounts` · note · - · en:ddecd414 · de:8f1b30db
-- [ ] `note.assumption.build_order` · note · Genesis 6:14-16 · en:2cce6dd8 · de:aead844b
-- [ ] `note.assumption.building_site` · note · Genesis 6:15 · en:722abe52 · de:543bf163
-- [ ] `note.assumption.design_options` · note · - · en:907b1306 · de:877f4627
-- [ ] `note.assumption.forest` · note · - · en:1ec9823e · de:6b9685f9
-- [ ] `note.assumption.food` · note · Genesis 6:21 · en:0fa5b0ff · de:303432a3
-- [ ] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
-- [ ] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
-- [ ] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
-- [ ] `note.assumption.nephilim_shown` · note · Genesis 6:4 · en:aa3e1646 · de:42b5f33f
-- [ ] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:51c5e556 · de:48e31951
-- [ ] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
-- [ ] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
-- [ ] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
-- [ ] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
-- [ ] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
-- [ ] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
-- [ ] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
-- [ ] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
-- [ ] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
-- [ ] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
-- [ ] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
-- [ ] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
-- [ ] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
-- [ ] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
-- [ ] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
-- [ ] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
-- [ ] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
-- [ ] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
-- [ ] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:67f9d925 · de:91a7b6d2
-- [ ] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
-- [ ] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
-- [ ] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
-- [ ] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
-- [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:308755f0
-- [ ] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
-- [ ] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:0d5c471f
-- [ ] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:ca9004e8
-- [ ] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
-- [ ] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
+**Cleared on 2026-12-07 by Marco, all 108 items** (decision 151). He was given a review page with every item's English and German wording and a link to each reference in the Study Edition; he wrote "all text agreed", and, asked what to record, with what clearing means stated to him, chose "Clear all 108 as checked". The marks below were set by the lead agent on that word, as the one exception to the rule above that an agent never sets `[x]`; from here on the rule stands again. The open questions above are not answered by it: he asked to see them as a list first, and an item whose text changes for one of them is `needs-check` again.
+
+- [x] `term.members` · term · Genesis 7:13 · en:39ed4de2 · de:7dfe8156
+- [x] `term.seasons` · term · - · en:086b87db · de:1e96325c
+- [x] `term.stages` · term · Genesis 6:14-16 · en:944cdccf · de:55edd589
+- [x] `term.design` · term · Genesis 6:14-16 · en:ef774c6a · de:8f8fc634
+- [x] `term.resources` · term · Genesis 6:14, 21 · en:4f84282c · de:b1f43521
+- [x] `term.tools` · term · - · en:5f703603 · de:212529d4
+- [x] `term.smith` · term · - · en:7b3498e9 · de:14602bc8
+- [x] `term.glossary` · term · Genesis 6:14, 15 · en:c03e40ca · de:ce40ae5d
+- [x] `term.regions` · term · - · en:be47531d · de:ff3ad410
+- [x] `event.commission` · event · Genesis 6:11; Genesis 6:13-18 · en:424ee209 · de:46269fd3
+- [x] `instruction.reason` · instruction · Genesis 6:13, 17 · en:37f389cd · de:36aebd72
+- [x] `instruction.hull` · instruction · Genesis 6:14, 15 · en:0c140b5f · de:90a0506d
+- [x] `instruction.compartments` · instruction · Genesis 6:14 · en:d781b60a · de:52001c30
+- [x] `instruction.coating` · instruction · Genesis 6:14 · en:e528dfce · de:3026fb38
+- [x] `instruction.decks` · instruction · Genesis 6:16 · en:c3ff22b8 · de:c2676bea
+- [x] `instruction.window` · instruction · Genesis 6:16 · en:1fd62d84 · de:98d78160
+- [x] `instruction.door` · instruction · Genesis 6:16 · en:ac3e86e6 · de:418176ca
+- [x] `instruction.household` · instruction · Genesis 6:18 · en:0455a84f · de:83fb20a3
+- [x] `instruction.animals` · instruction · Genesis 6:19, 20 · en:e2a3c053 · de:6be84ecc
+- [x] `instruction.food` · instruction · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
+- [x] `instruction.did_so` · instruction · Genesis 6:22 · en:f6bd0e95 · de:bb275cb9
+- [x] `failure.headline` · failure · Genesis 6:22 · en:611752bc · de:41df5df6
+- [x] `failure.food_out` · failure · Genesis 6:21 · en:05ad0e11 · de:036bacaa
+- [x] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:4da7af92
+- [x] `failure.design_mismatch` · failure · Genesis 6:14-16, 22 · en:a5248e70 · de:0d018e42
+- [x] `failure.unity_lost` · failure · - · en:f2e34b9f · de:5b6e77e7
+- [x] `event.nephilim_event_1` · event · Genesis 6:11 · en:68e12b7a · de:6e1a7867
+- [x] `event.nephilim_event_2` · event · Genesis 6:11 · en:620ae291 · de:70f79fbb
+- [x] `event.nephilim_event_3` · event · Genesis 6:11 · en:d676776a · de:ecd18471
+- [x] `event.nephilim_event_4` · event · Genesis 6:11 · en:72fde77a · de:636218fc
+- [x] `event.lamech_death` · event · Genesis 5:28-31 · en:75ad29b6 · de:c0ea1654
+- [x] `event.warn_reminder` · event · 2 Peter 2:5 · en:e8fa949f · de:db5edde2
+- [x] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
+- [x] `event.disagreement` · event · - · en:aeb1fb59 · de:37757527
+- [x] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
+- [x] `event.complete` · event · - · en:f12d6a22 · de:f62f5642
+- [x] `event.smith_offer` · event · - · en:bcc065af · de:87e9d2bb
+- [x] `response.ridicule` · response · - · en:0680b7e3 · de:660670d8
+- [x] `response.indifference` · response · Matthew 24:38, 39 · en:0cfb4a0a · de:1d7e73a2
+- [x] `worship.formats` · worship · - · en:80725ff5 · de:42263522
+- [x] `worship.topic.creation` · worship · Genesis 1 · en:39858a38 · de:b6aa7a19
+- [x] `worship.topic.garden` · worship · Genesis 2 · en:6065614c · de:17adae4d
+- [x] `worship.topic.promise` · worship · Genesis 3:14, 15 · en:899027cf · de:68f3e6c4
+- [x] `worship.topic.abel` · worship · Genesis 4:2-10 · en:eb45d1d7 · de:05806f17
+- [x] `worship.topic.enoch` · worship · Genesis 5:21-24; Jude 14, 15 · en:eb52adc5 · de:3f3106ef
+- [x] `worship.topic.ark_instructions` · worship · Genesis 6:14-22 · en:5773e5e7 · de:37da406a
+- [x] `worship.prayer` · worship · - · en:f633ea86 · de:8c42551c
+- [x] `worship.prepare.ridicule` · worship · - · en:c1b4e348 · de:bbe9f25d
+- [x] `worship.prepare.violence` · worship · - · en:af72ea4e · de:a6cc1b59
+- [x] `note.intro` · note · - · en:5fdb0559 · de:d41929fb
+- [x] `note.independent` · note · - · en:e1ab6891 · de:05ad721b
+- [x] `note.account.violence` · note · Genesis 6:4, 11, 12 · en:3461dbcf · de:849c28f8
+- [x] `note.account.commission` · note · Genesis 6:18 · en:6df44a86 · de:7bc02bec
+- [x] `note.account.size` · note · Genesis 6:14, 15 · en:c1e307a6 · de:9dc3b376
+- [x] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
+- [x] `note.account.decks_window_door` · note · Genesis 6:16 · en:1af498fb · de:d27676a7
+- [x] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
+- [x] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:6c7bb1f4
+- [x] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
+- [x] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
+- [x] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
+- [x] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
+- [x] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
+- [x] `note.assumption.seasons` · note · - · en:dd6d787f · de:4f661328
+- [x] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
+- [x] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
+- [x] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
+- [x] `note.assumption.practice` · note · - · en:cc549b3c · de:8a76c2ae
+- [x] `note.assumption.amounts` · note · - · en:ddecd414 · de:8f1b30db
+- [x] `note.assumption.build_order` · note · Genesis 6:14-16 · en:2cce6dd8 · de:aead844b
+- [x] `note.assumption.building_site` · note · Genesis 6:15 · en:722abe52 · de:543bf163
+- [x] `note.assumption.design_options` · note · - · en:907b1306 · de:877f4627
+- [x] `note.assumption.forest` · note · - · en:1ec9823e · de:6b9685f9
+- [x] `note.assumption.food` · note · Genesis 6:21 · en:0fa5b0ff · de:303432a3
+- [x] `note.assumption.unsafe_regions` · note · - · en:5f5ec85f · de:06d80813
+- [x] `note.assumption.violence_rising` · note · - · en:6b3fa489 · de:7dab5b12
+- [x] `note.assumption.violence_events` · note · Genesis 6:4, 11 · en:5e945100 · de:5ac90312
+- [x] `note.assumption.nephilim_shown` · note · Genesis 6:4 · en:aa3e1646 · de:42b5f33f
+- [x] `note.assumption.settlement_people` · note · Matthew 24:38, 39 · en:51c5e556 · de:48e31951
+- [x] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
+- [x] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
+- [x] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
+- [x] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
+- [x] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
+- [x] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
+- [x] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
+- [x] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
+- [x] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
+- [x] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
+- [x] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
+- [x] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
+- [x] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
+- [x] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
+- [x] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
+- [x] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
+- [x] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
+- [x] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
+- [x] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:67f9d925 · de:91a7b6d2
+- [x] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
+- [x] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
+- [x] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
+- [x] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
+- [x] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:308755f0
+- [x] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
+- [x] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:0d5c471f
+- [x] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:ca9004e8
+- [x] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
+- [x] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
 
 ## Looked up
 
