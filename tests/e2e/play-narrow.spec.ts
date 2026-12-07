@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, withWideFont } from './fixtures.ts';
-import { dialog, expectLayout, expectMiddleFree, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
@@ -37,6 +37,14 @@ async function openFromStrip(page: Page, name: 'skills' | 'notes' | 'menu'): Pro
   await expect(page.locator('.popover')).toBeVisible();
   await expectLayout(page, `the more card before ${name}`);
   await page.locator(`[data-focus="more-${name}"]`).click();
+}
+
+// The names of the six stocks: shown on `mid` (an upright tablet, the project tablet-portrait), not on `narrow` (desktop-narrow, tablet-slide-over).
+for (const lang of LANGS) {
+  test(`the six stocks show their names on the upright tablet and not in the narrow windows, whole, in one row, also with a wide font and large numbers, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    await expectStockNames(page, lang);
+  });
 }
 
 for (const fixture of FIXTURES) {
