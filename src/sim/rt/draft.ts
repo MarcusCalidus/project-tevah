@@ -52,15 +52,22 @@ export function working(base: RtState): Working {
   };
 }
 
+/** A record as it was, where none of its values changed, so that it stays the base's own (frozen) object. */
+function kept<T extends object>(now: T, was: T): T {
+  for (const key of Object.keys(now) as (keyof T)[]) if (now[key] !== was[key]) return now;
+  return was;
+}
+
 /** The state the working copy stands for. Parts that were not written are the base's own. */
 export function stateOf(w: Working): RtState {
+  const members = w.members.map((m, i) => kept(m, w.base.members[i] ?? m));
   return {
     ...w.base,
-    members: w.members,
-    stock: w.stock,
-    tools: w.tools,
-    skillPoints: w.skillPoints,
-    built: w.built,
+    members: members.every((m, i) => m === w.base.members[i]) ? w.base.members : members,
+    stock: kept(w.stock, w.base.stock),
+    tools: kept(w.tools, w.base.tools),
+    skillPoints: kept(w.skillPoints, w.base.skillPoints),
+    built: kept(w.built, w.base.built),
     seasonBuilt: w.seasonBuilt,
     explored: w.explored,
     timber: w.timber,

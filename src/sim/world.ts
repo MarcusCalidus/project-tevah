@@ -124,7 +124,16 @@ export function isSealed(value: unknown): boolean {
 export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object' && !sealed.has(value)) {
     Object.freeze(value);
-    for (const v of Object.values(value as object)) deepFreeze(v);
+    if (Array.isArray(value)) {
+      // The same walk as below, without a copy of the array: long arrays of numbers (timber, the
+      // explored land) are frozen on every tick of the engine in real time.
+      for (let i = 0; i < value.length; i++) {
+        const v: unknown = value[i];
+        if (v !== null && typeof v === 'object') deepFreeze(v);
+      }
+    } else {
+      for (const v of Object.values(value as object)) deepFreeze(v);
+    }
     sealed.add(value);
   }
   return value;

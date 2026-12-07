@@ -4,7 +4,6 @@ import { CROP_LOAD, STORE_RESERVE } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
 import { BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
-import { currentStage, stageAmount, stageReady } from '../design.ts';
 import type { WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { changeField, changePile, fieldAt, pileAmount, stateOf, takeTimber, working } from './draft.ts';
@@ -14,6 +13,7 @@ import { claimedByOthers, cropLeft, decide, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import type { RtJob, RtState } from './types.ts';
 import { setOff, walkTick } from './walk.ts';
+import { currentOf, factsOf } from './stages.ts';
 import { hexOfMember } from './zones.ts';
 
 /*
@@ -63,7 +63,8 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
   m.why = step.why;
   // A walk for a load keeps the ticks walked for it so far; anything else ends the errand.
   const hauling = step.kind === 'go' && (step.doing === 'walk_to_pile' || step.doing === 'carry');
-  m.job = { ...m.job, claim: null, walkTicks: hauling ? m.job.walkTicks : 0 };
+  const walkTicks = hauling ? m.job.walkTicks : 0;
+  if (m.job.claim !== null || m.job.walkTicks !== walkTicks) m.job = { ...m.job, claim: null, walkTicks };
   if (step.kind === 'work') {
     m.doing = step.doing;
     return;
@@ -198,9 +199,10 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   for (const m of workers) teams.set(key(m), (teams.get(key(m)) ?? 0) + 1);
   const base = w.base;
   const factors = { learned: base.learned, tools: base.tools, unity: base.unity };
-  const stage = currentStage(base);
+  const stage = currentOf(base);
+  const facts = factsOf(base.design);
   const room = (): number => {
-    const amount = stage && stageReady(base.design, stage) ? stageAmount(base.design, stage) : null;
+    const amount = stage && facts.ready[stage] ? (facts.amount[stage] ?? null) : null;
     return stage && amount !== null ? Math.max(0, amount - w.built[stage]) : 0;
   };
   for (const m of workers) {

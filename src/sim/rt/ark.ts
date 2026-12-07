@@ -1,10 +1,10 @@
 import { STORES_TARGET } from '../data/food.ts';
 import { SKILL_DEFS } from '../data/skills.ts';
 import { STAGE_EPSILON } from '../data/stages.ts';
-import { currentStage, designMissingFor, sectionMatches, sectionStages, stageFinished, stageList } from '../design.ts';
 import { DESIGN_SECTIONS, TOOL_SETS } from '../ids.ts';
 import type { SectionId, StageId } from '../ids.ts';
 import { toolWordOf } from '../work.ts';
+import { currentOf, factsOf, isFinished } from './stages.ts';
 import type { RtEvent, RtState, TickResult } from './types.ts';
 
 /*
@@ -15,9 +15,9 @@ import type { RtEvent, RtState, TickResult } from './types.ts';
 
 /** The stage the ark waits on and the sections it waits for, or null when it can be worked on (or all is built). */
 function waiting(state: Pick<RtState, 'design' | 'built'>): { readonly stage: StageId; readonly missing: readonly SectionId[] } | null {
-  const stage = currentStage(state);
+  const stage = currentOf(state);
   if (stage === null) return null;
-  const missing = designMissingFor(state.design, stage);
+  const missing = factsOf(state.design).missing[stage] ?? [];
   return missing.length > 0 ? { stage, missing } : null;
 }
 
@@ -39,15 +39,16 @@ function waiting(state: Pick<RtState, 'design' | 'built'>): { readonly stage: St
  */
 export function closeTick(before: RtState, after: RtState): TickResult {
   const events: RtEvent[] = [];
-  for (const stage of stageList(after.design)) {
-    if (stageFinished(after, stage) && !stageFinished(before, stage)) events.push({ id: 'stage_finished', params: { stage } });
+  const facts = factsOf(after.design);
+  for (const stage of facts.list) {
+    if (isFinished(after, stage) && !isFinished(before, stage)) events.push({ id: 'stage_finished', params: { stage } });
   }
   const passed = [...after.passed];
   for (const section of DESIGN_SECTIONS) {
     if (passed.includes(section)) continue;
-    const stages = sectionStages(after.design, section);
-    if (stages.length === 0 || !stages.every((st) => stageFinished(after, st))) continue;
-    if (!sectionMatches(after.design, section)) return { ok: false, failure: { id: 'design_mismatch', params: { section } } };
+    const stages = facts.sections[section];
+    if (stages.length === 0 || !stages.every((st) => isFinished(after, st))) continue;
+    if (!facts.matches[section]) return { ok: false, failure: { id: 'design_mismatch', params: { section } } };
     passed.push(section);
     events.push({ id: 'section_passed', params: { section } });
   }

@@ -84,7 +84,7 @@ describe('rules section 16: exact arithmetic in every file a tick runs through',
 
   it('walks the import closure of src/sim/rt/index.ts', () => {
     // The files the engine is built on are in it, and it stays inside src/sim.
-    for (const f of ['src/sim/world.ts', 'src/sim/hex.ts', 'src/sim/design.ts', 'src/sim/random.ts', 'src/sim/mapgen.ts', 'src/sim/paths.ts', 'src/sim/newgame.ts', 'src/sim/work.ts', 'src/sim/status.ts', 'src/sim/data/rt.ts', 'src/sim/rt/tick.ts', 'src/sim/rt/walk.ts', 'src/sim/rt/loops.ts', 'src/sim/rt/members.ts', 'src/sim/rt/ark.ts', 'src/sim/rt/view.ts']) {
+    for (const f of ['src/sim/world.ts', 'src/sim/hex.ts', 'src/sim/design.ts', 'src/sim/random.ts', 'src/sim/mapgen.ts', 'src/sim/paths.ts', 'src/sim/newgame.ts', 'src/sim/work.ts', 'src/sim/status.ts', 'src/sim/data/rt.ts', 'src/sim/rt/tick.ts', 'src/sim/rt/walk.ts', 'src/sim/rt/loops.ts', 'src/sim/rt/members.ts', 'src/sim/rt/ark.ts', 'src/sim/rt/stages.ts', 'src/sim/rt/view.ts']) {
       expect(files).toContain(f);
     }
     // The season's resolution, with its forecast, stays out of it.

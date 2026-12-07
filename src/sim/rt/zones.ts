@@ -4,6 +4,7 @@ import { HEX_COUNT, neighbours } from '../hex.ts';
 import type { RegionId, RegionStatus, RoleId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import type { Pile } from '../types.ts';
+import { isSealed } from '../world.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import type { RtMember, RtState } from './types.ts';
@@ -121,9 +122,15 @@ export function fittingLand(state: Pick<RtState, 'timber' | 'piles'>, kind: Zone
   }
 }
 
-/** The state of every region, by id. */
+const statusCache = new WeakMap<RtState['regions'], Readonly<Record<RegionId, RegionStatus>>>();
+
+/** The state of every region, by id; cached for regions the core sealed. */
 export function regionStatuses(regions: RtState['regions']): Readonly<Record<RegionId, RegionStatus>> {
-  return Object.fromEntries(regions.map((r) => [r.id, r.status])) as Record<RegionId, RegionStatus>;
+  const known = statusCache.get(regions);
+  if (known) return known;
+  const statuses = Object.fromEntries(regions.map((r) => [r.id, r.status])) as Record<RegionId, RegionStatus>;
+  if (isSealed(regions)) statusCache.set(regions, statuses);
+  return statuses;
 }
 
 /** Why a zone takes in nothing (rules section 4): the first of these that leaves no land, in this order. */

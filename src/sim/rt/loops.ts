@@ -3,7 +3,6 @@ import { PRODUCED_MIN } from '../data/household.ts';
 import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
-import { currentStage, stageAmount, stageFinished, stageList, stageReady } from '../design.ts';
 import type { Cargo, DoingId, MaterialId, RoleId, WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { fieldAt, pileAmount } from './draft.ts';
@@ -14,6 +13,7 @@ import { wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
 import { networkFor, openAt, targetOf } from './walk.ts';
+import { currentOf, factsOf, isFinished } from './stages.ts';
 import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 
 /*
@@ -93,14 +93,14 @@ function ticksBetween(w: Working, m: WorkingMember, a: number, b: number): numbe
 /** What the current stage and the next one still need of a material (rules section 5, the hauler's rule). A stage whose amount is not yet set needs nothing. */
 function stillNeeded(w: Working, material: MaterialId): number {
   const state = w.base;
-  const list = stageList(state.design);
-  const current = currentStage(state);
+  const facts = factsOf(state.design);
+  const current = currentOf(state);
   if (current === null) return 0;
-  const k = list.indexOf(current);
+  const k = facts.list.indexOf(current);
   let need = 0;
-  for (const stage of list.slice(k, k + 2)) {
+  for (const stage of facts.list.slice(k, k + 2)) {
     if (STAGE_DEFS[stage].material !== material) continue;
-    need += Math.max(0, (stageAmount(state.design, stage) ?? 0) - state.built[stage]);
+    need += Math.max(0, (facts.amount[stage] ?? 0) - state.built[stage]);
   }
   return need;
 }
@@ -290,18 +290,18 @@ function tarGatherer(w: Working, m: WorkingMember, here: number): Step {
  * are at hand. In that order.
  */
 export function joinBlocked(w: Working): WhyId | null {
-  const stage = currentStage(w.base);
+  const stage = currentOf(w.base);
   if (stage === null || STAGE_DEFS[stage].material !== 'beams') return 'not_timber_stage';
-  if (!stageReady(w.base.design, stage)) return 'design_not_set';
+  if (!factsOf(w.base.design).ready[stage]) return 'design_not_set';
   if (!w.base.learned.includes(STAGE_DEFS[stage].skill)) return 'skill_missing';
   return w.stock.beams > PRODUCED_MIN ? null : 'no_beams';
 }
 
 /** Why pitch cannot be applied to the coating now, or null when it can: the coating is the current stage, its design is set, `hull_coating` is learned, pitch is at hand. */
 export function coatBlocked(w: Working): WhyId | null {
-  const stage = currentStage(w.base);
+  const stage = currentOf(w.base);
   if (stage === null || STAGE_DEFS[stage].material !== 'pitch') return 'not_coating_stage';
-  if (!stageReady(w.base.design, stage)) return 'design_not_set';
+  if (!factsOf(w.base.design).ready[stage]) return 'design_not_set';
   if (!w.base.learned.includes(STAGE_DEFS[stage].skill)) return 'skill_missing';
   return w.stock.pitch > PRODUCED_MIN ? null : 'no_pitch';
 }
@@ -319,7 +319,7 @@ export function storeBlocked(w: Working): WhyId | null {
 /** Tier 1 section 9 (decision 51): food can go into the ark once `food_drying` is learned and the compartments are finished and checked. */
 export function storeAllowed(w: Working): boolean {
   const s = w.base;
-  return s.learned.includes('food_drying') && s.passed.includes('compartments') && stageFinished(s, 'compartments');
+  return s.learned.includes('food_drying') && s.passed.includes('compartments') && isFinished(s, 'compartments');
 }
 
 /** `joiner`: build beams into the current stage when that is possible; otherwise hew; then wait at the site with the reason. */
