@@ -676,6 +676,12 @@ svg.glyph .glyph-dashed {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* Who is chosen stays at the top of the panel while the orders scroll under it. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 2px 0 6px;
+  background: var(--ui-plaster);
 }
 
 .sel-id .tile {
@@ -769,7 +775,23 @@ svg.glyph .glyph-dashed {
 
 .outlook-limit {
   font-style: normal;
+  font-weight: 400;
+}
+
+/* What to do first stands apart from the shortfall above it: bold, with a small arrow before it. */
+.outlook-next {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   font-weight: 700;
+}
+
+.outlook-next svg.glyph {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  stroke-width: 2.4;
 }
 
 .play-screen .facts {
@@ -1247,7 +1269,8 @@ svg.glyph .glyph-dashed {
   position: absolute;
   top: 0;
   right: 0;
-  z-index: 1;
+  /* Above the member's header, which stays at the top of the scrolling part (.sel-id, z-index 2): the close button is never under it. */
+  z-index: 3;
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -1465,7 +1488,8 @@ svg.glyph .glyph-dashed {
  */
 .text-panel,
 .text-panel :is(h3, p),
-.aside-panel p,
+.aside-failure .aside-panel p,
+.aside-complete .aside-panel p,
 .notes-entry p,
 .commission-body,
 .commission-body p {
@@ -1475,7 +1499,8 @@ svg.glyph .glyph-dashed {
 @media (max-width: 900px) {
   .text-panel,
   .text-panel :is(h3, p),
-  .aside-panel p,
+  .aside-failure .aside-panel p,
+  .aside-complete .aside-panel p,
   .notes-entry p,
   .commission-body,
   .commission-body p {
@@ -2698,4 +2723,9 @@ button.hud-season-chip[aria-expanded='true'] {
   .play-screen[data-layout='narrow'] .hud-bottom .hud-confirm {
     flex: 1 1 100%;
   }
+}
+
+/* A scripture reference is never split over two lines (src/ui/references.ts wraps each one when the text is drawn). */
+.ref {
+  white-space: nowrap;
 }

@@ -94,6 +94,9 @@ export function mountRestore(host: HTMLElement, deps: RestoreDeps): Mounted {
     wrap.append(panel);
     root.append(wrap);
     root.querySelector<HTMLElement>('.year-button, [data-role="cancel"], [data-role="back"]')?.focus({ preventScroll: true });
+    // The newest year is the one most likely wanted, and it stands last: a list that scrolls opens at its end (the order stays).
+    const years = root.querySelector<HTMLElement>('.year-list');
+    if (years) years.scrollTop = years.scrollHeight;
   }
 
   render();

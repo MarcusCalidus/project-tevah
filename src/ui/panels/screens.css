@@ -373,9 +373,8 @@
   display: grid;
   grid-template-columns: repeat(6, 92px);
   gap: 8px;
-  padding-right: 50px;
-  /* Room for the buttons' own shadow under the last row, which the scrolling box would cut off. */
-  padding-bottom: 6px;
+  /* Room on the left and above for the focus ring, and under the last row for the buttons' own shadow: a scrolling box cuts off what lies outside it. */
+  padding: 6px 50px 6px 6px;
   max-height: max(110px, calc(100dvh - 14rem));
   overflow-y: auto;
   overscroll-behavior: contain;
