@@ -224,19 +224,23 @@ export function createSound(options: SoundOptions): Sound {
       }
       const piece = stagePiece(situation.build);
       // A stage finished and checked (the report line `stage_finished`; once for the report of a season, however often it is left and entered
-      // again: `situation.season` says which). The next stage's piece is asked for twice in the same moment, in this order (the first drops the
-      // waiting music, the second puts the building music back behind the new piece), and then, if the report has no piece in between of its
-      // own, the cue plays. Never `playMusic` or `stopMusic` while the cue sounds. READING (the lead's, docs/development.md "Readings"): a
+      // again: `situation.season` says which). Where the next stage's piece is a different one, it is asked for twice in the same
+      // moment, in this order (the first drops the waiting music, the second puts the building music back behind the new piece); where it
+      // is the same piece (the frame to the entrance, deck to deck) nothing is asked for but the cue, because the two calls would drop the
+      // building music and begin the stage's piece again from its first note (the music session's probe). Then, if the report has no piece
+      // in between of its own, the cue plays. Never `playMusic` or `stopMusic` while the cue sounds. READING (the lead's, docs/development.md "Readings"): a
       // text with a piece in between in the same report (any of them: Lamech's death, danger, the warning, a worship evening, the market) keeps its piece and the cue is not played for that report (so for the compartments, whose report always holds Lamech's death, the mourning is always heard and the cue never); the
-      // two rotation calls are still made, because what waits behind a piece in between is the old stage's piece or the building music just as
+      // two rotation calls (where the piece changes) are still made, because what waits behind a piece in between is the old stage's piece or the building music just as
       // it is behind the cue, and a rotation does not cut a piece in between short.
       const stageEnds = situation.phase === undefined && situation.map && situation.lines.includes(STAGE_LINE);
       if (situation.season !== undefined && handledSeason !== undefined && situation.season < handledSeason) handledSeason = undefined;
       if (!stageEnds) cueActive = false;
       if (stageEnds && situation.season !== handledSeason && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
         handledSeason = situation.season;
-        audio.playRotation([piece]);
-        askRotation(piece);
+        if (piece !== rotation) {
+          audio.playRotation([piece]);
+          askRotation(piece);
+        }
         if (cue.interlude === null) {
           cueActive = true;
           audio.playInterlude(PIECES.stageChecked);

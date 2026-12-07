@@ -400,17 +400,17 @@ async function endTheSeason(page: Page): Promise<void> {
   await expect(page.locator('.overlay')).toBeVisible();
 }
 
-test('a stage finished and checked: the cue once, the new stage\'s piece asked for twice before it, and the season\'s end passed on', async ({ page }) => {
+test('a stage finished and checked where the next stage has the same piece: the cue once, no rotation call, and the season\'s end passed on', async ({ page }) => {
   await openFixture(page, 'stage_end');
   // The fixture's plan stands as given: its orders are no orders given, so no stroke.
   expect(await sounds(page)).toEqual([]);
+  const rotations = (await engineMusic(page)).filter((call) => call.startsWith('playRotation'));
   await endTheSeason(page);
   await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "sound.stage_checked"']);
   const music = await engineMusic(page);
-  const at = music.indexOf('playRotation ["music.frame"]');
-  expect(at).toBeGreaterThanOrEqual(0);
-  expect(music.slice(at, at + 3)).toEqual(['playRotation ["music.frame"]', 'playRotation ["music.frame","music.seasons"] {"pauseMs":30000}', 'playInterlude "sound.stage_checked"']);
-  expect(music.filter((call) => /^(playMusic|stopMusic|endInterlude)/.test(call))).not.toContain('stopMusic');
+  // The frame's end: the entrance has the frame's piece, so nothing is asked for but the cue (the two calls would begin the piece again).
+  expect(music.filter((call) => call.startsWith('playRotation'))).toEqual(rotations);
+  expect(music.filter((call) => /^(playMusic|stopMusic)/.test(call))).toEqual([]);
   expect(await passedSounds(page)).toContain('sound.season_end');
   // Leaving and entering the report again does not ask for the cue a second time.
   await readAndClose(page);

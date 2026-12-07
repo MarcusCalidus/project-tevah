@@ -822,19 +822,31 @@ describe('the stage pieces', () => {
 
   it('cues a stage finished and checked once, with the next piece asked for twice in the same moment, in order, and never after the cue', () => {
     const t = make();
-    t.sound.situation(at('frame'));
+    t.sound.situation(at('door'));
     t.calls.length = 0;
-    t.sound.situation(ending('door'));
-    t.sound.situation(ending('door'));
+    t.sound.situation(ending('deck_1'));
+    t.sound.situation(ending('deck_1'));
     expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual([
-      'playRotation ["music.frame"]',
-      'playRotation ["music.frame","music.seasons"] {"pauseMs":30000}',
+      'playRotation ["music.decks"]',
+      'playRotation ["music.decks","music.seasons"] {"pauseMs":30000}',
       'playInterlude "sound.stage_checked"',
     ]);
     // The report closes while the cue sounds: nothing cuts it, and nothing is asked again.
-    t.sound.situation(at('door'));
+    t.sound.situation(at('deck_1'));
     expect(calls(t, /^(playMusic|stopMusic|endInterlude)/)).toEqual([]);
     expect(calls(t, /^playRotation/)).toHaveLength(2);
+  });
+
+  it('asks for nothing but the cue where the next stage has the same piece (the frame to the entrance, deck to deck)', () => {
+    const t = make();
+    t.sound.situation(at('frame'));
+    t.calls.length = 0;
+    t.sound.situation(ending('door'));
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual(['playInterlude "sound.stage_checked"']);
+    t.sound.situation(at('deck_1'));
+    t.calls.length = 0;
+    t.sound.situation(ending('deck_2', true, 2));
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual(['playInterlude "sound.stage_checked"']);
   });
 
   it('plays the report\'s own piece (a worship evening) and no cue when a stage ends in the same report, and does not cut it', () => {
@@ -872,15 +884,15 @@ describe('the stage pieces', () => {
 
   it('cues a stage once for the report of a season, however often the report is left and entered again, and again for the next season', () => {
     const t = make();
-    t.sound.situation(at('frame'));
-    t.calls.length = 0;
-    t.sound.situation(ending('door', true, 5));
     t.sound.situation(at('door'));
-    t.sound.situation(ending('door', true, 5));
+    t.calls.length = 0;
+    t.sound.situation(ending('deck_1', true, 5));
+    t.sound.situation(at('deck_1'));
+    t.sound.situation(ending('deck_1', true, 5));
     expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "sound.stage_checked"']);
     expect(calls(t, /^playRotation/)).toHaveLength(2);
-    t.sound.situation(at('door'));
-    t.sound.situation(ending('deck_1', true, 6));
+    t.sound.situation(at('deck_1'));
+    t.sound.situation(ending('deck_2', true, 6));
     expect(calls(t, /^playInterlude/)).toHaveLength(2);
     // Back to an earlier year: the same turn number comes round again, and its report is a new one.
     t.sound.situation(at('door'));
