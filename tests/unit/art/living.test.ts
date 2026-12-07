@@ -277,6 +277,8 @@ describe('the plan reaches the map: each member works where the order sends them
     const pinned = before as unknown as Record<string, [string, number, string, string, number, number, number, number][]>;
     let compared = 0;
     for (const f of FIXTURES) {
+      // The fixtures that were added after the baseline was pinned (`stage_end`, `lamech`, for the sound) have no pinned places.
+      if (!(`${f}:auto` in pinned)) continue;
       const v = view(f);
       for (const phase of ['auto', 'day'] as const) {
         const now = familyLayout(map, v, phase).map((p) => [p.member, p.hex, p.doing, p.move, +p.x.toFixed(6), +p.y.toFixed(6), +p.rotation.toFixed(6), p.route ? p.route.length : 0]);
