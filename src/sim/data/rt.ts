@@ -1,4 +1,5 @@
 import type { RoleId, SkillId, TerrainId } from '../ids.ts';
+import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
 /*
  * Rule values of the engine in real time (steps 18 and 19). Section numbers refer to docs/rtwp-rules.md.
@@ -103,11 +104,12 @@ export const STORE_RESERVE = 20;
 
 /**
  * Section 5 (the lead's reading of 2026-12-07): a feller goes first to the nearest piece of its zone
- * that holds at least a season's work for one member without practice (tier 1: 10 × FELL_FACTOR
- * logs), and stays there until it is felled bare; only when no piece holds that much, to the nearest
- * with any timber. So a feller does not walk for the regrowth of a log or two.
+ * that holds at least a season's work for one member without practice (tier 1 section 5:
+ * BASE_WORK × FELL_FACTOR logs, so it follows the balance pass), and stays there until it is felled
+ * bare; only when no piece holds that much, to the nearest with any timber. So a feller does not walk
+ * for the regrowth of a log or two.
  */
-export const FELL_MIN_LOGS = 10;
+export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR;
 
 /**
  * Section 9: a set of tools' condition is kept on a grid of 1 ÷ 3000 of a point, so that a tick's wear

@@ -273,9 +273,16 @@ describe('rules section 16: the same seed and the same actions give the same gam
     };
     const doings = new Set<string>();
     const seasonEnds: { before: number; after: number }[] = [];
+    const cropsHome: { tick: number; amount: number; grew: number }[] = [];
     const { state: s, events } = replay(start, actions, 3600, (before, after) => {
       for (const m of after.members) doings.add(m.doing);
       if (endsSeason(before.tick)) seasonEnds.push({ before: before.stock.stores, after: after.stock.stores });
+      // A farmer arrives home with a crop load (outside a season's end, when the household eats).
+      for (const m of before.members) {
+        const now = after.members.find((x) => x.id === m.id);
+        if (endsSeason(before.tick) || m.role !== 'farmer' || m.load?.cargo !== 'food' || now?.load !== null || now.where.kind !== 'place' || now.where.hex !== map.home) continue;
+        cropsHome.push({ tick: before.tick, amount: m.load.amount, grew: after.stock.larder - before.stock.larder });
+      }
     });
     const told = (id: string) => events.filter((e) => e.event.id === id).map((e) => [e.tick, ...Object.values(e.event.params)]);
     // The ark: the compartments finished and passed, the coating needed once, then set and coated.
@@ -299,6 +306,14 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(s.focus).toBeNull();
     // Every task done.
     for (const d of ['fell', 'walk_to_pile', 'carry', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat', 'sow', 'tend', 'reap', 'store']) expect(doings, d).toContain(d);
+    // The crop carried home: the larder grows by the load in the tick a farmer arrives with it (the
+    // storekeeper takes from the larder in the same tick only after the arrival, so at most that much).
+    expect(cropsHome.length).toBeGreaterThan(0);
+    for (const c of cropsHome) {
+      expect(c.amount, `tick ${c.tick}`).toBeGreaterThan(0);
+      expect(c.grew, `tick ${c.tick}`).toBeLessThanOrEqual(c.amount + 1e-9);
+      expect(c.grew, `tick ${c.tick}`).toBeGreaterThan(c.amount - 0.2);
+    }
     // The stores lose the smaller share of store_keeping at every season's end: the loss is more than
     // a tick's storing, no more than that share of the stores and the tick's storing together, and far
     // below the share without store_keeping.
@@ -316,6 +331,6 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(s.design.coating_sides).toBe('both');
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(s))).toBe('12c55759');
+    expect(fnv1a(JSON.stringify(s))).toBe('d9aac5cf');
   });
 });
