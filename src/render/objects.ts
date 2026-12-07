@@ -21,7 +21,7 @@ import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { arkOutline, atFrontEdge, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { arkOutline, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
@@ -778,9 +778,8 @@ export class ObjectLayer {
     const pines = this.pineShare(index);
     for (const t of trees) {
       // The thinning of the quality level keeps the trees at the wood's edge toward the camera, where
-      // the fellers work (art/family.ts), and every tree of a wood nearly felled.
-      const kept = level <= 1 || atFrontEdge(trees, t);
-      if (!kept && share < 1 && (hashInts(t.seed, 17) % 1000) / 1000 >= share) continue;
+      // the fellers work (art/family.ts), and every tree of a wood nearly felled (art/placement.ts).
+      if (!keptTree(trees, t, level, share)) continue;
       this.tree(owner, t, fuller, pines);
     }
     for (const s of stumps) this.stump(owner, s);

@@ -144,6 +144,16 @@ export function atFrontEdge(trees: readonly { x: number; y: number }[], t: { x: 
 }
 
 /**
+ * Whether a tree is drawn at a quality level that draws `share` of a wood's trees (render/objects.ts):
+ * the thinning keeps the trees at the wood's edge toward the camera, where the fellers work, and every
+ * tree of a wood at its first level.
+ */
+export function keptTree(trees: readonly TreePlace[], t: TreePlace, level: number, share: number): boolean {
+  if (level <= 1 || share >= 1 || atFrontEdge(trees, t)) return true;
+  return (hashInts(t.seed, 17) % 1000) / 1000 < share;
+}
+
+/**
  * The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). With `known`
  * (the hexes the player has explored), nothing of an unexplored neighbour shapes the stand.
  */
