@@ -6,11 +6,11 @@ import { resolve } from 'node:path';
 
 /**
  * The sound in the page (decisions 92 to 94 and 120): nothing is made before the first tap, click or key press, the switch
- * on the title works and is stored, the game plays with the sound off, the four ambient recordings are fetched from the start
+ * on the title works and is stored, the game plays with the sound off, the five ambient recordings are fetched from the start
  * (and not on a phone), and the interface says which texts stand on the screen. What is heard is judged by ear, not here.
  */
 
-const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a'];
+const FILES = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a', 'market/market-a.m4a'];
 const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
 
 /** Counts the audio contexts the page makes, and the audio and video elements it has. */
@@ -114,7 +114,7 @@ test('the game plays with the sound off: a new game, its texts and the map, with
   expect(await contexts(page)).toBe(0);
 });
 
-test('the four ambient recordings are fetched from the start, from the game\'s own address, and not on a phone', async ({ page }, info) => {
+test('the five ambient recordings are fetched from the start, from the game\'s own address, and not on a phone', async ({ page }, info) => {
   const asked: string[] = [];
   page.on('response', (response) => {
     if (response.url().includes('/audio/')) asked.push(`${response.status()} ${new URL(response.url()).pathname}`);
@@ -126,14 +126,14 @@ test('the four ambient recordings are fetched from the start, from the game\'s o
     expect(asked).toEqual([]);
     return;
   }
-  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(4);
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(5);
   expect([...asked].sort()).toEqual(FILES.map((file) => `200 /audio/ambience/${file}`).sort());
   // They are in the build as recorded in the manifest, and nothing was asked for twice or later.
   const manifest = JSON.parse(readFileSync(resolve('assets', 'manifest.json'), 'utf8')) as { files: { path: string }[] };
   for (const file of FILES) expect(manifest.files.map((entry) => entry.path)).toContain(`assets/audio/ambience/${file}`);
   await page.keyboard.press('Shift');
   await page.waitForTimeout(500);
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(5);
 });
 
 test('the interface says which texts stand on the screen: the title, the commission, each instruction panel, and then the map', async ({ page }) => {
@@ -149,7 +149,7 @@ test('the interface says which texts stand on the screen: the title, the commiss
     await expect.poll(async () => (await said(page))?.texts[0]).toBe(id);
     seen.push(id);
   }
-  expect(seen).toHaveLength(4);
+  expect(seen).toHaveLength(5);
   await next.click();
   await expect(page.locator('.overlay')).toBeHidden();
   expect(await said(page)).toEqual({ title: false, map: true, texts: [], lines: [] });

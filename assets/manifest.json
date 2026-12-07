@@ -3559,6 +3559,19 @@
       "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
       "date": "2026-12-06",
       "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
+    },
+    {
+      "path": "assets/audio/ambience/market/market-a.m4a",
+      "kind": "ambience",
+      "title": "The murmur of an outdoor market (\"Outdoor Market #1\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). The page says where it was recorded: the market place of Nogent-le-Rotrou in France. Original as downloaded that day: AMBMrkt_Outdoor market 1 (ID 2728)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 199.0 s, sha256 8b031108d93b07a58eb5ea1abb783e02a8997154cba4000389aea03dc5cf9813. Held back by the maintainer on 2026-12-06 until he had heard the whole cut (decision 139); approved by him by ear on 2026-12-07 (decision 143).",
+      "conversion": "cut to 78 s to 123 s of the original, +3.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "65fe3e72990f67d1d9ee8fd2a602cd0176dfdd63e58b5d959fdcc8ccd42e0152"
     }
   ],
   "buildInputs": [

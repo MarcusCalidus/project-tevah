@@ -547,12 +547,12 @@ describe('the ambient files', () => {
     return { asked, load };
   };
 
-  it('are all asked for at once, from the start, with relative addresses, and the market has none', () => {
+  it('are all asked for at once, from the start, with relative addresses, five of them, the market among them', () => {
     const { asked, load } = loads();
     const files = createAmbienceFiles(load);
     expect(asked.sort()).toEqual(Object.values(AMBIENCE_FILES).sort());
     expect(asked.every((address) => address.startsWith('./audio/ambience/'))).toBe(true);
-    expect([...files.layers].sort()).toEqual(['birds', 'herd', 'leaves', 'water']);
+    expect([...files.layers].sort()).toEqual(['birds', 'herd', 'leaves', 'market', 'water']);
   });
 
   it('are answered by `read` from what arrived, and `read` never starts a request', async () => {
@@ -565,7 +565,7 @@ describe('the ambient files', () => {
     expect(asked).toHaveLength(count);
     expect(first).not.toBe(second);
     expect([...new Uint8Array(first)]).toEqual([1, 2, 3]);
-    await expect(files.read('market')).rejects.toThrow();
+    await expect(files.read('wind' as never)).rejects.toThrow();
     expect(asked).toHaveLength(count);
   });
 
