@@ -87,8 +87,12 @@ interface Spot {
   readonly seed: number;
 }
 
-/** The planting of a forest hex: every spot a tree may stand on, with its place in the felling order. */
-function spots(map: GameMap, index: number): Spot[] {
+/**
+ * The planting of a forest hex: every spot a tree may stand on, with its place in the felling order.
+ * `known` says which hexes the player has explored: a neighbour that is not known counts as wood, so
+ * the edge's gaps never tell what lies beyond it (decision 124); without it, every neighbour counts as it is.
+ */
+function spots(map: GameMap, index: number, known?: (hex: number) => boolean): Spot[] {
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'forest') return [];
   const c = worldCentre(hex.col, hex.row);
@@ -107,7 +111,8 @@ function spots(map: GameMap, index: number): Spot[] {
       if (edge < 0.1) {
         const d = facing(lx, ly);
         const n = neighbourAt(map, index, d);
-        if ((n < 0 || map.hexes[n]?.terrain !== 'forest') && gap < EDGE_GAPS) continue;
+        const wood = n >= 0 && (map.hexes[n]?.terrain === 'forest' || (known !== undefined && !known(n)));
+        if (!wood && gap < EDGE_GAPS) continue;
       }
       out.push({ x: c.x + lx, y: c.y + ly, felling, seed });
     }
@@ -129,9 +134,12 @@ function facing(lx: number, ly: number): number {
   return order[Math.round(deg / 60) % 6] as number;
 }
 
-/** The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). */
-export function standAt(map: GameMap, index: number, level: number): { trees: TreePlace[]; stumps: StumpPlace[] } {
-  const all = spots(map, index);
+/**
+ * The trees and stumps of forest hex `index` at timber `level` (0 to TIMBER_LEVELS − 1). With `known`
+ * (the hexes the player has explored), nothing of an unexplored neighbour shapes the stand.
+ */
+export function standAt(map: GameMap, index: number, level: number, known?: (hex: number) => boolean): { trees: TreePlace[]; stumps: StumpPlace[] } {
+  const all = spots(map, index, known);
   const share = Math.min(1, Math.max(0, level / (TIMBER_LEVELS - 1)));
   const felled = new Set([...all].sort((a, b) => a.felling - b.felling).slice(0, Math.round((1 - share) * all.length)));
   const trees: TreePlace[] = [];

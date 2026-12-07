@@ -394,7 +394,7 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
     case 'fell': {
       // Beside a standing tree, side-on to the view, so the swing is seen from the side.
       const logs = view.timber.find((t) => t.hex === hex)?.logs ?? 0;
-      const trees = h.terrain === 'forest' ? standAt(map, hex, timberLevel(logs / (h.fullTimber || 1))).trees : [];
+      const trees = h.terrain === 'forest' ? standAt(map, hex, timberLevel(logs / (h.fullTimber || 1)), (n) => hexShown(map, view, n)).trees : [];
       // With a plan, the trees at the stand's edge toward the camera first (no other trunk just south
       // of them), so that the feller is seen and not hidden in the wood.
       const front = (t: Point): boolean => !trees.some((o) => o !== t && o.y > t.y + 0.01 && o.y < t.y + 0.3 && Math.abs(o.x - t.x) < 0.07);

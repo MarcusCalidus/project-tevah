@@ -145,6 +145,8 @@ export interface GearPlace {
   /** Half its size along x and y (world units), to keep people and other gear clear of it. */
   readonly halfX: number;
   readonly halfY: number;
+  /** Drawn larger than the model (a stack of beams holding what a second stack would, where no room for one is in sight); 1 when absent. */
+  readonly scale?: number;
 }
 
 /** Where a member at a kind of work stands, facing `rotation` (family.ts: facing (sin r, cos r)). */
@@ -699,7 +701,7 @@ const GEAR_EDGE = 3.5;
 /** Room left between two pieces of gear in the row, metres. */
 const GEAR_GAP = 2.2;
 /** The heap of raw tar's room in the row (half length and depth, metres, at its largest step). */
-const TAR_HEAP_SIZE = { x: 1.4, y: 1.2 };
+const TAR_HEAP_SIZE = { x: 1.45, y: 1.2 };
 
 /**
  * The stocks at the site as the map shows them, in a few clear steps (decision 129, phase 1). An
@@ -739,6 +741,10 @@ export function tarHeapSize(rawTar: number): number {
   return 1.05;
 }
 
+/** The room of a pile of logs beside the row (half length and depth, metres). */
+const EXTRA_LOGS_SIZE = { x: 1.6, y: 1.1 };
+/** How far from the bay under work (in bays, either way) the joiners and coaters stand. */
+export const NEAR_WORK = 1.5;
 /** Room left between two rooms beside the row, metres (a station's room holds its workers already). */
 const EXTRA_GAP = 0.45;
 /** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
@@ -911,7 +917,8 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     if (!carpentry) extras.push({ id: 'beams', kind: 'beamStack', index: 0 });
     extras.push({ id: 'beams', kind: 'beamStack', index: 1 }, { id: 'heap', kind: 'tarHeap', index: 0 }, { id: 'logs', kind: 'logs', index: 1 }, { id: 'logs', kind: 'logs', index: 2 });
   }
-  const half = (k: Extra['kind']): { x: number; y: number } => (k === 'logs' ? LOGS_SIZE : k === 'tarHeap' ? TAR_HEAP_SIZE : GEAR_SIZE[k]);
+  // A pile of logs beside the row: the pile model at its largest step is about 2.7 m long and 1.8 m deep.
+  const half = (k: Extra['kind']): { x: number; y: number } => (k === 'logs' ? EXTRA_LOGS_SIZE : k === 'tarHeap' ? TAR_HEAP_SIZE : GEAR_SIZE[k]);
   // Room for a worker at each end of a station (AT_END and a body) besides the gap between rooms.
   const room = (k: Extra['kind']): number => (half(k).x + (k === 'hewing' ? AT_END + 0.35 : k === 'tarPot' ? 1.05 : 0)) * 2 * M;
   const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
@@ -923,6 +930,8 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     const l = coreLogs as { x: number; y: number };
     taken.push({ x0: l.x - LOGS_SIZE.x * M, x1: l.x + LOGS_SIZE.x * M, y0: l.y - LOGS_SIZE.y * M, y1: l.y + LOGS_SIZE.y * M });
   }
+  // The strip at the wall's foot by the bay under work is the joiners' and coaters': no room there.
+  if (work && shape) taken.push({ x0: work.x - NEAR_WORK * BAY_M * M - 0.05, x1: work.x + NEAR_WORK * BAY_M * M + 0.05, y0: wallY, y1: wallY + 2.0 * M });
   // The tools south of the work's trestle.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
@@ -963,10 +972,10 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   const rooms = new Map<string, { x: number; y: number }>();
   /** A station's workers stand at its two ends: both in the camera's sight, past the trees. */
   const inSight = (e: Extra, cx: number, cy: number, tilts: 'all' | 'middle'): boolean => {
-    if (e.kind !== 'hewing' && e.kind !== 'tarPot') return !hiddenByTrees(map, cx, cy, tilts);
+    if (e.kind !== 'hewing' && e.kind !== 'tarPot') return !hiddenByTrees(map, view, cx, cy, tilts);
     const reach = (half(e.kind).x + (e.kind === 'hewing' ? AT_END : 0.7)) * M;
     const y = cy + (e.kind === 'hewing' ? 0.4 * M : 0.2 * M);
-    return !hiddenByTrees(map, cx - reach, y, tilts) && !hiddenByTrees(map, cx + reach, y, tilts);
+    return !hiddenByTrees(map, view, cx - reach, y, tilts) && !hiddenByTrees(map, view, cx + reach, y, tilts);
   };
   for (const e of extras) {
     const w = room(e.kind);
@@ -975,21 +984,35 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     let at: { x: number; y: number } | null = null;
     // First where the camera sees the place at every tilt where people are shown; then where it sees
     // it from the middle zoom on (the longest and widest hulls leave little open ground in front of
-    // the trees). Never behind the hull: a pile that finds no room in sight is shown with the one
-    // before it, a station without a room leaves its workers at the work's first place.
-    for (let pass = 0; pass < 2 && !at; pass++) {
+    // the trees); where even that leaves no room, on the open ground in front of the hull all the same.
+    // Never behind the hull: a pile that finds no room at all is shown with the one before it, a
+    // station without a room leaves its workers at the work's first place.
+    for (let pass = 0; pass < 3 && !at; pass++) {
       for (let line = 0; line < LINES - 1 && !at; line++) {
         const y = lineY[line] as number;
         const east1 = line === 0;
         for (let c = cursor[line] as number; east1 ? c + w <= east : c - w >= groundWest; c += east1 ? 0.02 : -0.02) {
           const cx = east1 ? c + w / 2 : c - w / 2;
-          if (!fits(cx, y, w / 2, hy) || !inSight(e, cx, y, pass === 0 ? 'all' : 'middle')) continue;
+          if (!fits(cx, y, w / 2, hy) || (pass < 2 && !inSight(e, cx, y, pass === 0 ? 'all' : 'middle'))) continue;
           at = { x: cx, y };
           break;
         }
       }
     }
-    if (!at) continue;
+    if (!at) {
+      // No room in sight for this pile (the largest hull): the pile before it holds what it would have
+      // held and is drawn larger, so every step of the stock is still seen.
+      if (e.kind === 'logs' && piles[e.index] !== undefined && logs.length > 0) {
+        const last = logs[logs.length - 1] as LogsPlace;
+        logs[logs.length - 1] = { ...last, count: last.count + (piles[e.index] as number) };
+      }
+      if (e.kind === 'beamStack' && e.index < stacks) {
+        const i = gear.findIndex((g) => g.kind === 'beamStack');
+        const first = gear[i];
+        if (first) gear[i] = { ...first, scale: (first.scale ?? 1) * 1.3 };
+      }
+      continue;
+    }
     taken.push({ x0: at.x - w / 2 - EXTRA_GAP * M * 0.5, x1: at.x + w / 2 + EXTRA_GAP * M * 0.5, y0: at.y - hy, y1: at.y + hy });
     rooms.set(`${e.id}:${e.kind}:${e.index}`, at);
     const size = half(e.kind);
@@ -1051,11 +1074,17 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     const wy = wallY + OFF_WALL * M;
     // Clear of every station's room (a pot or a trestle may stand between the wall's foot and the row).
     const byStation = (x: number): boolean => stations.some((q) => Math.abs(q.x - x) < q.halfX + 1.6 * M && Math.abs(q.y - wy) < q.halfY + 1.0 * M);
-    const free = (x: number): boolean => !byStation(x) && x >= shape.west + 0.03 && x <= shape.east - 0.03 && !(x > stagingFrom && x < stagingTo) && !(x > rampFrom && x < rampTo) && !hiddenByTrees(map, x, wy);
+    // A joiner works at the part being joined, a coater at the course being coated: within the bay
+    // under work and its neighbours (`NEAR_WORK`). Places there in sight first; where the trees hide
+    // that stretch, the places there all the same (the truth of the work comes before the view).
+    const near = (x: number): boolean => Math.abs(x - work.x) <= NEAR_WORK * BAY_M * M;
+    const free = (x: number, sight: boolean): boolean => near(x) && !byStation(x) && x >= shape.west + 0.03 && x <= shape.east - 0.03 && !(x > stagingFrom && x < stagingTo) && !(x > rampFrom && x < rampTo) && (!sight || !hiddenByTrees(map, view, x, wy));
     const xs: number[] = [];
     const step = 1.3 * M;
-    for (let k = 0; xs.length < 8 && k < 400; k++) {
-      for (const x of k === 0 ? [base] : [base + k * step, base - k * step]) if (xs.length < 8 && free(x)) xs.push(x);
+    for (const sight of [true, false]) {
+      for (let k = 0; xs.length < 8 && k < 60; k++) {
+        for (const x of k === 0 ? [base] : [base + k * step, base - k * step]) if (xs.length < 8 && free(x, sight) && !xs.some((q) => Math.abs(q - x) < 1e-9)) xs.push(x);
+      }
     }
     xs.forEach((wx, k) => spots.push({ doing, x: wx, y: wallY + OFF_WALL * M, rotation: Math.PI, slot: k, legacy: false }));
   }

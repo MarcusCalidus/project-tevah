@@ -337,9 +337,9 @@ describe('the work at the entrance, which follows the frame', () => {
       } else {
         // At the south wall by the entrance's bay, facing it.
         const x = plan.shape.bayX[bay] as number;
-        // The places as before plans reached the map; a plan's own places go where the camera sees them past the trees (living.test.ts).
-        for (const p of join.filter((q) => q.legacy)) {
-          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5);
+        // At the bay under work: the places as before plans reached the map and every member's own place under a plan.
+        for (const p of join) {
+          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5 + 1e-9);
           expect(p.rotation).toBeCloseTo(Math.PI, 9);
         }
       }

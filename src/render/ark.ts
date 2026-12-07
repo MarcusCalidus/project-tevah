@@ -531,7 +531,8 @@ export class ArkLayer {
       if (!parts) continue;
       const y = this.heights.at(g.x, g.y) - 0.002;
       this.q.setFromAxisAngle(new Vector3(0, 1, 0), -g.rotation);
-      this.m.compose(new Vector3(g.x, y, g.y), this.q, new Vector3(M, M, M));
+      const k = M * (g.scale ?? 1);
+      this.m.compose(new Vector3(g.x, y, g.y), this.q, new Vector3(k, k, k));
       this.gearPlaced.push(...this.place(parts, this.m, true));
     }
     this.q.identity();

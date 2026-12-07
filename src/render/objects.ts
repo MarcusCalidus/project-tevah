@@ -678,7 +678,8 @@ export class ObjectLayer {
   }
 
   private stand(owner: string, index: number, level: number): void {
-    const { trees, stumps } = standAt(this.map, index, Math.min(TIMBER_LEVELS - 1, level));
+    const view = this.view;
+    const { trees, stumps } = standAt(this.map, index, Math.min(TIMBER_LEVELS - 1, level), (hex) => shownHex(this.map, view, hex));
     const share = this.quality.treeShare;
     const fuller = 1 / Math.pow(share, 0.35);
     const pines = this.pineShare(index);
