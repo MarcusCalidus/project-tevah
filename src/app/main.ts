@@ -58,8 +58,24 @@ async function start(app: HTMLElement): Promise<void> {
   // For the browser tests: the short sounds that were passed on to the engine (the controller drops some of those that were asked for).
   const passed: string[] = [];
   const engine = createAudio();
+  // And the music the controller asked of the engine, in order, as `name args` (read only).
+  const music: string[] = [];
+  const noted =
+    <A extends unknown[]>(name: string, call: (...args: A) => void) =>
+    (...args: A): void => {
+      music.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a)).join(' ')}` : name);
+      call(...args);
+    };
   const sound = createSound({
-    audio: { ...engine, playSound: (id: string) => (passed.push(id), engine.playSound(id)) },
+    audio: {
+      ...engine,
+      playSound: (id: string) => (passed.push(id), engine.playSound(id)),
+      playMusic: noted('playMusic', engine.playMusic),
+      playRotation: noted('playRotation', engine.playRotation),
+      playInterlude: noted('playInterlude', engine.playInterlude),
+      endInterlude: noted('endInterlude', engine.endInterlude),
+      stopMusic: noted('stopMusic', engine.stopMusic),
+    },
     host: browserHost(),
     enabled: soundIsOn(options),
     store: (on) => writeOptions(optionsStorage(), { sound: on }),
@@ -76,7 +92,7 @@ async function start(app: HTMLElement): Promise<void> {
     // The short sounds that were asked for, in order (whether or not they could sound).
     sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
   };
-  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined; sounds(): readonly string[]; passed(): readonly string[] } }).__tevahSound = { situation: () => said, sounds: () => [...asked], passed: () => [...passed] };
+  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined; sounds(): readonly string[]; passed(): readonly string[]; music(): readonly string[] } }).__tevahSound = { situation: () => said, sounds: () => [...asked], passed: () => [...passed], music: () => [...music] };
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
   const real = await createController({

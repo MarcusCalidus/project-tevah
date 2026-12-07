@@ -386,3 +386,45 @@ test('closing a report that has a piece in between passes no panel sound on to t
   await expect.poll(async () => (await sounds(page)).filter((id) => id === 'sound.panel_close')).toHaveLength(1);
   expect((await passed()).filter((id) => id === 'sound.panel_close' || id === 'sound.panel_open')).toEqual([]);
 });
+
+const engineMusic = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as { __tevahSound: { music(): readonly string[] } }).__tevahSound.music());
+const passedSounds = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as { __tevahSound: { passed(): readonly string[] } }).__tevahSound.passed());
+
+/** Ends the season with the plan the fixture came with (the question about members without an order is answered). */
+async function endTheSeason(page: Page): Promise<void> {
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.locator('.overlay')).toBeVisible();
+}
+
+test('a stage finished and checked: the cue once, the new stage\'s piece asked for twice before it, and the season\'s end passed on', async ({ page }) => {
+  await openFixture(page, 'stage_end');
+  // The fixture's plan stands as given: its orders are no orders given, so no stroke.
+  expect(await sounds(page)).toEqual([]);
+  await endTheSeason(page);
+  await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "sound.stage_checked"']);
+  const music = await engineMusic(page);
+  const at = music.indexOf('playRotation ["music.frame"]');
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(music.slice(at, at + 3)).toEqual(['playRotation ["music.frame"]', 'playRotation ["music.frame","music.seasons"] {"pauseMs":30000}', 'playInterlude "sound.stage_checked"']);
+  expect(music.filter((call) => /^(playMusic|stopMusic|endInterlude)/.test(call))).not.toContain('stopMusic');
+  expect(await passedSounds(page)).toContain('sound.season_end');
+  // Leaving and entering the report again does not ask for the cue a second time.
+  await readAndClose(page);
+  expect((await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toHaveLength(1);
+});
+
+test('Lamech\'s death with the compartments finished: the mourning once, no cue, and the coating\'s rotation asked for', async ({ page }) => {
+  await openFixture(page, 'lamech');
+  expect(await sounds(page)).toEqual([]);
+  await endTheSeason(page);
+  await expect.poll(async () => (await engineMusic(page)).filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "music.mourning"']);
+  const music = await engineMusic(page);
+  expect(music).toContain('playRotation ["music.coating"]');
+  expect(music).toContain('playRotation ["music.coating","music.seasons"] {"pauseMs":30000}');
+  expect(music.some((call) => call.includes('sound.stage_checked'))).toBe(false);
+  expect(await passedSounds(page)).toContain('sound.season_end');
+});
