@@ -25,6 +25,7 @@ import { mountPlayScreen } from './play/screen.ts';
 import type { PlayScreen } from './play/screen.ts';
 import { mountSkills } from './skills/screen.ts';
 import { mountTitle } from './title/screen.ts';
+import { keepReferencesWhole } from './references.ts';
 import './design/design.css';
 import './play/play.css';
 import './panels/frames.css';
@@ -73,6 +74,7 @@ export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   rotate.setAttribute('role', 'status');
   const slot = h('div', 'shell-slot');
   app.replaceChildren(slot, rotate);
+  keepReferencesWhole(app);
 
   let open: ScreenName = deps.initialScreen ?? (deps.titleFirst ? 'menu' : (parseHash(window.location.hash) ?? 'play'));
   /** The title came first and the player has not yet gone on to the game that was loaded. */
