@@ -56,7 +56,7 @@ test('with the content unchecked the worship evening and the report carry the ma
   await openGame(page, 'lang=en&quality=low&fixture=early&content=unchecked');
   await expect(page.locator('.play-screen')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
-  await readAndClose(page);
+  // The `early` fixture has no start texts (the working tests open it the same way), so there is nothing to read first.
   await openSeason(page);
   await expect(page.locator('#worship-format').locator('xpath=..').locator('.check-mark')).toHaveCount(markCount(undefined, true));
   await page.locator('#worship-format').selectOption({ index: 1 });
