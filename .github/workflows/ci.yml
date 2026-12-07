@@ -59,17 +59,31 @@ jobs:
       - run: npm run build:e2e
       - run: npm run assets
       - name: Checksum of both builds
-        # Every job writes the same two lines and `gate` fails unless all of them are equal: the site that is deployed
-        # (dist/ of this job) is then byte for byte the build that the browser jobs tested.
+        # Every job writes the same two lines, a checksum over all files of `dist/` and of `dist-e2e/` as the build steps above
+        # made them, and `gate` fails unless all of them are equal: the site that is deployed (dist/ of `checks`) is then byte
+        # for byte the build that the browser jobs tested. Not covered: Playwright's web server builds `dist-e2e/` once more
+        # before the tests, as on `main`. An empty list of files, or a failure in the pipeline, fails this step.
         run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
           mkdir -p sum
-          echo "dist $(cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)" > sum/checks.txt
-          echo "dist-e2e $(cd dist-e2e && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)" >> sum/checks.txt
+          sum_of() {
+            local files
+            files=$(cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) || return 1
+            [ -n "$files" ] || return 1
+            printf '%s\n' "$files" | sha256sum | cut -d' ' -f1
+          }
+          dist=$(sum_of dist)
+          dist_e2e=$(sum_of dist-e2e)
+          [ -n "$dist" ] && [ -n "$dist_e2e" ]
+          printf 'dist %s\ndist-e2e %s\n' "$dist" "$dist_e2e" > sum/checks.txt
       - name: Keep the checksums for the gate job
         uses: actions/upload-artifact@v4
         with:
           name: dist-sum-checks
           path: sum/
+          # A re-run of failed jobs makes this file again from the same commit: it replaces the earlier attempt's.
+          overwrite: true
       - name: Package dist/ for GitHub Pages
         # dist/ of this job: built from this commit and passed through the asset check just above.
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -120,14 +134,26 @@ jobs:
       - run: npm run assets
       - name: Checksum of both builds
         run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
           mkdir -p sum
-          echo "dist $(cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)" > sum/${{ matrix.name }}.txt
-          echo "dist-e2e $(cd dist-e2e && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)" >> sum/${{ matrix.name }}.txt
+          sum_of() {
+            local files
+            files=$(cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) || return 1
+            [ -n "$files" ] || return 1
+            printf '%s\n' "$files" | sha256sum | cut -d' ' -f1
+          }
+          dist=$(sum_of dist)
+          dist_e2e=$(sum_of dist-e2e)
+          [ -n "$dist" ] && [ -n "$dist_e2e" ]
+          printf 'dist %s\ndist-e2e %s\n' "$dist" "$dist_e2e" > sum/${{ matrix.name }}.txt
       - name: Keep the checksums for the gate job
         uses: actions/upload-artifact@v4
         with:
           name: dist-sum-${{ matrix.name }}
           path: sum/
+          # A re-run of this share alone makes its file again from the same commit: it replaces the earlier attempt's.
+          overwrite: true
       - run: npm run test:e2e -- ${{ matrix.projects }}
       - name: Upload the Playwright report
         if: failure()
@@ -139,6 +165,8 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+          # A re-run of this share that fails again replaces the report of the attempt before it.
+          overwrite: true
 
   gate:
     # The check the repository requires. Red unless every part is green. It runs always (`always()`) and reads every result
@@ -172,6 +200,9 @@ jobs:
           count=$(ls sums | wc -l | tr -d ' ')
           cat sums/*
           if [ "$count" != "6" ]; then echo "Expected 6 checksum files, found $count."; exit 1; fi
+          for f in sums/*; do
+            if ! grep -Eq '^dist [0-9a-f]{64}$' "$f" || ! grep -Eq '^dist-e2e [0-9a-f]{64}$' "$f" || [ "$(wc -l < "$f" | tr -d ' ')" != "2" ]; then echo "$f is not two checksums."; exit 1; fi
+          done
           if [ "$(cat sums/* | sort -u | wc -l | tr -d ' ')" != "2" ]; then echo "The builds differ between jobs."; exit 1; fi
 
   deploy:
