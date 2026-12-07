@@ -542,10 +542,12 @@ export type OrderNote = (typeof ORDER_NOTES)[number];
 /**
  * docs/rtwp-rules.md section 7: where the household's coming home stands.
  * - `none`: nothing is under way; `called`: the family is called home (members set off in time to be
- *   home when it is due); `gathered`: all eight are home and it is not yet due; `evening`: the worship
- *   evening is held; `rest`: the family rests at home.
+ *   home when it is due); `gathered`: all eight are home and it is not yet due; `put_off`: a coming
+ *   home was called and a member has no way home: nobody is called or held, everybody works on, and
+ *   the family is called again once every member has a way; `evening`: the worship evening is held;
+ *   `rest`: the family rests at home.
  */
-export const STAY_STAGES = Object.freeze(['none', 'called', 'gathered', 'evening', 'rest'] as const);
+export const STAY_STAGES = Object.freeze(['none', 'called', 'gathered', 'put_off', 'evening', 'rest'] as const);
 export type StayStage = (typeof STAY_STAGES)[number];
 
 /**

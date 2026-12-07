@@ -154,20 +154,23 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
  * Rules sections 5 and 7: why an order that waits cannot begin now, or null when it can: the family is
  * called home or together (the evening, rest, talking or comforting that calls this member), no way
  * leads to its place, or the walk there, the time there and the walk home could not be done before
- * the next coming home is due (when one will be called: an evening arranged or rest days on).
+ * the next coming home is due (when one will be called: an evening arranged or rest days on; a coming
+ * home put off is due already).
  */
 function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | null {
   const s = w.base;
   const r = s.routine;
-  if (r.stay !== 'none' || gatheringFor(s, m.id)) return 'family_home';
+  if ((r.stay !== 'none' && r.stay !== 'put_off') || gatheringFor(s, m.id)) return 'family_home';
   const target = targetFor(w, m, order);
   if (target === null) return 'no_way';
   const there = ticksTo(w, m, target, false);
   const back = there === null ? null : ticksTo(w, { ...m, where: { kind: 'place', hex: target } }, getMap().home, false);
   if (there === null || back === null) return 'no_way';
-  if (r.rotation.length > 0 || r.rest) {
+  // A coming home put off is due already: an errand begun now could not be back before it.
+  const due = r.stay === 'put_off' ? r.callDue : r.dueSeason * SEASON_TICKS;
+  if (r.stay === 'put_off' || r.rotation.length > 0 || r.rest) {
     const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;
-    if (s.tick + time > r.dueSeason * SEASON_TICKS) return 'back_too_late';
+    if (s.tick + time > due) return 'back_too_late';
   }
   return null;
 }

@@ -88,6 +88,9 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
       const step = decideBy(w, m, r.callDue);
       return step.kind === 'go' && step.target !== home && !backBy(w, m, step, r.callDue) ? go(home, 'walk_home', 'called_home') : step;
     }
+    case 'put_off':
+      // Rules section 7: while a member has no way home the evening is put off, and nobody is held.
+      return null;
     case 'none': {
       if (r.rotation.length === 0 && !r.rest) return null;
       const due = r.dueSeason * SEASON_TICKS;
@@ -123,10 +126,17 @@ export function nextStep(w: Working, m: WorkingMember): Step {
  * For a member on a way, on every tick (rules sections 5 and 7): when comforting or talking calls them,
  * or the family is called and the ticks left are no more than their walk home, and they are not
  * walking home already, they finish the stretch they are on and take the way home from its end. An
- * errand under way goes on.
+ * errand under way goes on. When the coming home they walk home for is put off, they take their
+ * role up again at the end of the stretch.
  */
 export function headHome(w: Working, m: WorkingMember): void {
-  if (m.where.kind !== 'way' || targetOf(m) === getMap().home) return;
+  if (m.where.kind !== 'way') return;
+  // A coming home put off holds nobody: a member walking home for it turns back to work at the end of the stretch.
+  if (w.base.routine.stay === 'put_off' && m.doing === 'walk_home' && m.why === 'called_home' && m.route.length > 0) {
+    m.route = [];
+    return;
+  }
+  if (targetOf(m) === getMap().home) return;
   let why: WhyId;
   const gathering = gatheringFor(w.base, m.id);
   if (gathering) {
@@ -134,7 +144,7 @@ export function headHome(w: Working, m: WorkingMember): void {
   } else {
     if (onErrand(m)) return;
     const r = w.base.routine;
-    if (r.stay === 'none') return;
+    if (r.stay === 'none' || r.stay === 'put_off') return;
     if (r.stay === 'called' || r.stay === 'gathered') {
       const ticks = ticksHome(w, m);
       if (ticks !== null && w.base.tick + ticks < r.callDue) return;

@@ -97,6 +97,12 @@ function someoneMustSetOff(state: RtState, left: number): boolean {
   return false;
 }
 
+/** Whether some member has no way home now (rules sections 7 and 11: cut off from home). */
+function someoneCutOff(state: RtState): boolean {
+  const w = working(state);
+  return w.members.some((m) => ticksHome(w, m) === null);
+}
+
 /** The entry of the rotation the next evening takes, and the rotation's place moved on; null when none is arranged. */
 function takeEvening(r: Mutable<RtRoutine>): RtWorship | null {
   const n = r.rotation.length;
@@ -212,10 +218,16 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
       while (r.dueSeason * SEASON_TICKS <= t) r.dueSeason += COMING_HOME_SEASONS;
     }
   }
-  if (r.stay === 'called' || r.stay === 'gathered') {
+  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') {
     // A coming home due without an evening: worship is neglected from the season it was due.
     if (r.evening === null && t >= r.callDue) r.worshipKept = false;
-    if (allHome && !busy) {
+    // Rules section 7: while a member is cut off from home the evening is put off: nobody is called or
+    // held, and the call is taken back if it was made. Once every member has a way, the family is
+    // called again (for a moment already past: everybody comes home at once). The seasons count as
+    // kept meanwhile.
+    if (!allHome && someoneCutOff(state)) {
+      r.stay = 'put_off';
+    } else if (allHome && !busy) {
       if (t >= r.callDue) begin(r, t, events);
       else r.stay = 'gathered';
     } else {
@@ -272,7 +284,7 @@ export function setWorship(state: RtState, rotation: unknown): { readonly ok: tr
   if (entries.length > 0 && !r.worshipKept) {
     if (r.stay === 'none') {
       callHome(r, t, true);
-    } else if ((r.stay === 'called' || r.stay === 'gathered') && r.evening === null) {
+    } else if ((r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') && r.evening === null) {
       r.evening = takeEvening(r);
       r.worshipKept = true;
       r.callDue = Math.min(r.callDue, t);
@@ -297,7 +309,7 @@ export function setRest(state: RtState, on: unknown): { readonly ok: true; reado
   if (typeof on !== 'boolean') return { ok: false, reason: 'invalid_value' };
   const r: Mutable<RtRoutine> = { ...state.routine, rest: on };
   if (state.tick === 0) r.restKept = on;
-  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'evening') {
+  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'evening') {
     r.withRest = on && r.callDue !== 0;
     r.restKept = on;
     if (!on && r.evening === null && r.stay !== 'evening') {
