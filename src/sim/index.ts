@@ -122,8 +122,11 @@ export { skillStatus, stageStatus } from './api.ts';
 /** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
 export { referenceTurn, referenceSeason, REFERENCE_DEFAULTS } from './strategy.ts';
 export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.ts';
-/** fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed. */
-export { fixtureCampaign, fixtureState } from './fixtures.ts';
+/**
+ * fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed.
+ * fixturePlan(name): the plan a fixture comes with for its season (`stage_end`, `lamech`), or null.
+ */
+export { fixtureCampaign, fixturePlan, fixtureState } from './fixtures.ts';
 
 // Id lists, so that other layers can prove every id has a text in each language.
 export {
