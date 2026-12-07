@@ -14,7 +14,9 @@ import { midiOf } from '../pitch.ts';
  *   `[G2+D3+G3]:4`  a chord: rolled upward string by string on the harp, sounded together by voices, strings and horns
  *   `*0.8`        at the start of a line: this voice plays at 0.8 of the bar's level
  *
- * A line for the drum has 8 or 16 signs, one per eighth or sixteenth of the bar:
+ * A line for the drum has 8 or 16 signs, which divide the bar evenly: in a bar of four beats one per eighth or
+ * sixteenth. In another meter it may also have two or four signs to the beat (6 or 12 in a bar of three), so that
+ * a stroke can fall on every beat:
  *
  *   `B`           the big low drum
  *   `D` and `d`   the low open stroke of the hand drum, firm and light
@@ -63,6 +65,12 @@ export interface Piece {
   readonly tail: number;
   /** Seed of the small unevenness in timing and loudness that makes the parts sound played. */
   readonly seed: number;
+  /**
+   * Decibels by which the whole of it is played louder than it is written, in its room as well. No note is struck
+   * differently for it. It is for the short sounds, whose loudness beside the music was chosen by ear. Without
+   * it, as written.
+   */
+  readonly lift?: number;
 }
 
 export interface Token {
