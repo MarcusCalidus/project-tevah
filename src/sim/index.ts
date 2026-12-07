@@ -89,6 +89,8 @@ export { playerView } from './api.ts';
 export type { PlayerView } from './view.ts';
 /** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
 export { checkOrder, ordersAt } from './api.ts';
+/** normalizeOrder(order): the order as the season's resolution reads it (the footprint is one place, decision 79). Read-only, for the map's layout (decision 131). */
+export { normalizeOrder } from './orders.ts';
 /**
  * orderOutlook(source, plan, member, order): what the order is expected to give and take this
  * season with the rest of the plan as it stands (decision 104): gives and takes as resource ids

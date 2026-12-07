@@ -325,7 +325,9 @@ describe('the work at the entrance, which follows the frame', () => {
       expect(site.gear.some((g) => g.kind === 'scaffold')).toBe(false);
       expect(site.gear.some((g) => g.kind === 'hewing')).toBe(true);
       const join = site.spots.filter((p) => p.doing === 'join');
-      expect(join.length).toBe(3);
+      // Three places as before plans reached the map, and one for each of the eight under a plan.
+      expect(join.filter((p) => p.legacy).length).toBe(3);
+      expect(new Set(join.filter((p) => p.slot >= 0).map((p) => p.slot)).size).toBe(8);
       if (at === 'end') {
         // Off the end wall, facing it.
         for (const p of join) {
@@ -335,8 +337,9 @@ describe('the work at the entrance, which follows the frame', () => {
       } else {
         // At the south wall by the entrance's bay, facing it.
         const x = plan.shape.bayX[bay] as number;
+        // At the bay under work: the places as before plans reached the map and every member's own place under a plan.
         for (const p of join) {
-          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5);
+          expect(Math.abs(p.x - x)).toBeLessThan((BAY_M / 20) * 1.5 + 1e-9);
           expect(p.rotation).toBeCloseTo(Math.PI, 9);
         }
       }
@@ -464,7 +467,8 @@ describe('the gear and the people at the work', () => {
         }
         const top = site.gear.filter((q) => q.kind === 'scaffold').at(-1);
         if (top && plan.work) expect(Math.abs(top.x - plan.work.x)).toBeLessThan(0.6);
-        for (const s of site.spots) expect(s.y).toBeGreaterThan(hull.y1);
+        // South of the hull, or (the stations of a plan, placed where the camera sees them) off its ends.
+        for (const s of site.spots) expect(s.y > hull.y1 || s.x < hull.x0 || s.x > hull.x1).toBe(true);
       }
     }
   });

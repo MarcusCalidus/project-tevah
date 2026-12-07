@@ -15,8 +15,7 @@
  */
 
 import { Vector3 } from 'three';
-import type { Phase } from '../art/family.ts';
-import { familyLayout } from '../art/family.ts';
+import type { Phase, PlannedOrders } from '../art/family.ts';
 import { villagersOf } from '../art/people.ts';
 import { settlementLayout, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
@@ -24,7 +23,7 @@ import { PLAN_FULL, ZOOM_CLOSE } from './camera.ts';
 import type { CameraRig, CameraState } from './camera.ts';
 import { hexAtPoint } from './coords.ts';
 import { shownAt } from './explored.ts';
-import { personShown } from './figures.ts';
+import { familyOf, personShown } from './figures.ts';
 import { shownHerds } from './herds.ts';
 
 /**
@@ -90,8 +89,12 @@ export interface Sights {
 
 const isWork = (doing: string): doing is WorkKind => (WORK_KINDS as readonly string[]).includes(doing);
 
-/** The things of a view that the report looks for, each only where it is drawn for that view. */
-export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase): Sights {
+/**
+ * The things of a view that the report looks for, each only where it is drawn for that view. The
+ * family's work is that of the figures as figures.ts draws them (the same view, phase and plan): a
+ * member who is drawn standing by, with no place to work at, does no work that is heard.
+ */
+export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase, plan: PlannedOrders | null = null): Sights {
   const standing = new Map<number, number>();
   const timber = new Map((view?.timber ?? []).map((t) => [t.hex, t.logs]));
   for (const h of map.hexes) {
@@ -100,8 +103,8 @@ export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase): S
     standing.set(h.index, timberLevel((timber.get(h.index) ?? h.fullTimber) / (h.fullTimber || 1)) / (TIMBER_LEVELS - 1));
   }
   if (!view) return { work: [], smiths: [], herd: [], stalls: [], standing };
-  const work = familyLayout(map, view, phase)
-    .filter((p) => isWork(p.doing) && personShown(map, view, p))
+  const work = familyOf(map, view, phase, plan)
+    .filter((p) => isWork(p.doing) && p.move !== 'stand' && personShown(map, view, p))
     .map((p) => ({ x: p.x, z: p.y, kind: p.doing as WorkKind }));
   // The smith works at his smithy: both must be drawn.
   const smiths = villagersOf(map)

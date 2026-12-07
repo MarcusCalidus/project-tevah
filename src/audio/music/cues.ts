@@ -6,36 +6,35 @@ import type { Bar, Piece } from './score.ts';
  *
  * The small ones are heard over whatever music is playing (`playSound`). So they keep to G and D, the two notes
  * that sit well on every home the pieces have, or to a stroke of the hand drum, which has no pitch; and they are
- * quiet and short, because the player hears them hundreds of times. How loud each is beside the music was chosen
- * by ear from three levels (2026-12-07): the stroke for an order is played 12 dB louder than it is written, the
- * four on the harp 6 dB louder (`lift`).
+ * quiet and short, because the player hears them hundreds of times. How loud they are beside the music is the
+ * maintainer's choice from three levels he heard (2026-12-07): each is played 6 dB louder than it is written
+ * (`lift`). To measure one alone, let a new mixer run for at least a fifth of a second first: in Chrome its
+ * limiter begins turned down, and the stroke rendered at once comes out about 5 dB weaker than it does later.
  *
  * The one for a stage of the ark that is finished and checked is larger: the main theme's opening, risen to the
  * octave. It has a pace and a home of its own and is meant to be played in between (`playInterlude`), with the
  * music waiting for it.
  */
 const cue = (id: string, tempo: number, meter: number, bars: readonly Bar[], tail: number, seed: number): Piece => ({ id, tempo, meter, bars, tail, seed });
-/** A small one, with the decibels it is played louder than written. */
-const small = (lift: number, piece: Piece): Piece => ({ ...piece, lift });
-/** The harp's four, and the one stroke of the drum, which is the shortest and driest and needs the most. */
-const HARP_LIFT = 6;
-const STROKE_LIFT = 12;
+/** The decibels a small one is played louder than written. */
+const LIFT = 6;
+const small = (piece: Piece): Piece => ({ ...piece, lift: LIFT });
 
 /** A turn of the year is over: a fifth falls to rest. */
-export const SEASON_END = small(HARP_LIFT, cue('sound.season_end', 72, 2, [{ section: 'cue', level: { harp: 0.42 }, harp: ['G3:2', 'D5:1 G4:1'] }], 2.5, 5101));
+export const SEASON_END = small(cue('sound.season_end', 72, 2, [{ section: 'cue', level: { harp: 0.42 }, harp: ['G3:2', 'D5:1 G4:1'] }], 2.5, 5101));
 
 /** A skill is learned: the open fifth, upward to the octave. */
-export const SKILL_LEARNED = small(HARP_LIFT, cue('sound.skill_learned', 96, 2, [{ section: 'cue', level: { harp: 0.44 }, harp: ['G3:2', 'G4:.5 D5:.5 G5:1'] }], 2.5, 5102));
+export const SKILL_LEARNED = small(cue('sound.skill_learned', 96, 2, [{ section: 'cue', level: { harp: 0.44 }, harp: ['G3:2', 'G4:.5 D5:.5 G5:1'] }], 2.5, 5102));
 
 /** An order is given: one stroke at the edge of the hand drum, short and dry. */
-export const ORDER_GIVEN = small(STROKE_LIFT, cue('sound.order_given', 120, 1, [{ section: 'cue', level: { drum: 0.45 }, drum: 'T.......' }], 0.4, 5103));
+export const ORDER_GIVEN = small(cue('sound.order_given', 120, 1, [{ section: 'cue', level: { drum: 0.45 }, drum: 'T.......' }], 0.4, 5103));
 
 /**
  * A panel opens, and closes: two strings of the harp, upward, and the same two downward. Not for an instruction
  * panel: those are read in silence (decision 93).
  */
-export const PANEL_OPEN = small(HARP_LIFT, cue('sound.panel_open', 120, 1, [{ section: 'cue', level: { harp: 0.36 }, harp: ['-:1', 'D5:.5 G5:.5'] }], 1.5, 5104));
-export const PANEL_CLOSE = small(HARP_LIFT, cue('sound.panel_close', 120, 1, [{ section: 'cue', level: { harp: 0.36 }, harp: ['-:1', 'G5:.5 D5:.5'] }], 1.5, 5105));
+export const PANEL_OPEN = small(cue('sound.panel_open', 120, 1, [{ section: 'cue', level: { harp: 0.36 }, harp: ['-:1', 'D5:.5 G5:.5'] }], 1.5, 5104));
+export const PANEL_CLOSE = small(cue('sound.panel_close', 120, 1, [{ section: 'cue', level: { harp: 0.36 }, harp: ['-:1', 'G5:.5 D5:.5'] }], 1.5, 5105));
 
 /** A stage of the ark is finished and checked: the main theme's opening, and the octave above it. */
 export const STAGE_CHECKED = cue(
