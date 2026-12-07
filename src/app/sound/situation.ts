@@ -1,4 +1,5 @@
 import { contentItems } from '../../content/index.ts';
+import type { BuildState } from './stages.ts';
 
 /**
  * What the interface tells the sound about the screen, as ids and no text (decisions 92 and 93). The interface knows which
@@ -18,6 +19,8 @@ export interface SoundSituation {
   readonly lines: readonly string[];
   /** Where the campaign stands when it is not simply being played: a season has failed (`not yet`), or the ark is finished (the closing). */
   readonly phase?: 'failed' | 'complete';
+  /** The stage of the ark under way (an id, never text), for the stage piece that takes turns with the building music. Left out where there is no game. */
+  readonly build?: BuildState;
   /** The notes view is open: it shows the instruction panels' texts in full, so the sound is held (decision 93). */
   readonly notes?: boolean;
 }
@@ -41,11 +44,21 @@ export const PIECES = {
   warning: 'music.warning',
   market: 'music.market',
   danger: 'music.danger',
+  mourning: 'music.mourning',
+  /** The cue for a stage finished and checked: an interlude of its own. */
+  stageChecked: 'sound.stage_checked',
 } as const;
 
 export type Piece = (typeof PIECES)[keyof typeof PIECES];
-/** The pieces that play in between, looped, while a screen or a text is up. */
-export type Interlude = typeof PIECES.worship | typeof PIECES.warning | typeof PIECES.market | typeof PIECES.danger;
+/** The pieces that play in between (looped, but the mourning, which plays once) while a screen or a text is up. */
+export type Interlude = typeof PIECES.worship | typeof PIECES.warning | typeof PIECES.market | typeof PIECES.danger | typeof PIECES.mourning;
+
+/** The line of the report that tells a stage is finished (and its check passed), where the cue sounds. */
+export const STAGE_LINE = 'stage_finished';
+
+/** The short sounds, one id for each happening (the interface asks for them through `SoundPort.sound`). */
+export const SHORT_SOUNDS = ['sound.order_given', 'sound.panel_open', 'sound.panel_close', 'sound.skill_learned', 'sound.season_end'] as const;
+export type ShortSound = (typeof SHORT_SOUNDS)[number];
 
 /** The closing's last instruction panel (Genesis 6:22): when it has been read, the finished ark begins. */
 export const CLOSING_PANEL = 'instruction.did_so';
@@ -78,6 +91,8 @@ function interludeOf(texts: readonly string[], lines: readonly string[]): Interl
   const text = (test: (id: string) => boolean): boolean => texts.some(test);
   const line = (set: ReadonlySet<string>): boolean => lines.some((id) => set.has(id));
   if (text(isNephilim) || line(DANGER_LINES)) return PIECES.danger;
+  // Mourning ranks after danger and before the others (the lead's reading): the text of Lamech's death is a solemn one.
+  if (text((id) => id === 'event.lamech_death')) return PIECES.mourning;
   if (text((id) => kindOf.get(id) === 'response') || line(WARNING_LINES)) return PIECES.warning;
   if (text((id) => kindOf.get(id) === 'worship')) return PIECES.worship;
   if (text((id) => id === 'event.smith_offer') || line(MARKET_LINES)) return PIECES.market;

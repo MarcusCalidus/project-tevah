@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openGame, test, text } from './fixtures.ts';
-import { dialog, map, readAndClose } from './hud-helpers.ts';
+import { dialog, map, openFixture, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -262,4 +262,34 @@ test('a new game begun from the menu over a running game shows the commission\'s
   await page.locator('[data-role="confirm_new"]').click();
   await expect.poll(async () => (await said(page))?.texts, { timeout: 30_000 }).toEqual(['event.commission']);
   expect(await said(page)).toMatchObject({ title: false, map: true });
+});
+
+const sounds = (page: Page) => page.evaluate(() => [...(window as unknown as { __tevahSound: { sounds(): readonly string[] } }).__tevahSound.sounds()]);
+
+test('the short sounds are asked for at their actions: an order given, the end of the season, the report opening and closing, and none for the design screen', async ({ page }) => {
+  await openFixture(page, 'early');
+  expect(await sounds(page)).toEqual([]);
+  await tapMapCentre(page);
+  await tile(page, 'shem').click();
+  await selection(page).locator('.order-row[data-possible="true"]').first().click();
+  await expect(selection(page).locator('.order-row[aria-pressed="true"]')).toHaveCount(1);
+  expect(await sounds(page)).toEqual(['sound.order_given']);
+  // Taking the order back is none.
+  await selection(page).locator('.hud-close').click();
+  // The end of the season, after the question about members without an order if one is asked; then the report opens.
+  await page.locator('.hud-end').click();
+  const confirm = page.locator('.hud-confirm .btn-primary');
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.locator('.overlay')).toBeVisible();
+  const opened = await sounds(page);
+  expect(opened.slice(0, 3)).toEqual(['sound.order_given', 'sound.season_end', 'sound.panel_open']);
+  await readAndClose(page);
+  await expect.poll(async () => (await sounds(page)).filter((id) => id === 'sound.panel_close')).toHaveLength(1);
+  // The design screen holds the sound and has none of its own.
+  const before = await sounds(page);
+  await page.locator('[data-focus="design"]').click();
+  await expect(page.locator('.commission')).toBeVisible();
+  await page.locator('.step-back').click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  expect(await sounds(page)).toEqual(before);
 });

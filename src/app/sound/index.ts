@@ -1,6 +1,9 @@
 import { VOLUME_SETTLED_S } from './engine.ts';
 import type { AmbientFiles, Engine, RecordedState } from './engine.ts';
-import { CLOSING_PANEL, PIECES, cueOf } from './situation.ts';
+import { phaseOf, pieceOfPhase } from './stages.ts';
+import type { BuildState } from './stages.ts';
+import { CLOSING_PANEL, PIECES, STAGE_LINE, cueOf } from './situation.ts';
+import type { ShortSound } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
 import { createSeam } from './recorded.ts';
 import type { SceneSource } from './scene.ts';
@@ -45,6 +48,8 @@ export interface Sound {
   enabled(): boolean;
   /** The player's switch: turns the sound on or off, and stores the choice. */
   setEnabled(on: boolean): void;
+  /** A short sound for something that happened (an id per happening, never text). Nothing while the sound is off. */
+  sound(id: ShortSound): void;
   /** Whether recorded instruments are in use (for a switch for them, when there is one). */
   recorded(): RecordedState;
   dispose(): void;
@@ -65,6 +70,8 @@ export const keyWakes = (key: string): boolean => !QUIET_KEYS.includes(key);
 export const SWITCH_HOOK = '[data-role="sound"]';
 /** The fade when the music stops for a failed season. */
 export const FADE_OUT_MS = 1500;
+/** The stretch of ambient sound alone between the stage piece and the building music: what the pieces were written with (the engine's own default). */
+export const ROTATION_PAUSE_MS = 30_000;
 
 /**
  * The controller's side of the sound (docs/development.md, "Sound engine"). It decides, from what the interface says is
@@ -123,8 +130,28 @@ export function createSound(options: SoundOptions): Sound {
   let holding: string | null = null;
   let prepared: boolean | undefined;
 
-  const playBase = (next: Base): void => {
+  /** The stage piece that the rotation of the building music was last asked for with; null while no rotation is asked for. */
+  let rotation: string | null = null;
+  /** The report that tells a stage is finished is up: the cue owns the slot for pieces in between until it is gone. */
+  let cueActive = false;
+
+  const stagePiece = (build: BuildState | undefined): string | undefined => {
+    const phase = build ? phaseOf(build) : undefined;
+    return phase ? pieceOfPhase(phase) : undefined;
+  };
+  /** The building music: the stage's piece and the building music in turn, the stage's first (decision 146). */
+  const askRotation = (piece: string): void => {
+    audio.playRotation([piece, PIECES.building], { pauseMs: ROTATION_PAUSE_MS });
+    rotation = piece;
+  };
+
+  const playBase = (next: Base, piece: string | undefined): void => {
     base = next;
+    rotation = null;
+    if (next === PIECES.building && piece !== undefined) {
+      askRotation(piece);
+      return;
+    }
     // The opening, the not yet and the finished ark are played once; the title and the building music go round.
     if (next === PIECES.title || next === PIECES.building) audio.playMusic(next, { loop: true });
     else audio.playMusic(next);
@@ -193,20 +220,44 @@ export function createSound(options: SoundOptions): Sound {
         if (finishedAsked || (closingPanelSeen && cue.instruction !== CLOSING_PANEL)) finishedAsked = true;
         else wanted = null;
       }
-      if (interlude !== null && cue.interlude === null) {
+      const piece = stagePiece(situation.build);
+      // A stage finished and checked: the cue in between, once for the report that tells it, with the next stage's piece asked for twice
+      // in the same moment, in this order (the first drops the waiting building music, the second puts it back behind the new piece).
+      // Never `playMusic` or `stopMusic` while the cue sounds.
+      const stageEnds = situation.phase === undefined && situation.map && situation.lines.includes(STAGE_LINE);
+      if (stageEnds && !cueActive && base === PIECES.building && piece !== undefined && wanted === PIECES.building) {
+        cueActive = true;
+        audio.playRotation([piece]);
+        askRotation(piece);
+        audio.playInterlude(PIECES.stageChecked);
+        interlude = PIECES.stageChecked;
+      } else if (!stageEnds) {
+        cueActive = false;
+      }
+      if (interlude === PIECES.stageChecked && !cueActive) {
+        // The cue rings out by itself, and the music returns with it: `endInterlude` would cut it short.
         interlude = null;
-        audio.endInterlude();
+      }
+      if (!cueActive) {
+        if (interlude !== null && cue.interlude === null) {
+          interlude = null;
+          audio.endInterlude();
+        }
       }
       if (wanted === null) {
         // The closing before its last panel has been read: the music fades out, and nothing is placed.
         if (base !== null) {
           base = null;
+          rotation = null;
           audio.stopMusic({ fadeMs: FADE_OUT_MS });
         }
-      } else if (wanted !== base) playBase(wanted);
-      if (cue.interlude !== null && cue.interlude !== interlude) {
+      } else if (wanted !== base) playBase(wanted, piece);
+      else if (wanted === PIECES.building && piece !== undefined && piece !== rotation) askRotation(piece);
+      if (!cueActive && cue.interlude !== null && cue.interlude !== interlude) {
         interlude = cue.interlude;
-        audio.playInterlude(cue.interlude, { loop: true });
+        // The mourning plays once; the others go round while their text is up.
+        if (cue.interlude === PIECES.mourning) audio.playInterlude(cue.interlude);
+        else audio.playInterlude(cue.interlude, { loop: true });
       }
 
       // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing until
@@ -220,6 +271,12 @@ export function createSound(options: SoundOptions): Sound {
       mapView(cue.map);
     },
     enabled: () => on,
+    sound(id) {
+      if (!on) return;
+      // The two panel sounds are not for a text that has a piece in between (the cue's report included).
+      if ((id === 'sound.panel_open' || id === 'sound.panel_close') && interlude !== null) return;
+      audio.playSound(id);
+    },
     setEnabled(next) {
       if (next === on) return;
       on = next;

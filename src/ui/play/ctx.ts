@@ -1,5 +1,5 @@
 /** What the parts of the play screen share: the controller, the interface's own state and the things they may ask for. */
-import type { Action, Controller } from '../../app/controller-interface.ts';
+import type { Action, Controller, ShortSound } from '../../app/controller-interface.ts';
 import type { MemberId, PlayerView, ResourceId } from '../../sim/index.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import type { Layout } from './logic.ts';
@@ -65,4 +65,6 @@ export interface Ctx {
   openScreen(name: 'design' | 'notes' | 'skills' | 'menu' | 'restore' | 'complete'): void;
   refusalText(id: AnyRefusal): string;
   language(): 'en' | 'de' | 'xx';
+  /** A short sound for something that happened. */
+  sound(id: ShortSound): void;
 }

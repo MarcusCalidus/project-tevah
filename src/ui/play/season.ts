@@ -47,12 +47,15 @@ function fieldOf(labelText: string, control: HTMLElement): HTMLElement {
 async function sameAsLast(ctx: Ctx): Promise<void> {
   const last = ctx.host.lastPlan();
   if (!last) return;
+  let given = false;
   for (const member of MEMBERS) {
     const order = last.orders[member];
     if (!order) continue;
     const check = ctx.host.checkOrder(member, order);
-    if (check?.ok) await ctx.host.dispatch({ type: 'set_order', member, order });
+    if (check?.ok) given = (await ctx.host.dispatch({ type: 'set_order', member, order })).ok || given;
   }
+  // However many orders were copied, there is one stroke.
+  if (given) ctx.sound('sound.order_given');
   ctx.ui.notice = null;
   ctx.render();
 }

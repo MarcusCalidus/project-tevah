@@ -9,7 +9,10 @@ import { sceneOfMap } from '../../../src/app/sound/scene.ts';
 import { createSeam } from '../../../src/app/sound/recorded.ts';
 import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
 import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
-import { PIECES, cueOf } from '../../../src/app/sound/situation.ts';
+import { PHASE_OF_STAGE, phaseOf, pieceOfPhase } from '../../../src/app/sound/stages.ts';
+import { BUILD_PHASES, CATALOG } from '../../../src/audio/catalog.ts';
+import { STAGES } from '../../../src/sim/index.ts';
+import { PIECES, SHORT_SOUNDS, cueOf } from '../../../src/app/sound/situation.ts';
 import type { SoundSituation } from '../../../src/app/sound/situation.ts';
 import { readOptions, soundIsOn, writeOptions } from '../../../src/app/options.ts';
 import type { OptionsStorage } from '../../../src/app/options.ts';
@@ -25,6 +28,8 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
     unlock: () => (calls.push('unlock'), Promise.resolve()),
     playMusic: note('playMusic'),
     stopMusic: note('stopMusic'),
+    playRotation: note('playRotation'),
+    playSound: note('playSound'),
     playInterlude: note('playInterlude'),
     endInterlude: note('endInterlude'),
     setScene: note('setScene'),
@@ -470,7 +475,8 @@ describe('which piece plays where', () => {
     ['response.ridicule', [], PIECES.warning],
     ['event.smith_offer', [], PIECES.market],
     ['event.nephilim_event_2', [], PIECES.danger],
-    ['event.lamech_death', [], null],
+    ['event.lamech_death', [], PIECES.mourning],
+    ['event.disagreement', [], null],
   ])('a text %s has its piece in between: %s', (id, line, piece) => {
     expect(cueOf(lines([id], ...line)).interlude).toBe(piece);
   });
@@ -757,5 +763,128 @@ describe('the phone test', () => {
     expect(read('src/app/sound/browser.ts')).toContain('isPhoneFacts(');
     expect(read('src/render/quality.ts')).toMatch(/if \(isPhoneFacts\(f\)\)/);
     expect(read('src/app/sound/browser.ts')).not.toMatch(/shortSide\s*</);
+  });
+});
+
+describe('the stage pieces', () => {
+  const calls = (t: { calls: string[] }, pattern: RegExp): string[] => t.calls.filter((call) => pattern.test(call));
+  const at = (id: string | null, begun = true, extra: Partial<SoundSituation> = {}): SoundSituation => ({ ...map, build: { id, begun }, ...extra });
+
+  it('has a piece for every stage of the game, every phase, and the piece in the catalog', () => {
+    for (const stage of STAGES) {
+      const phase = PHASE_OF_STAGE[stage];
+      expect(BUILD_PHASES, stage).toContain(phase);
+      expect(pieceOfPhase(phase), stage).toMatch(/^music\./);
+    }
+    // The entrance takes the frame's piece; nothing built is the clearing; every stage finished is the stores.
+    expect(PHASE_OF_STAGE.door).toBe(PHASE_OF_STAGE.frame);
+    expect(phaseOf({ id: 'frame', begun: false })).toBe('before_frame');
+    expect(phaseOf({ id: null, begun: true })).toBe('stores');
+    expect(phaseOf({ id: 'mystery', begun: true })).toBeUndefined();
+    const used = new Set([...STAGES.map((stage) => PHASE_OF_STAGE[stage]), 'before_frame', 'stores']);
+    expect([...used].sort()).toEqual([...BUILD_PHASES].sort());
+    expect(CATALOG.filter((entry) => entry.phase !== undefined)).toHaveLength(BUILD_PHASES.length);
+  });
+
+  it('asks for the stage\'s piece and the building music in turn, the stage\'s first, with 30 seconds between', () => {
+    const t = make();
+    t.sound.situation(at('frame', false));
+    expect(calls(t, /^(playRotation|playMusic)/)).toEqual(['playRotation ["music.clearing","music.seasons"] {"pauseMs":30000}']);
+    t.sound.situation(at('frame', false));
+    t.sound.situation({ ...at('frame', false), map: false });
+    expect(calls(t, /^playRotation/)).toHaveLength(1);
+    // The stage is begun: its piece. The entrance and the decks: the frame's, and the decks'.
+    t.sound.situation(at('frame'));
+    t.sound.situation(at('door'));
+    t.sound.situation(at('deck_1'));
+    t.sound.situation(at('deck_3'));
+    expect(calls(t, /^playRotation/).map((call) => call.split(' ')[1])).toEqual(['["music.clearing","music.seasons"]', '["music.frame","music.seasons"]', '["music.decks","music.seasons"]'].map((x) => x));
+  });
+
+  it('asks again after a failed season begins again, so that the engine goes on where its turn was', () => {
+    const t = make();
+    t.sound.situation(at('coating'));
+    t.sound.situation({ ...at('coating'), phase: 'failed', map: false });
+    t.calls.length = 0;
+    t.sound.situation(at('coating'));
+    expect(calls(t, /^(playRotation|playMusic)/)).toEqual(['playRotation ["music.coating","music.seasons"] {"pauseMs":30000}']);
+  });
+
+  const ending = (id: string | null, begun = true): SoundSituation => ({ ...map, build: { id, begun }, lines: ['stage_finished'] });
+
+  it('cues a stage finished and checked once, with the next piece asked for twice in the same moment, in order, and never after the cue', () => {
+    const t = make();
+    t.sound.situation(at('frame'));
+    t.calls.length = 0;
+    t.sound.situation(ending('door'));
+    t.sound.situation(ending('door'));
+    expect(calls(t, /^(playRotation|playInterlude|playMusic|stopMusic|endInterlude)/)).toEqual([
+      'playRotation ["music.frame"]',
+      'playRotation ["music.frame","music.seasons"] {"pauseMs":30000}',
+      'playInterlude "sound.stage_checked"',
+    ]);
+    // The report closes while the cue sounds: nothing cuts it, and nothing is asked again.
+    t.sound.situation(at('door'));
+    expect(calls(t, /^(playMusic|stopMusic|endInterlude)/)).toEqual([]);
+    expect(calls(t, /^playRotation/)).toHaveLength(2);
+  });
+
+  it('puts the cue before the report\'s own piece in between for that report, and does not cut it', () => {
+    const t = make();
+    t.sound.situation(at('compartments'));
+    t.calls.length = 0;
+    t.sound.situation({ ...ending('coating'), texts: ['worship.prayer'] });
+    t.sound.situation({ ...ending('coating'), texts: ['worship.prayer'] });
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "sound.stage_checked"']);
+    t.sound.situation(at('coating'));
+    expect(calls(t, /^(playMusic|stopMusic|endInterlude)/)).toEqual([]);
+  });
+
+  it('cues no stage at the campaign\'s end, where the closing\'s rules hold', () => {
+    const t = make();
+    t.sound.situation(at('window'));
+    t.calls.length = 0;
+    t.sound.situation({ ...ending(null), phase: 'complete' });
+    expect(calls(t, /^playInterlude/)).toEqual([]);
+  });
+
+  it('plays the mourning once under the text of Lamech\'s death, without loop, and ends it with the text', () => {
+    const t = make();
+    t.sound.situation(map);
+    t.calls.length = 0;
+    t.sound.situation(lines(['event.lamech_death']));
+    t.sound.situation(lines(['event.lamech_death']));
+    expect(calls(t, /^playInterlude/)).toEqual(['playInterlude "music.mourning"']);
+    t.sound.situation(map);
+    expect(t.calls.at(-1)).toBe('endInterlude');
+    // After danger, before the warning, the worship evening and the market.
+    expect(cueOf(lines(['event.lamech_death', 'worship.prayer', 'event.smith_offer'])).interlude).toBe(PIECES.mourning);
+    expect(cueOf(lines(['event.lamech_death', 'response.ridicule'])).interlude).toBe(PIECES.mourning);
+    expect(cueOf(lines(['event.lamech_death', 'event.nephilim_event_1'])).interlude).toBe(PIECES.danger);
+  });
+});
+
+describe('the short sounds', () => {
+  it('are asked of the engine one for each happening, and only while the sound is on', () => {
+    const t = make();
+    for (const id of SHORT_SOUNDS) t.sound.sound(id);
+    expect(t.calls.filter((call) => call.startsWith('playSound'))).toEqual(SHORT_SOUNDS.map((id) => `playSound "${id}"`));
+    const off = make({ enabled: false });
+    for (const id of SHORT_SOUNDS) off.sound.sound(id);
+    expect(off.calls.filter((call) => call.startsWith('playSound'))).toEqual([]);
+    expect(off.calls).not.toContain('unlock');
+  });
+
+  it('leave the two panel sounds out for a text that has a piece in between, and keep the others', () => {
+    const t = make();
+    t.sound.situation(lines(['worship.prayer']));
+    t.calls.length = 0;
+    t.sound.sound('sound.panel_open');
+    t.sound.sound('sound.panel_close');
+    t.sound.sound('sound.skill_learned');
+    expect(t.calls).toEqual(['playSound "sound.skill_learned"']);
+    t.sound.situation(map);
+    t.sound.sound('sound.panel_open');
+    expect(t.calls.at(-1)).toBe('playSound "sound.panel_open"');
   });
 });

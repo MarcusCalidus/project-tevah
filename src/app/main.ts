@@ -5,6 +5,7 @@ import type { OptionsStorage } from './options.ts';
 import { createAudio } from '../audio/index.ts';
 import { createSound } from './sound/index.ts';
 import type { SoundSituation } from './sound/index.ts';
+import type { ShortSound } from './sound/situation.ts';
 import { createAmbienceFiles } from './sound/ambience.ts';
 import { loadBytes } from './sound/load.ts';
 import { browserHost, isPhone } from './sound/browser.ts';
@@ -65,8 +66,14 @@ async function start(app: HTMLElement): Promise<void> {
   });
   // For the browser tests, as `__tevahMap` is for the map: what the interface last said is on the screen, as ids.
   let said: SoundSituation | undefined;
-  const watched = { ...sound, situation: (situation: SoundSituation) => ((said = situation), sound.situation(situation)) };
-  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined } }).__tevahSound = { situation: () => said };
+  const asked: string[] = [];
+  const watched = {
+    ...sound,
+    situation: (situation: SoundSituation) => ((said = situation), sound.situation(situation)),
+    // The short sounds that were asked for, in order (whether or not they could sound).
+    sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
+  };
+  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined; sounds(): readonly string[] } }).__tevahSound = { situation: () => said, sounds: () => [...asked] };
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
   const real = await createController({
