@@ -4,8 +4,6 @@
  * Section numbers refer to docs/tier1-rules.md.
  */
 
-import * as rtEngine from './rt/index.ts';
-
 // Saved-game format and the campaign wrapper (section 15).
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
 export { FORMAT_VERSION } from './campaign.ts';
@@ -123,18 +121,17 @@ export { comfortPossible, talkPossible } from './api.ts';
 export { skillStatus, stageStatus } from './api.ts';
 
 // The engine in real time (docs/rtwp-rules.md), beside the season engine until it carries a whole
-// campaign. Its functions and values are the one frozen object `rt` (a module namespace cannot be
-// frozen, and every exported object is), its types are named here with the prefix `Rt`. The state and
-// the functions that make or advance it (RtState, RtRegion, RtTickResult, RtActResult; rt.newRtGame,
-// rt.tick, rt.act, rt.endSeason) hold the whole state, hidden values included: the interface, the map,
-// the art and the sound may not reach them (tools/eslint-rules/hidden.ts, HOLDERS and RT_HOLDERS).
+// campaign: two frozen objects and the types with the prefix `Rt`. `rtEngine` and the types that hold
+// the state (RtState, RtRegion, RtTickResult, RtActResult) hold the whole state, hidden values
+// included: the interface, the map, the art and the sound may not import them
+// (tools/eslint-rules/hidden.ts, HOLDERS).
 /**
- * rt: newRtGame(seed), tick(state), act(state, action), endSeason(state); the calendar
- * (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick, ticksIntoSeason,
- * endsSeason); the ground (centreOf, hexAt, distanceMm); the ways (buildNetwork, wayHome, wayBetween,
- * wayTicks); RT_EVENT_IDS.
+ * rt: the calendar (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick,
+ * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
+ * wayHome, wayBetween, wayTicks) and RT_EVENT_IDS. Nothing in it holds or advances a state.
+ * rtEngine: newRtGame(seed), tick(state), act(state, action).
  */
-export const rt = Object.freeze({ ...rtEngine });
+export { rt, rtEngine } from './rt/index.ts';
 export type {
   RtState,
   RtMember,
