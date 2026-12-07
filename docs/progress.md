@@ -46,7 +46,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | U36 | Built as the rules were worded, a hauler set out for the first crumb a feller produced, spoke for it and brought nothing worth the walk: from the middle woods, no logs in two years | On arrival a hauler takes up to one load of what nobody else has spoken for; a hauler sets out only for a full load, or for the last part of a pile nobody is adding to any more | rules section 5; `src/sim/rt/loops.ts` |
 | U37 | A felled wood grows back a log or two a season, and a feller told to fell "the nearest standing timber" walked back for them | The feller goes to the nearest piece of the zone where at least a season's work stands (10 logs) and fells it bare; only when no piece holds that much, to the nearest with any | rules section 5; `FELL_MIN_LOGS` in `src/sim/data/rt.ts` |
 | U38 | The rules ran each member through deciding, walking and working in turn; but who works with whom (a team) is known only once everybody has moved | Every member decides and walks, then everybody's work is added, both in the household's order. The rules' text says so now | rules section 14; `src/sim/rt/members.ts` |
-| U39 | Smaller gaps in the rules of the loops | A hauler's zone reaches 50 m; a point within 50 m of a pit names that pit's group; a zone partly in an unsafe region is worked in its safe part; a member who has nothing to do walks home unless the role's work is at the building ground; a crop load is a plain 30 and carrying it gives no practice; the tools' factor is the tick's, not the season's start | rules sections 4, 5, 8 and 9 |
+| U39 | Smaller gaps in the rules of the loops | A hauler's zone reaches 50 m; a point within 50 m of a pit names that pit's group; a zone partly in an unsafe region is worked in its safe part; a member who has nothing to do walks home unless the role's work is at the building ground; a crop load is a plain 30 and carrying it gives no practice; the tools' factor is the tick's, not the season's start; a member still inside a region when it turns unsafe stands still (the failure for that is step 21's) | rules sections 4, 5, 8 and 9 |
 
 ## 2026-12-07 · Night: step 19, the household walks and works (decision 184; taken unattended: U34 to U39)
 
@@ -54,7 +54,7 @@ On the branch `refactor/rtwp`, not on `main`. Built by the `sim-core` agent (Opu
 
 **What the engine in ticks does now** (`src/sim/rt/`; nothing of it is on screen yet):
 
-- **Every member has a role, a zone and a loop.** The eight roles of the rules; a zone is a point, and what it takes in is worked out from the map each time. Roles and zones are given at once, also while the game stands still, and refused with a reason where the rules refuse them.
+- **Every member has a role, a zone and a loop.** The eight roles of the rules; a zone is a point, and what it takes in is worked out from the map each time. Roles and zones are given at once, also while the game stands still, and refused with a reason where the rules refuse them. Until step 21 a zone in a threatened region is refused outright, where the rules accept it after asking.
 - **Members walk the ways**, stretch by stretch in whole millimetres, at the pace of the land, slower with a load; they explore as they reach new land, turn round where the way ahead closes, and come out of a region that becomes threatened round them.
 - **Work is added tick by tick** with tier 1's numbers: a member who fells, hews, joins, gathers tar, boils, coats, sows, tends, reaps or stores for a whole season without a break does exactly what the season engine's `doWork` gives for that season. A test holds each task to that.
 - **Loads.** Logs and raw tar lie on piles where they were won and reach the site when a hauler arrives with them. Haulers speak for their load, so two never walk for the same logs.
@@ -69,9 +69,11 @@ On the branch `refactor/rtwp`, not on `main`. Built by the `sim-core` agent (Opu
 - A feller fells 35 to 45 logs a year; a hewer makes 38 to 46 beams; a joiner builds in 31 to 44; one farmer brings 17 to 23 food home, and the household eats 32 a year before spoilage, so it needs two or three farmers.
 - **A whole household on timber alone** (three fellers, two haulers, three who hew and later join; food and unity held up by the test, no smith yet) **finishes the hull's frame as commanded in year 14.** Hewing and joining are the narrow place once timber flows. With farmers taken out of the eight it will be later: the tier 1 rates are a starting point, as the rules say.
 
+**Review:** the `reviewer` agent: no blocker; push. It held every task against the season engine's `doWork`, and ran five seeds of 60,000 ticks with roles, zones and the focus changed at random: no logs, tar or food lost or counted twice, nobody in water, on unexplored land or in a region closed to them, and a state read back from its saved text ticking byte for byte like the original. Cured before the push: an idle member now goes home as the rule says (a feller had stayed in an emptied wood); a new zone for the same role no longer makes a member drop the load; a stage that a design change finishes is told as finished; a member still inside a region when it turns unsafe stands still, where they had turned round every tick.
+
 **Not built yet:** direct orders, the routine and coming home, unity's counting, the smith (step 20); the alert, the recall, consent to a threatened region, the safety check, restore points, saves (step 21); policies and the balance (step 22). Without step 20 nothing keeps unity up and the tools go blunt; the long tests stand in for both and say so.
 
-**Test status:** lint, the type check, 2,811 unit tests and the quick campaign of the season engine locally; CI runs the whole gate on the pull request.
+**Test status:** lint, the type check, 2,816 unit tests and the quick campaign of the season engine locally; CI runs the whole gate on the pull request.
 
 ## 2026-12-07 · Night: steps 18 and 18b, phase 1 begins: the foundation of the engine in ticks, and the harness behind one seam (decision 183)
 
