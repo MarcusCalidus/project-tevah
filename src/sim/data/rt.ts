@@ -1,8 +1,9 @@
 import type { RoleId, SkillId, TerrainId } from '../ids.ts';
+import { PREPARED_SEASONS } from './unity.ts';
 import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
 /*
- * Rule values of the engine in real time (steps 18 and 19). Section numbers refer to docs/rtwp-rules.md.
+ * Rule values of the engine in real time (steps 18 to 20). Section numbers refer to docs/rtwp-rules.md.
  * Every number is provisional and is tuned by the balance pass (rules section 19).
  */
 
@@ -117,3 +118,33 @@ export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR;
  * and a season's wear comes out exactly.
  */
 export const WEAR_GRID = 3000;
+
+/*
+ * Step 20: direct orders, the standing routine, unity.
+ */
+
+/** Section 6 (the lead's contract for step 20): a warning lasts 10 seconds at the settlement's edge. */
+export const WARN_TICKS = 10 * TICKS_PER_SECOND;
+
+/** Section 7 (decision 170): with the evening arranged or rest days on, the family comes home every 12 seasons (three years). */
+export const COMING_HOME_SEASONS = 12;
+/** Section 7: the worship evening takes 12 seconds. */
+export const EVENING_TICKS = 12 * TICKS_PER_SECOND;
+/** Section 7 (decision 171): with rest days on, the family rests at home for 20 seconds after the evening. */
+export const REST_TICKS = 20 * TICKS_PER_SECOND;
+/** Section 7 (decision 173): the two couples sit together for 20 seconds to talk a disagreement through. */
+export const TALK_TICKS = 20 * TICKS_PER_SECOND;
+/** Section 7 (decision 173): after Lamech's death the family stays together for two seasons, counted from when the last one is home. */
+export const COMFORT_STAY_SEASONS = 2;
+/**
+ * Section 7: an evening with `prepare` makes the household prepared for its topic for the 48 seasons
+ * after it: tier 1's four seasons (PREPARED_SEASONS) times the span between two comings home.
+ */
+export const PREPARED_SPAN_SEASONS = PREPARED_SEASONS * COMING_HOME_SEASONS;
+
+/**
+ * Section 12: a member counts as working near a settlement when they worked within 40 m of one in a
+ * season (tier 1's two steps of 20 m): the centre of the hex they worked in lies within this reach of
+ * a settlement's centre.
+ */
+export const SETTLEMENT_NEAR_MM = 40000;

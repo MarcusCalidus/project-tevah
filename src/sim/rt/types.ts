@@ -4,19 +4,28 @@ import type {
   DoingId,
   EventId,
   FocusRefusal,
+  GatheringStage,
   LoadCargo,
   MemberId,
+  OrderNote,
+  OrderRefusal,
+  OrderStage,
+  OrderWait,
   PracticeGroup,
+  PrepareTopic,
   RegionId,
   RegionStatus,
   RoleId,
   RoleRefusal,
+  RoutineRefusal,
   RtEventId,
   SectionId,
   SkillId,
   StageId,
+  StayStage,
   ToolSet,
   WhyId,
+  WorshipFormat,
 } from '../ids.ts';
 import type { SectionValues } from '../design.ts';
 import type { DesignValues, Disagreement, Failure, FieldState, Params, Pile } from '../types.ts';
@@ -74,7 +83,28 @@ export interface RtJob {
   readonly field: number;
 }
 
-/** A member of the household (rules sections 2, 4, 5 and 9). Step 20 adds the direct order. */
+/**
+ * A direct order as the player gives it (rules section 6): `warn` and `visit_smith` name a settlement
+ * by its hex, `visit_smith` one or both sets of tools, `explore` a point in whole millimetres.
+ */
+export type RtOrder =
+  | { readonly kind: 'warn'; readonly settlement: number }
+  | { readonly kind: 'visit_smith'; readonly settlement: number; readonly sets: readonly ToolSet[] }
+  | { readonly kind: 'explore'; readonly x: number; readonly y: number };
+
+/** A member's direct order and how far it has come (rules section 6). */
+export interface RtErrand {
+  readonly order: RtOrder;
+  readonly stage: OrderStage;
+  /** Why it waits, while `waiting`; null otherwise. */
+  readonly waits: OrderWait | null;
+  /** The hex walked to: the settlement, or the explored land nearest the point; −1 until the order begins. */
+  readonly target: number;
+  /** While `there`: the tick at which the time there ends; −1 otherwise. */
+  readonly until: number;
+}
+
+/** A member of the household (rules sections 2, 4, 5, 6 and 9). */
 export interface RtMember {
   readonly id: MemberId;
   /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
@@ -92,6 +122,69 @@ export interface RtMember {
   readonly why: WhyId | null;
   readonly load: RtLoad | null;
   readonly job: RtJob;
+  /** The direct order, or null (rules section 6). It sets the role aside while it is under way. */
+  readonly order: RtErrand | null;
+  /** Sets of tools paid for at the smith's that the member brings home: in full condition again when the member is home. */
+  readonly repairs: readonly ToolSet[];
+  /**
+   * Index of the season in which this member last arrived at a settlement to warn; −1 if never. Not
+   * a count; hidden (tier 1 section 21). Read for the note of decision 64 ("another has warned in the
+   * same season").
+   */
+  readonly lastWarnSeason: number;
+}
+
+/** One entry of the worship evening's rotation (rules section 7): a format, and for `prepare` its topic. */
+export interface RtWorship {
+  readonly format: WorshipFormat;
+  /** The topic of `prepare` (`ridicule` or `violence`); null for every other format. */
+  readonly topic: PrepareTopic | null;
+}
+
+/**
+ * The household's standing routine and where its coming home stands (rules section 7). It keeps no
+ * count of evenings: only the places in the two cycles, the season the next coming home is due, the
+ * last evening held (its format and season, for the different format and for being prepared) and
+ * whether the worship evening and rest are kept since the last coming home.
+ */
+export interface RtRoutine {
+  /** The worship evening's rotation; empty: no evening is arranged. */
+  readonly rotation: readonly RtWorship[];
+  /** Where the rotation stands: the index of the entry the next evening called takes. */
+  readonly next: number;
+  /** Where the cycle of topics for `account` and `retell` stands (WORSHIP_TOPICS), as tier 1's `nextTopic`. */
+  readonly topic: number;
+  /** Rest days on or off. */
+  readonly rest: boolean;
+  /** The index of the season at whose start the next coming home is due. */
+  readonly dueSeason: number;
+  /** Where the coming home under way stands. */
+  readonly stay: StayStage;
+  /** While `called` or `gathered`: the tick by which every member is to be home; −1 otherwise. */
+  readonly callDue: number;
+  /** While `evening` or `rest`: the tick at which it ends; −1 otherwise. */
+  readonly ends: number;
+  /** The evening of the coming home under way (taken from the rotation when it was called), or null: it has none. */
+  readonly evening: RtWorship | null;
+  /** Whether the coming home under way ends with rest: rest days as they are set until the rest begins. */
+  readonly withRest: boolean;
+  /** The last evening held, or null before the first. */
+  readonly last: RtWorship | null;
+  /** The index of the season in which the last evening was held; −1 before the first. */
+  readonly lastSeason: number;
+  /** Whether the last evening held had another format than the one before it (the first counts as different). */
+  readonly different: boolean;
+  /** Whether the seasons count as a worship evening kept (rules section 7): from the season an evening is called until a coming home is due without one. */
+  readonly worshipKept: boolean;
+  /** Whether the seasons count as rest kept: by the season in which the family is called home, and neglected from the season a coming home would have been due when none is. */
+  readonly restKept: boolean;
+}
+
+/** Talking a disagreement through, or comforting one another, once taken (rules section 7). */
+export interface RtGathering {
+  readonly stage: GatheringStage;
+  /** While `together`: the tick at which the time together ends; −1 while `called`. */
+  readonly ends: number;
 }
 
 /**
@@ -124,9 +217,8 @@ export interface RtRegion {
  * load, fields with their reaped and bundled crop, the two seasons named by their index in place of
  * the two turns, and no report.
  *
- * Left out until a later step adds them: the rest of the standing routine and what it counts,
- * `worshipNeglect`, `restNeglect`, `lastWorship`, `nextTopic` and `preparedUntil` (step 20); the
- * alert, the recall and the consent to a threatened region (step 21).
+ * Step 20 adds the standing routine and what unity counts at a season's end. Left out until step 21
+ * adds them: the alert, the recall and the consent to a threatened region.
  */
 export interface RtState {
   /** Campaign seed: drives every random draw (rules section 16). */
@@ -160,8 +252,29 @@ export interface RtState {
   readonly namedEvents: number;
   /** Family unity 0 to 100; never shown as a number (tier 1 section 12). */
   readonly unity: number;
+  /** The standing routine (rules section 7). */
+  readonly routine: RtRoutine;
+  /** Tier 1 section 12: seasons in a row counted as worship neglected. Hidden. */
+  readonly worshipNeglect: number;
+  /** Tier 1 section 12: seasons in a row counted as rest neglected. Hidden. */
+  readonly restNeglect: number;
+  /** Rules section 7: the last season (inclusive) for which the household is prepared for each topic; −1 if never. Hidden. */
+  readonly preparedUntil: Readonly<Record<PrepareTopic, number>>;
+  /** Whether a warning visit met ridicule in the current season (rules section 6: it weighs once in a season). Back to false at each season's end. */
+  readonly ridiculed: boolean;
+  /**
+   * Whether a member other than a warner worked within 40 m of a settlement in the current season, or
+   * arrived at a smith's (rules section 12). A yes or no for the season, back to false at its end. Hidden.
+   */
+  readonly nearSettlement: boolean;
   readonly disagreement: Disagreement | null;
-  /** Index of the season at whose end Lamech's death was told; −1 before. Step 20 tells it. */
+  /** Talking the open disagreement through, once taken; null otherwise (rules section 7). */
+  readonly talk: RtGathering | null;
+  /** Whether a disagreement was talked through in the current season (+2 and no loss at its end). Back to false at each season's end. */
+  readonly talked: boolean;
+  /** Comforting one another after Lamech's death, once taken (rules section 7); null before. */
+  readonly comfort: RtGathering | null;
+  /** Index of the season at whose end Lamech's death was told; −1 before. */
   readonly lamechDeathSeason: number;
   /** Tier 1 section 22 (decision 46): whether the smith's offer has been told. Not a count. */
   readonly smithOfferTold: boolean;
@@ -203,15 +316,31 @@ export type TickResult =
  *   member home.
  * - `set_zone`: moves the zone of the member's role; `null` takes it away where the role allows that.
  * - `set_focus`: the skill in focus, or none (rules section 7, tier 1 section 6).
+ * - `order`: a direct order for a member (rules section 6), or `null` to end the one under way.
+ * - `set_worship`: the worship evening's rotation; an empty list: not arranged (rules section 7).
+ * - `set_rest`: rest days on or off.
+ * - `talk`: takes the offer to talk the open disagreement through; `comfort`: takes the offer to
+ *   comfort one another after Lamech's death (rules section 7, decision 173).
  */
 export type RtAction =
   | { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues }
   | { readonly type: 'set_role'; readonly member: MemberId; readonly role: RoleId | null; readonly zone?: Point | null }
   | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null }
-  | { readonly type: 'set_focus'; readonly skill: SkillId | null };
+  | { readonly type: 'set_focus'; readonly skill: SkillId | null }
+  | { readonly type: 'order'; readonly member: MemberId; readonly order: RtOrder | null }
+  | { readonly type: 'set_worship'; readonly rotation: readonly RtWorship[] }
+  | { readonly type: 'set_rest'; readonly on: boolean }
+  | { readonly type: 'talk' }
+  | { readonly type: 'comfort' };
 
 /** Why an action is refused. */
-export type ActRefusal = DesignRefusal | RoleRefusal | FocusRefusal;
+export type ActRefusal = DesignRefusal | RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal;
 
 /** Result of `act`: the state with the action carried out, or the reason it was refused (and no state). */
 export type ActResult = { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: ActRefusal };
+
+/**
+ * Result of `checkOrder` (rules section 6, decision 64): the refusal, or the notes the game says
+ * before it takes the order.
+ */
+export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[] } | { readonly ok: false; readonly reason: OrderRefusal };

@@ -3,7 +3,7 @@ import { getMap } from '../mapgen.ts';
 import { newGame } from '../newgame.ts';
 import type { RegionState } from '../types.ts';
 import { deepFreeze } from '../world.ts';
-import type { RtRegion, RtState } from './types.ts';
+import type { RtRegion, RtRoutine, RtState } from './types.ts';
 
 /**
  * A region of the season engine at the start of season `season`, as the engine in real time keeps
@@ -16,11 +16,39 @@ function regionOf(r: RegionState, season: number): RtRegion {
 }
 
 /**
+ * The routine of a new campaign (rules section 7, decision 172): rest days on, no worship evening
+ * arranged, and the first coming home due at tick 0, when all eight are at home: the family is
+ * gathered, and at the first tick it rests (or holds its evening first, if one is arranged before)
+ * before it goes to work. Until an evening is arranged the seasons count as worship neglected, from
+ * the first; rest counts as kept, since the family is called home with rest days on.
+ */
+function firstRoutine(nextTopic: number): RtRoutine {
+  return {
+    rotation: [],
+    next: 0,
+    topic: nextTopic,
+    rest: true,
+    dueSeason: 0,
+    stay: 'gathered',
+    callDue: 0,
+    ends: -1,
+    evening: null,
+    withRest: true,
+    last: null,
+    lastSeason: -1,
+    different: false,
+    worshipKept: false,
+    restKept: true,
+  };
+}
+
+/**
  * A new campaign in real time at tick 0, the first tick of the sowing season of year 1: every value
  * is read from `newGame`, so the two engines start alike (the turn 0 is season 0, a turn is a season's
  * index), with everybody at home, in no role and with no zone, carrying nothing (rules section 4),
- * and the fields with nothing reaped or bundled. The commission is in `lastEvents`. The campaign
- * starts paused; the controller asks for ticks.
+ * and the fields with nothing reaped or bundled. The family is gathered for its first coming home
+ * (`firstRoutine`). The commission is in `lastEvents`. The campaign starts paused; the controller asks
+ * for ticks.
  */
 export function newRtGame(seed: number): RtState {
   const g = newGame(seed);
@@ -41,6 +69,9 @@ export function newRtGame(seed: number): RtState {
       why: 'no_role',
       load: null,
       job: { claim: null, walkTicks: 0, field: -1 },
+      order: null,
+      repairs: [],
+      lastWarnSeason: g.lastWarnTurn,
     })),
     stock: g.stock,
     tools: g.tools,
@@ -52,7 +83,16 @@ export function newRtGame(seed: number): RtState {
     violence: g.violence,
     namedEvents: g.namedEvents,
     unity: g.unity,
+    routine: firstRoutine(g.nextTopic),
+    worshipNeglect: g.worshipNeglect,
+    restNeglect: g.restNeglect,
+    preparedUntil: g.preparedUntil,
+    ridiculed: false,
+    nearSettlement: false,
     disagreement: g.disagreement,
+    talk: null,
+    talked: false,
+    comfort: null,
     lamechDeathSeason: g.lamechDeathTurn,
     smithOfferTold: g.smithOfferTold,
     lastWarnSeason: g.lastWarnTurn,

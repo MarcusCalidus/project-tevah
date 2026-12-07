@@ -314,6 +314,14 @@ export type EventId = (typeof EVENT_IDS)[number];
  *   campaign's first tick).
  * - skill_learned {skill}: the skill in focus was learned; tools_worn {set, condition}: a set of
  *   tools became `worn` or `blunt` (rules section 9).
+ * - tools_repaired {member, set, food}: a set paid for at the smith's, in full condition again once
+ *   the member is home; tools_unpaid {member, set, price}: the larder did not hold the price beyond
+ *   the season's meal, so the set was not repaired and nothing was paid (rules section 6, tier 1
+ *   section 22).
+ * - explored {member, hexes}: an `explore` order arrived and explored this many hexes that were not
+ *   explored before (rules section 6).
+ * - unity_word {word}: the word of family unity after a season's end, when it changed (rules
+ *   section 12).
  */
 export const RT_EVENT_IDS = Object.freeze([
   'region_threatened',
@@ -324,6 +332,10 @@ export const RT_EVENT_IDS = Object.freeze([
   'design_needed',
   'skill_learned',
   'tools_worn',
+  'tools_repaired',
+  'tools_unpaid',
+  'explored',
+  'unity_word',
 ] as const);
 export type RtEventId = (typeof RT_EVENT_IDS)[number];
 
@@ -345,7 +357,12 @@ export type RoleId = (typeof ROLES)[number];
  *   fetch a load spoken for; `carry`: carrying a load (logs or raw tar to the site; the crop home).
  * - The work at a place, by its tier 1 task: `fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
  *   and for the farmer's one task `farm` the three steps of the year `sow`, `tend`, `reap`; `store`.
- * Steps 20 and 21 add the direct orders, the routine and the recall.
+ * - Step 20, a direct order (rules section 6): `walk_to_errand`: walking to the place of the order;
+ *   `warn`: warning at a settlement's edge. On the way home from an errand a member is `walk_home`.
+ * - Step 20, the household at home (rules section 7): `worship`: at the family's worship evening;
+ *   `rest`: resting at home after it; `talk`: one of the two couples sitting together to talk a
+ *   disagreement through; `comfort`: the family together after Lamech's death.
+ * Step 21 adds the recall.
  */
 export const MEMBER_DOINGS = Object.freeze([
   'idle',
@@ -363,6 +380,12 @@ export const MEMBER_DOINGS = Object.freeze([
   'tend',
   'reap',
   'store',
+  'walk_to_errand',
+  'warn',
+  'worship',
+  'rest',
+  'talk',
+  'comfort',
 ] as const);
 export type DoingId = (typeof MEMBER_DOINGS)[number];
 
@@ -384,6 +407,10 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  * - `fields_need_nothing`: in `fallow`, or the household's fields need no sowing or tending.
  * - `stores_full`: the ark's stores hold their target; `larder_low`: the larder holds no more than
  *   the food kept back for the household's meal and the smith.
+ * - Step 20 (rules section 7), with `walk_home` or with `idle` at home: `called_home`: the family is
+ *   called home for its worship evening or its rest, and the member walks home or waits there for
+ *   the others; `talk_called`: the two couples are called home to talk a disagreement through;
+ *   `comfort_called`: the family is called home to comfort one another.
  */
 export const IDLE_REASONS = Object.freeze([
   'no_role',
@@ -404,6 +431,9 @@ export const IDLE_REASONS = Object.freeze([
   'fields_need_nothing',
   'stores_full',
   'larder_low',
+  'called_home',
+  'talk_called',
+  'comfort_called',
 ] as const);
 export type WhyId = (typeof IDLE_REASONS)[number];
 
@@ -445,6 +475,96 @@ export type RoleRefusal = (typeof ROLE_REFUSALS)[number];
  */
 export const FOCUS_REFUSALS = Object.freeze(['invalid_value', 'already_learned', 'earlier_skill_missing'] as const);
 export type FocusRefusal = (typeof FOCUS_REFUSALS)[number];
+
+/** docs/rtwp-rules.md section 6: the direct orders. The recall comes with step 21. */
+export const ORDER_KINDS = Object.freeze(['warn', 'visit_smith', 'explore'] as const);
+export type OrderKind = (typeof ORDER_KINDS)[number];
+
+/**
+ * docs/rtwp-rules.md section 6: how far a direct order has come.
+ * - `waiting`: given, not yet begun (ORDER_WAITS says why); the member goes on with the role meanwhile.
+ * - `going`: walking to the place of the order.
+ * - `there`: at the place, for the order's time there (the warning).
+ * - `returning`: walking home; at home the member takes the role up again.
+ */
+export const ORDER_STAGES = Object.freeze(['waiting', 'going', 'there', 'returning'] as const);
+export type OrderStage = (typeof ORDER_STAGES)[number];
+
+/**
+ * docs/rtwp-rules.md sections 5 and 7: why an order waits.
+ * - `family_home`: the family is called home or together (an evening, rest, talking or comforting),
+ *   and the order waits until that stay is over.
+ * - `back_too_late`: the walk there and back and the time there could not be done before the next
+ *   coming home is due; the order waits until after it.
+ * - `no_way`: no way leads to the order's place now (its land lies in a region that is `unsafe`, or
+ *   `threatened`); the order waits until one does.
+ */
+export const ORDER_WAITS = Object.freeze(['family_home', 'back_too_late', 'no_way'] as const);
+export type OrderWait = (typeof ORDER_WAITS)[number];
+
+/**
+ * docs/rtwp-rules.md section 6: why a direct order is refused.
+ * - `invalid_value`: no such member or order, a point that is not on the map in whole millimetres,
+ *   or a `visit_smith` that names no set or one that does not exist.
+ * - `not_a_settlement`: `warn` or `visit_smith` to a hex that is no settlement; `no_smith`: a
+ *   `visit_smith` to a settlement without a smith.
+ * - `nothing_to_repair`: no named set is below full condition; `set_on_its_way`: a named set is
+ *   already on its way to a smith with another member.
+ * - `water`: an `explore` point in water; `deep_unexplored`: an `explore` point with no explored land
+ *   within one hex of it.
+ * - `unexplored`: the settlement is not explored; `region_unsafe`, `region_threatened`: the place lies
+ *   in an `unsafe` region, or in a `threatened` one (step 21 lets the interface ask and accept it);
+ *   `no_way`: no way leads there from where the member is.
+ */
+export const ORDER_REFUSALS = Object.freeze([
+  'invalid_value',
+  'not_a_settlement',
+  'no_smith',
+  'nothing_to_repair',
+  'set_on_its_way',
+  'water',
+  'deep_unexplored',
+  'unexplored',
+  'region_unsafe',
+  'region_threatened',
+  'no_way',
+] as const);
+export type OrderRefusal = (typeof ORDER_REFUSALS)[number];
+
+/**
+ * docs/rtwp-rules.md section 6 (decision 64): what the game says before it takes an order that is
+ * possible. `several_warners`: a member is sent to warn while another member is on that errand or
+ * has warned in the same season, and the household is not prepared for ridicule.
+ */
+export const ORDER_NOTES = Object.freeze(['several_warners'] as const);
+export type OrderNote = (typeof ORDER_NOTES)[number];
+
+/**
+ * docs/rtwp-rules.md section 7: where the household's coming home stands.
+ * - `none`: nothing is under way; `called`: the family is called home (members set off in time to be
+ *   home when it is due); `gathered`: all eight are home and it is not yet due; `evening`: the worship
+ *   evening is held; `rest`: the family rests at home.
+ */
+export const STAY_STAGES = Object.freeze(['none', 'called', 'gathered', 'evening', 'rest'] as const);
+export type StayStage = (typeof STAY_STAGES)[number];
+
+/**
+ * docs/rtwp-rules.md section 7: where talking a disagreement through, or comforting one another,
+ * stands once taken: `called` (coming home), `together` (sitting together at home), `done` (comfort
+ * only: it was taken and can be taken no more).
+ */
+export const GATHERING_STAGES = Object.freeze(['called', 'together', 'done'] as const);
+export type GatheringStage = (typeof GATHERING_STAGES)[number];
+
+/**
+ * docs/rtwp-rules.md section 7: why an action of the routine is refused.
+ * - `invalid_value`: a rotation that is not a list of formats, names a format twice, has `prepare`
+ *   without a topic or a topic with another format; a rest setting that is not yes or no.
+ * - `no_disagreement`: `talk` while no disagreement is open; `talk_under_way`: it was taken already.
+ * - `comfort_not_possible`: `comfort` outside the two seasons after Lamech's death, or a second time.
+ */
+export const ROUTINE_REFUSALS = Object.freeze(['invalid_value', 'no_disagreement', 'talk_under_way', 'comfort_not_possible'] as const);
+export type RoutineRefusal = (typeof ROUTINE_REFUSALS)[number];
 
 /**
  * Section 20 (decision 104): what an order's outlook names as given or taken (`orderOutlook`).
