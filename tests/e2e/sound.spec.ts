@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openGame, test, text } from './fixtures.ts';
-import { dialog, map, openFixture, openSeason, orderByMember, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
+import { dialog, endSeason, map, openFixture, openSeason, orderByMember, readAndClose, selection, tapMapCentre, tile } from './hud-helpers.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -284,9 +284,7 @@ test('the short sounds are asked for at their actions: an order given, the end o
   // Closing the panel is none.
   await selection(page).locator('.hud-close').click();
   // The end of the season, after the question about members without an order if one is asked; then the report opens.
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   const opened = await sounds(page);
   expect(opened.slice(given.length, given.length + 2)).toEqual(['sound.season_end', 'sound.panel_open']);
@@ -360,9 +358,7 @@ test('"Same orders as last season" gives one stroke however many orders it copie
   await openFixture(page, 'early');
   await orderByMember(page, 'ham');
   await orderByMember(page, 'shem');
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   await readAndClose(page);
   const before = (await sounds(page)).filter((id) => id === 'sound.order_given').length;
@@ -378,9 +374,7 @@ test('closing a report that has a piece in between passes no panel sound on to t
   await openSeason(page);
   // A prayer for the evening: the report tells it, and the worship piece plays under it.
   await page.locator('#worship-format').selectOption({ index: 1 });
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
   await expect.poll(async () => (await said(page))?.texts.some((id) => id.startsWith('worship.'))).toBe(true);
   const passed = (): Promise<readonly string[]> => page.evaluate(() => (window as unknown as { __tevahSound: { passed(): readonly string[] } }).__tevahSound.passed());
@@ -397,9 +391,7 @@ const passedSounds = (page: Page): Promise<readonly string[]> =>
 
 /** Ends the season with the plan the fixture came with (the question about members without an order is answered). */
 async function endTheSeason(page: Page): Promise<void> {
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
+  await endSeason(page);
   await expect(page.locator('.overlay')).toBeVisible();
 }
 

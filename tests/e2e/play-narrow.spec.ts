@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, markCount, test, withWideFont } from './fixtures.ts';
-import { dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { dialog, endSeason, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
@@ -18,13 +18,6 @@ const LANGS: readonly Lang[] = ['en', 'de'];
 const FIXTURES = ['early', 'midgame'] as const;
 
 const layoutOf = (page: Page): Promise<string | null> => page.locator('.play-screen').getAttribute('data-layout');
-
-/** Ends the season by the round button, answering the question about members without an order. */
-async function endSeason(page: Page): Promise<void> {
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
-}
 
 /** Opens one of the screens that the strip offers: by its own round button where it stands, otherwise through the "more" card. */
 async function openFromStrip(page: Page, name: 'skills' | 'notes' | 'menu'): Promise<void> {

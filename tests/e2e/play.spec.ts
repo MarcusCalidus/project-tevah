@@ -1,9 +1,8 @@
-import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { brokenWordsUnder, dialog, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { brokenWordsUnder, dialog, endSeason, expectLayout, expectMiddleFree, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 
 import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
@@ -16,13 +15,6 @@ test.describe.configure({ timeout: 120_000 });
  * three sizes of the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in
  * rotate-screens.spec.ts and the upright tablet and the narrow windows are in play-narrow.spec.ts.
  */
-
-/** Ends the season by the round button, answering the question about members without an order. */
-async function endSeason(page: Page): Promise<void> {
-  await page.locator('.hud-end').click();
-  const confirm = page.locator('.hud-confirm .btn-primary');
-  if (await confirm.isVisible()) await confirm.click();
-}
 
 test('a new game: the title, the commission, and the map', async ({ page }) => {
   await openGame(page, 'lang=en&quality=low');
