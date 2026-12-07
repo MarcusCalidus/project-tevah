@@ -31,10 +31,12 @@ describe('a new campaign in real time', () => {
     expect(rt.tick).toBe(0);
     expect(rt.members.map((m) => m.place)).toEqual(g.members.map(() => map.home));
     expect(rt.members.map((m) => m.id)).toEqual(g.members.map((m) => m.id));
-    for (const key of ['seed', 'stock', 'tools', 'piles', 'timber', 'fields', 'explored', 'violence', 'namedEvents', 'unity', 'disagreement', 'skillPoints', 'learned', 'design', 'passed', 'built', 'lastEvents'] as const) {
+    for (const key of ['seed', 'complete', 'smithOfferTold', 'recentBuilt', 'stock', 'tools', 'piles', 'timber', 'fields', 'explored', 'violence', 'namedEvents', 'unity', 'disagreement', 'skillPoints', 'learned', 'design', 'passed', 'built', 'lastEvents'] as const) {
       expect(rt[key], key).toEqual(g[key]);
     }
     expect(rt.regions).toEqual(g.regions.map((r) => ({ id: r.id, status: r.status, changeAt: -1, named: r.named })));
+    expect(rt.lamechDeathSeason).toBe(g.lamechDeathTurn);
+    expect(rt.lastWarnSeason).toBe(g.lastWarnTurn);
     expect(rt.lastEvents).toEqual([{ id: 'commission', params: {} }]);
     expect(isPlainJson(rt)).toBe(true);
     expect(isDeepFrozen(rt)).toBe(true);

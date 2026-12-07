@@ -1,16 +1,30 @@
+import { THREAT_WINDOW_SEASONS } from '../data/rt.ts';
 import { getMap } from '../mapgen.ts';
 import { newGame } from '../newgame.ts';
+import type { RegionState } from '../types.ts';
 import { deepFreeze } from '../world.ts';
-import type { RtState } from './types.ts';
+import type { RtRegion, RtState } from './types.ts';
 
 /**
- * A new campaign in real time at tick 0, the first tick of the sowing season of year 1: the values
- * of `newGame` (they are read from it, so the two engines start alike), with everybody at home. The
- * commission is in `lastEvents`. The campaign starts paused; the controller asks for ticks.
+ * A region of the season engine at the start of season `season`, as the engine in real time keeps
+ * it: an `unsafe` region turns safe at the end of the same season; a `threatened` one gets its whole
+ * window, as if its alert had come at the end of the season before (rules sections 11 and 18).
+ */
+function regionOf(r: RegionState, season: number): RtRegion {
+  const changeAt = r.status === 'unsafe' ? r.safeAfter : r.status === 'threatened' ? season - 1 + THREAT_WINDOW_SEASONS : -1;
+  return { id: r.id, status: r.status, changeAt, named: r.named };
+}
+
+/**
+ * A new campaign in real time at tick 0, the first tick of the sowing season of year 1: every value
+ * is read from `newGame`, so the two engines start alike (the turn 0 is season 0, a turn is a season's
+ * index), with everybody at home. The commission is in `lastEvents`. The campaign starts paused; the
+ * controller asks for ticks.
  */
 export function newRtGame(seed: number): RtState {
   const g = newGame(seed);
   const home = getMap().home;
+  const season = g.turn;
   const state: RtState = {
     seed: g.seed,
     tick: 0,
@@ -22,14 +36,14 @@ export function newRtGame(seed: number): RtState {
     timber: g.timber,
     fields: g.fields,
     explored: g.explored,
-    regions: g.regions.map((r) => ({ id: r.id, status: r.status, changeAt: -1, named: r.named })),
+    regions: g.regions.map((r) => regionOf(r, season)),
     violence: g.violence,
     namedEvents: g.namedEvents,
     unity: g.unity,
     disagreement: g.disagreement,
-    lamechDeathSeason: -1,
+    lamechDeathSeason: g.lamechDeathTurn,
     smithOfferTold: g.smithOfferTold,
-    lastWarnSeason: -1,
+    lastWarnSeason: g.lastWarnTurn,
     skillPoints: g.skillPoints,
     learned: g.learned,
     design: g.design,
