@@ -116,8 +116,14 @@ export function stageReady(design: DesignValues, stage: StageId): boolean {
   return designMissingFor(design, stage).length === 0 && stageAmount(design, stage) !== null;
 }
 
-/** Result of a design change. */
-export type DesignResult = { readonly ok: true; readonly state: GameState } | { readonly ok: false; readonly reason: DesignRefusal };
+/**
+ * The fields of a state that a design change reads and writes. `GameState` has them, and so does the
+ * state of the engine in real time (`src/sim/rt`).
+ */
+export type DesignHolder = Pick<GameState, 'design' | 'built' | 'passed'>;
+
+/** Result of a design change: the state of the kind that was handed in. */
+export type DesignResult<S extends DesignHolder = GameState> = { readonly ok: true; readonly state: S } | { readonly ok: false; readonly reason: DesignRefusal };
 
 /** The values a design change sets: parameters of one section. */
 export type SectionValues = Readonly<Partial<Record<DesignParameterId, DesignOption>>>;
@@ -127,7 +133,7 @@ export type SectionValues = Readonly<Partial<Record<DesignParameterId, DesignOpt
  * section's check has passed. Material already built into a stage is kept up to the new amount;
  * the excess is lost. Pure: returns a new state.
  */
-export function setDesign(input: GameState, section: SectionId, values: SectionValues): DesignResult {
+export function setDesign<S extends DesignHolder>(input: S, section: SectionId, values: SectionValues): DesignResult<S> {
   const state = owned(input);
   if (!DESIGN_SECTIONS.includes(section)) return { ok: false, reason: 'invalid_value' };
   if (state.passed.includes(section)) return { ok: false, reason: 'section_locked' };

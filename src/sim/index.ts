@@ -4,6 +4,8 @@
  * Section numbers refer to docs/tier1-rules.md.
  */
 
+import * as rtEngine from './rt/index.ts';
+
 // Saved-game format and the campaign wrapper (section 15).
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
 export { FORMAT_VERSION } from './campaign.ts';
@@ -119,6 +121,34 @@ export { unityWord } from './api.ts';
 export { comfortPossible, talkPossible } from './api.ts';
 /** skillStatus(source): each skill's progress and whether it can be the focus. stageStatus(source): each stage's progress. */
 export { skillStatus, stageStatus } from './api.ts';
+
+// The engine in real time (docs/rtwp-rules.md), beside the season engine until it carries a whole
+// campaign. Its functions and values are the one frozen object `rt` (a module namespace cannot be
+// frozen, and every exported object is), its types are named here with the prefix `Rt`. The state and
+// the functions that make or advance it (RtState, RtRegion, RtTickResult, RtActResult; rt.newRtGame,
+// rt.tick, rt.act, rt.endSeason) hold the whole state, hidden values included: the interface, the map,
+// the art and the sound may not reach them (tools/eslint-rules/hidden.ts, HOLDERS and RT_HOLDERS).
+/**
+ * rt: newRtGame(seed), tick(state), act(state, action), endSeason(state); the calendar
+ * (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick, ticksIntoSeason,
+ * endsSeason); the ground (centreOf, hexAt, distanceMm); the ways (buildNetwork, wayHome, wayBetween,
+ * wayTicks); RT_EVENT_IDS.
+ */
+export const rt = Object.freeze({ ...rtEngine });
+export type {
+  RtState,
+  RtMember,
+  RtRegion,
+  RtEvent,
+  RtAction,
+  ActRefusal as RtActRefusal,
+  ActResult as RtActResult,
+  TickResult as RtTickResult,
+  Point as RtPoint,
+  Network as RtNetwork,
+  RegionLike as RtRegionLike,
+  RtEventId,
+} from './rt/index.ts';
 
 // Reference strategy and fixtures.
 /** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
