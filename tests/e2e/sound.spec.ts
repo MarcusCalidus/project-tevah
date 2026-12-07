@@ -43,10 +43,15 @@ test('nothing is made before the first tap, click or key press, and no audio or 
   await page.waitForTimeout(500);
   expect(await contexts(page)).toBe(0);
   expect(await page.locator('audio, video').count()).toBe(0);
+  // A key that only moves the focus or modifies does not begin it.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Shift');
+  await page.waitForTimeout(200);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('a');
   await expect.poll(() => contexts(page)).toBe(1);
   // Later taps and presses wake it again; they never make a second one.
-  await page.keyboard.press('Shift');
+  await page.keyboard.press('a');
   await page.mouse.click(2, 2);
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(1);
