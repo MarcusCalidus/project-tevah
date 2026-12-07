@@ -214,12 +214,17 @@ describe('the switch', () => {
     expect(VOLUME_SETTLED_S).toBeGreaterThan(VOLUME_TIME_CONSTANT * 6);
     t.elapse();
     expect(t.calls).toEqual(['setVolume 0', 'pause']);
-    t.calls.length = 0;
-    t.sound.setEnabled(false);
-    t.sound.setEnabled(true);
-    t.elapse();
-    expect(t.calls).toEqual(['setVolume 1', 'unlock']);
     expect(t.pending()).toEqual([]);
+    // On again within the fall, in a game of its own: the stop that was waiting is taken back and never comes.
+    const again = make();
+    again.sound.setEnabled(false);
+    expect(again.pending()).toHaveLength(1);
+    again.calls.length = 0;
+    again.sound.setEnabled(true);
+    expect(again.pending()).toEqual([]);
+    again.elapse();
+    expect(again.calls).toEqual(['setVolume 1', 'unlock']);
+    expect(again.calls).not.toContain('pause');
   });
 
   it('pauses at once when the page is hidden during the fall, and the pending stop is gone', () => {
