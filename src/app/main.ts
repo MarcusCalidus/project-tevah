@@ -6,6 +6,7 @@ import type { OptionsStorage } from './options.ts';
 import { createAudio } from '../audio/index.ts';
 import { createSound } from './sound/index.ts';
 import type { SoundSituation } from './sound/index.ts';
+import type { ShortSound } from './sound/situation.ts';
 import { createAmbienceFiles } from './sound/ambience.ts';
 import { loadBytes } from './sound/load.ts';
 import { browserHost, isPhone } from './sound/browser.ts';
@@ -56,8 +57,27 @@ async function start(app: HTMLElement): Promise<void> {
   /** The map that is mounted now, for the sound's scene. */
   let mounted: MapView | undefined;
   const options = readOptions(optionsStorage());
+  // For the browser tests: the short sounds that were passed on to the engine (the controller drops some of those that were asked for).
+  const passed: string[] = [];
+  const engine = createAudio();
+  // And the music the controller asked of the engine, in order, as `name args` (read only).
+  const music: string[] = [];
+  const noted =
+    <A extends unknown[]>(name: string, call: (...args: A) => void) =>
+    (...args: A): void => {
+      music.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a)).join(' ')}` : name);
+      call(...args);
+    };
   const sound = createSound({
-    audio: createAudio(),
+    audio: {
+      ...engine,
+      playSound: (id: string) => (passed.push(id), engine.playSound(id)),
+      playMusic: noted('playMusic', engine.playMusic),
+      playRotation: noted('playRotation', engine.playRotation),
+      playInterlude: noted('playInterlude', engine.playInterlude),
+      endInterlude: noted('endInterlude', engine.endInterlude),
+      stopMusic: noted('stopMusic', engine.stopMusic),
+    },
     host: browserHost(),
     enabled: soundIsOn(options),
     store: (on) => writeOptions(optionsStorage(), { sound: on }),
@@ -67,8 +87,14 @@ async function start(app: HTMLElement): Promise<void> {
   });
   // For the browser tests, as `__tevahMap` is for the map: what the interface last said is on the screen, as ids.
   let said: SoundSituation | undefined;
-  const watched = { ...sound, situation: (situation: SoundSituation) => ((said = situation), sound.situation(situation)) };
-  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined } }).__tevahSound = { situation: () => said };
+  const asked: string[] = [];
+  const watched = {
+    ...sound,
+    situation: (situation: SoundSituation) => ((said = situation), sound.situation(situation)),
+    // The short sounds that were asked for, in order (whether or not they could sound).
+    sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
+  };
+  (window as unknown as { __tevahSound?: { situation(): SoundSituation | undefined; sounds(): readonly string[]; passed(): readonly string[]; music(): readonly string[] } }).__tevahSound = { situation: () => said, sounds: () => [...asked], passed: () => [...passed], music: () => [...music] };
   const fixture = isFixture(hooks.fixture) ? hooks.fixture : undefined;
   const stores = hooks.nosave || fixture ? memorySaveStores() : indexedDbSaveStores();
   const real = await createController({
