@@ -5,13 +5,14 @@ import { isSealed } from '../world.ts';
 import { buildNetwork } from './network.ts';
 import type { Network } from './network.ts';
 import { regionStatuses } from './zones.ts';
-import type { RtMember, RtState } from './types.ts';
+import type { RtField, RtMember, RtState } from './types.ts';
 
 /*
  * The working copy of one tick (or of one action). A tick changes the members on every tick, and the
- * stocks, piles, timber and explored land only now and then, so only the members and the stocks are
- * copied at once; every other part is shared with the state handed in (which the core froze) until
- * it is first written, and copied then. The result is frozen again by the caller.
+ * piles, timber, fields and explored land only now and then, so only the members and the small
+ * records (stocks, tools, skill points, what is built) are copied at once; every other part is
+ * shared with the state handed in (which the core froze) until it is first written, and copied
+ * then. The result is frozen again by the caller.
  */
 
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -22,9 +23,14 @@ export interface Working {
   readonly base: RtState;
   readonly members: WorkingMember[];
   readonly stock: Mutable<RtState['stock']>;
+  readonly tools: Mutable<RtState['tools']>;
+  readonly skillPoints: Mutable<RtState['skillPoints']>;
+  readonly built: Mutable<RtState['built']>;
+  seasonBuilt: number;
   explored: readonly number[];
   timber: readonly number[];
   piles: readonly Pile[];
+  fields: readonly RtField[];
   /** The state of each region; regions change only at a season's end, never during the members' part of a tick. */
   readonly status: Readonly<Record<RegionId, RegionStatus>>;
 }
@@ -34,16 +40,43 @@ export function working(base: RtState): Working {
     base,
     members: base.members.map((m) => ({ ...m })),
     stock: { ...base.stock },
+    tools: { ...base.tools },
+    skillPoints: { ...base.skillPoints },
+    built: { ...base.built },
+    seasonBuilt: base.seasonBuilt,
     explored: base.explored,
     timber: base.timber,
     piles: base.piles,
+    fields: base.fields,
     status: regionStatuses(base.regions),
   };
 }
 
 /** The state the working copy stands for. Parts that were not written are the base's own. */
 export function stateOf(w: Working): RtState {
-  return { ...w.base, members: w.members, stock: w.stock, explored: w.explored, timber: w.timber, piles: w.piles };
+  return {
+    ...w.base,
+    members: w.members,
+    stock: w.stock,
+    tools: w.tools,
+    skillPoints: w.skillPoints,
+    built: w.built,
+    seasonBuilt: w.seasonBuilt,
+    explored: w.explored,
+    timber: w.timber,
+    piles: w.piles,
+    fields: w.fields,
+  };
+}
+
+/** The field on a hex, or undefined. */
+export function fieldAt(w: Working, hex: number): RtField | undefined {
+  return w.fields.find((f) => f.hex === hex);
+}
+
+/** Changes a field's values (copying the fields on the first write). */
+export function changeField(w: Working, hex: number, changes: Partial<Omit<RtField, 'hex'>>): void {
+  w.fields = w.fields.map((f) => (f.hex === hex ? { ...f, ...changes } : f));
 }
 
 /** Marks a hex explored. True if it was not before. */

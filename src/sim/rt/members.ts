@@ -1,12 +1,17 @@
+import { HARVEST_FACTOR, SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, TASK_GROUP } from '../data/work.ts';
+import { CROP_LOAD, STORE_RESERVE } from '../data/rt.ts';
+import { STAGE_DEFS } from '../data/stages.ts';
+import { TOOL_OF_TASK } from '../data/tools.ts';
+import { BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
+import { currentStage, stageAmount, stageReady } from '../design.ts';
 import type { WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
-import { changePile, pileAmount, stateOf, takeTimber, working } from './draft.ts';
+import { changeField, changePile, fieldAt, pileAmount, stateOf, takeTimber, working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
-import { loadSize, TASK_OF, withPractice, workPerTick } from './labour.ts';
-import { claimedByOthers, decide, WORK_DOINGS } from './loops.ts';
-import type { Step } from './loops.ts';
+import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick } from './labour.ts';
+import { claimedByOthers, cropLeft, decide, WORK_DOINGS } from './loops.ts';
+import type { Step, WorkDoing } from './loops.ts';
 import type { RtJob, RtState } from './types.ts';
 import { setOff, walkTick } from './walk.ts';
 import { hexOfMember } from './zones.ts';
@@ -107,14 +112,15 @@ function moveOn(w: Working, m: WorkingMember): void {
 }
 
 /**
- * What happens when a walk reaches its target: a hauler picks up its load (rules section 5); a load
- * arrives at the site and joins its stock, and the ticks walked for it count as practice in `haul`
- * (rules section 9); the crop arrives home.
+ * What happens when a walk reaches its target: a hauler picks up its load (rules section 5); a farmer
+ * picks up a crop load at the field (rules section 8); a load arrives at the site and joins its stock,
+ * and the ticks walked for it count as practice in `haul` and as learning for a skill in focus that
+ * `haul` teaches (rules section 9); the crop arrives home and goes into the larder.
  *
- * The rules say that a hauler speaks for its load on setting out and does not say what is picked up.
- * The reading built here: on arrival, up to one load of what the pile holds and no other member has
- * spoken for, so that logs felled while the hauler walked come along, and another's claim is never
- * taken. What was spoken for is always there: only pick-ups take from a pile.
+ * The rules say that a hauler speaks for its load on setting out and do not say what is picked up.
+ * The reading built here (the lead's of 2026-12-07): on arrival, up to one load of what the pile holds
+ * and no other member has spoken for, so that logs felled while the hauler walked come along, and
+ * another's claim is never taken. What was spoken for is always there: only pick-ups take from a pile.
  */
 function arrive(w: Working, m: WorkingMember): void {
   const map = getMap();
@@ -133,44 +139,78 @@ function arrive(w: Working, m: WorkingMember): void {
     }
     return;
   }
+  const field = fieldAt(w, here);
+  if (m.doing === 'walk_to_pile' && m.role === 'farmer' && field && field.bundled > PRODUCED_MIN) {
+    // Rules section 8: a crop load from what lies bundled at the field.
+    const amount = Math.min(CROP_LOAD, field.bundled);
+    changeField(w, here, { bundled: field.bundled - amount });
+    m.load = { cargo: 'food', amount };
+    m.job = { ...m.job, field: here };
+    return;
+  }
   const load = m.load;
   if (m.doing !== 'carry' || !load) return;
   if (load.cargo !== 'food' && here === map.ark) {
     if (load.cargo === 'logs') w.stock.logs += load.amount;
     else w.stock.rawTar += load.amount;
     m.practice = withPractice(m.practice, 'haul', m.job.walkTicks);
+    const focus = w.base.focus;
+    if (teaches(focus, 'haul')) w.skillPoints[focus] = withLearning(w.skillPoints, focus, m.job.walkTicks);
     m.load = null;
     m.job = { ...NO_JOB };
   } else if (load.cargo === 'food' && here === map.home) {
-    // Rules section 8: the crop carried home goes into the larder. Round 2 of step 19 brings it here.
+    // Rules section 8: the crop carried home goes into the larder when it arrives.
     w.stock.larder += load.amount;
     m.load = null;
     m.job = { ...NO_JOB };
   }
 }
 
-/** Why a member who meant to work produced nothing in this tick. */
-const NOTHING: Readonly<Record<'fell' | 'hew' | 'gather_tar', WhyId>> = { fell: 'no_timber', hew: 'no_logs', gather_tar: 'no_way' };
+/** Why a member who meant to work produced nothing in this tick: another member used up what it needed earlier in the tick. */
+const NOTHING: Readonly<Record<WorkDoing, WhyId>> = {
+  fell: 'no_timber',
+  hew: 'no_logs',
+  join: 'no_beams',
+  gather_tar: 'no_way',
+  boil_tar: 'no_raw_tar',
+  coat: 'no_pitch',
+  sow: 'fields_need_nothing',
+  tend: 'fields_need_nothing',
+  reap: 'fields_need_nothing',
+  store: 'larder_low',
+};
 
 /**
  * The work of the tick (rules section 9), in the household's order, for every member who stands at a
  * place of work and did not walk in this tick. A team is the members with the same task at the same
- * place: the same hex of a zone, or the building ground (the site's hex). Work that produced
- * something gives practice: 1 ÷ 300 of a point in the task's group.
+ * place: the same hex of a zone or field, or the building ground (the site's hex). The factors are
+ * those of the tick's start (the tools' condition included). Joining and coating build into the stage
+ * that was current at the tick's start, never past its amount or the stock (tier 1 section 5); the
+ * stage is closed and checked after the work (rules section 14, step 3). Work that produced something
+ * gives, for each tick: 1 ÷ 300 of a practice point in the task's group, 1 ÷ 300 of a learning point
+ * to the skill in focus when the task is one of its practice tasks, and the wear of the set of tools
+ * the task uses (tier 1 section 22) divided by 300.
  */
 function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   const workers = w.members.filter((m) => !moved.has(m) && m.where.kind === 'place' && WORK_DOINGS.includes(m.doing));
   const teams = new Map<string, number>();
   const key = (m: WorkingMember) => `${m.doing}@${hexOfMember(m)}`;
   for (const m of workers) teams.set(key(m), (teams.get(key(m)) ?? 0) + 1);
-  const factors = { learned: w.base.learned, tools: w.base.tools, unity: w.base.unity };
+  const base = w.base;
+  const factors = { learned: base.learned, tools: base.tools, unity: base.unity };
+  const stage = currentStage(base);
+  const room = (): number => {
+    const amount = stage && stageReady(base.design, stage) ? stageAmount(base.design, stage) : null;
+    return stage && amount !== null ? Math.max(0, amount - w.built[stage]) : 0;
+  };
   for (const m of workers) {
-    const task = TASK_OF[m.doing];
+    const doing = m.doing as WorkDoing;
+    const task = TASK_OF[doing];
     if (!task) continue;
     const here = hexOfMember(m);
     const rate = workPerTick(factors, m.practice, task, teams.get(key(m)) ?? 1);
     let produced = 0;
-    switch (m.doing) {
+    switch (doing) {
       case 'fell':
         produced = takeTimber(w, here, FELL_FACTOR * rate);
         if (produced > 0) changePile(w, here, 'logs', produced);
@@ -180,22 +220,59 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         w.stock.logs -= produced;
         w.stock.beams += produced;
         break;
+      case 'join':
+      case 'coat': {
+        const beams = doing === 'join';
+        if (!stage || STAGE_DEFS[stage].material !== (beams ? 'beams' : 'pitch')) break;
+        produced = Math.max(0, Math.min((beams ? JOIN_FACTOR : COAT_FACTOR) * rate, beams ? w.stock.beams : w.stock.pitch, room()));
+        w.built[stage] += produced;
+        w.seasonBuilt += produced;
+        if (beams) w.stock.beams -= produced;
+        else w.stock.pitch -= produced;
+        break;
+      }
       case 'gather_tar':
         produced = GATHER_FACTOR * rate;
         changePile(w, here, 'raw_tar', produced);
         break;
-      default:
-        // Round 2 of step 19: join, boil_tar, coat, sow, tend, reap, store.
+      case 'boil_tar':
+        produced = Math.min(BOIL_FACTOR * rate, w.stock.rawTar);
+        w.stock.rawTar -= produced;
+        w.stock.pitch += produced;
+        break;
+      case 'sow':
+      case 'tend':
+      case 'reap': {
+        const field = fieldAt(w, here);
+        if (!field) break;
+        const work = FARM_FACTOR * rate;
+        if (doing === 'sow') {
+          produced = Math.max(0, Math.min(work, SOWN_MAX - field.sown));
+          changeField(w, here, { sown: field.sown + produced });
+        } else if (doing === 'tend') {
+          produced = Math.max(0, Math.min(work, field.sown - field.tended));
+          changeField(w, here, { tended: field.tended + produced });
+        } else {
+          // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop; here it is reaped and bundled.
+          produced = Math.min(HARVEST_FACTOR * work, cropLeft(w, field));
+          changeField(w, here, { reaped: field.reaped + produced, bundled: field.bundled + produced });
+        }
+        break;
+      }
+      case 'store':
+        produced = Math.max(0, Math.min(STORE_FACTOR * rate, w.stock.larder - STORE_RESERVE, STORES_TARGET - w.stock.stores));
+        w.stock.larder -= produced;
+        w.stock.stores += produced;
         break;
     }
     const group = TASK_GROUP[task];
     if (produced > PRODUCED_MIN && group) {
       m.practice = withPractice(m.practice, group, 1);
-      // Round 2 of step 19 adds here: a learning point's share for the skill in focus when the task is
-      // one of its practice tasks, and the wear of the set of tools the task uses (rules section 9).
-    } else if (m.doing === 'fell' || m.doing === 'hew' || m.doing === 'gather_tar') {
-      // Another member of the team used up the timber or the logs earlier in this tick.
-      m.why = NOTHING[m.doing];
+      if (teaches(base.focus, task)) w.skillPoints[base.focus] = withLearning(w.skillPoints, base.focus, 1);
+      const set = TOOL_OF_TASK[task];
+      if (set) w.tools[set] = wornBy(w.tools[set], set, 1);
+    } else {
+      m.why = NOTHING[doing];
       m.doing = 'idle';
     }
   }

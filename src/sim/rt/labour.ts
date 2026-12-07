@@ -1,7 +1,9 @@
 import { PRACTICE_PER_SEASON } from '../data/household.ts';
-import { HAUL_LOAD, SEASON_TICKS } from '../data/rt.ts';
+import { HAUL_LOAD, SEASON_TICKS, WEAR_GRID } from '../data/rt.ts';
+import { LEARNING_PER_MEMBER, SKILL_DEFS } from '../data/skills.ts';
+import { TOOL_WEAR } from '../data/tools.ts';
 import { BASE_WORK, TASK_GROUP } from '../data/work.ts';
-import type { DoingId, PracticeGroup, TaskId } from '../ids.ts';
+import type { DoingId, PracticeGroup, SkillId, TaskId, ToolSet } from '../ids.ts';
 import type { GameState } from '../types.ts';
 import { practiceMultiplier, skillFactor, teamFactor, toolFactor, unityFactorOf } from '../work.ts';
 import type { RtMember } from './types.ts';
@@ -9,7 +11,8 @@ import type { RtMember } from './types.ts';
 /*
  * Rules section 9: work at a place is added tick by tick, so that a member who works a whole season
  * without a break does what tier 1 section 5 gives for a season, with the factors for practice, team,
- * unity, skill and tools, and without `travel` and `plan`. Practice counts time at work.
+ * unity, skill and tools, and without `travel` and `plan`. Practice, learning and wear count time at
+ * work.
  */
 
 /** The tier 1 task of each kind of work at a place. */
@@ -57,4 +60,27 @@ export function loadSize(state: Pick<GameState, 'learned' | 'unity'>, practice: 
 export function withPractice(practice: RtMember['practice'], group: PracticeGroup, ticks: number): RtMember['practice'] {
   const points = Math.round(practice[group] * SEASON_TICKS + ticks * PRACTICE_PER_SEASON) / SEASON_TICKS;
   return { ...practice, [group]: points };
+}
+
+/**
+ * Rules section 9: learning points for `ticks` ticks of productive work at one of the skill's practice
+ * tasks: LEARNING_PER_MEMBER for every SEASON_TICKS ticks, on the same grid as practice, so that a
+ * skill is learned exactly when its cost in member-seasons is done.
+ */
+export function withLearning(points: Readonly<Record<SkillId, number>>, skill: SkillId, ticks: number): number {
+  return Math.round(points[skill] * SEASON_TICKS + ticks * LEARNING_PER_MEMBER) / SEASON_TICKS;
+}
+
+/** Whether a task teaches the skill in focus (tier 1 section 6: one of its practice tasks). */
+export function teaches(focus: SkillId | null, task: TaskId): focus is SkillId {
+  return focus !== null && SKILL_DEFS[focus].practiceTasks.includes(task);
+}
+
+/**
+ * Rules section 9 and tier 1 section 22: a set's condition after `ticks` ticks of productive work that
+ * wears it (TOOL_WEAR a season), kept on the grid WEAR_GRID; never below 0.
+ */
+export function wornBy(condition: number, set: ToolSet, ticks: number): number {
+  const step = Math.round((TOOL_WEAR[set] * WEAR_GRID) / SEASON_TICKS);
+  return Math.max(0, (Math.round(condition * WEAR_GRID) - step * ticks) / WEAR_GRID);
 }
