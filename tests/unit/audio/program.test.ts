@@ -3,6 +3,7 @@ import { BREATH, CHANGE_FADE, FADE_OVER, HOLD_FADE, LAST, LONGEST_FADE, LONGEST_
 import type { Start } from '../../../src/audio/engine/program.ts';
 import { fadeConstant, glideConstant } from '../../../src/audio/engine/transport.ts';
 import type { PlayOptions, Playback } from '../../../src/audio/engine/transport.ts';
+import { STAGE_CHECKED } from '../../../src/audio/music/cues.ts';
 import { buildTimeline } from '../../../src/audio/music/timeline.ts';
 
 /** Four bars of four seconds: bar lines at 0, 4, 8 and 12, and the end at 16. */
@@ -1563,5 +1564,187 @@ describe('the pause of a rotation and a piece that waits for its instruments', (
     clock.now = 112;
     program.endInterlude();
     expect(started.at(-1)).toMatchObject({ id: 'music.b', options: { delay: 20 } });
+  });
+});
+
+describe('a stage of the build ends: the cue between two rotations', () => {
+  const OLD = 'music.frame';
+  const NEW = 'music.decks';
+  const BUILDING = 'music.seasons';
+  const CUE = 'sound.stage_checked';
+  const ids = (started: readonly Started[]): string[] => started.map((piece) => piece.id);
+  /** The rotation of a stage: its piece and the building music taking turns, with one of them in its third bar. */
+  const stage = (sounding: typeof OLD | typeof BUILDING) => {
+    const all = stand();
+    const { program, start, started, clock } = all;
+    program.open(start);
+    program.playRotation([OLD, BUILDING]);
+    if (sounding === BUILDING) {
+      clock.now += 300;
+      started[0]?.end();
+      clock.now += PAUSE + 1;
+    }
+    clock.now += 20;
+    const piece = started.at(-1) as Started;
+    piece.at = 9.3;
+    piece.heard = true;
+    expect(piece.id).toBe(sounding);
+    return { ...all, piece };
+  };
+  /** Lets the cue ring out, and says what was asked of it while it sounded. */
+  const cueOver = ({ started, clock }: ReturnType<typeof stand>): string[] => {
+    const cue = started.filter((piece) => piece.id === CUE).at(-1) as Started;
+    clock.now += 10;
+    cue.end();
+    return cue.log;
+  };
+  /** Lets the piece that plays ring out, long after anything has faded. */
+  const next = (all: ReturnType<typeof stand>): void => {
+    all.clock.now += 300;
+    all.started.at(-1)?.end();
+  };
+
+  it('lets the cue sound whole and begins the next stage\'s piece after it, at once and from its beginning, when the next list is asked for while the cue sounds; the old piece does not come back', () => {
+    const all = stage(OLD);
+    const { program, started, clock, piece } = all;
+    program.playInterlude(CUE);
+    clock.now += 3;
+    program.playRotation([NEW, BUILDING]);
+    expect(ids(started)).toEqual([OLD, CUE]);
+    expect(cueOver(all)).toEqual([]);
+    expect(ids(started)).toEqual([OLD, CUE, NEW]);
+    expect(started[2]?.options).toMatchObject({ loop: false, delay: 0, from: 0 });
+    expect(piece.log).toEqual([`stop ${CHANGE_FADE}`]);
+    // The building music has its turn after it, and the pause between the two is kept.
+    next(all);
+    expect(started[3]).toMatchObject({ id: BUILDING, options: { delay: PAUSE } });
+  });
+
+  it('begins the next stage\'s piece after the cue too when the next list is asked for in the moment before the cue, a breath later: it is taken back before its first note and still owes the breath it was begun with', () => {
+    const all = stage(OLD);
+    const { program, started, piece } = all;
+    program.playRotation([NEW, BUILDING]);
+    program.playInterlude(CUE);
+    expect(ids(started)).toEqual([OLD, NEW, CUE]);
+    // It was begun behind the old piece's fade and is stopped in the same moment: it has not sounded.
+    expect(started[1]?.options.delay).toBeGreaterThan(0);
+    expect(started[1]?.log).toEqual([`stop ${CHANGE_FADE}`]);
+    expect(piece.log).toEqual([`stop ${CHANGE_FADE}`]);
+    expect(cueOver(all)).toEqual([]);
+    expect(ids(started)).toEqual([OLD, NEW, CUE, NEW]);
+    expect(started[3]?.options.from ?? 0).toBe(0);
+    expect(started[3]?.options.delay).toBeCloseTo(BREATH, 6);
+    next(all);
+    expect(started[4]).toMatchObject({ id: BUILDING, options: { delay: PAUSE } });
+  });
+
+  it('brings the old piece back at its bar when the next list is asked for only after the cue has rung out, and makes it give way then', () => {
+    const all = stage(OLD);
+    const { program, started, clock } = all;
+    program.playInterlude(CUE);
+    cueOver(all);
+    expect(started[2]).toMatchObject({ id: OLD, options: { from: 8 } });
+    (started[2] as Started).heard = true;
+    clock.now += 1;
+    program.playRotation([NEW, BUILDING]);
+    expect(started[2]?.log).toEqual([`stop ${CHANGE_FADE}`]);
+    expect(started[3]?.id).toBe(NEW);
+  });
+
+  it.each(['while the cue sounds', 'before the cue'] as const)('lets the building music go on from its bar after the cue when it was the one that sounded, and the next stage\'s piece follow it after the pause: both lists have it (asked %s)', (when) => {
+    const all = stage(BUILDING);
+    const { program, started } = all;
+    if (when === 'before the cue') program.playRotation([NEW, BUILDING]);
+    program.playInterlude(CUE);
+    if (when === 'while the cue sounds') program.playRotation([NEW, BUILDING]);
+    expect(cueOver(all)).toEqual([]);
+    expect(ids(started)).toEqual([OLD, BUILDING, CUE, BUILDING]);
+    expect(started[3]?.options.from).toBe(8);
+    next(all);
+    expect(started[4]).toMatchObject({ id: NEW, options: { delay: PAUSE } });
+    expect(started[4]?.options.from ?? 0).toBe(0);
+  });
+
+  /** The next stage's list, asked for twice: first without the building music and then with it. */
+  const twice = (program: ReturnType<typeof stand>['program']): void => {
+    program.playRotation([NEW], { pauseMs: 5000 });
+    program.playRotation([NEW, BUILDING], { pauseMs: 20_000 });
+  };
+  /** What was begun after the cue. */
+  const afterCue = (started: readonly Started[]): Started[] => started.slice(ids(started).lastIndexOf(CUE) + 1);
+
+  it.each([
+    [OLD, 'while the cue sounds'],
+    [OLD, 'before the cue'],
+    [BUILDING, 'while the cue sounds'],
+    [BUILDING, 'before the cue'],
+  ] as const)('begins the next stage\'s piece after the cue whichever piece sounded, when the list is asked for twice, first without the building music and then with it (%s sounded, asked %s)', (sounding, when) => {
+    const all = stage(sounding);
+    const { program, started, clock, piece } = all;
+    if (when === 'before the cue') twice(program);
+    program.playInterlude(CUE);
+    clock.now += 3;
+    if (when === 'while the cue sounds') twice(program);
+    expect(cueOver(all)).toEqual([]);
+    // What sounded faded once, for whichever came first, and is not begun again behind the cue.
+    expect(piece.log).toEqual([`stop ${CHANGE_FADE}`]);
+    expect(ids(afterCue(started))).toEqual([NEW]);
+    expect(afterCue(started)[0]?.options.from ?? 0).toBe(0);
+    // Asked for while the cue sounds, it follows the cue at once; asked for before, a breath later.
+    expect(afterCue(started)[0]?.options.delay ?? 0).toBeCloseTo(when === 'before the cue' ? BREATH : 0, 6);
+    // The building music has its turn after it, and the pause that was named with the list that stays is kept.
+    next(all);
+    expect(started.at(-1)).toMatchObject({ id: BUILDING, options: { delay: 20 } });
+    expect(started.at(-1)?.options.from ?? 0).toBe(0);
+  });
+
+  it.each([OLD, BUILDING] as const)('gives the next stage\'s piece its turn only after a pause when %s was ringing out as the cue came: a piece that has been heard to its end is followed by the pause of its rotation', (sounding) => {
+    const all = stage(sounding);
+    const { program, started, clock, piece } = all;
+    piece.at = 16.4;
+    program.playInterlude(CUE);
+    clock.now += 3;
+    twice(program);
+    expect(cueOver(all)).toEqual([]);
+    expect(ids(afterCue(started))).toEqual([NEW]);
+    // The pause of the rotation that was playing, not the one named with the next list.
+    expect(afterCue(started)[0]?.options).toMatchObject({ delay: PAUSE, from: 0 });
+  });
+
+  it('waits out what was left of the pause after the cue when the cue fell into the silence between two pieces, and begins the next stage\'s piece then', () => {
+    const all = stage(OLD);
+    const { program, started, clock } = all;
+    next(all);
+    expect(started.at(-1)).toMatchObject({ id: BUILDING, options: { delay: PAUSE } });
+    clock.now += 12;
+    program.playInterlude(CUE);
+    clock.now += 3;
+    twice(program);
+    expect(cueOver(all)).toEqual([]);
+    expect(ids(afterCue(started))).toEqual([NEW]);
+    expect(afterCue(started)[0]?.options.from ?? 0).toBe(0);
+    expect(afterCue(started)[0]?.options.delay).toBeCloseTo(PAUSE - 12, 6);
+  });
+
+  it('ends the cue for a hold once its first note has sounded, because the cue as written is shorter than what a hold lets a piece come back for; the next stage\'s piece begins at the release', () => {
+    // However far the cue has got, fewer seconds of its bars are left than a held piece needs to come back.
+    expect(buildTimeline(STAGE_CHECKED).length).toBeLessThan(LAST);
+    const all = stage(OLD);
+    const { program, started, clock } = all;
+    program.playInterlude(CUE);
+    clock.now += 3;
+    twice(program);
+    const cue = started.at(-1) as Started;
+    expect(cue.id).toBe(CUE);
+    // The stand-in's pieces are sixteen seconds long: the cue is put where fewer than eight are left.
+    cue.heard = true;
+    cue.at = 12.5;
+    program.hold();
+    expect(cue.log).toEqual([`stop ${HOLD_FADE}`]);
+    clock.now += 20;
+    program.release();
+    expect(ids(started).filter((id) => id === CUE)).toHaveLength(1);
+    expect(ids(afterCue(started))).toEqual([NEW]);
+    expect(afterCue(started)[0]?.options.from ?? 0).toBe(0);
   });
 });
