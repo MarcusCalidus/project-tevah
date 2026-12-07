@@ -368,7 +368,8 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
     case 'visit_smith': {
       // With a plan: beside the smithy, on its south side, looking at it (the smith goes on at his anvil).
       const smithy = planned && h.terrain === 'settlement' ? settlementLayout(map, hex).smithy : null;
-      const p = smithy ? (around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.34 * smithy.scale, true, 64) ?? around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.42 * smithy.scale, false, 128)) : null;
+      // Never behind it, where the shed would hide the member from the camera.
+      const p = smithy ? (around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.34 * smithy.scale, true, 64) ?? around(smithy.x, smithy.y, 0.3 * smithy.scale, 0.55 * smithy.scale, true, 160) ?? around(smithy.x, smithy.y, 0.5 * smithy.scale, 0.8 * smithy.scale, true, 160)) : null;
       if (smithy && p) return put('visit_smith', 'stand', p.x, p.y, face(p.x, p.y, smithy.x, smithy.y));
       return standAround('visit_smith', c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
     }
@@ -573,7 +574,9 @@ function wantOf(map: GameMap, view: PlayerView, plan: PlannedOrders, m: PlayerVi
   // Exploring a hex still under the mist: from the edge of the shown neighbour nearest the member,
   // looking across (nothing stands on a hidden hex, and nothing of it is read).
   if (doing === 'explore') {
-    const from = map.hexes.filter((n) => hexSteps(map, n.index, at) === 1 && hexShown(map, view, n.index)).sort((a, b) => hexSteps(map, m.position, a.index) - hexSteps(map, m.position, b.index) || a.index - b.index)[0];
+    // Open shown land before a shown wood (where the trees would hide the member), then the nearest.
+    const wood = (n: { terrain: string }): number => (n.terrain === 'forest' ? 1 : 0);
+    const from = map.hexes.filter((n) => hexSteps(map, n.index, at) === 1 && hexShown(map, view, n.index)).sort((a, b) => wood(a) - wood(b) || hexSteps(map, m.position, a.index) - hexSteps(map, m.position, b.index) || a.index - b.index)[0];
     if (from) return { hex: from.index, doing, target: at };
   }
   // Any other order naming a hidden hex is refused by the simulation; should one come, the member stays.

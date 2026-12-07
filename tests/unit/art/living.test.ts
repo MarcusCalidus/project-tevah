@@ -208,7 +208,9 @@ describe('the plan reaches the map: each member works where the order sends them
         if (c.task === 'visit_smith') {
           const smithy = settlementLayout(map, p.hex).smithy;
           expect(smithy).not.toBeNull();
-          if (smithy) expect(Math.hypot(p.x - smithy.x, p.y - smithy.y)).toBeLessThan(0.43 * smithy.scale);
+          if (smithy) expect(Math.hypot(p.x - smithy.x, p.y - smithy.y)).toBeLessThan(0.81 * smithy.scale);
+          // In front of the smithy, never behind it (the camera looks north).
+          if (smithy) expect(p.y).toBeGreaterThan(smithy.y - 0.05);
         }
         // Everyone else has no order: they stand where the view puts them, doing nothing.
         for (const q of places) if (q.member !== member) expect([q.doing, q.move, q.hex]).toEqual(['stay', 'stand', c.v.members.find((m) => m.id === q.member)?.position]);
