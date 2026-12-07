@@ -1,6 +1,6 @@
 # Real time with pause: the rules
 
-**Status: the definition of 2026-12-07 (phase 0 of issue 37). Nothing in it is built yet.** Written by the lead agent from the nine decisions of issue 37 (`docs/decisions.md`, decisions 156 to 164), from the maintainer's fourteen answers of 2026-12-07 (decisions 168 to 181; section 22 lists them) and from `docs/tier1-rules.md`, which it changes. A second model reviewed the draft (decision 166); the points taken from that review are part of the text, and `docs/progress.md` names them.
+**Status: the definition of 2026-12-07 (phase 0 of issue 37). Nothing in it is built yet.** Written by the lead agent from the nine decisions of issue 37 (`docs/decisions.md`, decisions 156 to 164), from the maintainer's answers of 2026-12-07 (decisions 168 to 182; section 22 lists them) and from `docs/tier1-rules.md`, which it changes. A second model reviewed the draft (decision 166); the points taken from that review are part of the text, and `docs/progress.md` names them.
 
 **How to read this file**
 
@@ -286,3 +286,4 @@ The maintainer's answers to the fourteen questions of the definition, each the o
 | 179 | A sound at a season's end | No | `docs/rtwp-plan.md` section 6 |
 | 180 | Three commits left behind | Into the refactor branch | `docs/rtwp-plan.md` section 8 |
 | 181 | What "start definition" covers | The documents, then the lead stops | `docs/rtwp-plan.md` section 1 |
+| 182 | Whether every 3 years stays, with the real cost known (about a sixth of the household's time) | Three years; it may still be tuned later | section 7 |
