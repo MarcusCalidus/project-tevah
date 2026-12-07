@@ -14,7 +14,9 @@ import { midiOf } from '../pitch.ts';
  *   `[G2+D3+G3]:4`  a chord: rolled upward string by string on the harp, sounded together by voices, strings and horns
  *   `*0.8`        at the start of a line: this voice plays at 0.8 of the bar's level
  *
- * A line for the drum has 8 or 16 signs, one per eighth or sixteenth of the bar:
+ * A line for the drum has 8 or 16 signs, which divide the bar evenly: in a bar of four beats one per eighth or
+ * sixteenth. In another meter it may also have two or four signs to the beat (6 or 12 in a bar of three), so that
+ * a stroke can fall on every beat:
  *
  *   `B`           the big low drum
  *   `D` and `d`   the low open stroke of the hand drum, firm and light

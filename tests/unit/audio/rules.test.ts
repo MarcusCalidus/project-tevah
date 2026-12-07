@@ -472,6 +472,7 @@ interface Sound {
   endInterlude(): void;
   stopMusic(options?: { readonly fadeMs?: number }): void;
   setPart(id: string, part: 'harp' | 'drum', level: number): void;
+  playSound(id: string): void;
   useAmbience(recordings: { readonly layers: readonly string[]; read(layer: string): Promise<ArrayBuffer> } | undefined): void;
   setScene(scene: { readonly land: Readonly<Record<string, number>>; readonly nearness: number } | undefined): void;
   strike(kind: 'fell' | 'hew' | 'join' | 'smith'): void;
@@ -937,7 +938,8 @@ describe('the sound follows its rules', () => {
       audio.endInterlude();
       audio.stopMusic({ fadeMs: 1500 });
       audio.playMusic('music.seasons', { loop: true });
-      audio.playRotation(['music.market', 'music.danger'], { pauseMs: 20_000 });
+      audio.playSound('sound.order_given');
+      audio.playRotation(['music.clearing', 'music.frame'], { pauseMs: 20_000 });
       let read = 0;
       audio.useAmbience({
         layers: ['leaves', 'water'],

@@ -27,11 +27,25 @@ const NOTES: Readonly<Record<string, string>> = {
   'music.title_theme': 'Title theme: harp, pipe, voices and drums. Intro, theme, middle part, theme again with everyone, coda.',
   'music.intro': 'The intro, played once: full orchestra. Dark low strings; the harp and the pipe with the main theme; the harp alone (the instruction panel); a build; the main theme on the horns, then everyone; the harp alone to end.',
   'music.opening': 'The opening of a new game, played once: a quarter of a minute. The first two bars of the main theme on the pipe, an answer, and a chord that rings.',
+  'music.clearing': 'To plan and build to, before the frame: felling and hewing. Home on C; harp, pipe, voices and a light hand drum. Played once.',
+  'music.frame': 'To plan and build to, the frame: posts and beams. Home on G; the first with strings and horns. Two firm steps and a leap up. Played once.',
+  'music.decks': 'To plan and build to, the decks: floor above floor. In three beats, home on Bb; no horns. The tune is laid down three times: pipe, women, everyone. Played once.',
+  'music.compartments': 'To plan and build to, the compartments: work inside. Home on F; the hand drum taps, no big drum. The pipe says a bar and another says it again: the harp, then the horns, then the women. Played once.',
+  'music.coating': 'To plan and build to, the coating: the hull is covered with tar. The slow, dark one, home on D; men and low strings, no tapping. The tune goes to and fro: horns first, then the pipe. Played once.',
+  'music.stores': 'To plan and build to, the stores: the last phase. Home on G, the main theme\'s home. A round over a bass that climbs the same four steps: the pipe begins, the horns come after it, then the women. Played once.',
+  'music.window': 'To plan and build to, the window: the top of the walls. The light one, home on C; no horns, no men, no drum. The tune comes down from the pipe\'s highest note; the women sing it the second time. Played once.',
+  'sound.season_end': 'A turn of the year is over: a fifth on the harp falls to rest. Heard over the music.',
+  'sound.stage_checked': 'A stage of the ark is finished and checked: the main theme\'s opening, risen to the octave. Played in between, the music waits.',
+  'sound.skill_learned': 'A skill is learned: the open fifth on the harp, up to the octave. Heard over the music.',
+  'sound.order_given': 'An order is given: one light touch of the hand drum.',
+  'sound.panel_open': 'A panel opens: two strings of the harp, upward.',
+  'sound.panel_close': 'A panel closes: the same two strings, downward.',
   'music.seasons': 'The years of building go by: a tune of four phrases, one per turn of the year, over an evenly turning harp. Three years: tune, something else, tune with the women under it. Made to loop.',
   'music.worship_evening': 'The family\'s worship evening: in F, in three beats; harp, pipe and humming voices, no drum. Made to loop.',
   'music.warning': 'The warning: a walking bass; the pipe speaks four sentences, no two alike, a silence after each. Ends away from home. Made to loop.',
   'music.market': 'The market: a dance in C that keeps coming back, with other strains between; drum in front. Made to loop.',
   'music.danger': 'Danger: quiet and uneasy, home on A; scraps instead of a tune, nothing held. Made to loop.',
+  'music.mourning': 'Someone of the family has died, and the others comfort one another: harp, pipe, low strings and humming voices, no drum. The main theme\'s three notes, falling; then toward Bb; the harp with the theme\'s rise over the low strings. About a minute.',
   'music.not_yet': 'A season is begun again: the main theme left unfinished, plain, no drum. It stays on D over an open chord while the harp begins the theme again. Under half a minute, played once.',
   'music.finished_ark': 'The finished ark: the main theme\'s fullest statement, whole orchestra, played once. It begins quietly; the theme, the middle part led by the horns, the theme by everyone, a broad close; the harp alone to end. 1:40.',
   'check.harp_strings': 'Every string of the harp, low to high (G Dorian).',
@@ -218,7 +232,8 @@ function addRow(parent: HTMLElement, entry: CatalogEntry): void {
  * own, so the level reading above does not show it.
  */
 function addGame(parent: HTMLElement, game: Audio): void {
-  const music = CATALOG.filter((item) => item.kind === 'music');
+  // What the music can play, also in between: the pieces and the cues.
+  const music = CATALOG.filter((item) => item.kind !== 'sound');
   const button = (text: string, action: () => void): HTMLButtonElement => {
     const node = el('button', undefined, text);
     node.type = 'button';
@@ -255,9 +270,10 @@ function addGame(parent: HTMLElement, game: Audio): void {
   between.value = 'music.worship_evening';
   const aside = el('div', 'row');
   aside.append(
-    el('div', 'name', 'In between, once'),
+    el('div', 'name', 'In between'),
     between,
-    button('Play in between', () => game.playInterlude(between.value)),
+    button('Play in between, once', () => game.playInterlude(between.value)),
+    button('Play in between, round and round', () => game.playInterlude(between.value, { loop: true })),
     button('End it, back to the music', () => game.endInterlude()),
   );
 
@@ -272,6 +288,20 @@ function addGame(parent: HTMLElement, game: Audio): void {
   }
   parts.append(el('div', 'name', `Parts of ${SEASONS_ENTRY.id}, as the ark grows`), boxes);
 
+  const round = el('div', 'row');
+  const turns = CATALOG.filter((item) => item.phase !== undefined).map((item) => item.id);
+  round.append(
+    el('div', 'name', 'To plan and build to, in rotation'),
+    el('small', undefined, turns.join(', ')),
+    button('Play, 30 s between', () => game.playRotation(turns)),
+    button('Play, 5 s between', () => game.playRotation(turns, { pauseMs: 5000 })),
+  );
+
+  const sound = el('select');
+  for (const entry of CATALOG.filter((item) => item.kind === 'sound')) sound.append(new Option(entry.id, entry.id));
+  const over = el('div', 'row');
+  over.append(el('div', 'name', 'A short sound, over the music'), sound, button('Play sound', () => game.playSound(sound.value)));
+
   // As when an instruction panel is read: everything falls silent, and the piece goes on at its bar afterwards.
   const silence = el('div', 'row');
   silence.append(
@@ -281,7 +311,7 @@ function addGame(parent: HTMLElement, game: Audio): void {
     el('small', undefined, 'Holds are counted: two holds need two releases. The ambience below is held with the music.'),
   );
 
-  parent.append(change, aside, parts, silence);
+  parent.append(change, round, aside, parts, over, silence);
 }
 
 /** What is in view, as the sliders of the ambience have it. */
@@ -531,7 +561,7 @@ function build(root: HTMLElement): void {
     el(
       'p',
       undefined,
-      'Development only. The music, the wind, the tar and the tools are synthesized in the browser when they are played. Leaves, water, birds, a herd and a market are recordings that you choose from files, further down. Listen once on headphones and once on the loudspeakers of a phone or laptop.',
+      'Development only. The music, the short sounds, the wind, the tar and the tools are synthesized in the browser when they are played. Leaves, water, birds, a herd and a market are recordings that you choose from files, further down. Listen once on headphones and once on the loudspeakers of a phone or laptop.',
     ),
   );
 
@@ -569,8 +599,8 @@ function build(root: HTMLElement): void {
   );
   addGame(root, game);
   root.append(el('h2', undefined, 'Sounds'));
-  const sounds = CATALOG.filter((item) => item.kind === 'sound');
-  if (sounds.length === 0) root.append(el('p', undefined, 'None yet: the short sounds come later.'));
+  // The cues, which are played in between, and the short sounds, which are heard over the music.
+  const sounds = CATALOG.filter((item) => item.kind !== 'music');
   for (const entry of sounds) addRow(root, entry);
   root.append(
     el('h2', undefined, 'Around the music: air, tar and tools, and what is recorded'),
@@ -640,6 +670,41 @@ Object.assign(window, {
       const row = rows.find((candidate) => candidate.entry.id === music);
       if (row) scheduleAll(to, row.timeline, 0.05, []);
       const buffer = await offline.startRendering();
+      return { sampleRate: buffer.sampleRate, channels: [buffer.getChannelData(0), buffer.getChannelData(1)] };
+    },
+    /**
+     * Renders the first seconds of a piece that goes on at `from` seconds, as after a hold: it comes up over
+     * `rise` seconds (0: it begins as written). If `fadeAt` is given, it is stopped at that second with a fade
+     * of `fade` seconds, and if `again` is given, stopped once more at that second with a fade of `hurried`
+     * seconds. Not more than the three seconds the player hands out ahead.
+     */
+    async renderGoingOn(
+      id: string,
+      seconds: number,
+      from: number,
+      rise: number,
+      fadeAt?: number,
+      fade = 1.5,
+      again?: number,
+      hurried = 1.5,
+    ): Promise<{ sampleRate: number; channels: Float32Array[] }> {
+      const row = rows.find((candidate) => candidate.entry.id === id);
+      if (!row) throw new Error(`unknown_entry:${id}`);
+      const offline = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil(Math.min(3, seconds) * SAMPLE_RATE), sampleRate: SAMPLE_RATE });
+      const playback = play(createMixer(offline), row.timeline, { from, rise });
+      const stops: [number | undefined, number][] = [
+        [fadeAt, fade],
+        [again, hurried],
+      ];
+      for (const [at, length] of stops) {
+        if (at === undefined) continue;
+        void offline.suspend(at).then(() => {
+          playback.stop(length);
+          void offline.resume();
+        });
+      }
+      const buffer = await offline.startRendering();
+      playback.stop(0);
       return { sampleRate: buffer.sampleRate, channels: [buffer.getChannelData(0), buffer.getChannelData(1)] };
     },
   },

@@ -220,7 +220,8 @@ function addDrum(build: Build, piece: Piece, bar: Bar, number: number, start: nu
   if (bar.drum === undefined) return;
   const level = bar.level?.drum ?? DEFAULT_LEVEL;
   const signs = [...bar.drum];
-  if (signs.length !== 8 && signs.length !== 16) throw new Error(`bar_not_full:${piece.id}:${number}:drum:${signs.length}`);
+  // Eight or sixteen signs divide any bar evenly; two or four to the beat let a stroke fall on every beat of a bar of three.
+  if (![8, 16, 2 * piece.meter, 4 * piece.meter].includes(signs.length)) throw new Error(`bar_not_full:${piece.id}:${number}:drum:${signs.length}`);
   const step = (piece.meter * beat) / signs.length;
   signs.forEach((sign, index) => {
     if (sign === '.') return;
