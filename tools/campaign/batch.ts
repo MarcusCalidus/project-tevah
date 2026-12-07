@@ -1,8 +1,8 @@
 import { markdownReport, consoleReport, summarize } from './report.ts';
 import type { StrategySummary } from './report.ts';
 import { playRun } from './run.ts';
-import { STRATEGIES, strategyByName } from './strategies.ts';
-import type { Strategy } from './strategies.ts';
+import type { CampaignDriver, RunDriver } from './driver.ts';
+import { SEASON_DRIVER } from './season-driver.ts';
 import type { Options } from './options.ts';
 import type { RunRecord } from './types.ts';
 
@@ -12,9 +12,9 @@ export interface Batch {
 }
 
 /** Plays every chosen strategy on every seed. Order is fixed: strategies as listed, seeds ascending. */
-export function playBatch(options: Pick<Options, 'seeds' | 'firstSeed' | 'strategies' | 'turnLimit'>, play: typeof playRun = playRun): Batch {
-  const strategies: readonly Strategy[] =
-    options.strategies.length === 0 ? STRATEGIES : options.strategies.flatMap((n) => strategyByName(n) ?? []);
+export function playBatch(options: Pick<Options, 'seeds' | 'firstSeed' | 'strategies' | 'turnLimit'>, play: typeof playRun = playRun, driver: CampaignDriver = SEASON_DRIVER): Batch {
+  const strategies: readonly RunDriver[] =
+    options.strategies.length === 0 ? driver.strategies : options.strategies.flatMap((n) => driver.byName(n) ?? []);
   const runs: RunRecord[] = [];
   const summaries: StrategySummary[] = [];
   for (const strategy of strategies) {

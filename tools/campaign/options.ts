@@ -1,4 +1,5 @@
-import { STRATEGY_NAMES } from './strategies.ts';
+import type { CampaignDriver } from './driver.ts';
+import { SEASON_DRIVER } from './season-driver.ts';
 import { DEFAULT_TURN_LIMIT } from './run.ts';
 
 export interface Options {
@@ -18,7 +19,7 @@ export const DEFAULT_MARKDOWN = 'tools/out/campaign.md';
 
 export class OptionsError extends Error {}
 
-export const USAGE = `Usage: npm run campaign -- [options]
+export const usage = (driver: CampaignDriver): string => `Usage: npm run campaign -- [options]
   --seeds <n>          seeds per strategy (default 20)
   --first-seed <n>     first seed (default 1)
   --strategy <name>    strategy to play; repeatable (default: all)
@@ -26,7 +27,8 @@ export const USAGE = `Usage: npm run campaign -- [options]
   --json <file>        JSON file (default ${DEFAULT_JSON})
   --markdown <file>    Markdown file (default ${DEFAULT_MARKDOWN})
   --quick              the checks of the gate; writes no file
-Strategies: ${STRATEGY_NAMES.join(', ')}`;
+Strategies: ${driver.strategies.map((s) => s.name).join(', ')}`;
+export const USAGE = usage(SEASON_DRIVER);
 
 function integer(name: string, value: string | undefined, min: number): number {
   if (value === undefined || !/^-?\d+$/.test(value)) throw new OptionsError(`${name} needs a whole number`);
@@ -41,7 +43,8 @@ function text(name: string, value: string | undefined): string {
 }
 
 /** Reads the command line (without node and the script). Throws OptionsError on a mistake. */
-export function parseOptions(args: readonly string[]): Options {
+export function parseOptions(args: readonly string[], driver: CampaignDriver = SEASON_DRIVER): Options {
+  const names = driver.strategies.map((s) => s.name);
   let seeds = 20;
   let firstSeed = 1;
   const strategies: string[] = [];
@@ -63,7 +66,7 @@ export function parseOptions(args: readonly string[]): Options {
         break;
       case '--strategy': {
         const name = text('--strategy', value());
-        if (!STRATEGY_NAMES.includes(name)) throw new OptionsError(`unknown strategy ${name}; known: ${STRATEGY_NAMES.join(', ')}`);
+        if (!names.includes(name)) throw new OptionsError(`unknown strategy ${name}; known: ${names.join(', ')}`);
         if (!strategies.includes(name)) strategies.push(name);
         break;
       }
