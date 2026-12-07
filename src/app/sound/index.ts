@@ -172,7 +172,10 @@ export function createSound(options: SoundOptions): Sound {
       }
 
       // The music. The title lets a new game have its opening again, and a closing its finished ark.
-      if (cue.base === PIECES.title) openingAsked = false;
+      // A new game is a new opening wherever it is begun: the title lets go of the opening, and so does the map once it is free of
+      // the start's texts (nothing of the start up). Within one start (the first text, then the panels, which only go forward)
+      // it is never begun twice.
+      if (cue.base === PIECES.title || (situation.map && situation.texts.length === 0 && situation.lines.length === 0 && situation.notes !== true)) openingAsked = false;
       if (cue.base === PIECES.title || situation.phase !== 'complete') {
         closingPanelSeen = false;
         finishedAsked = false;

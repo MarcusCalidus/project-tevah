@@ -246,3 +246,20 @@ test('tabbing to the switch makes no audio context, Enter turns the sound off, a
   await expect(sound(page)).toHaveText(text('en', 'ui.title.sound_on'));
   await expect.poll(() => contexts(page)).toBe(1);
 });
+
+test('a new game begun from the menu over a running game shows the commission\'s first text again, reported as a new opening', async ({ page }) => {
+  await openGame(page, 'lang=en&quality=low&fixture=midgame');
+  await expect(page.locator('.play-screen')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.map).toBe(true);
+  expect((await said(page))?.texts).toEqual([]);
+  // The menu: by its round button, or from the "more" card where the window is narrow.
+  const menu = page.locator('.hud-buttons [data-focus="menu"], .hud-time [data-focus="menu"]');
+  if ((await menu.count()) === 0) {
+    await page.locator('.hud-buttons [data-focus="more"]').click();
+    await page.locator('[data-focus="more-menu"]').click();
+  } else await menu.first().click();
+  await page.locator('[data-role="new_game"]').click();
+  await page.locator('[data-role="confirm_new"]').click();
+  await expect.poll(async () => (await said(page))?.texts, { timeout: 30_000 }).toEqual(['event.commission']);
+  expect(await said(page)).toMatchObject({ title: false, map: true });
+});

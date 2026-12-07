@@ -270,19 +270,34 @@ describe('which piece plays where', () => {
     expect(t.calls).toEqual(['hold', 'playMusic "music.seasons" {"loop":true}']);
   });
 
-  it('never begins the opening again for the same opening, but does for a new game after the title', () => {
+  it('never begins the opening again within one start, also after a menu and back, but does for a new game after the title', () => {
     const t = make();
     t.sound.situation(text('event.commission'));
     t.sound.situation(text('instruction.reason'));
-    t.sound.situation(map);
-    // The player went to a menu over the game and back to the opening text.
+    // Within one start: the first text, a panel, the first text again; and the player went to a menu over the game and back.
     t.sound.situation({ ...map, map: false });
     t.calls.length = 0;
+    t.sound.situation(text('event.commission'));
+    t.sound.situation(text('instruction.reason'));
     t.sound.situation(text('event.commission'));
     expect(t.calls.filter((call) => call.startsWith('playMusic'))).toEqual([]);
     t.sound.situation(title);
     t.sound.situation(text('event.commission'));
     expect(t.calls).toContain('playMusic "music.opening"');
+  });
+
+  it('gives a new game begun from the menu its own opening once the start\'s texts are over and the map is free', () => {
+    const t = make();
+    t.sound.situation(title);
+    for (const one of [text('event.commission'), text('instruction.reason'), text('instruction.food'), map, lines(['worship.prayer']), map, { ...map, map: false }]) t.sound.situation(one);
+    expect(calls(t, /^playMusic "music\.opening"/)).toEqual(['playMusic "music.opening"']);
+    // New game, confirm: the commission's first text again.
+    t.sound.situation(text('event.commission'));
+    t.sound.situation(text('event.commission'));
+    expect(calls(t, /^playMusic "music\.opening"/)).toEqual(['playMusic "music.opening"', 'playMusic "music.opening"']);
+    t.sound.situation(text('instruction.reason'));
+    t.sound.situation(map);
+    expect(calls(t, /^playMusic "music\.opening"/)).toHaveLength(2);
   });
 
   it('plays the building music, looped, on the map', () => {
