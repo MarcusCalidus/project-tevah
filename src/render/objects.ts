@@ -122,6 +122,29 @@ function patchSquash(material: Material): void {
   material.needsUpdate = true;
 }
 
+/**
+ * The band over which stumps sink into the ground, in CSS pixels of a cut face's width at the view's
+ * middle: standing above it, gone below it. A pale round face of two or three pixels is drawn as a
+ * small plus sign (CONTRIBUTING section 3). The band ends above the 4 pixels that a face needs, as the
+ * stumps towards the view's top edge are further off and smaller. It is in pixels and not in zoom
+ * because one zoom shows a stump more than twice as large on a desktop as on a phone.
+ */
+export const STUMP_FADE = { from: 7, to: 5 } as const;
+
+/** How much of the stumps stands where a cut face is `px` CSS pixels wide: 1 above the band, 0 below it, a smooth step between. */
+export function stumpFade(px: number): number {
+  const t = Math.min(1, Math.max(0, (px - STUMP_FADE.to) / (STUMP_FADE.from - STUMP_FADE.to)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The stumps that sink away (world units): the width of the smallest one's cut face, and how deep the
+ * tallest one sinks to be gone. `stump` is what felling leaves, `oldStump` the forest floor's broken ones.
+ */
+export const STUMPS = { stump: { face: 0.0135, sink: 0.018 }, oldStump: { face: 0.021, sink: 0.062 } } as const;
+type StumpKind = keyof typeof STUMPS;
+const STUMP_KINDS = Object.keys(STUMPS) as StumpKind[];
+
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
 const CROWN_FILL = 1.3;
 
@@ -141,7 +164,9 @@ export class ObjectLayer {
   private readonly heights: HeightGrid;
   private quality: Quality;
   private readonly batches = new Map<Material, BatchedMesh>();
-  private readonly geometryIds = new Map<BufferGeometry, number>();
+  /** The stumps' own batches: they share materials with trees and logs, and sink as a whole (setStumpFade). */
+  private readonly stumpBatches: Record<StumpKind, Map<Material, BatchedMesh>> = { stump: new Map(), oldStump: new Map() };
+  private readonly geometryIds = new Map<BatchedMesh, Map<BufferGeometry, number>>();
   private readonly capacity = new Map<BatchedMesh, { verts: number; index: number }>();
   /** Instances by owner: "hex:<index>" for what the state changes, "static" for the rest. */
   private readonly owners = new Map<string, Placed[]>();
@@ -174,11 +199,12 @@ export class ObjectLayer {
   // ----- Batches -----
 
   /** The batch of a material, made on first use, grown when full. */
-  private batch(material: Material, geometry: BufferGeometry): BatchedMesh {
-    let b = this.batches.get(material);
+  private batch(material: Material, geometry: BufferGeometry, stump?: StumpKind): BatchedMesh {
+    const batches = stump ? this.stumpBatches[stump] : this.batches;
+    let b = batches.get(material);
     if (!b) {
-      const verts = Math.max(geometry.getAttribute('position').count * 8, 60000);
-      const index = geometry.index ? Math.max(geometry.index.count * 8, 120000) : 0;
+      const verts = Math.max(geometry.getAttribute('position').count * 8, stump ? 0 : 60000);
+      const index = geometry.index ? Math.max(geometry.index.count * 8, stump ? 0 : 120000) : 0;
       b = new BatchedMesh(2048, verts, index, material);
       this.capacity.set(b, { verts, index });
       b.castShadow = this.casts(material);
@@ -189,15 +215,18 @@ export class ObjectLayer {
       b.receiveShadow = true;
       b.sortObjects = false;
       b.perObjectFrustumCulled = true;
-      b.name = `batch-${material.name || material.uuid.slice(0, 6)}`;
-      this.batches.set(material, b);
+      b.name = `batch-${stump ? `${stump}-` : ''}${material.name || material.uuid.slice(0, 6)}`;
+      if (stump) this.sinkStumps(stump, b);
+      batches.set(material, b);
       this.group.add(b);
     }
     return b;
   }
 
   private geometryId(mesh: BatchedMesh, geometry: BufferGeometry): number {
-    let id = this.geometryIds.get(geometry);
+    const ids = this.geometryIds.get(mesh) ?? new Map<BufferGeometry, number>();
+    this.geometryIds.set(mesh, ids);
+    let id = ids.get(geometry);
     if (id !== undefined) return id;
     const verts = geometry.getAttribute('position').count;
     const index = geometry.index?.count ?? 0;
@@ -211,7 +240,7 @@ export class ObjectLayer {
       this.capacity.set(mesh, { verts: Math.max(cap.verts, next.verts), index: Math.max(cap.index, next.index) });
     }
     id = mesh.addGeometry(geometry);
-    this.geometryIds.set(geometry, id);
+    ids.set(geometry, id);
     return id;
   }
 
@@ -223,13 +252,13 @@ export class ObjectLayer {
    * gate for everything placed: nothing stands on a hex that is not shown (explored.ts), whatever
    * placed it and whichever hex it was placed for.
    */
-  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }): Placed[] {
+  private add(owner: string, model: Model, matrix: Matrix4, colour: Color | null, tree?: { x: number; z: number; far: Model | null }, stump?: StumpKind): Placed[] {
     const e = matrix.elements;
     if (!shownAt(this.map, this.view, e[12] as number, e[14] as number)) return [];
     const list = this.owners.get(owner) ?? [];
     const placedNow: Placed[] = [];
     model.parts.forEach((part, i) => {
-      const mesh = this.batch(part.material, part.geometry);
+      const mesh = this.batch(part.material, part.geometry, stump);
       const nearId = this.geometryId(mesh, part.geometry);
       const farPart = tree?.far?.parts[i];
       const farId = farPart && farPart.material === part.material ? this.geometryId(mesh, farPart.geometry) : nearId;
@@ -705,7 +734,7 @@ export class ObjectLayer {
     const k = plant ? 0.9 + 0.2 * ((pick * 7.3) % 1) : 1;
     const tint = plant ? this.tint.setRGB(k, k, k) : null;
     if (tint && p.kind === 'grass') tint.setRGB(k * GRASS_LIGHT, k * GRASS_LIGHT, k * GRASS_LIGHT);
-    this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), p.kind === 'scrub' ? this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT) : tint);
+    this.add(owner, model, this.compose(p.x, y, p.y, -p.rotation, s, s, s), p.kind === 'scrub' ? this.tint.setRGB(SCRUB_LIGHT, SCRUB_LIGHT, SCRUB_LIGHT) : tint, undefined, p.kind === 'oldStump' ? 'oldStump' : undefined);
   }
 
   /** A lone conifer on open ground: its natural crown, not narrowed to a stand's spacing. */
@@ -806,10 +835,10 @@ export class ObjectLayer {
     if (model.metric) {
       const k = (2 * s.radius * 0.8) / (Math.max(model.size.x, model.size.z) * M);
       const sc = M * clamp(k, 0.4, 1.2);
-      this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, sc, sc, sc), null);
+      this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, sc, sc, sc), null, undefined, 'stump');
       return;
     }
-    this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, s.radius * 0.75, s.height, s.radius * 0.75), null);
+    this.add(owner, model, this.compose(s.x, y, s.y, s.variation * 6.28, s.radius * 0.75, s.height, s.radius * 0.75), null, undefined, 'stump');
   }
 
   private pile(owner: string, index: number, logs: number, rawTar: number): void {
@@ -898,7 +927,7 @@ export class ObjectLayer {
   setShadowDetail(full: boolean): void {
     if (full === this.fullShadows) return;
     this.fullShadows = full;
-    for (const [material, b] of this.batches) b.castShadow = this.casts(material);
+    for (const [material, b] of this.allBatches()) b.castShadow = this.casts(material);
   }
 
   /**
@@ -917,12 +946,37 @@ export class ObjectLayer {
   /** How much of the grass stands (setGrassFade; the shader reads the module's uniform). */
   private grassUp = 1;
 
+  /**
+   * How large a world unit is on screen, in CSS pixels: the stumps sink into the ground as their cut
+   * faces get small (stumpFade), and are not drawn at all once they would read as specks. A stump
+   * batch is lowered as a whole, shadow and all: no instance and no shader is touched.
+   */
+  setStumpFade(pxPerUnit: number): void {
+    if (pxPerUnit === this.stumpPx) return;
+    this.stumpPx = pxPerUnit;
+    for (const kind of STUMP_KINDS) for (const b of this.stumpBatches[kind].values()) this.sinkStumps(kind, b);
+  }
+
+  private sinkStumps(kind: StumpKind, b: BatchedMesh): void {
+    const up = stumpFade(STUMPS[kind].face * this.stumpPx);
+    b.position.y = (up - 1) * STUMPS[kind].sink;
+    b.visible = up > 0;
+  }
+
+  /** CSS pixels per world unit (setStumpFade); a fresh layer starts with its stumps standing. */
+  private stumpPx = Infinity;
+
+  /** Every batch with its material, the stumps' own too. */
+  private allBatches(): [Material, BatchedMesh][] {
+    return [this.batches, ...STUMP_KINDS.map((k) => this.stumpBatches[k])].flatMap((m) => [...m]);
+  }
+
   private fullShadows = true;
 
   setQuality(quality: Quality, view: PlayerView | null): void {
     const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail || quality.groundCover !== this.quality.groundCover;
     this.quality = quality;
-    for (const [material, b] of this.batches) b.castShadow = this.casts(material);
+    for (const [material, b] of this.allBatches()) b.castShadow = this.casts(material);
     if (rebuild && view) {
       this.built.clear();
       this.nearAt = { x: 0, z: 0, r: -1 };
@@ -946,12 +1000,13 @@ export class ObjectLayer {
   stats(): { instances: number; batches: number } {
     let instances = 0;
     for (const list of this.owners.values()) instances += list.length;
-    return { instances, batches: this.batches.size };
+    return { instances, batches: this.allBatches().length };
   }
 
   dispose(): void {
-    for (const b of this.batches.values()) b.dispose();
+    for (const [, b] of this.allBatches()) b.dispose();
     this.batches.clear();
+    for (const k of STUMP_KINDS) this.stumpBatches[k].clear();
     this.owners.clear();
     this.contacts.dispose();
     // The posed tools' geometries are this layer's own (the library keeps the model set's).

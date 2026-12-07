@@ -573,6 +573,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     objectsRef.current.setShadowDetail(zoom < SMALL_SHADOWS_UNTIL);
     // The grass tufts shrink into the ground over a band of zoom (objects.ts grassFade): a uniform that follows the zoom, no frame of its own.
     objectsRef.current.setGrassFade(grassFade(zoom));
+    // The stumps sink away where their cut faces get too small on this screen (objects.ts STUMP_FADE): from the zoom alone, too.
+    objectsRef.current.setStumpFade(rig.pxPerUnit(cam.dist));
     // The family: posed and, where motion is allowed and the map is in view, moving.
     figures.setStill(reduced() || !figuresMove);
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
