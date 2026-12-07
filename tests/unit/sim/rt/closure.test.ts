@@ -84,15 +84,18 @@ describe('rules section 16: exact arithmetic in every file a tick runs through',
 
   it('walks the import closure of src/sim/rt/index.ts', () => {
     // The files the engine is built on are in it, and it stays inside src/sim.
-    for (const f of ['src/sim/world.ts', 'src/sim/hex.ts', 'src/sim/design.ts', 'src/sim/random.ts', 'src/sim/mapgen.ts', 'src/sim/paths.ts', 'src/sim/newgame.ts', 'src/sim/data/rt.ts', 'src/sim/rt/tick.ts']) {
+    for (const f of ['src/sim/world.ts', 'src/sim/hex.ts', 'src/sim/design.ts', 'src/sim/random.ts', 'src/sim/mapgen.ts', 'src/sim/paths.ts', 'src/sim/newgame.ts', 'src/sim/work.ts', 'src/sim/status.ts', 'src/sim/data/rt.ts', 'src/sim/rt/tick.ts', 'src/sim/rt/walk.ts', 'src/sim/rt/loops.ts', 'src/sim/rt/members.ts', 'src/sim/rt/ark.ts', 'src/sim/rt/stages.ts', 'src/sim/rt/view.ts']) {
       expect(files).toContain(f);
     }
+    // The season's resolution, with its forecast, stays out of it.
+    expect(files).not.toContain('src/sim/resolve.ts');
+    expect(files).not.toContain('src/sim/queries.ts');
     expect(files.filter((f) => !f.startsWith('src/sim/'))).toEqual([]);
   });
 
   it('finds the rule broken by a snippet, so that the scan is not empty by mistake', () => {
-    const probe = ts.createSourceFile(resolve(ROOT, 'probe.ts'), 'export const a = Math.sin(1) + 2 ** 3 + Math.sqrt(4);\nlet b = 2;\nb **= 2;', ts.ScriptTarget.Latest, true);
-    expect(findingsOf(probe).map((f) => f.what)).toEqual(['Math.sin', '**', '**=']);
+    const probe = ts.createSourceFile(resolve(ROOT, 'probe.ts'), "export const a = Math.sin(1) + 2 ** 3 + Math.sqrt(4);\nlet b = 2;\nb **= 2;\nexport const c = Math['sin'](1);", ts.ScriptTarget.Latest, true);
+    expect(findingsOf(probe).map((f) => f.what)).toEqual(['Math.sin', '**', '**=', 'Math[…]']);
   });
 
   it('uses no Math function outside the allowed ten and no power in any file of the closure', () => {

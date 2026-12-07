@@ -38,7 +38,8 @@ function pair(start: Start): { game: GameState; rt: RtState } {
   const shared = { stock, learned: [...learned], fields, timber, violence: start.violence };
   return {
     game: { ...g, ...shared, turn: start.season },
-    rt: patchRt(r, { ...shared, tick: lastTickOf(start.season) }),
+    // Real time adds what was reaped of the crop and lies bundled at the field (rules section 8).
+    rt: patchRt(r, { ...shared, fields: fields.map((f, k) => ({ ...f, reaped: k % 3, bundled: (k * 5) % 7 })), tick: lastTickOf(start.season) }),
   };
 }
 
@@ -62,10 +63,15 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     const b = result.state;
     // Eating and spoilage, with and without store_keeping.
     expect(b.stock).toEqual(a.stock);
-    // The fields: cleared at the end of `fallow`, kept otherwise.
-    expect(b.fields).toEqual(a.fields);
-    if (start.season % 4 === 3) expect(b.fields.every((f) => f.sown === 0 && f.tended === 0)).toBe(true);
-    else expect(b.fields.some((f) => f.sown > 0)).toBe(true);
+    // The fields: cleared at the end of `fallow`, kept otherwise. What was reaped is cleared with them;
+    // what lies bundled is safe and stays (rules section 8).
+    expect(b.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended }))).toEqual(a.fields);
+    expect(b.fields.map((f) => f.bundled)).toEqual(rt.fields.map((f) => f.bundled));
+    if (start.season % 4 === 3) expect(b.fields.every((f) => f.sown === 0 && f.tended === 0 && f.reaped === 0)).toBe(true);
+    else {
+      expect(b.fields.some((f) => f.sown > 0)).toBe(true);
+      expect(b.fields.map((f) => f.reaped)).toEqual(rt.fields.map((f) => f.reaped));
+    }
     // The violence level and forest growth.
     expect(b.violence).toBe(a.violence);
     expect(b.timber).toEqual(a.timber);
@@ -73,7 +79,7 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     expect(b.disagreement).toEqual(a.disagreement);
     expect(b.namedEvents).toBe(a.namedEvents);
     expect(b.regions.map((r) => r.status)).toEqual(a.regions.map((r) => r.status));
-    // Unity: the same but for the worship evening, which resolveSeason counts and step 18 does not.
+    // Unity: the same but for the worship evening, which resolveSeason counts and the engine in ticks does not until step 20.
     expect(b.unity).toBe(a.unity - (WORSHIP_GAIN + WORSHIP_VARIETY_GAIN));
     // The tick is not advanced by the season's end alone.
     expect(b.tick).toBe(rt.tick);

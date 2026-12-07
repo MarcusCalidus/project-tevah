@@ -2,6 +2,7 @@ import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE
 import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from '../data/forest.ts';
 import { NAMED_EVENT_REGIONS, REGION_DEFS } from '../data/map.ts';
 import { THREAT_WINDOW_SEASONS } from '../data/rt.ts';
+import { SEASONS_PER_YEAR } from '../data/time.ts';
 import { DISAGREEMENT_CHANCE, DISAGREEMENT_LOSS, NAMED_EVENT_LOSS, NEIGHBOUR_UNSAFE_LOSS, UNITY_LOST_AT, UNITY_MAX } from '../data/unity.ts';
 import {
   NAMED_EVENT_LEVELS,
@@ -105,9 +106,12 @@ function end(state: RtState): TickResult {
   s.stock.larder -= s.stock.larder * (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
   s.stock.stores -= s.stock.stores * (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
   if (seasonOfTick(state.tick) === 'fallow') {
+    // Rules section 8: the crop nobody reaped is lost with the fields; what was reaped and still lies
+    // bundled is safe and stays at the field.
     for (const f of s.fields) {
       f.sown = 0;
       f.tended = 0;
+      f.reaped = 0;
     }
   }
 
@@ -157,7 +161,7 @@ function end(state: RtState): TickResult {
 
   // Step 5: forests grow (tier 1 section 10, decision 54: up to half of the full amount; above it, none).
   // Tier 1 also lifts the fog round the members here; in real time land is explored as the members
-  // walk (rules section 2), which step 19 adds.
+  // walk (rules section 2, walk.ts).
   for (const h of map.forests) {
     const full = map.hexes[h]?.fullTimber ?? 0;
     const cap = FOREST_REGROWTH_CAP * full;
@@ -165,7 +169,11 @@ function end(state: RtState): TickResult {
     if (standing < cap) s.timber[h] = Math.min(cap, standing + FOREST_REGROWTH * full);
   }
 
-  // Step 6: completion and the restore point come with steps 19 and 21.
+  // What was built into stages in the season, kept for the last four seasons (as tier 1 does).
+  s.recentBuilt = [...state.recentBuilt, state.seasonBuilt].slice(-SEASONS_PER_YEAR);
+  s.seasonBuilt = 0;
+
+  // Step 6: the restore point comes with step 21. Completion is checked on every tick (rules section 10).
   const next: RtState = s;
   return { ok: true, state: next, events };
 }

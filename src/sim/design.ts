@@ -92,13 +92,17 @@ export function amountFrom(design: DesignValues, stage: StageId, base: number): 
 }
 
 /** Section 7: a stage is finished when the material built into it reaches its amount. */
-export function stageFinished(state: GameState, stage: StageId): boolean {
-  const amount = stageAmount(state.design, stage);
-  return amount !== null && state.built[stage] >= amount - STAGE_EPSILON;
+export function stageFinished(state: Pick<GameState, 'design' | 'built'>, stage: StageId): boolean {
+  return reachesAmount(state.built[stage], stageAmount(state.design, stage));
+}
+
+/** Section 7: whether material built reaches a stage's amount (with the tolerance STAGE_EPSILON); never while the amount is not set. */
+export function reachesAmount(built: number, amount: number | null): boolean {
+  return amount !== null && built >= amount - STAGE_EPSILON;
 }
 
 /** Section 7: the first stage that is not finished, or `null` when all are. */
-export function currentStage(state: GameState): StageId | null {
+export function currentStage(state: Pick<GameState, 'design' | 'built'>): StageId | null {
   return stageList(state.design).find((s) => !stageFinished(state, s)) ?? null;
 }
 

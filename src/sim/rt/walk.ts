@@ -1,0 +1,169 @@
+import { HEX_MM, LOADED_PACE, PACE, SIGHT_MM, WALK_MM_PER_TICK } from '../data/rt.ts';
+import { axialQ, axialR, HEX_COUNT } from '../hex.ts';
+import type { RegionId } from '../ids.ts';
+import { getMap } from '../mapgen.ts';
+import { markExplored, networkOf } from './draft.ts';
+import type { Working, WorkingMember } from './draft.ts';
+import { wayBetween } from './network.ts';
+import type { Network } from './network.ts';
+import { hexOfMember, stretchLength } from './zones.ts';
+
+/*
+ * Rules sections 2 and 3: walking along the network of ways, exploring on the way. A member's place on
+ * a way is the stretch and the whole millimetres gone along it; every step is whole millimetres, so a
+ * walk comes out the same on every machine (rules section 16).
+ */
+
+/** Whole millimetres walked in one tick on a stretch into `hex`, at its terrain's pace and, with a load, the loaded pace. */
+const speeds = new Map<string, number>();
+export function speedInto(hex: number, loaded: boolean): number {
+  const terrain = getMap().hexes[hex]?.terrain ?? 'water';
+  const key = `${terrain}:${loaded ? 1 : 0}`;
+  let speed = speeds.get(key);
+  if (speed === undefined) {
+    const pace = PACE[terrain];
+    if (pace === null) throw new Error('walk_into_water');
+    speed = Math.round(WALK_MM_PER_TICK * pace * (loaded ? LOADED_PACE : 1));
+    speeds.set(key, speed);
+  }
+  return speed;
+}
+
+/**
+ * Rules section 2: the hexes in sight from a hex's centre: those whose centre lies within SIGHT_MM of
+ * it. Measured on the hex lattice itself (two centres `dq`, `dr` apart in axial steps lie
+ * HEX_MM × √(dq² + dq·dr + dr²) apart), so that the rounding of the centres to whole millimetres
+ * cannot leave out a hex that lies exactly at the edge in one direction and not in another.
+ */
+let sight: readonly (readonly number[])[] | null = null;
+export function sightFrom(hex: number): readonly number[] {
+  if (!sight) {
+    const reach = SIGHT_MM * SIGHT_MM;
+    const out: number[][] = [];
+    for (let a = 0; a < HEX_COUNT; a++) {
+      const list: number[] = [];
+      for (let b = 0; b < HEX_COUNT; b++) {
+        const dq = axialQ(b) - axialQ(a);
+        const dr = axialR(b) - axialR(a);
+        if (HEX_MM * HEX_MM * (dq * dq + dq * dr + dr * dr) <= reach) list.push(b);
+      }
+      out.push(list);
+    }
+    sight = out;
+  }
+  return sight[hex] ?? [];
+}
+
+/** Rules section 2: a member who reaches a hex's centre explores the land in sight of it. */
+export function exploreFrom(w: Working, hex: number): void {
+  for (const h of sightFrom(hex)) markExplored(w, h);
+}
+
+/**
+ * Rules sections 3 and 5: the `threatened` regions opened for a member standing in `hex`: their own
+ * region while it is threatened, so that they can come out. Step 21 adds a region the player sent
+ * the member into after being asked.
+ */
+export function openAt(w: Working, hex: number): RegionId[] {
+  const region = getMap().hexes[hex]?.region;
+  return region !== undefined && w.status[region] === 'threatened' ? [region] : [];
+}
+
+/** Rules sections 3 and 5: the network of ways a member uses from where they stand. */
+export function networkFor(w: Working, m: WorkingMember): Network {
+  return networkOf(w, openAt(w, hexOfMember(m)));
+}
+
+/** Whether the land of a hex is closed to a member: an `unsafe` region, or a `threatened` one not opened for them. */
+export function closedFor(w: Working, m: WorkingMember, hex: number): boolean {
+  const region = getMap().hexes[hex]?.region;
+  if (region === undefined) return true;
+  const status = w.status[region];
+  if (status === 'unsafe') return true;
+  return status === 'threatened' && !openAt(w, hexOfMember(m)).includes(region);
+}
+
+/** The hex a walk leads to: the end of the route, or the end of the stretch when the route is empty. */
+export function targetOf(m: WorkingMember): number {
+  if (m.where.kind === 'place') return m.where.hex;
+  return m.route.length > 0 ? (m.route[m.route.length - 1] as number) : m.where.to;
+}
+
+/**
+ * Sets a member at a place off towards `target` along the network: `where` becomes the first stretch
+ * at 0 mm, `route` the hexes after it. `here` when they stand there already, `none` when no way leads
+ * there (they stay where they are).
+ */
+export function setOff(w: Working, m: WorkingMember, target: number): 'here' | 'set' | 'none' {
+  if (m.where.kind !== 'place') throw new Error('set_off_on_a_way');
+  const here = m.where.hex;
+  if (target === here) return 'here';
+  const way = wayBetween(networkFor(w, m), here, target);
+  if (!way || way.length < 2) return 'none';
+  m.where = { kind: 'way', from: here, to: way[1] as number, mm: 0 };
+  m.route = way.slice(2);
+  return 'set';
+}
+
+/**
+ * One tick of walking for a member on a way (rules section 3).
+ * - Where the stretch ahead leads into land that is closed to them (a region that has just become
+ *   `unsafe`, or `threatened` and not theirs), they turn round at once, on the stretch, and take the
+ *   way to their target from the hex they came from.
+ * - They advance by the pace of the hex being entered (with a load, the loaded pace). At a stretch's
+ *   end they explore what is in sight and take the way on from there in the network as it is now, so
+ *   that a network made anew is followed from the next point; what is left of the tick carries into
+ *   the next stretch, as time (the millimetres scaled by the two paces).
+ * Returns `arrived` at the target (they stand at a place now; the rest of the tick is not used),
+ * `stopped` where no way leads on (they stand at the hex just reached), `held` where the land at both
+ * ends of the stretch is closed to them (they stand where they are), or `walking`.
+ */
+export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
+  if (m.where.kind !== 'way') throw new Error('walk_at_a_place');
+  const loaded = m.load !== null;
+  let { from, to, mm } = m.where;
+  // Both ends closed: a member who was inside a region when it became threatened and is still inside
+  // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
+  // stand where they are until a way opens. Step 21's safety check (member_in_danger) fails the
+  // season when the region becomes unsafe, so this is not seen in play once that check exists.
+  if (closedFor(w, m, to) && closedFor(w, m, from)) return 'held';
+  if (closedFor(w, m, to)) {
+    const target = targetOf(m);
+    const length = stretchLength(from, to);
+    [from, to, mm] = [to, from, length - mm];
+    m.where = { kind: 'way', from, to, mm };
+    // The way on from the hex they turn back to, in the network as it is for them now.
+    const way = wayBetween(networkFor(w, m), to, target);
+    m.route = way ? way.slice(1) : [];
+  }
+  let speed = speedInto(to, loaded);
+  let avail = speed;
+  for (;;) {
+    const left = stretchLength(from, to) - mm;
+    if (avail < left) {
+      m.where = { kind: 'way', from, to, mm: mm + avail };
+      return 'walking';
+    }
+    avail -= left;
+    exploreFrom(w, to);
+    if (m.route.length === 0) {
+      m.where = { kind: 'place', hex: to };
+      return 'arrived';
+    }
+    const target = m.route[m.route.length - 1] as number;
+    m.where = { kind: 'place', hex: to };
+    const way = wayBetween(networkFor(w, m), to, target);
+    if (!way || way.length < 2) {
+      m.route = [];
+      return 'stopped';
+    }
+    const next = way[1] as number;
+    m.route = way.slice(2);
+    const nextSpeed = speedInto(next, loaded);
+    avail = Math.floor((avail * nextSpeed) / speed);
+    speed = nextSpeed;
+    from = to;
+    to = next;
+    mm = 0;
+  }
+}
