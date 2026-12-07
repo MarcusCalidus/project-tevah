@@ -371,6 +371,9 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  * role's loop than the first (a feller who hauls because no timber is left: `no_timber`).
  * - `no_role`: no role; the member stays at home.
  * - `no_way`: no way leads to the place of work, or a load cannot be brought in from where they are.
+ * - `no_way_out`: on a stretch whose both ends lie in land closed to the member (a region they were
+ *   inside of when it became threatened, and are still inside of now that it is unsafe): they stand
+ *   where they are. Step 21's safety check fails the season before a player can see it.
  * - `zone_unsafe`, `zone_threatened`: the zone's land lies in a region that is `unsafe`, or
  *   `threatened` while the member is not there; the member waits at home.
  * - `no_timber`: no standing timber left in a feller's zone; `no_pile`: no pile a hauler can fetch from.
@@ -385,6 +388,7 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
 export const IDLE_REASONS = Object.freeze([
   'no_role',
   'no_way',
+  'no_way_out',
   'zone_unsafe',
   'zone_threatened',
   'no_timber',

@@ -115,12 +115,18 @@ export function setOff(w: Working, m: WorkingMember, target: number): 'here' | '
  *   that a network made anew is followed from the next point; what is left of the tick carries into
  *   the next stretch, as time (the millimetres scaled by the two paces).
  * Returns `arrived` at the target (they stand at a place now; the rest of the tick is not used),
- * `stopped` where no way leads on (they stand at the hex just reached), or `walking`.
+ * `stopped` where no way leads on (they stand at the hex just reached), `held` where the land at both
+ * ends of the stretch is closed to them (they stand where they are), or `walking`.
  */
-export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' {
+export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
   if (m.where.kind !== 'way') throw new Error('walk_at_a_place');
   const loaded = m.load !== null;
   let { from, to, mm } = m.where;
+  // Both ends closed: a member who was inside a region when it became threatened and is still inside
+  // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
+  // stand where they are until a way opens. Step 21's safety check (member_in_danger) fails the
+  // season when the region becomes unsafe, so this is not seen in play once that check exists.
+  if (closedFor(w, m, to) && closedFor(w, m, from)) return 'held';
   if (closedFor(w, m, to)) {
     const target = targetOf(m);
     const length = stretchLength(from, to);

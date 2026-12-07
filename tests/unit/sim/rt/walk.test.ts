@@ -205,3 +205,26 @@ describe('rules section 2: land is explored as the members walk', () => {
     expect(sightFrom(200)).toHaveLength(19);
   });
 });
+
+describe('rules section 3: a stretch closed at both ends', () => {
+  it('holds the member where they stand, with a reason of its own, until a way opens (step 21’s safety check comes first in play)', () => {
+    const open = allExplored(fedGame(6));
+    const net = buildNetwork(open.explored, open.regions);
+    // Two neighbouring hexes inside the river bend, on the network's way between them.
+    const inside = map.hexes.filter((h) => h.region === 'river_bend' && (net.cost[h.index] ?? -1) >= 0).map((h) => h.index);
+    const [a, b] = (() => {
+      for (const x of inside) for (const y of inside) if (x !== y && wayBetween(net, x, y)?.length === 2) return [x, y];
+      throw new Error('no stretch inside the region');
+    })();
+    const start = withRegions(withMembers(open, { shem: { role: 'hewer', where: { kind: 'way', from: a, to: b, mm: 5000 }, route: [], doing: 'walk_to_work', why: null } }), { river_bend: 'unsafe' });
+    let s = start;
+    for (let i = 0; i < 5; i++) {
+      s = run(s, 1);
+      expect(member(s, 'shem')).toMatchObject({ where: { kind: 'way', from: a, to: b, mm: 5000 }, doing: 'walk_to_work', why: 'no_way_out' });
+    }
+    // The region safe again: the walk goes on.
+    const safe = run(withRegions(s, { river_bend: 'safe' }), 1);
+    expect(member(safe, 'shem').where).toMatchObject({ kind: 'way', from: a, to: b, mm: 5000 + speedInto(b, false) });
+    expect(member(safe, 'shem').why).toBeNull();
+  });
+});
