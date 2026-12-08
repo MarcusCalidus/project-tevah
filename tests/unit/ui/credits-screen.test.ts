@@ -76,6 +76,11 @@ describe('the credits from the real data', () => {
     });
   }
 
+  it('name each maker by name alone: no role or other English description in brackets beside it', () => {
+    for (const w of CREDITS.works) expect(w.by, w.work).not.toMatch(/[()[\]]/);
+    expect(CREDITS.works.find((w) => w.page.endsWith('/rock_boulder_dry'))?.by).toBe('Dimitrios Savva, Rico Cilliers');
+  });
+
   it('set the sections in the order of kinds, the libraries last, with a heading each', () => {
     const root = render();
     const kinds = root.querySelectorAll('.credits-section').map((s) => s.dataset['kind'] ?? 'own');

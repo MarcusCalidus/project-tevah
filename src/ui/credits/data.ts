@@ -57,7 +57,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Farm Soil",
-      "by": "Amal Kumar (All)",
+      "by": "Amal Kumar",
       "page": "https://polyhaven.com/a/farm_soil",
       "licences": [
         {
@@ -72,7 +72,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Grass Ground",
-      "by": "Charlotte Baglioni (All)",
+      "by": "Charlotte Baglioni",
       "page": "https://polyhaven.com/a/grass_ground",
       "licences": [
         {
@@ -102,7 +102,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Gravelly Sand",
-      "by": "Dario Barresi (All)",
+      "by": "Dario Barresi",
       "page": "https://polyhaven.com/a/gravelly_sand",
       "licences": [
         {
@@ -117,7 +117,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-      "by": "Greg Zaal (Original), Jarod Guest (Sky edits)",
+      "by": "Greg Zaal, Jarod Guest",
       "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
       "licences": [
         {
@@ -132,7 +132,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Park Dirt",
-      "by": "Christopher Melani (All)",
+      "by": "Christopher Melani",
       "page": "https://polyhaven.com/a/park_dirt",
       "licences": [
         {
@@ -147,7 +147,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Pine Bark",
-      "by": "Dimitrios Savva (All)",
+      "by": "Dimitrios Savva",
       "page": "https://polyhaven.com/a/pine_bark",
       "licences": [
         {
@@ -162,7 +162,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Reed Roof 04",
-      "by": "Rob Tuytel (All)",
+      "by": "Rob Tuytel",
       "page": "https://polyhaven.com/a/reed_roof_04",
       "licences": [
         {
@@ -177,7 +177,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Rock Boulder Dry",
-      "by": "Dimitrios Savva (Photography), Rico Cilliers (Processing)",
+      "by": "Dimitrios Savva, Rico Cilliers",
       "page": "https://polyhaven.com/a/rock_boulder_dry",
       "licences": [
         {
@@ -192,7 +192,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "Rough Wood",
-      "by": "Rob Tuytel (All)",
+      "by": "Rob Tuytel",
       "page": "https://polyhaven.com/a/rough_wood",
       "licences": [
         {
@@ -207,7 +207,7 @@ export const CREDITS = {
     {
       "kind": "texture",
       "work": "White Plaster Rough 01",
-      "by": "Rob Tuytel (All)",
+      "by": "Rob Tuytel",
       "page": "https://polyhaven.com/a/white_plaster_rough_01",
       "licences": [
         {
