@@ -133,7 +133,7 @@ const member: Check = record({
   why: value(orNull(oneOf(IDLE_REASONS))),
   load: nullable(record({ cargo: value(oneOf(LOAD_CARGOS)), amount: value(isAmount) })),
   job: record({ claim: nullable(record({ hex: value(isHex), cargo: value(oneOf(CARGOS)), amount: value(isAmount) })), walkTicks: value((x) => isInt(x) && x >= 0), field: value((x) => x === -1 || isHex(x)) }),
-  order: nullable(record({ order, stage: value(oneOf(ORDER_STAGES)), waits: value(orNull(oneOf(ORDER_WAITS))), target: value((x) => x === -1 || isHex(x)), until: value(isIndex) })),
+  order: nullable(record({ order, stage: value(oneOf(ORDER_STAGES)), waits: value(orNull(oneOf(ORDER_WAITS))), target: value((x) => x === -1 || isHex(x)), until: value(isIndex), consent: ids(REGIONS) })),
   repairs: ids(TOOL_SETS),
   lastWarnSeason: value(isIndex),
   consent: ids(REGIONS),

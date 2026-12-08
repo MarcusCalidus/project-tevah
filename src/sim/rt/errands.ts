@@ -19,7 +19,7 @@ import type { Step } from './loops.ts';
 import { gatheringUnderWay } from './routine.ts';
 import { seasonIndexOf } from './time.ts';
 import type { OrderCheck, RtErrand, RtMember, RtOrder, RtState } from './types.ts';
-import { networkFor, openFor, ticksTo } from './walk.ts';
+import { asBegun, networkFor, openFor, ticksTo, withoutOrder } from './walk.ts';
 import { wayBetween } from './network.ts';
 import { hexOfMember, withinReach } from './zones.ts';
 
@@ -121,7 +121,8 @@ export function orderThreat(w: Working, m: WorkingMember, order: RtOrder): Regio
   const hex = order.kind === 'explore' ? hexAt({ x: order.x, y: order.y }) : order.settlement;
   const region = map.hexes[hex]?.region;
   if (region === undefined || w.status[region] !== 'threatened') return null;
-  return openFor(w, m).includes(region) ? null : region;
+  // The yes of the order the member has goes with it when this one replaces it.
+  return openFor(w, withoutOrder(m)).includes(region) ? null : region;
 }
 
 /**
@@ -140,9 +141,12 @@ export function orderThreat(w: Working, m: WorkingMember, order: RtOrder): Regio
 export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderCheck {
   const map = getMap();
   const state = w.base;
-  const m = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
+  const held = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
   const order = orderOf(given);
-  if (!m || !order) return { ok: false, reason: 'invalid_value' };
+  if (!held || !order) return { ok: false, reason: 'invalid_value' };
+  // Step 21: a new order replaces the one the member has, and the yes given with it (the lead's
+  // decision of 2026-12-08): it is checked as for a member with no order.
+  const m = withoutOrder(held);
   if (order.kind === 'explore') {
     const hex = hexAt({ x: order.x, y: order.y });
     const h = map.hexes[hex];
@@ -160,7 +164,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     if (!map.smiths.includes(order.settlement)) return { ok: false, reason: 'no_smith' };
     // A set the member has paid for and brings home is repaired already: it counts as full here, and as on its way.
     if (!order.sets.some((set) => w.tools[set] < TOOL_FULL && !m.repairs.includes(set))) return { ok: false, reason: 'nothing_to_repair' };
-    const away = (set: ToolSet) => m.repairs.includes(set) || w.members.some((o) => o !== m && setsAway(o).includes(set));
+    const away = (set: ToolSet) => m.repairs.includes(set) || w.members.some((o) => o.id !== m.id && setsAway(o).includes(set));
     if (order.sets.some(away)) return { ok: false, reason: 'set_on_its_way' };
   }
   const place = placeRefusal(w, m, order.settlement);
@@ -168,7 +172,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
   const notes: OrderNote[] = [];
   if (order.kind === 'warn' && !preparedForRidicule(state)) {
     const season = seasonIndexOf(state.tick);
-    const another = w.members.some((o) => o !== m && ((o.order !== null && o.order.order.kind === 'warn') || o.lastWarnSeason === season));
+    const another = w.members.some((o) => o.id !== m.id && ((o.order !== null && o.order.order.kind === 'warn') || o.lastWarnSeason === season));
     if (another) notes.push('several_warners');
   }
   if (place.threatened !== null) notes.push('region_threatened');
@@ -184,8 +188,10 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
  * days are on at that moment, so that switching both off for a pause lets no errand overrun a date.
  * A coming home put off, or a call at once waiting for an errand, is due already.
  */
-function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | null {
+function waitsFor(w: Working, waiting: WorkingMember, order: RtOrder): OrderWait | null {
   const s = w.base;
+  // The ways of the order as they are once it is under way, with its yes (walk.ts).
+  const m = asBegun(waiting);
   const r = s.routine;
   // No errand begins or resumes while the family is called, at home together, at its evening or its
   // rest, or while a talk or comfort is under way (the lead's decision of 2026-12-08). That holds for
@@ -225,7 +231,7 @@ export function errandStep(w: Working, m: WorkingMember, here: number): Step | n
       }
       if (m.load?.cargo === 'food') return go(home, 'carry');
       layDown(w, m);
-      const target = targetFor(w, m, e.order) as number;
+      const target = targetFor(w, asBegun(m), e.order) as number;
       m.order = { ...e, stage: 'going', waits: null, target };
       return go(target, 'walk_to_errand');
     }
@@ -322,9 +328,9 @@ export function arriveHome(w: Working, m: WorkingMember): void {
   if (m.order?.stage === 'returning') m.order = null;
 }
 
-/** A new order as the member holds it: waiting until `nextStep` begins it. */
-export function errandOf(order: RtOrder): RtErrand {
-  return { order, stage: 'waiting', waits: null, target: -1, until: -1 };
+/** A new order as the member holds it: waiting until `nextStep` begins it; `consent`, the regions the player's yes opened for it (step 21). */
+export function errandOf(order: RtOrder, consent: readonly RegionId[] = []): RtErrand {
+  return { order, stage: 'waiting', waits: null, target: -1, until: -1, consent: [...consent] };
 }
 
 /**

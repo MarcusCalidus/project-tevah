@@ -66,14 +66,41 @@ export function exploreFrom(w: Working, hex: number): void {
 /**
  * Rules sections 3 and 5: the `threatened` regions opened for a member: their own region (the one of
  * the hex they are in) while it is threatened, so that they can come out, and every threatened region
- * the player sent them into after being asked (`consent`, step 21). In the order of the regions' ids.
+ * the player sent them into after being asked (step 21): with the role or zone (`consent`), and with
+ * the order while it is under way (its own `consent`; not while it waits and the member works the
+ * role: the lead's decision of 2026-12-08). In the order of the regions' ids.
  */
-export function openFor(w: Pick<Working, 'status'>, m: Pick<RtMember, 'where' | 'consent'>): RegionId[] {
+export function openFor(w: Pick<Working, 'status'>, m: Pick<RtMember, 'where' | 'consent' | 'order'>): RegionId[] {
   const out: RegionId[] = [];
   const own = getMap().hexes[hexOfMember(m)]?.region;
   if (own !== undefined && w.status[own] === 'threatened') out.push(own);
-  for (const r of m.consent) if (w.status[r] === 'threatened' && !out.includes(r)) out.push(r);
+  const order = m.order !== null && m.order.stage !== 'waiting' ? m.order.consent : [];
+  for (const r of [...m.consent, ...order]) if (w.status[r] === 'threatened' && !out.includes(r)) out.push(r);
   return out.sort();
+}
+
+/**
+ * Step 21: every `threatened` region the player has said yes to for a member, with the role or zone and
+ * with the order (also one that waits), in the order of the regions' ids. The member is in danger from
+ * each of them (danger.ts); the view shows them.
+ */
+export function consentOf(m: Pick<RtMember, 'consent' | 'order'>): RegionId[] {
+  const out = new Set<RegionId>(m.consent);
+  for (const r of m.order?.consent ?? []) out.add(r);
+  return [...out].sort();
+}
+
+/**
+ * Step 21: a member as their order sees them once it is under way, with its yes in effect: for the
+ * ways of an order that waits (errands.ts, danger.ts). A copy; the member is not changed.
+ */
+export function asBegun<T extends Pick<RtMember, 'order'>>(m: T): T {
+  return m.order !== null && m.order.stage === 'waiting' ? { ...m, order: { ...m.order, stage: 'going' } } : m;
+}
+
+/** Step 21: a member as a new order for them is checked: without the order they have (a new one replaces it, and its yes with it). A copy. */
+export function withoutOrder<T extends Pick<RtMember, 'order'>>(m: T): T {
+  return m.order === null ? m : { ...m, order: null };
 }
 
 /** Rules sections 3 and 5: the network of ways a member uses from where they stand. */

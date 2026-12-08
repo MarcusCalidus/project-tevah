@@ -235,7 +235,7 @@ describe('rules section 6: the smith is paid once for a repair', () => {
     const base = allExplored(newRtGame(3));
     const s = patchRt(withMembers(base, { ham: { repairs: ['felling'] } }), { tools: { felling: 40, shaping: 30 }, stock: { ...base.stock, larder: 500 } });
     // The order is given as it would have been before the cure (the check refuses it now): ham's set is skipped at the smith's.
-    const given = withMembers(s, { japheth: { order: { order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling', 'shaping'] }, stage: 'waiting', waits: null, target: -1, until: -1 } } });
+    const given = withMembers(s, { japheth: { order: { order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling', 'shaping'] }, stage: 'waiting', waits: null, target: -1, until: -1, consent: [] } } });
     const events = playEvents(given, 'smith_offer');
     expect(events.filter((e) => e.id.startsWith('tools_')).map((e) => [e.id, e.params.set])).toEqual([['tools_repaired', 'shaping']]);
   });

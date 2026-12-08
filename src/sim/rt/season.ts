@@ -248,6 +248,7 @@ function end(state: RtState): TickResult {
   const safe = new Set(s.regions.filter((r) => r.status === 'safe').map((r) => r.id));
   for (const m of s.members) {
     if (m.consent.some((r) => !threatened.has(r))) m.consent = m.consent.filter((r) => threatened.has(r));
+    if (m.order && m.order.consent.some((r) => !threatened.has(r))) m.order = { ...m.order, consent: m.order.consent.filter((r) => threatened.has(r)) };
     if (m.recall && m.recall.from.length > 0 && m.recall.from.every((r) => safe.has(r))) m.recall = null;
   }
   s.violence = Math.round(Math.min(VIOLENCE_MAX, VIOLENCE_START + VIOLENCE_RISE * (turn + 1)) * 100) / 100;

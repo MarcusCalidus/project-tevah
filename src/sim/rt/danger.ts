@@ -5,7 +5,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { targetFor } from './errands.ts';
 import { wayBetween } from './network.ts';
 import type { RtAlert, RtRegion, RtState } from './types.ts';
-import { cutOff, networkFor, openFor } from './walk.ts';
+import { asBegun, consentOf, cutOff, networkFor, openFor } from './walk.ts';
 import { hexOfMember, zoneKindOf, zoneLand } from './zones.ts';
 
 /*
@@ -24,7 +24,7 @@ function placesOf(w: Working, m: WorkingMember): number[] {
   const map = getMap();
   const out = [map.home];
   if (m.order) {
-    const target = m.order.target >= 0 ? m.order.target : targetFor(w, m, m.order.order);
+    const target = m.order.target >= 0 ? m.order.target : targetFor(w, asBegun(m), m.order.order);
     if (target !== null) out.push(target);
   }
   if (m.job.claim) out.push(m.job.claim.hex);
@@ -115,7 +115,7 @@ export function inDangerFrom(state: RtState, region: RegionId): MemberId[] {
   const listed = state.alerts.find((a) => a.region === region)?.members ?? [];
   return state.members
     .filter((m) => {
-      if (m.consent.includes(region) || inOrTowards(m, region)) return true;
+      if (consentOf(m).includes(region) || inOrTowards(m, region)) return true;
       return listed.includes(m.id) && !(m.where.kind === 'place' && m.where.hex === home);
     })
     .map((m) => m.id);

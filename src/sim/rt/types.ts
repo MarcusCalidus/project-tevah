@@ -104,6 +104,13 @@ export interface RtErrand {
   readonly target: number;
   /** While `there`: the tick at which the time there ends; −1 otherwise. */
   readonly until: number;
+  /**
+   * Step 21 (the lead's decision of 2026-12-08, rules section 5): the `threatened` regions the player's
+   * yes (`confirmed`) opened for this order. The yes belongs to the order: it opens them while the
+   * order is under way (not while it waits, when the member works the role), and ends with the order
+   * (done, taken back or replaced), on a recall, and for a region when it stops being threatened.
+   */
+  readonly consent: readonly RegionId[];
 }
 
 /** A member of the household (rules sections 2, 4, 5, 6 and 9). */
@@ -135,10 +142,11 @@ export interface RtMember {
    */
   readonly lastWarnSeason: number;
   /**
-   * Step 21 (rules sections 4 to 6): the `threatened` regions the player sent this member into after
-   * being asked (a role, a zone or an order given with `confirmed`). The member has ways into and out
-   * of them while they stay threatened; the yes covers that one threat and ends when the region stops
-   * being threatened, when the member is given another role or zone, and on a recall.
+   * Step 21 (rules sections 4 to 6): the `threatened` regions the player sent this member into with a
+   * role or a zone given after being asked (`confirmed`). The member has ways into and out of them
+   * while they stay threatened; the yes covers that one threat and belongs to the role and zone (the
+   * lead's decision of 2026-12-08): it ends when the region stops being threatened, when the member is
+   * given another role or zone, and on a recall. A yes given with an order is the order's (`RtErrand`).
    */
   readonly consent: readonly RegionId[];
   /**

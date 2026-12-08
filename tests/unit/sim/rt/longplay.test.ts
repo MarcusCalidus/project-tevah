@@ -85,9 +85,9 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     expect(p.turnedUnsafe).toBeGreaterThan(0);
     expect(p.turnedSafe).toBeGreaterThan(0);
     expect(p.nearAtUnsafe).toBeGreaterThan(0);
-    // 79af26f8 at a16d4f9; the lead's cures of 2026-12-08 changed the engine (the alert's lists, a
-    // farmer's season, a role taking effect on a way) and the reckless player (it recalls only the
-    // members it did not send in).
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('e2095cfc');
+    // 79af26f8 at a16d4f9; the lead's decisions of 2026-12-08 changed the engine (the alerts' lists, a
+    // farmer's season, a role taking effect on a way, the yes of an order belonging to it) and the
+    // reckless player (it recalls only the members it did not send in).
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('1caf99f4');
   });
 });

@@ -16,7 +16,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import { seasonIndexOf } from '../../../../src/sim/rt/time.ts';
 import type { RtAction, RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
-import { cutOff, speedInto, ticksAlong, ticksTo } from '../../../../src/sim/rt/walk.ts';
+import { cutOff, openFor, speedInto, ticksAlong, ticksTo } from '../../../../src/sim/rt/walk.ts';
 import { fittingLand, hexOfMember, stretchLength as stretch } from '../../../../src/sim/rt/zones.ts';
 import { acting, allExplored, at, fedGame, hexOf, isHome, lastTickOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
@@ -180,10 +180,84 @@ describe('rules sections 4 to 6: nobody enters a threatened region unasked', () 
     expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[] });
     expect(refusal(s0, { type: 'order', member: 'noah', order })).toBe('region_threatened');
     const s = acting(s0, { type: 'order', member: 'noah', order, confirmed: true });
-    expect(member(s, 'noah').consent).toEqual(['river_bend']);
-    expect(member(s, 'noah').order?.stage).toBe('going');
+    // The yes is the order's (the lead's decision of 2026-12-08); the view shows it as the member's.
+    expect(member(s, 'noah').consent).toEqual([]);
+    expect(member(s, 'noah').order).toMatchObject({ stage: 'going', consent: ['river_bend'] });
+    expect(view(s).members.find((m) => m.id === 'noah')?.consent).toEqual(['river_bend']);
     const arrived = runUntil(s, (x) => member(x, 'noah').order?.stage === 'there', 3000);
     expect(hexOf(arrived, 'noah')).toBe(smith);
+  });
+
+  describe('the yes belongs to what it was given with (the lead’s decision of 2026-12-08, the review of step 21)', () => {
+    /** The reviewer's case: 200 logs on the first forest hex of river_bend, which is threatened (`changeAt` 8, the alert on nobody); Shem a hauler with no pile to fetch. */
+    function reviewersCase(): { s: RtState; pile: number; plain: number } {
+      const g = allExplored(fedGame(7, 1e6));
+      const pile = map.forests.find((h) => regionOf(h) === 'river_bend') as number;
+      // The plain of the region nearest home.
+      const net = buildNetwork(g.explored, g.regions, ['river_bend']);
+      const ticks = (h: number) => net.cost[h] as number;
+      const plain = map.hexes.map((h, k) => ({ h, k })).filter(({ h, k }) => h.region === 'river_bend' && h.terrain === 'plain' && ticks(k) >= 0).sort((a, b) => ticks(a.k) - ticks(b.k) || a.k - b.k)[0]?.k as number;
+      const threatened = patchRt(g, {
+        tick: 2100,
+        piles: [{ hex: pile, logs: 200, rawTar: 0 }],
+        regions: g.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'threatened', changeAt: 8 } : r)),
+        alerts: [{ region: 'river_bend', members: [] }],
+      });
+      const s = acting(threatened, { type: 'set_role', member: 'shem', role: 'hauler' });
+      expect(member(s, 'shem')).toMatchObject({ doing: 'idle', why: 'no_pile', consent: [] });
+      return { s, pile, plain };
+    }
+    const neverEnters = (s: RtState, until: number) => {
+      for (let x = s; x.tick < until; ) {
+        x = run(x, 1);
+        expect(regionOf(hexOf(x, 'shem')), `tick ${x.tick}`).not.toBe('river_bend');
+      }
+    };
+
+    it('ends with the order taken back: no yes is left, and the hauler never goes in for the pile', () => {
+      const { s, plain } = reviewersCase();
+      const sent = acting(s, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(plain) }, confirmed: true });
+      expect(view(sent).members.find((m) => m.id === 'shem')?.consent).toEqual(['river_bend']);
+      const back = acting(sent, { type: 'order', member: 'shem', order: null });
+      expect(member(back, 'shem')).toMatchObject({ order: null, consent: [] });
+      expect(view(back).members.find((m) => m.id === 'shem')?.consent).toEqual([]);
+      // Listed under the alert until he is home again without the yes (he finishes the stretch he set out on).
+      expect(back.alerts).toEqual([{ region: 'river_bend', members: ['shem'] }]);
+      neverEnters(back, 2700);
+      expect(run(back, 200).alerts).toEqual([{ region: 'river_bend', members: [] }]);
+    });
+
+    it('ends with the order done: the explorer comes home, and the hauler does not go back in for the pile', () => {
+      const { s, plain } = reviewersCase();
+      const sent = acting(s, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(plain) }, confirmed: true });
+      const done = runUntil(sent, (x) => member(x, 'shem').order === null, 600);
+      expect(isHome(done, 'shem')).toBe(true);
+      expect(member(done, 'shem').consent).toEqual([]);
+      expect(done.tick).toBeLessThan(2700);
+      neverEnters(done, 2700);
+    });
+
+    it('ends with the order replaced, and opens nothing while the order waits, when the member works the role', () => {
+      const { s, plain } = reviewersCase();
+      const sent = acting(s, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(plain) }, confirmed: true });
+      // Replaced by an order outside the region: the new order has no yes, and none is left.
+      const home = map.hexes.findIndex((h, k) => h.region === 'home_valley' && h.terrain === 'plain' && k !== map.home);
+      const other = acting(sent, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(home) } });
+      expect(member(other, 'shem').order).toMatchObject({ consent: [] });
+      expect(view(other).members.find((m) => m.id === 'shem')?.consent).toEqual([]);
+      // An order replaced by the same order needs the yes again.
+      expect(refusal(sent, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(plain) } })).toBe('region_threatened');
+      // An order with a yes that waits (here: the family is called home): the region is not opened for
+      // him meanwhile; he is in danger from it all the same (he will go in), and listed under its alert.
+      const called = patchRt(s, { routine: { ...s.routine, stay: 'called', callDue: 2400 } });
+      const waiting = acting(called, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(plain) }, confirmed: true });
+      expect(member(waiting, 'shem').order).toMatchObject({ stage: 'waiting', consent: ['river_bend'] });
+      const w = working(waiting);
+      const shem = w.members.find((m) => m.id === 'shem') as WorkingMember;
+      expect(openFor(w, shem)).toEqual([]);
+      expect(openFor(w, { ...shem, order: { ...(shem.order as NonNullable<typeof shem.order>), stage: 'going' } })).toEqual(['river_bend']);
+      expect(waiting.alerts).toEqual([{ region: 'river_bend', members: ['shem'] }]);
+    });
   });
 
   it('ends the yes when the region stops being threatened, and nobody goes in unasked under the next threat', () => {

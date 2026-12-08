@@ -38,7 +38,7 @@ import { setsAway } from './errands.ts';
 import { comfortPossible } from './routine.ts';
 import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
-import { cutOff } from './walk.ts';
+import { consentOf, cutOff } from './walk.ts';
 import { stretchLength } from './zones.ts';
 
 /** A member's direct order as the player may see it (rules section 6): what it is and how far it has come. */
@@ -95,7 +95,7 @@ export interface RtViewMember {
   readonly practice: Readonly<Record<PracticeGroup, number>>;
   /** The direct order and how far it has come, or null. */
   readonly order: RtViewOrder | null;
-  /** Step 21: the `threatened` regions the member may enter by the player's yes (rules sections 4 to 6). */
+  /** Step 21: the `threatened` regions the player has said yes to for the member, with the role or zone and with the order (rules sections 4 to 6). */
   readonly consent: readonly RegionId[];
   /** Step 21: whether the member cannot come home without crossing land that is threatened or unsafe, and waits where they are (rules section 11). */
   readonly cutOff: boolean;
@@ -246,7 +246,7 @@ export function view(state: RtState): RtView {
       load: m.load ? { cargo: m.load.cargo, amount: m.load.amount } : null,
       practice: Object.fromEntries(PRACTICE_GROUPS.map((g) => [g, practiceLevel(m.practice[g])])) as Record<PracticeGroup, number>,
       order: orderView(m),
-      consent: [...m.consent],
+      consent: consentOf(m),
       cutOff: cutOff(w, w.members[k] as WorkingMember),
       recalled: m.recall !== null,
     })),

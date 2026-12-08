@@ -259,7 +259,7 @@ describe('rules section 7 (the lead’s decisions of 2026-12-08): the family wai
 
   it('sees a wait where there is one (the measure itself)', () => {
     const base = allExplored(newRtGame(2968));
-    const waiting = patchRt(withMembers(base, { noah: { where: { kind: 'place', hex: 187 }, order: { order: { kind: 'warn', settlement: 187 }, stage: 'there', waits: null, target: 187, until: 500 } } }), {
+    const waiting = patchRt(withMembers(base, { noah: { where: { kind: 'place', hex: 187 }, order: { order: { kind: 'warn', settlement: 187 }, stage: 'there', waits: null, target: 187, until: 500, consent: [] } } }), {
       tick: 400,
       routine: { ...base.routine, stay: 'called', callDue: 300 },
     });

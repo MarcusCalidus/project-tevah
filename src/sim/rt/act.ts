@@ -15,7 +15,7 @@ import { carryOut, decideAgain } from './members.ts';
 import { headHome, hurryHome, nextStep } from './priority.ts';
 import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
-import { openFor } from './walk.ts';
+import { consentOf, openFor } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
 import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
 
@@ -116,7 +116,8 @@ function settled(before: RtState, result: { readonly ok: true; readonly state: R
  * first. Sets already paid for at the smith's stay with the member until they are home.
  * Step 21: an order whose place lies in a `threatened` region not opened for the member (the note
  * `region_threatened`) is taken only with the player's yes (`confirmed`), which opens that region for
- * the member (`consent`) while it stays threatened.
+ * the member while the order is under way and the region stays threatened. The yes is the order's
+ * (its `consent`) and ends with it: done, taken back or replaced (the lead's decision of 2026-12-08).
  */
 function giveOrder(state: RtState, id: MemberId, given: unknown, confirmed: boolean): ActResult {
   const index = MEMBERS.includes(id) ? state.members.findIndex((m) => m.id === id) : -1;
@@ -133,9 +134,9 @@ function giveOrder(state: RtState, id: MemberId, given: unknown, confirmed: bool
   if (order === null && m.order === null) return { ok: true, state };
   // Step 21: an order ends a recall (rules section 6).
   if (order !== null) m.recall = null;
+  // Step 21: the yes belongs to the order and ends with it (the lead's decision of 2026-12-08).
   const threat = order === null ? null : orderThreat(w, m, order);
-  if (threat !== null) m.consent = withRegion(m.consent, threat);
-  m.order = order === null ? null : errandOf(order);
+  m.order = order === null ? null : errandOf(order, threat === null ? [] : [threat]);
   if (m.where.kind === 'way') m.route = [];
   else carryOut(w, m, nextStep(w, m), false, new Set());
   return { ok: true, state: stateOf(w) };
@@ -153,11 +154,6 @@ function setFocus(state: RtState, skill: SkillId | null): ActResult {
 }
 
 const sameZone = (a: Point | null, b: Point | null): boolean => (a === null || b === null ? a === b : a.x === b.x && a.y === b.y);
-
-/** A list of regions with one more, in the order of their ids, each once. */
-function withRegion(list: readonly RegionId[], region: RegionId): RegionId[] {
-  return list.includes(region) ? [...list] : [...list, region].sort();
-}
 
 const sameRegions = (a: readonly RegionId[], b: readonly RegionId[]): boolean => a.length === b.length && a.every((r, k) => r === b[k]);
 
@@ -274,7 +270,7 @@ function recalledFrom(state: RtState, m: RtState['members'][number]): RegionId[]
   const region = getMap().hexes[hexOfMember(m)]?.region;
   const status = state.regions.find((r) => r.id === region)?.status;
   const out = new Set<RegionId>(state.alerts.filter((a) => a.members.includes(m.id)).map((a) => a.region));
-  for (const r of m.consent) out.add(r);
+  for (const r of consentOf(m)) out.add(r);
   if (region !== undefined && status !== undefined && status !== 'safe') out.add(region);
   return [...out].sort();
 }
