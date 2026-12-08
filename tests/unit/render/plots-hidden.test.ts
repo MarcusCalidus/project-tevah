@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { features, neighbourList } from '../../../src/art/features.ts';
 import { hexAtWorld, worldCentre } from '../../../src/art/hex.ts';
 import { fieldEdgeLayout } from '../../../src/art/placement.ts';
-import { newPlotPoint, pieceVersion, plotAt, showPlots } from '../../../src/art/plots.ts';
+import { newPlotPoint, pieceVersion, plotAt, showPlots, shownToPlots } from '../../../src/art/plots.ts';
 import type { PlotPoint } from '../../../src/art/plots.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView } from '../../../src/sim/index.ts';
@@ -131,6 +131,18 @@ describe('a field’s piece tells nothing of hidden land', () => {
     const changed = showPlots(map, shown);
     expect(showPlots(map, shown)).toEqual([]);
     for (const f of map.fields) expect(pieceVersion(map, f) !== before[map.fields.indexOf(f)]).toBe(changed.includes(f));
+    // A newly shown hex of open land changes no piece: the plots keep what they had and only learn
+    // that it is shown (exploring costs nothing here).
+    const open = map.hexes.find((h) => !shown(h.index) && h.terrain === 'plain');
+    expect(open).toBeDefined();
+    if (open) {
+      const versions = map.fields.map((f) => pieceVersion(map, f));
+      expect(showPlots(map, (h) => shown(h) || h === open.index)).toEqual([]);
+      expect(map.fields.map((f) => pieceVersion(map, f))).toEqual(versions);
+      expect(shownToPlots(map, open.index)).toBe(true);
+      showPlots(map, shown);
+      expect(shownToPlots(map, open.index)).toBe(false);
+    }
     const p = newPlotPoint();
     for (const f of map.fields.filter((h) => !shown(h))) {
       const c = worldCentre(f % map.cols, Math.floor(f / map.cols));

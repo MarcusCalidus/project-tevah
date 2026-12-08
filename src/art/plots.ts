@@ -151,6 +151,20 @@ export function showPlots(map: GameMap, shown: (hex: number) => boolean): readon
   const mask = new Uint8Array(map.cols * map.rows);
   for (const h of map.hexes) mask[h.row * map.cols + h.col] = shown(h.index) ? 1 : 0;
   if (old.shown ? sameBytes(old.shown, mask) : mask.every((v) => v === 1)) return [];
+  // Only the kinds of the hexes shape the pieces: a newly shown hex of open land (or a hidden one
+  // that was open land) leaves every piece as it was, and the model is kept (no rebuild, no cost).
+  let same = true;
+  for (const h of map.hexes) {
+    const i = h.row * map.cols + h.col;
+    if ((mask[i] ? kindOf(h.terrain) : 0) !== old.kind[i]) {
+      same = false;
+      break;
+    }
+  }
+  if (same) {
+    models.set(map, { ...old, shown: mask });
+    return [];
+  }
   const next = buildModel(map, mask, old.versions);
   // A piece's outline is made from the kinds of the hexes up to two rings round the point (in the
   // bent plane) and the weights of the fields among them; its weight from its own area. A field
