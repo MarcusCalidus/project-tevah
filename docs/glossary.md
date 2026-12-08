@@ -21,6 +21,27 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | Sowing, Growing, Harvest, Fallow (the four seasons) | Aussaat, Wachstum, Ernte, Brache | working | Farming names (decision 21), as the texts have them (`season.*`). The wording is content and `needs-check` |
 | Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
+| pause / paused; resume | anhalten / angehalten; fortsetzen | working | The game in real time (`ui.rt.*`), step 29a. The time bar's buttons are infinitives: „Anhalten“, „Fortsetzen“ (`ui.rt.time.pause`, `ui.rt.time.resume`). In a sentence too, resume is always „fortsetzen“, never „weiterlaufen lassen“ or „weitermachen“, so that the text names the button's word |
+| commission (the game's word for what its instruction panels tell; `event.commission.*`) | Auftrag | working | As `event.commission.title` „Der Auftrag“; a line says „passt (noch nicht) zum Auftrag“, as `failure.design_mismatch.body` |
+| speed | Tempo | working | |
+| role (a member's standing work) | Arbeit; the roles as activities: Holzfällen, Transport, Behauen, Zimmern, Teersammeln, Teerkochen, Feldarbeit, Einlagern | working | Activity nouns, so that a role reads the same for a man and a wife. „Vorratshaltung“ stays the skill's name |
+| work zone | Arbeitsort (in a list: Ort) | working | |
+| direct order, errand | Auftrag | working | As `ui.hud.tile_label` |
+| recall, call home | nach Hause rufen | working | |
+| alert (a region coming under threat) | Gefahrenmeldung | working | Never „Warnung“: that is the family's warning to the people |
+| threatened, unsafe | bedroht, unsicher | working | As `ui.region_state.*` |
+| notice (at the edge) | Hinweis | working | As `ui.hud.notices_label` |
+| standing routine | fester Ablauf | working | |
+| coming home (for the evening and rest) | Heimkommen | working | |
+| rest, rest days | Ruhe, Ruhetage | working | |
+| talk a disagreement through | sich aussprechen; Aussprache | working | |
+| drawer (the overview) | Überblick | working | |
+| family unity | Einheit der Familie | working | As `ui.unity.title`; never „Zusammenhalt“ |
+| ark site | Archenbaustelle | working | |
+| pile (of logs or raw tar) | Haufen | working | |
+| set (a part of the design) | festlegen | working | |
+| options (the screen of settings) | Einstellungen | working | `ui.rt.options.title`, step 29c |
+| saved game; kept game (an old save of the turn-based version, kept unchanged) | Spielstand (as a label: gespeicherter Spielstand); aufbewahrter Spielstand | working | As the title has it: „Gespeicherter Spielstand: Jahr {year}, {season}.“ (`ui.title.stored_game`), „Spielstand“ in a sentence and on a button. `ui.rt.menu.*`, `ui.rt.kept.*`, step 29c |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
 | time lapse | Zeitraffer (title: „Im Zeitraffer“) | working | `note.assumption.time_lapse` (step 31a) |
 | place of work (in the notes, for a work zone) | Arbeitsort | working | `note.assumption.work_zones`, `.standing_roles`, `.walking`; as the play screen's „Arbeitsort“ |

@@ -71,13 +71,16 @@ describe('what pausedBy holds', () => {
     expect(c.clock().pausedBy).toEqual(before);
   });
 
-  it('after load_save: exactly [loaded], or [carried_over] for a game of the turn-based version; nothing older', async () => {
+  it('after load_save: the pauses the state as saved calls for, then loaded, or [carried_over] for a game of the turn-based version; nothing older', async () => {
     const h = harness();
     const c = await started(h);
     await c.step(1);
     await c.dispatch({ type: 'pause' });
+    const needed = c.clock().pausedBy.find((p) => p.cause === 'event');
+    expect(needed?.event?.id).toBe('design_needed');
     expect(await c.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: true });
-    expect(c.clock().pausedBy).toEqual([{ cause: 'loaded', tick: 1, event: null }]);
+    // The start and the first tick's pause stood before the load: only the pause the saved state calls for stands again, not the start.
+    expect(c.clock().pausedBy).toEqual([needed, { cause: 'loaded', tick: 1, event: null }]);
     const old = harness({ campaignText: SAVE_3 });
     const d = await createRtController(old.deps);
     await d.step(1);

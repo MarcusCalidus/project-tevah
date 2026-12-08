@@ -54,7 +54,9 @@ export interface Pause {
 /**
  * The clock as the interface reads it. `speed` is the one last chosen, also while paused. `pausedBy`
  * lists, in order, what stopped the game since it last ran; it is empty while it runs, and only the
- * player's `resume` clears it (reading or closing a text never does, rules section 15).
+ * player's `resume` clears it (reading or closing a text never does, rules section 15). Each entry is
+ * the same object for as long as it stands, and each new game, load or return makes new ones: the play
+ * screen tells another game by its `start`, `loaded` or `carried_over` entry, also at the same tick.
  */
 export interface ClockView {
   readonly running: boolean;
