@@ -39,6 +39,8 @@ export interface RtScreenDeps {
   readonly size?: () => { readonly width: number; readonly height: number };
   /** Opens another screen over this one (the shell, `shell.ts`): the strip's round buttons, a notice's way to the design or the skills. */
   readonly openScreen?: (screen: RtScreenName, section?: SectionId) => void;
+  /** Whether `openScreen` would show that screen now (the shell's table); a button that opens a screen stands only while it would. */
+  readonly canOpen?: (screen: RtScreenName) => boolean;
 }
 
 export interface RtScreen {
@@ -278,7 +280,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ui.failureSeen = failureId(panel.held, clock);
         announceWhere();
         const section = panel.held.failure.id === 'design_mismatch' ? (panel.held.failure.params['section'] as SectionId | undefined) : undefined;
-        if (section !== undefined && deps.openScreen) {
+        if (section !== undefined && deps.openScreen && (deps.canOpen?.('design') ?? true)) {
           update(true);
           deps.openScreen('design', section);
           return;
@@ -360,6 +362,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
       opened: ui.opened,
+      ...(deps.canOpen ? { opens: deps.canOpen } : {}),
     };
     // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
     const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused, ui.opened).map(eventNoticeId));
@@ -399,6 +402,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
+    // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
+    if (panelShown !== '' && ui.popover !== null) {
+      ui.popover = null;
+      root.dataset['popover'] = 'false';
+      strip.update(view);
+    }
     if (panelShown !== '') syncPanelTime(dialog, controller.clock().running);
     if (full) announceClock();
   }
@@ -406,7 +415,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
   function onKey(event: KeyboardEvent): void {
     // Under another screen the play screen takes no key: that screen has its own.
-    if (!active || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!active || underClosing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') {
       if (panelShown !== '') {
         if (panelEscape) {
@@ -480,6 +489,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   ];
 
   let active = true;
+  /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
+  let underClosing = false;
   update(true);
   root.dataset['layout'] = layout;
   root.dataset['ready'] = '1';
@@ -503,8 +514,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       panelShown = '';
       update(true);
     },
-    setClosing: (closing) => {
-      root.dataset['closing'] = String(closing);
+    setClosing: (next) => {
+      underClosing = next;
+      root.dataset['closing'] = String(next);
     },
     dispose: () => {
       for (const stop of stops) stop();

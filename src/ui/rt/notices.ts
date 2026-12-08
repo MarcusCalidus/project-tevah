@@ -126,6 +126,8 @@ export interface NoticeInputs {
   readonly focused: string | null;
   /** The notices whose text the player has opened; none when left out. */
   readonly opened?: ReadonlySet<string>;
+  /** Whether the shell would show a screen now (step 29c): a button that opens one stands only while it would. All, when left out. */
+  readonly opens?: (screen: 'design' | 'skills') => boolean;
 }
 
 export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
@@ -184,7 +186,8 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
     // An event with no line of its own (the yearly reminder, the smith's offer) shows its heading once, and no second line.
     list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.titleOnly ? null : found.line, named: [], actions });
   }
-  return list;
+  const opens = input.opens;
+  return opens ? list.map((notice) => ({ ...notice, actions: notice.actions.filter(({ action }) => action.kind !== 'open' || opens(action.screen)) })) : list;
 }
 
 export interface Notices {
