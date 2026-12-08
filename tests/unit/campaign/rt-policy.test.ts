@@ -15,6 +15,11 @@ const start = rtEngine.newRtGame(1);
 /** The game's start with all land explored and rest days off, so that no coming home is on the calendar. */
 const base: RtState = { ...start, explored: start.explored.map(() => 1), routine: { ...start.routine, rest: false } };
 const sightOf = (state: RtState) => new internals.Sight(rtEngine.view(state));
+/** `base` with the design as commanded (the careful player's own actions). */
+const designed: RtState = internals.planDesign(rtEngine.view(base)).reduce((s: RtState, a) => {
+  const done = rtEngine.act(s, a);
+  return done.ok ? done.state : s;
+}, base);
 
 /** The explored hex farthest from home by the ways, within a season's walk. */
 function farHex(state: RtState): { hex: number; ticks: number } {
@@ -88,5 +93,28 @@ describe('after a return to the middle of a farming year, the farmers stay on th
     }
     expect(actions.filter((a) => (a.type === 'set_role' || a.type === 'set_zone') && a.member === 'shem')).toEqual([]);
     expect(now.members.find((m) => m.id === 'shem')?.zone).toEqual(point);
+  });
+});
+
+describe('the stores are filled over the years the rest of the build takes, not in one year', () => {
+  // Year 35, the first tick of `fallow`: every timber stage up to the compartments finished and checked, food may go
+  // into the ark, the stores empty; the coating with `coated` of its pitch done and `pitch` boiled.
+  const stages = rtEngine.view(designed).stages;
+  const at = (coated: number, pitch: number): RtState => ({
+    ...designed,
+    tick: 34 * YEAR + 3 * SEASON,
+    built: Object.fromEntries(stages.map((s) => [s.stage, s.stage === 'window' ? 0 : s.stage === 'coating' ? coated : (s.amount ?? 0)])) as RtState['built'],
+    passed: ['hull', 'door', 'decks', 'compartments'],
+    learned: [...designed.learned, 'food_drying', 'tar_boiling', 'carpentry', 'hull_coating'],
+    stock: { ...designed.stock, larder: 100, stores: 0, pitch },
+  });
+  const farmers = (state: RtState) => internals.planFarming(sightOf(state), newMemory(), false).reduce((a, p) => a + p.farmers, 0);
+
+  it('with the whole coating ahead, years of build are left and fewer members farm', () => {
+    const early = at(0, 0);
+    const late = at(470, 10);
+    expect(internals.buildYearsLeft(sightOf(early))).toBeGreaterThan(2);
+    expect(internals.buildYearsLeft(sightOf(late))).toBe(1);
+    expect(farmers(early)).toBeLessThan(farmers(late));
   });
 });

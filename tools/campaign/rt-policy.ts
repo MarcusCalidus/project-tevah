@@ -377,9 +377,12 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   const left = foodAfter(sight, meals, v.stock.larder + bundled, storing ? 'larder' : 'both');
   // After a `food_out` the player plans with more margin: a quarter more for each (`Memory.foodFailures`).
   let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN * (1 + 0.25 * memory.foodFailures);
+  // What the stores lack is spread over the years the rest of the build will take (`buildYearsLeft`): aimed for in one
+  // year, it took more farmers than the household has, and all eight farmed for two to three years while the coating
+  // stood (measured: fourth pass, candidate A, seed 9, years 36 to 39, the coating twelve years in all).
   if (storing) {
     const stores = foodAfter(sight, meals, v.stock.larder + bundled, 'stores');
-    aim += Math.max(0, RULES.STORES_TARGET - stores) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
+    aim += Math.max(0, RULES.STORES_TARGET - stores) / buildYearsLeft(sight) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
   }
   const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
   const fromHome = !firstYear && homeInFallow(sight, season);
@@ -443,6 +446,18 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // The careless policy `few_farmers`: one farmer on the first field of the plan, whatever the year needs.
   if (memory.careless === 'farmers') return planned.slice(0, 1).map((p) => ({ ...p, farmers: 1, crop: cropOf(p.hex, 1) }));
   return planned;
+}
+
+/**
+ * The years the rest of the build will take, as the player can reckon it: the work left on every line but the
+ * stores (`workLeft`, in member-seasons), shared by the members who do not farm now, four seasons a year; at least one.
+ */
+function buildYearsLeft(sight: Sight): number {
+  const work = workLeft(sight, 1, null, null).work;
+  const build = sum(ROLE_ORDER.filter((r) => r !== 'farmer' && r !== 'storekeeper').map((r) => work[r] ?? 0));
+  const farmers = sight.view.members.filter((m) => m.role === 'farmer').length;
+  const builders = Math.max(1, MEMBERS.length - Math.max(1, farmers));
+  return Math.max(1, Math.ceil(build / builders / SEASONS_PER_YEAR));
 }
 
 /**
@@ -1239,4 +1254,4 @@ export const CARELESS: readonly PolicyDef[] = [
 export const POLICIES: readonly PolicyDef[] = [CAREFUL, ...CARELESS];
 
 /** The policy's parts, for the unit tests and the harness's own checks. */
-export const internals = { Sight, planComfort, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };
+export const internals = { Sight, planComfort, buildYearsLeft, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };
