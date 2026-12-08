@@ -229,6 +229,22 @@ describe('step 22c, the review: one logic with the loop, and shares of what seve
     expect(three.engine).not.toBe(near);
   });
 
+  it('F3: a farmer who hews in fallow is told the same with a hewer beside the team as with a third farmer: the team at the second line is the tick’s', () => {
+    const hews = (third: 'farmer' | 'hewer'): number => {
+      let s = acting(
+        patchRt(allExplored(fedGame(2, 1e5)), { stock: { ...fedGame(2).stock, larder: 1e5, logs: 5000 } }),
+        { type: 'set_role', member: 'shem', role: 'farmer' },
+        { type: 'set_role', member: 'ham', role: 'farmer' },
+        { type: 'set_role', member: 'noah', role: third },
+      );
+      while (view(s).season !== 'fallow') s = run(s, SEASON_TICKS - (s.tick % SEASON_TICKS));
+      return brings(s, 'shem')?.gives.find((a) => a.resource === 'beams')?.amount ?? 0;
+    };
+    const withHewer = hews('hewer');
+    expect(withHewer).toBeGreaterThan(0);
+    expect(withHewer).toBeCloseTo(hews('farmer'), 9);
+  });
+
   it('a hauler and a pile nobody adds to: told what the pile holds, not a season of loads, and the engine brings that much', () => {
     const s = acting(patchRt(allExplored(fedGame(1, 1e6)), { piles: [{ hex: near, logs: 20, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' });
     const said = brings(s, 'ham');
@@ -284,10 +300,16 @@ describe('step 22c, the review: one logic with the loop, and shares of what seve
     expect(told).toBeLessThanOrEqual(felled + 1e-9);
   });
 
-  it.each([2, 3])('F3: a team of %i farmers, in every season, within 1 % of the engine', (n) => {
-    const ids = (['shem', 'ham', 'japheth'] as const).slice(0, n);
+  it.each([
+    [2, ''],
+    [3, ''],
+    [2, ' and a hewer, who hew together when the fields need nothing'],
+  ] as const)('F3: a team of %i farmers%s, in every season, within 1 % of the engine', (n, hewer) => {
+    const farmers = (['shem', 'ham', 'japheth'] as const).slice(0, n);
+    const ids: readonly MemberId[] = hewer ? [...farmers, 'noah'] : farmers;
     for (const seed of [2, 5]) {
-      let s = acting(patchRt(allExplored(fedGame(seed, 1e5)), { stock: { ...fedGame(seed).stock, larder: 1e5, logs: 5000 } }), ...ids.map((member) => ({ type: 'set_role', member, role: 'farmer' }) as const));
+      let s = acting(patchRt(allExplored(fedGame(seed, 1e5)), { stock: { ...fedGame(seed).stock, larder: 1e5, logs: 5000 } }), ...farmers.map((member) => ({ type: 'set_role', member, role: 'farmer' }) as const));
+      if (hewer) s = acting(s, { type: 'set_role', member: 'noah', role: 'hewer' });
       // From the first season's end on: the farmers are at the fields when a season begins.
       s = run(s, SEASON_TICKS - (s.tick % SEASON_TICKS));
       for (let k = 0; k < 4; k++) {
@@ -298,7 +320,12 @@ describe('step 22c, the review: one logic with the loop, and shares of what seve
         const done: Record<string, number> = { sown: field('sown'), tended: field('tended'), beams: after.stock.beams - s.stock.beams, larder: after.stock.larder - s.stock.larder };
         for (const [resource, amount] of said) {
           if (resource === 'crop') continue;
-          expect(Math.abs((done[resource] ?? 0) - amount), `seed ${seed}, ${view(s).season}: ${resource} told ${amount}, done ${done[resource]}`).toBeLessThanOrEqual(Math.max(0.01 * amount, 0.1));
+          const why = `seed ${seed}, ${view(s).season}: ${resource} told ${amount}, done ${done[resource]}`;
+          const tolerance = Math.max(0.01 * amount, 0.1);
+          // The hewer's own outlook counts as the team only those who hew all season, not farmers who
+          // join him for part of it: for beams it may say too little there, never too much.
+          if (hewer && resource === 'beams') expect(amount, why).toBeLessThanOrEqual((done[resource] ?? 0) + tolerance);
+          else expect(Math.abs((done[resource] ?? 0) - amount), why).toBeLessThanOrEqual(tolerance);
         }
         s = run(after, 1);
       }
