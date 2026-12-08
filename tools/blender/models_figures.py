@@ -9,9 +9,9 @@ feet are simplified to the detail the game's camera can show, and the head is sm
 Clothing is a game assumption (docs/history-notes.md, B4; decision 22): plain long garments. Men wear
 a loose tunic to the calf or knee with short or elbow sleeves, a wide cloth sash, often a tailored
 sleeveless vest or draped diagonal shoulder shawl, a beard, sandals, and natural bare hair or a
-clearly visible woven cloth headband (no full head wraps). Women wear an ankle-length dress with a
-sash, layered with a shoulder shawl, tailored overdress or waist overwrap, and natural open flowing
-hair (no veils or head coverings; some wear a slim plain headband). Colours are plain earth, plant
+clearly visible woven cloth headband (nobody wears a head cloth or a wrap). Women wear an
+ankle-length dress with a sash, layered with a shoulder shawl, tailored overdress or waist overwrap,
+and their own hair, open or drawn back; no woman wears a band, a veil or any other head covering. Colours are plain earth, plant
 and unbleached tones from the palette. No pattern, no jewellery, nothing round behind a head,
 nothing that glows.
 
@@ -264,10 +264,10 @@ def fit_body(sex, height, wide=1.0, deep=1.0, bulk=0.0, v_shape=False):
 # ----- the figures -----------------------------------------------------------------------------------
 
 # Each figure: base body, height of the top of the head in metres, width and depth of the build,
-# skin, hair, garment, sash, head covering. Everything about how they look is a game assumption
+# skin, hair, garment, sash, and for some men a headband. Everything about how they look is a game assumption
 # (none of it is stated in the account); the "To check" list of the report names each choice.
 FIGURES = {
-    "noah": dict(sex="male", height=1.72, wide=1.06, deep=1.04, skin="skin_middle", hair="hair_grey", hair_style="full", recede=1.0, beard="long", cap_tone=0.7, relief=0.4, parting=-22.0, over_band=True,
+    "noah": dict(sex="male", height=1.72, wide=1.06, deep=1.04, skin="skin_middle", hair="hair_grey", hair_style="full", recede=1.0, beard="long", cap_tone=0.7, relief=0.4, parting=-22.0,
                  sleeve_s=0.66, garment="cloth_flax", trim="cloth_earth", sash="cloth_earth", head="band", head_col="cloth_brown",
                  age=1.0, vest="cloth_walnut", vest_belted=True),
     "shem": dict(sex="male", height=1.73, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark", hair_style="full", beard="full",
@@ -295,7 +295,7 @@ FIGURES = {
 }
 # The people of the settlements (decision 77): the same body, head and garment scripts with other
 # parameters; plainer and a little duller than the family; some men in a short tunic for work, some
-# with a visible headband; women with open hair (no veils).
+# with a visible headband; women with their own hair, open or drawn back, and no band or covering.
 VILLAGERS = {
     "smith": dict(sex="male", height=1.7, wide=1.12, deep=1.08, skin="skin_warm", hair="hair_dark", hair_style="full", beard="short",
                   hem="knee", sleeve_s=0.52, garment="cloth_bark", sash="leather", head="none", head_col="cloth_dun",
@@ -527,7 +527,7 @@ class Parts:
 
 # The shared garment atlas (painted by figures_build.paint_garment_atlas): where each part lies.
 ATLAS = {"tunic": (0.0, 0.0, 1.0, 0.5), "sleeve": (0.0, 0.5, 1.0, 0.62), "sash": (0.0, 0.62, 1.0, 0.68),
-         "veil": (0.0, 0.68, 0.5, 1.0), "wrap": (0.5, 0.68, 1.0, 1.0)}
+         "spare": (0.0, 0.68, 0.5, 1.0), "band": (0.5, 0.68, 1.0, 1.0)}
 # heights on the long garment's own scale (0 the hem, 1 the neck opening) of the sash and the armpit
 TUNIC_V = {"sash": 0.56, "armpit": 0.8}
 
@@ -546,8 +546,15 @@ def tunic_v(z, hem, waist, armpit, collar):
 
 
 def apply_uvs(p):
-    """Faces whose corners all lie in the atlas get atlas UVs (wrapping round where a ring closes)."""
+    """Faces whose corners all lie in the atlas get atlas UVs (wrapping round where a ring closes).
+    Skin, hair and leather carry no texture anywhere (the map's figure material has none, and the
+    preview and portrait renders texture only the garments), so their faces get one constant UV: the
+    per-face box UVs they had split every vertex at every face edge for nothing, and with them gone
+    the exporter shares a vertex wherever its normal and colour agree."""
     for n, (idx, mat, uvs, smooth, cols) in enumerate(p.b.faces):
+        if mat != "garment":
+            p.b.faces[n] = (idx, mat, tuple((0.0, 0.0) for _ in idx), smooth, cols)
+            continue
         if not all(i in p.uv for i in idx):
             continue
         uv = [list(p.uv[i]) for i in idx]
@@ -929,58 +936,74 @@ def _follow_weights(src, X, k=4):
 
 
 def shawl(p, body, P, PW, cfg, cut, sm, hip, armpit, collar, waist_z, dirs, sides):
-    """A plain woven cloth shawl draped diagonally over one shoulder, sweeping across the chest and
-    back down to the opposite hip where it tucks cleanly under the waist sash. Strictly diagonal
-    (about 40-45 degrees) so it never forms a perpendicular cross with the sash."""
+    """A plain woven cloth shawl draped diagonally over one shoulder, across the chest and the back
+    down to the opposite hip, where both ends are tucked under the waist sash. Front and back it keeps
+    its full width, laid across its own run; it climbs at an even slant of about 45 to 50 degrees
+    from the sash and rounds over the shoulder. Near each end it turns to lie along the sash and goes
+    under it at that slant, so the end is never an upright strip over the sash (CONTRIBUTING section
+    3); that holds for either shoulder, as the two are mirror images."""
     J = body["joints"]
     sgn = 1.0 if cfg.get("shawl_side", "l") == "l" else -1.0  # +1: left shoulder (+x) -> right hip (-x)
     col = cloth_col(cfg["shawl"], 23.0)
     edge_col = col_scale(linear(cfg["shawl"]), 0.80)
     z_sh = J["upper_arm_l"].z + 0.036
-    z_bot = waist_z - 0.03
-    # Sweep around the torso along a diagonal loop:
-    # front waist (opposite side) -> front chest -> over the shoulder -> upper back -> back waist.
-    n_along = 11
+    # the ends lie inside the sash's height (it is a little wider than the cloth's ends)
+    z_end = waist_z + 0.008
+    z_bot = z_end - 0.03
+    R = 0.16  # about the torso's radius: turns an angle round it into metres along its surface
+    n_along = 13
     n_across = 4
-    # Parametric path (t in 0..1): 0 = front opposite hip, 0.5 = top of shoulder, 1.0 = back opposite hip
+    k_rise = 1.0 / (1.0 - 0.3 / 2.0)
+
+    def rise(u):
+        """0 at the sash, 1 on the shoulder: an even slant, rounding off over the shoulder's top."""
+        if u <= 0.7:
+            return k_rise * u
+        return k_rise * (u - (u - 0.7) ** 2 / (2 * 0.3))
+
+    def centre(t):
+        # angle round the torso: 0 = +x (left), -90 = front, +90 = back. Left shoulder: from the right
+        # front hip (-128) over the left shoulder (0) to the right back hip (+128); the right mirrors it
+        ang = math.radians(-128.0 + 256.0 * t) if sgn > 0 else math.radians(-52.0 - 256.0 * t)
+        return ang, z_end + (z_sh - z_end) * rise(1.0 - abs(1.0 - 2.0 * t))
+
     start = p.mark()
     grid = []
     for i in range(n_along):
         t = i / (n_along - 1)
-        # Smooth arch up over the shoulder at t=0.5 and back down to the opposite hip
-        s = math.sin(math.pi * t)  # 0 at ends, 1 at shoulder top
-        z_c = z_bot + (z_sh - z_bot) * (s ** 0.85)
-        # Angle round the torso (0=+x left, -pi/2=front, pi/2=back, pi=-x right)
-        if sgn > 0:
-            # Start at right-front hip (-125 deg), sweep across front (-90) to left shoulder (0),
-            # then across back (+90) to right-back hip (+125 deg).
-            ang_c = math.radians(-128.0 + 256.0 * t)
-        else:
-            # Mirror: start at left-front hip (-52 deg), sweep across front (-90) to right shoulder (-180),
-            # then across back (-270) to left-back hip (-308 deg).
-            ang_c = math.radians(-52.0 - 256.0 * t)
-        # Half-width of the draped woven shawl (generous over the shoulder and chest)
+        ang_c, z_c = centre(t)
+        a0, z0 = centre(max(0.0, t - 0.01))
+        a1, z1 = centre(min(1.0, t + 0.01))
+        tx, tz = (a1 - a0) * R, z1 - z0
+        tl = math.hypot(tx, tz)
+        nx, nz = -tz / tl, tx / tl
+        if nz < 0:
+            nx, nz = -nx, -nz
+        # 1 at either end, 0 from a seventh of the way along: there the cloth turns to lie along the sash
+        end = 1.0 - smoothstep(0.0, 0.16, min(t, 1.0 - t))
+        sh_top_f = max(0.0, 1.0 - abs(t - 0.5) / 0.18)
         hw = 0.068 + 0.024 * math.sin(math.pi * (t * 2.0 % 1.0))
         row = []
         for j in range(n_across):
             v = -1.0 + 2.0 * j / (n_across - 1)  # -1..+1 across the cloth strip
-            # Offset across the strip perpendicular to the diagonal slope (mix of height and angle)
-            dz = v * hw * (0.68 if abs(t - 0.5) > 0.12 else 0.15)
-            dang = -sgn * v * (hw / 0.18) * (0.55 if abs(t - 0.5) > 0.12 else 1.25)
-            z_pt = max(z_bot - 0.02, min(collar - 0.005, z_c + dz))
+            # across the strip: square to its run; over the shoulder's top mostly up the shoulder's
+            # slope; at the ends along the sash
+            dz = v * hw * nz * (1.0 - 0.8 * sh_top_f) * (1.0 - end)
+            dang = v * hw * (nx if end < 1.0 else math.copysign(1.0, nx)) / R * (1.0 - 0.3 * end)
+            z_pt = max(z_bot, min(collar - 0.005, z_c + dz))
             ang_pt = ang_c + dang
-            # Generous fold clearance on chest/back, snugger right over the shoulder top (no air gap)
-            sh_top_f = max(0.0, 1.0 - abs(t - 0.5) / 0.18)
+            # fold clearance on chest and back, snugger over the shoulder top (no air gap) and at the
+            # ends, which go under the sash
             fold_bulge = (0.022 - 0.008 * sh_top_f) + (0.008 - 0.003 * sh_top_f) * (1.0 - v * v) + 0.003 * math.cos(v * math.pi * 1.5)
+            fold_bulge *= 1.0 - 0.6 * end
             x, y = _tunic_point(sm, z_pt, ang_pt, ease=fold_bulge)
-            # Over the top of the shoulder, rest snugly on the shoulder slope without floating
             zz = z_pt + 0.006 * (sh_top_f ** 1.4) * (1.0 - 0.30 * v * v)
             pt = (x, y, zz)
             cc = col(pt)
             if j in (0, n_across - 1):
                 cc = col_mix(cc, edge_col, 0.35)
             vid = p.b.v(pt, cc)
-            # Use tunic woven-linen atlas region (soft drape, no sash stripes)
+            # the tunic's woven-linen region of the atlas (soft drape, no sash stripes)
             p.uv[vid] = atlas_uv("tunic", (0.15 + 0.7 * t) % 1.0, 0.25 + 0.35 * (0.5 + 0.5 * v))
             row.append(vid)
         grid.append(row)
@@ -1258,7 +1281,7 @@ def sleeve(p, body, P, PW, cfg, side, end_t, sides=8):
     p.set_weights(start, nearest_weights(X, P, PW, allowed=allowed))
 
 
-# ----- hair, beards, head coverings, sandals ---------------------------------------------------------
+# ----- hair, beards, headbands, sandals --------------------------------------------------------------
 
 
 def vertex_normals(V, F):
@@ -1291,7 +1314,7 @@ def head_frame(SV, zone, body):
 
 
 def shell(p, SV, SF, SN, sel_v, offset, colour, mat, weights, close_edge=0.004, lining=None, displace=None, taper=False, uvf=None):
-    """A layer over the head's own faces (hair, a beard, a wrapped cloth): the faces whose corners are
+    """A layer over the head's own faces (hair, a beard): the faces whose corners are
     all selected, pushed out along the normals by `offset` (a number or a function of the vertex
     index), with the open edge closed back to the head so no gap shows."""
     faces = [f for f in SF if all(sel_v[i] for i in f)]
@@ -1864,7 +1887,6 @@ def _hair_spec(cfg):
             fr = cfg["fringe"]
             s["tips"] = [(0, fr), (40, fr * 0.8), (70, 4), (90, fr * 0.7), (120, 7)] + [q for q in s["tips"] if q[0] >= 130]
         s["sweep"] = cfg.get("sweep", 0.0)
-        s["over_band"] = cfg.get("over_band", False)
     else:
         back = style in ("knot", "tail")
         s["line"] = FEMALE_LINE_SWEPT if cfg.get("hair_line") == "swept" else (FEMALE_LINE_BACK if back else FEMALE_LINE_OPEN)
@@ -1881,7 +1903,8 @@ def _hair_spec(cfg):
 def _band_phi(a, slim=False):
     """Where a band runs round the head (polar angle): across the forehead at the hairline in front,
     rising a little over the temples, so that hair shows under it above the ears and at the nape.
-    A woman's narrow band lies on the hair behind her hairline."""
+    The narrower kind ("band_slim", which no figure wears now) would lie on the hair behind the
+    hairline."""
     ca = math.cos(a)
     if slim:
         return math.radians(50.0 + 22.0 * (1.0 - ca) * 0.5)
@@ -2021,9 +2044,6 @@ def _hair_cap(p, H, cfg, spec, hcol, seed):
             r0 = _skull_radius(H, phi, a)
             t = _hair_thick(spec, phi, a)
             dip = _band_dip(spec, phi, a)
-            if spec.get("over_band") and k % 5 == 2 and abs(_wrap(a)) < math.radians(110) and phi < _band_phi(a):
-                # here and there a lock falls over the band's upper edge
-                dip *= 0.15
             lock = sign[k] * jit[k]
             t *= 1.0 + spec["relief"] * smoothstep(0.1, 0.42, frac) * lock * (1.0 - dip)
             d = _head_dir(phi, a)
@@ -2039,6 +2059,14 @@ def _hair_cap(p, H, cfg, spec, hcol, seed):
             aa = math.degrees(abs(_wrap(a)))
             lip = _smooth_table(aa, spec["lip"])
             t *= 1.0 - (1.0 - lip) * smoothstep(0.78, 1.0, frac)
+            if spec["band"]:
+                # under and beside a band the locks lie no higher than the band's own bed, so the band is
+                # one unbroken strip all the way round: hair shows above and below it, never over it
+                slim = spec["band"] == "band_slim"
+                near = 1.0 - smoothstep(_band_half(slim) * 1.2, _band_half(slim) * 2.6, abs(phi - _band_phi(a, slim)))
+                bed = _hair_thick(spec, phi, a) - 0.001
+                if t > bed:
+                    t += (bed - t) * near
             pt = _hair_point(H, phi, a, r0 + t)
             groove = 0.55 * lock * smoothstep(0.24, 0.6, frac) * (1.0 - min(1.0, 4.0 * spec["curl"] / 0.009)) + 0.7 * curl - 0.25 * dip
             ring.append(p.b.v(tuple(pt), hcol(pt, groove)))
@@ -2137,7 +2165,9 @@ def _sheets(cfg, spec):
     if style == "long" and cfg.get("one_lock"):
         # open hair that leaves the face and the neck free: it leaves the head behind the ears and
         # falls down the back; one broad lock comes forward over one shoulder (the one the shawl
-        # leaves free) and lies on the body from the collarbone down. Never round the face.
+        # leaves free) and lies on the body from the collarbone down. Never round the face. Its locks
+        # stand out more than other hair's (no flat block behind the neck), and below the head it
+        # follows the neck and the spine, so in a stoop or a swing it lies down the back.
         sg = 1.0 if cfg["one_lock"] == "l" else -1.0
 
         def side(a):
@@ -2163,7 +2193,8 @@ def _sheets(cfg, spec):
             return long_ + (-0.065 - long_) * short
 
         a0, a1 = (98, 262) if sg > 0 else (-262, -98)
-        return [dict(a0=a0, a1=a1, nu=15, rest=rest, drop=0.32, drop_fn=drop, t=0.022, wave=0.006, waves=1.2, rise=0.0, tip=0.08)]
+        return [dict(a0=a0, a1=a1, nu=15, rest=rest, drop=0.32, drop_fn=drop, t=0.022, wave=0.006, waves=1.2, rise=0.0, tip=0.08,
+                     relief=0.6, groove=1.5, spine=True)]
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
     if style == "wavy":
@@ -2246,14 +2277,14 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 R = max(math.hypot(x - c[0], y - c[1]), R_body)
                 wave = sd["wave"] * math.sin(2 * math.pi * sd["waves"] * f + 0.9 * ci + seed) * math.sin(math.pi * min(1.0, f * 1.2))
                 R_in = max(R_body - 0.003, R + wave)
-                th = sd["t"] * (1.0 + spec["relief"] * lock * jit[ci]) * (1.0 - 0.5 * smoothstep(0.55, 1.0, f))
+                th = sd["t"] * (1.0 + sd.get("relief", spec["relief"]) * lock * jit[ci]) * (1.0 - 0.5 * smoothstep(0.55, 1.0, f))
                 if ri == len(rows) - 1:
                     th *= 0.35
                 n = Vector((math.cos(ang), math.sin(ang), 0.0))
                 cz = Vector((c[0], c[1], z))
                 q_in = cz + n * R_in
                 q_out = cz + n * (R_in + th + 0.35 * max(0.0, wave))
-            groove = 0.55 * lock * jit[ci] - 0.15 * s
+            groove = 0.55 * sd.get("groove", 1.0) * lock * jit[ci] - 0.15 * s
             orow.append(p.b.v(tuple(q_out), hcol(q_out, groove)))
             irow.append(p.b.v(tuple(q_in), col_scale(hcol(q_in, groove - 0.3), 0.8)))
         outer.append(orow)
@@ -2273,7 +2304,7 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
         nxt = Vector(p.b.verts[outer[len(rows) // 2][ci - int(sgn)]])
         _orient_last(p, len(rows) - 1, tuple(mid - nxt))
     X = p.verts(start)
-    W = _hair_weights(X, J, z_end0)
+    W = _hair_weights(X, J, collar if sd.get("spine") else z_end0)
     # where it lies on the cloth it moves with the cloth, so a bend or a stoop never pushes the
     # body through it
     F_ = _follow_weights(p.tunic_w, X)
@@ -2414,10 +2445,11 @@ def _moustache(p, H, cfg, bd, hcol, seed):
 
 
 def head_cover(p, H, body, P, PW, cfg, sm):
-    """A narrow band of plain woven cloth round the head (some men; a woman's narrower band where it is
-    chosen), lying on the hair: the hair is pressed under it and shows above and below it at the
-    temples, over the ears and at the nape; in front it crosses the forehead at the hairline. Its
-    ends are tucked behind as a short flat tail at the nape (no ends stand out at the sides)."""
+    """A narrow band of plain woven cloth round the head (some men), lying on the hair: the hair is
+    pressed under it and shows above and below it at the temples, over the ears and at the nape; in
+    front it crosses the forehead at the hairline. It is one unbroken strip all the way round, with no
+    lock over it; its ends are knotted flat behind, a low swelling of the strip itself, so that
+    nothing hangs from it or stands up above or below it (CONTRIBUTING section 3)."""
     kind = cfg.get("head", "none")
     if kind not in ("band", "band_slim"):
         return
@@ -2426,16 +2458,20 @@ def head_cover(p, H, body, P, PW, cfg, sm):
     hc = Vector(H["c"])
     col = cloth_col(cfg["head_col"], 11.0)
     edge_col = col_scale(linear(cfg["head_col"]), 0.8)
-    na = 20
+    na = 28
     angles = [-math.pi + 2 * math.pi * k / na for k in range(na)]
     half_phi = _band_half(slim)
     proud = 0.0045 if not slim else 0.0035
-    profile = ((1.0, 0.0015), (0.5, proud), (-0.5, proud), (-1.0, 0.0015))
+    profile = ((1.0, 0.0025), (0.5, proud), (-0.5, proud), (-1.0, 0.0025))
+    # the flat knot behind, a little to the figure's right of the middle
+    a_knot = math.radians(158.0)
 
     def surface(phi, a):
         """The hair's outer surface where the band lies (or the skin where there is no hair)."""
         r = _skull_radius(H, phi, a)
-        rim = _rim(spec, a)
+        # as far down as the longest lock tips reach, so that no tip shows through the band where it
+        # crosses the hairline at the temples
+        rim = _rim(spec, a) + math.radians(_smooth_table(math.degrees(abs(_wrap(a))), spec["tips"]))
         cover = smoothstep(rim + math.radians(2), rim - math.radians(4), phi)
         return r + _hair_thick(spec, phi, a) * cover
 
@@ -2444,38 +2480,22 @@ def head_cover(p, H, body, P, PW, cfg, sm):
     for pi_idx, (dv, dr) in enumerate(profile):
         ring = []
         for k, a in enumerate(angles):
-            phi = _band_phi(a, slim) + dv * half_phi
-            fold = (0.0015 if not slim else 0.001) * math.sin(a * 5.0 + dv * 2.5)
-            pt = hc + _head_dir(phi, a) * (surface(phi, a) + dr + fold)
+            knot = 0.0 if slim else math.exp(-((_wrap(a - a_knot) / 0.2) ** 2))
+            phi = _band_phi(a, slim) + dv * half_phi * (1.0 + 0.2 * knot)
+            # the weave's slight folds only ever lift the band off the hair, never sink it in
+            fold = (0.0015 if not slim else 0.001) * (0.5 + 0.5 * math.sin(a * 5.0 + dv * 2.5))
+            lift = 0.004 * knot * (1.0 - 0.6 * abs(dv))
+            pt = hc + _head_dir(phi, a) * (surface(phi, a) + dr + fold + lift)
             cc = col(pt)
             if pi_idx in (0, 3):
                 cc = col_mix(cc, edge_col, 0.45)
+            elif knot > 0.3:
+                cc = col_mix(cc, edge_col, 0.3 * knot)
             vid = p.b.v(tuple(pt), cc)
-            p.uv[vid] = atlas_uv("wrap", k / na, 0.5 - 0.45 * dv)
+            p.uv[vid] = atlas_uv("band", k / na, 0.5 - 0.45 * dv)
             ring.append(vid)
         rings.append(ring)
     grid_faces(p, rings, na, "garment", closed=True, outward=lambda q: tuple(q - hc))
-    if not slim:
-        # the ends, tucked under the band behind: a short flat tail lying on the hair at the nape
-        a_knot = math.radians(158.0)
-        phi_k = _band_phi(a_knot) + half_phi * 0.6
-        d_k = _head_dir(phi_k, a_knot)
-        knot_c = hc + d_k * (surface(phi_k, a_knot) + proud)
-        tang = Vector((math.cos(a_knot), math.sin(a_knot), 0.0)).normalized()
-        hw = 0.014
-        tail_rows = []
-        for s_t, wf in ((0.0, 1.0), (0.03, 0.9), (0.06, 0.6)):
-            phi = phi_k + s_t / 0.1
-            d = _head_dir(phi, a_knot + 0.15 * s_t / 0.06)
-            base = hc + d * (surface(phi, a_knot) + proud * 0.8)
-            r_ids = []
-            for u in (-hw * wf, hw * wf):
-                q = base + tang * u
-                r_ids.append(p.b.v(tuple(q), col(q)))
-            tail_rows.append(r_ids)
-        for ri in range(len(tail_rows) - 1):
-            p.b.face([tail_rows[ri][0], tail_rows[ri][1], tail_rows[ri + 1][1], tail_rows[ri + 1][0]], "garment")
-        _orient_last(p, len(tail_rows) - 1, (d_k.x, d_k.y, d_k.z))
     p.set_weights(start, np.tile(np.eye(NB)[BI["head"]], (len(p.b.verts) - start, 1)))
 
 
