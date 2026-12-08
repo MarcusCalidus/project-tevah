@@ -15,6 +15,7 @@ import { CONTROLLER_ACTION_TYPES, RT_OPTIONS, SIM_ACTION_TYPES } from './types.t
 import type {
   ClockView,
   HeldFailure,
+  KeptGame,
   Pause,
   PauseCause,
   RtActionResult,
@@ -69,8 +70,12 @@ export interface RtControllerDeps {
   readonly seed?: number;
   /** `?fixture=`: a campaign of the season engine carried over, on a slot in memory of its own; the player's save is neither read nor written. */
   readonly fixture?: FixtureName;
-  /** Tests only: starts from this campaign, paused (`start`), as if the player had consented to replace what is stored. */
-  readonly campaign?: RtCampaign;
+  /**
+   * Tests only, never the page: starts from this campaign, paused (`start`), and licenses whatever text is
+   * stored to be written over without the player's token, as if the player had consented. That is why it
+   * says so in its name.
+   */
+  readonly testCampaignOverStoredText?: RtCampaign;
   /** How long one storage operation may take (as in the turn-based controller). */
   readonly storageTimeoutMs?: number;
   /** Gets the error of a listener that throws. Default: thrown again in a microtask. */
@@ -140,6 +145,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   let stopFrames: (() => void) | null = null;
   let inAction = false;
   let options: Options = deps.options.read();
+  /** Whether the last write failed because the copy of a turn-based text failed (N8: only then is it `keep_failed`). */
   let keepFailed = false;
   let kept: readonly string[] | null = null;
   let hookSeed: number | undefined = deps.seed;
@@ -147,10 +153,11 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   // ---- The save slot (the turn-based controller's, unchanged), with the copy of an old text in front ----
   const fixtureRun = deps.fixture !== undefined;
   const keptStore = fixtureRun ? memoryKeptStore() : (deps.kept ?? memoryKeptStore());
-  const stores = keepingStores(fixtureRun ? memorySaveStores() : deps.stores, keptStore, rtFormatVersion(), (ok) => {
-    keepFailed = !ok;
-    // A copy that succeeded is listed: the player may delete it.
-    if (ok) void readKept();
+  const stores = keepingStores(fixtureRun ? memorySaveStores() : deps.stores, keptStore, rtFormatVersion(), (outcome) => {
+    // Any write that gets past the copy (none was needed, or it was made) clears the name: a later failure is storage's own.
+    keepFailed = outcome === 'failed';
+    // A copy that was made is listed: the player may delete it.
+    if (outcome === 'copied') void readKept();
   });
   const slot = createSlot(
     stores,
@@ -185,17 +192,30 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     return tokenCache.token;
   };
 
-  /** What a stored text is that the controller does not play: read once per text. */
+  /** What a stored text is that the controller does not play. */
   type Described = { readonly kind: 'readable' | 'unreadable' | 'newer'; readonly tick?: number; readonly turnBased?: boolean };
+  const describeText = (text: string): Described => {
+    const loaded = rtSaves.loadRtCampaign(text);
+    return loaded.ok
+      ? { kind: 'readable', tick: loaded.campaign.current.tick, turnBased: loaded.carriedOver }
+      : { kind: noticeOf(text, loaded.reason) === 'save_newer' ? 'newer' : 'unreadable' };
+  };
+  /** The slot's text, read once per text. */
   let described: (Described & { readonly text: string }) | null = null;
   const describe = (text: string): Described => {
-    if (described?.text !== text) {
-      const loaded = rtSaves.loadRtCampaign(text);
-      described = loaded.ok
-        ? { text, kind: 'readable', tick: loaded.campaign.current.tick, turnBased: loaded.carriedOver }
-        : { text, kind: noticeOf(text, loaded.reason) === 'save_newer' ? 'newer' : 'unreadable' };
-    }
+    if (described?.text !== text) described = { text, ...describeText(text) };
     return described;
+  };
+  /** The kept texts, each read once (a text is never changed once kept). */
+  const keptDescribed = new Map<string, KeptGame>();
+  const describeKept = (text: string): KeptGame => {
+    let found = keptDescribed.get(text);
+    if (!found) {
+      const { kind, tick } = describeText(text);
+      found = Object.freeze(tick === undefined ? { token: tokenOf(text), kind } : { token: tokenOf(text), kind, tick, year: rt.yearOfTick(tick), season: rt.seasonOfTick(tick) });
+      keptDescribed.set(text, found);
+    }
+    return found;
   };
 
   const storedNow = (): RtStored => {
@@ -548,10 +568,8 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
         if (!back) return no('no_restore_point');
         // From the completed campaign the return writes over the completed game: the token says so.
         if (held.current.complete && slot.known() && slot.text() !== null && !slot.license(action.token)) return no('save_conflict');
-        // A return while running is the player's pause; one while paused keeps what paused the game.
-        const before = running ? null : pausedBy;
+        // What stopped the state left behind does not belong to the state returned to: the game stands paused by the player.
         play(back, 'player');
-        if (before !== null && before.length > 0) pausedBy = before;
         save();
         return done(true);
       }
@@ -597,7 +615,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     const keptRead = readKept();
     const read = await slot.read();
     if (read.ok) loadStored();
-    let start: RtCampaign | undefined = deps.campaign;
+    let start: RtCampaign | undefined = deps.testCampaignOverStoredText;
     if (deps.fixture !== undefined) {
       const loaded = rtSaves.loadRtCampaign(serializeCampaign(fixtureCampaign(deps.fixture)));
       if (loaded.ok) start = loaded.campaign;
@@ -605,7 +623,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     if (start) {
       slot.disown();
       const text = slot.known() ? slot.text() : null;
-      if (deps.campaign && text !== null) slot.license(tokenOf(text));
+      if (deps.testCampaignOverStoredText && text !== null) slot.license(tokenOf(text));
       slot.discard();
       const carried = deps.fixture !== undefined;
       play(start, carried ? 'carried_over' : 'start', carried ? null : (start.current.lastEvents.find((e) => e.id === 'commission') ?? null));
@@ -637,7 +655,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
       if (viewCache?.state !== campaign.current) viewCache = { state: campaign.current, view: rtEngine.view(campaign.current) };
       return viewCache.view;
     },
-    clock: (): ClockView => Object.freeze({ running, speed, pausedBy: Object.freeze([...pausedBy]) }),
+    clock: (): ClockView => Object.freeze({ running, speed, pausedBy: Object.freeze([...pausedBy]), tick: campaign ? campaign.current.tick : null }),
     status(): RtStatus {
       if (!campaign) {
         const n = noticeNow();
@@ -654,7 +672,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     saving: () => savingNow(),
     stored: () => storedNow(),
     notice: () => notice,
-    kept: () => (kept ? kept.map(tokenOf) : null),
+    kept: () => (kept ? kept.map(describeKept) : null),
     returnYears: () => (campaign ? rtEngine.returnYears(campaign) : null),
     checkOrder: (member, order) => (campaign ? rtEngine.checkOrder(campaign.current, member, order) : null),
     checkRole: (member, role, zone) => (campaign ? rtEngine.checkRole(campaign.current, member, role, zone) : null),

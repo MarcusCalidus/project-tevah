@@ -16,6 +16,7 @@ export type {
   ClockView,
   ControllerAction,
   HeldFailure,
+  KeptGame,
   Pause,
   PauseCause,
   RtActionResult,

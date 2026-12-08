@@ -85,18 +85,20 @@ export function isKeptBeforeWrite(text: string, rtFormat: number): boolean {
  * would replace a text to be kept (`isKeptBeforeWrite`) by another text first keeps it, and is not made
  * when that fails (the write rejects, as a write that storage refused; the slot keeps it waiting and
  * tries again). A delete is not preceded by a copy: it is the player's word, given with the text's
- * token. `onKeep` hears whether each copy succeeded.
+ * token. `onKeep` hears, for every write, whether its copy failed, was made, or was not needed.
  */
-export function keepingStores(stores: SaveStores, kept: KeptStore, rtFormat: number, onKeep: (ok: boolean) => void): SaveStores {
+export function keepingStores(stores: SaveStores, kept: KeptStore, rtFormat: number, onKeep: (outcome: 'failed' | 'copied' | 'not_needed') => void): SaveStores {
   const replace = async (expected: string | null, next: string | null): Promise<ReplaceResult> => {
     if (expected !== null && next !== null && expected !== next && isKeptBeforeWrite(expected, rtFormat)) {
       try {
         await kept.keep(expected);
       } catch (error) {
-        onKeep(false);
+        onKeep('failed');
         throw error instanceof Error ? error : new Error('keep_failed');
       }
-      onKeep(true);
+      onKeep('copied');
+    } else {
+      onKeep('not_needed');
     }
     return stores.campaign.replace(expected, next);
   };

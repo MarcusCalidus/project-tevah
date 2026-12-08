@@ -12,6 +12,7 @@ import type {
   RtRoleCheck,
   RtRoleId,
   RtView,
+  SeasonId,
 } from '../../sim/index.ts';
 import type { RaisedNotice } from '../controller/types.ts';
 import type { Speed } from './clock.ts';
@@ -58,6 +59,17 @@ export interface ClockView {
   readonly running: boolean;
   readonly speed: Speed;
   readonly pausedBy: readonly Pause[];
+  /** The tick now (null without a campaign), so that a listener of time can draw the calendar without the view; its season and year come from `rt`. */
+  readonly tick: number | null;
+}
+
+/** A kept text of the turn-based version, as `stored()` describes a game: its token, and where a readable one stands (read once per text). */
+export interface KeptGame {
+  readonly token: string;
+  readonly kind: 'readable' | 'unreadable' | 'newer';
+  readonly tick?: number;
+  readonly year?: number;
+  readonly season?: SeasonId;
 }
 
 /** An event with the tick that told it (the tick it was told in, before it advanced the state). */
@@ -241,8 +253,8 @@ export interface RtController {
   stored(): RtStored;
   /** The notice about the stored text, as the turn-based controller raises it. */
   notice(): RaisedNotice | null;
-  /** The kept texts of the turn-based version, by token (null until read, or when they could not be read). */
-  kept(): readonly string[] | null;
+  /** The kept texts of the turn-based version (null until read, or when they could not be read). */
+  kept(): readonly KeptGame[] | null;
   /** The years whose start can be returned to (rules section 13). */
   returnYears(): readonly number[] | null;
   checkOrder(member: MemberId, order: RtOrder): RtOrderCheck | null;

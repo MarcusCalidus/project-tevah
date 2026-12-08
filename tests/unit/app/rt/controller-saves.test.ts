@@ -172,7 +172,7 @@ describe('saving (rules section 18)', () => {
     c.dispose();
     const again = await createRtController(h.deps);
     expect(again.view()?.tick).toBe(tick);
-    expect(again.clock()).toEqual({ running: false, speed: 1, pausedBy: [{ cause: 'loaded', tick, event: null }] });
+    expect(again.clock()).toEqual({ running: false, speed: 1, pausedBy: [{ cause: 'loaded', tick, event: null }], tick });
     expect(again.stored()).toMatchObject({ kind: 'ours', tick });
   });
 });
@@ -202,7 +202,8 @@ describe('games of the turn-based version (decision 175)', () => {
     expect(h.writes.length).toBeGreaterThan(0);
     expect(h.campaign.peek()?.startsWith('{"formatVersion":6,')).toBe(true);
     expect(h.kept.texts[0]).toBe(SAVE_3);
-    expect(c.kept()).toEqual([tokenOf(SAVE_3)]);
+    // Named as stored() names a game: the token, and where it stands (turn 22 of the turn-based game is year 6, `harvest`).
+    expect(c.kept()).toEqual([{ token: tokenOf(SAVE_3), kind: 'readable', tick: 22 * S, year: 6, season: 'harvest' }]);
     expect(c.stored()).toMatchObject({ kind: 'ours', turnBased: false });
     // Many saves later it is the same text, and the only one kept.
     for (let i = 0; i < 5; i++) {
@@ -218,7 +219,7 @@ describe('games of the turn-based version (decision 175)', () => {
     const again = await createRtController(h.deps);
     expect(causes(again.clock().pausedBy)).toEqual(['loaded']);
     expect(again.rtNotice()).toBeNull();
-    expect(again.kept()).toEqual([tokenOf(SAVE_3)]);
+    expect(again.kept()?.map((k) => k.token)).toEqual([tokenOf(SAVE_3)]);
     expect(h.kept.texts[0]).toBe(SAVE_3);
     // Deleting the saved game leaves it; only its own action deletes it.
     const stored = again.stored();

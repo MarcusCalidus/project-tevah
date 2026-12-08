@@ -30,7 +30,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
   it('a new campaign starts paused at tick 0, after the commission', async () => {
     const c = await started(harness());
     expect(c.view()?.tick).toBe(0);
-    expect(c.clock()).toEqual({ running: false, speed: 1, pausedBy: [{ cause: 'start', tick: 0, event: { id: 'commission', params: {} } }] });
+    expect(c.clock()).toEqual({ running: false, speed: 1, pausedBy: [{ cause: 'start', tick: 0, event: { id: 'commission', params: {} } }], tick: 0 });
     expect(c.seasonEvents()).toEqual({ running: [{ tick: 0, event: { id: 'commission', params: {} } }], ended: [] });
   });
 
@@ -64,7 +64,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
   });
 
   it('the page hidden pauses a running game, and on its return the game stays paused', async () => {
-    const h = harness({ campaign: early() });
+    const h = harness({ testCampaignOverStoredText: early() });
     const c = await createRtController(h.deps);
     await c.dispatch({ type: 'resume' });
     h.advance(100);
@@ -120,7 +120,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
       { member: false, on: true, pauses: false },
     ];
     for (const { member, on, pauses } of cases) {
-      const h = harness({ campaign: member ? withMemberIn(early(), 'shem', 'eastern_plain') : early() });
+      const h = harness({ testCampaignOverStoredText: member ? withMemberIn(early(), 'shem', 'eastern_plain') : early() });
       if (!on) h.options = { pauseOnAlert: false };
       const c = await createRtController(h.deps);
       expect(c.options().pause_on_alert).toBe(on);
@@ -136,7 +136,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
     const base = withMemberIn(early(), 'shem', 'eastern_plain');
     // The violence level reaches the first named event: it falls on the eastern plain at the next season's end.
     const campaign = { ...base, current: { ...base.current, violence: 18 } };
-    const h = harness({ campaign });
+    const h = harness({ testCampaignOverStoredText: campaign });
     h.options = { pauseAtSeasonEnd: true };
     const c = await createRtController(h.deps);
     const seen = await stepUntil(c, (p) => p.cause !== 'start', 2 * S);
@@ -153,7 +153,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
       const r = rtEngine.actCampaign(campaign, { type: 'set_role', member, role: 'joiner' });
       if (r.ok) campaign = r.campaign;
     }
-    const c = await createRtController(harness({ campaign }).deps);
+    const c = await createRtController(harness({ testCampaignOverStoredText: campaign }).deps);
     const seen = await stepUntil(c, (p) => p.cause === 'event', 4 * S);
     expect(causes(seen)).toEqual(['event:section_passed']);
     expect(c.seasonEvents().running.map((e) => e.event.id).slice(-2)).toEqual(['stage_finished', 'section_passed']);
@@ -161,7 +161,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
 
   it('Lamech’s death pauses', async () => {
     const late = carried('late');
-    const c = await createRtController(harness({ campaign: { ...late, current: { ...late.current, lamechDeathSeason: -1 } } }).deps);
+    const c = await createRtController(harness({ testCampaignOverStoredText: { ...late, current: { ...late.current, lamechDeathSeason: -1 } } }).deps);
     const seen = await stepUntil(c, (p) => p.cause === 'event', 2 * S);
     expect(causes(seen)).toEqual(['event:lamech_death']);
   });
@@ -176,7 +176,7 @@ describe('what pauses the game (rules section 15, decisions 174, 200 and 201)', 
 
   it('the ark complete pauses, and then time cannot be started', async () => {
     const done = carried('complete');
-    const h = harness({ campaign: { ...done, current: { ...done.current, complete: false } } });
+    const h = harness({ testCampaignOverStoredText: { ...done, current: { ...done.current, complete: false } } });
     const c = await createRtController(h.deps);
     await c.dispatch({ type: 'resume' });
     h.advance(100);

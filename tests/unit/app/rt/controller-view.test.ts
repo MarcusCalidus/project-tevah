@@ -82,7 +82,7 @@ describe('what the interface reads (rules section 17)', () => {
 
   it('a loaded game’s season lists come from the events of the tick that led to it; nothing else of a season is saved', async () => {
     // A carried-over campaign at a season's start: its events (the season engine's last ones) belong to the season before.
-    const c = await started(harness({ campaign: carried('early') }));
+    const c = await started(harness({ testCampaignOverStoredText: carried('early') }));
     expect(c.view()?.tick).toBe(9 * S);
     expect(c.seasonEvents().running).toEqual([]);
     expect(c.seasonEvents().ended.every((e) => e.tick === 9 * S - 1)).toBe(true);
@@ -97,7 +97,7 @@ describe('what the interface reads (rules section 17)', () => {
     const stored = c.stored();
     await c.dispatch({ type: 'delete_save', token: stored.state === 'present' ? stored.token : '' });
     expect(c.view()).toBeNull();
-    expect(c.clock()).toEqual({ running: false, speed: 1, pausedBy: [] });
+    expect(c.clock()).toEqual({ running: false, speed: 1, pausedBy: [], tick: null });
     expect(await c.dispatch({ type: 'resume' })).toEqual({ ok: false, reason: 'no_campaign' });
     expect(await c.dispatch({ type: 'set_role', member: 'ham', role: 'farmer' })).toEqual({ ok: false, reason: 'no_campaign' });
     expect(await c.step(5)).toEqual({ ran: 0, tick: 0, stoppedBy: [] });
