@@ -155,6 +155,14 @@ describe('while pitch workers are planned, one hauler has a zone at the tar pit'
     expect(zoned.map((m) => m.zone)).toEqual([rt.centreOf(other)]);
   });
 
+  it('raw tar a carrier laid down on the way, where it can be fetched: the hauler’s zone is there', () => {
+    const sight = sightOf(state);
+    const way = map.hexes.findIndex((x, h) => x.region === 'home_valley' && !map.tarpits.includes(h) && h !== map.ark && h !== map.home && sight.roundTrip(h) !== null);
+    const piled: RtState = { ...state, piles: [{ hex: way, logs: 0, rawTar: 40 }] };
+    const zoned = decide(piled).now.members.filter((m) => m.role === 'hauler' && m.zone !== null);
+    expect(zoned.map((m) => m.zone)).toEqual([rt.centreOf(way)]);
+  });
+
   it('raw tar on a pile in land that is not safe is not counted as gathered', () => {
     const sight = sightOf(state);
     const other = map.tarpits.find((h) => h !== pit && sight.safe(h) && sight.roundTrip(h) !== null && map.hexes[h]?.region !== map.hexes[pit]?.region) as number;

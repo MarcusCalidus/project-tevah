@@ -591,12 +591,14 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   const atSource = (hex: number) => sight.map.tarpits.includes(hex) || sight.map.forests.includes(hex);
   const logsPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.logs));
   const rawSite = v.stock.rawTar + carried('raw_tar');
-  // Raw tar on a pile counts as gathered only where it can be fetched now (its land safe and a way to it), and is
-  // hauled from where it lies (`tarFrom`): the fullest such pile at a pit, else the chosen pit. Counted wherever it lay,
-  // 30 raw tar on a pile at a pit of the far uplands, unsafe or cut off for years at a time, stood for the coating's
-  // last 30 pitch: nobody gathered anew, the one hauler had a zone at the chosen pit, and the coating waited 30 years
-  // (measured: seed 38, after the cures of 2026-12-08, years 37 to 67).
-  const fetchable = v.piles.filter((p) => sight.map.tarpits.includes(p.hex) && p.rawTar > 0.01 && sight.safe(p.hex) && sight.roundTrip(p.hex) !== null);
+  // Raw tar on a pile counts as gathered only where it can be fetched now (its land safe and a way to it), at a pit or
+  // where a carrier laid it down, and is hauled from where it lies (`tarFrom`): the fullest such pile, else the chosen
+  // pit. Counted wherever it lay, 30 raw tar on a pile at a pit of the far uplands, unsafe or cut off for years at a
+  // time, stood for the coating's last 30 pitch: nobody gathered anew, the one hauler had a zone at the chosen pit, and
+  // the coating waited 30 years (measured: seed 38, after the cures of 2026-12-08, years 37 to 67). And with the zone
+  // at a pit only, 37 raw tar laid down in the home valley by recalled haulers lay there while six pitch workers waited
+  // (measured: `no_worship`, seed 10, years 44 to 62).
+  const fetchable = v.piles.filter((p) => p.rawTar > 0.01 && sight.safe(p.hex) && sight.roundTrip(p.hex) !== null);
   const rawPiles = sum(fetchable.map((p) => p.rawTar));
   const base = seasonWork;
   const work: Partial<Record<RtRoleId, number>> = {};
