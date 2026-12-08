@@ -25,9 +25,40 @@ export interface SealedRun {
    * measured. Pinned per run since decision 192 (a season of 600 ticks) and decision 193 (straight across
    * the zone): seeds 1 and 2 of the unanswered share lose nobody any more in thirty years (each run lost
    * somebody with a season of 300 ticks, and the test asked for more than none), so each run's count is
-   * pinned, none for those two; the share covers members lost on its other six seeds.
+   * pinned, none for those two, and seeds were added until each share again has as many runs that lose
+   * somebody as it had (`LOSING`).
    */
   readonly lost?: number;
+}
+
+/**
+ * The share whose player leaves alerts unanswered at random, thirty years each, half of the runs with
+ * fellers kept deep in the far east (even seeds). Members in danger measured 2026-12-08 with a season
+ * of 600 ticks and the lines of decision 193. Seeds 1 to 8 were the share before; seeds 1 and 2 lose
+ * nobody since, so seeds were probed upwards from 9 (9 to 16: 4, 3, 6, 4, 4, 3, 2 and 5 members in
+ * danger) and the first two, 9 and 10, were taken. Played in sealed-in-b and sealed-in-d.test.ts.
+ */
+const UNANSWERED_LOST: Readonly<Record<number, number>> = { 1: 0, 2: 0, 3: 2, 4: 1, 5: 3, 6: 3, 7: 4, 8: 6, 9: 4, 10: 3 };
+export const UNANSWERED: readonly SealedRun[] = Object.keys(UNANSWERED_LOST)
+  .map(Number)
+  .map((seed) => ({ seed, years: 30, unanswered: true, farEast: seed % 2 === 0, lost: UNANSWERED_LOST[seed] as number }));
+
+/** The share whose reckless player sends members in with the yes and leaves them there, thirty years each, measured as above (sealed-in-c.test.ts). */
+const RECKLESS_LOST: Readonly<Record<number, number>> = { 1: 10, 2: 4, 3: 5, 5: 5, 6: 6, 12: 7 };
+export const RECKLESS: readonly SealedRun[] = Object.keys(RECKLESS_LOST)
+  .map(Number)
+  .map((seed) => ({ seed, years: 30, reckless: true, lost: RECKLESS_LOST[seed] as number }));
+
+/** How many runs of each careless share lose somebody, as many as each had before decision 192: so the property is not held by runs in which nothing happens. */
+export const LOSING = { unanswered: 8, reckless: 6 } as const;
+
+/** The share's runs that lose somebody, by the pinned counts (each checked against its play in `describeSealedIn`). */
+export function describeShareCovers(name: string, runs: readonly SealedRun[], least: number): void {
+  describe(`decision 194: nobody is ever sealed in, in play (${name}): what the share covers`, () => {
+    it(`has at least ${least} runs that lose somebody`, () => {
+      expect(runs.filter((r) => (r.lost ?? 0) > 0).length).toBeGreaterThanOrEqual(least);
+    });
+  });
 }
 
 /** The tests of some runs: every alert answered, or not. */

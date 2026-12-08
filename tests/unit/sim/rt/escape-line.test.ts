@@ -30,6 +30,9 @@ import { admitted, base, CHANGEABLE, map, PINNED, regionsOf, START, WINDOW } fro
  *   whenever it starts on a tick, and the windows' deadlines stay where they are.
  * - So a way out exists within LONGEST + OUT ticks, which stays under four fifths of the window (as
  *   network.test.ts (b) holds for one region alone), and the planner, which tries both ends, finds one.
+ * - Both counts are at the unloaded pace, as the exhaustive check's: nobody carries on a line
+ *   (line-load.test.ts: a member with a load never begins one, a load is taken up only at a place, and
+ *   a save with a loaded member on a line is refused).
  *
  * The planner and the engine are held to it: every allowed line at its middle, in both directions, in
  * the state where every changeable region it touches is threatened (where the course admits that), and

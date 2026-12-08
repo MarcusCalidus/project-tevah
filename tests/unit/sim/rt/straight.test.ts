@@ -202,12 +202,14 @@ describe('decision 193: a state with a member on a line', () => {
     expect(member(played.current, 'shem').where.kind).toBe('place');
   });
 
-  it('refuses a line that is malformed: one hex, too long, over water, past its end, or over unexplored land', () => {
+  it('refuses a line that is malformed: one hex, too long, over water, past its end, or over unexplored land, and a member who carries on it', () => {
     const s = onALine();
     const where = member(s, 'shem').where;
     if (where.kind !== 'line') throw new Error('not on a line');
     const check = (w: unknown, state = s): string | null => invalidRtStateField(withMembers(state, { shem: { where: w as never } }));
     expect(check(where)).toBeNull();
+    // Nobody carries on a line (line-load.test.ts): the same member with a load is refused.
+    expect(invalidRtStateField(withMembers(s, { shem: { load: { cargo: 'food', amount: 10 } } }))).toBe('state.members[2].load');
     expect(check({ ...where, to: where.from })).toBe('state.members[2].where.to');
     const far = map.hexes.findIndex((h, k) => h.terrain !== 'water' && lineLength(where.from, k) > LINE_MAX_MM);
     expect(check({ ...where, to: far })).toBe('state.members[2].where.to');
