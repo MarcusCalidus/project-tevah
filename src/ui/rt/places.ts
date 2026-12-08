@@ -7,8 +7,11 @@
  * feller, tar pits for a tar gatherer, the household's fields for a farmer, woods and tar pits where a hauler fetches from), the
  * unexplored land next to explored land for exploring, and the explored settlements (those with a smith for a visit to the smith). Land of
  * one kind in one region is one place where its pieces lie close together, and several where they lie apart; then each is named with its
- * direction from home. Unexplored land is only "unexplored land" with its direction from home (as on the turn-based screen, tier 1
- * section 21): nothing about it (its region, whether it is water) names it or decides whether it is listed.
+ * direction from home. For exploring, a list offers one place in each of eight directions from home: the unexplored hex next to explored
+ * land that lies nearest home in that direction. Its label is "unexplored land" with the direction only (as on the turn-based screen,
+ * tier 1 section 21), and what the hex is (water or land, its region) neither enters the label nor decides whether it is offered. The
+ * order names that hex, so it lies in a region: whether it can be given there (an unsafe region refuses it, land under threat asks) is
+ * the controller's answer, shown under the row like any other.
  */
 import { regionInKey } from '../../i18n/keys.ts';
 import { getMap, neighbours, rt } from '../../sim/index.ts';

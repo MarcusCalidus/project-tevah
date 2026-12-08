@@ -189,7 +189,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       body.push(pausedNote());
       // The game has gone back already (rules section 13): the first way stays there; the others are the earlier points the controller
       // offers. They stand as equals: none is marked as the one to take.
-      const stay = button(say(stayLine(panel.held)), done, { className: 'btn rt-restore rt-stay', focus: 'restore:stay' });
+      const stay = button(say(stayLine(panel.held)), done, { className: 'btn rt-restore rt-restore-here', focus: 'restore:stay' });
       const offers = panel.held.offers.map((point, index) =>
         button(say(restoreLine(point)), () => void ctx.act({ type: 'return_to', point }), { className: 'btn rt-restore', focus: `restore:${index}` }),
       );

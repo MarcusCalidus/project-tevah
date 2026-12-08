@@ -312,4 +312,54 @@ describe('what a role takes is the simulation\'s answer', () => {
       for (const role of roles) expect(text.includes(role), `${file} names ${role}`).toBe(false);
     }
   });
+
+  it('nor as a key, an identifier, a property or inside a key: a role id stands nowhere in the code of the play screen, comments left out', () => {
+    const named = (source: string): string[] => {
+      const code = codeOf(source);
+      return rt.ROLES.filter((role) => new RegExp(`(?<![\\w$-])${role}(?![\\w$-])`).test(code));
+    };
+    // The scan itself: it finds a table keyed by roles, a property, a quoted id and an id inside a key, and leaves comments alone.
+    expect(named('const KINDS = { feller: 1, hauler: 2 };')).toEqual(['feller', 'hauler']);
+    expect(named('const x = zones.tar_gatherer;')).toEqual(['tar_gatherer']);
+    expect(named('const k = "ui.rt.role.joiner";')).toEqual(['joiner']);
+    expect(named('// a feller works the wood\n/* the hauler */ const list_farmer = 1;')).toEqual([]);
+    const dir = new URL('../../../src/ui/rt/', import.meta.url);
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.ts'))) {
+      expect(named(readFileSync(new URL(file, dir), 'utf8')), file).toEqual([]);
+    }
+  });
 });
+
+/** The source without its comments: strings and template literals are kept as they are, so that an id inside a key is still found. */
+function codeOf(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] ?? '';
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+      out += ' ';
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      out += c;
+      i++;
+      while (i < text.length && text[i] !== c) {
+        if (text[i] === '\\') out += text[i++] ?? '';
+        out += text[i++] ?? '';
+      }
+      out += c;
+      i++;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
