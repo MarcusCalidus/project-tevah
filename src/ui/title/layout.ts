@@ -20,8 +20,8 @@ export interface Part {
 }
 
 /**
- * Where things lie in the picture, as part A of step 29e measured them and a little round each: nothing of these may lie under the
- * plaque or the switches. `men` holds the men with their timber, `home` the house, the yard and the women.
+ * Where things lie in the picture, as part A of step 29e measured them and a little round each: at the sizes of the gate nothing of
+ * these lies under the plaque or the switches. `men` holds the men with their timber, `home` the house, the yard and the women.
  */
 export const PICTURE_PARTS: Readonly<Record<'ark' | 'entrance' | 'men' | 'home' | 'sheep', Part>> = {
   ark: { left: 0.35, top: 0.22, right: 0.975, bottom: 0.51 },
@@ -30,6 +30,34 @@ export const PICTURE_PARTS: Readonly<Record<'ark' | 'entrance' | 'men' | 'home' 
   home: { left: 0.65, top: 0.49, right: 1, bottom: 0.74 },
   sheep: { left: 0.24, top: 0.78, right: 0.4, bottom: 0.91 },
 };
+
+/**
+ * Each person in the picture, one box round each figure with what it holds in its hands (not the beam it carries, which reaches far to
+ * the left), measured on the picture itself (`assets/textures/title/title_backdrop.webp`, 1920 by 1080) with a grid of 0.02 laid
+ * over it in step 29e's cure round and rounded outwards. The plaque never stands on one of them, nor on the entrance or the home
+ * (`HARD_PARTS`); it may stand on grass, timber and, on a window smaller than the gate's phone, on part of the sheep.
+ */
+export const PICTURE_PEOPLE: readonly Part[] = [
+  /** The man walking with a rope, left of the logs. */
+  { left: 0.364, top: 0.514, right: 0.386, bottom: 0.582 },
+  /** The two at the ark's near end. */
+  { left: 0.627, top: 0.44, right: 0.649, bottom: 0.49 },
+  /** The man with the beam on his shoulder. */
+  { left: 0.461, top: 0.636, right: 0.491, bottom: 0.733 },
+  /** The man at the log. */
+  { left: 0.521, top: 0.711, right: 0.562, bottom: 0.796 },
+  /** The woman standing left of the yard. */
+  { left: 0.647, top: 0.62, right: 0.675, bottom: 0.716 },
+  /** The woman at the oven. */
+  { left: 0.694, top: 0.62, right: 0.725, bottom: 0.69 },
+  /** The woman kneeling in front of the house. */
+  { left: 0.814, top: 0.652, right: 0.841, bottom: 0.706 },
+  /** The woman at the mat. */
+  { left: 0.877, top: 0.676, right: 0.91, bottom: 0.756 },
+];
+
+/** What the plaque may never cover, at any size of window: every person, the entrance, and the home with its yard. */
+export const HARD_PARTS: readonly Part[] = [...PICTURE_PEOPLE, PICTURE_PARTS.entrance, PICTURE_PARTS.home];
 
 /** The plaque's room in the picture: its left part, from the top down to the sheep, left of the ark and the men. */
 export const FREE_RIGHT = 0.29;

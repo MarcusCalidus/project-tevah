@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FREE_BOTTOM, FREE_RIGHT, PICTURE_PARTS, PICTURE_SIZE, SWITCH_ROW, backdropLayout } from '../../../src/ui/title/layout.ts';
+import { FREE_BOTTOM, FREE_RIGHT, HARD_PARTS, PICTURE_PARTS, PICTURE_PEOPLE, PICTURE_SIZE, SWITCH_ROW, backdropLayout } from '../../../src/ui/title/layout.ts';
 import type { BackdropLayout, Part } from '../../../src/ui/title/layout.ts';
 
 /*
@@ -94,5 +94,87 @@ describe('the title picture as a band over the plaque', () => {
 
   it('the band is wide enough for the near end where the window allows', () => {
     expect(backdropLayout(820, 1180).view.right).toBeGreaterThanOrEqual(0.73);
+  });
+});
+
+describe('the plaque never covers a person, the entrance or the home (F7)', () => {
+  // Every window of the browser tests' projects, and a phone smaller than the gate's (667 by 375, the smallest held sideways).
+  const WINDOWS = [
+    [1440, 900],
+    [1180, 820],
+    [844, 390],
+    [820, 1180],
+    [500, 800],
+    [320, 1180],
+    [1366, 650],
+    [1100, 600],
+    [667, 375],
+  ] as const;
+  for (const [width, height] of WINDOWS) {
+    it(`at ${width} by ${height}`, () => {
+      const layout = backdropLayout(width, height);
+      const room = roomInPicture(layout);
+      for (const part of HARD_PARTS) expect(overlaps(room, part), JSON.stringify(part)).toBe(false);
+    });
+  }
+
+  it('has every one of the eight in the picture on record, and the hard parts are the people, the entrance and the home', () => {
+    expect(PICTURE_PEOPLE).toHaveLength(8);
+    expect(HARD_PARTS).toEqual([...PICTURE_PEOPLE, PICTURE_PARTS.entrance, PICTURE_PARTS.home]);
+    for (const person of PICTURE_PEOPLE) expect(person.right > person.left && person.bottom > person.top).toBe(true);
+  });
+
+  it('at 667 by 375 the whole picture is in view, and the plaque may reach grass, timber and part of the sheep only', () => {
+    const layout = backdropLayout(667, 375);
+    expect(layout.view.left).toBe(0);
+    expect(layout.view.right).toBeCloseTo(1, 3);
+    const room = roomInPicture(layout);
+    expect(overlaps(room, PICTURE_PARTS.sheep)).toBe(true);
+    expect(room.right).toBeLessThan(Math.min(...PICTURE_PEOPLE.map((p) => p.left)));
+  });
+});
+
+describe('the layout at each of its limits, from both sides (F7)', () => {
+  it('stands beside the picture from a window 1.2 times as wide as high, and under it below that', () => {
+    expect(backdropLayout(1200, 1000).mode).toBe('side');
+    expect(backdropLayout(1200, 1001).mode).toBe('band');
+  });
+
+  it('gives the plaque at least 216 px where the free part is narrower, and the free part where it is wider', () => {
+    // The free part would give 177 px at 667 by 375; at 844 by 390 it gives 226 px.
+    expect(backdropLayout(667, 375).room.width).toBe(216);
+    expect(backdropLayout(568, 320).room.width).toBe(216);
+    expect(backdropLayout(844, 390).room.width).toBe(226);
+  });
+
+  it('cuts the picture at the left for a plaque of 288 px from a height of 600, and of 224 px below it', () => {
+    expect(backdropLayout(1200, 1000).room.width).toBe(288);
+    expect(backdropLayout(1180, 820).room.width).toBe(288);
+    expect(backdropLayout(800, 600).room.width).toBe(282);
+    expect(backdropLayout(800, 600).view.left).toBe(0);
+    expect(backdropLayout(800, 599).room.width).toBe(224);
+    expect(backdropLayout(800, 599).view.left).toBeGreaterThan(0.05);
+  });
+
+  it('keeps the ark\'s near end at 0.73 in view where the plaque would otherwise push it out', () => {
+    expect(backdropLayout(840, 700).view.right).toBeCloseTo(0.73, 6);
+    expect(backdropLayout(860, 700).view.right).toBeCloseTo(0.73, 6);
+    // Where the plaque's width cuts less, more than the near end is in view.
+    expect(backdropLayout(1180, 820).view.right).toBeCloseTo(0.8762, 3);
+  });
+
+  it('keeps the sheep in view down to 0.91 where the window is low and wide, and all of the picture where it is not', () => {
+    expect(backdropLayout(1440, 700).view.bottom).toBeCloseTo(0.91, 6);
+    expect(backdropLayout(1440, 700).view.top).toBeGreaterThan(0);
+    expect(backdropLayout(1440, 900).view.bottom).toBeCloseTo(1, 6);
+  });
+
+  it('makes the band a third of the window or a little more, between 160 px and half the window, and no taller than 0.9 of its width', () => {
+    expect(backdropLayout(500, 800).box.height).toBe(280); // 0.35 of the height
+    expect(backdropLayout(820, 1180).box.height).toBe(540); // the height less 640
+    expect(backdropLayout(900, 1000).box.height).toBe(360); // the height less 640
+    expect(backdropLayout(400, 400).box.height).toBe(160); // the floor
+    expect(backdropLayout(320, 1180).box.height).toBe(288); // 0.9 of the width
+    expect(backdropLayout(1150, 1900).box.height).toBe(950); // half the height
   });
 });
