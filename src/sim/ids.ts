@@ -483,7 +483,7 @@ export type RoleRefusal = (typeof ROLE_REFUSALS)[number];
 export const FOCUS_REFUSALS = Object.freeze(['invalid_value', 'already_learned', 'earlier_skill_missing'] as const);
 export type FocusRefusal = (typeof FOCUS_REFUSALS)[number];
 
-/** docs/rtwp-rules.md section 6: the direct orders. The recall comes with step 21. */
+/** docs/rtwp-rules.md section 6: the direct orders. The recall is an action of its own (`recall`, step 21), not an order. */
 export const ORDER_KINDS = Object.freeze(['warn', 'visit_smith', 'explore'] as const);
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
