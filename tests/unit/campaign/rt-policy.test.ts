@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMap, rt, rtEngine } from '../../../src/sim/index.ts';
-import type { RtState } from '../../../src/sim/index.ts';
-import { internals } from '../../../tools/campaign/rt-policy.ts';
+import type { RtPoint, RtState } from '../../../src/sim/index.ts';
+import { CAREFUL, internals, newMemory } from '../../../tools/campaign/rt-policy.ts';
 
 /*
  * The careful player's own rules, each on the smallest state that shows the fault it cures (balance passes 3 and 4,
@@ -41,5 +41,52 @@ describe('comfort after Lamech’s death is taken only if the food lasts until a
     expect(far.ticks).toBeGreaterThan(SEASON / 2);
     const away: RtState = { ...offered, members: offered.members.map((m, i) => (i === 7 ? { ...m, where: { kind: 'place', hex: far.hex } } : m)) };
     expect(internals.planComfort(sightOf(away))).toEqual([]);
+  });
+});
+
+describe('after a return to the middle of a farming year, the farmers stay on the fields that are sown', () => {
+  // Year 5, the first tick of `growing`. The field that the plan from the year's start would take last was sown, and
+  // its farmer stands there: the player has just come back here after a `food_out`.
+  const growing = 4 * YEAR + SEASON;
+  const at: RtState = { ...base, tick: growing };
+  const points = internals.fieldPoints(sightOf(at));
+  const fromStart = internals.planFarming(sightOf(at), newMemory(), true).map((p) => p.hex);
+  const sown = [...points.keys()].find((hex) => !fromStart.includes(hex)) as number;
+  const point = points.get(sown) as RtPoint;
+  const state: RtState = {
+    ...at,
+    fields: at.fields.map((f) => (f.hex === sown ? { ...f, sown: 15 } : f)),
+    members: at.members.map((m) => (m.id === 'shem' ? { ...m, role: 'farmer', zone: point, where: { kind: 'place', hex: sown } } : m)),
+  };
+
+  it('the field sown is one a plan from the year’s start leaves out', () => {
+    expect(sown).toBeDefined();
+    expect(fromStart).not.toContain(sown);
+  });
+
+  it('its farmer is neither given another role nor moved to another field', () => {
+    // As the driver does: the policy is asked with the failure, its actions are carried out (the design and the routine
+    // first), and it is asked again.
+    const policy = CAREFUL.make();
+    const ask = (s: RtState, first: boolean) =>
+      policy({
+        view: rtEngine.view(s),
+        events: [],
+        triggers: first ? ['failure'] : [],
+        checkOrder: (member, order) => rtEngine.checkOrder(s, member, order),
+        failure: first ? { id: 'food_out', params: {} } : null,
+      });
+    let now = state;
+    const actions = [];
+    for (let round = 0; round < 3; round++) {
+      const asked = ask(now, round === 0);
+      actions.push(...asked);
+      for (const a of asked) {
+        const done = rtEngine.act(now, a);
+        if (done.ok) now = done.state;
+      }
+    }
+    expect(actions.filter((a) => (a.type === 'set_role' || a.type === 'set_zone') && a.member === 'shem')).toEqual([]);
+    expect(now.members.find((m) => m.id === 'shem')?.zone).toEqual(point);
   });
 });

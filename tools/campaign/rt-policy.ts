@@ -298,7 +298,7 @@ function sowRate(sight: Sight, hex: number, firstYear: boolean, fromHome: boolea
   const full = seasonWork('farm') * RULES.FARM_FACTOR;
   if (!firstYear && !fromHome) return full;
   const walk = sight.ticks(sight.map.home, hex) ?? SEASON_TICKS;
-  const left = Math.max(0, SEASON_TICKS - walk - (firstYear ? RULES.EVENING_TICKS : 0));
+  const left = Math.max(0, SEASON_TICKS - walk - (firstYear && sight.view.year === 1 ? RULES.EVENING_TICKS : 0));
   return (full * left) / SEASON_TICKS;
 }
 
@@ -443,6 +443,28 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // The careless policy `few_farmers`: one farmer on the first field of the plan, whatever the year needs.
   if (memory.careless === 'farmers') return planned.slice(0, 1).map((p) => ({ ...p, farmers: 1, crop: cropOf(p.hex, 1) }));
   return planned;
+}
+
+/**
+ * The farming year in `growing` or `harvest`, after a return to a restore point in the middle of it: the fields sown
+ * this year, or holding a crop that is not yet home, each with the farmers its zone has now (at least one), and the
+ * crop that its sowing promises. The sowing is over, so a plan made as if from the year's start would move farmers to
+ * fields nobody sowed and leave the sown ones untended and unreaped (measured: `no_worship`, seed 2, back to the start
+ * of `harvest` in year 4: a field-by-field plan from the year's start, nothing reaped that harvest, `food_out` a year
+ * later; 5 of 40 careless runs of the fourth pass met a second `food_out` that way).
+ */
+function sownFields(sight: Sight, memory: Memory): readonly FieldPlan[] {
+  const points = fieldPoints(sight);
+  const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
+  const on = (point: RtPoint) => sight.view.members.filter((m) => m.role === 'farmer' && m.zone !== null && m.zone.x === point.x && m.zone.y === point.y).length;
+  const sown = householdFields(sight)
+    .filter((f) => (f.sown > 0 || f.bundled > 0) && points.has(f.hex))
+    .map((f) => {
+      const point = points.get(f.hex) as RtPoint;
+      return { hex: f.hex, point, farmers: Math.max(1, on(point)), crop: 2 * f.sown * (sight.map.hexes[f.hex]?.fertility ?? 0) * care + f.bundled };
+    });
+  // Nothing sown: the year's plan as from its start, so that the farmers are at their fields for the next `sowing`.
+  return sown.length > 0 ? sown : planFarming(sight, memory, true);
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -855,7 +877,9 @@ class Player {
    * Back at a restore point after a failure (rules section 13). The careless policy's own failure ends its one changed
    * rule: from here it plays as the careful player. Any other failure changes what the careful player does from now on
    * (`Memory`): the same choices would lead to the same failure. The warning that arrived after the point returned to
-   * did not happen, and the farming year is planned anew from what the view shows (the margin may have grown).
+   * did not happen, and the farming year is planned anew from where it stands (the margin may have grown): in `fallow`
+   * the year after it, at the start of `sowing` this year, and in `growing` or `harvest`, when the fields are sown,
+   * the fields as they are (`sownFields`).
    */
   private afterFailure(failure: Failure, view: RtView): void {
     const m = this.memory;
@@ -868,7 +892,7 @@ class Player {
     }
     if (m.lastWarnArrival > view.tick) m.lastWarnArrival = -Infinity;
     const sight = new Sight(view, m.avoid);
-    m.fields = planFarming(sight, m, view.season !== 'fallow');
+    m.fields = view.season === 'fallow' ? planFarming(sight, m, false) : view.season === 'sowing' ? planFarming(sight, m, true) : sownFields(sight, m);
     m.farmersYear = view.season === 'fallow' ? view.year + 1 : view.year;
   }
 
