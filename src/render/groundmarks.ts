@@ -48,7 +48,7 @@ import { PATH_WIDTH } from '../art/ground.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
-import { shownAtFor } from './explored.ts';
+import { fieldsFor, shownAtFor } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { tone } from './standins.ts';
 
@@ -358,11 +358,18 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** A dab's length and the gap after it, world units (0.9 to 2.2 m, and 0.36 to 0.9 m). */
+/**
+ * A dab's length and the gap after it, world units (0.9 to 2.2 m, and 0.24 to 0.56 m). The gaps are
+ * short enough that the eye joins the dabs into one curve (they were 0.018 to 0.045 before the cure
+ * round of step 24); the outline stays open where its strokes part (zonePlan's wide gaps).
+ */
 export const DAB_MIN = 0.045;
 export const DAB_MAX = 0.11;
-export const DAB_GAP_MIN = 0.018;
-export const DAB_GAP_MAX = 0.045;
+export const DAB_GAP_MIN = 0.012;
+export const DAB_GAP_MAX = 0.028;
+/** Each dab's strength and width, shares, drawn from the plan's dab seed (they were 0.6 to 1 and 0.75 to 1): even enough to read as one line. */
+export const DAB_STRENGTH = [0.82, 1] as const;
+export const DAB_WIDTH = [0.82, 1] as const;
 /** Along a dab, the outline is sampled this often (world units: 0.2 m). */
 const DAB_STEP = 0.01;
 
@@ -409,7 +416,7 @@ export function zoneDabPattern(centre: GroundPoint, reach: number, plan: ZonePla
     const a0 = ang;
     const len = DAB_MIN + (DAB_MAX - DAB_MIN) * rnd();
     const a1 = walk(len);
-    out.push({ a0, a1: Math.min(TAU, a1), strength: 0.6 + 0.4 * rnd(), width: 0.75 + 0.25 * rnd() });
+    out.push({ a0, a1: Math.min(TAU, a1), strength: DAB_STRENGTH[0] + (DAB_STRENGTH[1] - DAB_STRENGTH[0]) * rnd(), width: DAB_WIDTH[0] + (DAB_WIDTH[1] - DAB_WIDTH[0]) * rnd() });
     walk(DAB_GAP_MIN + (DAB_GAP_MAX - DAB_GAP_MIN) * rnd());
   }
   return out;
@@ -464,9 +471,17 @@ export function zoneDabs(centre: GroundPoint, reach: number, plan: ZonePlan, pie
   return out;
 }
 
-/** Rows across a dab, as shares of its half-width, and its strength there: soft towards both edges, no hard rim. */
-const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
-const ACROSS_ALPHA = [0, 0.75, 1, 0.75, 0] as const;
+/**
+ * A faint darker edge along both sides of each dab, so a pale dab is found on pale ground (an amber
+ * wash, dry grass) as on dark: its colour as a share of the dab's, its strength, and how far out it
+ * reaches (a share of the dab's half-width). Faint and broken with the dabs, it never makes a line of
+ * its own.
+ */
+export const ZONE_EDGE = { shade: 0.3, alpha: 0.4, reach: 1.5 } as const;
+/** Rows across a dab, as shares of its half-width, their colour (1 the dab's, ZONE_EDGE.shade its edge) and strength: soft at both edges, no hard rim. */
+const ACROSS = [-ZONE_EDGE.reach, -1.12, -0.82, -0.4, 0, 0.4, 0.82, 1.12, ZONE_EDGE.reach] as const;
+const ACROSS_SHADE = [ZONE_EDGE.shade, ZONE_EDGE.shade, 1, 1, 1, 1, 1, ZONE_EDGE.shade, ZONE_EDGE.shade] as const;
+const ACROSS_ALPHA = [0, ZONE_EDGE.alpha, 0.9, 1, 1, 1, 0.9, ZONE_EDGE.alpha, 0] as const;
 /** A dab fades in and out over this share of its length at each end. */
 const DAB_FADE = 0.35;
 
@@ -503,7 +518,8 @@ export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: numbe
         pos.push(x, y(x, z), z);
         const nn = normal ? normal(x, z) : ([0, 1, 0] as [number, number, number]);
         nor.push(nn[0], nn[1], nn[2]);
-        col.push(1, 1, 1, alpha * (ACROSS_ALPHA[k] as number));
+        const shade = ACROSS_SHADE[k] as number;
+        col.push(shade, shade, shade, alpha * (ACROSS_ALPHA[k] as number));
       });
       if (i > 0) {
         const r0 = base + (i - 1) * ACROSS.length;
@@ -516,9 +532,13 @@ export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: numbe
   return { position: new Float32Array(pos), normal: new Float32Array(nor), color: new Float32Array(col), index };
 }
 
-/** The zone's band, half its width, world units (0.28 m), held on the screen between ZONE_PX.min and ZONE_PX.max wide (CSS pixels). */
-export const ZONE_HALF_WIDTH = 0.014;
-export const ZONE_PX = { min: 3, max: 7 } as const;
+/**
+ * The zone's band, half its width, world units (0.34 m), held on the screen between ZONE_PX.min and
+ * ZONE_PX.max wide (CSS pixels). A little wider than before the cure round of step 24 (0.014, 3 to
+ * 7 px), with the dark edge outside it.
+ */
+export const ZONE_HALF_WIDTH = 0.017;
+export const ZONE_PX = { min: 4, max: 9 } as const;
 export const ZONE_FLAT_PX = ZONE_PX.min;
 
 /** The zone's half-width at a scale (CSS pixels per world unit): ZONE_HALF_WIDTH, but never wider than ZONE_PX.max nor narrower than ZONE_PX.min on the screen. */
@@ -534,12 +554,15 @@ export function zoneFlatHalfWidth(planPpu: number): number {
 }
 
 /**
- * How strongly the draped outline is drawn at a scale: fainter close up (where it is wide on the
- * screen) than far. Close up 0.72 (it was 0.6 until the pictures of step 24 showed its dabs barely
- * readable on grass there).
+ * How strongly the draped outline is drawn: `far` from the middle zoom out, easing to `close` between
+ * `fromPx` and `toPx` CSS pixels per world unit, where it is wide on the screen. (Before the cure
+ * round of step 24: 0.85 and 0.72, paler dabs with no edge.)
  */
+export const ZONE_DRAPED = { far: 0.95, close: 0.82, fromPx: 150, toPx: 650 } as const;
+
+/** How strongly the draped outline is drawn at a scale: fainter close up than far (ZONE_DRAPED). */
 export function zoneDrapedStrength(pxPerUnit: number): number {
-  return 0.85 - 0.13 * smoothstep(150, 650, pxPerUnit);
+  return ZONE_DRAPED.far - (ZONE_DRAPED.far - ZONE_DRAPED.close) * smoothstep(ZONE_DRAPED.fromPx, ZONE_DRAPED.toPx, pxPerUnit);
 }
 
 // ----- Where an outline may lie -----
@@ -549,13 +572,18 @@ export function zoneDrapedStrength(pxPerUnit: number): number {
  * mist's edge (explored.ts `shownAtFor`), off the river's water as drawn (art/placement.ts
  * riverCourse, with a margin beyond its width), fords included, and off built ground (`builtGround`).
  */
-export function zoneGround(map: GameMap, view: PlayerView | null): (x: number, z: number) => boolean {
+export function zoneGround(map: GameMap, view: PlayerView | null): ZoneGround {
   const shown = shownAtFor(map, view);
   const water = riverWater(map);
   const built = builtGround(map);
   const ways = wornWays(map);
-  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z) && !ways.on(x, z);
+  const at = (x: number, z: number): boolean => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z) && !ways.on(x, z);
+  // What it answers depends on the map and on the mist's fields alone (one object per set of flags).
+  return Object.assign(at, { source: { map, fields: fieldsFor(map, view) } });
 }
+
+/** Where an outline may lie, with what it was made from: the same map and fields give the same answers, so the marks need not cut the outline again. */
+export type ZoneGround = ((x: number, z: number) => boolean) & { readonly source?: { readonly map: GameMap; readonly fields: object } };
 
 /** Beyond a worn path's edge, how far it counts as the path for an outline that crosses it (world units: 1.2 m). */
 export const WAY_BANK = 0.06;
@@ -779,9 +807,16 @@ export function seeThrough(pxPerUnit: number): number {
   return 1 - smoothstep(SEE_THROUGH_PX.full, SEE_THROUGH_PX.gone, pxPerUnit);
 }
 
-const DIAMOND_STRENGTH: Strength = { draped: 0.95, through: 0.32, flat: 0.95 };
-/** The zone's outline is lighter than a diamond, and its draped form fainter close up (zoneDrapedStrength). */
-const ZONE_STRENGTH: Strength = { draped: 1, through: 0.22, flat: 0.85 };
+/**
+ * How strongly each form of a mark is drawn: on the land (draped), seen through what stands in front
+ * of it (crowns, roofs; it fades out towards the people's scale, SEE_THROUGH_PX), and in the planning
+ * view (flat). The seen-through forms are stronger than before the cure round of step 24 (diamond
+ * 0.32, zone 0.22), so the member's diamond and the outline are found through the crowns at the
+ * middle zoom.
+ */
+export const DIAMOND_STRENGTH: Strength = { draped: 0.95, through: 0.5, flat: 0.95 };
+/** The zone's outline: its draped form fainter close up (zoneDrapedStrength). */
+export const ZONE_STRENGTH: Strength = { draped: 1, through: 0.34, flat: 0.85 };
 
 /** A fade: where it is (0 to 1) and where it goes. */
 class Fade {
@@ -851,7 +886,8 @@ export class GroundMarks {
   private readonly fades = { member: new Fade(), zone: new Fade(), aim: new Fade() };
   /**
    * The aim's diamond gives way where it would lie on the member's (two hollow diamonds over each
-   * other cross at right angles): it fades out there and back in when they part, draped and flat apart.
+   * other cross at right angles): it goes at once there and fades back in when they part, draped and
+   * flat apart.
    */
   private readonly aimClear = { near: Object.assign(new Fade(), { on: true, level: 1 }), flat: Object.assign(new Fade(), { on: true, level: 1 }) };
   /** Where each diamond was last drawn, draped and flat, with its outer corners' reach. */
@@ -866,7 +902,7 @@ export class GroundMarks {
   private readonly beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null;
   private outline: OutlineBox | null = null;
   private zoneKey = '';
-  private ground: (x: number, z: number) => boolean;
+  private ground: ZoneGround;
   private yaw = 0;
   private ppu = 100;
   private planPpu = 60;
@@ -876,8 +912,10 @@ export class GroundMarks {
   private readonly scratch = new Float32Array(DIAMOND_VERTS * 2);
   /** Geometries made since the marks were built (tests: moving a mark makes none). */
   built = 0;
+  /** How often the outline was cut against the land (tests: a refresh with nothing changed cuts nothing). */
+  cuts = 0;
 
-  constructor(heights: HeightGrid, flatY: number, ground: (x: number, z: number) => boolean, beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null = null) {
+  constructor(heights: HeightGrid, flatY: number, ground: ZoneGround, beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null = null) {
     this.heights = heights;
     this.flatY = flatY;
     this.ground = ground;
@@ -952,7 +990,12 @@ export class GroundMarks {
    * the outline is cut again (its geometry made anew only if its strokes changed, or with `reshaped`),
    * and the diamonds are draped again.
    */
-  refresh(ground: (x: number, z: number) => boolean, reshaped: boolean): void {
+  refresh(ground: ZoneGround, reshaped: boolean): void {
+    // The same land and mist as before, and the land's shape unchanged: nothing to cut again (a view's
+    // path may call this many times a second).
+    const was = (this.ground as ZoneGround).source;
+    const now = ground.source;
+    if (!reshaped && was && now && was.map === now.map && was.fields === now.fields) return;
     this.ground = ground;
     if (reshaped) this.zoneKey = '';
     if (this.zoneAt) this.buildZone();
@@ -1080,6 +1123,7 @@ export class GroundMarks {
   private buildZone(): void {
     const z = this.zoneAt;
     if (!z) return;
+    this.cuts++;
     const flatHalf = zoneFlatHalfWidth(this.planPpu);
     const lines = zoneStrokes(z.centre, z.reach, z.plan, this.ground, Math.max(ZONE_HALF_WIDTH, flatHalf), this.beside);
     const key = lines.map((l) => `${l.length}:${(l[0] as GroundPoint).x.toFixed(4)},${(l[0] as GroundPoint).z.toFixed(4)}`).join('|') + `@${z.centre.x},${z.centre.z},${z.reach},${this.planPpu.toFixed(2)}`;
@@ -1157,6 +1201,11 @@ export class GroundMarks {
     const b = this.fades.member.on ? this.placed.member : null;
     this.aimClear.near.on = !(a && b && Math.hypot(a.near.x - b.near.x, a.near.z - b.near.z) < a.nearExtent + b.nearExtent + DIAMONDS_APART_PX / Math.max(1e-6, this.ppu));
     this.aimClear.flat.on = !(a && b && Math.hypot(a.flat.x - b.flat.x, a.flat.z - b.flat.z) < a.flatExtent + b.flatExtent + DIAMONDS_APART_PX / Math.max(1e-6, this.planPpu));
+    // Where they would overlap the aim's is taken away at once, so their sides never cross even for
+    // a moment (a small mark that goes is no brightening); it comes back over the fade where it
+    // overlaps nothing.
+    if (!this.aimClear.near.on) this.aimClear.near.level = 0;
+    if (!this.aimClear.flat.on) this.aimClear.flat.level = 0;
     const near = this.aimClear.near.level;
     const flat = this.aimClear.flat.level;
     (this.aim.draped.material as MeshBasicMaterial).opacity *= near;
