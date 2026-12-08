@@ -606,7 +606,7 @@
   "ui.rt.failure.stay": ["Von hier aus weitermachen", "ca684872"],
   "ui.rt.failure.to_design": ["Bauplan berichtigen", "8b910ce4"],
   "ui.rt.notice.design_fix_title": ["Der Bauplan stimmt nicht", "e585e79d"],
-  "ui.rt.notice.design_fix_line": ["Dieser Teil stimmt noch nicht mit dem Auftrag überein: {section}. Berichtige den Bauplan und mach dann weiter.", "a0303c81"],
+  "ui.rt.notice.design_fix_line": ["Dieser Teil passt noch nicht zum Auftrag: {section}. Berichtige den Bauplan und setz das Spiel dann fort.", "a0303c81"],
   "ui.rt.confirm.title": ["Erst eine Frage", "c320ca93"],
   "ui.rt.confirm.region_under_threat": ["Das Land {region_in} ist bedroht.", "c207a3c7"],
   "ui.rt.confirm.only_with_yes": ["Niemand geht dorthin, wenn du nicht zustimmst.", "14afeaff"],
