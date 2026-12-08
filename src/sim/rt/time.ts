@@ -8,7 +8,7 @@ import { seasonOf, yearOf } from '../world.ts';
  * is the `turn` of every seeded draw (rules section 16, tier 1 section 18).
  */
 
-/** The index of the season a tick lies in: 0 for ticks 0 to 299, 1 for 300 to 599, and so on. */
+/** The index of the season a tick lies in: 0 for ticks 0 to 599, 1 for 600 to 1199, and so on (SEASON_TICKS 600). */
 export function seasonIndexOf(tick: number): number {
   return Math.floor(tick / SEASON_TICKS);
 }
@@ -18,7 +18,7 @@ export function seasonOfTick(tick: number): SeasonId {
   return seasonOf(seasonIndexOf(tick));
 }
 
-/** The year a tick lies in (year 1 = ticks 0 to 1199). */
+/** The year a tick lies in (year 1 = ticks 0 to 2399). */
 export function yearOfTick(tick: number): number {
   return yearOf(seasonIndexOf(tick));
 }

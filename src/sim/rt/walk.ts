@@ -4,10 +4,12 @@ import type { RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { markExplored, networkOf } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
-import { escape, holds } from './escape.ts';
+import { escape, holds, holdsOnLine } from './escape.ts';
+import type { Escape } from './escape.ts';
 import { wayBetween } from './network.ts';
 import type { Network } from './network.ts';
 import type { RtMember } from './types.ts';
+import { lineAhead, lineHexAt, lineLength, nextCrossing } from './line.ts';
 import { hexOfMember, stretchLength } from './zones.ts';
 
 /*
@@ -142,7 +144,64 @@ export function cutOff(w: Working, m: WorkingMember): boolean {
   if (m.recall !== null) return !(escape(w, m)?.home ?? false);
   const net = networkFor(w, m);
   if (m.where.kind === 'place') return (net.cost[m.where.hex] as number) < 0;
+  if (m.where.kind === 'line') {
+    // Decision 193: on a line, an end is reached when the part of the line to it is open to them.
+    const { from, to, mm } = m.where;
+    const on = (net.cost[to] as number) >= 0 && !lineClosed(w, m, from, to, mm);
+    const back = (net.cost[from] as number) >= 0 && !lineClosed(w, m, to, from, lineLength(from, to) - mm);
+    return !on && !back;
+  }
   return (net.cost[m.where.to] as number) < 0 && (net.cost[m.where.from] as number) < 0;
+}
+
+/**
+ * Decision 193: whether the part of a line ahead of the point `mm` along it, from the next hex it
+ * enters down to `to`, crosses land closed to the member (`closedFor`); on a way's stretch the end ahead.
+ */
+export function lineClosed(w: Working, m: WorkingMember, from: number, to: number, mm: number): boolean {
+  return lineAhead(from, to, mm)
+    .slice(1)
+    .some((h) => closedFor(w, m, h));
+}
+
+/** The point of a line or a way's stretch walked the other way: the same point, from `to` towards `from`. */
+function turned(where: Extract<RtMember['where'], { kind: 'way' | 'line' }>): Extract<RtMember['where'], { kind: 'way' | 'line' }> {
+  return { kind: where.kind, from: where.to, to: where.from, mm: stretchLength(where.from, where.to) - where.mm };
+}
+
+/** Whether the end ahead of a member on a way or a line is closed to them: the stretch's end, or any hex of the line ahead. */
+function closedAhead(w: Working, m: WorkingMember, where: Extract<RtMember['where'], { kind: 'way' | 'line' }>): boolean {
+  return where.kind === 'line' ? lineClosed(w, m, where.from, where.to, where.mm) : closedFor(w, m, where.to);
+}
+
+/**
+ * Decision 193: a walk along a line from the point `mm` along it to its end `to`, as `walkTick` walks
+ * it: each tick at the pace of the hex the point is in at the tick's start (with a load, the loaded
+ * pace; recalled, the hurrying pace on top). The ticks it takes (the end is reached in the last), and
+ * what is left of that last tick's millimetres with the speed they were walked at, which carries into
+ * a way taken on from the end.
+ */
+export function lineWalk(from: number, to: number, mm: number, loaded: boolean, hurry = false): { readonly ticks: number; readonly avail: number; readonly speed: number } {
+  const length = lineLength(from, to);
+  let at = mm;
+  for (let ticks = 1; ; ticks++) {
+    const speed = speedInto(lineHexAt(from, to, at), loaded, hurry);
+    if (at + speed >= length) return { ticks, avail: speed - (length - at), speed };
+    at += speed;
+  }
+}
+
+/** The ticks a walk along a line from `mm` to its end and then along `way` (which begins at the line's end) takes, with `walkTick`'s arithmetic. */
+export function ticksLineThen(from: number, to: number, mm: number, way: readonly number[], loaded: boolean, hurry = false): number {
+  const line = lineWalk(from, to, mm, loaded, hurry);
+  if (way.length < 2) return line.ticks;
+  return ticksAlong(way, 0, loaded, hurry, line);
+}
+
+/** The ticks a member on a way or a line takes from the point they are at to the end ahead and then along `way` from it. */
+function ticksOnThen(where: Extract<RtMember['where'], { kind: 'way' | 'line' }>, way: readonly number[], loaded: boolean, hurry: boolean): number {
+  if (where.kind === 'line') return ticksLineThen(where.from, where.to, where.mm, way, loaded, hurry);
+  return ticksAlong([where.from, ...way], where.mm, loaded, hurry);
 }
 
 /**
@@ -151,26 +210,60 @@ export function cutOff(w: Working, m: WorkingMember): boolean {
  * they never walk on into land under threat (the review of step 21, second pass): they turn towards the
  * end of the stretch that is `safe`; where neither is, towards the one whose region's window ends later
  * (they can be nearer it when the other's ends), never towards `unsafe` land; on equal terms towards the
- * end they are nearer to. The route is emptied: they wait at that end.
+ * end they are nearer to. The route is emptied: they wait at that end. On a line the land under their
+ * point counts (`planLine`, the review of step 22b).
  */
 export function planRecalled(w: Working, m: WorkingMember, start?: number): boolean {
-  if (m.where.kind !== 'way') return false;
+  if (m.where.kind === 'place') return false;
   const out = escape(w, m, start);
-  const { from, to, mm } = m.where;
-  const length = stretchLength(from, to);
+  if (m.where.kind === 'line') {
+    planLine(m, out);
+    return out !== null;
+  }
+  const from = m.where.from;
   if (!out) {
-    if (towardsSafer(w, m) === from) m.where = { kind: 'way', from: to, to: from, mm: length - mm };
+    if (towardsSafer(w, m) === from) m.where = turned(m.where);
     m.route = [];
     return false;
   }
-  if (out.turn) m.where = { kind: 'way', from: to, to: from, mm: length - mm };
+  if (out.turn) m.where = turned(m.where);
   m.route = out.way.slice(1);
   return true;
 }
 
-/** Of the two ends of a member's stretch, the one a recalled member with no way out turns towards (`planRecalled`). */
+/**
+ * Decision 193 with rules section 11 (the review of step 22b): a recalled member on a line set onto
+ * their way out (`escape`): home where a way leads there in time, along the line to its end and on;
+ * otherwise to the nearest `safe` land they reach in time: where they stand when the land under them is
+ * `safe` (they never walk on from it into land under threat), a point of the line in either direction,
+ * or land beyond an end; where there is none, they wait where they are. Returns the millimetres along
+ * the line, as `m.where` now stands, at which they stop and wait, or null where they walk on to its end.
+ */
+function planLine(m: WorkingMember, out: Escape | null): number | null {
+  if (m.where.kind !== 'line') throw new Error('plan_line_off_a_line');
+  if (!out) {
+    m.route = [];
+    return m.where.mm;
+  }
+  if (out.turn) m.where = turned(m.where);
+  m.route = out.stop === null ? out.way.slice(1) : [];
+  return out.stop;
+}
+
+/**
+ * Decision 193 (the review of step 22b): on every tick, a recalled member on a line keeps the way home
+ * they set out on while it holds (`holdsOnLine`, as at a stretch's end on the ways); otherwise their way
+ * out is taken anew (`planLine`), so that they stop on reaching `safe` land, wait there, and set off
+ * home unasked once a way opens. Returns where they stop (`planLine`), or null.
+ */
+function recalledOnLine(w: Working, m: WorkingMember): number | null {
+  if (targetOf(m) === getMap().home && holdsOnLine(w, m)) return null;
+  return planLine(m, escape(w, m));
+}
+
+/** Of the two ends of a member's stretch on a way, the one a recalled member with no way out turns towards (`planRecalled`). */
 function towardsSafer(w: Working, m: WorkingMember): number {
-  if (m.where.kind !== 'way') throw new Error('towards_on_a_place');
+  if (m.where.kind !== 'way') throw new Error('towards_off_a_way');
   const { from, to } = m.where;
   const regions = getMap().hexes;
   const status = (h: number) => w.status[regions[h]?.region as RegionId];
@@ -215,11 +308,12 @@ export function setOff(w: Working, m: WorkingMember, target: number): 'here' | '
  * the state of tick T + ticks, if the network does not change on the way. 0 for a walk of one hex.
  * `hurry`: at the pace of a recalled member.
  */
-export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean, hurry = false): number {
-  if (hexes.length < 2) return 0;
+export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean, hurry = false, carry?: { readonly ticks: number; readonly avail: number; readonly speed: number }): number {
+  if (hexes.length < 2) return carry?.ticks ?? 0;
   let speed = speedInto(hexes[1] as number, loaded, hurry);
-  let avail = speed;
-  let ticks = 1;
+  // Decision 193: a walk that goes on from a line's end within the tick it reaches it (`ticksLineThen`).
+  let avail = carry ? Math.floor((carry.avail * speed) / carry.speed) : speed;
+  let ticks = carry ? carry.ticks : 1;
   let gone = mm;
   for (let k = 1; ; k++) {
     const left = stretchLength(hexes[k - 1] as number, hexes[k] as number) - gone;
@@ -262,11 +356,11 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
     const way = wayBetween(net, m.where.hex, target);
     return way ? ticksAlong(way, 0, loaded, hurry) : null;
   }
-  let { from, to, mm } = m.where;
+  let where = m.where;
   // Where the stretch ahead is closed to them they turn round on it (`walkTick`), and walk from `from`.
-  if (closedFor(w, m, to) && !closedFor(w, m, from)) [from, to, mm] = [to, from, stretchLength(from, to) - mm];
-  const way = wayBetween(net, to, target);
-  return way ? ticksAlong([from, ...way], mm, loaded, hurry) : null;
+  if (closedAhead(w, m, where) && !closedAhead(w, m, turned(where))) where = turned(where);
+  const way = wayBetween(net, where.to, target);
+  return way ? ticksOnThen(where, way, loaded, hurry) : null;
 }
 
 /**
@@ -278,22 +372,23 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
  * leads to the target from either end: the walk is left as it is.
  */
 export function redirect(w: Working, m: WorkingMember, target: number): 'set' | 'none' {
-  if (m.where.kind !== 'way') throw new Error('redirect_at_a_place');
+  if (m.where.kind === 'place') throw new Error('redirect_at_a_place');
   const net = networkFor(w, m);
   const loaded = m.load !== null;
   const hurry = m.recall !== null;
-  const { from, to, mm } = m.where;
-  const length = stretchLength(from, to);
-  const on = closedFor(w, m, to) ? null : wayBetween(net, to, target);
-  const back = closedFor(w, m, from) ? null : wayBetween(net, from, target);
-  const onTicks = on ? ticksAlong([from, ...on], mm, loaded, hurry) : Infinity;
-  const backTicks = back ? ticksAlong([to, ...back], length - mm, loaded, hurry) : Infinity;
+  const ahead = m.where;
+  const behind = turned(ahead);
+  // Decision 193: on a line, its end and the way from there, as on a way's stretch.
+  const on = closedAhead(w, m, ahead) ? null : wayBetween(net, ahead.to, target);
+  const back = closedAhead(w, m, behind) ? null : wayBetween(net, behind.to, target);
+  const onTicks = on ? ticksOnThen(ahead, on, loaded, hurry) : Infinity;
+  const backTicks = back ? ticksOnThen(behind, back, loaded, hurry) : Infinity;
   if (on && onTicks <= backTicks) {
     m.route = on.slice(1);
     return 'set';
   }
   if (back) {
-    m.where = { kind: 'way', from: to, to: from, mm: length - mm };
+    m.where = behind;
     m.route = back.slice(1);
     return 'set';
   }
@@ -315,9 +410,10 @@ export function redirect(w: Working, m: WorkingMember, target: number): 'set' | 
  * ends of the stretch is closed to them (they stand where they are), or `walking`.
  */
 export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
-  if (m.where.kind !== 'way') throw new Error('walk_at_a_place');
+  if (m.where.kind === 'place') throw new Error('walk_at_a_place');
   const loaded = m.load !== null;
   const hurry = m.recall !== null;
+  if (m.where.kind === 'line') return lineTick(w, m);
   let { from, to, mm } = m.where;
   // Both ends closed: a member who was inside a region when it became threatened and is still inside
   // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
@@ -340,8 +436,72 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
       m.route = way ? way.slice(1) : [];
     }
   }
-  let speed = speedInto(to, loaded, hurry);
+  return walkWays(w, m, from, to, mm, speedInto(to, loaded, hurry));
+}
+
+/**
+ * Decision 193: one tick of walking for a member on a line, as on a way's stretch (`walkTick`): where
+ * the line ahead crosses land closed to them they turn round on it, where it does both ways they are
+ * held; they advance at the pace of the hex the point is in at the tick's start, exploring each hex
+ * they enter; at the line's end they explore and walk on along their route (`walkWays`) with what is
+ * left of the tick. A recalled member walks their way out instead (`recalledOnLine`): on to an end and
+ * home, or to a stop on the line, where they are held.
+ */
+function lineTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
+  if (m.where.kind !== 'line') throw new Error('line_tick_off_a_line');
+  const loaded = m.load !== null;
+  const hurry = m.recall !== null;
+  // The review of step 22b: a recalled member walks their way out, which may stop on the line (in safe
+  // land, or where they stand when none is reached in time): there they are held.
+  let stop: number | null = null;
+  if (m.recall !== null) {
+    stop = recalledOnLine(w, m);
+    if (stop !== null && stop <= m.where.mm) return 'held';
+  } else {
+    if (closedAhead(w, m, m.where) && closedAhead(w, m, turned(m.where))) return 'held';
+    if (closedAhead(w, m, m.where)) {
+      const target = targetOf(m);
+      m.where = turned(m.where);
+      const way = wayBetween(networkFor(w, m), m.where.to, target);
+      m.route = way ? way.slice(1) : [];
+    }
+  }
+  if (m.where.kind !== 'line') throw new Error('line_tick_off_a_line');
+  const { from, to } = m.where;
+  const length = lineLength(from, to);
+  let at = m.where.mm;
+  const speed = speedInto(lineHexAt(from, to, at), loaded, hurry);
   let avail = speed;
+  for (;;) {
+    const cross = nextCrossing(from, to, at);
+    // A stop on the line is reached at its millimetre, and the rest of the tick is not used.
+    if (stop !== null && at + avail >= stop && stop <= cross) {
+      m.where = { kind: 'line', from, to, mm: stop };
+      if (stop === cross) exploreFrom(w, lineHexAt(from, to, stop));
+      return 'walking';
+    }
+    if (at + avail < cross) {
+      m.where = { kind: 'line', from, to, mm: at + avail };
+      return 'walking';
+    }
+    avail -= cross - at;
+    at = cross;
+    if (at >= length) break;
+    exploreFrom(w, lineHexAt(from, to, at));
+  }
+  // At the line's end: on as at a stretch's end, with what is left of the tick.
+  return walkWays(w, m, to, to, 0, speed, avail);
+}
+
+/**
+ * The walk along the ways for the rest of a tick (`walkTick`): from the point `mm` along the stretch
+ * from `from` to `to` (both `to` at a line's end, with nothing left of that stretch), `avail`
+ * millimetres left of the tick at `speed`.
+ */
+function walkWays(w: Working, m: WorkingMember, startFrom: number, startTo: number, startMm: number, startSpeed: number, startAvail = startSpeed): 'walking' | 'arrived' | 'stopped' | 'held' {
+  const loaded = m.load !== null;
+  const hurry = m.recall !== null;
+  let [from, to, mm, speed, avail] = [startFrom, startTo, startMm, startSpeed, startAvail];
   for (;;) {
     const left = stretchLength(from, to) - mm;
     if (avail < left) {
