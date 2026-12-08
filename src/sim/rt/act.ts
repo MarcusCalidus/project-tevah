@@ -17,7 +17,7 @@ import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
 import { consentOf, openFor, withoutYes } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
-import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
+import { hexOfMember, isZonePoint, knownZoneLand, zoneKindOf } from './zones.ts';
 
 /**
  * Carries out one action of the player at once, also while the game is paused (rules section 4).
@@ -181,13 +181,15 @@ function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Poin
   const kind = zoneKindOf(role);
   if (zone === null || kind === null) return { ok: true, zone, threat: [] };
   const land = { timber: state.timber, piles: state.piles, explored: state.explored, regions: state.regions };
+  // Step 22c (rules section 17): the zone's land as the player can know it, from explored land alone,
+  // so that the answer never tells what lies on land not explored (zones.ts `knownZoneLand`).
   // Without the member's yes and order: a new role or zone replaces both, so its land needs a yes of its own.
-  const found = zoneLand(land, kind, zone, openFor(w, withoutYes(m)));
+  const found = knownZoneLand(land, kind, zone, openFor(w, withoutYes(m)));
   if (found.shortfall === null) return { ok: true, zone, threat: [] };
   if (found.shortfall !== 'region_threatened') return { ok: false, reason: found.shortfall };
   // All that is left lies in threatened regions not opened for the member: those are what the yes is for.
   const threatened = state.regions.filter((r) => r.status === 'threatened').map((r) => r.id);
-  const opened = zoneLand(land, kind, zone, threatened).land;
+  const opened = knownZoneLand(land, kind, zone, threatened).land;
   const regions = getMap().hexes;
   const threat = threatened.filter((r) => opened.some((h) => regions[h]?.region === r)).sort();
   return { ok: true, zone, threat };

@@ -246,8 +246,9 @@ export function view(state: RtState): RtView {
   const missing = stage ? designMissingFor(state.design, stage) : [];
   const season = seasonIndexOf(state.tick);
   const w = working(state);
-  // Rules section 17: what lies on land that is not explored is not shown (the map's terrain and the
-  // regions are known; what stands, grows or lies on the land is seen only once it is explored).
+  // Rules section 17: land that is not explored lies under the mist. Neither its terrain nor what stands,
+  // grows or lies on it is shown, nor the region it belongs to (the regions' states are listed, and the
+  // renderer draws them on explored land only); nothing the view tells is worked out from it.
   const seen = (hex: number): boolean => state.explored[hex] === 1;
   // Step 22c: the food forecast and what each role brings, worked out from what the player sees (seen.ts).
   const sight = working(seenState(state));

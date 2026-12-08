@@ -196,6 +196,73 @@ export function zoneLand(
   return { land, shortfall: null };
 }
 
+/** The reach of a zone of each kind, in millimetres (rules section 4). */
+const REACH: Readonly<Record<ZoneKind, number>> = { wood: WOOD_ZONE_REACH_MM, tar: TAR_ZONE_REACH_MM, fields: FIELD_ZONE_REACH_MM, piles: HAUL_ZONE_REACH_MM };
+
+/**
+ * Step 22c (rules section 17, the review's F1): the fitting land of a zone as the player can know it,
+ * from explored land alone: `fittingLand` on explored land, except that a group of tar pits is joined
+ * only through explored pits and counts when one of its explored pits lies within reach. It is never
+ * more than the explored part of `fittingLand`; it is less only where tar pits join through land not
+ * explored.
+ */
+function knownLand(state: Pick<RtState, 'timber' | 'piles' | 'explored'>, kind: ZoneKind, point: Point): number[] {
+  const seen = (h: number): boolean => state.explored[h] === 1;
+  if (kind !== 'tar') return fittingLand(state, kind, point).filter(seen);
+  const out: number[] = [];
+  for (const group of tarGroups()) {
+    const known = group.filter(seen);
+    // The explored pits of a group, in parts joined through explored pits.
+    const left = new Set(known);
+    for (const start of known) {
+      if (!left.has(start)) continue;
+      const part = [start];
+      left.delete(start);
+      for (let k = 0; k < part.length; k++) {
+        for (const n of neighbours(part[k] as number)) {
+          if (left.has(n)) {
+            left.delete(n);
+            part.push(n);
+          }
+        }
+      }
+      if (part.some((h) => withinReach(h, point, TAR_ZONE_REACH_MM))) out.push(...part);
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/**
+ * Step 22c (rules section 17, the review's F1): `zoneLand` as the player can know it, for the answers
+ * the game gives before a role or zone is taken (`checkRole`, `set_role`, the outlook of a role). The
+ * land is `knownLand`. When it is none, the zone is `unexplored` if any land within its reach is not
+ * explored, whatever lies there, and `zone_empty` otherwise; the regions are then looked at as in
+ * `zoneLand`, on explored land only. So the answer never depends on what lies on land not explored.
+ * Where `zoneLand` finds land, this finds the same land (tar pits joined through land not explored
+ * aside), so a zone the player may give is one the engine works.
+ */
+export function knownZoneLand(
+  state: Pick<RtState, 'timber' | 'piles' | 'explored' | 'regions'>,
+  kind: ZoneKind,
+  point: Point,
+  open: readonly RegionId[],
+): { readonly land: readonly number[]; readonly shortfall: ZoneShortfall | null } {
+  const map = getMap();
+  const known = knownLand(state, kind, point);
+  if (known.length === 0) {
+    let hidden = false;
+    for (let h = 0; h < HEX_COUNT && !hidden; h++) hidden = state.explored[h] !== 1 && withinReach(h, point, REACH[kind]);
+    return { land: [], shortfall: hidden ? 'unexplored' : 'zone_empty' };
+  }
+  const status = regionStatuses(state.regions);
+  const regionOf = (h: number): RegionId => map.hexes[h]?.region ?? 'home_valley';
+  const notUnsafe = known.filter((h) => status[regionOf(h)] !== 'unsafe');
+  if (notUnsafe.length === 0) return { land: [], shortfall: 'region_unsafe' };
+  const land = notUnsafe.filter((h) => status[regionOf(h)] !== 'threatened' || open.includes(regionOf(h)));
+  if (land.length === 0) return { land: [], shortfall: 'region_threatened' };
+  return { land, shortfall: null };
+}
+
 /** Whether a point is one a zone may have: whole millimetres on the map. */
 export function isZonePoint(point: unknown): point is Point {
   if (point === null || typeof point !== 'object') return false;

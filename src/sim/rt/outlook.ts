@@ -20,7 +20,7 @@ import { currentOf, factsOf } from './stages.ts';
 import { seasonOfTick } from './time.ts';
 import type { RtState } from './types.ts';
 import { networkFor, openFor, ticksAlong } from './walk.ts';
-import { hexOfMember, zoneKindOf, zoneLand } from './zones.ts';
+import { hexOfMember, knownZoneLand, zoneKindOf } from './zones.ts';
 
 /*
  * Rules section 17 (step 22c): what a member's role brings in a season at the present pace, which is
@@ -131,14 +131,14 @@ function walk(c: Ctx, a: number, b: number, loaded: boolean): number | null {
 /** The nearest of `candidates` from `here`, by the loop's own choice (`nearestWithTicks`), or null. */
 const nearest = (c: Ctx, here: number, candidates: readonly number[]): number | null => (candidates.length === 0 ? null : (nearestWithTicks(c.w, c.m, here, candidates)?.hex ?? null));
 
-/** The land of the member's zone as it stands, open to them (rules section 4), or null where it takes in none. */
+/** The land of the member's zone as it stands, open to them (rules section 4), as the player can know it (`knownZoneLand`), or null where it takes in none. */
 function landOf(c: Ctx): readonly number[] | null {
   const m = c.m;
   if (m.role === null || m.zone === null) return null;
   const kind = zoneKindOf(m.role);
   if (kind === null) return null;
   const w = c.w;
-  const zone = zoneLand({ timber: w.timber, piles: w.piles, explored: w.explored, regions: w.base.regions }, kind, m.zone, openFor(w, m));
+  const zone = knownZoneLand({ timber: w.timber, piles: w.piles, explored: w.explored, regions: w.base.regions }, kind, m.zone, openFor(w, m));
   return zone.shortfall === null ? zone.land : null;
 }
 
