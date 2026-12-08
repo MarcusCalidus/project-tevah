@@ -11,6 +11,10 @@
  * - the right mouse button held and dragged sideways turns the view round its ground point (TURN_PER_PX);
  * - a short tap or click that does not move is a tap: it selects and never pans.
  *
+ * Turning (the twist, the right-drag and their dead zones) is there only where the map may turn
+ * (`InputTarget.canTurn`, the page's `?turn=1` until step 26). Without it two fingers pinch and pan
+ * as they always did, with no dead zone, and the right button does nothing.
+ *
  * A tap is judged by what the finger or the mouse did: the distance between the events' own
  * positions and the time between their own time stamps (`PointerAt.t`, the event's `timeStamp`).
  * No clock is read here: on a slow device a long frame can fall between the press and the
@@ -49,6 +53,8 @@ export interface InputTarget {
   /** The ground point under a view pixel, if any. */
   anchor(px: number, py: number): Vector3 | null;
   tap(px: number, py: number): void;
+  /** Whether the view may turn (the page's `?turn=1`); without it nothing here turns it, and two fingers zoom with no dead zone. */
+  readonly canTurn?: boolean;
   /** Whether the device asks for reduced motion (or the map is still): the keys turn the view by steps then. */
   reduced(): boolean;
   /** A steady turn while a key is held: -1 to the left (Q), 1 to the right (E), 0 to stop; `t` the key event's time (ms). */
@@ -117,6 +123,8 @@ export class Gestures {
 
   down(e: PointerAt): void {
     if (e.type === 'mouse' && e.button === 2) {
+      // Where the view may not turn, the right button does nothing on the map, as before.
+      if (this.target.canTurn !== true) return;
       // The right button turns the view; never while another pointer is down.
       if (this.pointers.size > 0) return;
       this.pointers.set(e.id, { x: e.x, y: e.y });
@@ -169,6 +177,16 @@ export class Gestures {
       const span = Math.max(8, Math.hypot(a.x - b.x, a.y - b.y));
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       const p = this.pinch;
+      if (this.target.canTurn !== true) {
+        // The view may not turn: the fingers zoom by the ratio of their spans at once, as they always did.
+        const s = this.target.state();
+        const dist = Math.min(rig.limits.max, Math.max(rig.limits.min, (s.dist * p.span) / span));
+        p.span = span;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const next = { x: s.x, z: s.z, dist };
+        this.target.jump(rig.clamp(this.anchor ? rig.holding(next, this.anchor, mid.x, mid.y) : next));
+        return;
+      }
       // Each starts once the fingers have done enough of it since they came down; the other needs more then.
       const zoom = p.zoom || Math.abs(Math.log(span / p.span0)) >= (p.twist ? PINCH_DEAD_LATE : PINCH_DEAD);
       const twist = p.twist || Math.abs(angleStep(p.angle0, angle)) >= (p.zoom ? TWIST_DEAD_LATE : TWIST_DEAD);

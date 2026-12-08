@@ -9,7 +9,8 @@
  * - the right mouse button dragged sideways, two fingers twisted, and Q and E turn the view round its
  *   ground point (gesture.ts): Q to the left (the heading from north towards west), E to the right
  *   (from north towards east), steadily while the key is held; for reduced motion each press (and
- *   each repeat of a held key) turns it by KEY_TURN_STEP at once.
+ *   each repeat of a held key) turns it by KEY_TURN_STEP at once. All of it only where the view may
+ *   turn (`InputTarget.canTurn`, the page's `?turn=1`): otherwise those buttons and keys do nothing.
  * Every gesture on the map is kept from the page: pinching never zooms the page, and nothing
  * scrolls it (the canvas has `touch-action: none`; wheel and gesture events are cancelled), and a
  * right-drag opens no context menu.
@@ -77,8 +78,8 @@ export class MapInput {
   }
 
   private down(e: PointerEvent): void {
-    // The main button drags and taps, the right one turns the view; the others do nothing on the map.
-    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+    // The main button drags and taps, the right one turns the view where it may turn; the others do nothing on the map.
+    if (e.pointerType === 'mouse' && e.button !== 0 && !(e.button === 2 && this.target.canTurn === true)) return;
     try {
       this.el.setPointerCapture(e.pointerId);
     } catch {
@@ -123,7 +124,7 @@ export class MapInput {
     const rig = this.target.rig;
     const s = this.target.state();
     const { width, height } = rig.size;
-    const turn = TURN_KEYS[e.key.toLowerCase()];
+    const turn = this.target.canTurn === true ? TURN_KEYS[e.key.toLowerCase()] : undefined;
     if (turn !== undefined) {
       e.preventDefault();
       if (this.target.reduced()) {

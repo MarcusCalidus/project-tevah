@@ -128,6 +128,12 @@ export class CameraRig {
 
   /** The land as drawn (the map and the margin round it): what lies beyond it is the void the pan's bounds keep small. */
   private readonly landRect: Rect;
+  /**
+   * Whether the view may turn at all (the page's `?turn=1`, until step 26 has made every model and
+   * art rule right from every side). Without it the yaw is always 0 and the limits, the pan's box and
+   * the opening view are those of the camera before it could turn.
+   */
+  readonly turns: boolean;
   /** The last footprint worked out (footprint): a drag or a turn asks for the same distance many times. */
   private foot: { dist: number; width: number; height: number; offsets: readonly ({ x: number; z: number } | null)[]; north: number } | null = null;
 
@@ -136,7 +142,8 @@ export class CameraRig {
    * `land`, the land as drawn, which the camera keeps clear of (the smoothed relief when not given);
    * `landRect`, how far the land goes on beyond the map (the map's bounds when not given).
    */
-  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0, options: { readonly land?: (x: number, z: number) => number; readonly landRect?: Rect } = {}) {
+  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0, options: { readonly land?: (x: number, z: number) => number; readonly landRect?: Rect; readonly turns?: boolean } = {}) {
+    this.turns = options.turns === true;
     this.bounds = bounds;
     this.groundLevel = groundLevel;
     this.landLevel = options.land ?? groundLevel;
@@ -149,6 +156,11 @@ export class CameraRig {
       { x: bounds.x0 - cx, z: bounds.z1 - cz },
       { x: bounds.x1 - cx, z: bounds.z1 - cz },
     ];
+  }
+
+  /** The yaw of a state as this rig reads it: always 0 (north) where the view may not turn. */
+  yawIn(state: CameraState): number {
+    return this.turns ? yawOf(state) : 0;
   }
 
   /** The closest distance, and the farthest at a yaw (north by default): limitsAt. */
@@ -167,6 +179,7 @@ export class CameraRig {
    * along the view's right and up directions over the view's half size at that distance.
    */
   maxAt(yaw: number): number {
+    if (!this.turns) return this.dMax;
     const t = Math.tan(MathUtils.degToRad(FOV / 2)) * FAR_ROOM;
     const aspect = this.width / this.height;
     const sx = Math.sin(yaw);
@@ -229,7 +242,7 @@ export class CameraRig {
    */
   eye(state: CameraState): { x: number; y: number; z: number; pitch: number; target: number } {
     const p = this.pitchOf(state.dist);
-    const yaw = yawOf(state);
+    const yaw = this.yawIn(state);
     const flat = 1 - this.planningOf(state.dist);
     const target = this.groundLevel(state.x, state.z) * flat;
     const back = state.dist * Math.cos(p);
@@ -259,7 +272,7 @@ export class CameraRig {
     const e = this.eye(state);
     cam.position.set(e.x, e.y, e.z);
     // A turn about the vertical (the yaw), then the tilt down about the view's own across axis; never a roll.
-    const yaw = yawOf(state);
+    const yaw = this.yawIn(state);
     cam.rotation.set(-e.pitch, yaw === 0 ? 0 : -yaw, 0, 'YXZ');
     cam.updateMatrixWorld(true);
   }
@@ -284,9 +297,15 @@ export class CameraRig {
     // distance over a whole turn, so that the planning view is complete at every yaw; where the map
     // needs more room at a yaw (a wide map turned across a wide view), the camera may go out further
     // there (maxAt), still in the planning view.
-    let far = Infinity;
-    for (let i = 0; i < 360; i++) far = Math.min(far, this.maxAt((i / 360) * TURN));
-    this.dMax = far;
+    if (this.turns) {
+      let far = Infinity;
+      for (let i = 0; i < 360; i++) far = Math.min(far, this.maxAt((i / 360) * TURN));
+      this.dMax = far;
+    } else {
+      // The view never turns: the farthest zoom as it always was, the whole map in view facing north.
+      const corners = [new Vector3(b.x0, 0, b.z0), new Vector3(b.x1, 0, b.z0), new Vector3(b.x0, 0, b.z1), new Vector3(b.x1, 0, b.z1)];
+      this.dMax = this.search(corners, cx, cz, PITCH_FAR, FAR_ROOM);
+    }
     // Closest: one hex at the middle fills CLOSE_SHARE of the shorter side.
     const short = Math.min(this.width, this.height);
     const room = CLOSE_SHARE * (short / this.width);
@@ -344,7 +363,7 @@ export class CameraRig {
 
   /** Keeps a state within the limits: the distance, and the ground point within the map (tighter the further out). */
   clamp(state: CameraState): CameraState {
-    const yaw = yawOf(state);
+    const yaw = this.yawIn(state);
     const dist = Math.min(this.maxAt(yaw), Math.max(this.dMin, state.dist));
     const b = this.bounds;
     const cx = (b.x0 + b.x1) / 2;
@@ -449,7 +468,8 @@ export class CameraRig {
    * stays at the farthest zoom of the new yaw, so that the whole map stays in view as it turns.
    */
   turn(state: CameraState, delta: number): CameraState {
-    const yaw = yawOf(state);
+    if (!this.turns) return this.clamp(state);
+    const yaw = this.yawIn(state);
     const next = wrapYaw(yaw + delta);
     const atFar = state.dist >= this.maxAt(yaw) * (1 - 1e-9);
     return this.clamp({ x: state.x, z: state.z, dist: atFar ? this.maxAt(next) : state.dist, yaw: next });
@@ -486,7 +506,7 @@ export class CameraRig {
       if (!now) return s;
       const dx = anchor.x - now.x;
       const dz = anchor.z - now.z;
-      s = { x: s.x + dx, z: s.z + dz, dist: s.dist, yaw: yawOf(s) };
+      s = { x: s.x + dx, z: s.z + dz, dist: s.dist, yaw: this.yawIn(s) };
       if (Math.abs(dx) + Math.abs(dz) < 1e-7) break;
     }
     return s;
@@ -499,8 +519,8 @@ export class CameraRig {
    */
   zoomAt(state: CameraState, factor: number, px: number, py: number, anchor?: Vector3 | null): CameraState {
     const a = anchor ?? this.onPlane(state, px, py, this.target(state).y);
-    const dist = Math.min(this.maxAt(yawOf(state)), Math.max(this.dMin, state.dist * factor));
-    const next = { x: state.x, z: state.z, dist, yaw: yawOf(state) };
+    const dist = Math.min(this.maxAt(this.yawIn(state)), Math.max(this.dMin, state.dist * factor));
+    const next = { x: state.x, z: state.z, dist, yaw: this.yawIn(state) };
     if (!a) return this.clamp(next);
     return this.clamp(this.holding(next, a, px, py));
   }
@@ -511,7 +531,7 @@ export class CameraRig {
    */
   panBy(state: CameraState, sx: number, sy: number): CameraState {
     const p = this.pitchOf(state.dist);
-    const yaw = yawOf(state);
+    const yaw = this.yawIn(state);
     const span = 2 * state.dist * Math.tan(MathUtils.degToRad(FOV / 2));
     const across = sx * span * (this.width / this.height);
     const back = (sy * span) / Math.max(0.3, Math.sin(p));
@@ -649,7 +669,7 @@ export class CameraDriver {
 
   constructor(rig: CameraRig, start: CameraState) {
     this.rig = rig;
-    this.cam = { ...start, yaw: yawOf(start) };
+    this.cam = { ...start, yaw: this.rig.yawIn(start) };
   }
 
   get state(): CameraState {
@@ -657,7 +677,7 @@ export class CameraDriver {
   }
 
   get yaw(): number {
-    return yawOf(this.cam);
+    return this.rig.yawIn(this.cam);
   }
 
   /** Whether anything is still under way (an easing, an eased turn, a held key). */
@@ -669,12 +689,12 @@ export class CameraDriver {
   jump(s: CameraState): void {
     this.goal = null;
     this.turning = null;
-    this.cam = { ...s, yaw: yawOf(s) };
+    this.cam = { ...s, yaw: this.rig.yawIn(s) };
   }
 
   /** Sets the state without stopping anything under way (a resize brings it within the new limits). */
   set(s: CameraState): void {
-    this.cam = { ...s, yaw: yawOf(s) };
+    this.cam = { ...s, yaw: this.rig.yawIn(s) };
     if (this.goal) this.goal = this.rig.clamp({ ...this.goal, yaw: this.yaw });
   }
 
@@ -689,6 +709,7 @@ export class CameraDriver {
 
   /** Turns the view to `yaw` the shorter way round, eased unless `instant`. */
   turnTo(yaw: number, instant: boolean): void {
+    if (!this.rig.turns) return;
     const turn = new YawTurn(this.yaw, yaw, instant);
     if (instant || turn.delta === 0) {
       this.turning = null;
@@ -702,6 +723,7 @@ export class CameraDriver {
 
   /** A steady turn while a key is held (SPIN_RATE): -1 to the left, 1 to the right, 0 stops; `t` the key's time (ms). */
   spin(dir: -1 | 0 | 1, t: number): void {
+    if (!this.rig.turns) return;
     if (dir !== 0 && this.spinDir === 0) this.spinAt = t;
     this.spinDir = dir;
   }

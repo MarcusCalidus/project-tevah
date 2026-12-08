@@ -77,7 +77,7 @@ interface Mounted {
   spins: { dir: number; t: number }[];
 }
 
-async function mount(reduced = false): Promise<Mounted> {
+async function mount(reduced = false, canTurn = true): Promise<Mounted> {
   const { MapInput } = (await import(INPUT_MODULE)) as { MapInput: MapInputCtor };
   const el = new FakeCanvas();
   const taps: { x: number; y: number }[] = [];
@@ -97,6 +97,7 @@ async function mount(reduced = false): Promise<Mounted> {
     glide: () => {},
     anchor: () => ({ x: 0, y: 0, z: 0 }) as Vector3,
     tap: (x, y) => taps.push({ x, y }),
+    canTurn,
     reduced: () => reduced,
     spin: (dir, t) => spins.push({ dir, t }),
   });
@@ -157,7 +158,7 @@ describe('the map input, from DOM events', () => {
   });
 });
 
-describe('turning the view from the mouse and the keyboard', () => {
+describe('turning the view from the mouse and the keyboard, where it may turn (`?turn=1`)', () => {
   const key = (type: string, k: string, t: number, repeat = false): FakeKey => {
     const e = new FakeKey(type, k, t, repeat);
     (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
@@ -218,6 +219,38 @@ describe('turning the view from the mouse and the keyboard', () => {
     el.dispatchEvent(new FakePointer('pointerdown', { x: 420, y: 310, t: 100, kind: 'mouse', button: 1 }));
     el.dispatchEvent(new FakePointer('pointermove', { x: 470, y: 310, t: 120, kind: 'mouse', button: 1 }));
     el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 310, t: 130, kind: 'mouse', button: 1 }));
+    expect(jumps).toEqual([]);
+    expect(taps).toEqual([]);
+  });
+});
+
+describe('where the view may not turn (no `?turn=1`)', () => {
+  const key = (type: string, k: string, t: number): FakeKey => {
+    const e = new FakeKey(type, k, t);
+    (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
+    return e;
+  };
+
+  it('Q and E do nothing and are left to the page, also where motion is reduced', async () => {
+    for (const reduced of [false, true]) {
+      const { jumps, spins } = await mount(reduced, false);
+      for (const k of ['q', 'e', 'Q', 'E']) {
+        expect(key('keydown', k, 100).defaultPrevented).toBe(false);
+        key('keyup', k, 200);
+      }
+      expect(spins).toEqual([]);
+      expect(jumps).toEqual([]);
+    }
+  });
+
+  it('a right-drag does nothing on the map, as before, and still opens no context menu', async () => {
+    const { el, jumps, taps } = await mount(false, false);
+    const menu = new Event('contextmenu', { cancelable: true });
+    el.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    el.dispatchEvent(new FakePointer('pointerdown', { x: 420, y: 310, t: 100, kind: 'mouse', button: 2 }));
+    el.dispatchEvent(new FakePointer('pointermove', { x: 470, y: 330, t: 120, kind: 'mouse', button: 2 }));
+    el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 330, t: 130, kind: 'mouse', button: 2 }));
     expect(jumps).toEqual([]);
     expect(taps).toEqual([]);
   });

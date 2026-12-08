@@ -35,7 +35,8 @@ const heights = ((): HeightGrid => {
 })();
 
 function rig(width: number, height: number, level: (x: number, z: number) => number = () => 0, ground?: (x: number, z: number) => number): CameraRig {
-  const r = new CameraRig(rect, level, { landRect: land, ...(ground ? { land: ground } : {}) });
+  // The view may turn (the page's `?turn=1`); the camera with turning off is tested below and in camera.test.ts.
+  const r = new CameraRig(rect, level, { landRect: land, turns: true, ...(ground ? { land: ground } : {}) });
   r.resize(width, height);
   return r;
 }

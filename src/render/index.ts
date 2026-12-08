@@ -21,6 +21,9 @@
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
+ *   view.canTurn                whether the view may turn at all (MapOptions.turn, the page's
+ *                               `?turn=1`): the interface shows its compass only then. Without it
+ *                               the yaw stays 0 and turnNorth does nothing.
  *   view.yaw                    which way the view faces now, radians in [0, 2π): 0 north, a quarter
  *                               turn east (clockwise seen from above). North on screen points
  *                               `-yaw` from straight up, that is, a compass needle drawn for north is
@@ -117,6 +120,12 @@ export interface MapOptions {
   readonly quality?: QualityName | 'auto';
   /** No animation at all and every picture painted before the first frame (for screenshots). */
   readonly still?: boolean;
+  /**
+   * Whether the view may turn round its ground point (the page's `?turn=1`; default false). Until
+   * step 26 has made the models and the art rules right from every side, the camera faces north and
+   * behaves as it did before it could turn, unless this is set.
+   */
+  readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
@@ -158,7 +167,9 @@ export interface MapView {
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
-  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). */
+  /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
+  readonly canTurn: boolean;
+  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). Always 0 where the view may not turn. */
   readonly yaw: number;
   /** Whether the view faces north (within half a degree). */
   readonly facingNorth: boolean;
@@ -397,7 +408,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- Camera and input -----
   // The camera looks at the smoothed relief and stays clear of the land as drawn (camera.ts CLEARANCE).
-  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect });
+  const turnable = options.turn === true;
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect, turns: turnable });
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
   // Part of the way towards another hex, to frame two places at once (home and the building ground).
@@ -450,6 +462,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       driver.glide(s, reduced());
       invalidate();
     },
+    canTurn: turnable,
     reduced,
     spin: (dir, t) => {
       if (dir !== 0) opening.release();
@@ -834,6 +847,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // The view keeps facing the way the player turned it.
       driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
       invalidate();
+    },
+    get canTurn(): boolean {
+      return turnable;
     },
     get yaw(): number {
       return driver.yaw;
