@@ -15,6 +15,7 @@ import { QUALITIES } from '../../../src/render/quality.ts';
 import type { QualityName } from '../../../src/render/quality.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView, StageInfo } from '../../../src/sim/index.ts';
+import type { PlannedOrders } from '../../../src/art/family.ts';
 import type { ArkView } from '../../../src/art/ark.ts';
 import type { Quality } from '../../../src/render/quality.ts';
 
@@ -30,7 +31,7 @@ export interface Drawn {
 
 /** The part of src/render/ark.ts's ArkLayer the tests use. */
 export interface ArkLayer {
-  update(view: PlayerView): void;
+  update(view: PlayerView, orders?: PlannedOrders | null): void;
   grow(input: ArkView): boolean;
   step(dt: number): boolean;
   setStill(still: boolean): void;
@@ -38,6 +39,7 @@ export interface ArkLayer {
   readonly growing: boolean;
   readonly made: { batched: number; built: number; materials: number };
   drawn(): Drawn[];
+  gearDrawn(): Omit<Drawn, 'alpha'>[];
   loadKit(file: (name: string) => Promise<Object3D | null>, dress: (material: unknown) => Promise<void>): Promise<void>;
 }
 

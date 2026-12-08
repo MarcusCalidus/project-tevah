@@ -292,3 +292,35 @@ describe('one input for both engines', () => {
     expect(steppedBack(a, arkInputOf({ ...viewAt(base, 501), design: { ...base.design, deck_count: 2 } }))).toBe(true);
   });
 });
+
+describe('the building ground is re-laid only when what its layout reads changes', () => {
+  /**
+   * The gear drawn, in order: its place in the list and in the draw order, counted from the first
+   * piece of gear (the gear is drawn after the ark's pieces; pieces still fading out stand between
+   * them in a layer that grew, and none in a fresh one).
+   */
+  const gear = (layer: ArkLayer): string[] => {
+    const list = layer.gearDrawn();
+    const first = Math.min(...list.map((d) => d.rank));
+    return list.map((d) => `${d.material}|${d.geometry}|${d.matrix.map((v) => v.toFixed(6)).join(',')}|${d.visible ? 1 : 0}|${d.rank - first}`);
+  };
+
+  it('draws at every tick of a walk with work and stocks moving the gear a fresh layer draws', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    let w = 0;
+    for (let i = 0; i < 260; i++) {
+      // Work by ticks and by jumps, the stocks crossing their steps now and then.
+      w += i % 13 === 0 ? total / 30 : 0.15;
+      const t = i / 260;
+      const v = viewAt(base, Math.min(total, w));
+      const view: PlayerView = { ...v, stock: { ...v.stock, logs: 70 * Math.abs(Math.sin(t * 17)), beams: 50 * Math.abs(Math.sin(t * 11 + 1)), rawTar: 25 * Math.abs(Math.sin(t * 7 + 2)), pitch: Math.max(0, Math.sin(t * 5)) } };
+      layer.update(view);
+      if (i % 5 !== 0 && i % 13 !== 0) continue;
+      const fresh = await arkLayer('high');
+      focus(fresh);
+      fresh.update(view);
+      expect(gear(layer)).toEqual(gear(fresh));
+    }
+  }, 900_000);
+});

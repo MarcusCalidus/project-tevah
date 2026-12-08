@@ -554,6 +554,8 @@ export class ArkLayer {
     this.grow(arkInputOf(view));
     // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
     const site = siteFor(this.map, view, orders);
+    // The layout is the same object as long as nothing it reads changed (art/ark.ts siteKey).
+    if (site === this.site && this.kit && this.gearKey !== '') return;
     this.site = site;
     if (!this.kit) return;
     const gearKey = JSON.stringify(site.gear);
@@ -1038,6 +1040,17 @@ export class ArkLayer {
       }
     }
     return out;
+  }
+
+  /** The gear drawn, in the order it was placed (for the unit tests: as `drawn`, for the building ground's gear). */
+  gearDrawn(): { material: string; geometry: string; matrix: readonly number[]; visible: boolean; rank: number }[] {
+    const named = new Map<string, string>();
+    for (const [g, id] of this.geometryIds) named.set(`${this.batch(this.materialOf.get(g) as Material).uuid}:${id}`, this.labels.get(g) ?? '?');
+    const mat = new Matrix4();
+    return this.gearPlaced.map((p) => {
+      p.mesh.getMatrixAt(p.id, mat);
+      return { material: (p.mesh.material as Material).name, geometry: named.get(`${p.mesh.uuid}:${p.mesh.getGeometryIdAt(p.id)}`) ?? '?', matrix: [...mat.elements], visible: p.mesh.getVisibleAt(p.id), rank: this.rank.get(p.mesh)?.[p.id] ?? -2 };
+    });
   }
 
   /**
