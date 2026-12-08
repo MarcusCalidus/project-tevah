@@ -639,13 +639,13 @@
   "ui.rt.menu.stored_unreadable": "A saved game that can't be read.",
   "ui.rt.menu.stored_newer": "A saved game from a newer version of the game.",
   "ui.rt.kept.heading": "Kept from the turn-based version",
-  "ui.rt.kept.intro": "When a game of the turn-based version first ran in real time, its old save was kept here, unchanged.",
+  "ui.rt.kept.intro": "Before the game in real time first saved over a game of the turn-based version, that old save was kept here, unchanged.",
   "ui.rt.kept.game": "Kept game: year {year}, {season}.",
   "ui.rt.kept.game_unplaced": "A kept game.",
   "ui.rt.kept.unreadable": "A kept game that can't be read.",
   "ui.rt.kept.newer": "A kept game from a newer version of the game.",
   "ui.rt.kept.delete": "Delete",
   "ui.rt.kept.ask_heading": "Delete this kept game?",
-  "ui.rt.kept.ask_line": "Its old save is deleted from this device and can't be brought back. The game you play in real time stays.",
+  "ui.rt.kept.ask_line": "This kept save is deleted from this device and can't be brought back. Nothing else is deleted.",
   "ui.rt.notice.unsafe_after": "It turns unsafe there at the end of {season}, year {year}."
 }
