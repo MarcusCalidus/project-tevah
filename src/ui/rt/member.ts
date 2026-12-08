@@ -11,8 +11,8 @@ import type { RtControllerAction } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { memberKey, regionInKey, toolConditionKey, toolSetKey } from '../../i18n/keys.ts';
 import { rtOrderKindKey, rtOrderRefusalKey, rtOrderStageKey, rtOrderWaitKey, rtRoleHintKey, rtRoleKey, rtRoleRefusalKey } from '../../i18n/rt-keys.ts';
-import { getMap, rt, TOOL_SETS } from '../../sim/index.ts';
-import type { MemberId, RegionId, RtOrder, RtPoint, RtRoleId, RtView, RtViewMember, ToolSet } from '../../sim/index.ts';
+import { rt, TOOL_SETS } from '../../sim/index.ts';
+import type { MemberId, RegionId, RtOrder, RtRoleId, RtView, RtViewMember, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { tileFace } from '../play/parts.ts';
 import type { OrderChoice, Question, RtCtx, SideList } from './ctx.ts';
@@ -28,9 +28,6 @@ import { setText } from './strip.ts';
 const RECHECK_TICKS = 30;
 
 const ORDERS: readonly OrderChoice[] = ['explore', 'warn', 'visit_smith'];
-
-/** The region a point lies in (until the controller's check names the regions its yes is asked for: point 4 of the review). */
-const regionAt = (point: RtPoint): RegionId => getMap().hexes[rt.hexAt(point)]?.region ?? 'home_valley';
 
 /** What the side card's key is made of for a member's panel: it is rebuilt when one of these changed. */
 export function memberPanelKey(ctx: RtCtx, view: RtView, member: MemberId, list: SideList | null): string {
@@ -295,17 +292,17 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
 
   /** What the controller says of a place now: null when it can be chosen, else why not; and what is to be asked before it is taken. */
   function checkOf(place: (typeof places)[number]): { refused: string | null; ask: Ask } {
-    const regions = (notes: readonly string[]): readonly RegionId[] => (notes.includes('region_threatened') && place.point ? [regionAt(place.point)] : []);
+    // The regions the player's yes is given for are the controller's to name (`consentFor`); the question names exactly those.
     if (list.kind === 'role') {
       const check = ctx.host.checkRole(member, list.role, place.point);
       if (!check) return { refused: null, ask: NOTHING_TO_ASK };
-      return check.ok ? { refused: null, ask: { regions: regions(check.notes), warners: false } } : { refused: t(rtRoleRefusalKey(check.reason)), ask: NOTHING_TO_ASK };
+      return check.ok ? { refused: null, ask: { regions: check.consentFor, warners: false } } : { refused: t(rtRoleRefusalKey(check.reason)), ask: NOTHING_TO_ASK };
     }
     if (!place.order) return { refused: null, ask: NOTHING_TO_ASK };
     const check = ctx.host.checkOrder(member, place.order);
     if (!check) return { refused: null, ask: NOTHING_TO_ASK };
     return check.ok
-      ? { refused: null, ask: { regions: regions(check.notes), warners: check.notes.includes('several_warners') } }
+      ? { refused: null, ask: { regions: check.consentFor, warners: check.notes.includes('several_warners') } }
       : { refused: t(rtOrderRefusalKey(check.reason)), ask: NOTHING_TO_ASK };
   }
 
@@ -342,16 +339,15 @@ async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList): Promise<v
   if (!point) return;
   const member = m.id;
   const back = (): void => ctx.close(() => (ctx.ui.side = { kind: 'member', member, list: null }));
-  const regions = (notes: readonly string[]): readonly RegionId[] => (notes.includes('region_threatened') ? [regionAt(point)] : []);
   if (list.kind === 'role') {
     const check = ctx.host.checkRole(member, list.role, point);
     const action: RtControllerAction = m.role === list.role ? { type: 'set_zone', member, zone: point } : { type: 'set_role', member, role: list.role, zone: point };
-    askOrSend(ctx, member, { regions: check?.ok ? regions(check.notes) : [], warners: false }, action, back);
+    askOrSend(ctx, member, { regions: check?.ok ? check.consentFor : [], warners: false }, action, back);
     return;
   }
   // Only exploring takes a point; a settlement is chosen from the list.
   if (list.order !== 'explore') return;
   const order: RtOrder = { kind: 'explore', x: point.x, y: point.y };
   const check = ctx.host.checkOrder(member, order);
-  askOrSend(ctx, member, { regions: check?.ok ? regions(check.notes) : [], warners: check?.ok === true && check.notes.includes('several_warners') }, { type: 'order', member, order }, back);
+  askOrSend(ctx, member, { regions: check?.ok ? check.consentFor : [], warners: check?.ok === true && check.notes.includes('several_warners') }, { type: 'order', member, order }, back);
 }

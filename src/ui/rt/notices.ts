@@ -13,7 +13,7 @@
  */
 import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
-import { memberKey, regionInKey, sectionKey } from '../../i18n/keys.ts';
+import { memberKey, regionInKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
 import type { MemberId, RegionId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
@@ -59,6 +59,8 @@ export interface NoticeModel {
   readonly kind: 'alert' | 'carried' | 'design' | 'design_fix' | 'focus' | 'event';
   readonly title: Said;
   readonly line: Said | null;
+  /** A second line: for an alert, when the region turns unsafe, in the calendar's words (rules section 11: never a count, never a bar). */
+  readonly window?: Said;
   /** The members an alert names, each a button to their panel. */
   readonly named: readonly MemberId[];
   readonly actions: readonly { readonly action: NoticeAction; readonly label: Said; readonly primary?: boolean; readonly pressed?: boolean }[];
@@ -122,6 +124,7 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       kind: 'alert',
       title: said('ui.rt.event.region_threatened'),
       line: said('ui.report.region_threatened', { region_in: said(regionInKey(alert.region)) }),
+      window: said('ui.rt.notice.unsafe_after', { season: said(seasonKey(alert.unsafeAfter.season)), year: alert.unsafeAfter.year }),
       named: alert.members,
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
@@ -198,6 +201,7 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     head.append(icon, h('b', undefined, say(notice.title)));
     node.append(head);
     if (notice.line) node.append(h('p', 't', say(notice.line)));
+    if (notice.window) node.append(h('p', 't rt-notice-window', say(notice.window)));
     if (notice.named.length > 0) {
       const names = h('div', 'rt-named');
       names.setAttribute('role', 'group');
@@ -232,7 +236,7 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     }
     let before: Node | null = host.firstChild;
     for (const model of models) {
-      const key = JSON.stringify([getLanguage(), model.title, model.line, model.named, model.actions.map((a) => [a.label, a.pressed])]);
+      const key = JSON.stringify([getLanguage(), model.title, model.line, model.window, model.named, model.actions.map((a) => [a.label, a.pressed])]);
       let entry = shownHere.get(model.id);
       if (!entry || entry.key !== key) {
         const node = render(model, prefix);

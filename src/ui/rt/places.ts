@@ -12,7 +12,7 @@
  */
 import { regionInKey } from '../../i18n/keys.ts';
 import { getMap, neighbours, rt } from '../../sim/index.ts';
-import type { RegionId, RtPoint, RtRoleId, RtView } from '../../sim/index.ts';
+import type { RegionId, RtPoint, RtRoleId, RtView, RtZoneKind } from '../../sim/index.ts';
 import { said } from './keys.ts';
 import type { Said } from './keys.ts';
 
@@ -24,24 +24,21 @@ export interface Place {
   readonly point: RtPoint | null;
 }
 
-/** What land a role's work zone takes in, for the list; null: the role works at the ark site or at home and has no zone. */
-type ZoneLand = 'woods' | 'tarpit' | 'fields' | 'piles';
-const ROLE_LAND: Readonly<Record<RtRoleId, ZoneLand | null>> = {
-  feller: 'woods',
-  hauler: 'piles',
-  hewer: null,
-  joiner: null,
-  tar_gatherer: 'tarpit',
-  pitch_worker: null,
-  farmer: 'fields',
-  storekeeper: null,
-};
+/**
+ * What a role takes is the simulation's to say (step 22c, rules sections 4 and 5): whether it works in a zone (`zoneRuleOf`), what land
+ * the zone takes in (`zoneKindOf`) and where a role without a zone works (`workPlaceOf`). The interface keeps no table of its own; the
+ * three questions are a parameter so that a test can answer them differently.
+ */
+export type ZoneQueries = Pick<typeof rt, 'zoneRuleOf' | 'zoneKindOf' | 'workPlaceOf'>;
 
 /** Whether the role works in a zone the player chooses (and so gets a list of places). */
-export const roleHasZone = (role: RtRoleId): boolean => ROLE_LAND[role] !== null;
+export const roleHasZone = (role: RtRoleId, q: ZoneQueries = rt): boolean => q.zoneRuleOf(role) !== 'none';
 
 /** Whether the role may be given without a zone of its own (a farmer works the household's fields, a hauler fetches from any pile). */
-export const zoneOptional = (role: RtRoleId): boolean => ROLE_LAND[role] === 'fields' || ROLE_LAND[role] === 'piles';
+export const zoneOptional = (role: RtRoleId, q: ZoneQueries = rt): boolean => q.zoneRuleOf(role) === 'fields' || q.zoneRuleOf(role) === 'optional';
+
+/** The place a role works at with no zone given: the household's fields, or any pile. */
+const defaultPlace = (role: RtRoleId, q: ZoneQueries): Said => said(q.zoneKindOf(role) === 'fields' ? 'ui.rt.place.fields' : 'ui.rt.place.any_pile');
 
 /** Pieces of land of one kind that lie within this of the first piece of a place belong to that place: twice a zone's reach in a wood (50 m). */
 const CLUSTER_MM = 100_000;
@@ -107,24 +104,23 @@ function named(groups: readonly Group[], kind: (hex: number) => Kind): Place[] {
 
 const explored = (view: Pick<RtView, 'explored'>, hex: number): boolean => view.explored[hex] === 1;
 
-/** The places a role's work zone can be chosen from. Empty for a role without a zone. */
-export function zonePlaces(view: Pick<RtView, 'explored'>, role: RtRoleId): readonly Place[] {
+/** The places a role's work zone can be chosen from: its default first where it may go without one. Empty for a role without a zone. */
+export function zonePlaces(view: Pick<RtView, 'explored'>, role: RtRoleId, q: ZoneQueries = rt): readonly Place[] {
+  if (!roleHasZone(role, q)) return [];
   const map = getMap();
-  const land = ROLE_LAND[role];
   const seen = (list: readonly number[]): number[] => list.filter((hex) => explored(view, hex));
-  switch (land) {
-    case null:
-      return [];
-    case 'woods':
-      return named(grouped(seen(map.forests)), () => 'woods');
-    case 'tarpit':
-      return named(grouped(seen(map.tarpits)), () => 'tarpit');
-    case 'fields':
-      return [{ id: 'default', label: said('ui.rt.place.fields'), point: null }];
+  const first: Place[] = zoneOptional(role, q) ? [{ id: 'default', label: defaultPlace(role, q), point: null }] : [];
+  switch (q.zoneKindOf(role)) {
+    case 'wood':
+      return [...first, ...named(grouped(seen(map.forests)), () => 'woods')];
+    case 'tar':
+      return [...first, ...named(grouped(seen(map.tarpits)), () => 'tarpit')];
     case 'piles': {
       const kind = (hex: number): Kind => (map.tarpits.includes(hex) ? 'tarpit' : 'woods');
-      return [{ id: 'default', label: said('ui.rt.place.any_pile'), point: null }, ...named(grouped(seen([...map.forests, ...map.tarpits])), kind)];
+      return [...first, ...named(grouped(seen([...map.forests, ...map.tarpits])), kind)];
     }
+    default:
+      return first;
   }
 }
 
@@ -163,21 +159,18 @@ export function settlementPlaces(view: Pick<RtView, 'explored'>, smithsOnly: boo
   });
 }
 
-/** Where a member works, as a place standing by itself (the overview's list): the zone's land, or the ark site or home for a role without a zone. */
-export function workPlace(role: RtRoleId | null, zone: RtPoint | null): Said {
+/** Where a member works, as a place standing by itself (the overview's list): the zone's land, its default, or the ark site or home. */
+export function workPlace(role: RtRoleId | null, zone: RtPoint | null, q: ZoneQueries = rt): Said {
   if (role === null) return said('ui.rt.place.home');
-  const land = ROLE_LAND[role];
-  if (land === null) return said(role === 'storekeeper' ? 'ui.rt.place.home' : 'ui.rt.place.ark');
-  if (zone === null || land === 'fields') return said(land === 'fields' ? 'ui.rt.place.fields' : 'ui.rt.place.any_pile');
+  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.place.home' : 'ui.rt.place.ark');
+  if (zone === null || q.zoneKindOf(role) === 'fields') return defaultPlace(role, q);
   return zoneLabel(zone);
 }
 
 /** Where a member works, as a sentence of its own (the member's panel). */
-export function workLine(role: RtRoleId, zone: RtPoint | null): Said {
-  const land = ROLE_LAND[role];
-  // The storekeeper stores the food from the larder at home (the engine plays no walk to the ark).
-  if (land === null) return said(role === 'storekeeper' ? 'ui.rt.member.works_home' : 'ui.rt.member.works_ark');
-  if (land === 'fields') return said('ui.rt.member.works_fields');
+export function workLine(role: RtRoleId, zone: RtPoint | null, q: ZoneQueries = rt): Said {
+  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.member.works_home' : 'ui.rt.member.works_ark');
+  if (q.zoneKindOf(role) === 'fields') return said('ui.rt.member.works_fields');
   if (zone === null) return said('ui.rt.member.works_any_pile');
   return said('ui.rt.member.works_at', { place: zoneLabel(zone) });
 }
@@ -190,21 +183,20 @@ function zoneLabel(zone: RtPoint): Said {
   return said(map.tarpits.includes(hex) ? 'ui.rt.place.tarpit' : 'ui.rt.place.woods', { region_in: said(regionInKey(region)) });
 }
 
-/** The heading of a list of places: one line for each kind of list. */
-export function listHeading(list: { readonly kind: 'role'; readonly role: RtRoleId } | { readonly kind: 'order'; readonly order: 'explore' | 'warn' | 'visit_smith' }): Said {
+/** The heading of a list of places: one line for each kind of list (the land a role's zone takes in, or the order). */
+export function listHeading(
+  list: { readonly kind: 'role'; readonly role: RtRoleId } | { readonly kind: 'order'; readonly order: 'explore' | 'warn' | 'visit_smith' },
+  q: ZoneQueries = rt,
+): Said {
   if (list.kind === 'order') return said(LIST_ORDER_KEYS[list.order]);
-  return said(LIST_ROLE_KEYS[list.role] ?? 'ui.rt.member.list_hauler');
+  const kind = q.zoneKindOf(list.role);
+  return said(kind === null ? 'ui.rt.member.list_hauler' : LIST_KIND_KEYS[kind]);
 }
 
 const LIST_ORDER_KEYS = { explore: 'ui.rt.member.list_explore', warn: 'ui.rt.member.list_warn', visit_smith: 'ui.rt.member.list_visit_smith' } as const satisfies Record<string, Said['key']>;
-/** Only roles with a zone have a list. */
-const LIST_ROLE_KEYS: Readonly<Record<RtRoleId, Said['key'] | null>> = {
-  feller: 'ui.rt.member.list_feller',
-  hauler: 'ui.rt.member.list_hauler',
-  hewer: null,
-  joiner: null,
-  tar_gatherer: 'ui.rt.member.list_tar_gatherer',
-  pitch_worker: null,
-  farmer: 'ui.rt.member.list_farmer',
-  storekeeper: null,
-};
+const LIST_KIND_KEYS = {
+  wood: 'ui.rt.member.list_feller',
+  tar: 'ui.rt.member.list_tar_gatherer',
+  fields: 'ui.rt.member.list_farmer',
+  piles: 'ui.rt.member.list_hauler',
+} as const satisfies Record<RtZoneKind, Said['key']>;

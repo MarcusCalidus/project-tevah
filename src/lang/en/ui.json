@@ -624,5 +624,6 @@
   "ui.rt.member.list_visit_smith": "Smiths to visit",
   "ui.rt.place.edge_dir": "Unexplored land {direction}",
   "ui.rt.live.resumed": "Running.",
-  "ui.rt.member.works_home": "Works at home."
+  "ui.rt.member.works_home": "Works at home.",
+  "ui.rt.notice.unsafe_after": "It turns unsafe there at the end of {season}, year {year}."
 }
