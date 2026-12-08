@@ -9,8 +9,11 @@ import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
 import { escape, windowEnd } from '../../../../src/sim/rt/escape.ts';
 import type { Escape } from '../../../../src/sim/rt/escape.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
+import { tick } from '../../../../src/sim/rt/tick.ts';
+import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { ticksAlong } from '../../../../src/sim/rt/walk.ts';
-import { allExplored, fedGame, patchRt, withMembers } from './helpers.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
+import { acting, allExplored, at, fedGame, member, patchRt, withMembers } from './helpers.ts';
 
 /*
  * Step 21, the lead's decision of 2026-12-08 after the review of step 21 (blocker 1, proof 1d i): the
@@ -18,10 +21,12 @@ import { allExplored, fedGame, patchRt, withMembers } from './helpers.ts';
  * that can change (each `safe` or `unsafe`), every non-empty set of the safe ones turning `threatened`
  * at once with whole windows, every walkable hex that had a way home over safe land before: a member
  * recalled there in that tick is out of every threatened region before its window ends, on their way
- * home or to safe land, never over unsafe land. The 2059 states of the regions are cut into PART_COUNT
- * parts of about equal work, one test file each (escape-a to escape-h.test.ts), so that every part
- * takes a few seconds and they run side by side; each part checks its own counts, and escape.test.ts
- * checks that the parts add up to the whole.
+ * home or to safe land, never over unsafe land. A member is recalled standing at the centre of every
+ * piece of land they can stand on (the planner's own measure); the engine plays the slowest of these
+ * cases, and a sample of the others, tick by tick (the second review of step 21). The 2059 states of
+ * the regions are cut into PART_COUNT parts of about equal work, one test file each (escape-a to
+ * escape-h.test.ts), so that every part takes a few seconds and they run side by side; each part checks
+ * its own counts, and escape.test.ts checks that the parts add up to the whole.
  */
 
 export const map = getMap();
@@ -95,7 +100,15 @@ export interface Tally {
   readonly worstHome: number;
   /** The cases with no way out in time, as `unsafe|threatened|hex`. */
   readonly lost: readonly string[];
+  /** The cases whose way out takes SLOW_OUT ticks or more (the review's choice), as [mask, sub, hex]. */
+  readonly slow: readonly SlowCase[];
 }
+
+/** A case by its state of the regions and its hex. */
+export type SlowCase = readonly [mask: number, sub: number, hex: number];
+
+/** The second review of step 21: every case whose way out takes this many ticks or more is played through the engine (escape-slow-*.test.ts). */
+export const SLOW_OUT = 575;
 
 export const caseName = (unsafe: readonly RegionId[], threatened: readonly RegionId[], hex: number): string => `${unsafe.join(',')}|${threatened.join(',')}|${hex}`;
 
@@ -123,6 +136,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
   let worstOut = 0;
   let worstHome = 0;
   const lost: string[] = [];
+  const slow: SlowCase[] = [];
   for (const a of assignments) {
     const unsafe = unsafeOf(a.mask);
     const threatened = threatenedOf(a);
@@ -146,6 +160,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
       if (times.out > WINDOW) expect(times.out, caseName(unsafe, threatened, h)).toBeLessThanOrEqual(WINDOW);
       if (out.way.some((k) => unsafe.includes(map.hexes[k]?.region as RegionId))) expect(out.way, caseName(unsafe, threatened, h)).toEqual('no unsafe land');
       worstOut = Math.max(worstOut, times.out);
+      if (times.out >= SLOW_OUT) slow.push([a.mask, a.sub, h]);
       if (out.home) {
         home++;
         worstHome = Math.max(worstHome, times.end);
@@ -156,7 +171,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
       }
     }
   }
-  return { cases, home, safe, worstOut, worstHome, lost };
+  return { cases, home, safe, worstOut, worstHome, lost, slow };
 }
 
 /**
@@ -164,7 +179,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
  * check's: 598,870 cases, 598,330 home in time, 405 in safe land in time, 135 lost; the worst time out of
  * threatened land 589 ticks of the window's 600, the worst walk home 751 (escape.test.ts).
  */
-export const PINNED: readonly Omit<Tally, 'lost'>[] = [
+export const PINNED: readonly Omit<Tally, 'lost' | 'slow'>[] = [
   { cases: 74942, home: 74942, safe: 0, worstOut: 489, worstHome: 751 },
   { cases: 75090, home: 75090, safe: 0, worstOut: 523, worstHome: 751 },
   { cases: 74612, home: 74612, safe: 0, worstOut: 523, worstHome: 751 },
@@ -175,14 +190,98 @@ export const PINNED: readonly Omit<Tally, 'lost'>[] = [
   { cases: 74738, home: 74738, safe: 0, worstOut: 457, worstHome: 557 },
 ];
 
-/** The test of part `p` (one per file, escape-a to escape-h.test.ts): its counts as pinned, and its lost cases those named. */
+/**
+ * The cases whose way out takes SLOW_OUT ticks or more, as found when they were first counted
+ * (2026-12-08): 360, all in part 4, five hexes in each of 72 states of the regions. Each part checks that
+ * it finds exactly its own of them; escape-slow-a to escape-slow-d.test.ts play them all.
+ */
+const SLOW_GROUPS: readonly { readonly mask: number; readonly subs: readonly number[]; readonly hexes: readonly number[] }[] = (() => {
+  const west = [67, 68, 69, 70, 71];
+  const east = [355, 356, 357, 358, 359];
+  const sixteen = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
+  const eight = [2, 3, 6, 7, 10, 11, 14, 15];
+  const four = [1, 3, 5, 7];
+  return [
+    { mask: 20, subs: sixteen, hexes: west },
+    { mask: 21, subs: eight, hexes: west },
+    { mask: 22, subs: eight, hexes: west },
+    { mask: 23, subs: four, hexes: west },
+    { mask: 24, subs: sixteen, hexes: east },
+    { mask: 25, subs: eight, hexes: east },
+    { mask: 26, subs: eight, hexes: east },
+    { mask: 27, subs: four, hexes: east },
+  ];
+})();
+export const SLOW_CASES: readonly SlowCase[] = SLOW_GROUPS.flatMap((g) => g.subs.flatMap((sub) => g.hexes.map((hex): SlowCase => [g.mask, sub, hex])));
+
+/** The test of part `p` (one per file, escape-a to escape-h.test.ts): its counts as pinned, its lost cases those named, its slow cases those pinned. */
 export function describePart(p: number): void {
-  describe(`the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recall is the way out, everywhere on the map, part ${p + 1} of ${PART_COUNT}`, () => {
-    it('brings every member who had a way home over safe land out of every threatened region before its window ends, home or to safe land, but for the cases named', () => {
+  describe(`the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recall is the way out, from the centre of every piece of land a member can stand on, part ${p + 1} of ${PART_COUNT}`, () => {
+    it('brings a member recalled at the centre of any hex that had a way home over safe land out of every threatened region before its window ends, home or to safe land, but for the cases named', () => {
       const part = partOf(p);
-      const { lost, ...counts } = examine(part);
+      const { lost, slow, ...counts } = examine(part);
       expect(counts).toEqual(PINNED[p]);
       expect([...lost].sort()).toEqual(part.flatMap(namedLost).sort());
+      const mine = SLOW_CASES.filter(([mask, sub]) => part.some((a) => a.mask === mask && a.sub === sub));
+      expect(slow).toEqual(mine);
+    });
+  });
+}
+
+/** A case: the regions unsafe and threatened, and the hex the member stands at when recalled. */
+export type Case = { readonly unsafe: readonly RegionId[]; readonly threatened: readonly RegionId[]; readonly hex: number };
+
+/**
+ * Plays a case through the engine, tick by tick from the recall to the window's end, and checks it
+ * against the plan: lost only where the plan has no way out (failing at the window's last tick); home in
+ * time, never later than the plan's count; or waiting in the safe land the plan leads to. Returns which.
+ */
+export function playThrough(c: Case): 'home' | 'safe' | 'lost' {
+  const s0 = withMembers(patchRt(base, { tick: START, violence: 0, regions: regionsOf(c.unsafe, c.threatened) }), { japheth: { where: at(c.hex), doing: 'idle', why: null } });
+  const w = working(withMembers(s0, { japheth: { recall: { from: [] } } }));
+  const plan = escape(w, w.members.find((x) => x.id === 'japheth') as WorkingMember);
+  let s: RtState = acting(s0, { type: 'recall', members: ['japheth'] });
+  let failed: string | null = null;
+  let homeAt = -1;
+  while (s.tick < START + WINDOW) {
+    const r = tick(s);
+    if (!r.ok) {
+      failed = `${r.failure.id}:${String(r.failure.params.member)}:${s.tick}`;
+      break;
+    }
+    s = r.state;
+    if (homeAt < 0 && member(s, 'japheth').where.kind === 'place' && hexOfMember(member(s, 'japheth')) === map.home) homeAt = s.tick;
+  }
+  const name = caseName(c.unsafe, c.threatened, c.hex);
+  if (plan === null) {
+    expect(failed, name).toBe(`member_in_danger:japheth:${START + WINDOW - 1}`);
+    return 'lost';
+  }
+  expect(failed, name).toBeNull();
+  // Out of every threatened region at the window's end.
+  expect(c.threatened, name).not.toContain(map.hexes[hexOfMember(member(s, 'japheth'))]?.region);
+  if (plan.home) {
+    // Never later than the plan's count.
+    const due = Math.ceil(plan.arrives / 1000);
+    if (due <= START + WINDOW) expect(homeAt, name).toBeGreaterThan(0);
+    if (homeAt > 0) expect(homeAt, name).toBeLessThanOrEqual(due);
+    return 'home';
+  }
+  expect(member(s, 'japheth'), name).toMatchObject({ where: { kind: 'place', hex: plan.way[plan.way.length - 1] }, doing: 'idle', why: 'cut_off' });
+  return 'safe';
+}
+
+/** How many files the slow cases are played in (escape-slow-a to escape-slow-d.test.ts). */
+export const SLOW_PARTS = 4;
+
+/** The test of a share of the slow cases (the second review of step 21): each played through the engine, the member out in time. */
+export function describeSlow(q: number): void {
+  const size = Math.ceil(SLOW_CASES.length / SLOW_PARTS);
+  const share = SLOW_CASES.slice(q * size, (q + 1) * size);
+  describe(`the second review of step 21: the slowest ways out (${SLOW_OUT} ticks or more), played through the engine, part ${q + 1} of ${SLOW_PARTS}`, () => {
+    it(`brings the member out of every threatened region before its window ends in each of ${share.length} cases, as planned`, () => {
+      const kinds = share.map(([mask, sub, hex]) => playThrough({ unsafe: unsafeOf(mask), threatened: threatenedOf({ mask, sub }), hex }));
+      expect(kinds.filter((k) => k === 'lost')).toEqual([]);
     });
   });
 }

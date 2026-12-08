@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
-import { working } from '../../../../src/sim/rt/draft.ts';
-import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
-import { escape } from '../../../../src/sim/rt/escape.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
-import { ASSIGNMENTS, base, CHANGEABLE, LAND, map, namedLost, NORTH_EAST, PART_COUNT, partOf, PINNED, regionsOf, SOUTH_EAST, START, STARTS, threatenedOf, unsafeOf, WINDOW } from './escape-cases.ts';
+import { ASSIGNMENTS, base, CHANGEABLE, LAND, map, namedLost, NORTH_EAST, PART_COUNT, partOf, PINNED, playThrough, regionsOf, SLOW_CASES, SLOW_OUT, SLOW_PARTS, SOUTH_EAST, STARTS, threatenedOf, unsafeOf, WINDOW } from './escape-cases.ts';
+import type { Case } from './escape-cases.ts';
 import { acting, allExplored, at, fedGame, member, patchRt, withMembers } from './helpers.ts';
 
 /*
@@ -17,9 +15,7 @@ import { acting, allExplored, at, fedGame, member, patchRt, withMembers } from '
  * tick; (iii) the reviewer's short form. (ii), in play, is in fareast-*.test.ts.
  */
 
-type Case = { readonly unsafe: readonly RegionId[]; readonly threatened: readonly RegionId[]; readonly hex: number };
-
-describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recall is the way out, everywhere on the map', () => {
+describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recall is the way out, from the centre of every piece of land a member can stand on', () => {
   it('checks every case in one of its parts, and the parts add up to the whole: 598,870 cases, 598,330 home and 405 in safe land in time, 135 lost by name', () => {
     // Every state of the regions once, in order: 3^7 − 2^7 (each region safe, unsafe or threatened, at least one threatened).
     expect(ASSIGNMENTS).toHaveLength(3 ** CHANGEABLE.length - 2 ** CHANGEABLE.length);
@@ -45,7 +41,7 @@ describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recal
     for (const a of ASSIGNMENTS) for (const c of namedLost(a)) expect(STARTS[a.mask]).toContain(Number(c.slice(c.lastIndexOf('|') + 1)));
   });
 
-  it('is what the engine does: a sample of the cases played tick by tick from the recall to the window’s end', () => {
+  it('is what the engine does: a sample of the cases played tick by tick from the recall to the window’s end (the slowest are all played: escape-slow-*.test.ts)', () => {
     // One case in about four thousand, every lost hex of one state of the regions, and a member who waits in safe land.
     const sample: Case[] = [];
     let n = 0;
@@ -60,42 +56,17 @@ describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recal
     }
     for (const hex of [19, 23, 47]) sample.push({ unsafe: ['upper_river', 'river_bend'], threatened: ['lower_river', 'eastern_plain', 'far_uplands'], hex });
     sample.push({ unsafe: ['upper_river', 'lower_river', 'river_bend'], threatened: ['eastern_plain'], hex: 20 });
-    let kinds = { home: 0, safe: 0, lost: 0 };
-    for (const c of sample) {
-      const s0 = withMembers(patchRt(base, { tick: START, violence: 0, regions: regionsOf(c.unsafe, c.threatened) }), { japheth: { where: at(c.hex), doing: 'idle', why: null } });
-      const w = working(withMembers(s0, { japheth: { recall: { from: [] } } }));
-      const plan = escape(w, w.members.find((x) => x.id === 'japheth') as WorkingMember);
-      let s: RtState = acting(s0, { type: 'recall', members: ['japheth'] });
-      let failed: string | null = null;
-      let homeAt = -1;
-      while (s.tick < START + WINDOW) {
-        const r = tick(s);
-        if (!r.ok) {
-          failed = `${r.failure.id}:${String(r.failure.params.member)}:${s.tick}`;
-          break;
-        }
-        s = r.state;
-        if (homeAt < 0 && member(s, 'japheth').where.kind === 'place' && hexOfMember(member(s, 'japheth')) === map.home) homeAt = s.tick;
-      }
-      if (plan === null) {
-        kinds = { ...kinds, lost: kinds.lost + 1 };
-        expect(failed).toBe(`member_in_danger:japheth:${START + WINDOW - 1}`);
-      } else if (plan.home) {
-        kinds = { ...kinds, home: kinds.home + 1 };
-        expect(failed).toBeNull();
-        // Never later than the plan's count.
-        const due = Math.ceil(plan.arrives / 1000);
-        if (due <= START + WINDOW) expect(homeAt, `${JSON.stringify(c)}`).toBeGreaterThan(0);
-        if (homeAt > 0) expect(homeAt).toBeLessThanOrEqual(due);
-      } else {
-        kinds = { ...kinds, safe: kinds.safe + 1 };
-        expect(failed).toBeNull();
-        expect(member(s, 'japheth')).toMatchObject({ where: { kind: 'place', hex: plan.way[plan.way.length - 1] }, doing: 'idle', why: 'cut_off' });
-      }
-    }
-    expect(kinds.home).toBeGreaterThan(100);
-    expect(kinds.safe).toBeGreaterThan(0);
-    expect(kinds.lost).toBe(3);
+    const kinds = sample.map(playThrough);
+    expect(kinds.filter((k) => k === 'home').length).toBeGreaterThan(100);
+    expect(kinds.filter((k) => k === 'safe').length).toBeGreaterThan(0);
+    expect(kinds.filter((k) => k === 'lost').length).toBe(3);
+  });
+
+  it('counts 360 cases whose way out takes 575 ticks or more, every one of them played through the engine in escape-slow-a to -d', () => {
+    expect(SLOW_OUT).toBe(575);
+    expect(SLOW_CASES).toHaveLength(360);
+    expect(new Set(SLOW_CASES.map((c) => c.join('/'))).size).toBe(360);
+    expect(Array.from({ length: SLOW_PARTS }, (_, q) => SLOW_CASES.slice(q * 90, (q + 1) * 90)).flat()).toEqual(SLOW_CASES);
   });
 });
 
