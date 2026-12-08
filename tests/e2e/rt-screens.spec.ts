@@ -301,6 +301,9 @@ for (const lang of languages) {
 
     test('a covering screen keeps the play screen alive: an open member’s panel is still open, and the time bar says who paused', async ({ page }) => {
       await freshGame(page, lang, '&nosave=1');
+      // Past the first tick's pause (the hull's design is needed), so that no panel of it comes up while the game runs.
+      await stepUntil(page, 1, 1);
+      await closeEvents(page);
       await page.locator('.rt-member[data-member="shem"]').click();
       await expect(page.locator('.rt-side')).toBeVisible();
       await dispatch(page, { type: 'resume' });
