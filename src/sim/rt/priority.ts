@@ -6,7 +6,8 @@ import { errandStep } from './errands.ts';
 import { decide, go, idle, stay } from './loops.ts';
 import type { Step, StayDoing } from './loops.ts';
 import { gatheringFor, homeReach, onErrand, ticksHome } from './routine.ts';
-import { cutOff, targetOf, ticksTo } from './walk.ts';
+import { escape } from './escape.ts';
+import { cutOff, planRecalled, targetOf, ticksTo } from './walk.ts';
 import { hexOfMember } from './zones.ts';
 
 /*
@@ -111,12 +112,18 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
 /**
  * 1. The recall (step 21, rules sections 6 and 11): a recalled member hurries home and stays there,
  * idle, until the recall ends; at home they take part in the family's evening and its rest, and sit
- * with the others when a talk or a comfort that calls them has them together. A member cut off waits
- * where they are and hurries home unasked when a way is open.
+ * with the others when a talk or a comfort that calls them has them together. Their way out may cross
+ * threatened land in time (escape.ts, the lead's decision of 2026-12-08). Where none leads home, they
+ * hurry to the nearest safe land they reach in time and wait there (cut off), or wait where they are
+ * where there is none; they hurry home unasked when a way is open.
  */
 function recallStep(w: Working, m: WorkingMember, here: number): Step {
   const home = getMap().home;
-  if (here !== home) return cutOff(w, m) ? idle('cut_off') : go(home, 'hurry_home', 'recalled');
+  if (here !== home) {
+    const out = escape(w, m);
+    if (!out || out.way.length < 2) return idle('cut_off');
+    return go(out.way[out.way.length - 1] as number, 'hurry_home', 'recalled');
+  }
   const r = w.base.routine;
   if (r.stay === 'evening' || r.stay === 'rest') return stay(r.stay === 'evening' ? 'worship' : 'rest');
   const gathering = gatheringFor(w.base, m.id);
@@ -212,13 +219,14 @@ export function headHome(w: Working, m: WorkingMember): void {
 }
 
 /**
- * Step 21 (rules section 6): a recalled member on a way hurries home: they finish the stretch they are
- * on and take the way home from its end, as any walker whose target changes does (rules section 3).
+ * Step 21 (rules section 6): a recalled member on a way hurries home: once, when the recall reaches
+ * them, they take their way out (escape.ts: on along the stretch or turned round on it), which they
+ * take anew at every stretch's end (walk.ts). Where there is none, they finish the stretch and decide
+ * at its end.
  */
 export function hurryHome(w: Working, m: WorkingMember): void {
-  if (m.where.kind !== 'way') return;
+  if (m.where.kind !== 'way' || m.doing === 'hurry_home') return;
   m.doing = 'hurry_home';
   m.why = 'recalled';
-  if (targetOf(m) === getMap().home) return;
-  m.route = [];
+  planRecalled(w, m);
 }

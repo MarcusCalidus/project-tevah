@@ -10,6 +10,7 @@ import { act } from '../../../../src/sim/rt/act.ts';
 import { actCampaign, newRtCampaign, returnTo, tickCampaign } from '../../../../src/sim/rt/campaign.ts';
 import type { RtCampaign, RtRestorePoint } from '../../../../src/sim/rt/campaign.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { buildNetwork } from '../../../../src/sim/rt/network.ts';
 import { comfortPossible } from '../../../../src/sim/rt/routine.ts';
 import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
@@ -30,6 +31,11 @@ import { careful, patchRt } from './helpers.ts';
  * Without `atOnce` the reckless player leaves the members it sent in where they are (it recalls only
  * the others on the list), until a member is in danger; from the restore point of that failure it
  * recalls everybody who has a yes at once and says no further yes until it is past the tick it failed at.
+ *
+ * With `farEast` (the review of step 21, point 1d), the whole map is explored from the start, every
+ * feller's zone is drawn among the far woods of eastern_plain and far_uplands (`DEEP_EAST`), and at
+ * every season's start Japheth and Ham are sent there as fellers again where that needs no yes and
+ * they are not recalled: members kept deep in the land that three closed regions can cut off.
  */
 
 const map = getMap();
@@ -57,16 +63,32 @@ export interface RandomPlay {
   readonly nearAtUnsafe: number;
   /** Ticks played in all (with the ones replayed after a failure). */
   readonly ticksPlayed: number;
+  /** Member-ticks away from home with no way home over `safe` land (every threatened and unsafe region closed): sealed in, or behind a threat. */
+  readonly sealedTicks: number;
+  /** Steps of a recalled member into a hex of a `threatened` region from another region (their way out crossing threatened land). */
+  readonly recalledIntoThreat: number;
+  /** Member-ticks of a recalled member waiting away from home (cut off: in safe land, or where they are). */
+  readonly recalledWaiting: number;
 }
 
 const draw = (s: RtState, tag: string, k: number, retry: number, min: number, max: number): number => drawInt(s.seed, s.tick, `${tag}:${retry}`, k, min, max);
 
 const pick = <T>(list: readonly T[], s: RtState, tag: string, k: number, retry: number): T | undefined => (list.length === 0 ? undefined : list[draw(s, tag, k, retry, 0, list.length - 1)]);
 
-/** A zone for a role, drawn among the places of its kind that are explored; null for a role with no zone. */
-function zoneFor(s: RtState, role: RoleId, k: number, retry: number) {
+/** The woods of eastern_plain and far_uplands farther from home than half of them, by the way over a map with every region safe. */
+const DEEP_EAST: readonly number[] = (() => {
+  const start = newRtCampaign(1).current;
+  const net = buildNetwork(start.explored.map(() => 1), start.regions.map((r) => ({ ...r, status: 'safe' as const })));
+  const east = map.forests.filter((h) => map.hexes[h]?.region === 'eastern_plain' || map.hexes[h]?.region === 'far_uplands');
+  const sorted = [...east].sort((a, b) => (net.cost[a] as number) - (net.cost[b] as number) || a - b);
+  return sorted.slice(Math.floor(sorted.length / 2));
+})();
+
+/** A zone for a role, drawn among the places of its kind that are explored (with `farEast`, a feller's among `DEEP_EAST`); null for a role with no zone. */
+function zoneFor(s: RtState, role: RoleId, k: number, retry: number, farEast = false) {
   const explored = (list: readonly number[]) => list.filter((h) => s.explored[h] === 1);
-  const list = role === 'feller' ? explored(map.forests) : role === 'tar_gatherer' ? explored(map.tarpits) : role === 'farmer' ? explored(map.fields) : null;
+  const woods = farEast ? DEEP_EAST : map.forests;
+  const list = role === 'feller' ? explored(woods) : role === 'tar_gatherer' ? explored(map.tarpits) : role === 'farmer' ? explored(map.fields) : null;
   if (list === null) return null;
   const hex = pick(list, s, 'zone', k, retry);
   return hex === undefined ? null : centreOf(hex);
@@ -85,7 +107,7 @@ function intoThreat(s: RtState, retry: number): RtAction | null {
 }
 
 /** The random player's actions before a tick; with `yes`, now and then the player says yes to a threatened region. */
-function randomActions(s: RtState, retry: number, withYes: boolean): RtAction[] {
+function randomActions(s: RtState, retry: number, withYes: boolean, farEast = false): RtAction[] {
   const out: RtAction[] = [];
   if (s.disagreement && s.talk === null) out.push({ type: 'talk' });
   if (comfortPossible(s)) out.push({ type: 'comfort' });
@@ -95,7 +117,7 @@ function randomActions(s: RtState, retry: number, withYes: boolean): RtAction[] 
   const role = pick(ROLES, s, 'role', 0, retry) as RoleId;
   const yes = withYes && draw(s, 'yes', 0, retry, 0, 1) === 0;
   const sent = yes ? intoThreat(s, retry) : null;
-  out.push(sent ?? { type: 'set_role', member: m, role, zone: zoneFor(s, role, 0, retry), confirmed: yes });
+  out.push(sent ?? { type: 'set_role', member: m, role, zone: zoneFor(s, role, 0, retry, farEast), confirmed: yes });
   // Once a season, an order: to explore, to warn or to visit the smith.
   if (s.tick % SEASON_TICKS === 0) {
     const who = pick(MEMBERS, s, 'orderer', 0, retry) as MemberId;
@@ -129,6 +151,19 @@ function carefulButTheSent(state: RtState): RtState {
   return regiven(s);
 }
 
+/** With `farEast`: Japheth and Ham sent to fell in `DEEP_EAST` again, where they are not recalled and it needs no yes. */
+function deepEast(state: RtState, retry: number): RtState {
+  let s = state;
+  for (const [k, id] of (['japheth', 'ham'] as const).entries()) {
+    const m = s.members.find((x) => x.id === id);
+    if (!m || m.recall !== null || (m.role === 'feller' && m.zone !== null && DEEP_EAST.some((h) => centreOf(h).x === m.zone?.x && centreOf(h).y === m.zone.y))) continue;
+    const wood = pick(DEEP_EAST, s, 'deep', k, retry) as number;
+    const done = act(s, { type: 'set_role', member: id, role: 'feller', zone: centreOf(wood) });
+    if (done.ok) s = done.state;
+  }
+  return s;
+}
+
 /** `careful`'s second half alone: at a season's start, a recalled member at home gets the role and zone again where that needs no yes. */
 function regiven(state: RtState): RtState {
   if (state.tick % SEASON_TICKS !== 0) return state;
@@ -147,8 +182,9 @@ function regiven(state: RtState): RtState {
  * full larder, which `playRandom` fills again at every season's start: whether a household feeds
  * itself is step 22's balance, and these campaigns are about danger.
  */
-function start(seed: number): RtCampaign {
+function start(seed: number, farEast = false): RtCampaign {
   let c = newRtCampaign(seed);
+  if (farEast) c = { ...c, current: patchRt(c.current, { explored: c.current.explored.map(() => 1) }) };
   const design = commandedDesign();
   for (const section of DESIGN_SECTIONS) {
     const values = Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, design[p.id]]));
@@ -168,13 +204,14 @@ function start(seed: number): RtCampaign {
  * player takes the earliest restore point the panel offers, and where it offers none, it throws (a
  * dead end).
  */
-export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
+export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
   const reckless = options.reckless ?? false;
+  const farEast = options.farEast ?? false;
   const answer = reckless && options.atOnce !== true ? carefulButTheSent : (x: RtState) => careful(x);
   // After a member was in danger: until this tick, no yes, and everybody with a yes recalled.
   let wary = -1;
   const maxRetries = options.maxRetries ?? 6;
-  let c = start(seed);
+  let c = start(seed, farEast);
   const end = years * 4 * SEASON_TICKS;
   const failures: RandomPlay['failures'][number][] = [];
   const trespasses: RandomPlay['trespasses'][number][] = [];
@@ -186,6 +223,9 @@ export function playRandom(seed: number, years: number, options: { readonly reck
   let turnedUnsafe = 0;
   let turnedSafe = 0;
   let nearAtUnsafe = 0;
+  let sealedTicks = 0;
+  let recalledIntoThreat = 0;
+  let recalledWaiting = 0;
   let ticksPlayed = 0;
   let retry = 0;
   let lastFailureAt = -1;
@@ -194,7 +234,8 @@ export function playRandom(seed: number, years: number, options: { readonly reck
     let s = c.current;
     if (s.tick % SEASON_TICKS === 0 && s.stock.larder < 1e5) s = patchRt(s, { stock: { ...s.stock, larder: 1e6 } });
     s = answer(s);
-    for (const a of randomActions(s, retry, reckless && s.tick > wary)) {
+    if (farEast && s.tick % SEASON_TICKS === 0) s = deepEast(s, retry);
+    for (const a of randomActions(s, retry, reckless && s.tick > wary, farEast)) {
       const r = act(s, a);
       if (r.ok) s = r.state;
     }
@@ -229,10 +270,18 @@ export function playRandom(seed: number, years: number, options: { readonly reck
     for (const e of r.events as readonly RtEvent[]) {
       if (e.id === 'region_threatened') alerts.push({ tick: before.tick, region: e.params.region as RegionId, concerns: e.params.concerns === true });
     }
+    const safeNet = buildNetwork(after.explored, after.regions);
     for (const m of after.members) {
       if (m.recall !== null) recalledTicks++;
       if (m.why === 'cut_off') cutOffTicks++;
       if (m.consent.length > 0) consentTicks++;
+      const h = hexOfMember(m);
+      if (h !== map.home && (safeNet.cost[h] as number) < 0) sealedTicks++;
+      const was = before.members.find((x) => x.id === m.id);
+      const from = was ? map.hexes[hexOfMember(was)]?.region : undefined;
+      const to = map.hexes[h]?.region;
+      if (was?.recall && from !== to && after.regions.find((x) => x.id === to)?.status === 'threatened') recalledIntoThreat++;
+      if (m.recall !== null && m.where.kind === 'place' && m.where.hex !== map.home && m.why === 'cut_off') recalledWaiting++;
     }
     for (const reg of after.regions) {
       const was = before.regions.find((x) => x.id === reg.id)?.status;
@@ -248,12 +297,14 @@ export function playRandom(seed: number, years: number, options: { readonly reck
     if (after.tick % SEASON_TICKS === 0) for (const reg of after.regions) if (reg.status === 'unsafe') unsafeSeasons[reg.id] = (unsafeSeasons[reg.id] ?? 0) + 1;
     c = r.campaign;
   }
-  return { campaign: c, failures, trespasses, alerts, recalledTicks, cutOffTicks, unsafeSeasons, turnedUnsafe, turnedSafe, consentTicks, nearAtUnsafe, ticksPlayed };
+  return { campaign: c, failures, trespasses, alerts, recalledTicks, cutOffTicks, unsafeSeasons, turnedUnsafe, turnedSafe, consentTicks, nearAtUnsafe, ticksPlayed, sealedTicks, recalledIntoThreat, recalledWaiting };
 }
 
 /**
  * Members who stepped, in this tick, into a region that was not open to them at its start: an `unsafe`
- * one, or a `threatened` one they had no yes for (rules sections 4 to 6 and 11).
+ * one, or a `threatened` one they had no yes for (rules sections 4 to 6 and 11), with the role or zone
+ * or with the order, and were not recalled: a recalled member's way out may cross threatened land in
+ * time (the lead's decision of 2026-12-08, escape.ts); whether it is out in time, the safety check says.
  */
 function trespassesOf(before: RtState, after: RtState): RandomPlay['trespasses'] {
   const out: RandomPlay['trespasses'][number][] = [];
@@ -264,7 +315,8 @@ function trespassesOf(before: RtState, after: RtState): RandomPlay['trespasses']
     const to = map.hexes[hexOfMember(m)]?.region;
     if (!from || !to || from === to) continue;
     const status = before.regions.find((x) => x.id === to)?.status ?? 'safe';
-    if (status === 'unsafe' || (status === 'threatened' && !was.consent.includes(to))) out.push({ tick: before.tick, member: m.id, region: to, status });
+    const yes = [...was.consent, ...(was.order?.consent ?? [])].includes(to) || was.recall !== null;
+    if (status === 'unsafe' || (status === 'threatened' && !yes)) out.push({ tick: before.tick, member: m.id, region: to, status });
   }
   return out;
 }

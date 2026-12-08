@@ -4,6 +4,7 @@ import type { RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { markExplored, networkOf } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
+import { escape, holds } from './escape.ts';
 import { wayBetween } from './network.ts';
 import type { Network } from './network.ts';
 import type { RtMember } from './types.ts';
@@ -108,25 +109,49 @@ export function networkFor(w: Working, m: WorkingMember): Network {
   return networkOf(w, openFor(w, m));
 }
 
-/** Whether the land of a hex is closed to a member: an `unsafe` region, or a `threatened` one not opened for them. */
+/**
+ * Whether the land of a hex is closed to a member: an `unsafe` region, or a `threatened` one not opened
+ * for them. To a recalled member only `unsafe` land is closed: their way out may cross threatened land
+ * in time (escape.ts, the lead's decision of 2026-12-08).
+ */
 export function closedFor(w: Working, m: WorkingMember, hex: number): boolean {
   const region = getMap().hexes[hex]?.region;
   if (region === undefined) return true;
   const status = w.status[region];
   if (status === 'unsafe') return true;
-  return status === 'threatened' && !openFor(w, m).includes(region);
+  return status === 'threatened' && m.recall === null && !openFor(w, m).includes(region);
 }
 
 /**
  * Rules section 11, "Cut off": whether a member cannot come home without crossing land that is
  * `threatened` (and not opened for them) or `unsafe`: no way of their network reaches where they are;
- * on a way, neither end of the stretch (a member turns round where the stretch ahead is closed). The
- * one test for every walk that has no way home (priority.ts, routine.ts).
+ * on a way, neither end of the stretch (a member turns round where the stretch ahead is closed). A
+ * recalled member is cut off when their way out does not lead home (escape.ts): they wait in safe land,
+ * or where they are. The one test for every walk that has no way home (priority.ts, routine.ts).
  */
 export function cutOff(w: Working, m: WorkingMember): boolean {
+  if (m.recall !== null) return !(escape(w, m)?.home ?? false);
   const net = networkFor(w, m);
   if (m.where.kind === 'place') return (net.cost[m.where.hex] as number) < 0;
   return (net.cost[m.where.to] as number) < 0 && (net.cost[m.where.from] as number) < 0;
+}
+
+/**
+ * Step 21: sets a recalled member on a way onto their way out (escape.ts), setting off at `start`: on
+ * along the stretch or turned round on it, the route to its end. False where there is none (the route
+ * is then emptied: they finish the stretch, or stand where both its ends are closed).
+ */
+export function planRecalled(w: Working, m: WorkingMember, start?: number): boolean {
+  if (m.where.kind !== 'way') return false;
+  const out = escape(w, m, start);
+  if (!out) {
+    m.route = [];
+    return false;
+  }
+  const { from, to, mm } = m.where;
+  if (out.turn) m.where = { kind: 'way', from: to, to: from, mm: stretchLength(from, to) - mm };
+  m.route = out.way.slice(1);
+  return true;
 }
 
 /** The hex a walk leads to: the end of the route, or the end of the stretch when the route is empty. */
@@ -144,7 +169,9 @@ export function setOff(w: Working, m: WorkingMember, target: number): 'here' | '
   if (m.where.kind !== 'place') throw new Error('set_off_on_a_way');
   const here = m.where.hex;
   if (target === here) return 'here';
-  const way = wayBetween(networkFor(w, m), here, target);
+  // Step 21: a recalled member walks their way out (escape.ts), which `nextStep` set the target by.
+  const out = m.recall !== null ? escape(w, m) : null;
+  const way = out && out.way[out.way.length - 1] === target ? [...out.way] : wayBetween(networkFor(w, m), here, target);
   if (!way || way.length < 2) return 'none';
   m.where = { kind: 'way', from: here, to: way[1] as number, mm: 0 };
   m.route = way.slice(2);
@@ -193,6 +220,14 @@ export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean
 export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: boolean): number | null {
   const net = networkFor(w, m);
   const hurry = m.recall !== null;
+  // Step 21: a recalled member's way home is their way out (escape.ts).
+  if (hurry && target === getMap().home && !(m.where.kind === 'place' && m.where.hex === target)) {
+    const out = escape(w, m, undefined, loaded);
+    if (!out?.home) return null;
+    if (m.where.kind === 'place') return ticksAlong(out.way, 0, loaded, true);
+    const { from, to, mm } = m.where;
+    return out.turn ? ticksAlong([to, ...out.way], stretchLength(from, to) - mm, loaded, true) : ticksAlong([from, ...out.way], mm, loaded, true);
+  }
   if (m.where.kind === 'place') {
     if (m.where.hex === target) return 0;
     const way = wayBetween(net, m.where.hex, target);
@@ -266,9 +301,15 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
     const length = stretchLength(from, to);
     [from, to, mm] = [to, from, length - mm];
     m.where = { kind: 'way', from, to, mm };
-    // The way on from the hex they turn back to, in the network as it is for them now.
-    const way = wayBetween(networkFor(w, m), to, target);
-    m.route = way ? way.slice(1) : [];
+    if (m.recall !== null) {
+      // Step 21: a recalled member takes their way out anew from here (escape.ts).
+      planRecalled(w, m);
+      ({ from, to, mm } = m.where);
+    } else {
+      // The way on from the hex they turn back to, in the network as it is for them now.
+      const way = wayBetween(networkFor(w, m), to, target);
+      m.route = way ? way.slice(1) : [];
+    }
   }
   let speed = speedInto(to, loaded, hurry);
   let avail = speed;
@@ -286,7 +327,23 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
     }
     const target = m.route[m.route.length - 1] as number;
     m.where = { kind: 'place', hex: to };
-    const way = wayBetween(networkFor(w, m), to, target);
+    let way: readonly number[] | null;
+    if (m.recall !== null) {
+      // Step 21: at every stretch's end a recalled member keeps the way out they set out on while it
+      // holds, and otherwise takes it anew (escape.ts), from the moment they reach the stretch's end
+      // within this tick (what is left of the tick, rounded to the later side).
+      const start = (w.base.tick + 1) * 1000 - Math.floor((avail * 1000) / speed);
+      const ahead = [to, ...m.route];
+      const keep = holds(w, m, ahead, start);
+      const out = keep ? null : escape(w, m, start);
+      if (out && out.way.length < 2) {
+        m.route = [];
+        return 'arrived';
+      }
+      way = keep ? ahead : out ? out.way : null;
+    } else {
+      way = wayBetween(networkFor(w, m), to, target);
+    }
     if (!way || way.length < 2) {
       m.route = [];
       return 'stopped';

@@ -54,16 +54,17 @@ function wayInto(w: Working, m: WorkingMember, region: RegionId): boolean {
  * Rules section 11, "Whom it concerns": the members an alert for `region` concerns, in the household's
  * order, worked out once, at the season's end at which it became threatened: a member who is in the
  * region; a member whose way, as the network stood before the alert (`before`), led into or through
- * it; and a member who has no way home once its land is left out of the network, as the regions are
- * after the season's end (`after`), and who would have one with this region as it was. The last
- * matters when more than one region changes at a season's end: a way home that avoids each of two
- * regions threatened at once may lead through one of them. A member who has no way home either way
- * (cut off already by another region) is not concerned by this alert for it.
+ * it; and a member whom the region would cut off: who has no way home once it is `unsafe` (the others
+ * as they are after the season's end, `after`; the lead's decision of 2026-12-08), and who would have
+ * one with this region as it was. The last matters when more than one region changes at a season's
+ * end: a way home that avoids each of two regions threatened at once may lead through one of them. A
+ * recall brings such a member home through the region while its window lasts (escape.ts). A member who
+ * has no way home either way (cut off already by another region) is not concerned by this alert for it.
  */
 export function concernedBy(before: RtState, after: readonly RtRegion[], region: RegionId): MemberId[] {
   const hexes = getMap().hexes;
   const was = working(before);
-  const now = working({ ...before, regions: after });
+  const now = working({ ...before, regions: after.map((r) => (r.id === region ? { ...r, status: 'unsafe' } : r)) });
   const old = before.regions.find((r) => r.id === region);
   const without = working({ ...before, regions: after.map((r) => (r.id === region && old ? old : r)) });
   return before.members
