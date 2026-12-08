@@ -5,6 +5,7 @@ import { getMap } from '../mapgen.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { entryCost, wayBetween } from './network.ts';
 import type { RtRegion } from './types.ts';
+import { lineHexAt, lineLength, nextCrossing } from './line.ts';
 import { networkFor, speedInto } from './walk.ts';
 import { hexOfMember, stretchLength } from './zones.ts';
 
@@ -95,6 +96,10 @@ function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Pa
   const loaded = m.load !== null;
   const leave = (h: number): number => due[hexes[h]?.region as RegionId] ?? Infinity;
   if (m.where.kind === 'place') return [{ hex: m.where.hex, milli: start, latest: Infinity }];
+  if (m.where.kind === 'line') {
+    const { from, to, mm } = m.where;
+    return [lineSource(w, from, to, mm, loaded, start, due), lineSource(w, to, from, lineLength(from, to) - mm, loaded, start, due)];
+  }
   const { from, to, mm } = m.where;
   const length = stretchLength(from, to);
   const inTime = (a: number, b: number, along: number): number => (counted(a, b, along, loaded, start) <= leave(a) ? Infinity : -Infinity);
@@ -102,6 +107,39 @@ function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Pa
     { hex: to, milli: start + stretchMilli(from, to, loaded, length - mm), latest: inTime(from, to, mm) },
     { hex: from, milli: start + stretchMilli(to, from, loaded, mm), latest: inTime(to, from, length - mm) },
   ];
+}
+
+/**
+ * Decision 193: an end of the line a recalled member is on as a source (`sourcesOf`): reached at the end
+ * of the tick in which the hurried walk along the line gets there, from `mm` along it towards `to`. It
+ * is a source only where the line on the way there crosses no `unsafe` land and the member leaves every
+ * hex of a `threatened` region on it (by the end of the tick in which they cross out of it) before that
+ * region's window ends; otherwise its latest time is −Infinity.
+ */
+function lineSource(w: Working, from: number, to: number, mm: number, loaded: boolean, start: number, due: Readonly<Partial<Record<RegionId, number>>>): Source {
+  const hexes = getMap().hexes;
+  const length = lineLength(from, to);
+  let at = mm;
+  let ok = true;
+  let ticks = 0;
+  while (at < length) {
+    const here = lineHexAt(from, to, at);
+    const speed = speedInto(here, loaded, true);
+    ticks++;
+    const end = Math.min(length, at + speed);
+    // Every hex left in this tick is left by its end.
+    for (let x = at; x < end; ) {
+      const cross = nextCrossing(from, to, x);
+      if (cross > end || cross >= length) break;
+      const left = lineHexAt(from, to, x);
+      const deadline = due[hexes[left]?.region as RegionId];
+      if (deadline !== undefined && start + ticks * MILLI > deadline) ok = false;
+      if (!walkable(w, lineHexAt(from, to, cross))) ok = false;
+      x = cross;
+    }
+    at = end;
+  }
+  return { hex: to, milli: start + ticks * MILLI, latest: ok ? Infinity : -Infinity };
 }
 
 /** Whether a recalled member can walk a hex: explored land that is not water, in a region that is not `unsafe`. */
@@ -256,7 +294,7 @@ export function escape(w: Working, m: WorkingMember, start = w.base.tick * MILLI
     const first = way[0] as number;
     const source = sources.find((s) => s.hex === first) as Source;
     const times = timed(w, way, source.milli, source.latest, loaded, due) as { readonly arrives: number; readonly out: number };
-    return { way, home: target === home, turn: m.where.kind === 'way' && first === m.where.from && first !== m.where.to, ...times };
+    return { way, home: target === home, turn: m.where.kind !== 'place' && first === m.where.from && first !== m.where.to, ...times };
   };
   if ((at[home] as number) < Infinity) return result(home);
   const hexes = getMap().hexes;

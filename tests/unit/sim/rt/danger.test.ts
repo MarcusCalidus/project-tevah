@@ -74,7 +74,8 @@ describe('rules section 11: whom an alert concerns (who would be in danger if no
     const alert = r.state.alerts.find((a) => a.region === 'river_bend');
     expect(alert?.members).toEqual(['noah', 'shem']);
     // The view shows it, as the state has it; the recall by region brings the same home.
-    expect(view(r.state).alerts).toContainEqual({ region: 'river_bend', members: ['noah', 'shem'] });
+    // Step 22c: with the season at whose end its window closes, the second after the alert's (rules section 11).
+    expect(view(r.state).alerts).toContainEqual({ region: 'river_bend', members: ['noah', 'shem'], unsafeAfter: { season: 'harvest', year: 1 } });
     expect(inDangerFrom(r.state, 'river_bend')).toEqual(['noah', 'shem']);
     // At the end of his first stretch he turns home without the yes, and is listed no more.
     const later = run(r.state, 55);
@@ -88,13 +89,13 @@ describe('rules section 11: whom an alert concerns (who would be in danger if no
     const zone = centreOf(21);
     expect(fittingLand(g, 'wood', zone).every((h) => regionOf(h) === 'eastern_plain')).toBe(true);
     const s0 = acting(g, { type: 'set_role', member: 'japheth', role: 'feller', zone });
-    const s = patchRt(withMembers(s0, { japheth: { where: at(map.home), route: [] } }), { tick: 299, violence: 100, routine: { ...s0.routine, stay: 'rest', callDue: 289, ends: 349, dueSeason: 1 } });
+    const s = patchRt(withMembers(s0, { japheth: { where: at(map.home), route: [] } }), { tick: SEASON_TICKS - 1, violence: 100, routine: { ...s0.routine, stay: 'rest', callDue: SEASON_TICKS - 11, ends: SEASON_TICKS + 49, dueSeason: 1 } });
     const r = tick(s);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain', concerns: false } });
     expect(r.state.alerts.find((a) => a.region === 'eastern_plain')).toEqual({ region: 'eastern_plain', members: [] });
-    expect(view(r.state).alerts).toContainEqual({ region: 'eastern_plain', members: [] });
+    expect(view(r.state).alerts).toContainEqual({ region: 'eastern_plain', members: [], unsafeAfter: { season: 'harvest', year: 1 } });
     expect(refusal(r.state, { type: 'recall', region: 'eastern_plain' })).toBe('no_alert');
     expect(member(r.state, 'japheth')).toMatchObject({ where: { kind: 'place', hex: map.home } });
     // The restore point of the season's first tick keeps the same list.
@@ -207,7 +208,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     expect(member(sent, 'japheth').consent).toEqual(['eastern_plain']);
     const s = run(sent, 50);
     expect(fittingLand(s, 'wood', second).every((h) => regionOf(h) === 'eastern_plain')).toBe(true);
-    expect(checkRole(s, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'] });
+    expect(checkRole(s, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['eastern_plain'] });
     expect(refusal(s, { type: 'set_zone', member: 'japheth', zone: second })).toBe('region_threatened');
     const moved = acting(s, { type: 'set_zone', member: 'japheth', zone: second, confirmed: true });
     expect(member(moved, 'japheth')).toMatchObject({ zone: second, consent: ['eastern_plain'] });
@@ -215,7 +216,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     // Standing in his first zone, inside the region, he needs no yes for land of the region he is in
     // (rules section 4): the new zone is taken unasked, and he fells there.
     const inside = withMembers(sent, { japheth: { where: at(21), route: [], doing: 'fell', why: null } });
-    expect(checkRole(inside, 'japheth', 'feller', second)).toEqual({ ok: true, notes: [] });
+    expect(checkRole(inside, 'japheth', 'feller', second)).toEqual({ ok: true, notes: [], consentFor: [] });
     const there = runUntil(acting(inside, { type: 'set_zone', member: 'japheth', zone: second }), (x) => member(x, 'japheth').doing === 'fell' && fittingLand(x, 'wood', second).includes(hexOf(x, 'japheth')), 100);
     expect(member(there, 'japheth').zone).toEqual(second);
   });
@@ -224,7 +225,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     const ordered = acting(threatenedEast(), { type: 'order', member: 'japheth', order: { kind: 'explore', ...centreOf(21) }, confirmed: true });
     const going = run(ordered, 20);
     expect(member(going, 'japheth').order).toMatchObject({ stage: 'going', consent: ['eastern_plain'] });
-    expect(checkRole(going, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'] });
+    expect(checkRole(going, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['eastern_plain'] });
     expect(refusal(going, { type: 'set_role', member: 'japheth', role: 'feller', zone: second })).toBe('region_threatened');
     const given = acting(going, { type: 'set_role', member: 'japheth', role: 'feller', zone: second, confirmed: true });
     expect(member(given, 'japheth')).toMatchObject({ role: 'feller', zone: second, order: null, consent: ['eastern_plain'] });
@@ -237,8 +238,8 @@ describe('rules sections 4 to 6: nobody enters a threatened region unasked', () 
     const s0 = withRegions(base(), { river_bend: 'threatened' });
     const wood = woodIn(s0, 'river_bend');
     const give = (id: MemberId, confirmed?: boolean): RtAction => ({ type: 'set_role', member: id, role: 'feller', zone: centreOf(wood), ...(confirmed === undefined ? {} : { confirmed }) });
-    expect(checkRole(s0, 'shem', 'feller', centreOf(wood))).toEqual({ ok: true, notes: ['region_threatened'] });
-    expect(checkRole(s0, 'shem', 'feller', centreOf(woodIn(s0, 'home_valley')))).toEqual({ ok: true, notes: [] });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(wood))).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['river_bend'] });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(woodIn(s0, 'home_valley')))).toEqual({ ok: true, notes: [], consentFor: [] });
     expect(checkRole(s0, 'shem', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
     expect(refusal(s0, give('shem'))).toBe('region_threatened');
     expect(refusal(s0, give('shem', false))).toBe('region_threatened');
@@ -264,7 +265,7 @@ describe('rules sections 4 to 6: nobody enters a threatened region unasked', () 
     const s0 = withRegions(base(), { river_bend: 'threatened' });
     const smith = map.smiths.find((h) => regionOf(h) === 'river_bend') as number;
     const order = { kind: 'warn', settlement: smith } as const;
-    expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[] });
+    expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[], consentFor: ['river_bend'] });
     expect(refusal(s0, { type: 'order', member: 'noah', order })).toBe('region_threatened');
     const s = acting(s0, { type: 'order', member: 'noah', order, confirmed: true });
     // The yes is the order's (the lead's decision of 2026-12-08); the view shows it as the member's.

@@ -38,6 +38,7 @@ import { newRtGame } from './newgame.ts';
 import { tick } from './tick.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import { view } from './view.ts';
+import { workPlaceOf, zoneKindOf, zoneRuleOf } from './zones.ts';
 
 /** The state, its members and regions, the routine, the events, the player's actions and the results. */
 export type {
@@ -67,6 +68,7 @@ export type { RtView, RtViewAlert, RtViewMember, RtViewOrder, RtViewRoutine } fr
 export type { RtCampaign, RtCampaignActResult, RtCampaignTickResult, RtRestorePoint, RtSuggestion } from './campaign.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
+export type { ZoneKind, ZoneRule } from './zones.ts';
 export type {
   RtEventId,
   RoleId,
@@ -102,6 +104,10 @@ export type {
  *   order is taken), STAY_STAGES (where the coming home stands), GATHERING_STAGES (talking,
  *   comforting) and ROUTINE_REFUSALS; step 21: ROLE_NOTES (what is said before a role or zone is
  *   taken) and RECALL_REFUSALS.
+ * - Step 22c, what a role takes (rules sections 4 and 5): zoneRuleOf(role) (whether it works in a zone:
+ *   `needed`, `optional`, `fields` or `none`), zoneKindOf(role) (the land its zone takes in: `wood`,
+ *   `tar`, `fields`, `piles`, or null), workPlaceOf(role) (the hex a role without a zone works at: the
+ *   `ark` hex, or `home` for the storekeeper; null for a role with a zone).
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -135,6 +141,9 @@ export const rt = Object.freeze({
   ROUTINE_REFUSALS,
   ROLE_NOTES,
   RECALL_REFUSALS,
+  zoneRuleOf,
+  zoneKindOf,
+  workPlaceOf,
 });
 
 /**
