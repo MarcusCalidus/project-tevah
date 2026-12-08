@@ -33,7 +33,9 @@ describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i) and deci
     expect(WINDOW).toBe(THREAT_WINDOW_SEASONS * SEASON_TICKS);
     expect(PINNED_BY_WINDOW[600]).toEqual(PINNED_BY_WINDOW[1200]);
     expect(Math.max(...PINNED.map((t) => t.worstOut))).toBe(334);
-    expect(Math.max(...PINNED.map((t) => t.worstOut))).toBeLessThanOrEqual(WINDOW);
+    // Within four fifths of the window, as network.test.ts (b) holds for one region alone: so with three
+    // and more regions threatened or unsafe too, wherever the rule lets them be.
+    expect(Math.max(...PINNED.map((t) => t.worstOut))).toBeLessThanOrEqual((4 / 5) * WINDOW);
     expect(Math.max(...PINNED.map((t) => t.worstHome))).toBe(751);
   });
 
