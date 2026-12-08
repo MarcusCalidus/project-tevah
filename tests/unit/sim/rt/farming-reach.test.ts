@@ -149,7 +149,7 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
     // Seed 1, the household's routine arranged at tick 0 (the family comes home at the start of
     // `fallow` in seasons 11 and 23, called home from the harvest before it); Shem the only farmer,
     // on the farthest field, hex 131, the household's only field; the larder full, the regions still.
-    // Since decision 192 (a season of 600 ticks) and the balance of step 22b (farming 1.5 times as fast)
+    // Since decision 192 (a season of 600 ticks) and balance pass 4 (farming at tier 1’s rate)
     // he reaps the crop of his own sowing and carries it home before the call: so the crop left at the
     // field when the family is called home is laid there in the last tick of the harvests of seasons 10
     // and 22 (LEFT, what he left there with a season of 300 ticks).
