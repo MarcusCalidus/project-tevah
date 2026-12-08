@@ -533,9 +533,13 @@ export function zoneFlatHalfWidth(planPpu: number): number {
   return zoneHalfWidth(planPpu);
 }
 
-/** How strongly the draped outline is drawn at a scale: fainter close up (where it is wide on the screen) than far. */
+/**
+ * How strongly the draped outline is drawn at a scale: fainter close up (where it is wide on the
+ * screen) than far. Close up 0.72 (it was 0.6 until the pictures of step 24 showed its dabs barely
+ * readable on grass there).
+ */
 export function zoneDrapedStrength(pxPerUnit: number): number {
-  return 0.85 - 0.25 * smoothstep(150, 650, pxPerUnit);
+  return 0.85 - 0.13 * smoothstep(150, 650, pxPerUnit);
 }
 
 // ----- Where an outline may lie -----
