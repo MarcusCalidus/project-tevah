@@ -2,7 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RtController } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { seasonKey, unityKey } from '../../../src/i18n/keys.ts';
-import { DESIGN_PARAMETERS, SEASONS, rt } from '../../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
+import { zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -176,7 +177,7 @@ describe('the season in a few lines', () => {
   it('stands when the game paused at a season\'s end, holds no count, and closing it does not start time', async () => {
     await closePanels();
     await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
-    let left = 400;
+    let left = rt.SEASON_TICKS + 100;
     while (left > 0 && !controller.clock().pausedBy.some((p) => p.cause === 'season_end')) {
       const result = await controller.step(left);
       left -= result.ran;
@@ -239,8 +240,9 @@ const noMap = () => ({
 const live = (): string => q('[data-live="rt"]').textContent;
 
 /**
- * Seed 12 to its alert along the lower river (about tick 1800): four work the fields, Ham explores towards the river, and Shem fells in
- * a wood there (hex 350), so the alert names him.
+ * Seed 12 to its alert along the lower river (with step 22b's values, at the end of the sixth season, tick 3600): four work the fields,
+ * Ham explores towards the river, and Shem fells in a wood there (hex 350), so the alert names him. Found through the controller: a
+ * survey of seeds 1 to 60 with this household over twelve seasons (seeds 5, 14, 28, 32, 33, 42, 51, 52 and 57 bring the same alert).
  */
 async function toAlert(): Promise<void> {
   await ready();
@@ -251,8 +253,10 @@ async function toAlert(): Promise<void> {
   await settle();
   await closePanels();
   expect((await controller.dispatch({ type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).ok).toBe(true);
-  await stepUntil(controller, (pause) => pause.cause === 'alert', 3000);
+  await stepUntil(controller, (pause) => pause.cause === 'alert', 8 * rt.SEASON_TICKS);
   await settle();
+  const named = controller.view()?.alerts.some((alert) => alert.members.length > 0) ?? false;
+  expect(named, `seed 12 no longer brings an alert that names a member by tick ${8 * rt.SEASON_TICKS}: find another seed`).toBe(true);
 }
 
 describe('the commission', () => {
@@ -269,8 +273,8 @@ describe('the commission', () => {
 describe('a failure (rules section 13)', () => {
   it('can be answered by staying where the game went back to: the panel closes, the game stays paused there, and Space resumes it', async () => {
     await ready();
-    // Nobody works the fields: the food runs out.
-    await stepUntil(controller, (pause) => pause.cause === 'failure', 2400);
+    // Nobody works the fields: the food runs out (seed 12: at the end of the fifth season).
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
     await settle();
     expect(controller.failure()?.failure.id).toBe('food_out');
     expect(root.dataset['panel']).toBe('failure');
@@ -423,7 +427,8 @@ describe('a list of places', () => {
     mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(wood) });
     await closePanels();
     const check = controller.checkRole('japheth', 'feller', wood);
-    expect(check?.ok === true && check.notes).toEqual(['region_threatened']);
+    // The question names exactly the regions the controller gives the yes for.
+    expect(check?.ok === true && check.consentFor).toEqual(['lower_river']);
     q('.rt-member[data-member="japheth"]').click();
     await settle();
     q('.rt-side [data-focus="role:feller"]').click();
@@ -454,11 +459,35 @@ describe('a list of places', () => {
   });
 });
 
+describe('the yes for land under threat is the controller\'s to ask for', () => {
+  it('a wood of the threatened region whose land reaches into safe land needs no yes: no question, the zone is set at once', async () => {
+    await toAlert();
+    await closePanels();
+    const view = controller.view() as RtView;
+    // The list's places in the lower river: each group of woods there reaches into land of a safe region (seed 12, the engine's answer).
+    const places = zonePlaces(view, 'feller');
+    const index = places.findIndex((place) => place.point && getMap().hexes[rt.hexAt(place.point)]?.region === 'lower_river');
+    expect(index, 'a wood of the lower river in the list').toBeGreaterThanOrEqual(0);
+    const place = places[index]!;
+    const check = controller.checkRole('japheth', 'feller', place.point);
+    expect(check?.ok === true && check.consentFor).toEqual([]);
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    q('.rt-side [data-focus="role:feller"]').click();
+    await settle();
+    root.querySelectorAll('.rt-side .rt-places .rt-choice')[index]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    const japheth = controller.view()?.members.find((m) => m.id === 'japheth');
+    expect([japheth?.role, japheth?.zone]).toEqual(['feller', place.point]);
+  });
+});
+
 describe('notices', () => {
   it('of an event says its line when it comes, and stays through the next season until it is dismissed', async () => {
     await ready();
-    // Seed 12: the season's last tick (299) threatens the upper river and tells unity in a word, in one moment; the next season begins.
-    await stepThrough(controller, 300 - (controller.view()?.tick ?? 0));
+    // Seed 12: the first season's last tick threatens the upper river and tells unity in a word, in one moment; the next season begins.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
     await settle();
     expect(controller.view()?.season).toBe('growing');
     const notice = q('.rt-notice.is-event');

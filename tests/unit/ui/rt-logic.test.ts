@@ -25,7 +25,9 @@ import { EVENT_IDS, getMap, rt } from '../../../src/sim/index.ts';
 import type { RtEvent, RtView, RtViewMember } from '../../../src/sim/index.ts';
 import { keysOf, pauseKey, rtControllerRefusalKey, savingLineKey, say } from '../../../src/ui/rt/keys.ts';
 import { eventLine, pauseLine, seasonLines, tileModel, timeModel } from '../../../src/ui/rt/logic.ts';
-import { explorePlaces, listHeading, settlementPlaces, workLine, workPlace, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { explorePlaces, listHeading, roleHasZone, settlementPlaces, workLine, workPlace, zoneOptional, zonePlaces } from '../../../src/ui/rt/places.ts';
+import type { ZoneQueries } from '../../../src/ui/rt/places.ts';
+import { readFileSync, readdirSync } from 'node:fs';
 import { harness, started } from '../app/rt/helpers.ts';
 
 /*
@@ -112,7 +114,7 @@ describe('a tile', () => {
 
   it('marks carrying, being called home, being cut off and being named in an open alert, each with its words', () => {
     const model = tileModel(member({ role: 'feller', doing: 'carry', why: null, load: { cargo: 'logs', amount: 3 } as RtViewMember['load'], recalled: true, cutOff: true }), {
-      alerts: [{ region: 'lower_river', members: ['shem'] }],
+      alerts: [{ region: 'lower_river', members: ['shem'], unsafeAfter: { season: 'growing', year: 2 } }],
     });
     expect(model.why).toBeNull();
     expect(model.marks.map((m) => m.id)).toEqual(['carrying', 'recalled', 'cut_off', 'alert']);
@@ -279,5 +281,35 @@ describe('where a member works, and the heading of a list', () => {
     expect(listHeading({ kind: 'order', order: 'visit_smith' }).key).toBe('ui.rt.member.list_visit_smith');
     expect(listHeading({ kind: 'order', order: 'explore' }).key).toBe('ui.rt.member.list_explore');
     for (const key of ['places_for', 'places_for_order']) expect(has(`ui.rt.member.${key}`)).toBe(false);
+  });
+});
+
+describe('what a role takes is the simulation\'s answer', () => {
+  it('lists, headings and "works at" lines follow the three queries, even where they answer differently from today\'s rules', async () => {
+    const controller = await started(harness(), 12);
+    const view = controller.view() as RtView;
+    // A world where the feller works at home with no zone, the hewer must work in tar, and the storekeeper may fetch from any pile.
+    const fake: ZoneQueries = {
+      zoneRuleOf: (role) => (role === 'feller' ? 'none' : role === 'hewer' ? 'needed' : role === 'storekeeper' ? 'optional' : rt.zoneRuleOf(role)),
+      zoneKindOf: (role) => (role === 'feller' ? null : role === 'hewer' ? 'tar' : role === 'storekeeper' ? 'piles' : rt.zoneKindOf(role)),
+      workPlaceOf: (role) => (role === 'feller' ? getMap().home : role === 'hewer' || role === 'storekeeper' ? null : rt.workPlaceOf(role)),
+    };
+    expect([roleHasZone('feller', fake), roleHasZone('hewer', fake), zoneOptional('storekeeper', fake)]).toEqual([false, true, true]);
+    expect(zonePlaces(view, 'feller', fake)).toEqual([]);
+    expect(workLine('feller', null, fake).key).toBe('ui.rt.member.works_home');
+    expect(workPlace('feller', null, fake).key).toBe('ui.rt.place.home');
+    expect(listHeading({ kind: 'role', role: 'hewer' }, fake).key).toBe('ui.rt.member.list_tar_gatherer');
+    expect(zonePlaces(view, 'hewer', fake)).toEqual(zonePlaces(view, 'tar_gatherer'));
+    expect(zonePlaces(view, 'storekeeper', fake)[0]?.label.key).toBe('ui.rt.place.any_pile');
+    expect(workLine('storekeeper', null, fake).key).toBe('ui.rt.member.works_any_pile');
+  });
+
+  it('the interface holds no table of roles and their land: no role is named in its code but where the words of a role are looked up', () => {
+    const dir = new URL('../../../src/ui/rt/', import.meta.url);
+    const roles = rt.ROLES.map((role) => `'${role}'`);
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.ts'))) {
+      const text = readFileSync(new URL(file, dir), 'utf8');
+      for (const role of roles) expect(text.includes(role), `${file} names ${role}`).toBe(false);
+    }
   });
 });

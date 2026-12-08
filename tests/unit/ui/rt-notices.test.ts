@@ -1,6 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HeldFailure, TickedEvent } from '../../../src/app/rt-interface.ts';
-import { setLanguage } from '../../../src/i18n/index.ts';
+import { setLanguage, t } from '../../../src/i18n/index.ts';
+import { seasonKey } from '../../../src/i18n/keys.ts';
+import { say } from '../../../src/ui/rt/keys.ts';
+import type { Said } from '../../../src/ui/rt/keys.ts';
 import type { RtEvent, RtView } from '../../../src/sim/index.ts';
 import { installFakeDom } from './fake-dom.ts';
 
@@ -87,11 +90,26 @@ describe('notices of events', () => {
   });
 
   it('an alert never gives way, however many plain notices come', () => {
-    const view = { ...VIEW, alerts: [{ region: 'lower_river', members: ['shem', 'ham', 'japheth', 'ham_wife', 'japheth_wife'] }] } as unknown as RtView;
+    const view = { ...VIEW, alerts: [{ region: 'lower_river', members: ['shem', 'ham', 'japheth', 'ham_wife', 'japheth_wife'], unsafeAfter: { season: 'harvest', year: 3 } }] } as unknown as RtView;
     const many = Array.from({ length: notices.MAX_PLAIN * 2 }, (_, i) => learned(i + 1));
     const list = models(many, { view });
     expect(list[0]?.id).toBe('alert:lower_river');
     expect(list[0]?.named).toHaveLength(5);
+  });
+});
+
+describe("an alert's window", () => {
+  it('is told in the calendar\'s words, the season by name and the year, with no other number, in both languages', () => {
+    const view = { ...VIEW, alerts: [{ region: 'upper_river', members: [], unsafeAfter: { season: 'fallow', year: 7 } }] } as unknown as RtView;
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      const alert = models([], { view }).find((m) => m.kind === 'alert') as Model & { window?: { key: string } };
+      const line = say(alert.window as Said);
+      expect(line).toContain(t(seasonKey('fallow')));
+      expect(line.replace('7', '')).not.toMatch(/\d/);
+      expect(line).toMatch(/\b7\b/);
+    }
+    setLanguage('en');
   });
 });
 

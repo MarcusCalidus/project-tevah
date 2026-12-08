@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepUntil, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -133,7 +133,7 @@ for (const lang of languages) {
       // A wood along the lower river, once explored (getMap: hex 350 lies there).
       expect(getMap().hexes[350]?.region).toBe('lower_river');
       expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
-      const tick = await stepUntil(page, 'alert', 3000);
+      const tick = await stepToAlert(page);
       await closeEvents(page);
       const region = await page.evaluate(() => (window as Window).__tevahRt?.view()?.alerts.find((a) => a.members.length > 0)?.region);
       expect(region, `an alert by tick ${tick}`).toBe('lower_river');
@@ -172,7 +172,7 @@ for (const lang of languages) {
       await closeEvents(page);
       const five = ['shem', 'ham', 'ham_wife', 'japheth', 'japheth_wife'] as const;
       for (const member of five) expect(await dispatch(page, { type: 'set_role', member, role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
-      await stepUntil(page, 'alert', 3000);
+      await stepToAlert(page);
       await closeEvents(page);
       const names = page.locator('.rt-notice[data-notice="alert:lower_river"] .rt-named-member');
       await expect(names).toHaveText(five.map((member) => text(lang, `member.${member}`)));
@@ -193,8 +193,8 @@ for (const lang of languages) {
       await openRt(page, lang);
       await readCommission(page, lang);
       await dispatch(page, { type: 'set_option', option: 'pause_at_season_end', on: true });
-      const tick = await stepUntil(page, 'season_end', 400);
-      expect(tick).toBe(300);
+      const tick = await stepUntil(page, 'season_end', SEASON + 100);
+      expect(tick).toBe(SEASON);
       await closeEvents(page);
       const dialog = panel(page, 'season');
       await expect(dialog).toBeVisible();
@@ -214,7 +214,7 @@ for (const lang of languages) {
       await openRt(page, lang);
       await readCommission(page, lang);
       // Nobody works the fields: the food runs out.
-      await stepUntil(page, 'failure', 2400);
+      await stepUntil(page, 'failure', 8 * SEASON);
       const dialog = panel(page, 'failure');
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('.sheet-title')).toHaveText(text(lang, 'failure.headline'));
@@ -249,7 +249,7 @@ for (const lang of languages) {
     test('a failure offers an earlier year, and taking it leaves the game paused by the player there', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);
-      await stepUntil(page, 'failure', 2400);
+      await stepUntil(page, 'failure', 8 * SEASON);
       const dialog = panel(page, 'failure');
       await expect(dialog).toBeVisible();
       const first = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers[0]);
@@ -268,14 +268,14 @@ for (const lang of languages) {
     test('a reload brings the game back where it was saved, with the screen on it', async ({ page }) => {
       await openRt(page, lang, '');
       await readCommission(page, lang);
-      const tick = await stepUntil(page, 300, 400);
-      expect(tick).toBe(300);
+      const tick = await stepUntil(page, SEASON, SEASON + 100);
+      expect(tick).toBe(SEASON);
       await closeEvents(page);
       await page.evaluate(() => (window as Window).__tevahRt?.flush());
       await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
       await page.reload();
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-      await expect(screen(page)).toHaveAttribute('data-rt-tick', '300');
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', String(SEASON));
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
       await expect(page.locator('.rt-ring')).toHaveAttribute('data-season', 'growing');
       await expect(page.locator('.rt-calendar-words b')).toHaveText(text(lang, 'ui.hud.year').replace('{year}', '1'));
