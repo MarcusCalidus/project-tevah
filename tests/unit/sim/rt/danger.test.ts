@@ -83,6 +83,8 @@ describe('rules section 11: whom an alert concerns', () => {
     if (!r.ok) return;
     expect(r.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain', concerns: false } });
     expect(r.state.alerts.find((a) => a.region === 'eastern_plain')).toEqual({ region: 'eastern_plain', members: [] });
+    // Its recall has nobody to bring home.
+    expect(refusal(r.state, { type: 'recall', region: 'eastern_plain' })).toBe('no_alert');
   });
 
   it('concerns a member on a walk whose route leads through the region', () => {
