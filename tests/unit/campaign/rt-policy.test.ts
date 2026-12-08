@@ -152,3 +152,24 @@ describe('while pitch workers are planned, one hauler has a zone at the tar pit'
     expect(after.members.filter((m) => m.role === 'hauler' && m.zone !== null)).toEqual([]);
   });
 });
+
+describe('the fellers move on while their wood still has body', () => {
+  // The fellers' wood is the forest nearest the building ground; one feller fells a season's work (15 logs) a season.
+  const sight0 = sightOf(base);
+  const nearest = [...map.forests].filter((h) => sight0.ticks(map.ark, h) !== null).sort((a, b) => (sight0.ticks(map.ark, a) ?? 0) - (sight0.ticks(map.ark, b) ?? 0))[0] as number;
+  const current = rt.centreOf(nearest);
+  const season = internals.seasonFelling(1);
+  /** `base` with the current wood's land holding `logs` in all, spread evenly. */
+  const holding = (logs: number): RtState => {
+    const land = internals.woodLand(sightOf(base), current);
+    return { ...base, timber: base.timber.map((t, h) => (land.includes(h) ? logs / land.length : t)) };
+  };
+
+  it('a wood with two seasons of felling left is left for one that holds a year’s', () => {
+    expect(internals.chooseWood(sightOf(holding(2 * season)), current, 1)).not.toEqual(current);
+  });
+
+  it('a wood that holds a year’s felling is kept', () => {
+    expect(internals.chooseWood(sightOf(holding(5 * season)), current, 1)).toEqual(current);
+  });
+});

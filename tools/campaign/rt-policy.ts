@@ -494,16 +494,19 @@ function woodZone(sight: Sight, point: RtPoint): { readonly land: readonly numbe
 }
 
 /**
- * The fellers' wood. Kept while it holds at least a season's felling for them (a season's work at `fell` × FELL_FACTOR each) and none
- * of its land lies in a region that is not safe; otherwise the nearest wood to the building ground (by the way's
- * ticks: the haul is the long walk) that holds a year's felling for them, all of it in safe land; failing that, the
- * safe wood with the most timber. Null when no wood with timber is known.
+ * The fellers' wood. Kept while it holds at least a year's felling for them (a season's work at `fell` × FELL_FACTOR
+ * each, four seasons: the timber the player sees standing on its explored land) and none of its land lies in a region
+ * that is not safe; otherwise the nearest wood to the building ground (by the way's ticks: the haul is the long walk)
+ * that holds a year's felling for them, all of it in safe land; failing that, the safe wood with the most timber. Null
+ * when no wood with timber is known. Kept down to a season's felling instead, a wood was worked to crumbs (pieces that
+ * had regrown a few logs) before the fellers moved on, and haulers fetched piles of under 20 logs (P7 of the fourth
+ * pass, candidate A: 61 % of the loads of logs; the what-if with a year's felling: 24.3 logs a load against 20.5).
  */
 function chooseWood(sight: Sight, current: RtPoint | null, fellers: number): RtPoint | null {
   const season = Math.max(1, fellers) * seasonWork('fell') * RULES.FELL_FACTOR;
   if (current) {
     const zone = woodZone(sight, current);
-    if (zone.safe && zone.timber >= season) return current;
+    if (zone.safe && zone.timber >= season * SEASONS_PER_YEAR) return current;
   }
   let near: { point: RtPoint; ticks: number } | null = null;
   let most: { point: RtPoint; timber: number } | null = null;
@@ -1290,4 +1293,22 @@ export const CARELESS: readonly PolicyDef[] = [
 export const POLICIES: readonly PolicyDef[] = [CAREFUL, ...CARELESS];
 
 /** The policy's parts, for the unit tests and the harness's own checks. */
-export const internals = { Sight, planComfort, buildYearsLeft, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };
+export const internals = {
+  Sight,
+  planComfort,
+  buildYearsLeft,
+  seasonFelling: (fellers: number) => Math.max(1, fellers) * seasonWork('fell') * RULES.FELL_FACTOR,
+  woodLand: (sight: Sight, point: RtPoint) => woodZone(sight, point).land,
+  workLeft,
+  apportion,
+  planFarming,
+  fieldPoints,
+  chooseWood,
+  choosePit,
+  foodAfter,
+  yearNeed,
+  planDesign,
+  planRecall,
+  heldMembers,
+  cutValues,
+};
