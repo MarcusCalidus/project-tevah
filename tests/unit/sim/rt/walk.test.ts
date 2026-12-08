@@ -11,7 +11,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { setOff, sightFrom, speedInto, walkTick } from '../../../../src/sim/rt/walk.ts';
 import { stretchLength } from '../../../../src/sim/rt/zones.ts';
-import { acting, allExplored, at, fedGame, hexOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
+import { acting, allExplored, at, careful, fedGame, hexOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
 const map = getMap();
 const regionOf = (h: number): RegionId => map.hexes[h]?.region as RegionId;
@@ -149,6 +149,8 @@ describe('rules sections 2 and 3: nobody walks on water, unexplored or closed la
     );
     const changes = new Set<string>();
     for (let t = 0; t < 24 * SEASON_TICKS; t++) {
+      // Step 21: the alerts are answered as a careful player does, so that nobody is in danger.
+      s = careful(s);
       const r = tick(s);
       if (!r.ok) throw new Error(JSON.stringify(r.failure));
       const next = r.state;
@@ -161,7 +163,7 @@ describe('rules sections 2 and 3: nobody walks on water, unexplored or closed la
         const h0 = hexOf(s, m.id);
         const h1 = hexOf(next, m.id);
         if (regionOf(h0) !== regionOf(h1)) {
-          // A member crosses into another region only while it is safe.
+          // A member crosses into another region only while it is safe (nobody has said yes to a threatened one here).
           const status = s.regions.find((x) => x.id === regionOf(h1))?.status;
           expect(status, `${m.id} into ${regionOf(h1)} at tick ${s.tick}`).toBe('safe');
         }
@@ -207,7 +209,7 @@ describe('rules section 2: land is explored as the members walk', () => {
 });
 
 describe('rules section 3: a stretch closed at both ends', () => {
-  it('holds the member where they stand, with a reason of its own, until a way opens (step 21’s safety check comes first in play)', () => {
+  it('holds the member where they stand, cut off, until a way opens (in play the safety check comes first: only a state built by a test is held so)', () => {
     const open = allExplored(fedGame(6));
     const net = buildNetwork(open.explored, open.regions);
     // Two neighbouring hexes inside the river bend, on the network's way between them.
@@ -220,7 +222,7 @@ describe('rules section 3: a stretch closed at both ends', () => {
     let s = start;
     for (let i = 0; i < 5; i++) {
       s = run(s, 1);
-      expect(member(s, 'shem')).toMatchObject({ where: { kind: 'way', from: a, to: b, mm: 5000 }, doing: 'walk_to_work', why: 'no_way_out' });
+      expect(member(s, 'shem')).toMatchObject({ where: { kind: 'way', from: a, to: b, mm: 5000 }, doing: 'walk_to_work', why: 'cut_off' });
     }
     // The region safe again: the walk goes on.
     const safe = run(withRegions(s, { river_bend: 'safe' }), 1);

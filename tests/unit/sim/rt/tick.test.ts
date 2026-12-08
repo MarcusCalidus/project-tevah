@@ -12,7 +12,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { unityWordOf } from '../../../../src/sim/work.ts';
 import { map } from '../helpers.ts';
-import { allExplored, fedGame, fnv1a, lastTickOf, patchRt, run, runUntil, toSmith } from './helpers.ts';
+import { allExplored, careful, fedGame, fnv1a, lastTickOf, patchRt, run, runUntil, toSmith } from './helpers.ts';
 
 /** True if a value is plain JSON data: no undefined, functions, classes, Map, Set, Date, NaN or Infinity. */
 function isPlainJson(value: unknown): boolean {
@@ -52,8 +52,12 @@ describe('a new campaign in real time', () => {
         order: null,
         repairs: [],
         lastWarnSeason: -1,
+        consent: [],
+        recall: null,
       });
     }
+    // Step 21: no region is threatened in tier 1's new game, so no alert is open.
+    expect(rt.alerts).toEqual([]);
     for (const key of ['seed', 'complete', 'smithOfferTold', 'recentBuilt', 'stock', 'tools', 'piles', 'timber', 'explored', 'violence', 'namedEvents', 'unity', 'disagreement', 'skillPoints', 'learned', 'design', 'passed', 'built', 'lastEvents', 'worshipNeglect', 'restNeglect', 'preparedUntil'] as const) {
       expect(rt[key], key).toEqual(g[key]);
     }
@@ -233,6 +237,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
         moves.push({ type: 'set_zone', member: m.id, zone: centreOf(best) });
       }
       if (s.disagreement && s.talk === null) moves.push({ type: 'talk' });
+      // Step 21: the alerts answered as a careful player does, at the season's start after them.
+      s = careful(s);
       const at = { ...actions, [s.tick]: [...(actions[s.tick] ?? []), ...moves] };
       const visit = toSmith(s);
       if (visit) at[s.tick] = [...(at[s.tick] ?? []), visit];
@@ -249,12 +255,14 @@ describe('rules section 16: the same seed and the same actions give the same gam
     }
     expect(s.tick).toBe(24000);
     // The thresholds are set from what this run gives (measured 2026-12-08, with the routine of step 20,
-    // its calendar, and an evening put off while a member is cut off holding nobody and held at the next
-    // `fallow`: beams 706; practice in fell 35.0 for noah, haul 56.6 for ham, hew 17.9 for japheth, tar
-    // 48.0 for ham_wife), each with a margin of about a sixth below it. The three hewers share the logs
-    // the haulers bring, which is why the hewer's practice is the lowest.
-    expect(s.stock.beams).toBeGreaterThan(585);
-    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 47], ['japheth', 'hew', 14], ['ham_wife', 'tar', 40]] as const) {
+    // its calendar, and step 21's alerts answered by a recall, the recalled given their role again at
+    // the next season's start where it needs no yes: beams 752; practice in fell 34.8 for noah, haul
+    // 54.9 for ham, hew 18.9 for japheth, tar 38.0 for ham_wife, whose pit lies in a region that is
+    // threatened and then unsafe for a while: she waits recalled at home, where step 20 had her work
+    // on to the end of the window), each with a margin of about a sixth below it. The three hewers
+    // share the logs the haulers bring, which is why the hewer's practice is the lowest.
+    expect(s.stock.beams).toBeGreaterThan(627);
+    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 47], ['japheth', 'hew', 15], ['ham_wife', 'tar', 31]] as const) {
       expect(s.members.find((m) => m.id === id)?.practice[group], id).toBeGreaterThan(least);
     }
     // Unity left to the routine: the word at the end, and every word on the way, close or steady.
@@ -463,7 +471,9 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(s.design.coating_sides).toBe('both');
     expect(isPlainJson(s)).toBe(true);
     // This guards the engine across machines (CI runs it on another processor). Change the constant
-    // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(s))).toBe('55b63406');
+    // only together with a rule or a rule value, and say so in the commit. Step 21 added the open
+    // alerts, each member's yes and recall, and whether an alert concerns anybody to the state; the
+    // run itself did not change (with those left out, the text still gives step 20's 55b63406).
+    expect(fnv1a(JSON.stringify(s))).toBe('7c8e3ba7');
   });
 });

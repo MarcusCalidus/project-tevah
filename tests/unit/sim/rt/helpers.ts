@@ -171,8 +171,8 @@ export function play(
 
 /**
  * A careful player's visit to the smith: a set of tools that is `worn` or `blunt` and not on its way is
- * taken by a hauler without an order to the first smith (by hex) the order may be given to; null when
- * none is due or none can go.
+ * taken by a hauler without an order to the first smith (by hex) the order may be given to without
+ * the player's yes for a threatened region (step 21); null when none is due or none can go.
  */
 export function toSmith(s: RtState): RtAction | null {
   const sets = TOOL_SETS.filter((set) => toolWordOf(s.tools[set]) !== 'sharp' && !s.members.some((m) => setsAway(m).includes(set)));
@@ -180,8 +180,51 @@ export function toSmith(s: RtState): RtAction | null {
   for (const m of s.members.filter((x) => x.role === 'hauler' && x.order === null)) {
     for (const settlement of getMap().smiths) {
       const order = { kind: 'visit_smith', settlement, sets } as const;
-      if (checkOrder(s, m.id, order).ok) return { type: 'order', member: m.id, order };
+      const check = checkOrder(s, m.id, order);
+      if (check.ok && !check.notes.includes('region_threatened')) return { type: 'order', member: m.id, order };
     }
   }
   return null;
+}
+
+/**
+ * Step 21: a careful player's answer to the alerts (rules section 11). Every open alert that concerns
+ * a member who is not recalled is answered at once with a recall of everybody it concerns (one tap on
+ * the notice); and at a season's start (`regive`), a recalled member who is home gets the role and
+ * zone they had again where that needs no yes (their work then lies outside the threatened land, or
+ * they wait at home), so that the household works on. Refusals are passed over.
+ */
+export function careful(state: RtState, regive = state.tick % SEASON_TICKS === 0): RtState {
+  let s = state;
+  for (const a of s.alerts) {
+    if (!a.members.some((id) => member(s, id).recall === null)) continue;
+    const done = act(s, { type: 'recall', region: a.region });
+    if (done.ok) s = done.state;
+  }
+  if (!regive) return s;
+  for (const m of s.members) {
+    if (m.recall === null || m.role === null || !isHome(s, m.id)) continue;
+    const done = act(s, { type: 'set_role', member: m.id, role: m.role, zone: m.zone });
+    if (done.ok) s = done.state;
+  }
+  return s;
+}
+
+/** `play` with the alerts answered before every tick as a careful player does (`careful`). */
+export function playCareful(
+  start: RtState,
+  until: number,
+  each?: (before: RtState, after: RtState, events: readonly RtEvent[]) => void,
+): { state: RtState; events: { tick: number; event: RtEvent }[] } {
+  let s = start;
+  const events: { tick: number; event: RtEvent }[] = [];
+  while (s.tick < until) {
+    s = careful(s);
+    const result = tick(s);
+    if (!result.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(result.failure)}`);
+    for (const event of result.events) events.push({ tick: s.tick, event });
+    each?.(s, result.state, result.events);
+    s = result.state;
+  }
+  return { state: s, events };
 }

@@ -8,10 +8,12 @@ import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { nextDue, nextFallow, ticksHome } from '../../../../src/sim/rt/routine.ts';
+import { tick } from '../../../../src/sim/rt/tick.ts';
 import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
-import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtEvent, RtMember, RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
-import { ACCOUNT, acting, allExplored, allHome, isHome, member, patchRt, play, PRAYER, runUntil, stillRegions, withMembers, withRegions } from './helpers.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
+import { ACCOUNT, acting, allExplored, allHome, isHome, lastTickOf, member, patchRt, play, playCareful, PRAYER, runUntil, stillRegions, withMembers, withRegions } from './helpers.ts';
 
 const map = getMap();
 /** Seed 2968: no disagreement begins, and river_bend (its settlement has a smith) draws no threat, in seasons 0 to 55. */
@@ -275,7 +277,8 @@ describe('rules section 7: never without all eight', () => {
     expect(late.events.filter((e) => e.event.id === 'worship')).toEqual([]);
     expect([...stays]).not.toContain('called');
     expect(late.state.routine.stay).toBe('put_off');
-    expect(member(late.state, 'japheth_wife')).toMatchObject({ doing: 'idle', why: 'no_way' });
+    // Step 21: one rule for a member with no way home (rules section 11): she waits, cut off.
+    expect(member(late.state, 'japheth_wife')).toMatchObject({ doing: 'idle', why: 'cut_off' });
     // Work goes on: the fellers and the hewer at their work, not at home.
     for (const id of ['noah', 'shem', 'japheth'] as const) expect(isHome(late.state, id), id).toBe(false);
     // The seasons count as kept meanwhile: the evening is called and put off, not neglected.
@@ -513,51 +516,72 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(m.lowest.larder).toBeGreaterThan(10);
   });
 
-  it('seed 7: the evening put off while a feller is cut off holds nobody; held at the next `fallow`, after year 7 is sown and reaped; fed for twelve years', () => {
-    // What happens, and is asserted here (the step-21 safety check and recall are not built yet):
-    // shem's wood zone reaches into the lower river; it becomes threatened at the end of season 19
-    // and unsafe at the end of season 21 with him inside: he has no way home. The coming home due at
-    // season 23 is called at tick 6650 and put off at once: nobody is held, year 7 (season 24) is
-    // sown. The lower river is safe again at the end of season 25 (tick 7799): the coming home becomes
-    // due at the start of year 7's `fallow` (season 27, tick 8100); the harvest of season 26 is reaped;
-    // the family is called in time and the evening is held at 8100, the rest ends at 8390, and the next
-    // is the calendar's season 35. The household is fed for twelve years. (In the full game shem inside
-    // a region when it becomes unsafe fails with `member_in_danger` at the end of season 21, and the
-    // recall answers the alert.)
+  it('seed 7: the alert at the end of season 19 concerns shem, whose wood reaches into the lower river; left there, he is inside when it becomes unsafe, and the season fails', () => {
+    // Step 21 replaces step 20's stand-in (which let him stand there, cut off): the safety check.
+    let s = carefulGame(7);
+    let alert: RtEvent | null = null;
+    for (;;) {
+      const r = tick(s);
+      if (!r.ok) {
+        expect(s.tick).toBe(lastTickOf(21));
+        expect(r.failure).toEqual({ id: 'member_in_danger', params: { member: 'shem', region: 'lower_river', count: 1 } });
+        break;
+      }
+      alert = r.events.find((e) => e.id === 'region_threatened' && e.params.region === 'lower_river') ?? alert;
+      if (s.tick === lastTickOf(19)) expect(r.state.alerts.find((a) => a.region === 'lower_river')?.members).toContain('shem');
+      s = r.state;
+      expect(s.tick).toBeLessThan(22 * SEASON_TICKS);
+    }
+    expect(alert).toEqual({ id: 'region_threatened', params: { region: 'lower_river', concerns: true } });
+  });
+
+  it('seed 7: recalled at the alert, shem is home before the lower river becomes unsafe; given his zone again, he works its land outside the river and never goes in; the evenings are held on the calendar; fed for twelve years', () => {
     const m = sowingAndLarder();
     const stays: [number, string, number][] = [];
-    const reaped: Record<number, number> = {};
     const events: { tick: number; id: string; region: unknown }[] = [];
-    const { state } = play(carefulGame(7), 48 * SEASON_TICKS, {}, (before, after, told) => {
+    let home = -1;
+    let ended = -1;
+    let inside = 0;
+    let left = true;
+    const { state } = playCareful(carefulGame(7), 48 * SEASON_TICKS, (before, after, told) => {
       m.each(before, after);
       if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay, after.routine.dueSeason]);
-      const season = Math.floor(before.tick / SEASON_TICKS);
-      if (seasonOfTick(before.tick) === 'harvest') reaped[season] = Math.max(reaped[season] ?? 0, after.fields.reduce((a, f) => a + f.reaped, 0));
       for (const e of told) if (e.id === 'worship' || (e.id.startsWith('region_') && e.params.region === 'lower_river')) events.push({ tick: before.tick, id: e.id, region: e.params.region });
-      // While the coming home is put off nobody is held at home for it.
-      if (after.routine.stay === 'put_off') for (const x of after.members) expect(x.why === 'called_home', `${x.id} at ${before.tick}`).toBe(false);
+      const shem = after.members.find((x) => x.id === 'shem');
+      if (home < 0 && shem?.recall && isHome(after, 'shem')) home = before.tick;
+      if (home >= 0 && ended < 0 && !shem?.recall) ended = before.tick;
+      const region = map.hexes[hexOfMember(shem as RtMember)]?.region;
+      if (region === 'lower_river' && before.tick >= 6000 && before.tick < 7800) inside++;
+      if (region === 'lower_river' && home >= 0 && before.tick < 7800) left = false;
     });
+    // Measured: recalled at tick 6000, the first of season 20, he is home at 6172 (17 seconds), long
+    // before the end of season 21. At the next season's start the careful player gives him his role
+    // and zone again: that ends the recall at once, and he works the zone's land in the home valley;
+    // the lower river is closed to him until it is safe again at the end of season 25. Nobody is cut
+    // off, so the coming home of season 23 is called and held on its date, and the next is the
+    // calendar's season 35.
+    // He was in the lower river when the alert came, and left it within 52 ticks of the recall.
+    expect(home).toBe(6172);
+    expect(inside).toBe(52);
+    expect(left).toBe(true);
+    expect(ended).toBe(6300);
     expect(events.filter((e) => e.tick < 9000)).toEqual([
       { tick: 0, id: 'worship', region: undefined },
       { tick: 3300, id: 'worship', region: undefined },
       { tick: 5999, id: 'region_threatened', region: 'lower_river' },
       { tick: 6599, id: 'region_unsafe', region: 'lower_river' },
+      { tick: 6900, id: 'worship', region: undefined },
       { tick: 7799, id: 'region_safe', region: 'lower_river' },
-      { tick: 8100, id: 'worship', region: undefined },
     ]);
     expect(stays.filter(([t]) => t > 6000 && t < 9000)).toEqual([
-      [6650, 'put_off', 23],
-      [7800, 'none', 27],
-      [7841, 'called', 27],
-      [8100, 'evening', 27],
-      [8220, 'rest', 27],
-      [8390, 'none', 35],
+      [6650, 'called', 23],
+      [6900, 'evening', 23],
+      [7020, 'rest', 23],
+      [7190, 'none', 35],
     ]);
-    // Year 7 sown and reaped, and every year after.
-    expect(m.sown[6]).toBeGreaterThan(30);
-    expect(reaped[26]).toBeGreaterThan(20);
-    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
     expect(state.tick).toBe(48 * SEASON_TICKS);
+    expect(m.sown).toHaveLength(12);
+    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
     expect(m.lowest.larder).toBeCloseTo(10.95, 2);
   });
 });

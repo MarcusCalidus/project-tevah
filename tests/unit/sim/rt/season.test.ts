@@ -111,7 +111,9 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.events).toContainEqual({ id: 'nephilim_event_1', params: { region: 'eastern_plain' } });
-    expect(result.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain' } });
+    // Step 21: the event says whether the alert concerns anybody; all eight are at home in no role.
+    expect(result.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain', concerns: false } });
+    expect(result.state.alerts).toEqual([{ region: 'eastern_plain', members: [] }]);
     expect(result.state.namedEvents).toBe(1);
     const region = result.state.regions.find((r) => r.id === 'eastern_plain');
     expect(region).toEqual({ id: 'eastern_plain', status: 'threatened', changeAt: THREAT_WINDOW_SEASONS, named: true });

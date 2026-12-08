@@ -12,7 +12,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtOrder, RtState, RtWorship } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { toolWordOf } from '../../../../src/sim/work.ts';
-import { ACCOUNT, acting, allExplored, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions, withMembers } from './helpers.ts';
+import { ACCOUNT, acting, allExplored, careful, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions, withMembers } from './helpers.ts';
 
 const map = getMap();
 
@@ -145,6 +145,8 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
       if (checkOrder(s, id, order).ok) actions.push({ type: 'order', member: id, order });
     }
     if (s.disagreement && s.talk === null && rand() < 0.02) actions.push({ type: 'talk' });
+    // Step 21: the alerts answered as a careful player does (the regions take their course).
+    s = careful(s);
     for (const a of actions) {
       const done = act(s, a);
       if (done.ok) s = done.state;
