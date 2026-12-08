@@ -74,7 +74,8 @@ describe('rules section 11: whom an alert concerns (who would be in danger if no
     const alert = r.state.alerts.find((a) => a.region === 'river_bend');
     expect(alert?.members).toEqual(['noah', 'shem']);
     // The view shows it, as the state has it; the recall by region brings the same home.
-    expect(view(r.state).alerts).toContainEqual({ region: 'river_bend', members: ['noah', 'shem'] });
+    // Step 22c: with the season at whose end its window closes, the second after the alert's (rules section 11).
+    expect(view(r.state).alerts).toContainEqual({ region: 'river_bend', members: ['noah', 'shem'], unsafeAfter: { season: 'harvest', year: 1 } });
     expect(inDangerFrom(r.state, 'river_bend')).toEqual(['noah', 'shem']);
     // At the end of his first stretch he turns home without the yes, and is listed no more.
     const later = run(r.state, 55);
@@ -94,7 +95,7 @@ describe('rules section 11: whom an alert concerns (who would be in danger if no
     if (!r.ok) return;
     expect(r.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain', concerns: false } });
     expect(r.state.alerts.find((a) => a.region === 'eastern_plain')).toEqual({ region: 'eastern_plain', members: [] });
-    expect(view(r.state).alerts).toContainEqual({ region: 'eastern_plain', members: [] });
+    expect(view(r.state).alerts).toContainEqual({ region: 'eastern_plain', members: [], unsafeAfter: { season: 'harvest', year: 1 } });
     expect(refusal(r.state, { type: 'recall', region: 'eastern_plain' })).toBe('no_alert');
     expect(member(r.state, 'japheth')).toMatchObject({ where: { kind: 'place', hex: map.home } });
     // The restore point of the season's first tick keeps the same list.
