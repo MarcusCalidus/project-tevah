@@ -1,6 +1,6 @@
 """Builds the family's files into assets/models/ (called by build.py).
 
-  figure_<name>.glb        one per member of the household: a skinned mesh (at most 2,200 triangles)
+  figure_<name>.glb        one per member of the household: a skinned mesh (at most 3,200 triangles)
                            and the shared skeleton, in the rest pose (the relaxed stance, arms down);
                            no animation inside
   figure_<name>_lod1.glb   the same at most 300 triangles, same skeleton, for distance
@@ -33,7 +33,7 @@ import models_props
 import tevah_lib as T
 from palette import linear
 
-FIGURE_TRIS = 2600
+FIGURE_TRIS = 3200
 LOD_TRIS = 300
 FIGURE_BYTES = int(4.5 * 1024 * 1024)
 

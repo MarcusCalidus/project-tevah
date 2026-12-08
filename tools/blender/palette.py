@@ -96,7 +96,7 @@ PALETTE = {
     "hair_dark": "#2f241c",
     "hair_brown": "#4a3424",
     "hair_auburn": "#7a4226",
-    "hair_blonde": "#cfa95c",
+    "hair_blonde": "#b39061",
     "hair_grey": "#b0aaa0",
     "hair_grey_dark": "#6d665d",
     # garments: plain woven cloth in earth, plant and unbleached tones (no bright dye, no pattern)
