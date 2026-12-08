@@ -1,5 +1,5 @@
 import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../sim/index.ts';
-import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView } from '../../sim/index.ts';
+import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView, SectionId } from '../../sim/index.ts';
 import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from '../controller/slot.ts';
 import { memorySaveStores } from '../controller/store.ts';
 import type { SaveStores } from '../controller/store.ts';
@@ -335,6 +335,41 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   };
 
   /**
+   * The pauses one tick makes, from the tick `before` to the state `next` with the events it told, with the switches as they stand now
+   * (rules section 15): each event that pauses, in order, the ark complete, and a season's end with its switch on. The clock's path takes
+   * them here after every tick, and a load takes them here from the state as saved (`pausesStanding`).
+   */
+  const pausesOfTick = (before: number, next: RtCampaign['current'], events: readonly RtEvent[]): Pause[] => {
+    const after = next.tick;
+    const pauses: Pause[] = [];
+    for (const event of events) {
+      if (!eventPauses(event, pausesOnAlert(options))) continue;
+      const cause: PauseCause = event.id === 'complete' ? 'complete' : pauseRuleOf(event) === 'alert' ? 'alert' : 'event';
+      pauses.push({ cause, tick: after, event });
+    }
+    if (next.complete && !pauses.some((p) => p.cause === 'complete')) pauses.push({ cause: 'complete', tick: after, event: null });
+    if (rt.endsSeason(before) && !next.complete && pausesAtSeasonEnd(options)) pauses.push({ cause: 'season_end', tick: after, event: null });
+    return pauses;
+  };
+
+  /**
+   * The pauses a loaded state still calls for (rules sections 15 and 18). A game is saved at every pause, and its state keeps the events
+   * of the tick that led to it (`lastEvents`), so the pauses of that tick are made again from them by the clock's own function; at tick 0
+   * the state is a new game's, and stands at its start, with the commission, as a new game does. A design section that has been set
+   * since (a design change is a save moment of its own) is no longer called for, as the view says (`designMissing`). A failure is never
+   * saved (rules section 18): what loads is the game saved before it, and no failure is held.
+   */
+  const pausesStanding = (state: RtCampaign['current']): Pause[] => {
+    if (state.tick === 0) {
+      const commission = state.lastEvents.find((e) => e.id === 'commission');
+      return commission ? [{ cause: 'start', tick: 0, event: commission }] : [];
+    }
+    const missing = rtEngine.view(state).designMissing;
+    const called = state.lastEvents.filter((e) => e.id !== 'design_needed' || missing.includes(e.params['section'] as SectionId));
+    return pausesOfTick(state.tick - 1, state, called);
+  };
+
+  /**
    * Runs up to `n` ticks: the path of the clock and of the test hook's `step`. Each tick's events are
    * told and kept; an event that pauses (with the switches as they stand now), the ark complete and a
    * season's end with its switch on stop it after that tick, all of that tick's causes in `pausedBy` in
@@ -359,21 +394,16 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
       }
       campaign = result.campaign;
       const after = campaign.current.tick;
-      const pauses: Pause[] = [];
       for (const event of result.events) {
         const ticked = { tick: before, event };
         told.push(ticked);
         seasonRunning.push(ticked);
-        if (!eventPauses(event, pausesOnAlert(options))) continue;
-        const cause: PauseCause = event.id === 'complete' ? 'complete' : pauseRuleOf(event) === 'alert' ? 'alert' : 'event';
-        pauses.push({ cause, tick: after, event });
       }
-      if (campaign.current.complete && !pauses.some((p) => p.cause === 'complete')) pauses.push({ cause: 'complete', tick: after, event: null });
+      const pauses = pausesOfTick(before, campaign.current, result.events);
       if (rt.endsSeason(before) && !campaign.current.complete) {
         // The season's end belongs to the season that ends.
         seasonEnded = seasonRunning;
         seasonRunning = [];
-        if (pausesAtSeasonEnd(options)) pauses.push({ cause: 'season_end', tick: after, event: null });
       }
       if (pauses.length > 0) {
         pauseWith(pauses);
@@ -415,6 +445,8 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     if (!loaded.ok) return no(noticeOf(text, loaded.reason));
     slot.discard();
     play(loaded.campaign, loaded.carriedOver ? 'carried_over' : 'loaded');
+    // A game of this version stands at the pauses it was saved at, before the load (a game carried over was never paused by this one).
+    if (!loaded.carriedOver) pausedBy = [...pausesStanding(loaded.campaign.current), ...pausedBy];
     rtNotice = loaded.carriedOver ? 'carried_over' : null;
     slot.adopt();
     return done(true);

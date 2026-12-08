@@ -1430,11 +1430,15 @@ describe("the interface's memory of notices, when another game is loaded", () =>
     expect(root.dataset['panel']).toBe('reading');
     q(CLOSE).click();
     await settle();
-    // The game saved at the season's end is loaded: another game, at the same tick (so only the load can make the screen forget).
+    // The game saved at the season's end is loaded: another game, at the same tick (so only the load can make the screen forget). It
+    // stands at the season's end again (the controller makes the pause again from the state as saved), and the closed pause of the same
+    // name shows its panel again.
     expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
     await settle();
     expect(controller.view()?.tick).toBe(tick);
-    expect(controller.clock().pausedBy.map((pause) => pause.cause)).toEqual(['loaded']);
+    expect(controller.clock().pausedBy).toEqual([seasonEnd, { cause: 'loaded', tick, event: null }]);
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
     // The same notices come again (as the engine would send them in the loaded game): the dismissed one stands, and the text, unopened,
     // holds its place among more plain notices than the column holds.
     const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
@@ -1442,12 +1446,6 @@ describe("the interface's memory of notices, when another game is loaded", () =>
     expect(unity()?.dataset['notice']).toBe(wordName);
     await deliver([offer, ...Array.from({ length: MAX_PLAIN + 2 }, (_, i) => learned(i))]);
     expect(root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`)).not.toBeNull();
-    // The closed pause, if it stood again with the same name, shows its panel again.
-    const real = controller.clock.bind(controller);
-    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), pausedBy: [...real().pausedBy, seasonEnd!] });
-    await controller.dispatch({ type: 'set_speed', speed: 2 });
-    await settle();
-    expect(root.dataset['panel']).toBe('season');
   });
 });
 

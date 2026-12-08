@@ -412,5 +412,23 @@ for (const lang of languages) {
       await expect(page.locator('.rt-calendar-words b')).toHaveText(text(lang, 'ui.hud.year').replace('{year}', '1'));
       await expect(page.locator('.rt-member')).toHaveCount(8);
     });
+
+    test('a reload at a pause with a panel of its own shows that panel again: the design section to set', async ({ page }) => {
+      await openRt(page, lang, '');
+      await readCommission(page, lang);
+      expect(await stepUntil(page, 1, 1)).toBe(1);
+      const dialog = panel(page, 'event');
+      await expect(dialog).toBeVisible();
+      const title = await dialog.locator('.sheet-title').textContent();
+      await page.evaluate(() => (window as Window).__tevahRt?.flush());
+      await page.reload();
+      await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', '1');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
+      await closePanel(page, 'event');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+    });
   });
 }
