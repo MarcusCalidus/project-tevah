@@ -17,14 +17,13 @@ import type { SoundSituation } from './situation.ts';
  * The happenings that the sound hears, in ids (never words):
  * - `stage_finished`: a stage of the ark was finished (a stage that failed its check tells no event: the game fails instead), with `stage`;
  * - `alert`: a region came under threat and its alert concerns a member of the family (the event's `concerns`);
- * - `region_unsafe`: a region became unsafe;
  * - `evening`: the family has come together and its worship evening begins (the event `worship`);
  * - `warned`: the response to a warning was told;
  * - `smith`: a visit to the smith was carried out (a set repaired, or not paid for);
  * - `lamech_death`: Lamech's death was told;
  * - `skill_learned`: the skill in focus was learned (a short sound, not a piece).
  */
-export const HAPPENINGS = ['stage_finished', 'alert', 'region_unsafe', 'evening', 'warned', 'smith', 'lamech_death', 'skill_learned'] as const;
+export const HAPPENINGS = ['stage_finished', 'alert', 'evening', 'warned', 'smith', 'lamech_death', 'skill_learned'] as const;
 export type HappeningId = (typeof HAPPENINGS)[number];
 
 export interface Happening {
@@ -51,9 +50,8 @@ export interface RtSoundSituation {
   readonly phase?: 'failed' | 'complete';
   /** The stage under way and what each stage holds, as the view says (as `SoundSituation.build`). */
   readonly build?: BuildState;
-  /** The tick now, and the speed chosen: only to know how far back a happening lies. Neither touches the sound's own clock. */
+  /** The tick now: only to know how far back a happening lies, and that the game went back. It does not touch the sound's own clock. */
   readonly tick?: number;
-  readonly speed?: 1 | 2 | 4;
   /** The happenings of the running season and of the one that just ended, in the order they came. */
   readonly happenings: readonly Happening[];
 }
@@ -63,45 +61,60 @@ export const MOURNING_TEXT = 'event.lamech_death';
 
 /**
  * The pieces in between that happenings ask for, in the order in which they outrank one another where several come in the same moment:
- * danger, the warning, the worship evening, the market (as the turn-based game ranks them), and the cue last (reading 12 of the guide: a
- * piece of its own keeps its place and the cue is left out). Mourning is not among them: it plays under its text, before every other.
+ * danger, the warning, the worship evening, the market (as the turn-based game ranks them). Danger is for an alert that concerns a member
+ * of the family and for nothing else: a region that becomes unsafe has no piece (the lead's decision in the cure of step 30; a member
+ * caught there is a failure, which has its own). Two stand above them all and are not in this list: mourning, under its text, and the
+ * cue for a finished stage (decision 150: heard at every stage's end but the compartments'), which takes the place of any of these.
  */
 export const HAPPENING_PIECES: readonly (readonly [HappeningId, string])[] = [
   ['alert', PIECES.danger],
-  ['region_unsafe', PIECES.danger],
   ['warned', PIECES.warning],
   ['evening', PIECES.worship],
   ['smith', PIECES.market],
-  ['stage_finished', PIECES.stageChecked],
 ];
+
+/**
+ * How long the danger piece rests after it was asked for, on the sound's own clock (it runs only while the sound can be heard): an alert
+ * in that time has no piece, dropped and not kept for later, so that tension never becomes a held drone (CONTRIBUTING section 4). The
+ * other pieces in between are not held back by it.
+ */
+export const DANGER_REST_MS = 5 * 60_000;
 
 /** The stage at whose end only mourning is heard and the cue is left out (decision 150): Lamech's death falls at its end. */
 export const MOURNING_STAGE = 'compartments';
 
-/** How far back a happening may lie, in seconds of the game at the speed chosen, and still be heard: no burst after a run of many ticks. */
-export const FRESH_SECONDS = 3;
+/**
+ * How far back a happening may lie and still be heard, in ticks of the game (three seconds of the game at 1×; the speed is not read): no
+ * burst after a run of many ticks at once (the test hook's step, a long stalled frame). The interface reports on every frame, so at any
+ * speed a happening is first reported a tick or two after it came.
+ */
+export const FRESH_TICKS = 3 * rt.TICKS_PER_SECOND;
 /** Seconds added to a piece in between's own length before another may begin: the engine's fades and a hold's return to its bar line. */
 export const ASIDE_MARGIN_S = 3;
 
 /** A happening's own name: its id and its tick. */
 export const happeningKey = (happening: Happening): string => `${happening.id}:${happening.tick}`;
 
-/** Whether a happening lies no further back than `FRESH_SECONDS` of the game at the speed chosen (without a tick, it counts as new). */
-export function isFresh(happening: Happening, tick: number | undefined, speed: number | undefined): boolean {
+/** Whether a happening lies no further back than `FRESH_TICKS` from the tick of the report (without a tick, it counts as new). */
+export function isFresh(happening: Happening, tick: number | undefined): boolean {
   if (tick === undefined) return true;
-  return tick - happening.tick <= FRESH_SECONDS * rt.TICKS_PER_SECOND * (speed ?? 1);
+  return tick - happening.tick <= FRESH_TICKS;
 }
 
 /**
- * The piece in between for the happenings that came in one moment, or null: the first of `HAPPENING_PIECES` among them. The end of the
- * compartments asks for no cue (decision 150: mourning only).
+ * The piece in between for the happenings that came in one moment, or null: the first of `HAPPENING_PIECES` among them, leaving out
+ * danger while it rests.
  */
-export function asideOf(happenings: readonly Happening[]): string | null {
+export function asideOf(happenings: readonly Happening[], dangerRests = false): string | null {
   for (const [id, piece] of HAPPENING_PIECES) {
-    if (happenings.some((h) => h.id === id && !(id === 'stage_finished' && h.stage === MOURNING_STAGE))) return piece;
+    if (dangerRests && piece === PIECES.danger) continue;
+    if (happenings.some((h) => h.id === id)) return piece;
   }
   return null;
 }
+
+/** Whether the happenings hold a finished stage that has the cue: every stage's end but the compartments' (decision 150). */
+export const cueDue = (happenings: readonly Happening[]): boolean => happenings.some((h) => h.id === 'stage_finished' && h.stage !== MOURNING_STAGE);
 
 const lengths = new Map<string, number>();
 /** How long a piece in between sounds, in milliseconds: its bars and its ring, from its score (the engine plays it at its own pace). */

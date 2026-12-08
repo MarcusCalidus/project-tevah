@@ -5,7 +5,7 @@ import { contentItems } from '../../../src/content/index.ts';
 import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
 import { ROTATION_PAUSE_MS, createSound } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
-import { ASIDE_MARGIN_S, FRESH_SECONDS, HAPPENING_PIECES, HAPPENINGS, MOURNING_TEXT, asideOf, isFresh, pieceMs, turnSituationOf } from '../../../src/app/sound/realtime.ts';
+import { ASIDE_MARGIN_S, DANGER_REST_MS, FRESH_TICKS, HAPPENING_PIECES, HAPPENINGS, MOURNING_TEXT, asideOf, cueDue, isFresh, pieceMs, turnSituationOf } from '../../../src/app/sound/realtime.ts';
 import type { Happening, HappeningId, RtSoundSituation } from '../../../src/app/sound/realtime.ts';
 import { PIECES } from '../../../src/app/sound/situation.ts';
 import type { BuildState } from '../../../src/app/sound/stages.ts';
@@ -95,7 +95,7 @@ function build(done: number): BuildState {
 
 /** Nothing begun: the clearing's piece. */
 const unbegun: BuildState = { id: STAGES[0] ?? null, stages: STAGES.map(() => ({ built: 0, finished: false })) };
-const at = (tick: number, ...happenings: Happening[]): RtSoundSituation => ({ screen: 'play', texts: [], build: build(1), tick, speed: 1, happenings });
+const at = (tick: number, ...happenings: Happening[]): RtSoundSituation => ({ screen: 'play', texts: [], build: build(1), tick, happenings });
 const h = (id: HappeningId, tick: number, stage?: string): Happening => (stage === undefined ? { id, tick } : { id, tick, stage });
 const interludes = (calls: readonly string[]): string[] => calls.filter((call) => call.startsWith('playInterlude') || call === 'endInterlude');
 
@@ -130,13 +130,13 @@ describe('which piece plays where in real time', () => {
     t.sound.realTime({ screen: 'title', texts: [], happenings: [] });
     expect(t.calls).toContain(`playMusic "${PIECES.title}" {"loop":true}`);
     t.calls.length = 0;
-    t.sound.realTime({ screen: 'play', texts: ['event.commission'], build: unbegun, tick: 0, speed: 1, happenings: [] });
+    t.sound.realTime({ screen: 'play', texts: ['event.commission'], build: unbegun, tick: 0, happenings: [] });
     expect(t.calls).toContain(`playMusic "${PIECES.opening}"`);
     t.calls.length = 0;
-    t.sound.realTime({ screen: 'play', texts: ['instruction.reason'], build: unbegun, tick: 0, speed: 1, happenings: [] });
+    t.sound.realTime({ screen: 'play', texts: ['instruction.reason'], build: unbegun, tick: 0, happenings: [] });
     expect(t.calls.slice(0, 2)).toEqual(['hold', `playRotation ["music.clearing","${PIECES.building}"] {"pauseMs":${ROTATION_PAUSE_MS}}`]);
     t.calls.length = 0;
-    t.sound.realTime({ screen: 'play', texts: [], build: unbegun, tick: 0, speed: 1, happenings: [] });
+    t.sound.realTime({ screen: 'play', texts: [], build: unbegun, tick: 0, happenings: [] });
     expect(t.calls).toEqual(['release']);
   });
 
@@ -172,7 +172,6 @@ describe('which piece plays where in real time', () => {
 
   it.each([
     ['alert', PIECES.danger],
-    ['region_unsafe', PIECES.danger],
     ['evening', PIECES.worship],
     ['warned', PIECES.warning],
     ['smith', PIECES.market],
@@ -196,10 +195,10 @@ describe('which piece plays where in real time', () => {
     const t = playing();
     t.sound.realTime(at(20, h('alert', 19)));
     t.calls.length = 0;
-    // Told at a season's end together with a region that became unsafe: mourning only, before its text not at all.
-    t.sound.realTime(at(600, h('alert', 19), h('lamech_death', 599), h('region_unsafe', 599)));
+    // Told at a season's end together with a warning's response: mourning only, before its text not at all.
+    t.sound.realTime(at(600, h('alert', 19), h('lamech_death', 599), h('warned', 599)));
     expect(interludes(t.calls)).toEqual([]);
-    t.sound.realTime({ ...at(600, h('alert', 19), h('lamech_death', 599), h('region_unsafe', 599)), texts: [MOURNING_TEXT] });
+    t.sound.realTime({ ...at(600, h('alert', 19), h('lamech_death', 599), h('warned', 599)), texts: [MOURNING_TEXT] });
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`]);
     // Nothing else while it stands, also what comes meanwhile.
     t.sound.realTime({ ...at(600, h('lamech_death', 599), h('evening', 600)), texts: [MOURNING_TEXT] });
@@ -207,9 +206,26 @@ describe('which piece plays where in real time', () => {
     // The text closes: mourning ends.
     t.sound.realTime(at(600, h('lamech_death', 599), h('evening', 600)));
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`, 'endInterlude']);
-    // The text again (a screen over it and back): the same death is not mourned twice.
+    // Closed on the play screen and opened again later from its notice: the same death is not mourned twice (the reading that stands).
     t.sound.realTime({ ...at(600, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`, 'endInterlude']);
+  });
+
+  it('Lamech\'s death under a screen that covers the game: mourning ends, and sounds again from its start when the text that still stands is back, as in the turn-based game', () => {
+    const t = playing();
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
+    // The menu (or the skills) over the game: the text is out of view, mourning ends.
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), screen: 'cover' });
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), screen: 'cover' });
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`, 'endInterlude']);
+    // Back at the text: mourning again, from its start.
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`, 'endInterlude', `playInterlude "${PIECES.mourning}"`]);
+    // Closed for good, and again under the menu and back without its text: nothing more.
+    t.sound.realTime(at(600, h('lamech_death', 599)));
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), screen: 'cover' });
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.mourning}"`, 'endInterlude', `playInterlude "${PIECES.mourning}"`, 'endInterlude']);
   });
 
   it('a failure: `not yet` takes the place of a piece in between; the building music comes back when the game plays again', () => {
@@ -228,18 +244,27 @@ describe('which piece plays where in real time', () => {
     t.sound.realTime({ ...at(90, h('stage_finished', 89, 'window')), build: { id: null, stages: STAGES.map(() => ({ built: 1, finished: true })) }, phase: 'complete', texts: ['event.complete'] });
     expect(interludes(t.calls)).toEqual([]);
     expect(t.calls).toContain('stopMusic {"fadeMs":1500}');
-    t.sound.realTime({ screen: 'play', texts: ['instruction.did_so'], phase: 'complete', tick: 90, speed: 1, happenings: [] });
+    t.sound.realTime({ screen: 'play', texts: ['instruction.did_so'], phase: 'complete', tick: 90, happenings: [] });
     t.calls.length = 0;
-    t.sound.realTime({ screen: 'play', texts: [], phase: 'complete', tick: 90, speed: 1, happenings: [] });
+    t.sound.realTime({ screen: 'play', texts: [], phase: 'complete', tick: 90, happenings: [] });
     expect(t.calls).toContain(`playMusic "${PIECES.finishedArk}"`);
   });
 
-  it('every happening has its piece or its sound, and the pieces rank as in the turn-based game, the cue last', () => {
-    expect(HAPPENING_PIECES.map(([, piece]) => piece)).toEqual([PIECES.danger, PIECES.danger, PIECES.warning, PIECES.worship, PIECES.market, PIECES.stageChecked]);
-    const covered = new Set<string>([...HAPPENING_PIECES.map(([id]) => id), 'lamech_death', 'skill_learned']);
+  it('every happening has its piece or its sound; the pieces rank as in the turn-based game; danger is the alert\'s alone', () => {
+    expect(HAPPENING_PIECES).toEqual([
+      ['alert', PIECES.danger],
+      ['warned', PIECES.warning],
+      ['evening', PIECES.worship],
+      ['smith', PIECES.market],
+    ]);
+    const covered = new Set<string>([...HAPPENING_PIECES.map(([id]) => id), 'stage_finished', 'lamech_death', 'skill_learned']);
     expect(HAPPENINGS.filter((id) => !covered.has(id))).toEqual([]);
+    expect(HAPPENINGS).not.toContain('region_unsafe');
     expect(asideOf([h('stage_finished', 1, 'frame'), h('smith', 1), h('evening', 1)])).toBe(PIECES.worship);
-    expect(asideOf([h('stage_finished', 1, 'compartments')])).toBeNull();
+    expect(asideOf([h('stage_finished', 1, 'frame')])).toBeNull();
+    expect(asideOf([h('alert', 1), h('smith', 1)], true)).toBe(PIECES.market);
+    expect(cueDue([h('stage_finished', 1, 'frame')])).toBe(true);
+    expect(cueDue([h('stage_finished', 1, 'compartments')])).toBe(false);
   });
 });
 
@@ -283,18 +308,19 @@ describe('the silence under instruction panels, the design screen and the notes 
     const gone = playing();
     gone.sound.realTime({ ...at(600, h('lamech_death', 599)), screen: 'cover', notes: true });
     // Time runs on before its text ever stood: it is let go of.
-    gone.sound.realTime(at(600 + FRESH_SECONDS * rt.TICKS_PER_SECOND + 1, h('lamech_death', 599)));
-    gone.sound.realTime({ ...at(600 + FRESH_SECONDS * rt.TICKS_PER_SECOND + 1, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
+    gone.sound.realTime(at(600 + FRESH_TICKS + 1, h('lamech_death', 599)));
+    gone.sound.realTime({ ...at(600 + FRESH_TICKS + 1, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
     expect(interludes(gone.calls)).toEqual([]);
   });
 });
 
 describe('time: the game\'s speed and pauses never touch the sound', () => {
-  it('asks for the same at 1×, 2× and 4×, and nothing at a pause or a resume', () => {
-    const runs = ([1, 2, 4] as const).map((speed) => {
+  it('asks for the same whether a report comes every tick, every second or every fourth, and nothing at a pause or a resume', () => {
+    const runs = [1, 2, 4].map((step) => {
       const t = playing();
-      t.sound.realTime({ ...at(20, h('evening', 19)), speed });
-      t.sound.realTime({ ...at(21, h('evening', 19)), speed });
+      for (let tick = 11; tick <= 30; tick += step) t.sound.realTime(at(tick, ...(tick >= 19 ? [h('evening', 19)] : [])));
+      // Paused: the same report again and again.
+      for (let i = 0; i < 5; i++) t.sound.realTime(at(30, h('evening', 19)));
       return t.calls;
     });
     expect(runs[1]).toEqual(runs[0]);
@@ -304,15 +330,15 @@ describe('time: the game\'s speed and pauses never touch the sound', () => {
 
   it('plays a piece in between through: what comes while it sounds is dropped, not queued, and the next one after it is heard', () => {
     const t = playing();
-    t.sound.realTime({ ...at(20, h('alert', 19)), speed: 4 });
+    t.sound.realTime(at(20, h('alert', 19)));
     // At 4×, more come long before the danger has rung out (50 s and its ring): each is dropped.
-    t.sound.realTime({ ...at(60, h('alert', 19), h('warned', 59)), speed: 4 });
+    t.sound.realTime({ ...at(60, h('alert', 19), h('warned', 59)) });
     t.advance(20_000);
-    t.sound.realTime({ ...at(860, h('alert', 19), h('warned', 59), h('smith', 859)), speed: 4 });
+    t.sound.realTime({ ...at(860, h('alert', 19), h('warned', 59), h('smith', 859)) });
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`]);
     // When it has rung out, the next happening is heard; the dropped ones never come back.
     t.advance(pieceMs(PIECES.danger) + ASIDE_MARGIN_S * 1000 - 20_000);
-    t.sound.realTime({ ...at(2860, h('alert', 19), h('warned', 59), h('smith', 859), h('evening', 2859)), speed: 4 });
+    t.sound.realTime({ ...at(2860, h('alert', 19), h('warned', 59), h('smith', 859), h('evening', 2859)) });
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.worship}"`]);
   });
 
@@ -334,11 +360,10 @@ describe('time: the game\'s speed and pauses never touch the sound', () => {
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.worship}"`, `playInterlude "${PIECES.market}"`]);
   });
 
-  it('plays nothing for a happening further back than a few seconds of the game (a run of many ticks at once)', () => {
-    const fresh = FRESH_SECONDS * rt.TICKS_PER_SECOND;
-    expect(isFresh(h('alert', 100), 100 + fresh, 1)).toBe(true);
-    expect(isFresh(h('alert', 100), 100 + fresh + 1, 1)).toBe(false);
-    expect(isFresh(h('alert', 100), 100 + 4 * fresh, 4)).toBe(true);
+  it('plays nothing for a happening further back than three seconds of the game at 1× (a run of many ticks at once); the speed is not read', () => {
+    expect(FRESH_TICKS).toBe(3 * rt.TICKS_PER_SECOND);
+    expect(isFresh(h('alert', 100), 100 + FRESH_TICKS)).toBe(true);
+    expect(isFresh(h('alert', 100), 100 + FRESH_TICKS + 1)).toBe(false);
     const t = playing();
     t.sound.realTime(at(1000, h('alert', 100), h('warned', 999)));
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.warning}"`]);
@@ -403,5 +428,176 @@ describe('no sound at a season\'s end (decision 179)', () => {
     t.sound.realTime(at(rt.SEASON_TICKS));
     t.sound.realTime(at(rt.SEASON_TICKS + 1));
     expect(t.calls).toEqual([]);
+  });
+});
+
+describe('the cue for a finished stage is never dropped (decision 150), but under mourning and a hold', () => {
+  it.each([
+    ['alert', PIECES.danger],
+    ['warned', PIECES.warning],
+    ['evening', PIECES.worship],
+    ['smith', PIECES.market],
+  ] as const)('a stage\'s end while the piece of %s sounds: the cue at once, in its place, and that piece is not asked for again', (id, piece) => {
+    const t = playing();
+    t.sound.realTime(at(20, h(id, 19)));
+    t.advance(5_000);
+    t.sound.realTime({ ...at(40, h(id, 19), h('stage_finished', 39, 'frame')), build: build(1) });
+    expect(interludes(t.calls)).toEqual([`playInterlude "${piece}"`, `playInterlude "${PIECES.stageChecked}"`]);
+    // The cue sounds now: what comes meanwhile is dropped, the piece it replaced does not come back.
+    t.advance(1_000);
+    t.sound.realTime(at(41, h(id, 19), h('stage_finished', 39, 'frame'), h('smith', 41)));
+    t.advance(pieceMs(PIECES.stageChecked) + 3000);
+    t.sound.realTime(at(42, h(id, 19), h('stage_finished', 39, 'frame'), h('smith', 41)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${piece}"`, `playInterlude "${PIECES.stageChecked}"`]);
+  });
+
+  it('a stage\'s end in the same moment as an alert, a warning and an evening: the cue, and none of them', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('alert', 19), h('warned', 19), h('evening', 19), h('stage_finished', 19, 'frame')));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.stageChecked}"`]);
+  });
+
+  it('a cue in the place of another cue (two stages in a row): the second is heard too', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('stage_finished', 19, 'frame')));
+    t.advance(2_000);
+    t.sound.realTime(at(21, h('stage_finished', 19, 'frame'), h('stage_finished', 21, 'door')));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.stageChecked}"`, `playInterlude "${PIECES.stageChecked}"`]);
+  });
+
+  it('under mourning: no cue (mourning before everything); the next stage\'s piece is asked for all the same', () => {
+    const t = playing();
+    t.sound.realTime({ ...at(600, h('lamech_death', 599)), texts: [MOURNING_TEXT] });
+    t.calls.length = 0;
+    t.sound.realTime({ ...at(601, h('lamech_death', 599), h('stage_finished', 600, 'door')), texts: [MOURNING_TEXT], build: build(2) });
+    expect(interludes(t.calls)).toEqual([]);
+    expect(t.calls.filter((call) => call.startsWith('playRotation'))).toHaveLength(2);
+  });
+
+  it('under a hold: no cue, then or at the release; the next stage\'s piece is asked for after the release', () => {
+    const t = playing();
+    t.sound.realTime({ ...at(20), texts: ['instruction.reason'] });
+    t.sound.realTime({ ...at(21, h('stage_finished', 20, 'door')), texts: ['instruction.reason'], build: build(2) });
+    expect(t.calls).toEqual(['hold']);
+    t.sound.realTime({ ...at(22, h('stage_finished', 20, 'door')), build: build(2) });
+    expect(t.calls).toEqual(['hold', 'release', `playRotation ["music.decks","${PIECES.building}"] {"pauseMs":${ROTATION_PAUSE_MS}}`]);
+  });
+});
+
+describe('the danger piece rests', () => {
+  it('is not asked for again for five minutes of the sound\'s own clock, however many alerts come; the others are not held back', () => {
+    expect(DANGER_REST_MS).toBe(300_000);
+    const t = playing();
+    t.sound.realTime(at(20, h('alert', 19)));
+    t.advance(pieceMs(PIECES.danger) + 3000);
+    // An alert in the rest: no piece, and it is not kept for later.
+    t.sound.realTime(at(30, h('alert', 19), h('alert', 29)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`]);
+    // A warning in the rest is heard.
+    t.sound.realTime(at(40, h('alert', 19), h('alert', 29), h('warned', 39)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.warning}"`]);
+    // A hold does not count towards the rest: the clock stands under it.
+    t.sound.realTime({ ...at(41), texts: ['instruction.reason'] });
+    t.advance(600_000);
+    t.sound.realTime(at(42));
+    t.advance(300_000 - (pieceMs(PIECES.danger) + 3000) - 1);
+    t.sound.realTime(at(50, h('alert', 49)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.warning}"`]);
+    // Five minutes after it was asked for, an alert has its piece again.
+    t.advance(1);
+    t.sound.realTime(at(60, h('alert', 49), h('alert', 59)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.warning}"`, `playInterlude "${PIECES.danger}"`]);
+  });
+
+  it('a region that becomes unsafe has no piece (it is not a happening)', () => {
+    expect((HAPPENINGS as readonly string[]).includes('region_unsafe')).toBe(false);
+  });
+});
+
+describe('what a piece in between is counted by', () => {
+  it('two happenings of a kind at different ticks are two: each is heard', () => {
+    for (const id of ['alert', 'warned', 'evening', 'smith'] as const) {
+      const t = playing();
+      t.sound.realTime(at(20, h(id, 19)));
+      t.advance(DANGER_REST_MS);
+      t.sound.realTime(at(2000, h(id, 19), h(id, 1999)));
+      expect(interludes(t.calls), id).toHaveLength(2);
+    }
+  });
+
+  it('the margin after a piece is three seconds: another piece is dropped 2999 ms after the piece\'s own length, and heard at 3000', () => {
+    expect(ASIDE_MARGIN_S).toBe(3);
+    const t = playing();
+    t.sound.realTime(at(20, h('warned', 19)));
+    t.advance(pieceMs(PIECES.warning) + 2999);
+    t.sound.realTime(at(21, h('warned', 19), h('evening', 21)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.warning}"`]);
+    t.advance(1);
+    t.sound.realTime(at(22, h('warned', 19), h('evening', 21), h('smith', 22)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.warning}"`, `playInterlude "${PIECES.market}"`]);
+  });
+
+  it('the clock stands while the sound is off: turned off and on again, the piece still has its time, and what comes is dropped', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('warned', 19)));
+    t.sound.setEnabled(false);
+    t.advance(pieceMs(PIECES.warning) + 60_000);
+    t.sound.setEnabled(true);
+    t.sound.realTime(at(30, h('warned', 19), h('evening', 30)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.warning}"`]);
+    t.advance(pieceMs(PIECES.warning) + 3000);
+    t.sound.realTime(at(40, h('warned', 19), h('evening', 30), h('smith', 40)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.warning}"`, `playInterlude "${PIECES.market}"`]);
+  });
+});
+
+describe('the hold comes first: under a hold nothing is asked of the engine (the reviewer\'s probe)', () => {
+  const build2 = build(2);
+  const instructions = contentItems.filter((item) => item.kind === 'instruction').map((item) => item.id);
+  const ON_PLAY = new Set(['instruction.reason', 'instruction.household', 'instruction.animals', 'instruction.food', 'instruction.did_so']);
+  const panels: { readonly name: string; readonly extra: Partial<RtSoundSituation> }[] = [
+    ...instructions.map((id) => ({ name: id, extra: { texts: [id], screen: ON_PLAY.has(id) ? ('play' as const) : ('cover' as const) } })),
+    { name: 'notes', extra: { screen: 'cover' as const, notes: true } },
+  ];
+  /** What a report may ask of the engine while a hold stands: the hold, and (where a screen covers the map) that no map is in view. */
+  const allowed = (call: string): boolean => call === 'hold' || call === 'setScene undefined';
+  const cases = panels.flatMap((panel) => HAPPENINGS.flatMap((id) => (['before', 'same', 'after'] as const).map((when) => [panel.name, id, when, panel.extra] as const)));
+
+  it('has a case for every instruction panel and the notes view, every happening, and the tick before, of and after (252: the review\'s 288 without `region_unsafe`, which is no happening now)', () => {
+    expect(HAPPENINGS).toHaveLength(7);
+    expect(cases).toHaveLength(12 * 7 * 3);
+  });
+
+  it.each(cases)('%s / %s / %s', (_name, id, when, extra) => {
+    const t = playing();
+    const happening: Happening = id === 'stage_finished' ? { id, tick: 0, stage: 'door' } : { id, tick: 0 };
+    const texts = (base: readonly string[]): string[] => (id === 'lamech_death' ? [...base, MOURNING_TEXT] : [...base]);
+    const stage = id === 'stage_finished' ? build2 : build(1);
+    const hs: Happening[] = [];
+    if (when === 'before') {
+      hs.push({ ...happening, tick: 19 });
+      t.sound.realTime({ ...at(20, ...hs), texts: texts([]), build: stage });
+      t.advance(25);
+    } else if (when === 'after') {
+      t.sound.realTime({ ...at(20), ...extra });
+      t.advance(25);
+      hs.push({ ...happening, tick: 20 });
+    } else hs.push({ ...happening, tick: 20 });
+    const mark = t.calls.length;
+    t.sound.realTime({ ...at(21, ...hs), ...extra, texts: texts(extra.texts ?? []), build: stage });
+    t.advance(25);
+    t.sound.realTime({ ...at(22, ...hs), ...extra, texts: texts(extra.texts ?? []), build: stage });
+    const held = t.calls.slice(mark);
+    // The panel's report begins with its hold (unless it stood already), and nothing but the hold is asked while it stands.
+    if (when !== 'after') expect(held[0]).toBe('hold');
+    expect(held.filter((call) => !allowed(call))).toEqual([]);
+    // At the release: the release first; mourning comes back under its text that still stands, and nothing else in between is played.
+    const release = t.calls.length;
+    t.advance(25);
+    t.sound.realTime({ ...at(23, ...hs), texts: texts([]), build: stage });
+    const after = t.calls.slice(release);
+    expect(after[0]).toBe('release');
+    const played = after.filter((call) => call.startsWith('playInterlude') || call.startsWith('playSound'));
+    expect(played).toEqual(id === 'lamech_death' && when !== 'before' ? [`playInterlude "${PIECES.mourning}"`] : []);
   });
 });

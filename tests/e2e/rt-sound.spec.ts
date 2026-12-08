@@ -138,13 +138,62 @@ test('the design screen holds the sound for as long as it is open', async ({ pag
   await expect.poll(() => since(page, at)).toEqual(['hold', 'release', 'hold', 'release']);
 });
 
-test('the menu over the game opens and closes with the two panel sounds', async ({ page }) => {
+test('the menu, the skills and the earlier years open and close with the two panel sounds; the options and the title have none', async ({ page }, info) => {
+  // Over the title (a stored game, the page opened again): none, to the options and back, nor at Continue.
+  await openRt(page, 'en', '');
+  await readCommission(page, 'en');
+  expect(await stepUntil(page, 300, 400)).toBe(300);
+  await closeEvents(page);
+  await page.evaluate(() => (window as Window).__tevahRt?.flush());
+  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  await page.reload();
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  const title = page.locator('.aside-screen[data-screen="title"]');
+  await expect(title).toBeVisible();
+  await page.mouse.click(2, 2);
+  await title.locator('[data-role="options"]').click();
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(title).toBeVisible();
+  await title.locator('[data-role="continue"]').click();
+  await expect(title).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect((await sounds(page)).asked).toEqual([]);
+
+  const asked = async (): Promise<readonly string[]> => (await sounds(page)).asked;
+  await page.evaluate(() => (window.location.hash = '#menu'));
+  await expect.poll(asked).toEqual(['sound.panel_open']);
+  // From the menu to the options and back: none.
+  await page.locator('.aside-screen[data-screen="title"] [data-role="options"]').click();
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toHaveCount(0);
+  expect(await asked()).toEqual(['sound.panel_open']);
+  await page.evaluate(() => (window.location.hash = '#play'));
+  await expect.poll(asked).toEqual(['sound.panel_open', 'sound.panel_close']);
+  await page.evaluate(() => (window.location.hash = '#skills'));
+  await expect.poll(asked).toEqual(['sound.panel_open', 'sound.panel_close', 'sound.panel_open']);
+  await page.evaluate(() => (window.location.hash = '#play'));
+  await expect.poll(asked).toEqual(['sound.panel_open', 'sound.panel_close', 'sound.panel_open', 'sound.panel_close']);
+  // The earlier years, where the strip has their round button (a phone has them in the menu: from the menu, none).
+  const years = page.locator('.rt-strip .hud-buttons [data-focus="years"]');
+  if (info.project.name === 'desktop') await expect(years).toBeVisible();
+  if (await years.isVisible()) {
+    await years.click();
+    await expect(page.locator('.aside-screen[data-screen="restore"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.aside-screen[data-screen="restore"]')).toHaveCount(0);
+    await expect.poll(asked).toEqual(['sound.panel_open', 'sound.panel_close', 'sound.panel_open', 'sound.panel_close', 'sound.panel_open', 'sound.panel_close']);
+  }
+});
+
+test('a role given by its button gives the stroke for an order, once', async ({ page }) => {
   await openRt(page, 'en');
   await readCommission(page, 'en');
-  await page.evaluate(() => (window.location.hash = '#menu'));
-  await expect.poll(async () => (await sounds(page)).asked).toEqual(['sound.panel_open']);
-  await page.evaluate(() => (window.location.hash = '#play'));
-  await expect.poll(async () => (await sounds(page)).asked).toEqual(['sound.panel_open', 'sound.panel_close']);
+  await page.locator('.rt-member[data-member="noah"]').click();
+  await page.locator('.rt-side [data-focus="role:farmer"]').click();
+  await expect(page.locator('.rt-member[data-member="noah"]')).toHaveAttribute('data-role', 'farmer');
+  await expect.poll(async () => (await sounds(page)).asked).toEqual(['sound.order_given']);
 });
 
 test('the options offer no narration switch while nothing can be spoken', async ({ page }) => {

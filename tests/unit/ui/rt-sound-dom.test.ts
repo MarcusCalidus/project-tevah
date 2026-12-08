@@ -50,6 +50,27 @@ const one = (root: FakeElement, selector: string): FakeElement => {
   return node;
 };
 
+describe('the stroke for an order, given by its button', () => {
+  it('sounds once for a role given, and none where the button only opens the list of places (the same role again)', async () => {
+    const strokes: ShortSound[] = [];
+    const { root, dispose } = modules.screen.mountRtScreen(host(), { controller, size: () => ({ width: 1440, height: 900 }), sound: (id) => strokes.push(id) });
+    disposers.push(dispose);
+    for (let i = 0; i < 12 && root.dataset['panel']; i++) {
+      one(root, '.rt-overlay [data-focus="panel-close"], .rt-overlay [data-focus="commission-next"]').click();
+      await settle();
+    }
+    one(root, '.rt-member[data-member="noah"]').click();
+    await settle();
+    one(root, '.rt-side [data-focus="role:farmer"]').click();
+    await settle();
+    expect(controller.view()?.members.find((m) => m.id === 'noah')?.role).toBe('farmer');
+    expect(strokes).toEqual(['sound.order_given']);
+    one(root, '.rt-side [data-focus="role:farmer"]').click();
+    await settle();
+    expect(strokes).toEqual(['sound.order_given']);
+  });
+});
+
 describe('the narration\'s switch in the options', () => {
   it('stands only where the shell hands it in, with its line, and its state word hidden from a screen reader (aria-checked carries it)', async () => {
     const without = host();

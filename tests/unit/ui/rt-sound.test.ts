@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ClockView, HeldFailure, RtController, RtStatus, SeasonEvents, TickedEvent } from '../../../src/app/rt-interface.ts';
+import type { HeldFailure, RtController, RtStatus, SeasonEvents, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { START_INSTRUCTIONS } from '../../../src/ui/play/places.ts';
-import { commissionTexts, happeningsOf, orderStroke, panelTexts, situationOf } from '../../../src/ui/rt/sound.ts';
+import { commissionTexts, happeningsOf, orderStroke, panelSound, panelTexts, situationOf } from '../../../src/ui/rt/sound.ts';
 import type { PanelShown, ShellSight } from '../../../src/ui/rt/sound.ts';
 import type { RtEvent, RtView } from '../../../src/sim/index.ts';
 import { installFakeDom, removeFakeDom } from './fake-dom.ts';
@@ -13,15 +13,13 @@ import { installFakeDom, removeFakeDom } from './fake-dom.ts';
 
 const ticked = (tick: number, id: string, params: Record<string, unknown> = {}): TickedEvent => ({ tick, event: { id, params } as RtEvent });
 
-function controller(over: { status?: RtStatus['kind']; events?: Partial<SeasonEvents>; view?: Partial<RtView> | null; speed?: 1 | 2 | 4 } = {}) {
+function controller(over: { status?: RtStatus['kind']; events?: Partial<SeasonEvents>; view?: Partial<RtView> | null } = {}) {
   const view = over.view === null ? null : ({ tick: 120, currentStage: 'door', stages: [{ built: 400, finished: true }, { built: 3, finished: false }], ...over.view } as unknown as RtView);
   const status = (over.status === 'failed' ? { kind: 'failed', failure: 'food_out' } : { kind: over.status ?? 'playing' }) as RtStatus;
-  const clock: ClockView = { running: true, speed: over.speed ?? 1, pausedBy: [], tick: view?.tick ?? null };
-  const fake: Pick<RtController, 'status' | 'seasonEvents' | 'view' | 'clock'> = {
+  const fake: Pick<RtController, 'status' | 'seasonEvents' | 'view'> = {
     status: () => status,
     seasonEvents: () => ({ running: over.events?.running ?? [], ended: over.events?.ended ?? [] }),
     view: () => view,
-    clock: () => clock,
   };
   return fake;
 }
@@ -33,7 +31,6 @@ describe('the happenings, from the controller\'s events and nothing else', () =>
     const events = [
       ticked(10, 'stage_finished', { stage: 'frame' }),
       ticked(11, 'region_threatened', { region: 'eastern_plain', concerns: true }),
-      ticked(12, 'region_unsafe', { region: 'far_uplands' }),
       ticked(13, 'worship', { format: 'prayer' }),
       ticked(14, 'warn_response', { kind: 'ridicule', variant: 0, hex: 3, member: 'shem' }),
       ticked(15, 'tools_repaired', { member: 'ham', set: 'felling', food: 4 }),
@@ -44,7 +41,6 @@ describe('the happenings, from the controller\'s events and nothing else', () =>
     expect(happeningsOf(events)).toEqual([
       { id: 'stage_finished', tick: 10, stage: 'frame' },
       { id: 'alert', tick: 11 },
-      { id: 'region_unsafe', tick: 12 },
       { id: 'evening', tick: 13 },
       { id: 'warned', tick: 14 },
       { id: 'smith', tick: 15 },
@@ -54,8 +50,8 @@ describe('the happenings, from the controller\'s events and nothing else', () =>
     ]);
   });
 
-  it('makes none of an alert that concerns nobody, nor of any other event (a season\'s end has no sound: decision 179)', () => {
-    const none = ['commission', 'settlement_ridicule', 'disagreement', 'disagreement_resolved', 'nephilim_event_1', 'warn_reminder', 'smith_offer', 'complete', 'region_safe', 'section_passed', 'design_needed', 'tools_worn', 'explored', 'unity_word', 'newer_engine_event'];
+  it('makes none of an alert that concerns nobody, of a region that becomes unsafe, nor of any other event (a season\'s end has no sound: decision 179)', () => {
+    const none = ['region_unsafe', 'commission', 'settlement_ridicule', 'disagreement', 'disagreement_resolved', 'nephilim_event_1', 'warn_reminder', 'smith_offer', 'complete', 'region_safe', 'section_passed', 'design_needed', 'tools_worn', 'explored', 'unity_word', 'newer_engine_event'];
     expect(happeningsOf([ticked(5, 'region_threatened', { region: 'eastern_plain', concerns: false }), ...none.map((id) => ticked(5, id))])).toEqual([]);
   });
 
@@ -66,20 +62,19 @@ describe('the happenings, from the controller\'s events and nothing else', () =>
 });
 
 describe('the situation', () => {
-  it('on the play screen: its panel\'s texts, the stage with what each stage holds, the tick and the speed', () => {
-    expect(situationOf(controller({ speed: 4 }), sight({ playTexts: ['event.commission'] }))).toEqual({
+  it('on the play screen: its panel\'s texts, the stage with what each stage holds and the tick; not the speed', () => {
+    expect(situationOf(controller(), sight({ playTexts: ['event.commission'] }))).toEqual({
       screen: 'play',
       texts: ['event.commission'],
       build: { id: 'door', stages: [{ built: 400, finished: true }, { built: 3, finished: false }] },
       tick: 120,
-      speed: 4,
       happenings: [],
     });
   });
 
   it('on the title: no texts, whatever the play screen holds', () => {
     const s = situationOf(controller({ status: 'no_campaign', view: null }), sight({ title: true, shown: 'menu', playTexts: ['event.commission'] }));
-    expect(s).toEqual({ screen: 'title', texts: [], speed: 1, happenings: [] });
+    expect(s).toEqual({ screen: 'title', texts: [], happenings: [] });
   });
 
   it('under a screen that covers the game: the design\'s instruction panel, the notes view, or nothing', () => {
@@ -125,7 +120,19 @@ describe('the texts of the play screen\'s panels', () => {
 });
 
 describe('the stroke for an order', () => {
-  const view = { members: [{ id: 'shem', role: 'feller', zone: { x: 5, y: 6 }, order: null }, { id: 'ham', role: 'hewer', zone: null, order: { kind: 'warn' } }] } as unknown as RtView;
+  const view = {
+    members: [
+      { id: 'shem', role: 'feller', zone: { x: 5, y: 6 }, order: null, recalled: false },
+      { id: 'ham', role: 'hewer', zone: null, order: { kind: 'warn', settlement: 4, point: null, sets: [] }, recalled: false },
+      { id: 'japheth', role: null, zone: null, order: { kind: 'explore', settlement: null, point: { x: 3, y: 2 }, sets: [] }, recalled: false },
+      { id: 'noah', role: null, zone: null, order: { kind: 'visit_smith', settlement: 7, point: null, sets: ['shaping', 'felling'] }, recalled: true },
+      { id: 'noah_wife', role: 'farmer', zone: null, order: null, recalled: true },
+    ],
+    alerts: [
+      { region: 'lower_river', members: ['noah', 'noah_wife'] },
+      { region: 'eastern_plain', members: ['shem', 'noah'] },
+    ],
+  } as unknown as RtView;
 
   it('sounds for a role, a zone or a direct order that is new, and for a recall', () => {
     expect(orderStroke({ type: 'set_role', member: 'shem', role: 'hauler' }, view)).toBe(true);
@@ -133,7 +140,13 @@ describe('the stroke for an order', () => {
     expect(orderStroke({ type: 'set_role', member: 'ham', role: 'hewer' }, view)).toBe(true);
     expect(orderStroke({ type: 'set_zone', member: 'shem', zone: { x: 1, y: 1 } }, view)).toBe(true);
     expect(orderStroke({ type: 'order', member: 'shem', order: { kind: 'warn', settlement: 4 } }, view)).toBe(true);
+    expect(orderStroke({ type: 'order', member: 'ham', order: { kind: 'warn', settlement: 5 } }, view)).toBe(true);
+    expect(orderStroke({ type: 'order', member: 'ham', order: { kind: 'explore', x: 3, y: 2 } }, view)).toBe(true);
+    expect(orderStroke({ type: 'order', member: 'japheth', order: { kind: 'explore', x: 3, y: 3 } }, view)).toBe(true);
+    expect(orderStroke({ type: 'order', member: 'noah', order: { kind: 'visit_smith', settlement: 7, sets: ['felling'] } }, view)).toBe(true);
+    // A recall that reaches somebody not recalled yet: by region, or by name.
     expect(orderStroke({ type: 'recall', region: 'eastern_plain' }, view)).toBe(true);
+    expect(orderStroke({ type: 'recall', members: ['noah', 'shem'] }, view)).toBe(true);
   });
 
   it('is silent for the same role and zone given again, an order taken back, and every other action', () => {
@@ -141,6 +154,35 @@ describe('the stroke for an order', () => {
     expect(orderStroke({ type: 'set_role', member: 'shem', role: 'feller', zone: { x: 5, y: 6 } }, view)).toBe(false);
     expect(orderStroke({ type: 'set_zone', member: 'shem', zone: { x: 5, y: 6 } }, view)).toBe(false);
     expect(orderStroke({ type: 'order', member: 'ham', order: null }, view)).toBe(false);
+    // The same direct order given again.
+    expect(orderStroke({ type: 'order', member: 'ham', order: { kind: 'warn', settlement: 4 } }, view)).toBe(false);
+    expect(orderStroke({ type: 'order', member: 'japheth', order: { kind: 'explore', x: 3, y: 2 } }, view)).toBe(false);
+    expect(orderStroke({ type: 'order', member: 'noah', order: { kind: 'visit_smith', settlement: 7, sets: ['felling', 'shaping'] } }, view)).toBe(false);
+    // A recall of members who are all recalled already.
+    expect(orderStroke({ type: 'recall', region: 'lower_river' }, view)).toBe(false);
+    expect(orderStroke({ type: 'recall', members: ['noah', 'noah_wife'] }, view)).toBe(false);
     for (const action of [{ type: 'pause' }, { type: 'set_speed', speed: 4 }, { type: 'set_worship', rotation: [] }, { type: 'talk' }, { type: 'set_focus', skill: null }] as const) expect(orderStroke(action, view), action.type).toBe(false);
+  });
+});
+
+describe('the short sounds of the screens over the game', () => {
+  it('the skills, the menu and the earlier years open from the play screen and close back to it with the panel sounds', () => {
+    for (const screen of ['skills', 'menu', 'restore'] as const) {
+      expect(panelSound('play', screen, false), screen).toBe('sound.panel_open');
+      expect(panelSound(screen, 'play', false), screen).toBe('sound.panel_close');
+    }
+  });
+
+  it('none over the title, none from one of them to another (the menu to the options), and none for any other screen', () => {
+    for (const screen of ['skills', 'menu', 'restore'] as const) {
+      expect(panelSound('play', screen, true), screen).toBeNull();
+      expect(panelSound(screen, 'play', true), screen).toBeNull();
+    }
+    expect(panelSound('menu', 'options', false)).toBeNull();
+    expect(panelSound('options', 'menu', false)).toBeNull();
+    expect(panelSound('menu', 'restore', false)).toBeNull();
+    expect(panelSound('options', 'play', false)).toBeNull();
+    for (const screen of ['options', 'design', 'notes', 'complete', 'play'] as const) expect(panelSound('play', screen, false), screen).toBeNull();
+    for (const screen of ['design', 'notes', 'complete'] as const) expect(panelSound(screen, 'play', false), screen).toBeNull();
   });
 });

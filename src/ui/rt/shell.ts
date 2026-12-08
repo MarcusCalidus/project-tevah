@@ -28,7 +28,7 @@ import type { MenuExtra } from './menu.ts';
 import { mountOptions } from './options.ts';
 import { mountRtScreen } from './screen.ts';
 import type { RtScreen } from './screen.ts';
-import { situationOf } from './sound.ts';
+import { panelSound, situationOf } from './sound.ts';
 import { actionOnOpen, designSource, hashOf, parseRtHash, restoreSource, rtScreenFor, skillsSource, titleSource } from './shell-logic.ts';
 import type { RtScreenName } from './shell-logic.ts';
 import '../design/design.css';
@@ -116,13 +116,9 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
 
   function go(name: RtScreenName, section?: SectionId): void {
     const status = controller.status().kind;
-    // The skills, the menu and the earlier years over the game open and close with a short sound, as on the turn-based page (never over
-    // the title, and none from one of them to another).
-    const covers = (screen: RtScreenName): boolean => screen === 'skills' || screen === 'menu' || screen === 'restore';
-    if (status !== 'no_campaign' && !resume) {
-      if (open === 'play' && covers(name)) deps.sound?.sound?.('sound.panel_open');
-      else if (covers(open) && name === 'play') deps.sound?.sound?.('sound.panel_close');
-    }
+    // The skills, the menu and the earlier years over the game open and close with a short sound (`panelSound`).
+    const stroke = panelSound(open, name, status === 'no_campaign' || resume);
+    if (stroke) deps.sound?.sound?.(stroke);
     const pause = actionOnOpen(name, status, controller.clock().running);
     if (pause) void controller.dispatch(pause);
     if (name === 'design') designAt = section;

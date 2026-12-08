@@ -3,18 +3,20 @@
  * on it (content ids), the stage being built, and the happenings, taken from the controller's events and from nothing else. Ids only, never
  * words. What is heard for them is the sound's to decide (`src/app/sound/realtime.ts`).
  */
-import type { Happening, HappeningId, HeldFailure, RtController, RtControllerAction, RtSoundSituation, Speed, TickedEvent } from '../../app/rt-interface.ts';
-import type { EventId, RtEvent, RtEventId, RtView } from '../../sim/index.ts';
+import type { Happening, HappeningId, HeldFailure, RtController, RtControllerAction, RtSoundSituation, ShortSound, TickedEvent } from '../../app/rt-interface.ts';
+import type { EventId, RtEvent, RtEventId, RtOrder, RtView, RtViewOrder } from '../../sim/index.ts';
 import { contentIdOfEvent } from '../play/logic.ts';
 import { START_INSTRUCTIONS, instructionBlock } from '../play/places.ts';
 import { isTextEvent } from './logic.ts';
 import type { RtScreenName } from './shell-logic.ts';
 
-/** The happening each event of the simulation is, where it is one. A region that comes under threat is one only when its alert concerns a member. */
+/**
+ * The happening each event of the simulation is, where it is one. A region that comes under threat is one only when its alert concerns a
+ * member; a region that becomes unsafe is none (its alert has sounded for whoever it concerned; a member caught there is a failure).
+ */
 const HAPPENING_OF: Readonly<Partial<Record<EventId | RtEventId, HappeningId>>> = {
   stage_finished: 'stage_finished',
   region_threatened: 'alert',
-  region_unsafe: 'region_unsafe',
   worship: 'evening',
   warn_response: 'warned',
   tools_repaired: 'smith',
@@ -48,7 +50,6 @@ export interface SoundInputs {
   /** The content id of the text a screen over the game shows (the design's instruction panel, the closing's page), or null. */
   readonly sideText: string | null;
   readonly view: Pick<RtView, 'tick' | 'currentStage' | 'stages'> | null;
-  readonly speed: Speed;
   /** The events of the season that just ended and of the running one, in order (`seasonEvents()`). */
   readonly events: readonly TickedEvent[];
 }
@@ -64,7 +65,6 @@ export function rtSoundSituation(inputs: SoundInputs): RtSoundSituation {
     ...(shown === 'notes' ? { notes: true } : {}),
     ...(inputs.status === 'failed' || inputs.status === 'complete' ? { phase: inputs.status } : {}),
     ...(view ? { build: { id: view.currentStage, stages: view.stages.map((stage) => ({ built: stage.built, finished: stage.finished })) }, tick: view.tick } : {}),
-    speed: inputs.speed,
     happenings: happeningsOf(inputs.events),
   };
 }
@@ -77,18 +77,31 @@ export interface ShellSight {
   readonly sideText: string | null;
 }
 
-/** The situation for the sound from the controller (its status, view, clock and events, never the state) and what the shell shows. */
-export function situationOf(controller: Pick<RtController, 'status' | 'seasonEvents' | 'view' | 'clock'>, sight: ShellSight): RtSoundSituation {
+/** The situation for the sound from the controller (its status, view and events, never the state; not its speed) and what the shell shows. */
+export function situationOf(controller: Pick<RtController, 'status' | 'seasonEvents' | 'view'>, sight: ShellSight): RtSoundSituation {
   const events = controller.seasonEvents();
-  return rtSoundSituation({ ...sight, status: controller.status().kind, view: controller.view(), speed: controller.clock().speed, events: [...events.ended, ...events.running] });
+  return rtSoundSituation({ ...sight, status: controller.status().kind, view: controller.view(), events: [...events.ended, ...events.running] });
+}
+
+/** Whether the order a member carries out (as the view shows it) is the one given (the same kind, place and sets). */
+function sameOrder(now: RtViewOrder | null | undefined, given: RtOrder): boolean {
+  if (!now || now.kind !== given.kind) return false;
+  switch (given.kind) {
+    case 'warn':
+      return now.settlement === given.settlement;
+    case 'visit_smith':
+      return now.settlement === given.settlement && [...now.sets].sort().join() === [...given.sets].sort().join();
+    case 'explore':
+      return now.point?.x === given.x && now.point.y === given.y;
+  }
 }
 
 /**
  * Whether an action that was taken gives the stroke for an order (reading 9 of the guide, in real time): a role, a work zone or a
- * direct order that is new, and a recall (a direct order of rules section 6). None for the same role and zone given again, for an order
- * taken back, or for anything else.
+ * direct order that is new, and a recall (a direct order of rules section 6) of somebody not recalled already. None for the same role,
+ * zone or order given again, for an order taken back, for a recall of members who are all recalled already, or for anything else.
  */
-export function orderStroke(action: RtControllerAction, before: Pick<RtView, 'members'> | null): boolean {
+export function orderStroke(action: RtControllerAction, before: Pick<RtView, 'members' | 'alerts'> | null): boolean {
   const member = 'member' in action && typeof action.member === 'string' ? before?.members.find((m) => m.id === action.member) : undefined;
   const sameZone = (zone: { readonly x: number; readonly y: number } | null | undefined): boolean =>
     zone === undefined || (zone === null ? member?.zone === null : member?.zone?.x === zone.x && member.zone.y === zone.y);
@@ -98,9 +111,13 @@ export function orderStroke(action: RtControllerAction, before: Pick<RtView, 'me
     case 'set_zone':
       return !(member && sameZone(action.zone));
     case 'order':
-      return action.order !== null;
-    case 'recall':
-      return true;
+      return action.order !== null && !sameOrder(member?.order, action.order);
+    case 'recall': {
+      // Those it reaches: the members named, or those of the region's alert (everybody in danger from it).
+      const named = action.members ?? before?.alerts.find((alert) => alert.region === action.region)?.members;
+      if (!before || !named) return true;
+      return named.some((id) => before.members.find((m) => m.id === id)?.recalled !== true);
+    }
     default:
       return false;
   }
@@ -137,4 +154,19 @@ export function panelTexts(panel: PanelShown | null, commissionStep: number): re
     default:
       return [];
   }
+}
+
+/** The screens over the game that open and close with a short sound, as on the turn-based page. */
+const PANEL_SCREENS: ReadonlySet<RtScreenName> = new Set(['skills', 'menu', 'restore']);
+
+/**
+ * The short sound for a change of screen: `sound.panel_open` when the skills, the menu or the earlier years are opened from the play
+ * screen, `sound.panel_close` when one of them closes back to it. None over the title, none from one of them to another (the menu to the
+ * options), and none for any other screen (the options, the design, the notes, the closing).
+ */
+export function panelSound(from: RtScreenName, to: RtScreenName, title: boolean): ShortSound | null {
+  if (title) return null;
+  if (from === 'play' && PANEL_SCREENS.has(to)) return 'sound.panel_open';
+  if (PANEL_SCREENS.has(from) && to === 'play') return 'sound.panel_close';
+  return null;
 }

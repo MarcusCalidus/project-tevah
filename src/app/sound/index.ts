@@ -7,7 +7,7 @@ import type { ShortSound } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
 import { createSeam } from './recorded.ts';
 import type { SceneSource } from './scene.ts';
-import { ASIDE_MARGIN_S, MOURNING_TEXT, asideOf, happeningKey, isFresh, pieceMs, turnSituationOf } from './realtime.ts';
+import { ASIDE_MARGIN_S, DANGER_REST_MS, MOURNING_TEXT, asideOf, cueDue, happeningKey, isFresh, pieceMs, turnSituationOf } from './realtime.ts';
 import type { Happening, RtSoundSituation } from './realtime.ts';
 
 export type { SoundSituation } from './situation.ts';
@@ -244,17 +244,21 @@ export function createSound(options: SoundOptions): Sound {
     }
   };
 
-  const applySituation = (situation: SoundSituation): void => {
-    const cue = cueOf(situation);
-
-    // The silence under an instruction panel. Where one panel follows another, hold for the second before the
-    // first is released, so that it is one silence.
-    if (cue.instruction !== holding) {
+  // The silence under an instruction panel. Where one panel follows another, hold for the second before the
+  // first is released, so that it is one silence.
+  const applyHold = (instruction: string | null): void => {
+    if (instruction !== holding) {
       const before = holding;
-      holding = cue.instruction;
+      holding = instruction;
       if (holding !== null) audio.hold();
       if (before !== null) audio.release();
     }
+  };
+
+  const applySituation = (situation: SoundSituation): void => {
+    const cue = cueOf(situation);
+
+    applyHold(cue.instruction);
 
     // The music. The title lets a new game have its opening again, and a closing its finished ark.
     // A new game is a new opening wherever it is begun: the title lets go of the opening, and so does the map once it is free of
@@ -375,10 +379,19 @@ export function createSound(options: SoundOptions): Sound {
   let seen = new Set<string>();
   /** The tick of the report before, to see the game go back (a return to a restore point, a failure, a new game). */
   let lastTick: number | undefined;
-  /** The piece in between that a happening asked for (`until`: when it will have rung out, on the sound's clock), or mourning under its text. */
-  let aside: { readonly id: string; readonly until: number } | { readonly id: string; readonly mourning: true } | null = null;
+  /** The piece in between that sounds (the cue among them), and when it will have rung out on the sound's clock. */
+  let aside: { readonly id: string; readonly until: number } | null = null;
+  /**
+   * Mourning (decision 146: under Lamech's text): `sounding` while it plays; `covered` where a screen over the game took its text away
+   * and the text still stands behind it, so that it sounds again from its start on the return (as in the turn-based game).
+   */
+  let mourning: 'sounding' | 'covered' | null = null;
   /** Lamech's death was heard: its mourning waits for its text to stand (and for a hold to end). */
   let mourningDue: { readonly tick: number } | null = null;
+  /** When the danger piece was last asked for, on the sound's clock: it rests `DANGER_REST_MS` from then. */
+  let dangerAt: number | undefined;
+  /** The build of the last report without a hold: a stage's new piece is asked for at the release, never during a hold. */
+  let heldBuild: RtSoundSituation['build'];
   // The sound's own clock: it runs only while the sound can be heard (on, woken, the page shown, nothing held), as the engine's own does.
   // The game's speed and its pauses never touch it.
   let soundMs = 0;
@@ -394,20 +407,36 @@ export function createSound(options: SoundOptions): Sound {
     change();
     tickClock();
   };
-  const asideSounds = (): boolean => aside !== null && ('mourning' in aside || soundMs < aside.until);
+  const asideSounds = (): boolean => aside !== null && soundMs < aside.until;
+  const playAside = (id: string): void => {
+    audio.playInterlude(id);
+    aside = { id, until: soundMs + pieceMs(id) + ASIDE_MARGIN_S * 1000 };
+  };
+  const endAside = (): void => {
+    if (aside !== null && asideSounds()) audio.endInterlude();
+    aside = null;
+  };
 
   /**
-   * The rules of the sound in real time (docs/development.md): what holds as in the turn-based game goes through `applySituation`; the
-   * happenings are dealt with here first. A happening is heard once, only when it is new (not laid down when the page was opened or shown
-   * again, or the game went back) and lies no further back than a few seconds of the game, only with the sound on and woken. Mourning
-   * plays under Lamech's text, before every other piece, and ends with it. Of the others one piece in between plays at a time and plays
-   * through: what comes while one sounds, or while the sound is held, is dropped and never queued, so that the music never runs behind
-   * the game.
+   * The rules of the sound in real time (docs/development.md): the hold for an instruction panel comes first, and under a hold nothing is
+   * asked for. What holds as in the turn-based game goes through `applySituation`; the happenings are dealt with here. A happening is heard
+   * once, only when it is new (not laid down when the page was opened or shown again, or the game went back) and lies no more than
+   * `FRESH_TICKS` back, only with the sound on and woken. Mourning plays under Lamech's text before everything. The cue for a finished
+   * stage comes next: it is never dropped but under a hold or mourning, and it takes the place of any other piece in between. Of the others
+   * one plays at a time and plays through: what comes while one sounds, or while the sound is held, is dropped and never queued, so that
+   * the music never runs behind the game; and danger rests `DANGER_REST_MS` after it was asked for.
    */
   const realTime = (situation: RtSoundSituation): void => {
     tickClock();
-    const turn = turnSituationOf(situation);
-    const cue = cueOf(turn);
+    const cue = cueOf(turnSituationOf(situation));
+    // The hold first, before anything else is asked of the engine in this report.
+    applyHold(cue.instruction);
+    tickClock();
+    const held = holding !== null;
+    if (!held || heldBuild === undefined) heldBuild = situation.build;
+    // Under a hold the stage stands as it stood before it: its new piece is asked for at the release.
+    const turn = turnSituationOf(held && heldBuild !== undefined ? { ...situation, build: heldBuild } : situation);
+
     if (situation.tick !== undefined && lastTick !== undefined && situation.tick < lastTick) {
       // The game went back: what comes again from here on is new; what stands at the point it went back to is laid down.
       seen = new Set();
@@ -422,7 +451,8 @@ export function createSound(options: SoundOptions): Sound {
       listed.add(key);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (baseline || hidden || !on || !awake || !isFresh(happening, situation.tick, situation.speed)) continue;
+      // (Under a hold a happening is laid down too: everything that uses it below waits for no hold, but mourning, which waits for its text.)
+      if (baseline || hidden || !on || !awake || !isFresh(happening, situation.tick)) continue;
       fresh.push(happening);
     }
     baseline = false;
@@ -430,45 +460,54 @@ export function createSound(options: SoundOptions): Sound {
     for (const key of seen) if (!listed.has(key)) seen.delete(key);
 
     const building = cue.base === PIECES.building && base === PIECES.building;
-    // A failure, the title, the closing: a piece in between gives way to the music of the moment.
-    if (aside !== null && cue.base !== PIECES.building) {
-      audio.endInterlude();
+    // A failure, the title, the closing: a piece in between and mourning give way to the music of the moment.
+    if (cue.base !== PIECES.building) {
+      if (mourning === 'sounding') audio.endInterlude();
+      else endAside();
       aside = null;
+      mourning = null;
       mourningDue = null;
     }
 
-    // A stage finished: where the next stage's piece is another one, it is asked for twice in the same moment, as in the turn-based game
-    // (reading 6 of the guide), so that it is the next music after whatever sounds; the same piece is not asked again.
-    const piece = stagePiece(turn.build);
-    if (building && piece !== undefined && piece !== rotation && fresh.some((h) => h.id === 'stage_finished')) {
-      audio.playRotation([piece], { pauseMs: ROTATION_PAUSE_MS });
-      askRotation(piece, undefined);
-    }
-
-    // Mourning: under Lamech's text, once, in the place of whatever piece in between sounds (decisions 146 and 150).
+    // Mourning: under Lamech's text, once, in the place of whatever piece in between sounds (decisions 146 and 150). A screen over the game
+    // takes the text away for a while: mourning ends, and sounds again from its start when the text is back. Closed, it is over.
     const textUp = situation.texts.includes(MOURNING_TEXT);
     if (fresh.some((h) => h.id === 'lamech_death')) mourningDue = { tick: situation.tick ?? 0 };
-    if (aside !== null && 'mourning' in aside && !textUp) {
+    if (mourning === 'sounding' && !textUp) {
       audio.endInterlude();
-      aside = null;
-    }
-    if (mourningDue !== null && building && textUp && cue.instruction === null) {
+      mourning = situation.screen === 'cover' ? 'covered' : null;
+    } else if (mourning === 'covered' && situation.screen === 'play' && !textUp) mourning = null;
+    if ((mourningDue !== null || mourning === 'covered') && building && textUp && !held) {
       audio.playInterlude(PIECES.mourning);
-      aside = { id: PIECES.mourning, mourning: true };
+      mourning = 'sounding';
       mourningDue = null;
-    } else if (mourningDue !== null && !textUp && !isFresh({ id: 'lamech_death', tick: mourningDue.tick }, situation.tick, situation.speed)) {
+      aside = null;
+    } else if (mourningDue !== null && !textUp && !isFresh({ id: 'lamech_death', tick: mourningDue.tick }, situation.tick)) {
       mourningDue = null;
     }
 
-    // The other pieces in between: one at a time, played through; never while the sound is held.
-    if (aside !== null && !asideSounds()) aside = null;
-    const next = asideOf(fresh);
-    if (next !== null && building && cue.instruction === null && aside === null) {
-      audio.playInterlude(next);
-      aside = { id: next, until: soundMs + pieceMs(next) + ASIDE_MARGIN_S * 1000 };
+    if (building && !held) {
+      // A stage finished: where the next stage's piece is another one, it is asked for twice in the same moment, as in the turn-based game
+      // (reading 6 of the guide), so that it is the next music after whatever sounds; the same piece is not asked again.
+      const piece = stagePiece(turn.build);
+      if (piece !== undefined && piece !== rotation && fresh.some((h) => h.id === 'stage_finished')) {
+        audio.playRotation([piece], { pauseMs: ROTATION_PAUSE_MS });
+        askRotation(piece, undefined);
+      }
+      // The cue: at every stage's end but the compartments', at once, in the place of any other piece in between; only mourning stands above it.
+      if (aside !== null && !asideSounds()) aside = null;
+      if (cueDue(fresh) && mourning !== 'sounding') playAside(PIECES.stageChecked);
+      else if (mourning !== 'sounding' && aside === null) {
+        // The other pieces in between: one at a time, played through; danger rests after it was asked for.
+        const next = asideOf(fresh, dangerAt !== undefined && soundMs - dangerAt < DANGER_REST_MS);
+        if (next !== null) {
+          playAside(next);
+          if (next === PIECES.danger) dangerAt = soundMs;
+        }
+      }
+      // The skill's sound is a short sound, heard over the music.
+      if (fresh.some((h) => h.id === 'skill_learned')) audio.playSound('sound.skill_learned');
     }
-    // The skill's sound is a short sound, heard over the music (the engine leaves it out during a hold).
-    if (fresh.some((h) => h.id === 'skill_learned')) audio.playSound('sound.skill_learned');
 
     applySituation(turn);
     tickClock();
