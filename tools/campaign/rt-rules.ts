@@ -48,6 +48,11 @@ export const RULES = Object.freeze({
   FIELD_CARE_FACTOR: 1.25,
   /** data/work.ts: what one unit of work adds to a field's sown or tended. */
   FARM_FACTOR: 1,
+  /** data/work.ts: the team factor `1 + TEAM_STEP × (n − 1)`, at most TEAM_MAX. */
+  TEAM_STEP: 0.1,
+  TEAM_MAX: 1.3,
+  /** data/food.ts: in `harvest` a unit of work reaps this much of the crop. */
+  HARVEST_FACTOR: 3,
   /** data/food.ts: what the ark's stores must hold for the end of tier 1. */
   STORES_TARGET: 240,
   /** data/tools.ts: the smith's price for one set, in food. */

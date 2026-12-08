@@ -34,7 +34,7 @@ describe('the engine in ticks is deterministic in the harness', () => {
     expect(a.record.rt?.ticks).toBe(8 * SEASON);
     // Pinned: the state of seed 1 after eight seasons under the careful player. It changes when the engine or the
     // policy changes what happens; then look at why, and pin the new hash in the same change.
-    expect(sha(a.serialized)).toBe('4360e2419ed4fcfe70775c6985a1e177c9497c7e97bca425a8769d7a62ff9bb8');
+    expect(sha(a.serialized)).toBe('e51bf4711b8ce84dbd12f85613b6791cdb4fd9616ab6c1a5916e640a7c4513cc');
   });
 
   it('another seed gives another state', () => {

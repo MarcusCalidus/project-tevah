@@ -63,6 +63,12 @@ export interface PolicyDef {
 
 const SEASON_TICKS = rt.SEASON_TICKS;
 const SEASONS_PER_YEAR = 4;
+/**
+ * Ticks a farmer loses at the start of a farming season: having done the field's work a few ticks before the season
+ * turned, it set off for other work, and the player turns it back (`planBackToField`) at the end of the stretch it is
+ * on. Measured, not ruled: seed 1, ticks 2982 to 3061, about 60.
+ */
+const TURN_TICKS = 60;
 
 /** What a player remembers between decisions. */
 interface Memory {
@@ -231,21 +237,19 @@ function householdFields(sight: Sight) {
 
 /**
  * What one farmer sows on a field in a `sowing` season, worked out from the rules: BASE_WORK × FARM_FACTOR for a whole
- * season at work, times the share of the season left after the walk from home to the field (the ways' ticks) and,
- * while the season's evening is still to come, the evening (EVENING_TICKS); in the first year the season's sowing
- * waits for the first evening. Tending is the same work, so a farmer tends what it sowed. Practice raises it, which the
- * careful player leaves as a margin. Not measured from the fields: a farmer moved to another field walks there through
- * home, and a year's measure then says less about the next (measured: seed 1, ticks 1200 to 1395, a farmer moved from
- * one field to another at the start of `sowing` sowed 3).
+ * season at work. A farmer who is a farmer in `fallow` is at the field when `sowing` begins (rules section 5: never a
+ * walk that could not be back when sowing begins), and so sows the whole season. Only when the family is at home as
+ * `sowing` begins (the coming home fills that `fallow`: rules section 7) does the walk from home come off; in the first
+ * year the first evening (EVENING_TICKS) as well. Tending is the same work, so a farmer alone on a field tends what it
+ * sowed, the whole of `growing`, and is at the field when `harvest` begins. Measured on the bench (tools/out/rt-bench.md:
+ * one farmer on a field brings home what tier 1 gives in a plain year).
  */
-function sowRate(sight: Sight, hex: number): number {
-  const v = sight.view;
+function sowRate(sight: Sight, hex: number, firstYear: boolean, fromHome: boolean): number {
   const full = RULES.BASE_WORK * RULES.FARM_FACTOR;
-  const elapsed = v.season === 'sowing' ? v.seasonTicks : 0;
-  const evening = v.season === 'sowing' && (!v.routine.arranged || v.routine.stay === 'called' || v.routine.stay === 'evening') ? RULES.EVENING_TICKS : 0;
+  if (!firstYear && !fromHome) return full;
   const walk = sight.ticks(sight.map.home, hex) ?? SEASON_TICKS;
-  const left = Math.max(0, SEASON_TICKS - elapsed - evening - walk);
-  return Math.max(0.5, (full * left) / SEASON_TICKS);
+  const left = Math.max(0, SEASON_TICKS - walk - (firstYear ? RULES.EVENING_TICKS : 0));
+  return (full * left) / SEASON_TICKS;
 }
 
 /**
@@ -294,44 +298,81 @@ function cropShare(memory: Memory): number {
 }
 
 /**
- * The farming year, decided at the start of `sowing` and kept until the next (the fields are worked in their seasons by
- * the same hands, and a zone moved in `growing` would leave sown fields out of it: measured, seed 1, tick 2700). The
- * crop must cover the food until the crop after it (`yearNeed`) with the season engine's careful margin
- * (REFERENCE_FOOD_MARGIN), less what the larder and the stores will still hold when it is in (`seasonsToCrop`); while
- * food can go into the ark, also the stores still missing and what they lose in a year. A farmer's crop is what one
- * sows (`sowRate`) and tends the next season as much again, times the field's fertility (tier 1 section 9). Farmers go
- * to the fields that have a zone of their own (`fieldPoints`), the nearest to home first, as many to a field as sow it
- * full (SOWN_MAX) and no more, until the crop, times the share the careful player expects to reap (`cropShare`), is
- * covered. At least one farmer. A farmer with nothing left to do in the
- * fields stores or hews (rules section 5).
+ * The farming year, decided before it: at the start, and then at the start of each `fallow` for the year after it, so
+ * that every farmer is at its field when `sowing` begins (rules section 5). One farmer to a field: alone on a field a
+ * farmer sows the whole of `sowing` and tends the whole of `growing` (SOWN_MAX is not reached at BASE_WORK a season), so
+ * nobody leaves the field before the season turns and walks on into the next (measured on the bench: two farmers on
+ * one field sow it full before the season ends, walk off and come back late to tend; one farmer brings home what tier 1
+ * gives). The fields are taken by the crop one farmer gets from them (its fertility, and in a year that starts from
+ * home its walk), each with a zone of its own (`fieldPoints`), until the crop covers the year: the food until the
+ * next crop (four meals, `needFor`) with the season engine's careful margin (REFERENCE_FOOD_MARGIN), less what will
+ * still be in the larder and the stores when it is in, the crop counted at the share the careful player measured
+ * (`cropShare`); while food can go into the ark, also the stores still missing and what they lose in a year. Only when
+ * every field has its farmer does a field get a second one. A field whose crop still lies bundled keeps its farmer, who
+ * carries it in. At least one farmer.
  */
-function planFarming(sight: Sight, memory: Memory): readonly FieldPlan[] {
-  const left = foodAfter(sight, seasonsToCrop(sight));
-  let aim = yearNeed(sight) * RULES.REFERENCE_FOOD_MARGIN;
+function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly FieldPlan[] {
+  const v = sight.view;
+  const season = Math.floor(v.tick / SEASON_TICKS);
+  // From the start: the meals of `sowing` and `growing` come before the crop; from `fallow`, also that of `fallow`.
+  const bundled = sum(householdFields(sight).map((f) => f.bundled));
+  const left = foodAfter(sight, firstYear ? 2 : 3, v.stock.larder + bundled);
+  let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN;
   if (storingAllowed(sight)) {
-    const stores = sight.view.stock.stores;
+    const stores = v.stock.stores;
     aim += Math.max(0, RULES.STORES_TARGET - stores) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
   }
   const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
+  const fromHome = !firstYear && homeInFallow(sight, season);
   const points = fieldPoints(sight);
   const home = sight.map.home;
-  const fields = [...points.keys()].sort((a, b) => (sight.ticks(home, a) ?? Infinity) - (sight.ticks(home, b) ?? Infinity) || a - b);
+  const walkOf = (hex: number) => sight.ticks(home, hex) ?? Infinity;
+  // A coming home in the `fallow` of the planned year (rules section 7): its farmers are called home before the end of
+  // its `harvest`, each setting off in time to be home when `fallow` begins, and a field's crop that is not reaped by
+  // then is lost when the fields are cleared (measured: seed 8, year 3, one farmer to a field, 11 to 17 of each
+  // field's crop lost). What is reaped lies bundled until after the stay, so it reaches the larder after that
+  // `fallow`'s meal (measured: seed 1, ticks 3000 to 3300, two farmers reaped 27 of a field's 46 and carried none; the
+  // household failed with `food_out` at the end of that `fallow`). So in that year the crop counts only what the
+  // farmers reap in the ticks they have, 3 × BASE_WORK a season each with the team factor (tier 1 section 9), and it
+  // must feed one meal more.
+  const yearStart = firstYear ? season - (season % SEASONS_PER_YEAR) : season + 1;
+  const homeYear = coming(sight, yearStart);
+  if (homeYear) aim += needFor(sight, SEASONS_PER_YEAR + 1) - needFor(sight, SEASONS_PER_YEAR);
+  const cropOf = (hex: number, farmers: number) => {
+    const rate = sowRate(sight, hex, firstYear, fromHome);
+    // A second farmer sows the field full, but measured on the bench two tend only about three quarters of it.
+    const sown = Math.min(RULES.SOWN_MAX, farmers * rate);
+    const crop = 2 * sown * (sight.map.hexes[hex]?.fertility ?? 0) * care * (farmers > 1 ? 0.75 : 1);
+    if (!homeYear || farmers === 0) return crop;
+    const team = Math.min(RULES.TEAM_MAX, 1 + RULES.TEAM_STEP * (farmers - 1));
+    // They reap from when they are back at the field (TURN_TICKS: the walk off it at the end of `growing` and back,
+    // `planBackToField`) until they must set off home.
+    const reapTicks = Math.max(0, SEASON_TICKS - walkOf(hex) - TURN_TICKS);
+    return Math.min(crop, (farmers * team * RULES.HARVEST_FACTOR * RULES.BASE_WORK * reapTicks) / SEASON_TICKS);
+  };
+  // In that year two farmers to a field, the nearest fields first: they reap twice as fast and are called home last.
+  const fields = [...points.keys()].sort((a, b) => (homeYear ? walkOf(a) - walkOf(b) : 0) || cropOf(b, 1) - cropOf(a, 1) || walkOf(a) - walkOf(b) || a - b);
+  const keep = new Set(householdFields(sight).filter((f) => f.bundled > 0 && points.has(f.hex)).map((f) => f.hex));
+  const share = cropShare(memory);
   let want = Math.max(0, aim - left);
-  let total = 0;
-  const plan: FieldPlan[] = [];
-  for (const hex of fields) {
-    if ((want <= 0 && plan.length > 0) || total >= MEMBERS.length) break;
-    const rate = sowRate(sight, hex);
-    const perField = Math.max(1, Math.ceil(RULES.SOWN_MAX / rate - 1e-9));
-    const fertility = (sight.map.hexes[hex]?.fertility ?? 0) * care * cropShare(memory);
-    const crop = 2 * Math.min(rate, RULES.SOWN_MAX) * fertility;
-    const farmers = Math.min(perField, Math.max(1, Math.ceil(want / crop - 1e-9)), MEMBERS.length - total);
-    const expected = Math.min(farmers * rate, RULES.SOWN_MAX) * 2 * (sight.map.hexes[hex]?.fertility ?? 0) * care;
-    plan.push({ hex, point: points.get(hex) as RtPoint, farmers, crop: expected });
-    total += farmers;
-    want -= expected * cropShare(memory);
+  const farmersOn = new Map<number, number>();
+  // After a coming home the crop of the year before still lies bundled at its fields as `sowing` begins: one farmer of
+  // the field fetches it and the other sows (`planBackToField`), so such a field gets two.
+  for (const hex of [...keep]) {
+    farmersOn.set(hex, fromHome ? 2 : 1);
+    want -= cropOf(hex, 1) * share;
   }
-  return plan;
+  for (const pass of homeYear ? [2] : [1, 2]) {
+    for (const hex of fields) {
+      if (want <= 0 && farmersOn.size > 0) break;
+      if (sum([...farmersOn.values()]) >= MEMBERS.length) break;
+      const now = farmersOn.get(hex) ?? 0;
+      if (now >= pass) continue;
+      want -= (cropOf(hex, pass) - cropOf(hex, now)) * share;
+      farmersOn.set(hex, pass);
+    }
+  }
+  return [...farmersOn].map(([hex, farmers]) => ({ hex, point: points.get(hex) as RtPoint, farmers, crop: cropOf(hex, farmers) }));
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -606,6 +647,38 @@ function homeReachLimit(sight: Sight, memory: Memory): number | null {
   return Math.max(fields, untilCall);
 }
 
+/**
+ * Back to the field when a farming season begins. A farmer whose field needed nothing more in the last ticks of the
+ * season before has set off to hew at the site or to wait at home, and a member decides the next step only on
+ * arriving (rules section 5), so the walk runs on into the new season, there and back, while the field waits for its
+ * work (measured on the bench: two farmers who sowed their field full 26 ticks before `growing` walked home and back
+ * and tended 2 of 20; with practice a farmer alone finishes a few ticks early too: seed 1, tick 2982). The player sends
+ * them back: another role and the farmer's role again with the same field, so that they turn at the end of the
+ * stretch they are on (rules section 6: a new role is taken up from the stretch's end). Only at a season's start, in
+ * `sowing`, `growing` and `harvest`, for a farmer walking without a load or an errand, and not while the family is
+ * called home or together.
+ */
+function planBackToField(sight: Sight, triggers: readonly Trigger[], given: readonly RtAction[]): RtAction[] {
+  const v = sight.view;
+  if (!triggers.includes('season') || v.season === 'fallow' || v.routine.stay !== 'none') return [];
+  const touched = new Set(given.flatMap((a) => (a.type === 'set_role' || a.type === 'set_zone' ? [a.member] : [])));
+  const out: RtAction[] = [];
+  const fetching = new Set<string>();
+  for (const m of v.members) {
+    if (m.role !== 'farmer' || m.zone === null || m.load !== null || m.order !== null || m.place !== null || touched.has(m.id)) continue;
+    if (m.why !== 'fields_need_nothing') continue;
+    // One farmer of a field who fetches a bundled crop goes on (the crop is the household's food: rules section 8);
+    // the others of that field turn back to the season's work.
+    const key = `${m.zone.x},${m.zone.y}`;
+    if (m.doing === 'walk_to_pile' && !fetching.has(key)) {
+      fetching.add(key);
+      continue;
+    }
+    out.push({ type: 'set_role', member: m.id, role: 'hewer' }, { type: 'set_role', member: m.id, role: 'farmer', zone: m.zone });
+  }
+  return out;
+}
+
 /** The practice levels a member has in the groups a set of tools serves (felling: fell; shaping: hew and join). */
 function timberPractice(m: RtViewMember): number {
   return (m.practice.fell ?? 0) + (m.practice.hew ?? 0) + (m.practice.join ?? 0);
@@ -627,6 +700,7 @@ class Player {
     if (actions.some((a) => a.type === 'set_design')) return actions;
     const roles = this.planRoles(sight, busy, input.triggers);
     actions.push(...roles.actions);
+    actions.push(...planBackToField(sight, input.triggers, roles.actions));
     actions.push(...this.planErrands(sight, input, busy));
     actions.push(...planFocus(sight, roles.planned));
     // Step 21: an alert that concerns a member is answered here, by recalling everybody it concerns (rules section 11).
@@ -724,23 +798,26 @@ class Player {
   }
 
   /**
-   * Roles by need (rules section 4). First the farmers for the year (`planFarming`), decided at sowing, each on a
+   * Roles by need (rules section 4). First the farmers for the year (`planFarming`), decided in the `fallow` before it, each on a
    * field of the plan; the others are shared out over the lines of work that have work (`workLeft`, `apportion`). A
    * member on an errand keeps the role (giving a role would end the errand) and does not count for it. The shares are
    * made anew at a season's start and when a line has work and nobody, or somebody and no work; in between the roles
    * stay, so that nobody is moved back and forth. Members who have a role that is still wanted keep it; the open places
    * go to the members with the most practice in their work, Noah last for a role in a zone (he runs the errands). A
-   * member left over joins the farmers (who store and hew outside the fields' seasons). Zones: the fellers share the
+   * member left over hews. Zones: the fellers share the
    * chosen wood, a gatherer the chosen tar pit; no zone lies in land that is not safe, and a zone in land that has
    * turned so is moved (rules section 5). A role whose place is not known now is not given: the member hews.
    */
   private planRoles(sight: Sight, busy: ReadonlySet<MemberId>, triggers: readonly Trigger[]): { actions: RtAction[]; planned: Record<MemberId, RtRoleId> } {
     const v = sight.view;
-    // The farmers and their fields are decided at sowing and kept through the farming year: a zone moved in `growing`
+    // The farmers and their fields are decided before the farming year and kept through it: a zone moved in `growing`
     // or `harvest` would leave sown fields out of it (measured: seed 1, tick 2700, a field of 20 sown never tended).
-    if (v.season === 'sowing' && this.memory.farmersYear !== v.year) {
-      this.memory.fields = planFarming(sight, this.memory);
+    if (this.memory.farmersYear < 0) {
+      this.memory.fields = planFarming(sight, this.memory, true);
       this.memory.farmersYear = v.year;
+    } else if (v.season === 'fallow' && this.memory.farmersYear !== v.year + 1) {
+      this.memory.fields = planFarming(sight, this.memory, false);
+      this.memory.farmersYear = v.year + 1;
     }
     const farmers = Math.max(1, sum(this.memory.fields.map((p) => p.farmers)));
     const fellersNow = v.members.filter((m) => m.role === 'feller').length;
@@ -759,7 +836,11 @@ class Player {
     let target: Record<RtRoleId, number>;
     if (anew) {
       target = apportion(needs.work, builders);
-      target.farmer = farmers + Math.max(0, builders - sum(Object.values(target)));
+      // A member left over hews at the building ground: hewing is the work between the logs and the hull, and a hewer
+      // with no logs waits there. Not a farmer: a second farmer on a field finishes its season's work early and walks
+      // off it (measured on the bench: two farmers on a field tend 15 of 20).
+      target.hewer = (target.hewer ?? 0) + Math.max(0, builders - sum(Object.values(target)));
+      target.farmer = farmers;
     } else {
       target = counts;
     }
@@ -921,4 +1002,4 @@ export const CAREFUL: PolicyDef = {
 export const POLICIES: readonly PolicyDef[] = [CAREFUL];
 
 /** The policy's parts, for the unit tests and the harness's own checks. */
-export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed };
+export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign };
