@@ -8,11 +8,14 @@ import type { FixtureName } from '../sim/index.ts';
  * DOM interface exists. Tapping a hex selects it. Extra hooks for screenshots: `still=1` (no
  * animation, everything painted before the first picture), `quality=low|medium|high`, `hex=<index>`
  * and `zoom=<0 to 1>` (where the camera starts), `toward=<index>` (the camera starts part of the way from
- * `hex` towards that hex).
+ * `hex` towards that hex), and `turn=1` (the camera may turn round its ground point: decision 162, held
+ * behind this hook until step 26 has made every model and art rule right from every side).
  */
 
 export interface MapHooks {
   readonly still: boolean;
+  /** The view may turn (`turn=1`); off by default until step 26. */
+  readonly turn: boolean;
   readonly quality: QualityName | undefined;
   readonly hex: number | undefined;
   readonly toward: number | undefined;
@@ -27,6 +30,7 @@ export function parseMapHooks(search: string): MapHooks {
   const zoom = params.get('zoom');
   return {
     still: params.get('still') === '1',
+    turn: params.get('turn') === '1',
     quality: q === 'low' || q === 'medium' || q === 'high' ? q : undefined,
     hex: hex !== null && /^\d{1,4}$/.test(hex) ? Number(hex) : undefined,
     toward: toward !== null && /^\d{1,4}$/.test(toward) ? Number(toward) : undefined,
@@ -43,6 +47,7 @@ export function showFixtureMap(host: HTMLElement, name: FixtureName, hooks: MapH
   const view = mountMap(host, {
     quality: hooks.quality ?? 'auto',
     still: hooks.still,
+    turn: hooks.turn,
     start: { ...(hooks.hex !== undefined ? { hex: hooks.hex } : {}), ...(hooks.zoom !== undefined ? { zoom: hooks.zoom } : {}), ...(hooks.toward !== undefined ? { toward: hooks.toward } : {}) },
   });
   view.setView(playerView(fixtureState(name)));
