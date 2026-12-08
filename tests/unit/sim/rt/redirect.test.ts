@@ -60,7 +60,7 @@ describe('rules section 8 (step 21): a farmer’s work belongs to its season', (
     expect(targetOf(working(earlier).members[0] as WorkingMember)).toBe(far);
   });
 
-  it('sets out for no field whose work could not begin before the season ends, and turns to what the fields-need-nothing line gives', () => {
+  it('sets out for no field whose work could not begin before the season ends, and goes to be at the fields when the next season begins', () => {
     const s0 = acting(base(), { type: 'set_role', member: 'noah', role: 'farmer' });
     const fields = zoneFields(s0);
     const near = fields[0] as number;
@@ -73,10 +73,12 @@ describe('rules section 8 (step 21): a farmer’s work belongs to its season', (
     expect(member(early, 'noah')).toMatchObject({ doing: 'walk_to_work', why: null });
     expect(targetOf(working(early).members[0] as WorkingMember)).toBe(near);
     // Fewer ticks left of `sowing` than the walk to the nearest field: the fields need nothing in this
-    // season, and he hews at the building ground with the logs there instead.
+    // season. Step 22 (the lead's decision of 2026-12-08): no walk is begun that could not be back at
+    // the fields when the next season begins, so he does not hew at the building ground with the logs
+    // there (step 21 sent him there) but walks to the nearest field, to be there for `growing`.
     const late = run(at0(SEASON_TICKS - walk), 1);
-    expect(member(late, 'noah').why).toBe('fields_need_nothing');
-    expect(targetOf(working(late).members[0] as WorkingMember)).toBe(map.ark);
+    expect(member(late, 'noah')).toMatchObject({ doing: 'walk_to_work', why: 'fields_need_nothing' });
+    expect(targetOf(working(late).members[0] as WorkingMember)).toBe(near);
     // At the first tick of `growing` nothing is sown, so the fields need nothing either; nobody walks to sow out of season.
     expect(late.fields.every((f) => f.sown === 0)).toBe(true);
   });

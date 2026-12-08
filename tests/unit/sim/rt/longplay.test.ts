@@ -93,7 +93,8 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     // farmer's season, a role taking effect on a way, the yes of an order belonging to it, the years
     // offered after a member in danger) and the reckless player (it recalls only the members it did not
     // send in); c1e35fab at 5bcc027, before the second review made the alert's list who is in danger
-    // now, from the tick it comes.
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('269efd18');
+    // now, from the tick it comes. 269efd18 before step 22, whose farmer begins no walk in `sowing` or
+    // `growing` that could not be back at the fields when the next season begins.
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('7e5e935b');
   });
 });
