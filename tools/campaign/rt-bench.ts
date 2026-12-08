@@ -17,6 +17,8 @@ import { internals } from './rt-policy.ts';
 
 const SEASON = rt.SEASON_TICKS;
 const map = getMap();
+/** The ticks of a walk across a 20 m hex of grass at the walking pace (RULES.WALK_MM_PER_TICK). */
+const HEX_TICKS = Math.round(20_000 / RULES.WALK_MM_PER_TICK);
 
 export interface CrewEntry {
   readonly member: MemberId;
@@ -450,7 +452,7 @@ export function benchMarkdown(results: readonly BenchResult[], seed = 1): string
   const out: string[] = [
     '# Bench: the engine in ticks at best, with today values',
     '',
-    `Seed ${seed}. Practice held at a new game's (multiplier 1), tools sharp, unity close, regions safe, larder full; the careful player's routine (the evening at tick 0, rest days on, the family home in \`fallow\` of year 3). Ways: home to the nearest field ${p.ticks(map.home, p.nearField)} ticks, to the farthest ${p.ticks(map.home, p.farField)}; the site to the woods ${p.woods.near.ticks}, ${p.woods.middle.ticks}, ${p.woods.far.ticks}, to the nearest tar pit ${p.pit.ticks}; home to the site ${p.ticks(map.home, map.ark)}. A season is 300 ticks; a member walks a 20 m hex of grass in 50.`,
+    `Seed ${seed}. Practice held at a new game's (multiplier 1), tools sharp, unity close, regions safe, larder full; the careful player's routine (the evening at tick 0, rest days on, the family home in \`fallow\` of year 3). Ways: home to the nearest field ${p.ticks(map.home, p.nearField)} ticks, to the farthest ${p.ticks(map.home, p.farField)}; the site to the woods ${p.woods.near.ticks}, ${p.woods.middle.ticks}, ${p.woods.far.ticks}, to the nearest tar pit ${p.pit.ticks}; home to the site ${p.ticks(map.home, map.ark)}. A season is ${SEASON} ticks; a member walks a 20 m hex of grass in ${HEX_TICKS}.`,
     '',
     "Tier 1's figures are for the same member-seasons: 10 work a member-season times the task's factor (src/sim/data/work.ts), with the team factor; tier 1's own loss to distance (its travel factor, and the haul's 30 ÷ (1 + 0.25 × cost)) is given apart, with the cost as ticks ÷ 50.",
     '',
@@ -488,7 +490,7 @@ export function benchMarkdown(results: readonly BenchResult[], seed = 1): string
     '',
     '## Timber, joining, tar: per member-season',
     '',
-    'Rates are per member-season of the member doing that work over the whole run (the run’s ticks ÷ 300), including walks, waits and the routine.',
+    `Rates are per member-season of the member doing that work over the whole run (the run’s ticks ÷ ${SEASON}), including walks, waits and the routine.`,
     '',
     '| case | role | made per member-season | tier 1 at the place | tier 1 without distance | trips per season | per trip | ticks by what they did |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |',

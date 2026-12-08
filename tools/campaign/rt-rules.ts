@@ -20,6 +20,8 @@ export const RULES = Object.freeze({
   STORE_FACTOR: 1.5,
   /** data/rt.ts: a load is 30 logs or raw tar (before practice, unity and sledges). */
   HAUL_LOAD: 30,
+  /** data/rt.ts: the walking pace on open ground, in millimetres a tick. */
+  WALK_MM_PER_TICK: 400,
   /** data/rt.ts: the pace with a load, a factor on the terrain's pace. */
   LOADED_PACE: 0.9,
   /** data/rt.ts: what a storekeeper leaves in the larder for the meal and the smith. */
