@@ -584,8 +584,8 @@ The lead gave the rules draft to Gemini 4 Neon through the Antigravity command l
 - **175.** It is done by a migration of the save format (rules section 18).
 - **180.** The commits remove four model files, not two as the page first said, and the page was corrected. Their message says Marco decided the removal on 2026-12-07; no earlier row of this file records that.
 - **203.** Until the step that builds it, the engine keeps the storekeeper at home. The pace of a campaign will change with it (at least eight walks from home to the ark to fill stores of 240 with loads of 30), so the sixty campaigns are measured again afterwards and the values of decision 192's balance may have to follow; those values are the lead's to tune inside his target of 40 to 45 years.
-- **204.** The line is the game's own text, in both languages; it names what stands on the fields and never says which choice is wise (CONTRIBUTING section 2). The lead reads "the panel" as every place where the choice is made: the routine's switch for the evening, the notice that advises arranging it, and the panel that offers comfort.
-- **206.** The lead reads "a member who is recalled" as the player's recall and nothing else: a member who is not recalled still waits, cut off, and the alert lists them. Where an explored way home is in time, the member takes it, also where a way over unexplored land would be shorter.
+- **204.** The line is the game's own text, in both languages; it names what stands on the fields and never says which choice is wise (CONTRIBUTING section 2). The lead reads "the panel" as every place where the choice is made: the routine's switch for the evening, the notice that advises arranging it, the panel that offers comfort, and the drawer while it shows that choice.
+- **206.** The lead reads "a member who is recalled" as the player's recall and nothing else: a member who is not recalled still waits, cut off, and the alert lists them. Where an explored way home brings them out in time, the member takes it, also where a way over unexplored land would be shorter; an explored way that cannot bring them out of land under threat before its window ends counts as no way home (the lead's reading of his "where no explored way leads home", so that a recall leads home from everywhere, as his answer says).
 - **207.** His sentence replaces the target's wording in rules section 19 word for word. The rate at which violence spreads stays as it is.
 
 ### What decisions 156 to 181 do to earlier decisions
@@ -649,12 +649,14 @@ The rows stay as they were written; this table says what a later row changes, so
 
 ### What decisions 203 to 207 do to earlier decisions
 
+The rows stay as they were written; this table says what a later row changes, so that it never happens unseen.
+
 | Earlier | What it said | Changed by |
 | --- | --- | --- |
 | Rules section 2 | "Members walk and work on explored land only." | 206 adds one exception: a recalled member with no explored way home |
-| 194 | "Nobody is ever sealed in, and a recall always leads home", which as built held only for a player who answered the alert | 206 makes it hold from everywhere |
+| 194 | "Nobody is ever sealed in, and a recall always leads home" | 206 makes it hold also for a player who left an alert unanswered: as built it held only for whoever answered the alert |
 | Rules section 19 | "An alert that concerns the family comes every few minutes at 1×." | 207: his new sentence |
-| U58 (1), (3), (4), U61 (e) and (i), U62 (`docs/progress.md`) | The lead's open questions and readings on the alert's rate, a stay that costs a harvest or a sowing, ways home over unexplored land, a named event held back, and the storekeeper | 207, 204, 206, 205 (confirmed as built) and 203 |
+| U58 (1), (3), (4), U61 (e) and (i), and U62 (1), whose row stands on step 22c's branch (`docs/progress.md`) | The lead's open questions and readings on the alert's rate, a stay that costs a harvest or a sowing, ways home over unexplored land, a named event held back, and the storekeeper | 207, 204, 206, 205 (confirmed as built) and 203 |
 
 ## 2026-12-05: painting into a canvas
 
