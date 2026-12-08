@@ -1,0 +1,829 @@
+/*
+ * The play screen of the game in real time (src/ui/rt). It stands on the turn-based screen's tokens, frames, buttons and strip
+ * (src/ui/play/play.css), and adds its own places: the family as a column of rows on the left, the side card beside it, the notices at
+ * the right edge, and the time bar at the bottom right, where the button to end the season stood. Every colour is a palette variable.
+ * The layouts follow `data-layout` (src/ui/play/logic.ts `layoutFor`): `full` and `compact` (wide), `mid` (an upright tablet),
+ * `narrow` (a narrow window) and `phone` (a phone held sideways). No gaps of two columns meet as a plus sign: every list is one column
+ * or one row.
+ */
+
+.rt-screen {
+  display: contents;
+}
+
+.rt-play {
+  --rt-edge: max(12px, env(safe-area-inset-left));
+  --rt-edge-right: max(12px, env(safe-area-inset-right));
+  --rt-bottom: max(12px, env(safe-area-inset-bottom));
+  --rt-strip: 66px;
+  --rt-bar: 118px;
+  --rt-roster-w: 300px;
+  --rt-side-w: 380px;
+  --rt-notice-w: 300px;
+  --tile: 52px;
+}
+
+/* The ground until the map stands behind the interface (step 29b). */
+.rt-stage {
+  position: absolute;
+  inset: 0;
+  background: var(--tevah-meadow);
+}
+
+.rt-head {
+  z-index: 4;
+}
+
+/* ---- The family: one column of rows ---- */
+.rt-roster {
+  position: absolute;
+  left: var(--rt-edge);
+  top: calc(var(--rt-strip) + 10px);
+  display: flex;
+  flex-direction: column;
+  width: var(--rt-roster-w);
+  max-height: calc(100% - var(--rt-strip) - 22px);
+  min-height: 0;
+}
+
+.rt-drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 2px 10px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.rt-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rt-member {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 8px 4px 4px;
+  font: inherit;
+  color: var(--ui-text);
+  text-align: left;
+  background: var(--ui-plaster-calm);
+  border: 2px solid transparent;
+  border-radius: var(--ui-r-small);
+  cursor: pointer;
+}
+
+.rt-member:hover {
+  background: var(--tevah-parchment-pale);
+}
+
+.rt-member[aria-pressed='true'] {
+  background: var(--tevah-clay-pale);
+  border-color: var(--ui-fired);
+}
+
+.rt-member:focus-visible,
+.rt-notice :focus-visible,
+.rt-refusal:focus-visible {
+  outline: 3px solid var(--tevah-ink);
+  outline-offset: 2px;
+}
+
+.rt-face {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: var(--tile);
+  height: var(--tile);
+  background: var(--tevah-forest-floor);
+  border: 3px solid var(--ui-rim);
+  border-radius: 12px 14px 11px 13px / 13px 11px 14px 12px;
+}
+
+.rt-face-small {
+  --tile: 44px;
+}
+
+.rt-badges {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: flex;
+  gap: 2px;
+}
+
+.rt-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ui-text);
+  background: var(--ui-clay);
+  border: 2px solid var(--ui-rim);
+  border-radius: 7px 8px 6px 8px;
+}
+
+.rt-mark[data-mark='alert'] {
+  color: var(--tevah-threat-deep);
+  background: var(--tevah-threat-pale);
+}
+
+.rt-mark svg.glyph {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+
+.rt-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.rt-name {
+  font-family: var(--font-text);
+  font-size: 0.9375rem;
+}
+
+.rt-role {
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.rt-doing {
+  font-size: 0.8125rem;
+}
+
+.rt-why-line {
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+.rt-zone-role,
+.rt-zone-place {
+  display: block;
+}
+
+.rt-zone-role {
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+/* ---- The side card: a member's panel or the drawer ---- */
+.rt-side {
+  position: absolute;
+  left: calc(var(--rt-edge) + var(--rt-roster-w) + 12px);
+  top: calc(var(--rt-strip) + 10px);
+  display: flex;
+  flex-direction: column;
+  width: var(--rt-side-w);
+  max-height: calc(100% - var(--rt-strip) - 22px);
+  min-height: 0;
+}
+
+.rt-side-head .hud-h {
+  font-size: 1rem;
+}
+
+.rt-side-head .hud-h:focus {
+  outline: none;
+}
+
+.rt-side-head .hud-h:focus-visible {
+  outline: 3px solid var(--tevah-ink);
+}
+
+.rt-side-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rt-section-h,
+.rt-sub-h {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+}
+
+.rt-section-h:focus {
+  outline: none;
+}
+
+.rt-section-h:focus-visible {
+  outline: 3px solid var(--tevah-ink);
+}
+
+.rt-sub-h {
+  font-size: 0.8125rem;
+}
+
+.rt-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rt-section p,
+.rt-side-body p {
+  margin: 0;
+}
+
+.rt-now-marks {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* One column of choices: the gaps between them never meet another gap. */
+.rt-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rt-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 12px;
+  text-align: left;
+}
+
+.rt-choice-word {
+  font-size: 0.9375rem;
+}
+
+.rt-choice-note {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.rt-choice.is-refused .rt-choice-note {
+  font-weight: 700;
+}
+
+/* The sets of tools for the smith: one column, as every list of choices. */
+.rt-sets {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rt-tool-state,
+.rt-season-lines {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rt-back,
+.rt-pick,
+.rt-open-list,
+.rt-recall,
+.rt-call-off,
+.rt-talk,
+.rt-comfort {
+  align-self: flex-start;
+}
+
+.rt-together {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rt-zones {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.rt-zones dt {
+  font-weight: 700;
+}
+
+.rt-zones dd {
+  margin: 0 0 6px;
+}
+
+.rt-warning {
+  padding: 4px 8px;
+  background: var(--tevah-parchment-pale);
+  border-left: 6px solid var(--tevah-household-shade);
+  border-radius: 8px 4px 4px 8px;
+}
+
+.rt-worship,
+.rt-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---- Notices at the right edge ---- */
+.rt-notices {
+  position: absolute;
+  right: var(--rt-edge-right);
+  top: calc(var(--rt-strip) + 10px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: var(--rt-notice-w);
+  max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 30px);
+  min-height: 0;
+  pointer-events: none;
+}
+
+.rt-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.rt-notice {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-width: 4px;
+  pointer-events: auto;
+}
+
+.rt-notice-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rt-notice-head .ico {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--ui-clay);
+  border: 2px solid var(--ui-rim);
+  border-radius: 10px 12px 9px 11px;
+}
+
+.rt-notice.is-alert .ico {
+  color: var(--tevah-threat-deep);
+  background: var(--tevah-threat-pale);
+}
+
+.rt-notice b {
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+}
+
+.rt-notice .t {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.rt-named {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rt-named-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rt-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rt-refusal {
+  align-items: flex-start;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+.rt-notice-dismiss {
+  font-size: 0.75rem;
+  text-decoration: underline;
+}
+
+/* ---- The time bar, bottom right ---- */
+.rt-timebar {
+  position: absolute;
+  right: var(--rt-edge-right);
+  bottom: var(--rt-bottom);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  max-width: calc(100% - var(--rt-edge) - var(--rt-edge-right));
+  padding: 8px 10px;
+}
+
+.rt-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.rt-pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 132px;
+  min-height: 52px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.rt-pause svg.glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.rt-pause svg.glyph .glyph-fill {
+  fill-opacity: 1;
+}
+
+.rt-pause svg.is-off {
+  display: none;
+}
+
+.rt-speeds {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--ui-plaster-calm);
+  border-radius: var(--ui-r-small);
+  box-shadow: inset 0 2px 3px var(--ui-shadow);
+}
+
+.rt-speed {
+  min-width: 48px;
+  font-family: var(--font-control);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-calendar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* How far the season has run: a band that fills round the season's medal, clockwise from the top. */
+.rt-ring {
+  --share: 0;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tevah-household-shade) calc(var(--share) * 1turn), var(--tevah-parchment-shade) 0);
+}
+
+.rt-ring svg.medal {
+  width: 44px;
+  height: 44px;
+}
+
+.rt-ring svg.medal.is-off {
+  display: none;
+}
+
+.rt-ring svg.medal .medal-picture {
+  color: var(--tevah-paper);
+  stroke-width: 2;
+}
+
+.rt-calendar-words {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.rt-calendar-words b {
+  font-family: var(--font-text);
+  font-size: 1.0625rem;
+}
+
+.rt-calendar-words i {
+  font-style: normal;
+  font-size: 0.8125rem;
+}
+
+.rt-why {
+  margin: 0;
+  max-width: 460px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+/* ---- The panels over the screen ---- */
+.rt-overlay {
+  z-index: 8;
+}
+
+.rt-paused-note {
+  margin: 8px 0 4px;
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+.rt-failure-line,
+.rt-question-line,
+.rt-event-line {
+  margin: 6px 0;
+}
+
+/* ---- Movement: only where the device allows it, and never with `?still=1` ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .rt-screen:not([data-still='1']) .rt-member {
+    transition: background-color 0.4s ease-out;
+  }
+}
+
+/* ---- Compact: a wide window that is low ---- */
+.rt-play[data-layout='compact'] {
+  --tile: 44px;
+  --rt-roster-w: 270px;
+}
+
+.rt-play[data-layout='compact'] .rt-member {
+  min-height: 44px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+/* ---- Mid: an upright tablet, or a window 700 to 1099 px wide ---- */
+.rt-play[data-layout='mid'] {
+  --rt-strip: 112px;
+  --rt-roster-w: 260px;
+  --rt-notice-w: 260px;
+  --tile: 46px;
+}
+
+.rt-play[data-layout='mid'] .rt-side {
+  left: calc(var(--rt-edge) + var(--rt-roster-w) + 10px);
+  width: auto;
+  right: var(--rt-edge-right);
+  max-width: 420px;
+  z-index: 2;
+}
+
+.rt-play[data-layout='mid'][data-side='member'] .rt-notices,
+.rt-play[data-layout='mid'][data-side='drawer'] .rt-notices {
+  display: none;
+}
+
+/* ---- Narrow: a window under 700 px wide and more than 500 px high. One column from the top: the strip, the side card or the notices,
+   the family in one row that scrolls sideways (no second row, so no gaps meet), and the time bar. ---- */
+.rt-play[data-layout='narrow'] {
+  --tile: 40px;
+}
+
+.rt-play[data-layout='narrow'] .rt-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  padding-bottom: var(--rt-bottom);
+}
+
+.rt-play[data-layout='narrow'] .rt-head {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.rt-play[data-layout='narrow'] .rt-dock {
+  display: contents;
+}
+
+.rt-play[data-layout='narrow'] :is(.rt-side, .rt-notices, .rt-roster, .rt-timebar) {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0 var(--rt-edge-right) 0 var(--rt-edge);
+}
+
+.rt-play[data-layout='narrow'] .rt-side,
+.rt-play[data-layout='narrow'] .rt-notices {
+  order: 1;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.rt-play[data-layout='narrow'] .rt-roster {
+  order: 2;
+  flex: 0 0 auto;
+  margin-top: auto;
+}
+
+.rt-play[data-layout='narrow'] .rt-timebar {
+  order: 3;
+  flex: 0 0 auto;
+}
+
+.rt-play[data-layout='narrow'] .rt-roster-list {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.rt-play[data-layout='narrow'] .rt-member {
+  flex: 0 0 150px;
+  width: 150px;
+}
+
+.rt-play[data-layout='narrow'][data-side='member'] .rt-notices,
+.rt-play[data-layout='narrow'][data-side='drawer'] .rt-notices {
+  display: none;
+}
+
+/* ---- Phone held sideways: the height is the limit ---- */
+.rt-play[data-layout='phone'] {
+  --rt-strip: 54px;
+  --rt-roster-w: 206px;
+  --rt-notice-w: 250px;
+  --rt-bar: 64px;
+  --tile: 36px;
+  font-size: 0.875rem;
+}
+
+.rt-play[data-layout='phone'] .rt-roster {
+  top: calc(var(--rt-strip) + 6px);
+  max-height: calc(100% - var(--rt-strip) - 6px - var(--rt-bottom));
+}
+
+.rt-play[data-layout='phone'] .rt-roster .frame-head {
+  min-height: 0;
+  padding: 2px 4px;
+}
+
+/* The family's heading is said, not shown, on a phone: the button to the overview takes the band. */
+.rt-play[data-layout='phone'] .rt-roster .hud-h {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rt-play[data-layout='phone'] .rt-drawer-toggle {
+  flex: 1 1 auto;
+}
+
+.rt-play[data-layout='phone'] .rt-roster-list {
+  gap: 4px;
+  padding: 4px;
+}
+
+.rt-play[data-layout='phone'] .rt-member {
+  gap: 8px;
+  min-height: 44px;
+  padding: 2px 6px 2px 2px;
+}
+
+.rt-play[data-layout='phone'] .rt-mark {
+  width: 18px;
+  height: 18px;
+}
+
+.rt-play[data-layout='phone'] .rt-mark svg.glyph {
+  width: 12px;
+  height: 12px;
+}
+
+.rt-play[data-layout='phone'] .rt-name {
+  font-size: 0.8125rem;
+}
+
+.rt-play[data-layout='phone'] .rt-role {
+  font-size: 0.6875rem;
+}
+
+.rt-play[data-layout='phone'] .rt-doing,
+.rt-play[data-layout='phone'] .rt-why-line {
+  font-size: 0.75rem;
+}
+
+.rt-play[data-layout='phone'] .rt-side {
+  left: calc(var(--rt-edge) + var(--rt-roster-w) + 8px);
+  right: var(--rt-edge-right);
+  top: calc(var(--rt-strip) + 6px);
+  width: auto;
+  max-width: 460px;
+  max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 24px - var(--rt-bottom));
+  z-index: 2;
+}
+
+.rt-play[data-layout='phone'] .rt-side-body {
+  gap: 8px;
+  padding: 6px 10px 10px;
+}
+
+.rt-play[data-layout='phone'] .rt-notices {
+  top: calc(var(--rt-strip) + 6px);
+  max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 24px - var(--rt-bottom));
+}
+
+.rt-play[data-layout='phone'][data-side='member'] .rt-notices,
+.rt-play[data-layout='phone'][data-side='drawer'] .rt-notices,
+.rt-play[data-layout='phone'][data-popover='true'] .rt-notices {
+  display: none;
+}
+
+.rt-play[data-layout='phone'] .rt-timebar {
+  left: calc(var(--rt-edge) + var(--rt-roster-w) + 8px);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border-width: 4px;
+}
+
+.rt-play[data-layout='phone'] .rt-time-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.rt-play[data-layout='phone'] .rt-why {
+  flex: 1 1 140px;
+  order: -1;
+  font-size: 0.75rem;
+}
+
+.rt-play[data-layout='phone'] .rt-pause {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px 10px;
+  font-size: 0.9375rem;
+}
+
+.rt-play[data-layout='phone'] .rt-speed {
+  min-width: 44px;
+  padding: 2px 6px;
+}
+
+.rt-play[data-layout='phone'] .rt-ring {
+  width: 44px;
+  height: 44px;
+}
+
+.rt-play[data-layout='phone'] .rt-ring svg.medal {
+  width: 36px;
+  height: 36px;
+}
+
+.rt-play[data-layout='phone'] .rt-calendar-words i {
+  display: none;
+}

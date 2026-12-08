@@ -1,0 +1,194 @@
+/**
+ * What stands over the screen while the game is paused for it: the commission at the start (its intro, then the instruction panels, as
+ * the turn-based screen shows them), an event that always pauses with its text, the season in a few lines (decision 201) when the game
+ * paused at a season's end, a failure that holds the game, a question before an order into land under threat, and a text a notice
+ * opened. Closing a panel never starts time; the panels say so. Which panel stands is worked out from the clock and the interface's own
+ * state (`panelFor`), without the DOM.
+ */
+import type { ClockView, HeldFailure, Pause, TickedEvent } from '../../app/rt-interface.ts';
+import { t } from '../../i18n/index.ts';
+import { describeFailure, FAILURE_HEADLINE_KEY, lineText, seasonKey } from '../../i18n/keys.ts';
+import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
+import { rt } from '../../sim/index.ts';
+import type { RtEvent, RtRestorePoint } from '../../sim/index.ts';
+import { button, h } from '../dom.ts';
+import { itemOf, markFor, passageLinks } from '../panels/base.ts';
+import { START_INSTRUCTIONS, instructionBlock, textBlockOf } from '../play/places.ts';
+import type { TextBlock } from '../play/places.ts';
+import { textPanel } from '../play/report.ts';
+import type { Question, RtCtx } from './ctx.ts';
+import { said, say } from './keys.ts';
+import type { Said } from './keys.ts';
+import { eventLine, isTextEvent, seasonLines } from './logic.ts';
+
+export type Panel =
+  | { readonly kind: 'failure'; readonly held: HeldFailure }
+  | { readonly kind: 'question'; readonly question: Question }
+  | { readonly kind: 'reading'; readonly event: TickedEvent }
+  | { readonly kind: 'commission'; readonly pause: Pause }
+  | { readonly kind: 'event'; readonly pause: Pause; readonly event: RtEvent }
+  | { readonly kind: 'season'; readonly pause: Pause };
+
+/** A pause's own name, for remembering that its panel was closed. */
+export const pauseId = (pause: Pause): string => `${pause.cause}:${pause.tick}:${pause.event?.id ?? '-'}:${JSON.stringify(pause.event?.params ?? {})}`;
+
+/** The panel that stands now, or null: a failure first, then a question, a text being read, then the first pause not yet closed. */
+export function panelFor(clock: ClockView, failure: HeldFailure | null, question: Question | null, reading: TickedEvent | null, closed: ReadonlySet<string>): Panel | null {
+  if (failure) return { kind: 'failure', held: failure };
+  if (question) return { kind: 'question', question };
+  if (reading) return { kind: 'reading', event: reading };
+  if (clock.running) return null;
+  for (const pause of clock.pausedBy) {
+    if (closed.has(pauseId(pause))) continue;
+    if (pause.cause === 'start' && pause.event?.id === 'commission') return { kind: 'commission', pause };
+    if (pause.cause === 'event' && pause.event) return { kind: 'event', pause, event: pause.event };
+    if (pause.cause === 'season_end') return { kind: 'season', pause };
+  }
+  return null;
+}
+
+/** The panel's key: it is built again only when this changes. */
+export function panelKey(panel: Panel | null, commissionStep: number): string {
+  if (!panel) return '';
+  switch (panel.kind) {
+    case 'failure':
+      return `failure:${panel.held.failure.id}:${JSON.stringify(panel.held.offers)}`;
+    case 'question':
+      return `question:${JSON.stringify(panel.question)}`;
+    case 'reading':
+      return `reading:${panel.event.tick}:${panel.event.event.id}`;
+    case 'commission':
+      return `commission:${commissionStep}`;
+    default:
+      return `${panel.kind}:${pauseId(panel.pause)}`;
+  }
+}
+
+/** The texts the commission shows at the start, one at a time: its intro, then the instruction panels. */
+export function commissionSteps(): readonly TextBlock[] {
+  const steps: TextBlock[] = [textBlockOf({ id: 'commission', params: {} })];
+  for (const id of START_INSTRUCTIONS) {
+    const block = instructionBlock(id);
+    if (block) steps.push(block);
+  }
+  return steps;
+}
+
+/** The season that a pause at a season's end closed: its year and turn of the year, from the tick before the pause. */
+export function endedSeason(pause: Pause): { readonly year: number; readonly season: ReturnType<typeof rt.seasonOfTick> } {
+  const tick = Math.max(0, pause.tick - 1);
+  return { year: rt.yearOfTick(tick), season: rt.seasonOfTick(tick) };
+}
+
+/** The line of a way back after a failure. */
+export function restoreLine(point: RtRestorePoint): Said {
+  return point.kind === 'season' ? said('ui.rt.failure.back_season') : said('ui.rt.failure.back_year', { year: point.year });
+}
+
+export interface PanelParts {
+  readonly nodes: readonly Node[];
+  /** The `data-focus` of what takes the focus when the panel opens. */
+  readonly focus: string;
+  /** What Escape does, or null where Escape closes nothing (a failure, the commission). */
+  readonly escape: (() => void) | null;
+}
+
+function head(title: string): HTMLElement {
+  const node = h('div', 'sheet-head');
+  const heading = h('h2', 'sheet-title', title);
+  heading.id = 'rt-panel-title';
+  node.append(heading);
+  return node;
+}
+
+function sheet(body: readonly Node[]): HTMLElement {
+  const node = h('div', 'sheet-body');
+  node.dataset['scroll'] = 'panel';
+  node.append(...body);
+  return node;
+}
+
+function foot(...nodes: Node[]): HTMLElement {
+  const node = h('div', 'sheet-foot');
+  node.append(...nodes);
+  return node;
+}
+
+const pausedNote = (): HTMLElement => h('p', 'rt-paused-note', t('ui.rt.panel.paused_note'));
+
+/** Builds a panel. `done` closes it (the panel's own close), `actions` sends what the panel offers. */
+export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelParts {
+  switch (panel.kind) {
+    case 'failure': {
+      const [headline, ...rest] = describeFailure(panel.held.failure);
+      const contentId = `failure.${panel.held.failure.id}`;
+      const body: Node[] = rest.map((line) => h('p', 'rt-failure-line', lineText(line)));
+      const mark = markFor([contentId, 'failure.headline']);
+      if (mark) body.push(mark);
+      const links = passageLinks(itemOf(contentId)?.references ?? []);
+      if (links) body.push(links);
+      const offers = panel.held.offers.map((point, index) =>
+        // The ways back stand side by side as equals: none is marked as the one to take.
+        button(say(restoreLine(point)), () => void ctx.act({ type: 'return_to', point }), { className: 'btn rt-restore', focus: `restore:${index}` }),
+      );
+      return { nodes: [head(headline ? lineText(headline) : t(FAILURE_HEADLINE_KEY)), sheet(body), foot(...offers)], focus: 'restore:0', escape: null };
+    }
+    case 'question': {
+      const q = panel.question;
+      const body = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      const yes = button(say(q.yes), () => {
+        done();
+        void ctx.act(q.action).then((ok) => {
+          if (ok && ctx.ui.side?.kind === 'member') ctx.ui.side = { kind: 'member', member: ctx.ui.side.member, list: null };
+          ctx.refresh();
+        });
+      }, { className: 'btn btn-primary', focus: 'question-yes' });
+      const no = button(t('ui.rt.confirm.no'), done, { className: 'btn', focus: 'question-no' });
+      return { nodes: [head(t('ui.play.dialog')), sheet(body), foot(yes, no)], focus: 'question-no', escape: done };
+    }
+    case 'reading': {
+      const event = panel.event.event;
+      const block = isTextEvent(event) ? textPanel(textBlockOf(event)) : h('p', undefined, say(eventLine(event)?.line ?? said(rtEventTitleKey(event.id))));
+      const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
+      return { nodes: [head(t(rtEventTitleKey(event.id))), sheet([block]), foot(close)], focus: 'panel-close', escape: done };
+    }
+    case 'commission': {
+      const steps = commissionSteps();
+      const step = Math.min(ctx.ui.commissionStep, steps.length - 1);
+      const block = steps[step];
+      const last = step >= steps.length - 1;
+      const next = last
+        ? button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'commission-next' })
+        : button(t('ui.reportview.next_text'), () => {
+            ctx.ui.commissionStep = step + 1;
+            ctx.refresh();
+          }, { className: 'btn btn-primary', focus: 'commission-next' });
+      const body: Node[] = block ? [textPanel(block)] : [];
+      if (last) body.push(pausedNote());
+      return { nodes: [head(t('ui.reportview.before')), sheet(body), foot(next)], focus: 'commission-next', escape: null };
+    }
+    case 'event': {
+      const event = panel.event;
+      const body: Node[] = [];
+      if (isTextEvent(event)) body.push(textPanel(textBlockOf(event)));
+      else {
+        const line = eventLine(event);
+        if (line) body.push(h('p', 'rt-event-line', say(line.line)));
+      }
+      body.push(pausedNote());
+      const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
+      const title = isTextEvent(event) ? t('ui.play.dialog') : t(rtEventTitleKey(event.id));
+      return { nodes: [head(title), sheet(body), foot(close)], focus: 'panel-close', escape: done };
+    }
+    case 'season': {
+      const ended = endedSeason(panel.pause);
+      const lines = seasonLines(ctx.host.seasonEvents().ended);
+      const list = h('ul', 'facts rt-season-lines');
+      for (const line of lines) list.append(h('li', 'fact', say(line)));
+      const body: Node[] = lines.length > 0 ? [list] : [h('p', 'rt-season-nothing', t('ui.rt.season.nothing'))];
+      body.push(pausedNote());
+      const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
+      return { nodes: [head(t('ui.rt.season.title', { year: ended.year, season: t(seasonKey(ended.season)) })), sheet(body), foot(close)], focus: 'panel-close', escape: done };
+    }
+  }
+}

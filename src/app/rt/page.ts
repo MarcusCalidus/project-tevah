@@ -1,6 +1,11 @@
+import { paletteCssText } from '../../art/palette.ts';
+import { getLanguage, t } from '../../i18n/index.ts';
 import { rt } from '../../sim/index.ts';
+import { mountRtScreen } from '../../ui/rt/index.ts';
 import type { RtView } from '../../sim/index.ts';
 import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
+import { settleFonts } from '../fonts.ts';
+import { parseMapHooks } from '../map-page.ts';
 import type { Hooks } from '../hooks.ts';
 import { readOptions, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
@@ -11,10 +16,10 @@ import { memoryKeptStore } from './kept.ts';
 import type { ClockView, RtController, RtControllerAction, RtActionResult, StepResult } from './types.ts';
 
 /*
- * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time on a
- * bare screen that shows no text at all. Its root carries the controller's state as data attributes, so
- * that browser tests wait on attributes, and `window.__tevahRt` drives the game without waiting for real
- * time. The interface of step 29 replaces the bare screen; the hooks stay for its browser tests.
+ * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time with
+ * the play screen of step 29a (`src/ui/rt/`) mounted into its root. The root carries the controller's
+ * state as data attributes, so that browser tests wait on attributes, and `window.__tevahRt` drives the
+ * game without waiting for real time.
  */
 
 /** A member's place or point and heading, as the browser tests read them (from the view). */
@@ -90,6 +95,8 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
  * game was loaded, mounts the bare screen and installs the hooks.
  */
 export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined): Promise<void> {
+  // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
+  const fonts = settleFonts();
   const fixture = hooks.fixture !== undefined && isFixtureName(hooks.fixture) ? hooks.fixture : undefined;
   const inMemory = hooks.nosave || fixture !== undefined;
   // While `?rt=1` is a test bed, its game lives in a record of its own (`hook-record.ts`, key `rt_hook_campaign`):
@@ -112,9 +119,24 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   });
   if (controller.view() === null) await controller.dispatch({ type: 'new_campaign' });
 
+  await fonts;
+  const palette = document.createElement('style');
+  palette.textContent = paletteCssText();
+  document.head.append(palette);
+  document.documentElement.classList.add('map-page');
+  document.title = t('ui.game_title');
+  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
   const root = document.createElement('div');
   root.className = 'rt-screen';
-  app.replaceChildren(root);
+  // `?still=1`: no movement at all, for pictures (as on the map's page).
+  if (parseMapHooks(window.location.search).still) root.dataset['still'] = '1';
+  // A phone held upright shows only the request to turn it (src/app/style.css).
+  const rotate = document.createElement('div');
+  rotate.className = 'screen rotate-screen';
+  rotate.setAttribute('role', 'status');
+  rotate.textContent = t('ui.rotate_device');
+  app.replaceChildren(root, rotate);
+  mountRtScreen(root, { controller });
   controller.subscribe(() => reflect(root, controller, true));
   controller.subscribeTime(() => reflect(root, controller, false));
   reflect(root, controller, true);
