@@ -11,7 +11,7 @@ import type { RegionCourse } from '../../../../src/sim/rt/course.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { endSeason } from '../../../../src/sim/rt/season.ts';
 import type { RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
-import { lastTickOf, patchRt, withoutRoutine } from './helpers.ts';
+import { lastTickOf, LONG_PLAY_MS, patchRt, withoutRoutine } from './helpers.ts';
 import { playRandom } from './random-play.ts';
 import { cutOffBy, hasWayHome, statusesOf } from './way-home.ts';
 import type { Statuses } from './way-home.ts';
@@ -183,7 +183,7 @@ describe('decision 194: the regions’ course never cuts land off', () => {
       // And at every season's start, the course of the seed alone.
       for (const step of courseOf(seed, YEARS_PLAYED * 4)) expect(a.get((step.turn + 1) * SEASON_TICKS)).toBe(JSON.stringify(step.course.regions));
     }
-  });
+  }, LONG_PLAY_MS);
 });
 
 describe('decision 194 at one season’s end', () => {

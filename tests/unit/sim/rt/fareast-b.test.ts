@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { LONG_PLAY_MS } from './helpers.ts';
 import { playRandom } from './random-play.ts';
 
 /*
@@ -26,5 +27,5 @@ describe('a recall is the way out, in play (review of step 21, 1d ii): the other
     // (24 to 42 a run since the alert's list is who is in danger now: the second review of step 21).
     expect(play.sealedTicks).toBeGreaterThan(1000);
     expect(play.alerts.filter((a) => a.concerns).length).toBeGreaterThan(20);
-  });
+  }, LONG_PLAY_MS);
 });

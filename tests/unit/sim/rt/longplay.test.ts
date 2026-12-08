@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEASON_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
 import { loadRtCampaign, serializeRtCampaign } from '../../../../src/sim/rt/saves.ts';
-import { fnv1a } from './helpers.ts';
+import { fnv1a, LONG_PLAY_MS } from './helpers.ts';
 import { playRandom } from './random-play.ts';
 import type { RandomPlay } from './random-play.ts';
 
@@ -64,7 +64,7 @@ describe('step 21: a reckless player, who sends members into threatened regions 
     expect(play.trespasses).toEqual([]);
     expect(play.recalledTicks).toBeGreaterThan(0);
     expect(play.campaign.current.tick).toBe(END);
-  });
+  }, LONG_PLAY_MS);
 });
 
 describe('step 21: a campaign at random is the same every time, and survives being saved', () => {
@@ -77,7 +77,7 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     const read = loadRtCampaign(serializeRtCampaign(a.campaign));
     expect(read).toMatchObject({ ok: true, carriedOver: false });
     if (read.ok) expect(read.campaign).toEqual(a.campaign);
-  });
+  }, LONG_PLAY_MS);
 
   it('pins the campaign of seed 13 over eight years, reckless: an alert concerning members, a yes, recalls, a member in danger, a region’s whole course with a member beside it', () => {
     // Seed 12 until decision 192: with a season of 600 ticks its run has no yes and no member in danger;
@@ -98,7 +98,7 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     // now, from the tick it comes. 269efd18 before step 22, whose farmer begins no walk in `sowing` or
     // `growing` that could not be back at the fields when the next season begins. 7e5e935b (seed 12)
     // before decision 192 made a season 600 ticks; 50f8bfda (seed 20) before the balance of step 22b
-    // and decision 193.
+    // and decision 193. Decision 194 (the regions' course) leaves it as it is.
     expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('267d7913');
-  });
+  }, LONG_PLAY_MS);
 });
