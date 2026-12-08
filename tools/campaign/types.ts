@@ -225,6 +225,8 @@ export interface RunRecord {
 export interface TickRunRecord {
   /** Ticks played: the state's tick at the end of the run. */
   readonly ticks: number;
+  /** Ticks played in all, those played again after a return to a restore point included. */
+  readonly ticksPlayed: number;
   /** The year in which each stage was finished, by the stage's finishing tick; null when it was not. */
   readonly stageYears: Record<StageId, number | null>;
   /** Actions the policy sent that the engine refused. A careful player's run has none. */

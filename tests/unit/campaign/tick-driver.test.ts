@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MEMBERS } from '../../../src/sim/index.ts';
+import { MEMBERS, rt, rtSaves } from '../../../src/sim/index.ts';
 import { playBatch } from '../../../tools/campaign/batch.ts';
 import { playRun } from '../../../tools/campaign/run.ts';
 import { summarize } from '../../../tools/campaign/report.ts';
@@ -15,7 +15,7 @@ import type { RtState } from '../../../src/sim/index.ts';
 import type { PolicyInput } from '../../../tools/campaign/rt-policy.ts';
 import { HOLDERS } from '../../../tools/eslint-rules/hidden.ts';
 
-const SEASON = 300;
+const SEASON = rt.SEASON_TICKS;
 
 function reference(): RunDriver {
   const d = TICK_DRIVER.byName('reference');
@@ -26,15 +26,19 @@ function reference(): RunDriver {
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 describe('the engine in ticks is deterministic in the harness', () => {
-  it('the same seed and policy give the same state, byte for byte, at a fixed season (pinned)', () => {
+  it('the same seed and policy give the same saved campaign, byte for byte, at a fixed season (pinned)', () => {
     const a = playRun(reference(), 1, 8);
     const b = playRun(reference(), 1, 8);
     expect(a.serialized).toBe(b.serialized);
     expect(JSON.stringify(a.record)).toBe(JSON.stringify(b.record));
     expect(a.record.rt?.ticks).toBe(8 * SEASON);
-    // Pinned: the state of seed 1 after eight seasons under the careful player. It changes when the engine or the
+    // The text is the campaign as the game saves it (rtSaves), restore points included, and it loads again.
+    const loaded = rtSaves.loadRtCampaign(a.serialized);
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) expect(rtSaves.serializeRtCampaign(loaded.campaign)).toBe(a.serialized);
+    // Pinned: the campaign of seed 1 after eight seasons under the careful player. It changes when the engine or the
     // policy changes what happens; then look at why, and pin the new hash in the same change.
-    expect(sha(a.serialized)).toBe('e51bf4711b8ce84dbd12f85613b6791cdb4fd9616ab6c1a5916e640a7c4513cc');
+    expect(sha(a.serialized)).toBe('d0c02cf79f8432009eaf9348588bbb735951cb27899bd6f45e8bc975402e1a0a');
   });
 
   it('another seed gives another state', () => {
@@ -47,15 +51,16 @@ describe('a run of the engine in ticks', () => {
   const SEEDS = [1, 2, 3];
   const LIMIT = 80;
   let runs: RunRecord[] = [];
+  // Three whole runs of twenty years: under the load of the whole suite they take longer than a hook's default time
+  // (ten seconds). No test here measures time.
   beforeAll(() => {
     runs = SEEDS.map((seed) => playRun(reference(), seed, LIMIT).record);
-  });
+  }, 120_000);
 
-  it('plays at least twenty years on each seed, or ends with its failure', () => {
-    for (const r of runs) {
-      if (r.stopReason === 'stuck') expect(r.stuck?.kind).toBeTruthy();
-      else expect({ seed: r.seed, ticks: r.rt?.ticks }).toEqual({ seed: r.seed, ticks: LIMIT * SEASON });
-    }
+  it('plays twenty years on each seed to the limit, with no failure', () => {
+    // A failure no longer ends a run (the campaign goes back to its restore point), so every run reaches the limit; the
+    // careful player answers every alert and should never fail (rules section 19).
+    for (const r of runs) expect({ seed: r.seed, stop: r.stopReason, ticks: r.rt?.ticks, failures: r.failures }).toEqual({ seed: r.seed, stop: 'turn_limit', ticks: LIMIT * SEASON, failures: [] });
     // The checks below must see at least twenty years of play on every seed, or they prove little.
     for (const r of runs) expect({ seed: r.seed, years: r.finishYear >= 20 }).toEqual({ seed: r.seed, years: true });
   });
@@ -114,15 +119,8 @@ describe('a run of the engine in ticks', () => {
     }
   });
 
-  it('a failure ends the run as stuck, with its kind and season', () => {
-    const stuck = runs.find((r) => r.stopReason === 'stuck');
-    if (stuck) {
-      expect(stuck.stuck).toMatchObject({ kind: expect.any(String), turn: expect.any(Number) });
-      expect(stuck.failures).toHaveLength(1);
-      expect(stuck.failureCounts[stuck.stuck?.kind ?? 'food_out']).toBe(1);
-    } else {
-      expect(runs.every((r) => r.stopReason === 'turn_limit')).toBe(true);
-    }
+  it('plays no tick twice: with no failure there is no return to a restore point', () => {
+    for (const r of runs) expect({ seed: r.seed, played: r.rt?.ticksPlayed }).toEqual({ seed: r.seed, played: r.rt?.ticks });
   });
 });
 
@@ -182,7 +180,9 @@ describe('the policy is a player: it sees the view and acts through the engine',
       }
     };
     for (const input of seen.slice(0, 5)) {
-      expect(Object.keys(input as object).sort()).toEqual(['checkOrder', 'events', 'triggers', 'view']);
+      expect(Object.keys(input as object).sort()).toEqual(['checkOrder', 'events', 'failure', 'triggers', 'view']);
+      // The failure the panel shows only after a return to a restore point: none in a run without one.
+      expect((input as { failure: unknown }).failure).toBeNull();
       const problems: string[] = [];
       deepFrozen((input as { view: unknown }).view, 'view', problems);
       expect(problems).toEqual([]);

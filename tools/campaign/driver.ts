@@ -4,13 +4,14 @@ import type { AnyUnitRecord, FailureRecord, RefusalRecord, RunRecord, TickRunRec
 /**
  * The seam between the harness (command line, batches, reports, statistics, failure accounting) and an engine.
  * Everything in `tools/campaign` outside a `*-driver.ts` file and `strategies.ts` plays through these types
- * and names no function of an engine. Today there is one implementation, `season-driver.ts`.
+ * and names no function of an engine. Two implementations: `season-driver.ts` and `tick-driver.ts`.
  */
 
 /**
  * What one `advance` call did. One call is one recording unit: for the season engine, one attempt at a
  * season (the plan, and when it fails, the restart and perhaps the return to the start of the year); for the
- * engine in ticks, one season of 300 ticks (or the part of it that was played when the run ended).
+ * engine in ticks, one season (rt.SEASON_TICKS ticks, or the part of it that was played when the run ended); a failure
+ * returns the run to a restore point and plays no unit (`rollbackTo` takes out the units from its season on).
  *
  * - `playing`: the run goes on. `unit` is the played unit, if one was played.
  * - `complete`: the campaign is finished.

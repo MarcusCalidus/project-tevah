@@ -1,7 +1,10 @@
 import { DESIGN_PARAMETERS, MEMBERS, getMap, neighbours, rt } from '../../src/sim/index.ts';
 import type {
+  Failure,
+  FailureId,
   MemberId,
   PrepareTopic,
+  RegionId,
   RtAction,
   RtEvent,
   RtOrder,
@@ -38,8 +41,8 @@ import { ROLE_TASKS, RULES, SKILL_PRACTICE } from './rt-rules.ts';
  * number is a rule value (`rt-rules.ts`) or something it has measured, and the comment says which.
  */
 
-/** Why the policy is asked now. */
-export type Trigger = 'start' | 'season' | 'event' | 'idle' | 'errand_done';
+/** Why the policy is asked now. `failure`: the campaign failed and is back at a restore point (rules section 13). */
+export type Trigger = 'start' | 'season' | 'event' | 'idle' | 'errand_done' | 'failure';
 
 export interface PolicyInput {
   /** What the player sees (frozen by the engine). */
@@ -49,6 +52,11 @@ export interface PolicyInput {
   readonly triggers: readonly Trigger[];
   /** Whether a direct order can be given, as the interface asks it before it sends one. */
   readonly checkOrder: (member: MemberId, order: RtOrder) => RtOrderCheck;
+  /**
+   * The failure the panel shows, with its reason, when the campaign has just returned to a restore point (rules
+   * section 13: "Not yet as commanded"); null otherwise. The view is already the state returned to.
+   */
+  readonly failure: Failure | null;
 }
 
 /** A policy: from what the player sees to what the player does. It may remember what it saw, as a player does. */
@@ -57,18 +65,23 @@ export type Policy = (input: PolicyInput) => readonly RtAction[];
 export interface PolicyDef {
   readonly name: string;
   readonly description: string;
+  /**
+   * A careless policy: the failure it is built to reach (rules section 19). Its first failure of that kind is its own;
+   * every other failure, and every failure of the careful player, is unexpected (the session records which).
+   */
+  readonly expects?: FailureId;
   /** A new player with an empty memory, for one campaign. */
   make(): Policy;
 }
 
 const SEASON_TICKS = rt.SEASON_TICKS;
 const SEASONS_PER_YEAR = 4;
+
 /**
- * Ticks a farmer loses at the start of a farming season: having done the field's work a few ticks before the season
- * turned, it set off for other work, and the player turns it back (`planBackToField`) at the end of the stretch it is
- * on. Measured, not ruled: seed 1, ticks 2982 to 3061, about 60.
+ * The one rule a careless policy changes (rules section 19: "a design that cuts corners, an alert ignored, no worship
+ * evening, too few farmers"), until its failure; from the restore point on it plays as the careful player.
  */
-const TURN_TICKS = 60;
+export type Careless = 'design' | 'threat' | 'worship' | 'farmers';
 
 /** What a player remembers between decisions. */
 interface Memory {
@@ -80,6 +93,22 @@ interface Memory {
   /** What the crop of each year measured came to, as a share of what the plan counted on (`cropShare`); the last year measured. */
   shares: number[];
   shareYear: number;
+  /**
+   * What the player changed after a failure (rules section 13: the same choices lead to the same failure): after
+   * `food_out`, the crop planned with a quarter more margin for each; after `member_in_danger`, no zone and no errand in
+   * that region for the rest of the campaign; after `unity_lost`, a talk taken as soon as it is offered and a warning
+   * only every second year.
+   */
+  foodFailures: number;
+  avoid: RegionId[];
+  unityFailures: number;
+  /** The careless policy's one changed rule while it holds; null for the careful player. */
+  careless: Careless | null;
+}
+
+/** A player's memory at the start of a campaign. */
+export function newMemory(careless: Careless | null = null): Memory {
+  return { lastWarnArrival: -Infinity, fields: [], farmersYear: -1, shares: [], shareYear: -1, foodFailures: 0, avoid: [], unityFailures: 0, careless };
 }
 
 /** The roles in a fixed order: the order in which slots are filled and actions sent. */
@@ -108,21 +137,24 @@ class Sight {
   readonly map = getMap();
   readonly net;
   private readonly status: ReadonlyMap<string, string>;
+  private readonly avoid: readonly RegionId[];
 
-  constructor(view: RtView) {
+  /** `avoid`: regions the player keeps out of after a member was in danger there (`Memory.avoid`). */
+  constructor(view: RtView, avoid: readonly RegionId[] = []) {
     this.view = view;
     this.net = rt.buildNetwork(view.explored, view.regions);
     this.status = new Map(view.regions.map((r) => [r.id, r.status]));
+    this.avoid = avoid;
   }
 
   explored(hex: number): boolean {
     return this.view.explored[hex] === 1;
   }
 
-  /** An explored hex whose region is `safe` (the player sees the region of land that is explored). */
+  /** An explored hex whose region is `safe` (the player sees the region of land that is explored) and not one the player keeps out of. */
   safe(hex: number): boolean {
     const h = this.map.hexes[hex];
-    return h !== undefined && this.explored(hex) && this.status.get(h.region) === 'safe';
+    return h !== undefined && this.explored(hex) && this.status.get(h.region) === 'safe' && !this.avoid.includes(h.region);
   }
 
   /** The ticks of the way from `a` to `b` in the household's network, or null where none leads. */
@@ -317,7 +349,8 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // From the start: the meals of `sowing` and `growing` come before the crop; from `fallow`, also that of `fallow`.
   const bundled = sum(householdFields(sight).map((f) => f.bundled));
   const left = foodAfter(sight, firstYear ? 2 : 3, v.stock.larder + bundled);
-  let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN;
+  // After a `food_out` the player plans with more margin: a quarter more for each (`Memory.foodFailures`).
+  let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN * (1 + 0.25 * memory.foodFailures);
   if (storingAllowed(sight)) {
     const stores = v.stock.stores;
     aim += Math.max(0, RULES.STORES_TARGET - stores) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
@@ -345,9 +378,9 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
     const crop = 2 * sown * (sight.map.hexes[hex]?.fertility ?? 0) * care * (farmers > 1 ? 0.75 : 1);
     if (!homeYear || farmers === 0) return crop;
     const team = Math.min(RULES.TEAM_MAX, 1 + RULES.TEAM_STEP * (farmers - 1));
-    // They reap from when they are back at the field (TURN_TICKS: the walk off it at the end of `growing` and back,
-    // `planBackToField`) until they must set off home.
-    const reapTicks = Math.max(0, SEASON_TICKS - walkOf(hex) - TURN_TICKS);
+    // They reap from the start of `harvest` (a farmer whose fields need nothing stays within reach of them until the
+    // next season begins: rules section 5) until they must set off home.
+    const reapTicks = Math.max(0, SEASON_TICKS - walkOf(hex));
     return Math.min(crop, (farmers * team * RULES.HARVEST_FACTOR * RULES.BASE_WORK * reapTicks) / SEASON_TICKS);
   };
   // In that year two farmers to a field, the nearest fields first: they reap twice as fast and are called home last.
@@ -356,8 +389,9 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   const share = cropShare(memory);
   let want = Math.max(0, aim - left);
   const farmersOn = new Map<number, number>();
-  // After a coming home the crop of the year before still lies bundled at its fields as `sowing` begins: one farmer of
-  // the field fetches it and the other sows (`planBackToField`), so such a field gets two.
+  // After a coming home the crop of the year before still lies bundled at its fields as `sowing` begins: the field's
+  // own work comes first (rules section 5), so such a field gets two farmers, who sow it full before the season ends
+  // and then fetch it.
   for (const hex of [...keep]) {
     farmersOn.set(hex, fromHome ? 2 : 1);
     want -= cropOf(hex, 1) * share;
@@ -372,7 +406,10 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
       farmersOn.set(hex, pass);
     }
   }
-  return [...farmersOn].map(([hex, farmers]) => ({ hex, point: points.get(hex) as RtPoint, farmers, crop: cropOf(hex, farmers) }));
+  const planned = [...farmersOn].map(([hex, farmers]) => ({ hex, point: points.get(hex) as RtPoint, farmers, crop: cropOf(hex, farmers) }));
+  // The careless policy `few_farmers`: one farmer on the first field of the plan, whatever the year needs.
+  if (memory.careless === 'farmers') return planned.slice(0, 1).map((p) => ({ ...p, farmers: 1, crop: cropOf(p.hex, 1) }));
+  return planned;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -552,14 +589,32 @@ function commandedValues(section: SectionId): Record<string, string | number> {
 }
 
 /**
+ * The hull with its corners cut, for the careless policy `careless_design`: every parameter of the section at an option
+ * that is not the commanded one, the smallest number where it is a number (a shorter, narrower, lower hull of any wood).
+ * The hull is the first section checked (its frame is the first stage), so the mismatch comes soonest.
+ */
+const CUT_SECTION: SectionId = 'hull';
+function cutValues(section: SectionId): Record<string, string | number> {
+  return Object.fromEntries(
+    DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => {
+      const others = p.options.filter((o) => o !== p.commanded);
+      const numbers = others.filter((o): o is number => typeof o === 'number');
+      return [p.id, numbers.length > 0 ? Math.min(...numbers) : (others[0] ?? p.commanded)];
+    }),
+  );
+}
+
+/**
  * The design as commanded: every section that is not set yet is set at once, from the first decision on, so that no
  * stage ever waits for a part (rules section 10). Every section can be set at the start; a locked one is never touched.
+ * With `cut` (the careless policy), the hull is set with its corners cut instead (`cutValues`).
  */
-function planDesign(view: RtView): RtAction[] {
+function planDesign(view: RtView, cut = false): RtAction[] {
   const sections = [...new Set(DESIGN_PARAMETERS.map((p) => p.section))];
+  const wanted = (section: SectionId) => (cut && section === CUT_SECTION ? cutValues(section) : commandedValues(section));
   return sections
-    .filter((section) => !view.lockedSections.includes(section) && DESIGN_PARAMETERS.some((p) => p.section === section && view.design[p.id] !== p.commanded))
-    .map((section) => ({ type: 'set_design', section, values: commandedValues(section) }));
+    .filter((section) => !view.lockedSections.includes(section) && DESIGN_PARAMETERS.some((p) => p.section === section && view.design[p.id] !== wanted(section)[p.id]))
+    .map((section) => ({ type: 'set_design', section, values: wanted(section) }));
 }
 
 /** Prepare for violence while a region is not safe (what the player sees), otherwise for ridicule, as the season engine's careful player does. */
@@ -571,12 +626,15 @@ function prepareTopic(view: RtView): PrepareTopic {
  * The routine (rules section 7): the worship evening arranged at the start, as a rotation of all four formats so that
  * each evening differs from the one before (tier 1 section 12: a different format counts), and rest days left on.
  * Before an evening of `prepare` is called, its topic follows what the player sees: the rotation is given again,
- * starting at that entry, so that it stays the next one (a changed rotation starts at its first entry).
+ * starting at that entry, so that it stays the next one (a changed rotation starts at its first entry). With
+ * `noWorship` (the careless policy `no_worship`) the evening is never arranged; rest days stay on.
  */
-function planRoutine(view: RtView): RtAction[] {
+function planRoutine(view: RtView, noWorship = false): RtAction[] {
   const r = view.routine;
   const out: RtAction[] = [];
-  if (!r.arranged) {
+  if (noWorship) {
+    // Nothing arranged.
+  } else if (!r.arranged) {
     const rotation: RtWorship[] = [
       { format: 'account', topic: null },
       { format: 'retell', topic: null },
@@ -602,13 +660,14 @@ function planRoutine(view: RtView): RtAction[] {
  * on into `sowing`). An open disagreement costs unity each season (tier 1 section 12), so it is taken at the first
  * season that allows it.
  */
-function planTalk(sight: Sight): RtAction[] {
+function planTalk(sight: Sight, atOnce = false): RtAction[] {
   const view = sight.view;
   if (!view.talkPossible || !view.disagreement) return [];
   const called = new Set<MemberId>([view.disagreement.a, view.disagreement.b].flatMap((h) => [h, `${h}_wife` as MemberId]));
   const four = view.members.filter((m) => called.has(m.id));
   if (view.routine.stay !== 'none' || view.routine.dueSeason === Math.floor(view.tick / SEASON_TICKS)) return [];
-  if (four.some((m) => m.role === 'farmer')) {
+  // After a `unity_lost` (`Memory.unityFailures`) the talk is taken as soon as it is offered, whatever the fields need.
+  if (!atOnce && four.some((m) => m.role === 'farmer')) {
     if (view.season !== 'fallow') return [];
     // It must be over before `sowing`: the farthest of the four walks home, then they sit together (RULES.TALK_TICKS).
     const home = (m: RtViewMember) => sight.ticks(m.place ?? m.heading?.to ?? sight.map.home, sight.map.home) ?? Infinity;
@@ -652,64 +711,99 @@ function homeReachLimit(sight: Sight, memory: Memory): number | null {
   return Math.max(fields, untilCall);
 }
 
-/**
- * Back to the field when a farming season begins. A farmer whose field needed nothing more in the last ticks of the
- * season before has set off to hew at the site or to wait at home, and a member decides the next step only on
- * arriving (rules section 5), so the walk runs on into the new season, there and back, while the field waits for its
- * work (measured on the bench: two farmers who sowed their field full 26 ticks before `growing` walked home and back
- * and tended 2 of 20; with practice a farmer alone finishes a few ticks early too: seed 1, tick 2982). The player sends
- * them back: another role and the farmer's role again with the same field, so that they turn at the end of the
- * stretch they are on (rules section 6: a new role is taken up from the stretch's end). Only at a season's start, in
- * `sowing`, `growing` and `harvest`, for a farmer walking without a load or an errand, and not while the family is
- * called home or together.
- */
-function planBackToField(sight: Sight, triggers: readonly Trigger[], given: readonly RtAction[]): RtAction[] {
-  const v = sight.view;
-  if (!triggers.includes('season') || v.season === 'fallow' || v.routine.stay !== 'none') return [];
-  const touched = new Set(given.flatMap((a) => (a.type === 'set_role' || a.type === 'set_zone' ? [a.member] : [])));
-  const out: RtAction[] = [];
-  const fetching = new Set<string>();
-  for (const m of v.members) {
-    if (m.role !== 'farmer' || m.zone === null || m.load !== null || m.order !== null || m.place !== null || touched.has(m.id)) continue;
-    if (m.why !== 'fields_need_nothing') continue;
-    // One farmer of a field who fetches a bundled crop goes on (the crop is the household's food: rules section 8);
-    // the others of that field turn back to the season's work.
-    const key = `${m.zone.x},${m.zone.y}`;
-    if (m.doing === 'walk_to_pile' && !fetching.has(key)) {
-      fetching.add(key);
-      continue;
-    }
-    out.push({ type: 'set_role', member: m.id, role: 'hewer' }, { type: 'set_role', member: m.id, role: 'farmer', zone: m.zone });
-  }
-  return out;
-}
-
 /** The practice levels a member has in the groups a set of tools serves (felling: fell; shaping: hew and join). */
 function timberPractice(m: RtViewMember): number {
   return (m.practice.fell ?? 0) + (m.practice.hew ?? 0) + (m.practice.join ?? 0);
 }
 
+/** The failure each careless policy is built to reach. */
+const CARELESS_FAILURE: Readonly<Record<Careless, FailureId>> = { design: 'design_mismatch', threat: 'member_in_danger', worship: 'unity_lost', farmers: 'food_out' };
+
+/**
+ * The answer to the alerts (rules section 11): every alert that lists a member who is not recalled yet is answered with
+ * a recall of its region, which brings home everybody it lists, in the tick it is seen (the session asks the policy at
+ * once on the alert's event, and again on every tick in which something happened).
+ */
+function planRecall(view: RtView): RtAction[] {
+  // A member listed by two alerts is brought home by the first recall (which ends the danger from both): the second
+  // is sent only for members the first does not bring.
+  const covered = new Set<MemberId>(view.members.filter((m) => m.recalled).map((m) => m.id));
+  const out: RtAction[] = [];
+  for (const a of view.alerts) {
+    if (a.members.every((id) => covered.has(id))) continue;
+    for (const id of a.members) covered.add(id);
+    out.push({ type: 'recall', region: a.region });
+  }
+  return out;
+}
+
+/**
+ * Members the careful player leaves as they are while an alert is answered: everybody an alert lists, and everybody
+ * recalled who is not home yet. A role, a zone or an order would end their recall (rules section 6) and send them on
+ * from where they stand; once home, they are planned for as everybody else.
+ */
+function heldMembers(view: RtView): ReadonlySet<MemberId> {
+  const home = getMap().home;
+  const listed = new Set<MemberId>(view.alerts.flatMap((a) => a.members));
+  for (const m of view.members) if (m.recalled && m.place !== home) listed.add(m.id);
+  return listed;
+}
+
 class Player {
-  private readonly memory: Memory = { lastWarnArrival: -Infinity, fields: [], farmersYear: -1, shares: [], shareYear: -1 };
+  private readonly memory: Memory;
+
+  constructor(careless: Careless | null = null) {
+    this.memory = newMemory(careless);
+  }
 
   decide(input: PolicyInput): RtAction[] {
     const view = input.view;
+    if (input.failure !== null) this.afterFailure(input.failure, view);
     for (const e of input.events) if (e.id === 'warn_response') this.memory.lastWarnArrival = view.tick;
-    const sight = new Sight(view);
+    const careless = this.memory.careless;
+    const sight = new Sight(view, this.memory.avoid);
     this.measureCrop(sight);
+    // The alerts first (rules section 11); the careless policy `ignore_threat` leaves them unanswered and holds nobody.
+    const recalls = careless === 'threat' ? [] : planRecall(view);
+    const held = careless === 'threat' ? new Set<MemberId>() : heldMembers(view);
     // Roles before errands: giving a role ends an errand, giving an errand keeps the role (rules section 6).
     const busy = new Set<MemberId>(view.members.filter((m) => m.order !== null).map((m) => m.id));
-    const actions: RtAction[] = [...planRoutine(view), ...planTalk(sight), ...planComfort(sight), ...planDesign(view)];
+    const actions: RtAction[] = [
+      ...recalls,
+      ...planRoutine(view, careless === 'worship'),
+      ...planTalk(sight, this.memory.unityFailures > 0),
+      ...planComfort(sight),
+      ...planDesign(view, careless === 'design'),
+    ];
     // The design first: the work of every role follows from the stages' amounts, which a section sets. The session
     // asks again once these actions are carried out, and the roles are planned from the design as it is then.
     if (actions.some((a) => a.type === 'set_design')) return actions;
-    const roles = this.planRoles(sight, busy, input.triggers);
+    const roles = this.planRoles(sight, busy, held, input.triggers);
     actions.push(...roles.actions);
-    actions.push(...planBackToField(sight, input.triggers, roles.actions));
-    actions.push(...this.planErrands(sight, input, busy));
+    actions.push(...this.planErrands(sight, input, busy, held));
     actions.push(...planFocus(sight, roles.planned));
-    // Step 21: an alert that concerns a member is answered here, by recalling everybody it concerns (rules section 11).
     return actions;
+  }
+
+  /**
+   * Back at a restore point after a failure (rules section 13). The careless policy's own failure ends its one changed
+   * rule: from here it plays as the careful player. Any other failure changes what the careful player does from now on
+   * (`Memory`): the same choices would lead to the same failure. The warning that arrived after the point returned to
+   * did not happen, and the farming year is planned anew from what the view shows (the margin may have grown).
+   */
+  private afterFailure(failure: Failure, view: RtView): void {
+    const m = this.memory;
+    if (m.careless !== null && CARELESS_FAILURE[m.careless] === failure.id) m.careless = null;
+    else if (failure.id === 'food_out') m.foodFailures += 1;
+    else if (failure.id === 'unity_lost') m.unityFailures += 1;
+    else if (failure.id === 'member_in_danger') {
+      const region = failure.params.region as RegionId | undefined;
+      if (region !== undefined && !m.avoid.includes(region)) m.avoid.push(region);
+    }
+    if (m.lastWarnArrival > view.tick) m.lastWarnArrival = -Infinity;
+    const sight = new Sight(view, m.avoid);
+    m.fields = planFarming(sight, m, view.season !== 'fallow');
+    m.farmersYear = view.season === 'fallow' ? view.year + 1 : view.year;
   }
 
   /** In `fallow` the year's crop is reaped (rules section 8: reaping is `harvest` work): what it came to, against the plan. */
@@ -735,13 +829,18 @@ class Player {
    *   known. Noah goes (he warns too, and the season engine's careful player sends him), one errand at a time;
    * - a warning visit when none has arrived for WARN_REMINDER_SEASONS (the yearly reminder's span): Noah, to the
    *   nearest settlement in safe land. The rules give no number; once a year is what the season engine's careful
-   *   player does.
+   *   player does (every second year after a `unity_lost`: `Memory.unityFailures`).
+   * No order goes to a member who is `held` (an alert lists them, or they are recalled and not home yet), and none
+   * into a `threatened` region: the careful player never gives the yes (the order check's note `region_threatened`).
+   * An errand that could not be back before the next coming home waits for it (rules section 5): the engine holds it.
    */
-  private planErrands(sight: Sight, input: PolicyInput, busy: Set<MemberId>): RtAction[] {
+  private planErrands(sight: Sight, input: PolicyInput, busy: Set<MemberId>, held: ReadonlySet<MemberId>): RtAction[] {
     const out: RtAction[] = [];
     const v = sight.view;
     const give = (member: MemberId, order: RtOrder): boolean => {
-      if (busy.has(member) || !input.checkOrder(member, order).ok) return false;
+      if (busy.has(member) || held.has(member)) return false;
+      const check = input.checkOrder(member, order);
+      if (!check.ok || check.notes.includes('region_threatened')) return false;
       busy.add(member);
       out.push({ type: 'order', member, order });
       return true;
@@ -761,7 +860,7 @@ class Player {
       const smiths = settlements(sight, true);
       if (sets.length > 0 && smiths.length > 0) {
         const candidates = v.members
-          .filter((m) => !busy.has(m.id))
+          .filter((m) => !busy.has(m.id) && !held.has(m.id))
           .sort((a, b) => Number(a.role === 'farmer') - Number(b.role === 'farmer') || timberPractice(a) - timberPractice(b) || MEMBERS.indexOf(a.id) - MEMBERS.indexOf(b.id));
         outer: for (const m of candidates) {
           for (const hex of smiths) if (give(m.id, { kind: 'visit_smith', settlement: hex, sets })) break outer;
@@ -769,22 +868,16 @@ class Player {
       }
     }
 
-    // Exploring and the warning are long walks to the edge of the known land, where a region's alert can turn the way
-    // round (rules section 3) and keep the walker out past the next coming home; while an errand is under way the
-    // family waits for it and the call is moved to a later `fallow` (rules section 7; measured: seed 6, ticks 6900 to
-    // 7370, and seed 2, ticks 14100 to 14640, the family sat at home through part of `sowing`). So neither is begun in
-    // the year before a coming home.
-    const quiet = (v.routine.arranged || v.routine.rest) && v.routine.dueSeason - Math.floor(v.tick / SEASON_TICKS) <= SEASONS_PER_YEAR;
-
     // Exploring.
-    if (!quiet && !v.members.some((m) => m.order?.kind === 'explore') && this.exploreNeeded(sight)) {
+    if (!v.members.some((m) => m.order?.kind === 'explore') && this.exploreNeeded(sight)) {
       const point = exploreTarget(sight, input);
       if (point) give(ERRAND_RUNNER, { kind: 'explore', x: point.x, y: point.y });
     }
 
     // The warning.
     const warning = v.members.some((m) => m.order?.kind === 'warn');
-    if (!quiet && !warning && v.tick - this.memory.lastWarnArrival >= RULES.WARN_REMINDER_SEASONS * SEASON_TICKS) {
+    const span = RULES.WARN_REMINDER_SEASONS * (1 + this.memory.unityFailures) * SEASON_TICKS;
+    if (!warning && v.tick - this.memory.lastWarnArrival >= span) {
       for (const hex of settlements(sight, false)) if (give(ERRAND_RUNNER, { kind: 'warn', settlement: hex })) break;
     }
     return out;
@@ -812,8 +905,17 @@ class Player {
    * member left over hews. Zones: the fellers share the
    * chosen wood, a gatherer the chosen tar pit; no zone lies in land that is not safe, and a zone in land that has
    * turned so is moved (rules section 5). A role whose place is not known now is not given: the member hews.
+   * A member who is `held` (an alert lists them, or they are recalled and not home yet) keeps the role and counts for
+   * it, and is given nothing. A recalled member who is home is given the role again (with its zone, moved if its land
+   * is no longer safe), so that they go back to work that lies outside the land under threat instead of waiting at
+   * home until every region they were recalled from is safe again (rules section 6).
    */
-  private planRoles(sight: Sight, busy: ReadonlySet<MemberId>, triggers: readonly Trigger[]): { actions: RtAction[]; planned: Record<MemberId, RtRoleId> } {
+  private planRoles(
+    sight: Sight,
+    busy: ReadonlySet<MemberId>,
+    held: ReadonlySet<MemberId>,
+    triggers: readonly Trigger[],
+  ): { actions: RtAction[]; planned: Record<MemberId, RtRoleId> } {
     const v = sight.view;
     // The farmers and their fields are decided before the farming year and kept through it: a zone moved in `growing`
     // or `harvest` would leave sown fields out of it (measured: seed 1, tick 2700, a field of 20 sown never tended).
@@ -840,7 +942,7 @@ class Player {
     // that nobody is moved back and forth on every small change of the work left. A line that has work and nobody
     // in it, or a member in a line with no work left, is put right at once.
     const lacking = ROLE_ORDER.some((r) => r !== 'farmer' && ((counts[r] === 0 && (needs.work[r] ?? 0) > 0) || (counts[r] > 0 && (needs.work[r] ?? 0) <= 0)));
-    const anew = triggers.includes('start') || triggers.includes('season') || lacking || v.members.some((m) => m.role === null) || counts.farmer !== farmers;
+    const anew = triggers.includes('start') || triggers.includes('season') || triggers.includes('failure') || lacking || v.members.some((m) => m.role === null) || counts.farmer !== farmers;
     let target: Record<RtRoleId, number>;
     if (anew) {
       target = apportion(needs.work, builders);
@@ -858,7 +960,7 @@ class Player {
     const open = { ...target };
     const free: RtViewMember[] = [];
     for (const m of v.members) {
-      if (busy.has(m.id) && m.role !== null) {
+      if ((busy.has(m.id) || held.has(m.id)) && m.role !== null) {
         planned[m.id] = m.role;
         if (!away(m)) open[m.role] -= 1;
       }
@@ -925,9 +1027,10 @@ class Player {
       if (zone === null) role = 'hewer';
       const point = zoneFor(role, m.id);
       const same = (a: RtPoint | null, b: RtPoint | null | undefined) => (b === undefined ? true : a !== null && b !== null && a.x === b.x && a.y === b.y);
-      if (m.role === role && same(m.zone, point)) continue;
-      if (busy.has(m.id)) continue;
-      if (m.role === role && point) actions.push({ type: 'set_zone', member: m.id, zone: point });
+      const regive = m.recalled && m.place === sight.map.home;
+      if (m.role === role && same(m.zone, point) && !regive) continue;
+      if (busy.has(m.id) || held.has(m.id)) continue;
+      if (m.role === role && point && !regive) actions.push({ type: 'set_zone', member: m.id, zone: point });
       else actions.push(point ? { type: 'set_role', member: m.id, role, zone: point } : { type: 'set_role', member: m.id, role });
       planned[m.id] = role;
     }
@@ -939,7 +1042,7 @@ class Player {
  * Where to explore: the edge of the explored land where one `explore` order shows the most land not yet seen (the
  * hexes within EXPLORE_REACH_MM of the point that are not explored: their place is all the player knows of them) for
  * the walk there and back. The point is the centre of an unexplored hex next to explored land; the first that the
- * interface accepts (`checkOrder`) is taken.
+ * interface accepts (`checkOrder`) without asking for the yes into a `threatened` region is taken.
  */
 function exploreTarget(sight: Sight, input: PolicyInput): RtPoint | null {
   const map = sight.map;
@@ -957,7 +1060,8 @@ function exploreTarget(sight: Sight, input: PolicyInput): RtPoint | null {
   }
   candidates.sort((a, b) => b.score - a.score || a.hex - b.hex);
   for (const c of candidates.slice(0, 12)) {
-    if (input.checkOrder(ERRAND_RUNNER, { kind: 'explore', x: c.point.x, y: c.point.y }).ok) return c.point;
+    const check = input.checkOrder(ERRAND_RUNNER, { kind: 'explore', x: c.point.x, y: c.point.y });
+    if (check.ok && !check.notes.includes('region_threatened')) return c.point;
   }
   return null;
 }
@@ -1006,14 +1110,39 @@ function planFocus(sight: Sight, planned: Record<MemberId, RtRoleId>): RtAction[
 /** The careful player as a policy: a new memory for each campaign. */
 export const CAREFUL: PolicyDef = {
   name: 'reference',
-  description: 'The careful player: the design as commanded, the routine arranged, roles by need, the smith before tools are low, a warning once a year.',
+  description:
+    'The careful player: the design as commanded, the routine arranged, roles by need, every alert answered with a recall, the smith before tools are low, a warning once a year.',
   make() {
     const player = new Player();
     return (input) => player.decide(input);
   },
 };
 
-export const POLICIES: readonly PolicyDef[] = [CAREFUL];
+/** A careless policy: the careful player with one rule changed until its failure, and the careful player from its restore point on. */
+function careless(name: string, rule: Careless, description: string): PolicyDef {
+  return {
+    name,
+    description,
+    expects: CARELESS_FAILURE[rule],
+    make() {
+      const player = new Player(rule);
+      return (input) => player.decide(input);
+    },
+  };
+}
+
+/**
+ * The careless policies of rules section 19 ("a design that cuts corners, an alert ignored, no worship evening, too few
+ * farmers"): each reaches its failure, and from the restore point on plays as the careful player.
+ */
+export const CARELESS: readonly PolicyDef[] = [
+  careless('careless_design', 'design', 'The hull with its corners cut (every parameter of the section off the commanded value) until the frame is checked: design_mismatch.'),
+  careless('ignore_threat', 'threat', 'No alert answered: nobody recalled, nobody held: member_in_danger.'),
+  careless('no_worship', 'worship', 'The worship evening never arranged (rest days on): unity_lost.'),
+  careless('few_farmers', 'farmers', 'One farmer on one field, whatever the year needs: food_out.'),
+];
+
+export const POLICIES: readonly PolicyDef[] = [CAREFUL, ...CARELESS];
 
 /** The policy's parts, for the unit tests and the harness's own checks. */
-export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign };
+export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };

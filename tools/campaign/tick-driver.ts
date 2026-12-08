@@ -1,13 +1,15 @@
-import { STAGES, getMap, rt, rtEngine } from '../../src/sim/index.ts';
+import { STAGES, getMap, rt, rtEngine, rtSaves } from '../../src/sim/index.ts';
 import type {
   Failure,
   MaterialId,
   MemberId,
   RtAction,
   RtActRefusal,
+  RtCampaign,
   RtEvent,
   RtOrder,
   RtOrderCheck,
+  RtRestorePoint,
   RtState,
   RtView,
   StageId,
@@ -17,50 +19,64 @@ import { RULES } from './rt-rules.ts';
 import { POLICIES } from './rt-policy.ts';
 import type { Policy, PolicyDef, PolicyInput, Trigger } from './rt-policy.ts';
 import { UnitRecorder, stocksOf } from './tick-record.ts';
-import type { ActionRefusalRecord, TickRecord, TickRunRecord } from './types.ts';
+import type { ActionRefusalRecord, FailureRecord, TickRecord, TickRunRecord } from './types.ts';
 
 /*
- * The driver of the engine in ticks (docs/rtwp-rules.md). One recording unit is one season of 300 ticks. A session
- * plays a campaign tick by tick, asks its policy at each season's start and when something happened, carries out the
- * policy's actions, and records every tick.
+ * The driver of the engine in ticks (docs/rtwp-rules.md). One recording unit is one season (rt.SEASON_TICKS ticks). A
+ * session plays a campaign with its restore points (rules section 13) tick by tick, asks its policy at each season's
+ * start and when something happened, carries out the policy's actions, and records every tick. A failure returns the
+ * campaign to a restore point and the run goes on from there (`TickSession.failed`).
  */
 
-/** What the session needs of the engine. Step 21's campaign with restore points replaces `PlainEngine` here, and only here. */
-interface Engine {
-  /** The state now (the harness's; the policy never sees it). */
-  readonly state: RtState;
-  /** Advances one tick: the events it told, or the failure (and the state stays where it was). */
-  tick(): { readonly ok: true; readonly events: readonly RtEvent[] } | { readonly ok: false; readonly failure: Failure };
-  act(action: RtAction): { readonly ok: true } | { readonly ok: false; readonly reason: RtActRefusal };
-  view(): RtView;
-  checkOrder(member: MemberId, order: RtOrder): RtOrderCheck;
-  serialize(): string;
+/** A failure of a tick, with the campaign as the failure left it (at the restore point it names) and the points the panel offers besides. */
+interface Failed {
+  readonly ok: false;
+  readonly failure: Failure;
+  readonly campaign: RtCampaign;
+  readonly offers: readonly RtRestorePoint[];
 }
 
 /**
- * The engine as step 20 leaves it: a state that `tick` and `act` advance. A failure ends the run (`food_out`,
- * `unity_lost`, `design_mismatch`). Step 21 adds `newRtCampaign`, `tickCampaign`, `actCampaign` and `returnTo`: an engine
- * built on them goes back to the restore point instead, and `TickSession.failed` decides whether the run goes on.
+ * The engine as step 21 leaves it: a campaign with its restore points (`newRtCampaign`, `tickCampaign`, `actCampaign`,
+ * `returnTo`), saved as the game saves it (`rtSaves`). A failure leaves the campaign at the restore point it names.
  */
-class PlainEngine implements Engine {
-  state: RtState;
+class CampaignEngine {
+  campaign: RtCampaign;
 
   constructor(seed: number) {
-    this.state = rtEngine.newRtGame(seed);
+    this.campaign = rtEngine.newRtCampaign(seed);
   }
 
-  tick() {
-    const result = rtEngine.tick(this.state);
-    if (!result.ok) return result;
-    this.state = result.state;
-    return { ok: true as const, events: result.events };
+  /** The state now (the harness's; the policy never sees it). */
+  get state(): RtState {
+    return this.campaign.current;
   }
 
-  act(action: RtAction) {
-    const result = rtEngine.act(this.state, action);
+  /** Advances one tick: the events it told; or the failure, with the campaign at its restore point. */
+  tick(): { readonly ok: true; readonly events: readonly RtEvent[] } | Failed {
+    const result = rtEngine.tickCampaign(this.campaign);
+    if (result.ok) {
+      this.campaign = result.campaign;
+      return { ok: true, events: result.events };
+    }
+    if (!('failure' in result)) throw new Error('tickCampaign refused a tick of a campaign that is not complete');
+    this.campaign = result.campaign;
+    return { ok: false, failure: result.failure, campaign: result.campaign, offers: result.offers };
+  }
+
+  act(action: RtAction): { readonly ok: true } | { readonly ok: false; readonly reason: RtActRefusal } {
+    const result = rtEngine.actCampaign(this.campaign, action);
     if (!result.ok) return result;
-    this.state = result.state;
-    return { ok: true as const };
+    this.campaign = result.campaign;
+    return { ok: true };
+  }
+
+  /** Back to a restore point the panel offered; false when there is no such point. */
+  returnTo(point: RtRestorePoint): boolean {
+    const back = rtEngine.returnTo(this.campaign, point);
+    if (back === null) return false;
+    this.campaign = back;
+    return true;
   }
 
   view(): RtView {
@@ -71,12 +87,15 @@ class PlainEngine implements Engine {
     return rtEngine.checkOrder(this.state, member, order);
   }
 
+  /** The campaign as the game saves it: the current state and every restore point. */
   serialize(): string {
-    return JSON.stringify(this.state);
+    return rtSaves.serializeRtCampaign(this.campaign);
   }
 }
 
 const SEASON_TICKS = rt.SEASON_TICKS;
+/** The ticks of a year: four seasons (tier 1 section 3). */
+const YEAR_TICKS = 4 * SEASON_TICKS;
 /** Rounds of asking the policy again after its actions were carried out, so that a decision can rest on the one before (a role once a skill is set …). */
 const MAX_ROUNDS = 3;
 /** Idle-without-reason ticks kept with their member and tick in the run record (all are counted). */
@@ -97,17 +116,33 @@ export interface TickObserver {
   acted?(before: RtState, after: RtState, action: RtAction): void;
 }
 
+/** Failures after which a run counts as stuck whatever is offered: a run that fails this often is not playing on. */
+const MAX_FAILURES = 60;
+
 /** One campaign of the engine in ticks under one policy. */
 class TickSession implements RunSession {
-  private readonly engine: Engine;
+  private readonly engine: CampaignEngine;
   private readonly policy: Policy;
+  /** The failure the policy is built to reach (a careless policy), if any. */
+  private readonly expects: PolicyDef['expects'];
   private readonly observer: TickObserver | null;
   private readonly tickLimit: number;
   private pending: Trigger[] = ['start'];
   private events: RtEvent[] = [];
+  /** The failure to show the policy at its next decision (the panel of rules section 13), then null. */
+  private failure: Failure | null = null;
   private readonly refused: ActionRefusalRecord[] = [];
   private readonly idle: { tick: number; member: MemberId }[] = [];
   private idleCount = 0;
+  private ticksPlayed = 0;
+  private failureCount = 0;
+  /** The tick of the last failure, and whether the policy has met the failure it is built for. */
+  private lastFailureAt = -1;
+  private ownSeen = false;
+  /** The last tick of the year of the careless policy's own failure: until the run is past it, a failure is part of the way back from it. */
+  private recoverUntil = -1;
+  /** For each tick a failure came at, the restore points taken for it (`year:<n>`). */
+  private readonly tried = new Map<number, Set<string>>();
   private readonly stageTicks = new Map<StageId, number>();
   private readonly materialOf: (stage: StageId) => MaterialId;
   /** The view at the end of the last season (or at the start): what a unit compares its stages and skills with. */
@@ -115,9 +150,10 @@ class TickSession implements RunSession {
   private readonly places = { home: getMap().home, site: getMap().ark };
 
   constructor(policy: PolicyDef, seed: number, turnLimit: number, observer: TickObserver | null = null) {
-    this.engine = new PlainEngine(seed);
+    this.engine = new CampaignEngine(seed);
     this.observer = observer;
     this.policy = policy.make();
+    this.expects = policy.expects;
     this.tickLimit = turnLimit * SEASON_TICKS;
     this.sample = this.engine.view();
     this.materialOf = materials(this.sample);
@@ -133,15 +169,12 @@ class TickSession implements RunSession {
     const atStart = stocksOf(start);
     for (;;) {
       const tick = this.engine.state.tick;
-      if (tick % SEASON_TICKS === 0 && !this.pending.includes('start')) this.pending.push('season');
+      if (tick % SEASON_TICKS === 0 && !this.pending.includes('start') && !this.pending.includes('failure')) this.pending.push('season');
       if (this.pending.length > 0) this.decide();
       const before = this.engine.state;
       const result = this.engine.tick();
-      if (!result.ok) {
-        const unit = this.unit(turn, recorder, atStart);
-        const failure = { turn, kind: result.failure.id, step: 'plan' as const };
-        return { ...none, status: 'stuck', failures: [failure], unit, stuck: { kind: result.failure.id, turn } };
-      }
+      this.ticksPlayed += 1;
+      if (!result.ok) return this.failed(result, before.tick);
       const after = this.engine.state;
       const ends = rt.endsSeason(before.tick);
       recorder.record(before, after, result.events, ends);
@@ -151,18 +184,71 @@ class TickSession implements RunSession {
     }
   }
 
+  /**
+   * A failure (rules section 13). The campaign is back at the restore point the failure names, and the season played
+   * so far is dropped from the record (`rollbackTo`). Where the run goes on from:
+   * - the failure a careless policy is built to reach, the first time: from that restore point; the policy, told of
+   *   the failure, plays as the careful player from there;
+   * - any other failure, and the same failure met again at its tick: from the earliest point the panel offers that was
+   *   not taken for that tick yet, as a player who goes back further; where none is left, from the restore point itself
+   *   the first time (the policy changes what it does after a failure), and otherwise the run is stuck.
+   * A failure is unexpected (the careful player should never fail) unless it is the careless policy's own, the same
+   * failure met again at its tick, or one met on the way back from the careless policy's own failure, before the run
+   * is past the end of the year of that failure (the careful player inherits what the careless one left: a worship
+   * evening arranged late calls the family home at once, in the middle of the farming year).
+   */
+  private failed(result: Failed, at: number): StepOutcome {
+    const none: StepOutcome = { status: 'playing', failures: [], unit: null, rollbackTo: null, refusal: null, stuck: null };
+    const failure = result.failure;
+    const turn = rt.seasonIndexOf(at);
+    const repeat = at === this.lastFailureAt;
+    const own = !repeat && !this.ownSeen && this.expects === failure.id;
+    if (own) {
+      this.ownSeen = true;
+      this.recoverUntil = rt.yearOfTick(at) * YEAR_TICKS - 1;
+    }
+    this.lastFailureAt = at;
+    this.failureCount += 1;
+    const record = (back: number | null): FailureRecord => ({
+      turn,
+      kind: failure.id,
+      step: repeat ? 'restart' : 'plan',
+      tick: at,
+      ...(back === null ? {} : { back }),
+      unexpected: !own && !repeat && at > this.recoverUntil,
+    });
+    if (!own) {
+      const tried = this.tried.get(at) ?? new Set<string>();
+      this.tried.set(at, tried);
+      const earliest = [...result.offers].reverse().find((p) => !tried.has(key(p)));
+      if (earliest !== undefined && this.engine.returnTo(earliest)) tried.add(key(earliest));
+      else if (repeat || this.failureCount > MAX_FAILURES) return { ...none, status: 'stuck', failures: [record(null)], stuck: { kind: failure.id, turn } };
+    }
+    if (this.failureCount > MAX_FAILURES) return { ...none, status: 'stuck', failures: [record(null)], stuck: { kind: failure.id, turn } };
+    const back = this.engine.state.tick;
+    for (const [stage, t] of this.stageTicks) if (t >= back) this.stageTicks.delete(stage);
+    this.sample = this.engine.view();
+    this.pending = ['failure'];
+    this.events = [];
+    this.failure = failure;
+    return { ...none, failures: [record(back)], rollbackTo: rt.seasonIndexOf(back) };
+  }
+
   /** Asks the policy (with the view, the events since it was last asked and why), carries out its actions, and asks again while they changed something. */
   private decide(): void {
     const triggers = this.pending;
     let events = this.events;
+    let failure = this.failure;
     this.pending = [];
     this.events = [];
+    this.failure = null;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const input: PolicyInput = {
         view: this.engine.view(),
         events,
         triggers,
         checkOrder: (member, order) => this.engine.checkOrder(member, order),
+        failure,
       };
       const actions = this.policy(input);
       let changed = false;
@@ -177,6 +263,7 @@ class TickSession implements RunSession {
       }
       if (!changed) return;
       events = [];
+      failure = null;
     }
   }
 
@@ -243,9 +330,19 @@ class TickSession implements RunSession {
 
   own(): TickRunRecord {
     const stageYears = Object.fromEntries(STAGES.map((s) => [s, this.stageTicks.has(s) ? rt.yearOfTick(this.stageTicks.get(s) as number) : null])) as Record<StageId, number | null>;
-    return { ticks: this.engine.state.tick, stageYears, refusedActions: [...this.refused], idleWithoutReason: [...this.idle], idleWithoutReasonTicks: this.idleCount };
+    return {
+      ticks: this.engine.state.tick,
+      ticksPlayed: this.ticksPlayed,
+      stageYears,
+      refusedActions: [...this.refused],
+      idleWithoutReason: [...this.idle],
+      idleWithoutReasonTicks: this.idleCount,
+    };
   }
 }
+
+/** A restore point offered, as a key. */
+const key = (p: RtRestorePoint): string => (p.kind === 'year' ? `year:${p.year}` : 'season');
 
 /** A policy as a driver; with `observe`, each session is watched by the observer it makes for its seed. */
 export function tickRunDriver(policy: PolicyDef, observe?: (seed: number) => TickObserver): RunDriver {

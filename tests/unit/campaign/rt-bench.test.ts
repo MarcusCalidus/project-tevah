@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rt, rtEngine } from '../../../src/sim/index.ts';
 import { auditMarkdown, auditRun } from '../../../tools/campaign/rt-audit.ts';
-import { CAREFUL, internals } from '../../../tools/campaign/rt-policy.ts';
+import { CAREFUL, internals, newMemory } from '../../../tools/campaign/rt-policy.ts';
 import { benchCases, benchMarkdown, bestCase, bestCaseMarkdown, runBench } from '../../../tools/campaign/rt-bench.ts';
 
 /*
@@ -52,7 +52,7 @@ describe('the bench', () => {
 describe('the careful player’s farming plan', () => {
   it('at the start puts one farmer on each field it takes, every field a zone of its own', () => {
     const state = rtEngine.newRtGame(1);
-    const plan = internals.planFarming(new internals.Sight(rtEngine.view(state)), { lastWarnArrival: -Infinity, fields: [], farmersYear: -1, shares: [], shareYear: -1 }, true);
+    const plan = internals.planFarming(new internals.Sight(rtEngine.view(state)), newMemory(), true);
     expect(plan.length).toBeGreaterThan(0);
     for (const p of plan) expect(p.farmers).toBe(1);
     expect(new Set(plan.map((p) => p.hex)).size).toBe(plan.length);
