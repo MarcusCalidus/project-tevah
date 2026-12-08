@@ -279,7 +279,7 @@ const state = record(STATE);
 type Shaped = {
   readonly tick: number;
   readonly explored: readonly number[];
-  readonly members: readonly { readonly where: { readonly kind: string; readonly from?: number; readonly to?: number }; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
+  readonly members: readonly { readonly where: { readonly kind: string; readonly from?: number; readonly to?: number }; readonly load: unknown; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
   readonly piles: readonly { readonly hex: number }[];
   readonly regions: readonly { readonly id: string; readonly status: string; readonly changeAt: number }[];
   readonly alerts: readonly { readonly region: string }[];
@@ -316,6 +316,10 @@ function impossible(s: Shaped, path: string): string | null {
     const walk = m.where.kind === 'place' ? [] : [m.where.to as number, ...m.route];
     // Decision 193: a line is walked only over explored land.
     if (m.where.kind === 'line' && !lineHexes(m.where.from as number, m.where.to as number).every((h) => s.explored[h] === 1)) return `${at}.where`;
+    // Decision 193: nobody carries on a line. A load is taken up only at a place (on arrival), and a
+    // member with a load brings it in first, on the ways (loops.ts, `decide`); the walks that may be
+    // lines, to work and to a pile, are never begun with a load.
+    if (m.where.kind === 'line' && m.load !== null) return `${at}.load`;
     if (walk.some((h, k) => k > 0 && !neighbours(walk[k - 1] as number).includes(h))) return `${at}.route`;
     if (m.lastWarnSeason > season) return `${at}.lastWarnSeason`;
     const o = m.order;
