@@ -1,9 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { DESIGN_PARAMETERS, rt } from '../../src/sim/index.ts';
-import { expect, languages, test, withWideFont } from './fixtures.ts';
+import { expect, languages, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { closeEvents, dispatch, expectTargets, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
+import { closeEvents, dispatch, expectScreenFits, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -18,52 +18,6 @@ const SEASON = rt.SEASON_TICKS;
 const YEAR = 4 * SEASON;
 const aside = (page: Page, name: string): Locator => page.locator(`.aside-screen[data-screen="${name}"]`);
 const live = (page: Page): Locator => page.locator('[data-live="shell"]');
-
-/** Problems with the boxes of a screen over the play screen: nothing wider than its box or outside the window, every control 44 px. */
-async function measureScreen(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
-    if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
-    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen *, .design-screen *')) {
-      if (node.closest('svg')) continue;
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX === 'visible' && node.clientWidth > 0) out.push(`${node.className || node.tagName} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
-      const r = node.getBoundingClientRect();
-      if (r.width > 0 && (r.right > window.innerWidth + 0.5 || r.left < -0.5)) out.push(`${node.className || node.tagName} is outside the window sideways`);
-    }
-    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen button, .aside-screen a, .design-screen button, .design-screen a')) {
-      const r = node.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      if (r.width < 43.5 || r.height < 43.5) out.push(`${node.className} "${(node.textContent ?? '').slice(0, 20)}" is ${Math.round(r.width)} x ${Math.round(r.height)}`);
-    }
-    return out;
-  });
-}
-
-async function expectScreenFits(page: Page, where: string): Promise<void> {
-  expect(await measureScreen(page), where).toEqual([]);
-  expect(await withWideFont(page, () => measureScreen(page)), `${where}, wide font`).toEqual([]);
-}
-
-/** The strip's round button for a screen, or the row of its "more" card where the window has no room for it. */
-async function openFromStrip(page: Page, name: 'design' | 'skills' | 'notes' | 'years' | 'menu'): Promise<void> {
-  const round = page.locator(`.rt-strip .hud-buttons [data-focus="${name}"]`);
-  if (await round.isVisible()) {
-    await round.click();
-    return;
-  }
-  const more = page.locator('.rt-strip .hud-buttons [data-focus="more"]');
-  if (await more.isVisible()) {
-    await more.click();
-    await page.locator(`[data-focus="more-${name}"]`).click();
-    return;
-  }
-  // The phone has the earlier years in the menu.
-  expect(name).toBe('years');
-  await openFromStrip(page, 'menu');
-  await aside(page, 'title').locator('[data-role="restore"]').click();
-}
 
 /** Opens the page with the hook's IndexedDB record (empty in a new browser context), reads the commission and stands at tick 0. */
 async function freshGame(page: Page, lang: Lang, query = ''): Promise<void> {
@@ -236,6 +190,8 @@ for (const lang of languages) {
       const restore = aside(page, 'restore');
       await expect(restore).toBeVisible();
       await expect(restore.locator('.year-button')).toHaveText([1, 2, 3].map((year) => text(lang, 'ui.restore.year').replace('{year}', String(year))));
+      // The start of this season comes first (rules section 13), with the season the game is in.
+      await expect(restore.locator('[data-role="season"]')).toHaveText(text(lang, 'ui.rt.restore.season').replace('{season}', text(lang, 'season.sowing')).replace('{year}', '3'));
       await expectScreenFits(page, `${lang}: the earlier years`);
       await restore.locator('.year-button[data-year="2"]').click();
       await expect(restore.locator('.restore-warning')).toHaveText(text(lang, 'ui.restore.warning').replace('{year}', '2'));
@@ -314,7 +270,7 @@ for (const lang of languages) {
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'player');
       await expect(aside(page, 'title')).toBeVisible();
       await expectScreenFits(page, `${lang}: the menu`);
-      // Space on the menu is no key of the hidden play screen: the game stays paused.
+      // Escape closes the menu; the play screen is as it was, and the game stays paused.
       await page.keyboard.press('Escape');
       await expect(play(page)).toBeVisible();
       await expect(page.locator('.rt-side')).toBeVisible();
@@ -334,3 +290,73 @@ test('Space and the digits on a screen over the game are not the play screen’s
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-speed', '1');
 });
+
+for (const lang of languages) {
+  test(`${lang}: every covering screen takes the focus and closes on Escape at once, opened by pointer and by keyboard`, async ({ page }) => {
+    await freshGame(page, lang, '&nosave=1');
+    await stepUntil(page, 1, 1);
+    await closeEvents(page);
+    const covering: readonly [Parameters<typeof openFromStrip>[1], string][] = [['design', '.design-screen'], ['skills', '.aside-skills'], ['notes', '.aside-notes'], ['years', '.aside-restore'], ['menu', '.aside-title']];
+    let closed = 0;
+    for (const by of ['pointer', 'keyboard'] as const) {
+      for (const [name, selector] of covering) {
+        const round = page.locator(`.rt-strip .hud-buttons [data-focus="${name}"]`);
+        const viaStrip = (await round.isVisible()) || (await page.locator('.rt-strip .hud-buttons [data-focus="more"]').isVisible());
+        if (by === 'keyboard' && (await round.isVisible())) {
+          await round.focus();
+          await page.keyboard.press('Enter');
+        } else await openFromStrip(page, name);
+        const node = page.locator(selector);
+        await expect(node).toBeVisible();
+        // The focus is in the screen that opened (its own control, or its way back).
+        expect(await node.evaluate((n) => n.contains(document.activeElement)), `${by}: ${name} takes the focus`).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(node).toHaveCount(0);
+        // The phone has the earlier years in the menu: Escape goes back there first, to where they were opened from.
+        if (name === 'years' && !viaStrip) {
+          await expect(page.locator('.aside-title [data-role="restore"]')).toBeFocused();
+          await page.keyboard.press('Escape');
+        }
+        await expect(play(page)).toBeVisible();
+        closed += 1;
+      }
+    }
+    expect(closed).toBe(2 * covering.length);
+  });
+
+  test(`${lang}: the earlier years go back to the start of this season after the question, and the game stands there, paused`, async ({ page }) => {
+    await freshGame(page, lang, '&nosave=1');
+    const tick = await stepUntil(page, SEASON + 40, SEASON + 200);
+    expect(tick).toBe(SEASON + 40);
+    await closeEvents(page);
+    await openFromStrip(page, 'years');
+    const restore = aside(page, 'restore');
+    const row = restore.locator('[data-role="season"]');
+    await expect(row).toHaveText(text(lang, 'ui.rt.restore.season').replace('{season}', text(lang, 'season.growing')).replace('{year}', '1'));
+    await expect(row).toBeFocused();
+    await expectScreenFits(page, `${lang}: the earlier years with the season's row`);
+    await row.click();
+    await expect(restore.locator('.restore-warning')).toHaveText(text(lang, 'ui.rt.restore.season_warning').replace('{season}', text(lang, 'season.growing')).replace('{year}', '1'));
+    await expectScreenFits(page, `${lang}: the question before the season's start`);
+    await restore.locator('[data-role="cancel"]').click();
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', String(SEASON + 40));
+    await restore.locator('[data-role="season"]').click();
+    await restore.locator('[data-role="confirm"]').click();
+    await expect(restore).toHaveCount(0);
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', String(SEASON));
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
+  });
+
+  test(`${lang}: the design opened from the failure takes the focus on its way back, and Escape closes it at once`, async ({ page }) => {
+    await openRt(page, lang, '&fixture=stage_end');
+    await dispatch(page, { type: 'set_design', section: 'hull', values: { hull_material: 'any_wood' } });
+    await page.evaluate(() => (window as Window).__tevahRt?.step(1));
+    await panel(page, 'failure').locator('[data-focus="restore:stay"]').click();
+    const design = page.locator('.design-screen');
+    await expect(design).toBeVisible();
+    await expect(design.locator('.step-back')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(design).toHaveCount(0);
+    await expect(play(page)).toBeVisible();
+  });
+}
