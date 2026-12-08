@@ -1,8 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { consoleText, jsonText, markdownText, playBatch } from './batch.ts';
-import { OptionsError, USAGE, parseOptions } from './options.ts';
+import type { CampaignDriver } from './driver.ts';
+import { OptionsError, optionsFor, splitEngine, usage } from './options.ts';
 import { formatChecks, quickChecks } from './quick.ts';
+import { SEASON_DRIVER } from './season-driver.ts';
+import { TICK_DRIVER } from './tick-driver.ts';
 
 function write(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
@@ -10,16 +13,19 @@ function write(file: string, text: string): void {
 }
 
 let options;
+let driver: CampaignDriver = SEASON_DRIVER;
 try {
-  options = parseOptions(process.argv.slice(2));
+  const { engine, rest } = splitEngine(process.argv.slice(2));
+  driver = engine === 'rt' ? TICK_DRIVER : SEASON_DRIVER;
+  options = optionsFor(engine, rest, driver);
 } catch (error) {
   if (!(error instanceof OptionsError)) throw error;
-  console.error(`campaign: ${error.message}\n\n${USAGE}`);
+  console.error(`campaign: ${error.message}\n\n${usage(driver)}`);
   process.exit(2);
 }
 
 if (options.help) {
-  console.log(USAGE);
+  console.log(usage(driver));
 } else if (options.quick) {
   const checks = quickChecks();
   console.log(formatChecks(checks));
@@ -29,7 +35,7 @@ if (options.help) {
   }
   console.log('campaign: quick ok');
 } else {
-  const batch = playBatch(options);
+  const batch = playBatch(options, undefined, driver);
   console.log(consoleText(batch));
   write(options.json, jsonText(options, batch));
   write(options.markdown, markdownText(options, batch));
