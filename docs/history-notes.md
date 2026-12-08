@@ -882,7 +882,7 @@ Looked at by the lead on 2026-12-05 at the maintainer's request: one still every
 
 **For the game**
 
-- Clothing: the eight figures keep plain long garments (CONTRIBUTING section 4; decision 22), which means tunics to the calf with a sash and a head cloth for the men and ankle-length dresses with a head covering for the women, in plain colours. The video's pictures do not contradict this. It stays a labelled game assumption, because the account does not describe clothing.
+- Clothing: the eight figures keep plain long garments (CONTRIBUTING section 4; decision 22): tunics to the calf with a sash for the men and ankle-length dresses for the women, in plain colours. Since decision 202 nobody wears a head cloth, a veil or another head covering: the women wear their hair open, and some men wear a band round the hair. That the pictures in the publications on jw.org usually show the women and the men with uncovered hair is the maintainer's own finding of 2026-12-08; the lead has not checked it and does not record it here as a checked fact. Dress stays a labelled game assumption, because the account does not describe clothing.
 - A settlement can have a market of stalls under cloth awnings, with pots and baskets. This fits decision 47.
 - The building ground as a clearing with stumps at the forest's edge fits the map.
 - The ark as a long box of plank courses, with a row of openings under the roof and a ramp to the entrance, fits decisions 17 and 19. A row of openings is one of the two readings of Genesis 6:16 (B1).
