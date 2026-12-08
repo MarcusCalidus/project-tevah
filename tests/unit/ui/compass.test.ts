@@ -184,19 +184,36 @@ describe('the button', () => {
     for (const n of node.all().slice(1)) for (const name of ['aria-label', 'aria-labelledby', 'title', 'alt']) expect(n.getAttribute(name), `${name} of a <${n.tag}>`).toBeNull();
   });
 
-  it('is one lozenge of two halves: no rose, no four points, no tick marks (CONTRIBUTING section 3)', () => {
-    const { node } = compassOf(portAt(0));
-    const shapes = node.all().filter((n) => !['button', 'svg', 'g'].includes(n.tag));
-    expect(shapes.map((n) => `${n.tag}.${n.className}`)).toEqual(['polygon.compass-north', 'polygon.compass-south']);
-    for (const half of shapes) expect(half.getAttribute('points')?.split(' ')).toHaveLength(3);
-    // The two triangles are the north half and the south half of one diamond: they share the one middle edge and the picture is taller than wide.
-    const [north, south] = shapes.map((n) => (n.getAttribute('points') ?? '').split(' ').map((p) => p.split(',').map(Number) as [number, number]));
-    const edge = (points: [number, number][] | undefined): string[] => (points ?? []).filter((p) => p[1] === 16).map((p) => p.join(',')).sort();
-    expect(edge(north)).toEqual(edge(south));
-    expect(edge(north)).toHaveLength(2);
-    const xs = [...(north ?? []), ...(south ?? [])].map((p) => p[0]);
-    const ys = [...(north ?? []), ...(south ?? [])].map((p) => p[1]);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(2 * (Math.max(...xs) - Math.min(...xs)));
+  it('is one shape in one piece: exactly one polygon inside the needle, no second colour, no seam, no dot (CONTRIBUTING section 3)', () => {
+    const { node, needle } = compassOf(portAt(0));
+    expect(needle.children.map((n) => `${n.tag}.${n.className}`)).toEqual(['polygon.compass-kite']);
+    // Nothing else in the picture: no circle for a pivot, no line, no second polygon.
+    expect(node.all().filter((n) => !['button', 'svg', 'g', 'polygon'].includes(n.tag))).toEqual([]);
+    expect(node.all().filter((n) => n.tag === 'polygon')).toHaveLength(1);
+  });
+
+  it('the polygon is a kite that tells north by its shape alone: the tip on top, long towards north, widest clearly below the middle, a short tail', () => {
+    const { needle } = compassOf(portAt(0));
+    const points = (needle.children[0]?.getAttribute('points') ?? '').split(' ').map((p) => p.split(',').map(Number) as [number, number]);
+    expect(points).toHaveLength(4);
+    const [tip, right, tail, left] = points as [[number, number], [number, number], [number, number], [number, number]];
+    // Symmetric about the needle's axis (x 16, where it turns).
+    expect(tip[0]).toBe(16);
+    expect(tail[0]).toBe(16);
+    expect(right[0] - 16).toBeCloseTo(16 - left[0], 9);
+    expect(right[1]).toBe(left[1]);
+    // The tip is the topmost point and the tail the lowest; the widest point lies between them.
+    expect(tip[1]).toBeLessThan(right[1]);
+    expect(right[1]).toBeLessThan(tail[1]);
+    // North's length is clearly more than the tail's (at least twice), so the widest point is well below the middle of the shape.
+    const north = right[1] - tip[1];
+    const south = tail[1] - right[1];
+    expect(north).toBeGreaterThanOrEqual(2 * south);
+    expect(right[1]).toBeGreaterThan((tip[1] + tail[1]) / 2 + 2);
+    // Slim, and tall: the picture is taller than wide.
+    expect(tail[1] - tip[1]).toBeGreaterThan(2 * (right[0] - left[0]));
+    // It stays inside the 32 by 32 picture however it is turned about (16, 16).
+    for (const [x, y] of points) expect(Math.hypot(x - 16, y - 16)).toBeLessThanOrEqual(16);
   });
 });
 
@@ -343,6 +360,13 @@ describe('the style sheet', () => {
       const before = block.slice(0, block.indexOf(m[0]));
       expect(before.lastIndexOf('@media (prefers-reduced-motion: no-preference)')).toBeGreaterThan(before.lastIndexOf('/* Beside the tracker'));
     }
+  });
+
+  it('colours the needle through its one shape only: every fill in the block is on the kite (its calm tone at north is the same shape, not a second colour)', () => {
+    expect(block).not.toMatch(/compass-(?:north|south)/);
+    const fills = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /(?:^|[\s;])fill:/.test(m[2] ?? ''));
+    expect(fills.length).toBeGreaterThan(0);
+    for (const m of fills) expect((m[1] ?? '').trim(), 'a rule with a fill').toMatch(/compass-kite$/);
   });
 
   it('has no colour literal: the colours come from the palette\'s variables', () => {

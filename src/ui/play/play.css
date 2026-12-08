@@ -2942,8 +2942,9 @@ button.hud-season-chip[aria-expanded='true'] {
 }
 
 /*
- * The compass (src/ui/play/compass.ts), there only where the view may turn (`?turn=1`): a soft-cornered clay tile with a needle, one slim
- * lozenge, its north half in the fired-clay accent and its south half quiet. No rose, no tick marks, no letter (CONTRIBUTING section 3).
+ * The compass (src/ui/play/compass.ts), there only where the view may turn (`?turn=1`): a soft-cornered clay tile with a needle, one kite
+ * in one piece, long towards north, in the fired-clay accent, with one outline round the whole. No rose, no tick marks, no second colour, no
+ * seam, no dot, no letter (CONTRIBUTING section 3).
  * It is 48 px, never smaller on a touch screen, and it does not scale with the map. The needle is turned by an SVG attribute, and nothing
  * here has a transition on it: the camera's easing is the movement.
  *
@@ -2993,22 +2994,14 @@ button.hud-season-chip[aria-expanded='true'] {
   transition: none;
 }
 
-.compass-north,
-.compass-south {
+.compass-kite {
+  fill: var(--p-terra-hi);
   stroke: var(--ui-rim-deep);
   stroke-width: 1.4;
   stroke-linejoin: round;
 }
 
-.compass-north {
-  fill: var(--p-terra-hi);
-}
-
-.compass-south {
-  fill: var(--tevah-stone-light);
-}
-
-/* At north the needle has nothing to show: the tile stays, calmer, with the north half less loud. */
+/* At north the needle has nothing to show: the tile stays, calmer, with the kite less loud. */
 .hud-compass[data-north='true'] {
   box-shadow: 0 2px 0 var(--ui-rim-deep);
 }
@@ -3017,13 +3010,13 @@ button.hud-season-chip[aria-expanded='true'] {
   opacity: 0.62;
 }
 
-.hud-compass[data-north='true'] .compass-north {
+.hud-compass[data-north='true'] .compass-kite {
   fill: var(--tevah-household-light);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Only the colour of the north half eases (over more than 0.4 s, and not a brightening that flashes); the needle's turn is never eased here. */
-  .compass-north {
+  /* Only the colour of the kite eases (over more than 0.4 s, and not a brightening that flashes); the needle's turn is never eased here. */
+  .compass-kite {
     transition: fill 0.5s ease-out;
   }
 

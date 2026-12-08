@@ -3,7 +3,7 @@
  * step 26). The needle points to where north is on the screen; one tap, or Enter or Space with the focus on it, turns the view back to
  * north. At north it stays where it is, calmer, and a tap does nothing.
  *
- * The needle is one slim lozenge: its north half in the accent colour, its south half quiet. No rose, no four points, no tick marks, no letter:
+ * The needle is one kite in one piece, long towards north and short towards south, in the accent colour. No rose, no four points, no tick marks, no letter:
  * each of those would be a cross (CONTRIBUTING section 3). It is turned by an SVG attribute, never by a style with a transition: the camera's
  * easing is the movement, and a second easing would make the needle swim. It is told in the frame that draws a change of the view.
  */
@@ -29,6 +29,8 @@ export function compassPlace(layout: Layout): 'tracker' | 'head' {
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
+/** The kite: the north tip at the top, the widest point (y 20) clearly below the middle, a short tail (18 long towards north, 7 towards south). */
+const KITE = '16,2 21,20 16,27 11,20';
 /** The picture is 32 by 32; the needle turns about its middle. */
 const MIDDLE = 16;
 
@@ -54,10 +56,11 @@ export function createCompass(port: CompassPort): CompassHandle & { dispose(): v
   node.type = 'button';
   node.dataset['focus'] = 'compass';
 
-  // The needle: a long diamond of two halves that meet at its widest. Colours are in the style sheet (palette variables).
+  // The needle: one kite in one piece, long towards north and short towards south, one fill and one outline round the whole. Which way is
+  // north is told by the shape alone: no second colour, no seam, no dot in the middle (each would read as a line or a ring across it).
   const picture = shape('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true', focusable: 'false', class: 'compass-pic' });
   const needle = shape('g', { class: 'compass-needle' });
-  needle.append(shape('polygon', { class: 'compass-north', points: '16,2 21.5,16 10.5,16' }), shape('polygon', { class: 'compass-south', points: '10.5,16 21.5,16 16,30' }));
+  needle.append(shape('polygon', { class: 'compass-kite', points: KITE }));
   picture.append(needle);
   node.append(picture);
 
