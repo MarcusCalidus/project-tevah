@@ -4,7 +4,7 @@ import type { RunDriver, RunResult } from './driver.ts';
 import { seasonRunDriver } from './season-driver.ts';
 import type { Strategy } from './strategies.ts';
 import { toBands } from './stats.ts';
-import type { FailureRecord, RefusalRecord, RunRecord, SeasonRecord } from './types.ts';
+import type { AnyUnitRecord, FailureRecord, RefusalRecord, RunRecord } from './types.ts';
 
 export const DEFAULT_TURN_LIMIT = 400;
 
@@ -23,7 +23,7 @@ function emptyCounts(): Record<FailureId, number> {
 export function playRun(driver: RunDriver | Strategy, seed: number, turnLimit: number = DEFAULT_TURN_LIMIT): RunResult {
   const run = 'open' in driver ? driver : seasonRunDriver(driver);
   const session = run.open(seed, turnLimit);
-  let units: SeasonRecord[] = [];
+  let units: AnyUnitRecord[] = [];
   const failures: FailureRecord[] = [];
   const refusals: RefusalRecord[] = [];
   let stuck: RunRecord['stuck'] = null;
@@ -64,5 +64,8 @@ export function playRun(driver: RunDriver | Strategy, seed: number, turnLimit: n
     larderShortTurns: units.filter((s) => s.larderShort).map((s) => s.turn),
     bands: toBands(units),
   };
+  // An engine's own part of the run follows the shared record (the season engine has none: its records keep their bytes).
+  const own = session.own?.();
+  if (own) return { record: { ...record, rt: own }, serialized: session.serialize() };
   return { record, serialized: session.serialize() };
 }
