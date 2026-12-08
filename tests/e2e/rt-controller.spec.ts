@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
@@ -91,4 +93,103 @@ test('?rt=1&fixture= carries a prepared campaign of the season engine over, in m
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'carried_over');
   expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.rtNotice())).toBe('carried_over');
   expect(Number(await screen(page).getAttribute('data-rt-tick'))).toBeGreaterThan(0);
+});
+
+/** A saved game of the turn-based version (format 3), as the repository records it. */
+const TURN_BASED_SAVE = readFileSync(resolve('tests', 'unit', 'sim', 'saves', 'format3-seed5-turn22.json'), 'utf8');
+
+/** The save slot's database and object store (`src/app/controller/idb.ts`), and the hook's own key (`src/app/rt/hook-record.ts`). */
+const DB = { name: 'tevah-game', version: 1, store: 'tevah-saves', hook: 'rt_hook_campaign' } as const;
+
+/** Reads (or, with `put`, first writes) records of the save slot's database straight from IndexedDB. */
+async function records(page: Page, keys: readonly string[], put: Readonly<Record<string, string>> = {}): Promise<Record<string, unknown>> {
+  return page.evaluate(
+    async ({ db: where, keys: wanted, put: writes }) => {
+      const db = await new Promise<IDBDatabase>((done, fail) => {
+        const request = indexedDB.open(where.name, where.version);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(where.store)) request.result.createObjectStore(where.store);
+        };
+        request.onsuccess = () => done(request.result);
+        request.onerror = () => fail(request.error);
+      });
+      try {
+        const tx = db.transaction(where.store, 'readwrite');
+        const store = tx.objectStore(where.store);
+        for (const [key, value] of Object.entries(writes)) store.put(value, key);
+        const out: Record<string, unknown> = {};
+        for (const key of wanted) {
+          const request = store.get(key);
+          request.onsuccess = () => (out[key] = request.result ?? null);
+        }
+        await new Promise<void>((done, fail) => {
+          tx.oncomplete = () => done();
+          tx.onerror = () => fail(tx.error);
+        });
+        return out;
+      } finally {
+        db.close();
+      }
+    },
+    { db: DB, keys, put },
+  );
+}
+
+/** Hides the page and shows it again, as the browser tells it (a save moment of the game in real time). */
+async function hideAndShow(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const state of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    await (window as Window).__tevahRt?.flush();
+  });
+}
+
+test('?rt=1 keeps its game in a record of its own: a stored turn-based game is neither read nor changed, and loads as before without the hook', async ({ page }) => {
+  // A game of the turn-based version is stored, and the turn-based title offers it.
+  await page.goto('/?lang=en&nosave=1');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await records(page, [], { campaign: TURN_BASED_SAVE });
+  await page.goto('/?lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('[data-role="continue"]')).toBeVisible();
+  const told = await page.locator('.title-stored').innerText();
+  const before = await records(page, ['campaign', 'plan', DB.hook]);
+  expect(before).toEqual({ campaign: TURN_BASED_SAVE, plan: null, [DB.hook]: null });
+
+  // The game in real time does not see it: it starts a new game of its own, and saves it under its own key.
+  await openRt(page);
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
+  const season = await page.evaluate(async () => {
+    const rt = (window as Window).__tevahRt;
+    if (!rt) return -1;
+    while ((rt.tick() ?? 0) < rt.seasonTicks) {
+      const result = await rt.step(rt.seasonTicks - (rt.tick() ?? 0));
+      if (result.ran === 0) break;
+    }
+    await rt.step(7);
+    return rt.tick();
+  });
+  await hideAndShow(page);
+  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  const after = await records(page, ['campaign', 'plan', DB.hook]);
+  expect(after['campaign']).toBe(TURN_BASED_SAVE);
+  expect(after['plan']).toBeNull();
+  expect(String(after[DB.hook]).startsWith('{"formatVersion":6,')).toBe(true);
+  // A reload with the hook loads the hook's game where it was hidden.
+  await page.reload();
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', String(season));
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'loaded');
+
+  // Without the hook the turn-based game finds its own game as before, and nothing of the hook's.
+  await page.goto('/?lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.title-stored')).toHaveText(told);
+  await expect(page.locator('[data-role="conflict"]')).toHaveCount(0);
+  await page.locator('[data-role="continue"]').click();
+  await expect(page.locator('.play-screen')).toBeVisible();
+  expect((await records(page, ['campaign']))['campaign']).toBe(TURN_BASED_SAVE);
 });

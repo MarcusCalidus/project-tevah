@@ -10,4 +10,5 @@ export { PAUSE_RULES, eventPauses, pauseRuleOf } from './pauses.ts';
 export type { PauseRule } from './pauses.ts';
 export { KEPT_KEYS, formatOf, indexedDbKeptStore, isKeptBeforeWrite, keepingStores, memoryKeptStore } from './kept.ts';
 export type { KeptStore } from './kept.ts';
+export { HOOK_CAMPAIGN_KEY, indexedDbHookStores } from './hook-record.ts';
 export * from './types.ts';

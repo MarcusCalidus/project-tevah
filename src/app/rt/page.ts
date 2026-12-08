@@ -1,12 +1,13 @@
 import { rt } from '../../sim/index.ts';
 import type { RtView } from '../../sim/index.ts';
-import { indexedDbSaveStores, isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
+import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
 import type { Hooks } from '../hooks.ts';
 import { readOptions, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
 import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
-import { indexedDbKeptStore, memoryKeptStore } from './kept.ts';
+import { indexedDbHookStores } from './hook-record.ts';
+import { memoryKeptStore } from './kept.ts';
 import type { ClockView, RtController, RtControllerAction, RtActionResult, StepResult } from './types.ts';
 
 /*
@@ -84,16 +85,23 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 }
 
 /**
- * Builds the controller (IndexedDB, or memory with `?nosave=1`, or a fixture of the season engine carried
- * over on a slot in memory of its own with `?fixture=`), starts a new campaign when no game was loaded,
- * mounts the bare screen and installs the hooks.
+ * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1`, or a fixture of the
+ * season engine carried over on a slot in memory of its own with `?fixture=`), starts a new campaign when no
+ * game was loaded, mounts the bare screen and installs the hooks.
  */
 export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined): Promise<void> {
   const fixture = hooks.fixture !== undefined && isFixtureName(hooks.fixture) ? hooks.fixture : undefined;
   const inMemory = hooks.nosave || fixture !== undefined;
+  // While `?rt=1` is a test bed, its game lives in a record of its own (`hook-record.ts`, key `rt_hook_campaign`):
+  // the page neither reads nor writes the turn-based game's `campaign` and `plan` records, so it carries no
+  // turn-based game over and needs no kept records (in memory, always empty). The controller can do both, and
+  // its unit tests cover them on injected stores. STEP 32 must give the controller the slot's own records here,
+  // `indexedDbSaveStores()` and `indexedDbKeptStore()`, so that the game in real time carries the player's
+  // turn-based game over and keeps a copy of it; whatever was saved under `rt_hook_campaign` in between was
+  // never published and may be left behind.
   const controller = await createRtController({
-    stores: inMemory ? memorySaveStores() : indexedDbSaveStores(),
-    kept: inMemory ? memoryKeptStore() : indexedDbKeptStore(),
+    stores: inMemory ? memorySaveStores() : indexedDbHookStores(),
+    kept: memoryKeptStore(),
     options: { read: () => readOptions(storage()), write: (change) => writeOptions(storage(), change) },
     now: () => performance.now(),
     frames: animationFrames,
