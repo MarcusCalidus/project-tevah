@@ -6,13 +6,14 @@ import { errandStep } from './errands.ts';
 import { decide, go, idle, stay } from './loops.ts';
 import type { Step, StayDoing } from './loops.ts';
 import { gatheringFor, homeReach, onErrand, ticksHome } from './routine.ts';
-import { targetOf, ticksTo } from './walk.ts';
+import { escape } from './escape.ts';
+import { cutOff, planRecalled, targetOf, ticksTo } from './walk.ts';
 import { hexOfMember } from './zones.ts';
 
 /*
  * Rules section 5, "What comes first": the one place where a member's next step is chosen when two
  * things call them at once. In this order:
- *   1. the recall (step 21; its place is marked below);
+ *   1. the recall (step 21): hurry home and stay there;
  *   2. turning round at an `unsafe` border: done on the way, in `walkTick` (walk.ts), before anything
  *      here is asked;
  *   3. comforting one another (everybody);
@@ -27,6 +28,8 @@ import { hexOfMember } from './zones.ts';
  * talking breaks off goes back to waiting, to begin again when all of that is over (errands.ts).
  * A member at a place asks `nextStep`; a member on a way asks `headHome` on every tick, which turns
  * them home at the end of the stretch they are on when something above the role calls them there.
+ * Step 21 adds the one rule for a member cut off from home (rules section 11): they wait where they
+ * are, whatever calls them, and come home unasked when a way is open.
  */
 
 /** Home: walk there with the reason; at home, the time together (`together`) or waiting for the others. */
@@ -87,7 +90,7 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
         return idle('called_home', true);
       }
       const ticks = ticksHome(w, m);
-      // With no way home they wait where they are (`carryOut` finds no way), and the evening is put off.
+      // With no way home they are cut off: they wait where they are (`nextStep`), and the evening is put off.
       if (ticks === null || t + ticks >= r.callDue) return go(home, 'walk_home', 'called_home');
       const step = decideBy(w, m, r.callDue);
       return step.kind === 'go' && step.target !== home && !backBy(w, m, step, r.callDue) ? go(home, 'walk_home', 'called_home') : step;
@@ -96,7 +99,8 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
       // Rules section 7: while a member has no way home the evening is put off, and nobody is held.
       return null;
     case 'none': {
-      if (r.rotation.length === 0 && !r.rest) return null;
+      // As routine.ts calls a date: an evening arranged, rest days on, or an evening put off still waiting.
+      if (r.rotation.length === 0 && !r.rest && r.evening === null) return null;
       const due = r.dueSeason * SEASON_TICKS;
       if (due - w.base.tick > 2 * homeReach(w, m)) return null;
       const step = decideBy(w, m, due);
@@ -105,16 +109,51 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
   }
 }
 
+/**
+ * 1. The recall (step 21, rules sections 6 and 11): a recalled member hurries home and stays there,
+ * idle, until the recall ends; at home they take part in the family's evening and its rest, and sit
+ * with the others when a talk or a comfort that calls them has them together. Their way out may cross
+ * threatened land in time (escape.ts, the lead's decision of 2026-12-08). Where none leads home, they
+ * hurry to the nearest safe land they reach in time and wait there (cut off), or wait where they are
+ * where there is none; they hurry home unasked when a way is open.
+ */
+function recallStep(w: Working, m: WorkingMember, here: number): Step {
+  const home = getMap().home;
+  if (here !== home) {
+    const out = escape(w, m);
+    if (!out || out.way.length < 2) return idle('cut_off');
+    return go(out.way[out.way.length - 1] as number, 'hurry_home', 'recalled');
+  }
+  const r = w.base.routine;
+  if (r.stay === 'evening' || r.stay === 'rest') return stay(r.stay === 'evening' ? 'worship' : 'rest');
+  const gathering = gatheringFor(w.base, m.id);
+  return gathering?.together ? stay(gathering.kind) : idle('recalled', true);
+}
+
 /** Rules section 5: the next step of a member who stands at a place, by what comes first. */
 export function nextStep(w: Working, m: WorkingMember): Step {
   const here = hexOfMember(m);
-  // 1. Step 21: the recall comes first of all, here.
+  // 1. The recall comes first of all.
+  if (m.recall) return recallStep(w, m, here);
   // The family's evening and its rest: everybody at home takes part (all eight are home then).
   const r = w.base.routine;
   if ((r.stay === 'evening' || r.stay === 'rest') && here === getMap().home) {
     if (m.order?.stage === 'waiting' && m.order.waits !== 'family_home') m.order = { ...m.order, waits: 'family_home' };
     return stay(r.stay === 'evening' ? 'worship' : 'rest');
   }
+  // Rules section 11, "Cut off" (step 21): a member who cannot come home without crossing land that is
+  // threatened or unsafe waits where they are, in safety. What comes first is decided as for anybody;
+  // work at this place (a feller whose zone is here) or time at it (a warning) goes on, and anything
+  // that would walk them away waits, with the load kept. They come home unasked when a way is open: the
+  // step below is a walk home then. A coming home, a talk or a comfort that calls them is put off
+  // meanwhile, and nobody is held for it (routine.ts).
+  const off = cutOff(w, m);
+  const step = below(w, m, here);
+  return off && step.kind !== 'work' && step.kind !== 'stay' ? idle('cut_off') : step;
+}
+
+/** `nextStep` from comforting down: what calls a member who is not at the evening or the rest. */
+function below(w: Working, m: WorkingMember, here: number): Step {
   // 3 and 4. Comforting, then talking, for the members they call (comfort: everybody; a talk: the
   // two couples). They end an errand's time there (the warning is cut short); an errand still on its
   // way goes back to waiting. A member a talk does not call goes on with an errand under way during
@@ -126,8 +165,9 @@ export function nextStep(w: Working, m: WorkingMember): Step {
     else if (e && e.stage === 'going') m.order = { ...e, stage: 'waiting', waits: 'family_home', target: -1 };
     return toHome(here, gathering.together ? gathering.kind : null, gathering.kind === 'comfort' ? 'comfort_called' : 'talk_called');
   }
-  // 5. An errand under way; an order that waits lets the member go on below. The family is never
-  // called while an errand is under way, so coming home never waits for one (routine.ts).
+  // 5. An errand under way; an order that waits lets the member go on below. No errand begins that
+  // could not be back before the next date; one that overran it (its way grew longer) is finished
+  // first, and the family waits at home for it (routine.ts).
   const errand = errandStep(w, m, here);
   if (errand) return errand;
   // 6. Coming home.
@@ -146,8 +186,15 @@ export function nextStep(w: Working, m: WorkingMember): Step {
  */
 export function headHome(w: Working, m: WorkingMember): void {
   if (m.where.kind !== 'way') return;
-  // A coming home put off holds nobody: a member walking home for it turns back to work at the end of the stretch.
-  if (w.base.routine.stay === 'put_off' && m.doing === 'walk_home' && m.why === 'called_home' && m.route.length > 0) {
+  // Step 21: a recalled member hurries home from the end of the stretch they are on (rules section 6).
+  if (m.recall) {
+    hurryHome(w, m);
+    return;
+  }
+  // A coming home, a talk or a comfort put off holds nobody: a member walking home for it turns back to
+  // work at the end of the stretch.
+  const putOff = (m.why === 'called_home' && w.base.routine.stay === 'put_off') || ((m.why === 'talk_called' || m.why === 'comfort_called') && !gatheringFor(w.base, m.id));
+  if (putOff && m.doing === 'walk_home' && m.route.length > 0) {
     m.route = [];
     return;
   }
@@ -169,4 +216,17 @@ export function headHome(w: Working, m: WorkingMember): void {
   m.route = [];
   m.doing = 'walk_home';
   m.why = why;
+}
+
+/**
+ * Step 21 (rules section 6): a recalled member on a way hurries home: once, when the recall reaches
+ * them, they take their way out (escape.ts: on along the stretch or turned round on it), which they
+ * take anew at every stretch's end (walk.ts). Where there is none, they finish the stretch and decide
+ * at its end.
+ */
+export function hurryHome(w: Working, m: WorkingMember): void {
+  if (m.where.kind !== 'way' || m.doing === 'hurry_home') return;
+  m.doing = 'hurry_home';
+  m.why = 'recalled';
+  planRecalled(w, m);
 }

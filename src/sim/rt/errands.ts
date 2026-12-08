@@ -5,12 +5,12 @@ import { SMITH_PRICE, TOOL_FULL } from '../data/tools.ts';
 import { WARN_RIDICULE_CHANCE } from '../data/warning.ts';
 import { HEX_COUNT, neighbours } from '../hex.ts';
 import { MEMBERS, ORDER_KINDS, TOOL_SETS, VARIANT_COUNT } from '../ids.ts';
-import type { MemberId, OrderNote, OrderRefusal, OrderWait, ToolSet } from '../ids.ts';
+import type { MemberId, OrderNote, OrderRefusal, OrderWait, RegionId, ToolSet } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { draw, drawInt } from '../random.ts';
 import { orderedSets } from '../work.ts';
 import { deepFreeze, owned } from '../world.ts';
-import { layDown, markExplored, working } from './draft.ts';
+import { layDown, markExplored, networkOf, working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { centreOf, hexAt } from './geometry.ts';
 import type { Point } from './geometry.ts';
@@ -19,7 +19,7 @@ import type { Step } from './loops.ts';
 import { gatheringUnderWay } from './routine.ts';
 import { seasonIndexOf } from './time.ts';
 import type { OrderCheck, RtErrand, RtMember, RtOrder, RtState } from './types.ts';
-import { networkFor, openAt, ticksTo } from './walk.ts';
+import { asBegun, networkFor, openFor, ticksTo, withoutOrder } from './walk.ts';
 import { wayBetween } from './network.ts';
 import { hexOfMember, withinReach } from './zones.ts';
 
@@ -67,10 +67,11 @@ function preparedForRidicule(state: Pick<RtState, 'preparedUntil' | 'tick'>): bo
 /**
  * Rules section 6: the place an `explore` order walks to: the explored land nearest the point that the
  * member's network reaches, by the squared distance of its centre; on equal distances the lower hex.
- * Null where the network reaches none.
+ * Null where the network reaches none. `open`: the regions opened for the member, when it is asked
+ * with the region of the point opened too (step 21, before the player's yes is given).
  */
-function exploreTarget(w: Working, m: WorkingMember, point: Point): number | null {
-  const net = networkFor(w, m);
+function exploreTarget(w: Working, m: WorkingMember, point: Point, open: readonly RegionId[] | null = null): number | null {
+  const net = open === null ? networkFor(w, m) : networkOf(w, open);
   let best = -1;
   let bestD2 = Infinity;
   for (let h = 0; h < HEX_COUNT; h++) {
@@ -88,41 +89,64 @@ function exploreTarget(w: Working, m: WorkingMember, point: Point): number | nul
 }
 
 /** The hex an order walks to, or null where it has none now (an `explore` order whose land no way reaches). */
-function targetFor(w: Working, m: WorkingMember, order: RtOrder): number | null {
+export function targetFor(w: Working, m: WorkingMember, order: RtOrder): number | null {
   return order.kind === 'explore' ? exploreTarget(w, m, { x: order.x, y: order.y }) : order.settlement;
 }
 
 /**
- * Why a place cannot be gone to by a member now: unexplored, in an `unsafe` region, in a `threatened`
- * one that is not opened for them, or no way leads there from where they are. Null when it can.
+ * Why a place cannot be gone to by a member now: unexplored, in an `unsafe` region, or no way leads
+ * there from where they are; null when it can. A place in a `threatened` region that is not opened
+ * for the member is asked about first (step 21): its way is looked for with that region opened, and
+ * `threatened` names the region, for the note.
  */
-function placeRefusal(w: Working, m: WorkingMember, hex: number): OrderRefusal | null {
+function placeRefusal(w: Working, m: WorkingMember, hex: number): { readonly refusal: OrderRefusal | null; readonly threatened: RegionId | null } {
   const map = getMap();
-  if (w.explored[hex] !== 1) return 'unexplored';
+  if (w.explored[hex] !== 1) return { refusal: 'unexplored', threatened: null };
   const region = map.hexes[hex]?.region;
-  if (region === undefined) return 'invalid_value';
-  if (w.status[region] === 'unsafe') return 'region_unsafe';
-  if (w.status[region] === 'threatened' && !openAt(w, hexOfMember(m)).includes(region)) return 'region_threatened';
-  return wayBetween(networkFor(w, m), hexOfMember(m), hex) ? null : 'no_way';
+  if (region === undefined) return { refusal: 'invalid_value', threatened: null };
+  if (w.status[region] === 'unsafe') return { refusal: 'region_unsafe', threatened: null };
+  const open = openFor(w, m);
+  const threatened = w.status[region] === 'threatened' && !open.includes(region) ? region : null;
+  const net = threatened === null ? networkFor(w, m) : networkOf(w, [...open, threatened]);
+  return { refusal: wayBetween(net, hexOfMember(m), hex) ? null : 'no_way', threatened };
+}
+
+/**
+ * Step 21 (rules sections 5 and 6): the `threatened` region the place of an order lies in that is not
+ * opened for the member, which the player's yes (`confirmed`) opens for them; null when there is none.
+ * For an order `checkOrderIn` takes.
+ */
+export function orderThreat(w: Working, m: WorkingMember, order: RtOrder): RegionId | null {
+  const map = getMap();
+  const hex = order.kind === 'explore' ? hexAt({ x: order.x, y: order.y }) : order.settlement;
+  const region = map.hexes[hex]?.region;
+  if (region === undefined || w.status[region] !== 'threatened') return null;
+  // The yes of the order the member has goes with it when this one replaces it.
+  return openFor(w, withoutOrder(m)).includes(region) ? null : region;
 }
 
 /**
  * Rules section 6 (decision 64): whether a direct order can be given to a member, and what the game
  * says before it is taken. Pure, and cheap enough for the interface to ask before it sends an order.
- * - `warn`: to an explored settlement, not in an `unsafe` or `threatened` region, that a way reaches.
+ * - `warn`: to an explored settlement, not in an `unsafe` region, that a way reaches.
  * - `visit_smith`: as `warn`, to a settlement with a smith, naming a set below full condition and none
  *   that is on its way to a smith with another member.
  * - `explore`: a point not in water, with explored land within one hex of it (its own hex or a
- *   neighbour), not in an `unsafe` or `threatened` region, whose nearest explored land a way reaches.
+ *   neighbour), not in an `unsafe` region, whose nearest explored land a way reaches.
  * The note `several_warners`: a `warn` while another member is on that errand or has warned in this
- * season, and the household is not prepared for ridicule.
+ * season, and the household is not prepared for ridicule. Step 21, the note `region_threatened`: the
+ * place lies in a `threatened` region that is not opened for the member (the way is looked for with
+ * it opened); `act` takes such an order only with the player's yes (`confirmed`).
  */
 export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderCheck {
   const map = getMap();
   const state = w.base;
-  const m = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
+  const held = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
   const order = orderOf(given);
-  if (!m || !order) return { ok: false, reason: 'invalid_value' };
+  if (!held || !order) return { ok: false, reason: 'invalid_value' };
+  // Step 21: a new order replaces the one the member has, and the yes given with it (the lead's
+  // decision of 2026-12-08): it is checked as for a member with no order.
+  const m = withoutOrder(held);
   if (order.kind === 'explore') {
     const hex = hexAt({ x: order.x, y: order.y });
     const h = map.hexes[hex];
@@ -130,25 +154,28 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     if (h.terrain === 'water') return { ok: false, reason: 'water' };
     if (w.explored[hex] !== 1 && !neighbours(hex).some((n) => w.explored[n] === 1)) return { ok: false, reason: 'deep_unexplored' };
     if (w.status[h.region] === 'unsafe') return { ok: false, reason: 'region_unsafe' };
-    if (w.status[h.region] === 'threatened' && !openAt(w, hexOfMember(m)).includes(h.region)) return { ok: false, reason: 'region_threatened' };
-    return exploreTarget(w, m, order) === null ? { ok: false, reason: 'no_way' } : { ok: true, notes: [] };
+    const open = openFor(w, m);
+    const threatened = w.status[h.region] === 'threatened' && !open.includes(h.region);
+    if (exploreTarget(w, m, order, threatened ? [...open, h.region] : null) === null) return { ok: false, reason: 'no_way' };
+    return { ok: true, notes: threatened ? ['region_threatened'] : [] };
   }
   if (!map.settlements.includes(order.settlement)) return { ok: false, reason: 'not_a_settlement' };
   if (order.kind === 'visit_smith') {
     if (!map.smiths.includes(order.settlement)) return { ok: false, reason: 'no_smith' };
     // A set the member has paid for and brings home is repaired already: it counts as full here, and as on its way.
     if (!order.sets.some((set) => w.tools[set] < TOOL_FULL && !m.repairs.includes(set))) return { ok: false, reason: 'nothing_to_repair' };
-    const away = (set: ToolSet) => m.repairs.includes(set) || w.members.some((o) => o !== m && setsAway(o).includes(set));
+    const away = (set: ToolSet) => m.repairs.includes(set) || w.members.some((o) => o.id !== m.id && setsAway(o).includes(set));
     if (order.sets.some(away)) return { ok: false, reason: 'set_on_its_way' };
   }
-  const refusal = placeRefusal(w, m, order.settlement);
-  if (refusal) return { ok: false, reason: refusal };
+  const place = placeRefusal(w, m, order.settlement);
+  if (place.refusal) return { ok: false, reason: place.refusal };
   const notes: OrderNote[] = [];
   if (order.kind === 'warn' && !preparedForRidicule(state)) {
     const season = seasonIndexOf(state.tick);
-    const another = w.members.some((o) => o !== m && ((o.order !== null && o.order.order.kind === 'warn') || o.lastWarnSeason === season));
+    const another = w.members.some((o) => o.id !== m.id && ((o.order !== null && o.order.order.kind === 'warn') || o.lastWarnSeason === season));
     if (another) notes.push('several_warners');
   }
+  if (place.threatened !== null) notes.push('region_threatened');
   return { ok: true, notes };
 }
 
@@ -156,11 +183,15 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
  * Rules sections 5 and 7: why an order that waits cannot begin now, or null when it can: the family is
  * called home or together (the evening, rest, or a talk or comfort under way), no way
  * leads to its place, or the walk there, the time there and the walk home could not be done before
- * the next coming home is due (when one will be called: an evening arranged or rest days on; a coming
- * home put off is due already).
+ * the next date on the calendar of comings home. The calendar is always there (the lead's decision of
+ * 2026-12-08, third review of step 20): the check holds whether or not an evening is arranged or rest
+ * days are on at that moment, so that switching both off for a pause lets no errand overrun a date.
+ * A coming home put off, or a call at once waiting for an errand, is due already.
  */
-function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | null {
+function waitsFor(w: Working, waiting: WorkingMember, order: RtOrder): OrderWait | null {
   const s = w.base;
+  // The ways of the order as they are once it is under way, with its yes (walk.ts).
+  const m = asBegun(waiting);
   const r = s.routine;
   // No errand begins or resumes while the family is called, at home together, at its evening or its
   // rest, or while a talk or comfort is under way (the lead's decision of 2026-12-08). That holds for
@@ -177,11 +208,8 @@ function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | nul
   // now could not be back before it.
   if (r.atOnce) return 'back_too_late';
   const due = r.stay === 'put_off' ? r.callDue : r.dueSeason * SEASON_TICKS;
-  if (r.stay === 'put_off' || r.rotation.length > 0 || r.rest) {
-    const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;
-    if (s.tick + time > due) return 'back_too_late';
-  }
-  return null;
+  const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;
+  return s.tick + time > due ? 'back_too_late' : null;
 }
 
 /**
@@ -203,7 +231,7 @@ export function errandStep(w: Working, m: WorkingMember, here: number): Step | n
       }
       if (m.load?.cargo === 'food') return go(home, 'carry');
       layDown(w, m);
-      const target = targetFor(w, m, e.order) as number;
+      const target = targetFor(w, asBegun(m), e.order) as number;
       m.order = { ...e, stage: 'going', waits: null, target };
       return go(target, 'walk_to_errand');
     }
@@ -300,9 +328,9 @@ export function arriveHome(w: Working, m: WorkingMember): void {
   if (m.order?.stage === 'returning') m.order = null;
 }
 
-/** A new order as the member holds it: waiting until `nextStep` begins it. */
-export function errandOf(order: RtOrder): RtErrand {
-  return { order, stage: 'waiting', waits: null, target: -1, until: -1 };
+/** A new order as the member holds it: waiting until `nextStep` begins it; `consent`, the regions the player's yes opened for it (step 21). */
+export function errandOf(order: RtOrder, consent: readonly RegionId[] = []): RtErrand {
+  return { order, stage: 'waiting', waits: null, target: -1, until: -1, consent: [...consent] };
 }
 
 /**

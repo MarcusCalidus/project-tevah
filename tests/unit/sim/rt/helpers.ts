@@ -1,5 +1,6 @@
 import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
-import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { COMING_HOME_SEASONS, SEASON_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
+import { NAMED_UNSAFE_MAX_SEASONS } from '../../../../src/sim/data/violence.ts';
 import { TOOL_SETS } from '../../../../src/sim/ids.ts';
 import type { MemberId, RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
@@ -83,6 +84,21 @@ export const at = (hex: number): RtWhere => ({ kind: 'place', hex });
 /** Every hex explored. */
 export function allExplored(state: RtState): RtState {
   return patchRt(state, { explored: state.explored.map(() => 1) });
+}
+
+/**
+ * A test's state with its far dates brought as near as play has them, so that a save of it loads
+ * (validate.ts refuses a state that cannot come about in play, since the review of step 21): the
+ * coming home of `withoutRoutine` two cycles of the calendar ahead, a threatened region's window
+ * whole, an unsafe region's time the longest.
+ */
+export function asInPlay(state: RtState): RtState {
+  const season = Math.floor(state.tick / SEASON_TICKS);
+  const longest = (status: RegionStatus): number => (status === 'threatened' ? THREAT_WINDOW_SEASONS : NAMED_UNSAFE_MAX_SEASONS);
+  return patchRt(state, {
+    routine: { ...state.routine, dueSeason: Math.min(state.routine.dueSeason, season + 2 * COMING_HOME_SEASONS) },
+    regions: state.regions.map((r) => (r.status === 'safe' ? r : { ...r, changeAt: Math.min(r.changeAt, season - 1 + longest(r.status)) })),
+  });
 }
 
 /** Regions set to the given states (the others as they are). */
@@ -171,8 +187,8 @@ export function play(
 
 /**
  * A careful player's visit to the smith: a set of tools that is `worn` or `blunt` and not on its way is
- * taken by a hauler without an order to the first smith (by hex) the order may be given to; null when
- * none is due or none can go.
+ * taken by a hauler without an order to the first smith (by hex) the order may be given to without
+ * the player's yes for a threatened region (step 21); null when none is due or none can go.
  */
 export function toSmith(s: RtState): RtAction | null {
   const sets = TOOL_SETS.filter((set) => toolWordOf(s.tools[set]) !== 'sharp' && !s.members.some((m) => setsAway(m).includes(set)));
@@ -180,8 +196,51 @@ export function toSmith(s: RtState): RtAction | null {
   for (const m of s.members.filter((x) => x.role === 'hauler' && x.order === null)) {
     for (const settlement of getMap().smiths) {
       const order = { kind: 'visit_smith', settlement, sets } as const;
-      if (checkOrder(s, m.id, order).ok) return { type: 'order', member: m.id, order };
+      const check = checkOrder(s, m.id, order);
+      if (check.ok && !check.notes.includes('region_threatened')) return { type: 'order', member: m.id, order };
     }
   }
   return null;
+}
+
+/**
+ * Step 21: a careful player's answer to the alerts (rules section 11). Every open alert that concerns
+ * a member who is not recalled is answered at once with a recall of everybody it concerns (one tap on
+ * the notice); and at a season's start (`regive`), a recalled member who is home gets the role and
+ * zone they had again where that needs no yes (their work then lies outside the threatened land, or
+ * they wait at home), so that the household works on. Refusals are passed over.
+ */
+export function careful(state: RtState, regive = state.tick % SEASON_TICKS === 0): RtState {
+  let s = state;
+  for (const a of s.alerts) {
+    if (!a.members.some((id) => member(s, id).recall === null)) continue;
+    const done = act(s, { type: 'recall', region: a.region });
+    if (done.ok) s = done.state;
+  }
+  if (!regive) return s;
+  for (const m of s.members) {
+    if (m.recall === null || m.role === null || !isHome(s, m.id)) continue;
+    const done = act(s, { type: 'set_role', member: m.id, role: m.role, zone: m.zone });
+    if (done.ok) s = done.state;
+  }
+  return s;
+}
+
+/** `play` with the alerts answered before every tick as a careful player does (`careful`). */
+export function playCareful(
+  start: RtState,
+  until: number,
+  each?: (before: RtState, after: RtState, events: readonly RtEvent[]) => void,
+): { state: RtState; events: { tick: number; event: RtEvent }[] } {
+  let s = start;
+  const events: { tick: number; event: RtEvent }[] = [];
+  while (s.tick < until) {
+    s = careful(s);
+    const result = tick(s);
+    if (!result.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(result.failure)}`);
+    for (const event of result.events) events.push({ tick: s.tick, event });
+    each?.(s, result.state, result.events);
+    s = result.state;
+  }
+  return { state: s, events };
 }

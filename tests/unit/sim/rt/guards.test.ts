@@ -12,7 +12,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtOrder, RtState, RtWorship } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { toolWordOf } from '../../../../src/sim/work.ts';
-import { ACCOUNT, acting, allExplored, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions, withMembers } from './helpers.ts';
+import { ACCOUNT, acting, allExplored, careful, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions, withMembers } from './helpers.ts';
 
 const map = getMap();
 
@@ -76,7 +76,12 @@ describe('rules sections 7 and 20: no count of worship evenings or warning visit
       expect(visits).toBeLessThanOrEqual(1);
       if (visits === 1) afterVisit.push(snapshot());
       // Unity, the larder and river_bend are held up by the test (the second named event falls on river_bend).
-      s = patchRt(s, { unity: 100, stock: { ...s.stock, larder: 1000 }, regions: s.regions.map((x) => (x.id === 'river_bend' ? { ...x, status: 'safe', changeAt: -1, named: false } : x)) });
+      // Only when one of them has moved: a state the core sealed is taken as it is, one patched is copied
+      // whole on the next tick and its network built anew, which made this test slow; the values are the same.
+      const bend = s.regions.find((x) => x.id === 'river_bend');
+      if (s.unity !== 100 || s.stock.larder !== 1000 || bend?.status !== 'safe' || bend.changeAt !== -1 || bend.named) {
+        s = patchRt(s, { unity: 100, stock: { ...s.stock, larder: 1000 }, regions: s.regions.map((x) => (x.id === 'river_bend' ? { ...x, status: 'safe', changeAt: -1, named: false } : x)) });
+      }
     }
     expect(afterEvening.length).toBeGreaterThanOrEqual(9);
     expect(afterVisit.length).toBe(12);
@@ -145,6 +150,8 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
       if (checkOrder(s, id, order).ok) actions.push({ type: 'order', member: id, order });
     }
     if (s.disagreement && s.talk === null && rand() < 0.02) actions.push({ type: 'talk' });
+    // Step 21: the alerts answered as a careful player does (the regions take their course).
+    s = careful(s);
     for (const a of actions) {
       const done = act(s, a);
       if (done.ok) s = done.state;
@@ -216,7 +223,13 @@ function errandWaits(): { readonly each: (after: RtState) => void; readonly long
   };
 }
 
-describe('rules section 7 (the lead’s decision of 2026-12-08): the family never waits at home for an errand', () => {
+/*
+ * The lead's decisions of 2026-12-08: no errand begins that could not be back before the next date of
+ * the calendar, whatever the switches, and none while the family is called or together; a call at
+ * once waits until an errand is over. So the family waits at home for an errand only when one overran
+ * a date because its way grew longer (routine.test.ts has that case); in these runs, never.
+ */
+describe('rules section 7 (the lead’s decisions of 2026-12-08): the family waits at home for an errand only when one overran a date', () => {
   it.each([false, true])('waits not a tick over twenty years with errands at random (routine changed at random: %s)', (wild) => {
     const waits = errandWaits();
     busyHousehold(2968, 80, (_, after) => waits.each(after), wild);
@@ -251,7 +264,7 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): the family neve
 
   it('sees a wait where there is one (the measure itself)', () => {
     const base = allExplored(newRtGame(2968));
-    const waiting = patchRt(withMembers(base, { noah: { where: { kind: 'place', hex: 187 }, order: { order: { kind: 'warn', settlement: 187 }, stage: 'there', waits: null, target: 187, until: 500 } } }), {
+    const waiting = patchRt(withMembers(base, { noah: { where: { kind: 'place', hex: 187 }, order: { order: { kind: 'warn', settlement: 187 }, stage: 'there', waits: null, target: 187, until: 500, consent: [] } } }), {
       tick: 400,
       routine: { ...base.routine, stay: 'called', callDue: 300 },
     });
