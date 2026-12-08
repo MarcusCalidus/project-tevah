@@ -22,6 +22,7 @@ describe('layer rule (docs/development.md, "What may import what")', () => {
     ok('src/ui/a.ts', '../i18n/index.ts');
     ok('src/ui/a.ts', '../content/index.ts');
     ok('src/ui/a.ts', '../app/controller-interface.ts');
+    ok('src/ui/a.ts', '../app/rt-interface.ts');
     ok('src/app/a.ts', '../render/index.ts');
     ok('src/app/a.ts', '../ui/index.ts');
     ok('tools/campaign/a.ts', '../../src/sim/index.ts');
