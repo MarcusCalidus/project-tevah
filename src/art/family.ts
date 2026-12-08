@@ -822,6 +822,15 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
       return { placed, walked, routes: [] };
     };
     const p = table[mi]?.get(keyOf(w)) ?? placeOne(env, mi, m.id, w, 99, others());
+    // The tables are kept per hex; a member staying or farming may stand near the edge of the hex (a
+    // field's piece reaches a little past it), so that place is checked against every member placed
+    // so far, and placed again clear of them all where it comes closer than APART.
+    if (p && (w.doing === 'stay' || w.doing === 'farm') && out.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < APART)) {
+      const all = others();
+      const again = placeOne(env, mi, m.id, w, 99, { placed: [...all.placed, ...out.map((q) => ({ x: q.x, y: q.y }))], walked: all.walked, routes: [] });
+      if (again) out.push(again);
+      return;
+    }
     if (p) out.push(p);
   });
   return out;
