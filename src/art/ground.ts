@@ -32,7 +32,7 @@ import { features, nearest, newNear } from './features.ts';
 import type { Features, Near } from './features.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
-import { boundProfile, BOUND_RISE, newPlotPoint, plotAt } from './plots.ts';
+import { boundProfile, BOUND_RISE, newPlotPoint, plotAt, ROWS_EASE, ROWS_FROM } from './plots.ts';
 import type { PlotPoint } from './plots.ts';
 import { BUILDING_FEATHER, BUILDING_LEVEL, buildingGround, siteTracks, TRACK_EDGE, TRACK_HALF, trackDistance } from './site.ts';
 import type { BuildingGround } from './site.ts';
@@ -94,8 +94,7 @@ const FORD_REACH = 0.5;
 /** How flat a plot is levelled, and how far round its outline the levelling eases out (world units). */
 const FIELD_LEVEL = 0.45;
 const FIELD_EASE = [-0.04, 0.05] as const;
-/** Furrows end this far in from the plot's bound; the soil gives way to its grass over the first part. */
-const FURROW_FADE = 0.07;
+/** Next to the plot's bound its soil gives way to its grass over this much (world units); the furrows begin further in (plots.ts ROWS_FROM). */
 const SOIL_TUFTS = 0.05;
 /** Furrows: spacing in world units, never closer than this many texture pixels. */
 const FURROW_SPACING = 0.055;
@@ -107,6 +106,8 @@ const PATH_HALF = 0.007;
 const PATH_EDGE = 0.022;
 /** The full width of a worn path, its soft edges included (world units). */
 export const PATH_WIDTH = 2 * (PATH_HALF + PATH_EDGE);
+/** How far a path's worn edge wanders either way of its line (world units, at most). */
+export const PATH_WOBBLE = 0.012;
 /** How far the river's bank reaches beyond its water on each side (world units). */
 export const RIVER_BANK = BANK;
 const PATH_SINK = 0.005;
@@ -617,8 +618,8 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       s.field = plotHere.owner;
       s.shoal = smoothstep(SOIL_TUFTS, 0, into);
       const across = -Math.sin(plot.angle) * (wx - o.x) + Math.cos(plot.angle) * (wy - o.y);
-      // Furrows fade out before the bound, so each ends inside the plot.
-      s.aux = Math.sin((across / furrowSpacing(scale) + plot.phase) * Math.PI * 2) * smoothstep(0, FURROW_FADE, into);
+      // The furrows begin at one distance from the outline all round (a clean headland), each inside the plot.
+      s.aux = Math.sin((across / furrowSpacing(scale) + plot.phase) * Math.PI * 2) * smoothstep(ROWS_FROM - ROWS_EASE, ROWS_FROM, plotHere.edge);
     }
   }
 
@@ -657,7 +658,7 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
     const paths = f.pathNear[own] ?? [];
     if (paths.length > 0) {
       nearest(f.paths, paths, wx, wy, near);
-      const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * 0.012;
+      const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * PATH_WOBBLE;
       s.wear = Math.max(s.wear, smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d + wobble));
     }
   }

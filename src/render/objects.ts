@@ -14,14 +14,17 @@
  * as the art's layout asks (a tree's height, a house's footprint, a wall's length).
  */
 
-import { BatchedMesh, Color, Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
-import { hashInts, Variation } from '../art/hash.ts';
+import { hashInts, SALT, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { arkOutline, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { pieceVersion, piecesAround } from '../art/plots.ts';
+import { bermGeometry } from './berms.ts';
+import { patchObject } from './shaders.ts';
+import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
@@ -37,6 +40,8 @@ import type { ToolKind } from './tools.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+/** The share of a berm's pieces that have a stone set in them. */
+const BERM_STONES = 0.7;
 
 interface Placed {
   readonly mesh: BatchedMesh;
@@ -586,6 +591,8 @@ export class ObjectLayer {
       const level = hex.terrain === 'forest' ? timberLevel((timber.get(hex.index) ?? hex.fullTimber) / (hex.fullTimber || 1)) : 0;
       if (hex.terrain === 'forest') key += `:t${level}`;
       if (hex.terrain === 'field') key += `:f${looks.get(hex.index) ?? 'bare'}`;
+      // The pieces of the fields on and round it (their banks, and the scatter that keeps off them).
+      key += `:v${piecesAround(this.map, hex.index)}`;
       const pile = piles.get(hex.index);
       if (pile) key += `:p${Math.ceil(pile.logs / 5)},${Math.ceil(pile.rawTar / 5)}`;
       if (this.built.get(hex.index) === key) continue;
@@ -626,19 +633,51 @@ export class ObjectLayer {
     if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
   }
 
-  /** A field's bound (low banks of the model set, as wide as the bound and lower than a knee) and, on a ripe field, sheaves. */
+  /**
+   * A field's bound: its runs of berm (render/berms.ts, built once for each version of its piece) with
+   * a few stones set in them, and on a ripe field, sheaves.
+   */
   private field(owner: string, index: number, look: FieldLook): void {
-    const bank = this.library.get('fieldBank', 0);
-    if (bank && this.library.fromFile('fieldBank')) {
-      for (const e of fieldEdgeLayout(this.map, index)) {
-        const sx = e.length / (bank.size.x * M);
-        const sz = e.width / (bank.size.z * M);
-        const y = this.heights.lowest(e.x, e.y, e.length * 0.3) - 0.003;
-        // The bank a little darker than its file: rough grass in the low sun, not a pale kerb.
-        this.add(owner, bank, this.compose(e.x, y, e.y, e.rotation, M * sx, M * 0.55 * e.height, M * sz), this.tint.setRGB(0.68, 0.68, 0.68));
-      }
+    const pieces = fieldEdgeLayout(this.map, index);
+    const centre = worldCentre(index % this.map.cols, Math.floor(index / this.map.cols));
+    const version = pieceVersion(this.map, index);
+    let made = this.berms.get(index);
+    if (!made || made.version !== version) {
+      const geometry = bermGeometry(pieces, (x, z) => this.heights.at(x, z), { x: centre.x, z: centre.y }, 300 + index);
+      made = { version, model: geometry ? { parts: [{ geometry, material: this.bermMaterial() }], metric: false, size: new Vector3(1, 1, 1), min: new Vector3() } : null };
+      this.berms.set(index, made);
+    }
+    if (made.model) this.add(owner, made.model, this.compose(centre.x, 0, centre.y, 0, 1, 1, 1), null);
+    // Stones in the berm: now and then one, at uneven steps, on its flanks or its crest, of three sizes.
+    const v = new Variation(hashInts(index, 77, SALT.fieldEdge));
+    for (const e of pieces) {
+      if (v.next() >= BERM_STONES) continue;
+      const stone = this.library.get('stone', v.int(0, 2));
+      if (!stone) break;
+      const t = v.range(-0.45, 0.45) * e.length;
+      const side = v.range(-0.5, 0.5) * e.width;
+      const ux = Math.cos(-e.rotation);
+      const uz = Math.sin(-e.rotation);
+      const x = e.x + ux * t - uz * side;
+      const z = e.y + uz * t + ux * side;
+      const r = v.range(0.005, 0.012);
+      this.add(owner, stone, this.compose(x, this.heights.at(x, z) + e.height * BERM_HEIGHT * 0.4 - r * 0.35, z, v.range(0, 6.28), r * v.range(1.1, 1.6), r, r * v.range(0.9, 1.3)), null);
     }
     if (look === 'ripe' && this.library.fromFile('sheaves')) for (const t of sheafLayout(this.map, index)) this.thing(owner, 'sheaves', 0, t, 0.001);
+  }
+
+  /** Each field's berm, for the version of its piece it was built for. */
+  private readonly berms = new Map<number, { version: number; model: Model | null }>();
+  private bermMade: MeshStandardMaterial | null = null;
+
+  /** The berms' one material: earth and grass in the vertices' colours, matt. */
+  private bermMaterial(): MeshStandardMaterial {
+    if (!this.bermMade) {
+      this.bermMade = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+      this.bermMade.name = 'berm';
+      patchObject(this.bermMade, 'berm', 0.3);
+    }
+    return this.bermMade;
   }
 
   /** Rocks, low stones, shrubs and lone conifers on open ground (art placement's scatter). */
@@ -1020,6 +1059,10 @@ export class ObjectLayer {
     for (const g of this.toolGeometries) g.dispose();
     this.toolGeometries.length = 0;
     this.tools.clear();
+    for (const b of this.berms.values()) b.model?.parts[0]?.geometry.dispose();
+    this.berms.clear();
+    this.bermMade?.dispose();
+    this.bermMade = null;
   }
 
   /** The hex a point stands on (for tests). */

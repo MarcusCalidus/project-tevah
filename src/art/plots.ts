@@ -35,10 +35,14 @@ export const PLOT_TURN = 0.3;
  * long. Its strength is that of each wave (world units); the whole bends the land gently enough that
  * it never folds.
  */
-export const PLOT_WANDER = 0.015;
+export const PLOT_WANDER = 0;
 /** The waves along the hex borders: their strength and how far they reach from a border (world units). */
 export const EDGE_WAVE = 0.11;
-const EDGE_REACH = 0.26;
+const EDGE_REACH = 0.34;
+/** The share of the faint second bend in a border's wave (the first is one bow). */
+const EDGE_SECOND = 0.35;
+/** Along a border that is not between two fields, the bow alone, this much of it (the land's edge bends, never in S). */
+const OUTER_BOW = 0;
 /** Waves as (kx, ky, phase, share): sin(kx x + ky y + phase) * share. */
 const WAVES_X = [9.1, 3.7, 0.3, 1, -4.3, 8.2, 1.9, 1, 6.3, -6.9, 4.1, 0.7] as const;
 const WAVES_Y = [3.9, -8.8, 2.2, 1, 8.4, 4.6, 5.3, 1, -6.6, -6.1, 0.7, 0.7] as const;
@@ -55,13 +59,28 @@ export const PLOT_SPILL = 0.1;
 export const PLOT_KEEP = 0.12;
 /** How far past its hex's edge a piece may reach at most, all of the warp and its reach together (tested). */
 export const PIECE_PAST_HEX = 0.35;
+/** How round the field land's edge turns from one neighbour's line to the next (world units: the smooth minimum's width). */
+export const OUTER_ROUND = 0.1;
+/** How far the field land's edge towards open land swells out and draws in (world units, at most). */
+export const OUTER_LOBE = 0.03;
+/** How much longer a piece's land is towards open land along its long axis than across it (a share). */
+const PLOT_OVAL = 0.08;
+/** Its noise's cells per world unit: long enough that the bends never straighten the line (its curve stays below a piece's own). */
+const LOBE_CELLS = 0.9;
+/** How broadly the ovals of neighbouring fields join into one field land (world units: the smooth union's width). */
+const FIELDS_JOIN = 0.3;
+/** Between these distances from the middle of the nearest open hex (world units) the field land's edge lifts away, by OPEN_LIFT. */
+const OPEN_NEAR = [0.95, 1.35] as const;
+const OPEN_LIFT = 0.5;
+/** The radius of a piece's land towards open land before its area is evened out (world units: a circle of a hex's area has 0.525). */
+const PLOT_RADIUS = 0.53;
 /** Towards kept-back land the line wanders less (this share of the warp), so it never crosses the border. */
 const KEEP_BEND = 0.45;
 /** The bound's width on one side of an outline (world units): between two pieces (each side), and at the field land's edge. */
 export const BOUND_SHARED = [0.014, 0.034] as const;
 export const BOUND_OUTER = [0.03, 0.065] as const;
 /** The bound's gaps: where its noise lies below the first value there is none; it is whole above the second. */
-const GAP = [0.27, 0.33] as const;
+const GAP = [0.29, 0.35] as const;
 /** The bound's rise at its crest (world units: one is about 20 m, so lower than a knee). */
 export const BOUND_RISE = 0.012;
 
@@ -82,6 +101,16 @@ export interface PlotPoint {
   bound: number;
 }
 
+/**
+ * Where a plot's rows begin, in from its outline (world units): past the widest bound, at one distance
+ * all round, so the rows stop in a clean line and the headland between them and the bound is as wide
+ * as the bound leaves it. Furrows are painted from here (art/ground.ts) and crop rows stand from here
+ * (render/crops.ts); a person at work on the field stands short of it (art/placement.ts HEADLAND).
+ */
+export const ROWS_FROM = 0.08;
+/** Over this much (world units) the furrows come up from flat soil to their full depth at ROWS_FROM. */
+export const ROWS_EASE = 0.012;
+
 /** How far in from a piece's outline its bound's true width is worked out (world units, tested). */
 export const BOUND_FAR = 0.2;
 
@@ -100,9 +129,107 @@ interface PlotModel {
   readonly weight: Float64Array;
   /** Whether a field piece may reach a point of this hex (the hex or a neighbour is a field). */
   readonly near: Uint8Array;
+  /** Which hexes are shown (1) to the plots; null: every hex. */
+  readonly shown: Uint8Array | null;
+  /** Per hex, how often its piece has changed with what is shown (`showPlots`). */
+  readonly versions: Uint32Array;
 }
 
 const models = new WeakMap<GameMap, PlotModel>();
+
+/**
+ * Tells the plots which hexes are shown, and returns the field hexes whose piece changed with it
+ * (their outline, bound or furrows may now be drawn otherwise). A hex that is not shown counts as
+ * open land, whatever it is, and a field that is not shown has no piece and joins nothing: so no
+ * piece's shape tells anything of hidden land (blocker 1 of the review of step 24). Every reader of
+ * the plots (the ground, its heights, the bound and banks, the crops, the placements, picking and
+ * the planning view) takes this one answer. Until it is first called every hex counts as shown.
+ * Calling it again with the same hexes costs a pass over the map and changes nothing.
+ */
+export function showPlots(map: GameMap, shown: (hex: number) => boolean): readonly number[] {
+  const old = plotModel(map);
+  const mask = new Uint8Array(map.cols * map.rows);
+  for (const h of map.hexes) mask[h.row * map.cols + h.col] = shown(h.index) ? 1 : 0;
+  if (old.shown ? sameBytes(old.shown, mask) : mask.every((v) => v === 1)) return [];
+  const next = buildModel(map, mask, old.versions);
+  // A piece's outline is made from the kinds of the hexes up to two rings round the point (in the
+  // bent plane) and the weights of the fields among them; its weight from its own area. A field
+  // whose neighbourhood out to PIECE_REACH rings changed in kind, or whose weight or a near field's
+  // weight changed, has a new piece.
+  const changed: number[] = [];
+  const nb = new Int32Array(12);
+  for (const h of map.hexes) {
+    const i = h.row * map.cols + h.col;
+    if ((old.kind[i] as number) !== 1 && (next.kind[i] as number) !== 1) continue;
+    let moved = old.kind[i] !== next.kind[i] || Math.abs((old.weight[i] as number) - (next.weight[i] as number)) > WEIGHT_STILL;
+    const seen = new Set<number>([i]);
+    let front = [i];
+    for (let r = 0; r < PIECE_REACH && !moved; r++) {
+      const grown: number[] = [];
+      for (const k of front) {
+        ring(k % map.cols, Math.floor(k / map.cols), nb);
+        for (let j = 0; j < 6; j++) {
+          const c = nb[j * 2] as number;
+          const rr = nb[j * 2 + 1] as number;
+          if (c < 0 || rr < 0 || c >= map.cols || rr >= map.rows) continue;
+          const n = rr * map.cols + c;
+          if (seen.has(n)) continue;
+          seen.add(n);
+          grown.push(n);
+          if (old.kind[n] !== next.kind[n] || Math.abs((old.weight[n] as number) - (next.weight[n] as number)) > WEIGHT_STILL) moved = true;
+        }
+      }
+      front = grown;
+    }
+    if (moved) {
+      changed.push(i);
+      next.versions[i] = (next.versions[i] as number) + 1;
+    }
+  }
+  return changed;
+}
+
+/** Whether hex `index` counts as shown to the plots (`showPlots`; every hex until it is first called). */
+export function shownToPlots(map: GameMap, index: number): boolean {
+  const m = plotModel(map);
+  return !m.shown || m.shown[index] === 1;
+}
+
+/** How often the piece of field hex `index` has changed with what is shown: a reader keeps the number it drew with and draws again when it differs. */
+export function pieceVersion(map: GameMap, index: number): number {
+  return plotModel(map).versions[index] ?? 0;
+}
+
+/**
+ * A number that changes whenever the piece of hex `index` or of one of its six neighbours changes:
+ * what stands on a hex keeps clear of the pieces that reach onto it, so a reader that keys its
+ * things by this number places them again when one does.
+ */
+export function piecesAround(map: GameMap, index: number): number {
+  const m = plotModel(map);
+  const col = index % map.cols;
+  const row = Math.floor(index / map.cols);
+  const nb = ring(col, row, aroundRing);
+  let sum = m.versions[index] ?? 0;
+  for (let j = 0; j < 6; j++) {
+    const c = nb[j * 2] as number;
+    const r = nb[j * 2 + 1] as number;
+    if (c >= 0 && r >= 0 && c < map.cols && r < map.rows) sum += m.versions[r * map.cols + c] as number;
+  }
+  return sum;
+}
+const aroundRing = new Int32Array(12);
+
+/** How many rings round a field the land is read that can change its piece (two round a point of it, and one more for its own reach). */
+const PIECE_REACH = 3;
+/** A weight that moves by less than this (world units, a fifth of a millimetre) leaves its piece as drawn: the evening out of the areas ripples on far out, ever less. */
+const WEIGHT_STILL = 1e-5;
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 /**
  * Open land a field may reach into a little: plain, and hill and wood too (a field cleared into a
@@ -126,11 +253,17 @@ const RING_EVEN = [1, 0, 0, -1, -1, -1, -1, 0, -1, 1, 0, 1];
 const RING_ODD = [1, 0, 1, -1, 0, -1, -1, 0, 0, 1, 1, 1];
 
 function plotModel(map: GameMap): PlotModel {
-  const hit = models.get(map);
-  if (hit) return hit;
+  return models.get(map) ?? buildModel(map, null, new Uint32Array(map.cols * map.rows));
+}
+
+/** The plots of a map for the hexes `shown` (null: all), set as the map's from now on. */
+function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Array): PlotModel {
   const n = map.cols * map.rows;
   const kind = new Int8Array(n).fill(-1);
-  for (const h of map.hexes) kind[h.row * map.cols + h.col] = kindOf(h.terrain);
+  for (const h of map.hexes) {
+    const i = h.row * map.cols + h.col;
+    kind[i] = shown && !shown[i] ? 0 : kindOf(h.terrain);
+  }
   const at = (c: number, r: number): Kind => (c < 0 || r < 0 || c >= map.cols || r >= map.rows ? -1 : (kind[r * map.cols + c] as Kind));
   const weight = new Float64Array(n);
   const near = new Uint8Array(n);
@@ -152,24 +285,25 @@ function plotModel(map: GameMap): PlotModel {
       if (t === 0) open++;
       else if (t === -1) given++;
     }
-    weight[i] = open > 0 ? 2 * Math.min(PLOT_SPILL, (given * PLOT_KEEP) / open) : 0;
+    // The radius of its land towards open land: about a hex's, more where it gives land up elsewhere.
+    weight[i] = PLOT_RADIUS + (open > 0 ? Math.min(PLOT_SPILL, (given * PLOT_KEEP) / open) : 0);
   }
-  const model = { cols: map.cols, rows: map.rows, kind, weight, near };
+  const model = { cols: map.cols, rows: map.rows, kind, weight, near, shown, versions };
   models.set(map, model);
   // The warp's wander makes some pieces larger and some smaller: measure each and move its line
   // towards open land in or out by the difference, twice.
   const p = newPlotPoint();
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     const change: [number, number][] = [];
     for (const h of map.hexes) {
-      if (h.terrain !== 'field') continue;
       const i = h.row * map.cols + h.col;
+      if (kind[i] !== 1) continue;
       ring(h.col, h.row, nb);
       let open = 0;
       for (let j = 0; j < 6; j++) if (at(nb[j * 2] as number, nb[j * 2 + 1] as number) === 0) open++;
       if (open === 0) continue;
       const area = pieceArea(map, h.index, p);
-      change.push([i, (2 * 0.9 * (HEX_AREA - area)) / (open * HEX_SIDE)]);
+      change.push([i, (0.9 * (HEX_AREA - area)) / (open * HEX_SIDE)]);
     }
     for (const [i, dw] of change) weight[i] = (weight[i] as number) + dw;
   }
@@ -191,8 +325,7 @@ export function pieceArea(map: GameMap, index: number, p: PlotPoint = newPlotPoi
   return Math.abs(area) / 2;
 }
 
-/** Points on the outline of a field hex's piece, `n` of them round its middle (world coordinates). */
-const boxes = new WeakMap<GameMap, Map<number, { x0: number; y0: number; x1: number; y1: number }>>();
+const boxes = new WeakMap<GameMap, Map<number, { version: number; box: { x0: number; y0: number; x1: number; y1: number } }>>();
 /** Lobes of a piece narrower than the outline's rays can tell stay inside the box by this margin (world units). */
 const BOX_MARGIN = 0.04;
 
@@ -203,8 +336,9 @@ export function pieceBox(map: GameMap, index: number): { x0: number; y0: number;
     all = new Map();
     boxes.set(map, all);
   }
+  const version = pieceVersion(map, index);
   const hit = all.get(index);
-  if (hit) return hit;
+  if (hit && hit.version === version) return hit.box;
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const q of pieceOutline(map, index, 96)) {
     box.x0 = Math.min(box.x0, q.x - BOX_MARGIN);
@@ -212,10 +346,11 @@ export function pieceBox(map: GameMap, index: number): { x0: number; y0: number;
     box.x1 = Math.max(box.x1, q.x + BOX_MARGIN);
     box.y1 = Math.max(box.y1, q.y + BOX_MARGIN);
   }
-  all.set(index, box);
+  all.set(index, { version, box });
   return box;
 }
 
+/** Points on the outline of a field hex's piece, `n` of them round its middle (world coordinates). */
 export function pieceOutline(map: GameMap, index: number, n: number, p: PlotPoint = newPlotPoint()): { x: number; y: number }[] {
   const col = index % map.cols;
   const row = Math.floor(index / map.cols);
@@ -251,7 +386,7 @@ interface HexWarp {
   readonly sin: number;
   readonly borders: Float64Array;
 }
-const BORDER = 9;
+const BORDER = 13;
 const hexWarps = new Map<number, HexWarp>();
 
 function hexWarp(col: number, row: number): HexWarp {
@@ -304,6 +439,13 @@ function borderInto(out: Float64Array, k: number, ax: number, ay: number, bx: nu
   out[o + 6] = dx / len;
   out[o + 7] = (h1 < 0.5 ? -1 : 1) * (0.65 + 0.7 * Math.abs(h1 - 0.5));
   out[o + 8] = (h2 - 0.5) * 0.9;
+  // The two hexes the border lies between.
+  const a = hexAtWorld((ax + bx) / 2 - (dy / len) * 0.25, (ay + by) / 2 + (dx / len) * 0.25);
+  const b = hexAtWorld((ax + bx) / 2 + (dy / len) * 0.25, (ay + by) / 2 - (dx / len) * 0.25);
+  out[o + 9] = a.col;
+  out[o + 10] = a.row;
+  out[o + 11] = b.col;
+  out[o + 12] = b.row;
 }
 
 const warpScratch = new Float64Array(2);
@@ -311,8 +453,12 @@ const warpScratch = new Float64Array(2);
 const ROW_STEP = 1.5 / Math.sqrt(3);
 const ringA = new Int32Array(12);
 
-/** The point (wx, wy) in the bent plane, into `out`. */
-export function plotWarp(wx: number, wy: number, out: Float64Array = warpScratch): Float64Array {
+/**
+ * The point (wx, wy) in the bent plane, into `out`. The waves along hex borders bend only the borders
+ * between two fields (the lines the pieces share); the field land's edge towards other land is left
+ * calm, its corners rounded (OUTER_ROUND).
+ */
+function plotWarp(m: PlotModel, wx: number, wy: number, out: Float64Array = warpScratch): Float64Array {
   const { col, row } = hexAtWorld(wx, wy);
   ring(col, row, ringA);
   let sum = 0;
@@ -345,8 +491,11 @@ export function plotWarp(wx: number, wy: number, out: Float64Array = warpScratch
     const ny = b[o + 6] as number;
     const d = rx * nx + ry * ny;
     if (d >= EDGE_REACH || d <= -EDGE_REACH) continue;
+    const between = kindAt(m, b[o + 9] as number, b[o + 10] as number) === 1 && kindAt(m, b[o + 11] as number, b[o + 12] as number) === 1;
     // Flat at both corners (where three borders' waves meet), so the bent land never folds there.
-    const profile = ((b[o + 7] as number) * Math.sin(2 * Math.PI * t) + (b[o + 8] as number) * Math.sin(3 * Math.PI * t)) * Math.sin(Math.PI * t);
+    // One long bow over the border, to one side, and a faint second bend: a line a plough can follow.
+    const sp = Math.sin(Math.PI * t);
+    const profile = between ? (b[o + 7] as number) * sp * sp + (b[o + 8] as number) * EDGE_SECOND * Math.sin(2 * Math.PI * t) * sp : (b[o + 7] as number) * OUTER_BOW * sp * sp;
     const fall = 1 - (d * d) / (EDGE_REACH * EDGE_REACH);
     const push = EDGE_WAVE * profile * fall * fall;
     px += nx * push;
@@ -392,20 +541,20 @@ const around = {
   fc: new Int32Array(AROUND.length),
   fr: new Int32Array(AROUND.length),
   fd: new Float64Array(AROUND.length),
-  /** The fields' reach into open land, blended between them by distance (twice, as a weight). */
-  spill: 0,
-  /** The nearest open land's middle and the nearest kept-back land's middle (squared distance, col, row). */
-  o: Infinity,
-  oc: 0,
-  or: 0,
-  k: Infinity,
-  kc: 0,
-  kr: 0,
+  /** The open land and the kept-back land round the point: col, row, squared distance (kept-back land from the less bent point). */
+  no: 0,
+  oc: new Int32Array(AROUND.length),
+  or: new Int32Array(AROUND.length),
+  od: new Float64Array(AROUND.length),
+  nk: 0,
+  kc: new Int32Array(AROUND.length),
+  kr: new Int32Array(AROUND.length),
+  kd: new Float64Array(AROUND.length),
 };
 
 /** Fills `around` for (wx, wy). */
 function cellsAround(m: PlotModel, wx: number, wy: number): void {
-  const q = plotWarp(wx, wy);
+  const q = plotWarp(m, wx, wy);
   const qx = q[0] as number;
   const qy = q[1] as number;
   around.qx = qx;
@@ -415,13 +564,11 @@ function cellsAround(m: PlotModel, wx: number, wy: number): void {
   around.kx = kx;
   around.ky = ky;
   around.n = 0;
-  around.o = Infinity;
-  around.k = Infinity;
+  around.no = 0;
+  around.nk = 0;
   const under = hexAtWorld(qx, qy);
   const r0 = under.row;
   const q0 = under.col - (r0 - (r0 & 1)) / 2;
-  let spillSum = 0;
-  let spillW = 0;
   for (const [dq, dr] of AROUND) {
     const r = r0 + dr;
     const c = q0 + dq + (r - (r & 1)) / 2;
@@ -430,31 +577,22 @@ function cellsAround(m: PlotModel, wx: number, wy: number): void {
     const d = (qx - px) ** 2 + (qy - py) ** 2;
     const kind = kindAt(m, c, r);
     if (kind === 1) {
-      const b = d / (BLEND_REACH * BLEND_REACH);
-      if (b < 1) {
-        spillW += (1 - b) * (1 - b);
-        spillSum += (1 - b) * (1 - b) * weightAt(m, c, r);
-      }
       around.fc[around.n] = c;
       around.fr[around.n] = r;
       around.fd[around.n] = d;
       around.n++;
     } else if (kind === 0) {
-      if (d < around.o) {
-        around.o = d;
-        around.oc = c;
-        around.or = r;
-      }
+      around.oc[around.no] = c;
+      around.or[around.no] = r;
+      around.od[around.no] = d;
+      around.no++;
     } else {
-      const dk = (kx - px) ** 2 + (ky - py) ** 2;
-      if (dk < around.k) {
-        around.k = dk;
-        around.kc = c;
-        around.kr = r;
-      }
+      around.kc[around.nk] = c;
+      around.kr[around.nk] = r;
+      around.kd[around.nk] = (kx - px) ** 2 + (ky - py) ** 2;
+      around.nk++;
     }
   }
-  around.spill = spillW > 0 ? spillSum / spillW : 0;
 }
 
 /**
@@ -464,7 +602,28 @@ function cellsAround(m: PlotModel, wx: number, wy: number): void {
  * PLOT_KEEP). The nearest of them, and whether it is a shared line, into `edgeOut`.
  */
 const edgeOut = { edge: 0, shared: false };
-function edgeOf(hc: number, hr: number, dh: number): void {
+const ovals = new Map<number, Float64Array>();
+/** A field hex's long axis (a unit vector along one of its six side normals), from its place alone. */
+function ovalOf(col: number, row: number): Float64Array {
+  const key = (col + 1024) * 4096 + (row + 1024);
+  let o = ovals.get(key);
+  if (!o) {
+    const a = (Math.floor((hashInts(col, row, SALT.field, 125) / 4294967296) * 6) * Math.PI) / 3;
+    o = new Float64Array([Math.cos(a), Math.sin(a)]);
+    ovals.set(key, o);
+  }
+  return o;
+}
+
+/** The long bends of the field land's edge at a point of the bent plane: a smooth noise of the land's own, at most OUTER_LOBE either way. */
+function outerLobe(qx: number, qy: number): number {
+  const u = qx * 0.8 - qy * 0.6;
+  const v = qx * 0.6 + qy * 0.8;
+  return OUTER_LOBE * (valueNoise(u * LOBE_CELLS, v * LOBE_CELLS, 131) * 2 - 1);
+}
+const outerTerms = new Float64Array(2 * AROUND.length);
+const blobTerms = new Float64Array(AROUND.length);
+function edgeOf(m: PlotModel, hc: number, hr: number, dh: number): void {
   const h = worldCentre(hc, hr);
   const apart = (c: number, r: number): number => 2 * Math.hypot(c + (r & 1 ? 0.5 : 0) - h.x, r * ROW_STEP - h.y);
   let edge = Infinity;
@@ -479,18 +638,56 @@ function edgeOf(hc: number, hr: number, dh: number): void {
       shared = true;
     }
   }
-  if (around.o !== Infinity) {
-    const e = (around.o - (dh - around.spill)) / apart(around.oc, around.or);
-    if (e < edge) {
-      edge = e;
-      shared = false;
+  // The lines towards open and kept-back land, joined with rounded corners (a smooth minimum over
+  // OUTER_ROUND): the land's edge bends where it turns from one neighbour to the next, as a plough's
+  // headland does, never at a hex's corner.
+  let outer = Infinity;
+  let sum = 0;
+  const terms = outerTerms;
+  let nt = 0;
+  // Towards open land: the edge of the field land as a whole, one line for all pieces, so two that
+  // meet always agree where it crosses their shared line. Round each field's middle lies an oval of
+  // its own radius (its weight), longer along one of the hex's side normals as fields are ploughed
+  // long, so the line crosses hex sides at a slant; the ovals are joined smoothly over FIELDS_JOIN
+  // (no waist where two pieces meet) and swell and draw in a little in long bends (OUTER_LOBE). Far
+  // from any open land the line lifts away, so only other land's own lines bound a piece there.
+  let oo = Infinity;
+  for (let i = 0; i < around.no; i++) if ((around.od[i] as number) < oo) oo = around.od[i] as number;
+  const lift = OPEN_LIFT * ss(OPEN_NEAR[0], OPEN_NEAR[1], Math.sqrt(oo));
+  if (lift < OPEN_LIFT) {
+    let um = Infinity;
+    const blobs = blobTerms;
+    for (let i = 0; i < around.n; i++) {
+      const c = around.fc[i] as number;
+      const r = around.fr[i] as number;
+      const ax = ovalOf(c, r);
+      const lx = around.qx - (c + (r & 1 ? 0.5 : 0));
+      const ly = around.qy - r * ROW_STEP;
+      const u = (lx * (ax[0] as number) + ly * (ax[1] as number)) / (1 + PLOT_OVAL);
+      const v = (-lx * (ax[1] as number) + ly * (ax[0] as number)) * (1 + PLOT_OVAL);
+      const b = Math.hypot(u, v) - weightAt(m, c, r);
+      blobs[i] = b;
+      if (b < um) um = b;
+    }
+    let bs = 0;
+    for (let i = 0; i < around.n; i++) bs += Math.exp(-((blobs[i] as number) - um) / FIELDS_JOIN);
+    const e = -(um - FIELDS_JOIN * Math.log(bs)) + outerLobe(around.qx, around.qy) + lift;
+    terms[nt++] = e;
+    if (e < outer) outer = e;
+  }
+  if (around.nk > 0) {
+    const dk = (around.kx - h.x) ** 2 + (around.ky - h.y) ** 2;
+    for (let i = 0; i < around.nk; i++) {
+      const e = ((around.kd[i] as number) - (dk + 2 * PLOT_KEEP)) / apart(around.kc[i] as number, around.kr[i] as number);
+      terms[nt++] = e;
+      if (e < outer) outer = e;
     }
   }
-  if (around.k !== Infinity) {
-    const dk = (around.kx - h.x) ** 2 + (around.ky - h.y) ** 2;
-    const e = (around.k - (dk + 2 * PLOT_KEEP)) / apart(around.kc, around.kr);
-    if (e < edge) {
-      edge = e;
+  if (outer < Infinity) {
+    for (let i = 0; i < nt; i++) sum += Math.exp(-((terms[i] as number) - outer) / OUTER_ROUND);
+    outer -= OUTER_ROUND * Math.log(sum);
+    if (outer < edge) {
+      edge = outer;
       shared = false;
     }
   }
@@ -522,7 +719,7 @@ export function plotAt(map: GameMap, wx: number, wy: number, out: PlotPoint): bo
   for (let i = 1; i < around.n; i++) if ((around.fd[i] as number) < (around.fd[best] as number)) best = i;
   const hc = around.fc[best] as number;
   const hr = around.fr[best] as number;
-  edgeOf(hc, hr, around.fd[best] as number);
+  edgeOf(m, hc, hr, around.fd[best] as number);
   out.edge = edgeOut.edge;
   out.shared = edgeOut.shared;
   if (out.edge <= 0) return false;
@@ -544,7 +741,7 @@ export function pieceSigned(map: GameMap, index: number, wx: number, wy: number)
   const hr = Math.floor(index / m.cols);
   cellsAround(m, wx, wy);
   const h = worldCentre(hc, hr);
-  edgeOf(hc, hr, (around.qx - h.x) ** 2 + (around.qy - h.y) ** 2);
+  edgeOf(m, hc, hr, (around.qx - h.x) ** 2 + (around.qy - h.y) ** 2);
   return edgeOut.edge;
 }
 

@@ -22,7 +22,7 @@ import type { Quality } from './quality.ts';
 import { patchGround, shared } from './shaders.ts';
 
 /** Pixels per hex width of the first, coarse picture; of the sharp picture painted round a close view. */
-import { pieceBox } from '../art/plots.ts';
+import { PIECE_PAST_HEX, pieceBox, pieceVersion } from '../art/plots.ts';
 
 const COARSE_SCALE = 20;
 const DETAIL_SCALE = 384;
@@ -166,7 +166,18 @@ export class Terrain {
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
     this.shown = shown;
     for (const hex of changed) this.repaintHex(hex);
+    // A field's piece that changed with the land explored beside it (art/plots.ts showPlots): its
+    // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
+    for (const f of this.map.fields) {
+      const v = pieceVersion(this.map, f);
+      if ((this.pieces.get(f) ?? 0) === v) continue;
+      this.pieces.set(f, v);
+      this.repaintHex(f, PIECE_PAST_HEX);
+    }
   }
+
+  /** The version of each field's piece as last painted (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
 
   /** Builds the tiles and paints the coarse picture (at once), then queues the sharp ones. */
   build(): void {
@@ -445,7 +456,7 @@ export class Terrain {
   }
 
   /** Paints a field's hex again (its crop changed), with the margin its piece may reach past it. */
-  private repaintHex(index: number): void {
+  private repaintHex(index: number, reach = 0): void {
     const { col, row } = cellOf(this.map, index);
     const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
     if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
@@ -454,6 +465,13 @@ export class Terrain {
     for (const target of targets) {
       // A field's piece may reach a little past its hex (art/plots.ts): its crop is painted there too.
       const r = hexPixelRect(col, row, target.scale);
+      if (reach > 0) {
+        const pad = Math.ceil(target.scale * reach);
+        r.x -= pad;
+        r.y -= pad;
+        r.width += 2 * pad;
+        r.height += 2 * pad;
+      }
       if (box) {
         const a = worldToPixel(box.x0, box.y0, target.scale);
         const b = worldToPixel(box.x1, box.y1, target.scale);

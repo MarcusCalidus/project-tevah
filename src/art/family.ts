@@ -32,7 +32,7 @@ import { normalizeOrder } from '../sim/index.ts';
 import type { GameMap, MemberId, Order, PlayerView } from '../sim/index.ts';
 import { features } from './features.ts';
 import { buildingGround, onBuildingGround, groundModel, hexDistance, MAT, newSample, sampleGround, SEEP } from './ground.ts';
-import { newPlotPoint, pieceSigned, plotAt } from './plots.ts';
+import { newPlotPoint, pieceSigned, plotAt, showPlots } from './plots.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
@@ -773,6 +773,7 @@ function tablesFor(map: GameMap, view: PlayerView, mist: boolean): Map<number, M
 export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null, options: LayoutOptions = {}): FigurePlace[] {
   const evening = phase === 'evening' || (phase === 'auto' && eveningShown(map, view, plan));
   const atHome = evening ? view.members.filter((m) => m.position === map.home) : [];
+  showPlots(map, (h) => hexShown(map, view, h));
   // With a plan the places are worked out on the ground as it is with no station in use: every
   // station's room is kept clear anyway, so the places are the same whoever works where.
   const site = siteWork(map, view);

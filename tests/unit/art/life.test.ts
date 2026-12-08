@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
-import { BOUND_OUTER, BOUND_SHARED, onSoil, pieceSigned, plotClearance } from '../../../src/art/plots.ts';
+import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import type { EdgePiece } from '../../../src/art/placement.ts';
-import { coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
+import { PITCH_CLOSE } from '../../../src/render/camera.ts';
 
 const map = getMap();
 const model = groundModel(map);
@@ -110,14 +111,127 @@ describe('fields', () => {
         expect(s.wear).toBeLessThanOrEqual(0.05);
         // On the bound of its own piece: within the bound's width of the outline.
         expect(Math.abs(pieceSigned(map, f, e.x, e.y))).toBeLessThanOrEqual(BOUND_OUTER[1] + 0.012);
+        // Along the outline, not across it: both its ends lie on the bound too.
+        for (const end of [-0.5, 0.5]) expect(Math.abs(pieceSigned(map, f, e.x + Math.cos(-e.rotation) * e.length * end, e.y + Math.sin(-e.rotation) * e.length * end))).toBeLessThanOrEqual(BOUND_OUTER[1] + 0.012);
         expect(e.width).toBeLessThanOrEqual(2 * BOUND_SHARED[1] + 1e-9);
-        // Lower than a knee: the model is 0.55 m high and drawn at 0.55 of that at most.
+        // Lower than a knee: at most BERM_HEIGHT over the bound's own rise.
         expect(e.height).toBeLessThanOrEqual(1);
+        expect(e.height).toBeGreaterThan(0);
         all.push(e);
       }
     }
     // A shared line's bank is laid by one of its two pieces only.
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(Math.hypot((all[i] as EdgePiece).x - (all[j] as EdgePiece).x, (all[i] as EdgePiece).y - (all[j] as EdgePiece).y)).toBeGreaterThan(0.02);
+  });
+
+  it('keeps the berms lower than a knee: their height and the bound’s rise together under half a metre', () => {
+    // One world unit is about 20 m.
+    expect((BERM_HEIGHT + BOUND_RISE) * 20).toBeLessThan(0.5);
+  });
+
+  it('keeps every part of a berm clear of a point where three pieces of land meet (no join, no T there)', () => {
+    const p = newPlotPoint();
+    let junctions = 0;
+    for (const f of map.fields) {
+      const hex = map.hexes[f] as { col: number; row: number };
+      const c = worldCentre(hex.col, hex.row);
+      // The points where three owners (pieces or open land) lie within a step of one another.
+      const meet: [number, number][] = [];
+      for (let x = c.x - 0.75; x <= c.x + 0.75; x += 0.012) {
+        for (let z = c.y - 0.75; z <= c.y + 0.75; z += 0.012) {
+          const seen = new Set<number>();
+          for (const [dx, dz] of [[0, 0], [0.012, 0], [0, 0.012], [0.012, 0.012]] as const) {
+            plotAt(map, x + dx, z + dz, p);
+            seen.add(p.owner);
+          }
+          if (seen.size >= 3) meet.push([x + 0.006, z + 0.006]);
+        }
+      }
+      junctions += meet.length;
+      for (const e of fieldEdgeLayout(map, f)) {
+        const ux = Math.cos(-e.rotation);
+        const uy = Math.sin(-e.rotation);
+        for (let t = -0.5; t <= 0.5; t += 0.1) {
+          const x = e.x + ux * e.length * t;
+          const y = e.y + uy * e.length * t;
+          for (const [jx, jy] of meet) expect(Math.hypot(x - jx, y - jy) - e.width / 2, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR - 0.02);
+        }
+      }
+    }
+    expect(junctions).toBeGreaterThan(20);
+  });
+
+  it('keeps every berm off the worn paths as the ground draws them, so a path comes to a field between two ends', () => {
+    const paths = features(map).paths;
+    const clear = PATH_WIDTH / 2 + BANK_PATH_CLEAR;
+    let near = 0;
+    for (const f of map.fields) {
+      for (const e of fieldEdgeLayout(map, f)) {
+        const ux = Math.cos(-e.rotation);
+        const uy = Math.sin(-e.rotation);
+        for (let t = -0.5; t <= 0.5; t += 0.1) {
+          for (const w of [-0.5, 0, 0.5]) {
+            const x = e.x + ux * e.length * t - uy * e.width * w;
+            const y = e.y + uy * e.length * t + ux * e.width * w;
+            let best = Infinity;
+            for (const c of paths) {
+              for (let i = 1; i < c.xs.length; i++) {
+                const ax = c.xs[i - 1] as number;
+                const ay = c.ys[i - 1] as number;
+                const dx = (c.xs[i] as number) - ax;
+                const dy = (c.ys[i] as number) - ay;
+                const q = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+                best = Math.min(best, Math.hypot(x - (ax + dx * q), y - (ay + dy * q)));
+              }
+            }
+            if (best < clear + 0.1) near++;
+            expect(best, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThanOrEqual(clear);
+          }
+        }
+      }
+    }
+    // Paths do come close to fields: the rule is tried.
+    expect(near).toBeGreaterThan(10);
+  });
+
+  it('never sets a bank’s end against another bank’s side near square, seen from any yaw the camera can take', () => {
+    const all = map.fields.flatMap((f) => fieldEdgeLayout(map, f));
+    const axis = (e: EdgePiece): [number, number] => [Math.cos(-e.rotation), Math.sin(-e.rotation)];
+    // The angle two ground directions make on screen, for a yaw and a pitch (the ground's depth is foreshortened by sin(pitch)).
+    const seen = (a: [number, number], b: [number, number], yaw: number, pitch: number): number => {
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      const k = Math.sin(pitch);
+      const ax = c * a[0] - s * a[1];
+      const ay = (s * a[0] + c * a[1]) * k;
+      const bx = c * b[0] - s * b[1];
+      const by = (s * b[0] + c * b[1]) * k;
+      return Math.acos(Math.min(1, Math.abs(ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by))));
+    };
+    const pitches = [PITCH_CLOSE, Math.PI / 5, Math.PI / 4, Math.PI / 3, Math.PI / 2];
+    for (const a of all) {
+      const [ux, uy] = axis(a);
+      for (const end of [-1, 1]) {
+        const ex = a.x + ux * end * (a.length / 2);
+        const ey = a.y + uy * end * (a.length / 2);
+        for (const b of all) {
+          if (b === a) continue;
+          const [vx, vy] = axis(b);
+          // The end's distance from b's body (its middle line, less half its width).
+          const t = Math.max(-b.length / 2, Math.min(b.length / 2, (ex - b.x) * vx + (ey - b.y) * vy));
+          const d = Math.hypot(ex - (b.x + vx * t), ey - (b.y + vy * t)) - b.width / 2;
+          if (d > BANK_T_CLEAR) continue;
+          // Against b's side: an end that meets b's end is a bend of one line (the next bank along it), not a T.
+          if (Math.abs(t) > b.length / 2 - BANK_T_CLEAR) continue;
+          for (const pitch of pitches) {
+            for (let k = 0; k < 72; k++) {
+              const angle = seen([ux, uy], [vx, vy], (k / 72) * Math.PI * 2, pitch);
+              expect(angle, `bank at ${a.x.toFixed(2)},${a.y.toFixed(2)} against ${b.x.toFixed(2)},${b.y.toFixed(2)}`).toBeLessThan(Math.PI / 2 - Math.PI / 9);
+            }
+          }
+        }
+      }
+    }
   });
 
   it('lays the sheaves of a ripe field on its reaped part, on the plot', () => {
