@@ -51,6 +51,7 @@ export type NoticeAction =
   | { readonly kind: 'read'; readonly event: TickedEvent }
   | { readonly kind: 'smith'; readonly set: ToolSet }
   | { readonly kind: 'carried_pause' }
+  | { readonly kind: 'open'; readonly screen: 'design' | 'skills'; readonly section?: SectionId }
   | { readonly kind: 'dismiss' };
 
 export interface NoticeModel {
@@ -128,7 +129,7 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   }
   const fix = input.failureSeen?.failure.id === 'design_mismatch' ? (input.failureSeen.failure.params['section'] as SectionId | undefined) : undefined;
   if (fix) {
-    list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [] });
+    list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [{ action: { kind: 'open', screen: 'design', section: fix }, label: said('ui.rt.failure.to_design') }] });
   }
   if (input.carried) {
     list.push({
@@ -150,11 +151,11 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       title: said('ui.rt.notice.design_title'),
       line: said('ui.plan.design_needed', { section: said(sectionKey(view.designNeeded)) }),
       named: [],
-      actions: [dismiss],
+      actions: [{ action: { kind: 'open', screen: 'design', section: view.designNeeded }, label: said('ui.plan.open_design') }, dismiss],
     });
   }
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
-    list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [dismiss] });
+    list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [{ action: { kind: 'open', screen: 'skills' }, label: said('ui.rt.notice.open_skills') }, dismiss] });
   }
   for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused)) {
     const found = eventLine(ticked.event);

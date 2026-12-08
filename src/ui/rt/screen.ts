@@ -11,7 +11,7 @@ import { t } from '../../i18n/index.ts';
 import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
 import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
 import { regionInKey, seasonKey } from '../../i18n/keys.ts';
-import type { MemberId, RegionId, RtView } from '../../sim/index.ts';
+import type { MemberId, RegionId, RtView, SectionId } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import { layoutFor } from '../play/logic.ts';
 import type { Layout } from '../play/logic.ts';
@@ -29,6 +29,7 @@ import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { buildStrip } from './strip.ts';
 import { buildTimeBar } from './timebar.ts';
+import type { RtScreenName } from './shell-logic.ts';
 
 export interface RtScreenDeps {
   readonly controller: RtController;
@@ -36,13 +37,19 @@ export interface RtScreenDeps {
   readonly map?: RtMapPort;
   /** The window's size, for the layout (tests give their own). */
   readonly size?: () => { readonly width: number; readonly height: number };
+  /** Opens another screen over this one (the shell, `shell.ts`): the strip's round buttons, a notice's way to the design or the skills. */
+  readonly openScreen?: (screen: RtScreenName, section?: SectionId) => void;
 }
 
 export interface RtScreen {
   /** The screen's root (`main.play-screen`). */
   readonly root: HTMLElement;
-  /** Draws again (after the language changed). */
+  /** Draws again: every part is built anew in the language now (after the language changed); what is open stays open. */
   refresh(): void;
+  /** Shows the screen and takes its keys (true), or hides it under another screen (false): it stays alive with what was open. */
+  setActive(active: boolean): void;
+  /** The closing's panels stand over the screen (`data-closing`): the stage stays and the interface steps back (play.css). */
+  setClosing(closing: boolean): void;
   dispose(): void;
 }
 
@@ -159,6 +166,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       update(true);
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
+    openScreen: (screen, section) => deps.openScreen?.(screen, section),
     close: (change) => {
       const listBefore = ui.side?.kind === 'member' ? ui.side.list : null;
       change();
@@ -173,21 +181,26 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     },
   };
 
-  const strip = buildStrip(ctx);
-  const roster = buildRoster(ctx, () => (ui.side?.kind === 'drawer' ? ctx.close(() => (ui.side = null)) : ctx.open(() => (ui.side = { kind: 'drawer' }))));
-  const notices = buildNotices(ctx, onNotice);
-  const side = buildSide(ctx, {
-    key: (view) => (ui.side === null ? '' : ui.side.kind === 'drawer' ? drawerKey(view) : memberPanelKey(ctx, view, ui.side.member, ui.side.list)),
-    build: (view) => (ui.side === null ? null : ui.side.kind === 'drawer' ? buildDrawer(ctx, view) : buildMemberPanel(ctx, view, ui.side.member, ui.side.list)),
-    alerts: notices.sideAlerts,
-  });
-  const timebar = buildTimeBar(ctx);
-  const head = h('div', 'hud-head rt-head');
-  head.append(strip.node);
-  const dock = h('div', 'rt-dock');
-  dock.append(roster.node, side.node);
-  // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
-  hud.append(head, dock, notices.node, timebar.node);
+  /** The parts, built once, and built again only when the language changed (`refresh`). */
+  function buildParts() {
+    const strip = buildStrip(ctx);
+    const roster = buildRoster(ctx, () => (ui.side?.kind === 'drawer' ? ctx.close(() => (ui.side = null)) : ctx.open(() => (ui.side = { kind: 'drawer' }))));
+    const notices = buildNotices(ctx, onNotice);
+    const side = buildSide(ctx, {
+      key: (view) => (ui.side === null ? '' : ui.side.kind === 'drawer' ? drawerKey(view) : memberPanelKey(ctx, view, ui.side.member, ui.side.list)),
+      build: (view) => (ui.side === null ? null : ui.side.kind === 'drawer' ? buildDrawer(ctx, view) : buildMemberPanel(ctx, view, ui.side.member, ui.side.list)),
+      alerts: notices.sideAlerts,
+    });
+    const timebar = buildTimeBar(ctx);
+    const head = h('div', 'hud-head rt-head');
+    head.append(strip.node);
+    const dock = h('div', 'rt-dock');
+    dock.append(roster.node, side.node);
+    // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
+    hud.replaceChildren(head, dock, notices.node, timebar.node);
+    return { strip, roster, notices, side, timebar };
+  }
+  let { strip, roster, notices, side, timebar } = buildParts();
 
   function onNotice(notice: NoticeModel, action: NoticeAction): void {
     switch (action.kind) {
@@ -209,6 +222,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ctx.open(() => (ui.side = { kind: 'member', member, list: { kind: 'order', order: 'visit_smith', sets: [action.set] } }));
         return;
       }
+      case 'open':
+        deps.openScreen?.(action.screen, action.section);
+        return;
       case 'carried_pause':
         void ctx.act({ type: 'set_option', option: 'pause_at_season_end', on: !controller.options().pause_at_season_end });
         return;
@@ -250,9 +266,16 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (opening) openers.push(focusOf() ?? '');
     const done = (): void => {
       if (panel.kind === 'failure') {
-        // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it.
+        // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it. For a design that
+        // does not match, the way on is the design itself, open at the section that must be corrected.
         ui.failureSeen = failureId(panel.held, clock);
         announceWhere();
+        const section = panel.held.failure.id === 'design_mismatch' ? (panel.held.failure.params['section'] as SectionId | undefined) : undefined;
+        if (section !== undefined && deps.openScreen) {
+          update(true);
+          deps.openScreen('design', section);
+          return;
+        }
       } else if (panel.kind === 'question') ui.question = null;
       else if (panel.kind === 'reading') ui.reading = null;
       else if (panel.kind === 'commission' || panel.kind === 'event' || panel.kind === 'season') ui.closed.add(pauseId(panel.pause));
@@ -354,6 +377,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     root.dataset['side'] = ui.side?.kind ?? '';
     root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['tick'] = String(view.tick);
+    // Once the ark is complete and only looked at, the strip keeps the way back to the closing, the notes and the menu (rt.css).
+    root.dataset['complete'] = String(view.complete);
     strip.update(view);
     timebar.update(view);
     roster.update(view);
@@ -365,7 +390,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
   function onKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Under another screen the play screen takes no key: that screen has its own.
+    if (!active || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') {
       if (panelShown !== '') {
         if (panelEscape) {
@@ -430,13 +456,30 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }),
   ];
 
+  let active = true;
   update(true);
   root.dataset['layout'] = layout;
   root.dataset['ready'] = '1';
 
   return {
     root,
-    refresh: () => update(true),
+    refresh: () => {
+      // Everything the parts wrote is in the old language: they are built again, and what is open (the interface's state) stays.
+      const focused = focusOf();
+      ({ strip, roster, notices, side, timebar } = buildParts());
+      panelShown = '';
+      update(true);
+      focusOn(focused);
+    },
+    setActive: (next) => {
+      if (next === active) return;
+      active = next;
+      root.hidden = !next;
+      if (next) update(true);
+    },
+    setClosing: (closing) => {
+      root.dataset['closing'] = String(closing);
+    },
     dispose: () => {
       for (const stop of stops) stop();
       document.removeEventListener('keydown', onKey);

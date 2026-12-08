@@ -872,3 +872,97 @@
 .rt-play[data-layout='phone'] .rt-calendar-words i {
   display: none;
 }
+
+/* ---- Step 29c: the shell's screens over the play screen ---- */
+
+/*
+ * Once the ark is complete and only looked at, the strip keeps its round buttons (the way back to the closing, the notes, the menu) and
+ * nothing else of the play screen stands: there is nothing left to order, and time cannot run on.
+ */
+.rt-play[data-complete='true'] :is(.rt-dock, .rt-notices, .rt-timebar, .hud-stocks, .hud-unity, .hud-saving) {
+  display: none;
+}
+
+.rt-play[data-complete='true'] .rt-strip {
+  justify-content: flex-end;
+}
+
+/* The menu's own part: the options, deleting the saved game, the kept games. One column of buttons, as the title's. */
+.rt-menu-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rt-menu-ask h2,
+.rt-kept h2 {
+  font-size: 1rem;
+}
+
+.rt-kept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rt-kept-game {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* The options: one column of panels, each a switch with the line that says what it does. */
+.rt-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+}
+
+.rt-options .aside-panel > * + * {
+  margin-top: 8px;
+}
+
+.rt-options .title-options .language-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+
+.rt-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.rt-switch-state {
+  flex: 0 0 auto;
+  min-width: 3.5em;
+  padding: 2px 8px;
+  text-align: center;
+  border: 2px solid var(--ui-rim);
+  border-radius: var(--ui-r-small);
+  background: var(--ui-plaster-calm);
+}
+
+.rt-switch[aria-checked='true'] {
+  background: var(--tevah-clay-pale);
+  border-color: var(--ui-fired);
+}
+
+.rt-switch[aria-checked='true'] .rt-switch-state {
+  color: var(--ui-on-fired);
+  background: var(--ui-fired);
+  border-color: var(--ui-fired-deep);
+}
+
+.rt-option-line {
+  font-size: 0.875rem;
+}

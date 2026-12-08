@@ -1,13 +1,14 @@
+import { arkPlan } from '../../art/ark-plan.ts';
 import { paletteCssText } from '../../art/palette.ts';
-import { getLanguage, t } from '../../i18n/index.ts';
+import { getLanguage, setLanguage, t } from '../../i18n/index.ts';
 import { rt } from '../../sim/index.ts';
-import { mountRtScreen } from '../../ui/rt/index.ts';
+import { mountRtShell } from '../../ui/rt/index.ts';
 import type { RtView } from '../../sim/index.ts';
 import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
 import { settleFonts } from '../fonts.ts';
 import { parseMapHooks } from '../map-page.ts';
 import type { Hooks } from '../hooks.ts';
-import { readOptions, writeOptions } from '../options.ts';
+import { readOptions, soundIsOn, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
 import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
@@ -17,9 +18,9 @@ import type { ClockView, RtController, RtControllerAction, RtActionResult, StepR
 
 /*
  * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time with
- * the play screen of step 29a (`src/ui/rt/`) mounted into its root. The root carries the controller's
- * state as data attributes, so that browser tests wait on attributes, and `window.__tevahRt` drives the
- * game without waiting for real time.
+ * the shell of step 29c (`src/ui/rt/shell.ts`: the play screen of step 29a and the other screens) mounted
+ * into its root. The root carries the controller's state as data attributes, so that browser tests wait on
+ * attributes, and `window.__tevahRt` drives the game without waiting for real time.
  */
 
 /** A member's place or point and heading, as the browser tests read them (from the view). */
@@ -92,7 +93,9 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 /**
  * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1`, or a fixture of the
  * season engine carried over on a slot in memory of its own with `?fixture=`), starts a new campaign when no
- * game was loaded, mounts the bare screen and installs the hooks.
+ * game was loaded (paused at the commission, as the test bed of steps 28 and 29a opens), mounts the shell and
+ * installs the hooks. A game loaded from the record opens on the title, which offers "Continue" (as the
+ * turn-based game opens); a fixture opens on the play screen.
  */
 export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined): Promise<void> {
   // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
@@ -117,7 +120,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture !== undefined ? { fixture } : {}),
   });
-  if (controller.view() === null) await controller.dispatch({ type: 'new_campaign' });
+  const loaded = controller.view() !== null;
+  if (!loaded) await controller.dispatch({ type: 'new_campaign' });
 
   await fonts;
   const palette = document.createElement('style');
@@ -136,7 +140,20 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   rotate.setAttribute('role', 'status');
   rotate.textContent = t('ui.rotate_device');
   app.replaceChildren(root, rotate);
-  mountRtScreen(root, { controller });
+  mountRtShell(root, {
+    controller,
+    arkSketch: (design) => arkPlan(design).svg,
+    // The sound of the game in real time is step 30's: until then the port holds the player's switch only, stored as on the turn-based page.
+    sound: {
+      enabled: () => soundIsOn(readOptions(storage())),
+      setEnabled: (on) => writeOptions(storage(), { sound: on }),
+    },
+    setLanguage: (language) => {
+      setLanguage(language);
+      writeOptions(storage(), { lang: language });
+    },
+    ...(loaded && fixture === undefined ? { titleFirst: true } : {}),
+  });
   controller.subscribe(() => reflect(root, controller, true));
   controller.subscribeTime(() => reflect(root, controller, false));
   reflect(root, controller, true);
