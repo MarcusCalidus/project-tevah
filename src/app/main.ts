@@ -50,6 +50,12 @@ function optionsStorage(): OptionsStorage | undefined {
  * opens the design screen first; `still=1`, `quality=`, `hex=` and `zoom=` go to the map.
  */
 async function start(app: HTMLElement): Promise<void> {
+  // `?rt=1`: the game in real time on a bare screen (src/app/rt/page.ts), loaded only then; without it nothing below changes.
+  if (hooks.rt) {
+    const { startRt } = await import('./rt/page.ts');
+    await startRt(app, hooks, optionsStorage);
+    return;
+  }
   // The typefaces are asked for at once and settled before anything is drawn (src/app/fonts.ts), so that no text changes face in view.
   const fonts = settleFonts();
   // The sound: one audio object, made now; it makes no AudioContext and no sound until the player's first tap, click or key press.
