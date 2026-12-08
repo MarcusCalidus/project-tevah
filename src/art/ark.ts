@@ -218,8 +218,14 @@ export interface CoatFront {
   readonly pieces: readonly ArkPiece[];
 }
 
+/**
+ * What of a view the ark is drawn from: the design and how far each stage has come. The season
+ * engine's view and the engine in ticks' view (`RtView`) both have it.
+ */
+export type ArkView = Pick<PlayerView, 'design' | 'stages' | 'currentStage'>;
+
 /** The design's numbers, or null while the hull's size is not set. */
-function sizeOf(view: PlayerView): { length: number; width: number; height: number; gap: number; decks: number | null } | null {
+function sizeOf(view: ArkView): { length: number; width: number; height: number; gap: number; decks: number | null } | null {
   const d = view.design;
   const length = typeof d.hull_length === 'number' ? d.hull_length : null;
   const width = typeof d.hull_width === 'number' ? d.hull_width : null;
@@ -229,7 +235,7 @@ function sizeOf(view: PlayerView): { length: number; width: number; height: numb
 }
 
 /** The ark's size and place for a view, or null while the hull's size is not set. */
-export function arkShape(map: GameMap, view: PlayerView): ArkShape | null {
+export function arkShape(map: GameMap, view: ArkView): ArkShape | null {
   const size = sizeOf(view);
   const g = buildingGround(map);
   if (!size || !g) return null;
@@ -254,7 +260,7 @@ interface StageSteps {
   readonly order: 'steps' | 'roof';
 }
 
-function stepsOf(stage: StageId, view: PlayerView, shape: ArkShape): StageSteps | null {
+function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | null {
   const all = shape.bayX.map((_, b) => b);
   const d = view.design;
   switch (stage) {
@@ -349,7 +355,7 @@ function nodeFrame(fileNode: string, shape: ArkShape, storey: number): { y: numb
 }
 
 /** The node of the kit's file that stands for `node` in `bay`: in the entrance's bay, its `_door` variant where there is one, else at the seam its `_seam` variant. */
-function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView): string {
+function fileNodeOf(node: string, bay: number, shape: ArkShape, view: ArkView): string {
   const at = view.design.door_position;
   if ((at === 'side' && bay === shape.doorBay) || (at === 'end' && bay === 0)) return WALL_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
   if (at === 'top' && bay === shape.doorBay) return ROOF_DOOR_NODES.has(node) ? node + DOOR_VARIANT : SEAM_NODES.has(node) ? node + SEAM_VARIANT : node;
@@ -363,7 +369,7 @@ function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView
  * is not set: no place for it is guessed. An entrance on top is framed into the roof, so its node
  * stands once the roof over it is on.
  */
-function shownNodes(view: PlayerView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
+function shownNodes(view: ArkView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
   const out: { stage: StageId; node: string; bay: number }[] = [];
   const at = view.design.door_position;
   const entrance = at === 'side' || at === 'end' || at === 'top';
@@ -435,7 +441,7 @@ function piecesOf(shape: ArkShape, nodes: readonly { stage: StageId; node: strin
  * has no stand-in (an entrance, a roof still being laid, the decks below the top, the rooms, the
  * inside coat) stays as bay nodes (the low-detail files).
  */
-function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
+function farOf(view: ArkView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
   const finished = (id: StageId): boolean => view.stages.some((s) => s.stage === id && s.finished);
   if (!finished('frame')) return [...pieces];
   const s = shape.wallTop / HW;
@@ -477,7 +483,7 @@ function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): 
 }
 
 /** The work going on: the first unit not yet built of the stage being built. */
-function workOf(view: PlayerView, shape: ArkShape): ArkWork | null {
+function workOf(view: ArkView, shape: ArkShape): ArkWork | null {
   const info = view.stages.find((s) => s.current) ?? view.stages.find((s) => s.stage === view.currentStage);
   if (!info || info.amount === null || info.finished) return null;
   const s = stepsOf(info.stage, view, shape);
@@ -520,7 +526,7 @@ function workOf(view: PlayerView, shape: ArkShape): ArkWork | null {
 }
 
 /** The ark for a view, or null while the hull's size is not set. */
-export function arkPlan(map: GameMap, view: PlayerView): ArkPlan | null {
+export function arkPlan(map: GameMap, view: ArkView): ArkPlan | null {
   const shape = arkShape(map, view);
   if (!shape) return null;
   const nodes = shownNodes(view, shape);
@@ -552,7 +558,7 @@ export const COAT_STEP = 6.5;
 const COAT_SEED = 0x7a31;
 
 /** The front of the outer coat for a view, or null while no outer coat is being laid. */
-function coatFrontOf(view: PlayerView, shape: ArkShape): CoatFront | null {
+function coatFrontOf(view: ArkView, shape: ArkShape): CoatFront | null {
   const info = view.stages.find((s) => s.stage === 'coating');
   if (!info || info.finished || !info.amount || info.amount <= 0 || info.built <= 0) return null;
   const s = stepsOf('coating', view, shape);
