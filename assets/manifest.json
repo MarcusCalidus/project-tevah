@@ -1,6 +1,71 @@
 {
   "files": [
     {
+      "path": "assets/audio/ambience/birds/birds-forest.m4a",
+      "kind": "ambience",
+      "title": "Birds in a forest (\"Forest #4\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/forest-4-s2749.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). Original as downloaded that day: AMBForst_Forest 4 (ID 2749)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 225.9 s, sha256 bd9b507bdc08ab2abbed65eec3efc596f104ce6bae7575ba6e42bcd21a48e721. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 35 s to 80 s of the original, -5.4 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "15c96c504172d007b6c9909672290d11fe3e5d3665a054518414199535dd586d"
+    },
+    {
+      "path": "assets/audio/ambience/herd/sheep-herd.m4a",
+      "kind": "ambience",
+      "title": "A herd of sheep (\"Sheep Herd\"), 45 seconds for a loop",
+      "source": "https://freesound.org/people/swiftoid/sounds/182508/",
+      "author": "swiftoid; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 182508__swiftoid__sheep-herd.wav, WAV 96 kHz 24 bit stereo, 59.4 s, sha256 568b2fca3c7d89c490b86e7eb171b30a7599a8e0ec306f8a5268f5734b233456. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
+    },
+    {
+      "path": "assets/audio/ambience/leaves/leaves-soft-wind.m4a",
+      "kind": "ambience",
+      "title": "Wind in leaves (\"sweet wind in automn foliage\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/bruno.auzet/sounds/718411/",
+      "author": "bruno.auzet; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 718411__brunoauzet__sweet-wind-in-automn-foliage.wav, WAV 48 kHz 24 bit stereo, 225.6 s, sha256 bd0fe11e682596b014a45e863f23d86b4c1120bee89ebc2cd37c0399bc4a2a87. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "20b78f99cd2edf0b2655b14a629b7f86dd45105ed0261179d94d0ef9a198b05a"
+    },
+    {
+      "path": "assets/audio/ambience/market/market-a.m4a",
+      "kind": "ambience",
+      "title": "The murmur of an outdoor market (\"Outdoor Market #1\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). The page says where it was recorded: the market place of Nogent-le-Rotrou in France. Original as downloaded that day: AMBMrkt_Outdoor market 1 (ID 2728)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 199.0 s, sha256 8b031108d93b07a58eb5ea1abb783e02a8997154cba4000389aea03dc5cf9813. Held back by the maintainer on 2026-12-06 until he had heard the whole cut (decision 139); approved by him by ear on 2026-12-07 (decision 143).",
+      "conversion": "cut to 78 s to 123 s of the original, +3.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "65fe3e72990f67d1d9ee8fd2a602cd0176dfdd63e58b5d959fdcc8ccd42e0152"
+    },
+    {
+      "path": "assets/audio/ambience/water/water-forest-stream.m4a",
+      "kind": "ambience",
+      "title": "A brook in a forest (\"Forest stream\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/gadesound/sounds/653597/",
+      "author": "gadesound; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 653597__gadesound__forest-stream.wav, WAV 48 kHz 24 bit stereo, 75.9 s, sha256 ee6fcdaca72dc1d022c2ebda387a37fe9bce1cb77ca66147af46366c4d90ec26. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 4 s to 34 s of the original, +11.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
+    },
+    {
       "path": "assets/fonts/literata/Literata-VF.woff2",
       "kind": "font",
       "title": "Literata: variable text serif (weight 200 to 900, optical size 7 to 72), upright; the interface's text face: headings, event, report and instruction texts, notes, closing",
@@ -693,7 +758,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "61fdaa87f0458bad1365c4a9457d6f6d18a0f426ba3f79116979820ecf2d10cc"
+      "sha256": "b1a6b78b62cdc00c8991ee8cb59463fb18b6442b8ee25799d73e052eb74c5a49"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -722,7 +787,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e28ff7c793c0fb710242c6f5c320d40e7ca2b9bd8ec218efc31a0c5466f4909e"
+      "sha256": "cd1b5467579c84c1074fc33d8cf621445b5d391cc6275251dcd62a96789af400"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -751,7 +816,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "502d3685a0e080e7c657a244653cf2e65a9f2c3d43d0b98fb23c3fed07bddab1"
+      "sha256": "2c4b40d4608b96b8ee3daa186961079700d1ee0ccdee9a3a34caa6313ed37fae"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -780,7 +845,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "cb887562601216021d42737f5148f26676e933520c003f00b774b3b8973e090d"
+      "sha256": "a6f0be9b88369e24b39591eda00c807bae88caf228e5e618fa2c8783c8ee02c1"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -809,7 +874,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "9090a56b446b24ba071533add10cabcfd3a1c9ce65ef1bf50574e6bd7fdd51f7"
+      "sha256": "4223ef02ee4dd131cc801da4c4f42f40a79a27188546557bb8e63b668d71256e"
     },
     {
       "path": "assets/models/figure_japheth_lod1.glb",
@@ -838,7 +903,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e0b5e61c6d69a8b10a44cc1090391f6635c679a8f0923c527d0f130a51c0d227"
+      "sha256": "08eab7a42a14b91ad978be066bec72c33499459251492db6a278a5c8b689d36c"
     },
     {
       "path": "assets/models/figure_japheth_wife.glb",
@@ -867,7 +932,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "013e5934639dd35d31b8bf5f2d345a40157fe0ce4a794f0cd8812095a3a971a8"
+      "sha256": "7446eff71173011361a218e3fcbe2ded64d0ccd454ff80df0395aa72cc35ad75"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -896,7 +961,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "38b84da088844979efa0dcac7600647dd250dfecc962dc856d5cf7a6c3972877"
+      "sha256": "05f6d60d4b59fa55e678e157c64da98e013b11c86d35cfc173a669de184da0fe"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -935,7 +1000,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "dc39099f966a1607e1ccff06acfdc3c9817edb3114bba8acdd428670323638de"
+      "sha256": "a3641d55f51b692ebb7b34e25b7efa51c15aa8ca0968f40e51c58b01ff826103"
     },
     {
       "path": "assets/models/figure_noah_lod1.glb",
@@ -964,7 +1029,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "5001b4a7ac5556c065ebea78bc5d1a0b85bfc0619538fbbf04c994604690aa0c"
+      "sha256": "d5bb2a1328dda6bc7aad0b3559b8f456fbb9af1700ee57c1c9a5ed36d4357667"
     },
     {
       "path": "assets/models/figure_noah_wife.glb",
@@ -993,7 +1058,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a7d4a10b247a996697d2b4848470c88c9e1797b61da2e733dad2b4b57298ae03"
+      "sha256": "f5637ac452970eefd2ebbe6b60874b81eb080e511d8f12694f9475d9dbedcf4f"
     },
     {
       "path": "assets/models/figure_noah_wife_lod1.glb",
@@ -1022,7 +1087,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "6640a2478ca6ecfc518957ec99955e25cbe0db54d01163fdf4ed2a01f497876a"
+      "sha256": "a9d3762e788cada9d8794c9c7eef5cdb9d35ea11d9e71daa327765d7f1fb306a"
     },
     {
       "path": "assets/models/figure_props.glb",
@@ -1061,7 +1126,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c3ea7542331f2d9d2a737805a1a69211add436a2eb22dba64b41a780504aedb6"
+      "sha256": "eae1f39ed2326cbe12b1668b6ef328cdd56ba29ded977b8b66915eff3f687a2f"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -1090,7 +1155,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "eaf30fe252828bfce3adb718a08b3ee5bdc7550c77a1749c502547d0ff414151"
+      "sha256": "9d677dfe4b7d5d98dec50ab6e4467d6e1d3295e8d12f3fd4ba2609f9ce54042d"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -1119,7 +1184,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8cf64246b3f090e3616c3e45a53f6d034c48b813a521e553f911059473d7390b"
+      "sha256": "b6a7ecdf1f99f40f8bdc6ffdca1abf9f27143a6493dc4f305255e941fc4fbb91"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -1148,7 +1213,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "667faa45c7335452ebfe83b1bb018c5060458626fcb7117d8834910759d0b4f5"
+      "sha256": "db78c8dbbfb60eaf29ab6f775a56840908362805038e583c8437610d43b114f5"
     },
     {
       "path": "assets/models/grass_patch_a.glb",
@@ -1545,7 +1610,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "bb1a44d0c2ef6ce07dc962c8a16e85e9c5d037f949561a374a6ceefbb12cc80e"
+      "sha256": "5b549d472769601d3634dca43a3a9b0cff5fedd10c70cda2e54a82975725a003"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1574,7 +1639,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f537a86578e2063f95b4d2a8c0e0d23dcd58ec60923a0986a655c6a4100fcfc4"
+      "sha256": "2be7f28d8b638838c9b907393fe85186f386d2ff00690b6a821c202f42e5132c"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1603,7 +1668,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d1f3bb76c3f0df2e64eda4d63a88c99acf3f1a5cd2a18c2bc87b4b74247c58b3"
+      "sha256": "0843ed381a062b0a451694728c8eb0b2e31261319394375c50240de1c8092d54"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1632,7 +1697,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "306748cf30132201b2aa0b75c600016bce8b131b8336bcd8a117e7fb084f7abb"
+      "sha256": "3d23cf13e28fb1025ede77413ee9940f0ac38079f834e81a2f77749e2ff10e29"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1661,7 +1726,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d7042899dd461f2a05fad873f102c342ad0e4e7e4c4fe6f8ab374f8831cea99d"
+      "sha256": "b00591838edc56a6c008e3440c2041aa03729a0128195ac14afb9ec8ca52e07c"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1690,7 +1755,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0befd6bec735a7c49e4c113d3c95a3582c9139b43c5cbf4a668506e64068a264"
+      "sha256": "f052aeccd01d09d675589cab4540967de6970cd2b8889a44ec9c2c83f1629170"
     },
     {
       "path": "assets/models/pebbles_a.glb",
@@ -2079,7 +2144,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "5d66902d241d7d6fb6f0a806a2d803f907fe96c42021fc4b2f3a06027be19bac"
+      "sha256": "130b797e408916c113f87bfb3c61a034270201b763b398cc06c900feb2267771"
     },
     {
       "path": "assets/models/villager_herder_lod1.glb",
@@ -2108,7 +2173,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "3a5b0ff451c507f1dd375923176ac36044c46893c2888463cb755a9177060663"
+      "sha256": "e194d396505b2ebe46c7ea1597b0f15a8d781c58ceff3787c1f9356287ca344d"
     },
     {
       "path": "assets/models/villager_man_a.glb",
@@ -2137,7 +2202,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "6087aa9f7bae794781479f5260075392a28484be9e395f539b38db33f2493ce1"
+      "sha256": "1e5b731ed73649c7bb74b198a1102628df7227d0e47b2112f59d513679b01ceb"
     },
     {
       "path": "assets/models/villager_man_a_lod1.glb",
@@ -2166,7 +2231,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "062909bed700d8838a3f0adc213bc6b323ed68dcb8b3570fec3efa75f781f04d"
+      "sha256": "41a072137e6c1645a3f4fed6d7a0d30d1fb643325dc20356669155f0d3a6421d"
     },
     {
       "path": "assets/models/villager_man_b.glb",
@@ -2195,7 +2260,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "bbf2f589c7aa882de86775b44158373e4f8824cdad1260dbfaea5ac61b702683"
+      "sha256": "0952491f3348b9db7cdd491ae50aedff7d8aea850404e57a6fc3634159e81f7b"
     },
     {
       "path": "assets/models/villager_man_b_lod1.glb",
@@ -2224,7 +2289,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d05a9a53e1947ee4aa6f4816a20bdd18db60e09c9b0bd6c8a1d18a3b2a7d3534"
+      "sha256": "93f874d99353c9584bcaeca59475f6411ac85671423c2f3aa7c73051ae718f65"
     },
     {
       "path": "assets/models/villager_man_c.glb",
@@ -2253,7 +2318,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "afdd2021df02e18f83b1094e88e078a17f20c010479bb038d1167c83a7c50df8"
+      "sha256": "f5f03425e7d5e75092f52555e80684aff99807f7ae1f0bafb6e511a4d645b22b"
     },
     {
       "path": "assets/models/villager_man_c_lod1.glb",
@@ -2282,7 +2347,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "eaa7ae0ec722a51c35ebeefa8fdb8350fd174baf4ecbd09266dfda45c3c65377"
+      "sha256": "af04d6f1260fcd4bd5c9b310ea8038c3c249b1786300a239d7f2606276a3d6ac"
     },
     {
       "path": "assets/models/villager_man_d.glb",
@@ -2311,7 +2376,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "0cb200126b9c1db6acb07b60c9f3c875f095f6673606373fa33969d6fd13bee8"
+      "sha256": "28a4676e93dd7e9cbb15ec19c36fd07d1663ff782bed7ea0ea6639af31d4f6b0"
     },
     {
       "path": "assets/models/villager_man_d_lod1.glb",
@@ -2340,7 +2405,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a15b0cc8c1efe42ceb10394422ae1fbf0fd2340d1cf2a6dbb3f118aea9ac79d1"
+      "sha256": "f9939ec82deda3ba98e4eae10972e696dab6622df6d0d2fa01ba9cc3d25307aa"
     },
     {
       "path": "assets/models/villager_moves.glb",
@@ -2379,7 +2444,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "4e331f0b05b7e419f5895849d42d628822e1622c5c65865ac0c4e0241eac003b"
+      "sha256": "694ed13cbb0eb9f36dd5da0974172610ed2868595b0cbca840e251ade3bb9fda"
     },
     {
       "path": "assets/models/villager_smith_lod1.glb",
@@ -2408,7 +2473,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "710cf375c7b6fc2bc85215cb3c584764c9e0093bab4af35b315454dfcbbeb1a2"
+      "sha256": "7b155a9051ae168505b22bf86074305923e5af10882b3c5fa0b5e14b87203eb7"
     },
     {
       "path": "assets/models/villager_woman_a.glb",
@@ -2437,7 +2502,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e29de1ff83bf37a7d73ed23f31ad0f3d297609a3b3f64be1dba11138110d926f"
+      "sha256": "b8e46c67f461f1da94654fe681e682257049e1a0e6b4e4f245a5269cafd6dd1b"
     },
     {
       "path": "assets/models/villager_woman_a_lod1.glb",
@@ -2466,7 +2531,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "c9b19bc1736604ce57d0fc5f408cdbb51109a7c52e209b2c0fa3a61ecaa701c3"
+      "sha256": "d0077b5ffa480b0e5de20e11fa1af1935d5fdfad315b8fa590dd9eeb6ccc8e5c"
     },
     {
       "path": "assets/models/villager_woman_b.glb",
@@ -2495,7 +2560,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "668aa06446f4d5423628bf2996c2578fb8577893549331216df063d1dd205832"
+      "sha256": "2c861242b919e445ce1cdb4d420748da11b70ddf0477005efffa43f788930435"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -2524,7 +2589,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "82c7c34285efd7953668b48e008e3b4bf49e74d5e8cd64b6f9da2fd5e5f9d33f"
+      "sha256": "932930477fe86db4de8596d52bbc1a8c4723ce27774371d9c039606e01ebf34d"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -2553,7 +2618,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "dab3bdd96090e630396d6ba00bee1082d069bfc57bb91b2a26eb95d7b59e48c4"
+      "sha256": "0d03ef653b45c501772a5a3d27ea3aa709d1cd972c7485c4ba3a1422eb7b0e01"
     },
     {
       "path": "assets/models/villager_woman_c_lod1.glb",
@@ -2582,7 +2647,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "be2ebfd9d50b3884384ef126527e54695ab58385897b8c3a46dbd40251538de9"
+      "sha256": "ec38e00e73f5d310151dd2aca7e19de6a03260b433327e68b961bc88e6c85ebe"
     },
     {
       "path": "assets/models/villager_woman_d.glb",
@@ -2611,7 +2676,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "b4b05302d36ce34420b5ccb615ef1e90d4d213cc73b8a26f448dcaea19239583"
+      "sha256": "b39bbddee6429ca8620d6634b799fda2c09a3acf569d514ce68246e52a2cf029"
     },
     {
       "path": "assets/models/villager_woman_d_lod1.glb",
@@ -2640,7 +2705,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "dc69bc1730e4df3c76828a4bbd51df6d9e2a71b398c12d16d9fa9a24370ee2c5"
+      "sha256": "5656a115fde1f8a6a365acaec1ce2a94e41c39e63319e737f39aa10bd45cfe4b"
     },
     {
       "path": "assets/models/wall_end.glb",
@@ -2949,7 +3014,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_ham.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -2967,7 +3032,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "7d22c262cbf845175247ccc964216c82e80efdeb5042c2361656d4ba66be3e6b"
+      "sha256": "fbe850315c8191d72f68ca00690421626ec7f0aca65445fa213d65ba40a93f10"
     },
     {
       "path": "assets/textures/portraits/portrait_ham_wife.webp",
@@ -2976,7 +3041,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_ham_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -2994,7 +3059,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "62b83a62ba3e4b8920ad15ed44785470fda4b3bf6d93e606fb1b5232dc0f8d9d"
+      "sha256": "87361e171c873d1fb9d741d1c8ab081f739cb1919ce7a50fba0820c249af2cf9"
     },
     {
       "path": "assets/textures/portraits/portrait_japheth.webp",
@@ -3003,7 +3068,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_japheth.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3021,7 +3086,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "ca339703bb3193c54033d8b644311fc2375d2f90bae2d081f649ed0dbc81cbb4"
+      "sha256": "c4b936cab1c6e2dbc48dd118bd36d144cfa2c5ba274cbb43ca48188dc35105e0"
     },
     {
       "path": "assets/textures/portraits/portrait_japheth_wife.webp",
@@ -3030,7 +3095,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_japheth_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3048,7 +3113,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "ea841a728b7b27d34c9ab3a2f4f79f5bce4d450c8af56b264536a188e94eb4a0"
+      "sha256": "0d3d6b8706dab77afc8ac27bdd02d848a02fee15224c8ef1b96ef59f2a874f76"
     },
     {
       "path": "assets/textures/portraits/portrait_noah.webp",
@@ -3057,7 +3122,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_noah.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3075,7 +3140,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "c19e3fd635c2e50ffda45a302c7089307293abe821938d1f29a94dbdb6c2e3f1"
+      "sha256": "7613e8d8fa94a0f8630d597be45da960d0e961dc1f6863697aabe3c92506928d"
     },
     {
       "path": "assets/textures/portraits/portrait_noah_wife.webp",
@@ -3084,7 +3149,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_noah_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3102,7 +3167,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "1bcd8275e2d8442cfd0d9d22b99630d8328d71ad3ccaeb28fa4911ac51aedd8c"
+      "sha256": "ccead3bb9ac7a68cbb0f7efb3cfc192da9c1ee3778222fc2d3d153f0c195128f"
     },
     {
       "path": "assets/textures/portraits/portrait_shem.webp",
@@ -3111,7 +3176,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_shem.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3129,7 +3194,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "d56acb4f0e096c28b3445ba8f37b58bc9990595d091a4cb685d6896810f79bb7"
+      "sha256": "944610dc88547bee5b0e2a094f124d5e46a1b79eba482ab3dd81cafed39a364e"
     },
     {
       "path": "assets/textures/portraits/portrait_shem_wife.webp",
@@ -3138,7 +3203,7 @@
       "source": "tools/blender/portraits.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
+      "date": "2026-12-08",
       "conversion": "rendered from assets/models/figure_shem_wife.glb (standing, first frame) on the palette's forestFloor, written as WebP quality 82",
       "builtOn": [
         {
@@ -3156,7 +3221,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "d506f059a7cbcf3e6a719e8d929b66539b61dea14f82ca621e70a3665c40d561"
+      "sha256": "6ac1368462315a151e00e5d923d3fee46d0cf91f4803908e6e039cac1bb065a0"
     },
     {
       "path": "assets/textures/rock/rock_color.webp",
@@ -3379,71 +3444,6 @@
       "date": "2026-12-05",
       "conversion": "cwebp -q 75 -metadata none from rough_wood_rough_1k.jpg (original not kept in the repository)",
       "sha256": "cf3a0da4c41b0fd208718646df23b3596dbf1ecd217e06e3b151355f3deefcd5"
-    },
-    {
-      "path": "assets/audio/ambience/water/water-forest-stream.m4a",
-      "kind": "ambience",
-      "title": "A brook in a forest (\"Forest stream\"), 30 seconds for a loop",
-      "source": "https://freesound.org/people/gadesound/sounds/653597/",
-      "author": "gadesound; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 653597__gadesound__forest-stream.wav, WAV 48 kHz 24 bit stereo, 75.9 s, sha256 ee6fcdaca72dc1d022c2ebda387a37fe9bce1cb77ca66147af46366c4d90ec26. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 4 s to 34 s of the original, +11.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
-    },
-    {
-      "path": "assets/audio/ambience/leaves/leaves-soft-wind.m4a",
-      "kind": "ambience",
-      "title": "Wind in leaves (\"sweet wind in automn foliage\"), 30 seconds for a loop",
-      "source": "https://freesound.org/people/bruno.auzet/sounds/718411/",
-      "author": "bruno.auzet; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 718411__brunoauzet__sweet-wind-in-automn-foliage.wav, WAV 48 kHz 24 bit stereo, 225.6 s, sha256 bd0fe11e682596b014a45e863f23d86b4c1120bee89ebc2cd37c0399bc4a2a87. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "20b78f99cd2edf0b2655b14a629b7f86dd45105ed0261179d94d0ef9a198b05a"
-    },
-    {
-      "path": "assets/audio/ambience/birds/birds-forest.m4a",
-      "kind": "ambience",
-      "title": "Birds in a forest (\"Forest #4\"), 45 seconds for a loop",
-      "source": "https://bigsoundbank.com/forest-4-s2749.html",
-      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). Original as downloaded that day: AMBForst_Forest 4 (ID 2749)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 225.9 s, sha256 bd9b507bdc08ab2abbed65eec3efc596f104ce6bae7575ba6e42bcd21a48e721. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 35 s to 80 s of the original, -5.4 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "15c96c504172d007b6c9909672290d11fe3e5d3665a054518414199535dd586d"
-    },
-    {
-      "path": "assets/audio/ambience/herd/sheep-herd.m4a",
-      "kind": "ambience",
-      "title": "A herd of sheep (\"Sheep Herd\"), 45 seconds for a loop",
-      "source": "https://freesound.org/people/swiftoid/sounds/182508/",
-      "author": "swiftoid; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 182508__swiftoid__sheep-herd.wav, WAV 96 kHz 24 bit stereo, 59.4 s, sha256 568b2fca3c7d89c490b86e7eb171b30a7599a8e0ec306f8a5268f5734b233456. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
-    },
-    {
-      "path": "assets/audio/ambience/market/market-a.m4a",
-      "kind": "ambience",
-      "title": "The murmur of an outdoor market (\"Outdoor Market #1\"), 45 seconds for a loop",
-      "source": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
-      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). The page says where it was recorded: the market place of Nogent-le-Rotrou in France. Original as downloaded that day: AMBMrkt_Outdoor market 1 (ID 2728)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 199.0 s, sha256 8b031108d93b07a58eb5ea1abb783e02a8997154cba4000389aea03dc5cf9813. Held back by the maintainer on 2026-12-06 until he had heard the whole cut (decision 139); approved by him by ear on 2026-12-07 (decision 143).",
-      "conversion": "cut to 78 s to 123 s of the original, +3.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "65fe3e72990f67d1d9ee8fd2a602cd0176dfdd63e58b5d959fdcc8ccd42e0152"
     }
   ],
   "buildInputs": [

@@ -15,50 +15,51 @@ interface Look {
   readonly skin: string;
   readonly hair: string;
   readonly garment: string;
-  /** A head cloth (the wives) or a cap (the sons), or nothing. */
-  readonly cover: 'veil' | 'cap' | 'none';
-  readonly coverColour: string;
+  /** Open flowing hair (the wives) or short hair (the men). */
+  readonly longHair: boolean;
+  /** A woven headband (clearly visible over the hair) or none. */
+  readonly band: string | null;
   readonly beard: boolean;
 }
 
 /**
- * Where the head lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face, beard and, for the wives,
- * the head cloth. All eight pictures are rendered with one camera, so one box serves. The numbers are the union of what was measured
+ * Where the head lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face, beard and
+ * headband. All eight pictures are rendered with one camera, so one box serves. The numbers are the union of what was measured
  * on the eight pictures (the part of the picture that is not the flat green ground, from the crown down to 0.6 of the height: left
- * 0.254, right 0.859, top 0.102; the lowest chin is at 0.668), widened a little. A test in tests/e2e/play.spec.ts measures the pictures
- * again and fails when a head reaches outside this box. Nothing of the interface may cover it: the order's badge hangs below it, at
- * the tile's corner, and a second test measures the badge against this box.
+ * 0.254, right 0.746, top 0.094; the lowest beard tip is at 0.72), widened a little. A test in tests/e2e/play.spec.ts measures
+ * the pictures again and fails when a head reaches outside this box. Nothing of the interface may cover it: the order's badge
+ * hangs below it, at the tile's corner, and a second test measures the badge against this box.
  */
-export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.88, y1: 0.72 } as const;
+export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.77, y1: 0.74 } as const;
 
 const v = (name: string): string => `var(--tevah-${name})`;
 
 const LOOKS: Readonly<Record<MemberId, Look>> = {
-  noah: { skin: v('wall-light'), hair: v('paper'), garment: v('stone'), cover: 'none', coverColour: v('paper'), beard: true },
-  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('soil-light'), cover: 'veil', coverColour: v('sand-shade'), beard: false },
-  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), cover: 'cap', coverColour: v('sand'), beard: true },
-  shem_wife: { skin: v('wall'), hair: v('soil-shade'), garment: v('needle-light'), cover: 'veil', coverColour: v('stone'), beard: false },
-  ham: { skin: v('soil-light'), hair: v('dusk'), garment: v('household'), cover: 'cap', coverColour: v('earth'), beard: true },
-  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), cover: 'veil', coverColour: v('needle-shade'), beard: false },
-  japheth: { skin: v('wall-pale'), hair: v('household-shade'), garment: v('store'), cover: 'none', coverColour: v('paper'), beard: true },
-  japheth_wife: { skin: v('wall-light'), hair: v('soil-shade'), garment: v('soil'), cover: 'veil', coverColour: v('needle-deep'), beard: false },
+  noah: { skin: v('wall-light'), hair: v('paper'), garment: v('stone'), longHair: false, band: v('soil-shade'), beard: true },
+  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('sand'), longHair: true, band: v('paper'), beard: false },
+  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), longHair: false, band: v('paper'), beard: true },
+  shem_wife: { skin: v('wall'), hair: v('soil-shade'), garment: v('needle-light'), longHair: true, band: null, beard: false },
+  ham: { skin: v('soil-light'), hair: v('dusk'), garment: v('household'), longHair: false, band: null, beard: true },
+  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), longHair: true, band: v('store'), beard: false },
+  japheth: { skin: v('wall-pale'), hair: v('household-shade'), garment: v('store'), longHair: false, band: null, beard: true },
+  japheth_wife: { skin: v('wall-pale'), hair: v('store'), garment: v('needle-shade'), longHair: true, band: null, beard: false },
 };
 
 function bust(look: Look): string {
   const body = `<path d="M6 64 C6 50 16 45 32 45 C48 45 58 50 58 64 Z" style="fill:${look.garment}"/>` +
     `<path d="M26 44 L38 44 L36 52 L28 52 Z" style="fill:${look.skin}"/>` +
     `<rect x="27" y="38" width="10" height="9" rx="3" style="fill:${look.skin}"/>`;
+  const backHair = look.longHair
+    ? `<path d="M19 48 C18 32 20 14 32 13 C44 14 46 32 45 48 L39 48 C41 38 41 28 39 24 C36 21 28 21 25 24 C23 28 23 38 25 48 Z" style="fill:${look.hair}"/>`
+    : '';
   const head = `<ellipse cx="32" cy="29" rx="10.5" ry="12.5" style="fill:${look.skin}"/>`;
-  const hair = look.cover === 'none' ? `<path d="M21.5 27 C21 16 27 12.5 32 12.5 C38 12.5 43.5 16 42.5 27 C40 21 24 21 21.5 27 Z" style="fill:${look.hair}"/>` : '';
+  const hair = `<path d="M21.5 27 C21 16 27 12.5 32 12.5 C38 12.5 43.5 16 42.5 27 C40 21 24 21 21.5 27 Z" style="fill:${look.hair}"/>`;
   const beard = look.beard ? `<path d="M22.5 31 C23 42 28 45 32 45 C36 45 41 42 41.5 31 C38 36 26 36 22.5 31 Z" style="fill:${look.hair}"/>` : '';
-  const cover =
-    look.cover === 'veil'
-      ? `<path d="M18 46 C16 30 19 14 32 13 C45 14 48 30 46 46 L40 46 C42 36 42 27 40 24 C36 21 28 21 24 24 C22 27 22 36 24 46 Z" style="fill:${look.coverColour}"/>`
-      : look.cover === 'cap'
-        ? `<path d="M21 24 C21 14 27 11 32 11 C38 11 43 14 43 24 C38 20 26 20 21 24 Z" style="fill:${look.coverColour}"/>`
-        : '';
+  const band = look.band
+    ? `<path d="M21 22.5 Q32 19.5 43 22.5 L42.5 25.5 Q32 22.5 21.5 25.5 Z" style="fill:${look.band}"/>`
+    : '';
   const face = `<path d="M28 29.5 H29.6 M34.4 29.5 H36" style="stroke:${v('dusk')};stroke-width:1.4;stroke-linecap:round;fill:none"/>`;
-  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="portrait-bust" preserveAspectRatio="xMidYMax slice">${body}${head}${face}${beard}${hair}${cover}</svg>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="portrait-bust" preserveAspectRatio="xMidYMax slice">${body}${backHair}${head}${face}${beard}${hair}${band}</svg>`;
 }
 
 /** Which rendered portraits have arrived (the browser then has them in memory). */

@@ -1395,14 +1395,14 @@ test('the round button of the season card has a picture of its own, not the year
  * the picture's checksum: a portrait that is rendered again no longer matches, and the test fails until its chin is measured again.
  */
 const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: string }>> = {
-  noah: { y: 0.7, sha256: 'c19e3fd635c2e50ffda45a302c7089307293abe821938d1f29a94dbdb6c2e3f1' },
-  noah_wife: { y: 0.6, sha256: '1bcd8275e2d8442cfd0d9d22b99630d8328d71ad3ccaeb28fa4911ac51aedd8c' },
-  shem: { y: 0.68, sha256: 'd56acb4f0e096c28b3445ba8f37b58bc9990595d091a4cb685d6896810f79bb7' },
-  shem_wife: { y: 0.6, sha256: 'd506f059a7cbcf3e6a719e8d929b66539b61dea14f82ca621e70a3665c40d561' },
-  ham: { y: 0.67, sha256: '7d22c262cbf845175247ccc964216c82e80efdeb5042c2361656d4ba66be3e6b' },
-  ham_wife: { y: 0.6, sha256: '62b83a62ba3e4b8920ad15ed44785470fda4b3bf6d93e606fb1b5232dc0f8d9d' },
-  japheth: { y: 0.63, sha256: 'ca339703bb3193c54033d8b644311fc2375d2f90bae2d081f649ed0dbc81cbb4' },
-  japheth_wife: { y: 0.6, sha256: 'ea841a728b7b27d34c9ab3a2f4f79f5bce4d450c8af56b264536a188e94eb4a0' },
+  noah: { y: 0.72, sha256: '7613e8d8fa94a0f8630d597be45da960d0e961dc1f6863697aabe3c92506928d' },
+  noah_wife: { y: 0.58, sha256: 'ccead3bb9ac7a68cbb0f7efb3cfc192da9c1ee3778222fc2d3d153f0c195128f' },
+  shem: { y: 0.69, sha256: '944610dc88547bee5b0e2a094f124d5e46a1b79eba482ab3dd81cafed39a364e' },
+  shem_wife: { y: 0.58, sha256: '6ac1368462315a151e00e5d923d3fee46d0cf91f4803908e6e039cac1bb065a0' },
+  ham: { y: 0.69, sha256: 'fbe850315c8191d72f68ca00690421626ec7f0aca65445fa213d65ba40a93f10' },
+  ham_wife: { y: 0.58, sha256: '87361e171c873d1fb9d741d1c8ab081f739cb1919ce7a50fba0820c249af2cf9' },
+  japheth: { y: 0.69, sha256: 'c4b936cab1c6e2dbc48dd118bd36d144cfa2c5ba274cbb43ca48188dc35105e0' },
+  japheth_wife: { y: 0.58, sha256: '0d3d6b8706dab77afc8ac27bdd02d848a02fee15224c8ef1b96ef59f2a874f76' },
 };
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
