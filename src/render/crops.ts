@@ -46,6 +46,12 @@ const ROWS_IN = 0.004;
 const CLUMP = 0.55;
 const WIDTH_VARY = 0.3;
 const GAP_SHARE = 0.16;
+/**
+ * A stretch of row shorter than this is left out (world units: 2 m; a ninth of the round of step 24's
+ * third review): where a row only just reaches into the soil at a plot's edge, a stub of a few points
+ * stood there by itself.
+ */
+export const ROW_LEAST = 0.1;
 
 type RowPoint = { x: number; z: number; y: number; h: number; w: number; t: number };
 
@@ -58,6 +64,8 @@ export class Crops {
   private readonly heights: HeightGrid;
   private readonly material: MeshStandardMaterial;
   private key = '';
+  /** The stretches of row the last build drew (their lengths, world units) and how many it left out as too short (ROW_LEAST): for the tests. */
+  readonly stretches = { drawn: [] as number[], short: 0 };
 
   constructor(map: GameMap, heights: HeightGrid) {
     this.map = map;
@@ -81,6 +89,8 @@ export class Crops {
     const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}:${around(h)}:${pieceVersion(this.map, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
+    this.stretches.drawn.length = 0;
+    this.stretches.short = 0;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };
     const plots = features(this.map).plots;
     const spacing = furrowSpacing(scale);
@@ -114,7 +124,9 @@ export class Crops {
         let run: RowPoint[] = [];
         let runKind: RowKind = look;
         const flush = (): void => {
-          if (run.length >= 3) {
+          if (run.length >= 3 && (run.length - 1) * STEP < ROW_LEAST) this.stretches.short++;
+          if (run.length >= 3 && (run.length - 1) * STEP >= ROW_LEAST) {
+            this.stretches.drawn.push((run.length - 1) * STEP);
             // Each row thins out at its ends instead of stopping square.
             const n = run.length;
             run = run.map((p, i) => ({ ...p, h: p.h * Math.min(1, (Math.min(i, n - 1 - i) + 0.5) / 3) }));
