@@ -18,7 +18,7 @@
 
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
-import { hiddenByTrees } from './sight.ts';
+import { coverKey, hiddenByTrees } from './sight.ts';
 import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
@@ -809,26 +809,70 @@ export interface SiteWork {
  * pot.
  */
 export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
-  // A pure function of the map, the view and the stations in use: worked out once per view object.
-  let byView = siteCache.get(map);
-  if (!byView) siteCache.set(map, (byView = new WeakMap()));
-  let byBusy = byView.get(view);
-  if (!byBusy) byView.set(view, (byBusy = new Map()));
+  // A pure function of the map, what `siteKey` reads of the view and the stations in use: worked out
+  // once per key (a new view object each tick of the engine in ticks finds the layout it already has).
+  let keys = siteKeys.get(map);
+  if (!keys) siteKeys.set(map, (keys = new WeakMap()));
+  let viewKey = keys.get(view);
+  if (viewKey === undefined) keys.set(view, (viewKey = siteKey(map, view)));
+  let byKey = siteCache.get(map);
+  if (!byKey) siteCache.set(map, (byKey = new Map()));
+  let byBusy = byKey.get(viewKey);
+  if (byBusy) byKey.delete(viewKey);
+  else byBusy = new Map();
+  // The latest keys first out last: a few kept (a step back, a plan given and taken back).
+  byKey.set(viewKey, byBusy);
+  for (const old of byKey.keys()) {
+    if (byKey.size <= SITE_KEYS_KEPT) break;
+    byKey.delete(old);
+  }
   const key = `${busy.hew.map(Number).join('')}:${busy.boil.map(Number).join('')}`;
   let hit = byBusy.get(key);
   if (!hit) {
     // The layout does not depend on who works where: the stations in use only add their gear.
     let bare = byBusy.get('');
     if (!bare) byBusy.set('', (bare = layOutSite(map, view)));
-    const shownAlready = (q: StationPlace): boolean => bare.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y);
-    const used = bare.stations.filter((q) => (q.kind === 'hewing' ? busy.hew[q.index] : busy.boil[q.index]) === true && !shownAlready(q));
-    hit = used.length === 0 ? bare : { ...bare, gear: [...bare.gear, ...used.map((q): GearPlace => ({ kind: q.kind, level: 0, x: q.x, y: q.y, rotation: 0, halfX: q.halfX, halfY: q.halfY }))] };
+    hit = withBusy(bare, busy);
     byBusy.set(key, hit);
   }
   return hit;
 }
 
-const siteCache = new WeakMap<GameMap, WeakMap<PlayerView, Map<string, SiteWork>>>();
+/** The layout with the gear of the stations in use added. */
+function withBusy(bare: SiteWork, busy: SiteBusy): SiteWork {
+  const shownAlready = (q: StationPlace): boolean => bare.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y);
+  const used = bare.stations.filter((q) => (q.kind === 'hewing' ? busy.hew[q.index] : busy.boil[q.index]) === true && !shownAlready(q));
+  return used.length === 0 ? bare : { ...bare, gear: [...bare.gear, ...used.map((q): GearPlace => ({ kind: q.kind, level: 0, x: q.x, y: q.y, rotation: 0, halfX: q.halfX, halfY: q.halfY }))] };
+}
+
+const siteCache = new WeakMap<GameMap, Map<string, Map<string, SiteWork>>>();
+const siteKeys = new WeakMap<GameMap, WeakMap<PlayerView, string>>();
+/** How many layouts (by key) are kept. */
+const SITE_KEYS_KEPT = 8;
+
+/**
+ * Everything the building ground's layout (`siteWork`, without the stations in use) reads of a view,
+ * as a key: two views with the same key are laid out alike. The design (the hull's size and place,
+ * the entrance); of the stages only what the plan makes of them that the layout uses (the work going
+ * on: stage, step, bay, staging level, kind; whether the side entrance stands; whether every stage
+ * is done); the stocks in the steps the layout shows them in, not as amounts (the piles of logs, the
+ * stacks of beams, the size of the raw tar's heap, whether pitch is at the site to a tenth, as the
+ * strip shows it); and which woods stand where they could hide a place from the camera. Nothing else
+ * of the view is read: not the members, the season or the fields. In the engine in ticks the stocks
+ * and the stages' progress change on every tick; the key changes only when one of them crosses a
+ * step the layout shows.
+ */
+export function siteKey(map: GameMap, view: PlayerView): string {
+  const plan = arkPlan(map, view);
+  const stock = view.stock;
+  const door = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
+  return JSON.stringify([view.design, plan ? plan.work : null, door, view.currentStage, logPiles(stock.logs), beamStacks(stock.beams), tarHeapSize(stock.rawTar), shown(stock.pitch), coverKey(map, view)]);
+}
+
+/** The layout worked out afresh, without the cache (for the unit tests: the cache gives the same). */
+export function siteWorkFresh(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+  return withBusy(layOutSite(map, view), busy);
+}
 
 function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   const g = buildingGround(map);
