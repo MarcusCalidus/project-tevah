@@ -473,7 +473,9 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit. Step 21 added the open
     // alerts, each member's yes and recall, and whether an alert concerns anybody to the state; the
-    // run itself did not change (with those left out, the text still gives step 20's 55b63406).
-    expect(fnv1a(JSON.stringify(s))).toBe('7c8e3ba7');
+    // run itself did not change (with those left out, the text still gives step 20's 55b63406). The
+    // lead's cure of 2026-12-08 changed the run (7c8e3ba7 before): a farmer decides anew at a season's
+    // first tick and sets out only for field work that can begin before the season ends.
+    expect(fnv1a(JSON.stringify(s))).toBe('e31419ca');
   });
 });

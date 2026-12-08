@@ -179,6 +179,37 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
 }
 
 /**
+ * Step 21 (rules section 4: the player's actions take effect at once; section 8: a farmer's work
+ * belongs to its season): a member on a way, past its start, who has a new target walks towards it
+ * from the next tick: on along the stretch and the way from its end, or, where that takes fewer ticks,
+ * back along the stretch (turning round on it, as at a closed border) and the way from the hex they
+ * came from; on equal ticks, on. A stretch into land closed to them is not taken. `none` where no way
+ * leads to the target from either end: the walk is left as it is.
+ */
+export function redirect(w: Working, m: WorkingMember, target: number): 'set' | 'none' {
+  if (m.where.kind !== 'way') throw new Error('redirect_at_a_place');
+  const net = networkFor(w, m);
+  const loaded = m.load !== null;
+  const hurry = m.recall !== null;
+  const { from, to, mm } = m.where;
+  const length = stretchLength(from, to);
+  const on = closedFor(w, m, to) ? null : wayBetween(net, to, target);
+  const back = closedFor(w, m, from) ? null : wayBetween(net, from, target);
+  const onTicks = on ? ticksAlong([from, ...on], mm, loaded, hurry) : Infinity;
+  const backTicks = back ? ticksAlong([to, ...back], length - mm, loaded, hurry) : Infinity;
+  if (on && onTicks <= backTicks) {
+    m.route = on.slice(1);
+    return 'set';
+  }
+  if (back) {
+    m.where = { kind: 'way', from: to, to: from, mm: length - mm };
+    m.route = back.slice(1);
+    return 'set';
+  }
+  return 'none';
+}
+
+/**
  * One tick of walking for a member on a way (rules section 3).
  * - Where the stretch ahead leads into land that is closed to them (a region that has just become
  *   `unsafe`, or `threatened` and not theirs), they turn round at once, on the stretch, and take the

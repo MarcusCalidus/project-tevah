@@ -11,7 +11,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { checkOrderIn, errandOf, orderOf, orderThreat } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
-import { carryOut } from './members.ts';
+import { carryOut, decideAgain } from './members.ts';
 import { headHome, hurryHome, nextStep } from './priority.ts';
 import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
@@ -258,15 +258,10 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
   m.role = role;
   m.zone = zone;
   m.job = { claim: null, walkTicks: 0, field: m.job.field };
-  if (m.where.kind === 'way') {
-    // They finish the stretch they are on and take the new role up from its end.
-    m.route = [];
-    m.doing = role === null ? 'walk_home' : 'walk_to_work';
-    m.why = role === null ? 'no_role' : null;
-  } else {
-    // The next step is decided at once, so that the view shows it while the game is paused; no time passes.
-    carryOut(w, m, nextStep(w, m), false, new Set());
-  }
+  // The next step is decided at once, so that the view shows it while the game is paused; no time
+  // passes. A member on a way walks towards the new work from the next tick (step 21: on along the
+  // stretch, or back along it where that is shorter).
+  decideAgain(w, m, false, new Set());
   return { ok: true, state: stateOf(w) };
 }
 

@@ -16,8 +16,9 @@ import { claimedByOthers, cropLeft, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
-import { setOff, walkTick } from './walk.ts';
+import { redirect, setOff, walkTick } from './walk.ts';
 import { currentOf, factsOf } from './stages.ts';
+import { ticksIntoSeason } from './time.ts';
 import { hexOfMember, withinReach } from './zones.ts';
 
 export { layDown } from './draft.ts';
@@ -38,9 +39,16 @@ export function membersStep(base: RtState): { readonly state: RtState; readonly 
   const w = working(base);
   w.ticking = true;
   const moved = new Set<WorkingMember>();
+  const seasonBegins = ticksIntoSeason(w.base.tick) === 0;
   for (const m of w.members) {
     if (m.where.kind === 'way') {
       headHome(w, m);
+      // Step 21 (rules section 8): a farmer's work belongs to its season. A farmer on the way to work
+      // decides anew at a season's first tick, as the new season's work and the fields stand.
+      if (seasonBegins && m.role === 'farmer' && m.doing === 'walk_to_work' && m.order === null && m.recall === null) {
+        decideAgain(w, m, true, moved);
+        continue;
+      }
       moved.add(m);
       moveOn(w, m);
     } else {
@@ -108,6 +116,42 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
     if (again) carryOut(w, m, nextStep(w, m), walk, moved, false);
     return;
   }
+  if (walk) {
+    moved.add(m);
+    moveOn(w, m);
+  }
+}
+
+/**
+ * Step 21: a member's next step decided anew, wherever they stand (rules section 4: a role or a zone
+ * given takes effect at once; section 8: a farmer's walk at a season's first tick). At a place, or on a
+ * way at its very start (they stand at the hex they set off from), as `carryOut` does. On a way, they
+ * walk towards the step's place from the next tick (`redirect`): the target of a walk, home for an idle
+ * step that waits at home, and otherwise the hex they are nearer to, where they decide again; where no
+ * way leads there, they finish the stretch and decide at its end. What they carry stays with them (a
+ * load is never lost: the caller has laid down what the new task does not bring in). With `walk`, they
+ * walk in this tick.
+ */
+export function decideAgain(w: Working, m: WorkingMember, walk: boolean, moved: Set<WorkingMember>): void {
+  const map = getMap();
+  if (m.where.kind === 'way' && m.where.mm === 0) {
+    m.where = { kind: 'place', hex: m.where.from };
+    m.route = [];
+  }
+  if (m.where.kind === 'place') {
+    carryOut(w, m, nextStep(w, m), walk, moved);
+    return;
+  }
+  const step = nextStep(w, m);
+  const here = hexOfMember(m);
+  const target = step.kind === 'go' ? step.target : step.kind === 'idle' && step.home ? map.home : here;
+  m.why = step.why;
+  m.doing = step.kind === 'go' ? step.doing : target === map.home ? 'walk_home' : 'walk_to_work';
+  const hauling = step.kind === 'go' && (step.doing === 'walk_to_pile' || step.doing === 'carry');
+  const walkTicks = hauling ? m.job.walkTicks : 0;
+  if (m.job.claim !== null || m.job.walkTicks !== walkTicks) m.job = { ...m.job, claim: null, walkTicks };
+  if (step.kind === 'go' && step.claim) m.job = { ...m.job, claim: step.claim };
+  if (redirect(w, m, target) === 'none') m.route = [];
   if (walk) {
     moved.add(m);
     moveOn(w, m);

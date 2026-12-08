@@ -368,6 +368,10 @@ export function cropLeft(w: Working, f: RtField): number {
  * In `fallow`, or when the fields need nothing: carry in what is bundled, then store if that is
  * possible, otherwise hew at the building ground, otherwise wait. In `fallow` no walk is begun that
  * could not be back at the fields when `sowing` begins, and the farmer goes to them in time.
+ * Step 21: the season's work belongs to its season. A farmer sets out only for a field whose work can
+ * begin before the season ends (the walk there takes fewer ticks than are left of it); when no field of
+ * the zone can be reached in time, the fields need nothing in this season. A farmer on the way decides
+ * anew at a season's first tick (members.ts).
  */
 function farmer(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
@@ -384,7 +388,9 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   };
   const workAt = (list: readonly RtField[], doing: 'sow' | 'tend' | 'reap'): Step | null => {
     if (list.some((f) => f.hex === here)) return work(doing);
-    const target = nearestOf(list);
+    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+    const inTime = list.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) < left);
+    const target = nearestOf(inTime);
     return target === null ? null : go(target, 'walk_to_work');
   };
   const season = seasonOfTick(w.base.tick);

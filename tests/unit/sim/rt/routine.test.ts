@@ -496,15 +496,17 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     // from tick 0, two fellers in the home valley's woods, two haulers, a hewer. Nothing else.
     // Measured: no failure; something sown in each of the twelve sowing seasons (15.6 in year 1, the
     // evening of the start taking the first 120 ticks of it; 20 to 38 after); the larder's lowest
-    // value 10.95, at the end of year 3 (the fallow before the first evening on the calendar, after
-    // the meal and the spoilage).
+    // value 18.42, at the end of season 5 (the growing season of year 2, before its harvest), after
+    // the meal and the spoilage. (Step 20 measured 10.95 at the end of year 3; since step 21 a farmer
+    // sets out only for work that can begin before the season ends, and decides anew at a season's
+    // first tick, so that the tending is no longer missed.)
     const m = sowingAndLarder();
     const { state, events } = play(carefulGame(1), 48 * SEASON_TICKS, {}, m.each);
     expect(state.tick).toBe(48 * SEASON_TICKS);
     expect(m.sown).toHaveLength(12);
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
-    expect(m.lowest.larder).toBeCloseTo(10.95, 2);
-    expect(m.lowest.tick).toBe(12 * SEASON_TICKS);
+    expect(m.lowest.larder).toBeCloseTo(18.42, 2);
+    expect(m.lowest.tick).toBe(6 * SEASON_TICKS);
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick / SEASON_TICKS)).toEqual([0, 11, 23, 35, 47]);
   });
 
@@ -582,7 +584,7 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(state.tick).toBe(48 * SEASON_TICKS);
     expect(m.sown).toHaveLength(12);
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
-    expect(m.lowest.larder).toBeCloseTo(10.95, 2);
+    expect(m.lowest.larder).toBeCloseTo(18.42, 2);
   });
 });
 

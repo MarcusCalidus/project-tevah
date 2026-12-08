@@ -372,8 +372,9 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
 
 /**
  * An adversarial household: roles changed at random; orders timed near dates; the rotation and rest
- * switched on and off, also within one pause, also round an order (the reviewer's trick); talks and
- * comfort near dates. The regions run as the seed draws them, except that the test holds every
+ * switched on and off, also within one pause, also round an order (the reviewer's trick); talks near
+ * dates, and comfort once (step 21: the game allows it once; taken again at once after it ended, as
+ * this household did before, it held a date's stay for more than four seasons on seed 2968). The regions run as the seed draws them, except that the test holds every
  * region safe: these runs are about the calendar (a member cut off is the excuse of rule C, tested in
  * routine.test.ts). Unity is held up at each season's start and food is plentiful.
  */
@@ -414,8 +415,10 @@ function adversary(seed: number, until: number, each: (before: RtState, after: R
         const b = pick((['noah', 'shem', 'ham', 'japheth'] as const).filter((x) => x !== a));
         s = tryAct(patchRt(s, { disagreement: { a, b, variant: 0 } }), { type: 'talk' });
       }
-      if (rand() < rate / 4 && (s.comfort === null || s.comfort.stage === 'done')) {
-        s = tryAct(patchRt(s, { lamechDeathSeason: Math.floor(s.tick / SEASON_TICKS) - 1, comfort: null }), { type: 'comfort' });
+      // Comfort once in a campaign, as the game allows it (decision 173): a comfort taken again at once
+      // after the last one ends holds the family for four seasons and more, which no game can do.
+      if (rand() < rate / 4 && s.comfort === null) {
+        s = tryAct(patchRt(s, { lamechDeathSeason: Math.floor(s.tick / SEASON_TICKS) - 1 }), { type: 'comfort' });
       }
       if (rand() < rate) {
         const role: RoleId | null = rand() < 0.15 ? null : pick(ROLES);
