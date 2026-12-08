@@ -211,6 +211,9 @@ export function examine(assignments: readonly Assignment[], changeAt = CHANGE_AT
  * 600 ticks and of 1200 ticks, the same: every way out is out of threatened land within 334 ticks, so the
  * window's length chooses nothing. Before decision 194 the check had 598,870 cases (every state of the
  * regions), 598,330 home, 405 in safe land and 135 lost (`formerlyLost`), the worst out 589 ticks.
+ * Measured again with a season of 600 ticks (decision 192) and the walk's arithmetic of decision 193
+ * (`ticksAlong` carries what is left of a tick into the next stretch), at the window of 1200 ticks: the
+ * same counts, the same worst times, the same slow cases.
  */
 const PINNED_COUNTS: readonly Omit<Tally, 'lost' | 'slow'>[] = [
   { cases: 48405, home: 48405, safe: 0, worstOut: 334, worstHome: 751 },

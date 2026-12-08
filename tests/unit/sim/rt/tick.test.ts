@@ -494,7 +494,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // the next season begins (until then this held in `fallow` only). Decision 192 changed the run
     // (14a6407a before): a season of 600 ticks, and the actions at the same seasons' ticks. The balance
     // of step 22b (work by task, a load of 45) and decision 193 (straight across the zone) changed it
-    // again (ef7ae5e6 before).
+    // again (ef7ae5e6 before). Decision 194 (the regions' course) leaves it as it is: no region of this
+    // run is held back.
     expect(fnv1a(JSON.stringify(s))).toBe('3672472c');
   });
 });
