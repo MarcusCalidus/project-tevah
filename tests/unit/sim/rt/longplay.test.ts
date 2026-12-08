@@ -79,9 +79,10 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     if (read.ok) expect(read.campaign).toEqual(a.campaign);
   });
 
-  it('pins the campaign of seed 20 over eight years, reckless: an alert concerning members, a yes, recalls, a member in danger, a region’s whole course with a member beside it', () => {
-    // Seed 12 until decision 192: with a season of 600 ticks its run has no yes and no member in danger.
-    const p = playRandom(20, 8, { reckless: true });
+  it('pins the campaign of seed 13 over eight years, reckless: an alert concerning members, a yes, recalls, a member in danger, a region’s whole course with a member beside it', () => {
+    // Seed 12 until decision 192: with a season of 600 ticks its run has no yes and no member in danger;
+    // seed 20 until decision 193, whose run since has no member beside a region as it turns unsafe.
+    const p = playRandom(13, 8, { reckless: true });
     // What the run covers: if a change of the engine leaves one of these out, pick another run.
     expect(p.alerts.filter((a) => a.concerns).length).toBeGreaterThan(0);
     expect(p.consentTicks).toBeGreaterThan(0);
@@ -96,7 +97,8 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     // send in); c1e35fab at 5bcc027, before the second review made the alert's list who is in danger
     // now, from the tick it comes. 269efd18 before step 22, whose farmer begins no walk in `sowing` or
     // `growing` that could not be back at the fields when the next season begins. 7e5e935b (seed 12)
-    // before decision 192 made a season 600 ticks.
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('50f8bfda');
+    // before decision 192 made a season 600 ticks; 50f8bfda (seed 20) before the balance of step 22b
+    // and decision 193.
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('267d7913');
   });
 });

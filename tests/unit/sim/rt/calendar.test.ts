@@ -309,10 +309,12 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
     // is called and waits for the last member, rest counts as it did before the date: season 11 by the
     // switch (on), season 23 from the whole rest of the first (the lead's decision of 2026-12-08, the
     // review of step 21: both alike; step 20 counted season 11 as neglected). Neither date moved.
+    // The last member is home 100 ticks after the first talk and 42 after the second (100 after both
+    // until decision 193, whose straight walks across the zones change where the members stand then).
     const talk = (s: RtState) => acting(patchRt(s, { disagreement: { a: 'noah', b: 'japheth', variant: 0 } }), { type: 'talk' });
     const { watch, changes } = course(household(SEED), NEXT + 2 * SEASON_TICKS, (s) => (s.tick === DUE - 100 || s.tick === NEXT - 100 ? talk(s) : s));
-    expect(watch.evenings).toEqual([0, DUE + 200, NEXT + 200]);
-    expect(watch.rests.map((x) => x.end)).toEqual([DUE + 200 + EVENING_TICKS + REST_TICKS, NEXT + 200 + EVENING_TICKS + REST_TICKS]);
+    expect(watch.evenings).toEqual([0, DUE + 200, NEXT + 142]);
+    expect(watch.rests.map((x) => x.end)).toEqual([DUE + 200 + EVENING_TICKS + REST_TICKS, NEXT + 142 + EVENING_TICKS + REST_TICKS]);
     expect(watch.restRun.slice(10, 25)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(changes.filter(([, x]) => x === 'rest>none').map(([, , due]) => due)).toEqual([23, 35]);
   });
@@ -321,13 +323,13 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
     // Rest off from 300 ticks before the first date: its evening is held without its rest, and rest
     // counts as neglected (it counted by the switch before: season 10 already). Rest on again 100 ticks
     // before the date of season 23: the rest alone is called at once and begins when the last member is
-    // home, 52 ticks later; the date comes during it and is called when it is over: its evening 123 ticks
+    // home, 50 ticks later; the date comes during it and is called when it is over: its evening 121 ticks
     // after the date, with its rest. Step 20 set the next date from the rest alone's end, off the
     // calendar: 23 was skipped, and the evening with it. (Until decision 192 rest was on again 900 ticks
     // before the date, at 6000, and the rest alone began at 6735, when the far feller was home; with a
     // season of 600 ticks he is home earlier, as the date nears, and the rest alone called then ends before it.)
     const { watch, changes } = course(household(SEED), NEXT + 2 * SEASON_TICKS, (s) => (s.tick === DUE - 300 ? acting(s, { type: 'set_rest', on: false }) : s.tick === NEXT - 100 ? acting(s, { type: 'set_rest', on: true }) : s));
-    const begun = NEXT - 48;
+    const begun = NEXT - 50;
     const evening = begun + REST_TICKS + 1;
     expect(changes.filter(([t]) => t > DUE + 200)).toEqual([
       [begun, 'called>rest', 23],
@@ -351,15 +353,16 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
       if (s.routine.stay === 'rest' && s.routine.restAlone && s.tick === s.routine.ends - REST_TICKS + 50) return acting(s, { type: 'set_rest', on: false }, { type: 'set_rest', on: true });
       return s;
     });
-    // Rest on again 700 ticks before the date (900 until decision 192): the rest alone begins 273 ticks
-    // before it and is cut short six times. Its evening is 27 ticks after the date (35 before), and its
+    // Rest on again 700 ticks before the date (900 until decision 192): the rest alone begins 527 ticks
+    // before it and is cut short eleven times. Its evening is 23 ticks after the date (35 before), and its
     // rest ends in season 23 (it ended in season 24 before): rest is neglected through season 22 and
     // kept from season 23 (before: neglected through season 23, kept from 24).
     const cuts = changes.filter(([t]) => t > DUE + 200 && t < NEXT);
-    expect(cuts).toHaveLength(6);
+    expect(cuts).toHaveLength(11);
+    expect(cuts[0]?.[0]).toBe(NEXT - 527);
     expect(cuts.every(([, x, due]) => x === 'called>rest' && due === 23)).toBe(true);
-    expect(watch.evenings).toEqual([0, DUE, NEXT + 27]);
-    expect(watch.rests.map((x) => [x.end, x.evening])).toEqual([[NEXT + 27 + EVENING_TICKS + REST_TICKS, true]]);
+    expect(watch.evenings).toEqual([0, DUE, NEXT + 23]);
+    expect(watch.rests.map((x) => [x.end, x.evening])).toEqual([[NEXT + 23 + EVENING_TICKS + REST_TICKS, true]]);
     expect(watch.restRun[22]).toBe(13);
     expect(watch.restRun[23]).toBe(0);
   });

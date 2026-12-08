@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lineHexes } from '../../../../src/sim/rt/line.ts';
 import { STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../../../../src/sim/data/food.ts';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { commandedDesign } from '../../../../src/sim/design.ts';
@@ -244,7 +245,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
       if (visit) at[s.tick] = [...(at[s.tick] ?? []), visit];
       const played = replay(s, at, s.tick + SEASON_TICKS, (_, after) => {
         for (const m of after.members) {
-          for (const h of m.where.kind === 'place' ? [m.where.hex] : [m.where.from, m.where.to]) {
+          // Decision 193: on a line, every hex it touches.
+          for (const h of m.where.kind === 'place' ? [m.where.hex] : m.where.kind === 'line' ? lineHexes(m.where.from, m.where.to) : [m.where.from, m.where.to]) {
             expect(after.explored[h]).toBe(1);
             expect(map.hexes[h]?.terrain).not.toBe('water');
           }
@@ -261,8 +263,13 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // threatened and then unsafe for a while: she waits recalled at home, where step 20 had her work
     // on to the end of the window), each with a margin of about a sixth below it. The three hewers
     // share the logs the haulers bring, which is why the hewer's practice is the lowest.
-    expect(s.stock.beams).toBeGreaterThan(627);
-    for (const [id, group, least] of [['noah', 'fell', 29], ['ham', 'haul', 47], ['japheth', 'hew', 15], ['ham_wife', 'tar', 31]] as const) {
+    // Re-set after decision 192 (a season of 600 ticks), the balance of step 22b (work 1.5 times, the tar
+    // 3 times; a load of 45) and decision 193 (straight across the zone), with the same margin of a sixth
+    // below what the run gives: beams 1108.8 (752 before); noah's fell 23.9 (34.8: his wood is felled
+    // bare sooner, and he hauls from its piles, haul 17.4), ham's haul 61.1 (54.9), japheth's hew 18.8
+    // (18.9), ham_wife's tar 51.7 (38.0).
+    expect(s.stock.beams).toBeGreaterThan(924);
+    for (const [id, group, least] of [['noah', 'fell', 19], ['ham', 'haul', 50], ['japheth', 'hew', 15], ['ham_wife', 'tar', 43]] as const) {
       expect(s.members.find((m) => m.id === id)?.practice[group], id).toBeGreaterThan(least);
     }
     // Unity left to the routine: the word at the end, and every word on the way, close or steady.
@@ -485,7 +492,9 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // the text still gives e31419ca. Step 22 changed the run (81fa9f44 before): a farmer whose fields
     // need nothing begins no walk in `sowing` or `growing` that could not be back at the fields when
     // the next season begins (until then this held in `fallow` only). Decision 192 changed the run
-    // (14a6407a before): a season of 600 ticks, and the actions at the same seasons' ticks.
-    expect(fnv1a(JSON.stringify(s))).toBe('ef7ae5e6');
+    // (14a6407a before): a season of 600 ticks, and the actions at the same seasons' ticks. The balance
+    // of step 22b (work by task, a load of 45) and decision 193 (straight across the zone) changed it
+    // again (ef7ae5e6 before).
+    expect(fnv1a(JSON.stringify(s))).toBe('3672472c');
   });
 });

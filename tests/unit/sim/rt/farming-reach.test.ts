@@ -10,7 +10,7 @@ import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
-import { ACCOUNT, acting, at, fedGame, member, patchRt, PRAYER, stillRegions, withMembers } from './helpers.ts';
+import { ACCOUNT, acting, at, fedGame, lastTickOf, member, patchRt, PRAYER, stillRegions, withMembers } from './helpers.ts';
 
 /*
  * Step 22, the lead's decision of 2026-12-08 (rules sections 5 and 8): in every season but `harvest`, a
@@ -58,14 +58,17 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
     for (const h of map.householdFields) expect(ticksOf(base, map.home, h)).toBeLessThanOrEqual(ticksOf(base, map.home, far));
     expect(centreOf(far)).toEqual({ x: 240000, y: 98152 });
     // Year 2's sowing, both at the field. Measured: the sowing of 20 is done at about tick 1474, 26
-    // ticks before `growing` (as the harness measured); the walk home is 150 ticks.
-    const start = farmersAt(patchRt(onlyField(far), { tick: 4 * SEASON_TICKS }), far, ['shem', 'ham']);
+    // ticks before `growing` (as the harness measured); the walk home is 150 ticks. Since decision 192
+    // and the balance of step 22b two farmers sow 20 in 364 ticks of a season of 600: they begin 200
+    // ticks into it, so that they finish late again (measured: 36 ticks before `growing`).
+    const start = farmersAt(patchRt(onlyField(far), { tick: 4 * SEASON_TICKS + 200 }), far, ['shem', 'ham']);
     let doneAt = -1;
     const atGrowing = runWatching(start, 5 * SEASON_TICKS, (s) => {
       if (doneAt < 0 && field(s, far).sown >= SOWN_MAX - 1e-9) doneAt = s.tick;
       for (const id of ['shem', 'ham'] as const) expect(member(s, id).where, `${id} at tick ${s.tick}`).toEqual(at(far));
     });
     expect(doneAt).toBeGreaterThan(5 * SEASON_TICKS - ticksOf(start, far, map.home));
+    expect(doneAt).toBe(5 * SEASON_TICKS - 36);
     expect(field(atGrowing, far).sown).toBeCloseTo(SOWN_MAX, 9);
     // From the first tick of growing both tend.
     const next = runWatching(atGrowing, atGrowing.tick + 1, () => undefined);
@@ -134,6 +137,9 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
 });
 
 /** The crop that lies bundled at the fields or is carried by a member. */
+/** What the farmer left bundled at the field when he was called home from the harvest, with a season of 300 ticks. */
+const LEFT = 17.25;
+
 const outside = (s: RtState): number => s.fields.reduce((a, f) => a + f.bundled, 0) + s.members.reduce((a, m) => a + (m.load?.cargo === 'food' ? m.load.amount : 0), 0);
 
 describe('rules section 8 (step 22): a crop that lies bundled is safe, so the field’s own work comes first', () => {
@@ -141,9 +147,10 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
     // Seed 1, the household's routine arranged at tick 0 (the family comes home at the start of
     // `fallow` in seasons 11 and 23, called home from the harvest before it); Shem the only farmer,
     // on the farthest field, hex 131, the household's only field; the larder full, the regions still.
-    // Since decision 192 (a season of 600 ticks) he reaps the crop of his own sowing and carries it home
-    // before the call: so that some is left at the field when the family is called home, the field is
-    // sown and tended full at the start of the harvests of seasons 10 and 22.
+    // Since decision 192 (a season of 600 ticks) and the balance of step 22b (farming 1.5 times as fast)
+    // he reaps the crop of his own sowing and carries it home before the call: so the crop left at the
+    // field when the family is called home is laid there in the last tick of the harvests of seasons 10
+    // and 22 (LEFT, what he left there with a season of 300 ticks).
     const fresh = newRtGame(1);
     const base = stillRegions(patchRt(fresh, { stock: { ...fresh.stock, larder: 1e6 }, fields: fresh.fields.filter((f) => !map.householdFields.includes(f.hex) || f.hex === 131) }));
     let s = acting(base, { type: 'set_worship', rotation: [ACCOUNT, PRAYER] }, { type: 'set_role', member: 'shem', role: 'farmer', zone: centreOf(131) });
@@ -152,7 +159,7 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
     const fetchedIn: Record<number, number> = {};
     const home: { tick: number; amount: number }[] = [];
     while (s.tick < 28 * SEASON_TICKS) {
-      if (s.tick === 10 * SEASON_TICKS || s.tick === 22 * SEASON_TICKS) s = patchRt(s, { fields: s.fields.map((f) => (f.hex === 131 ? { ...f, sown: SOWN_MAX, tended: SOWN_MAX } : f)) });
+      if (s.tick === lastTickOf(10) || s.tick === lastTickOf(22)) s = patchRt(s, { fields: s.fields.map((f) => (f.hex === 131 ? { ...f, bundled: f.bundled + LEFT } : f)) });
       const r = tick(s);
       if (!r.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(r.failure)}`);
       const after = r.state;
@@ -174,13 +181,13 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
       }
       s = after;
     }
-    // Measured: called home from the harvests of seasons 10 and 22, Shem leaves 25.88 and 29.25
-    // bundled at the field (17.25 each time with a season of 300 ticks and his own crop). Before step 22
-    // he set out for it at the end of the stay, walked through the first half of the next sowing to
-    // fetch it and sowed nothing that year (the harness's bench). Now it lies at the field through the
-    // next sowing and growing, in which he sows 11.5 and 13 (6.13 and 6.69 with a season of 300 ticks),
-    // and he carries it home in the next harvest with that year's crop and in the fallow after it
-    // (30 and 12.15 at ticks 8638 and 9166; 30 and 17.65 at ticks 15778 and 16366).
+    // Measured: called home from the harvests of seasons 10 and 22, Shem left 17.25 bundled at the field
+    // each time with a season of 300 ticks (now laid there by the test, above). Before step 22 he set out
+    // for it at the end of the stay, walked through the first half of the next sowing to fetch it and
+    // sowed nothing that year (the harness's bench). Now it lies at the field through the next sowing and
+    // growing, in which he sows 17.25 and 19.5 (6.13 and 6.69 with a season of 300 ticks, at tier 1's
+    // rate), and he carries it home in the next harvest with that year's crop and in the fallow after it
+    // (30 and 11.67 at ticks 8714 and 9166; 30 and 14.87 at ticks 15897 and 16366).
     for (const [called, next] of [
       [10, 14],
       [22, 26],
