@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
 import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceOutline, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import type { EdgePiece } from '../../../src/art/placement.ts';
-import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_SECTION, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 import { PITCH_CLOSE } from '../../../src/render/camera.ts';
 
@@ -171,6 +171,7 @@ describe('fields', () => {
   it('keeps every part of a berm clear of a point where three pieces of land meet (no join, no T there)', () => {
     const p = newPlotPoint();
     let junctions = 0;
+    let nearest = Infinity;
     for (const f of map.fields) {
       const hex = map.hexes[f] as { col: number; row: number };
       const c = worldCentre(hex.col, hex.row);
@@ -193,16 +194,27 @@ describe('fields', () => {
         for (let t = -0.5; t <= 0.5; t += 0.1) {
           const x = e.x + ux * e.length * t;
           const y = e.y + uy * e.length * t;
-          for (const [jx, jy] of meet) expect(Math.hypot(x - jx, y - jy) - e.width / 2, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR - 0.02);
+          // As wide as it is drawn; what the code means (BANK_JUNCTION_CLEAR + BANK_T_CLEAR), less the
+          // grid's step that finds a junction here (0.012). It asked for 0.03 before the second review of step 24.
+          for (const [jx, jy] of meet) {
+            const d = Math.hypot(x - jx, y - jy) - (e.width / 2) * BERM_SECTION.wide;
+            nearest = Math.min(nearest, d);
+            expect(d, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR + BANK_T_CLEAR - 0.012);
+          }
         }
       }
     }
     expect(junctions).toBeGreaterThan(20);
+    expect(nearest).toBeLessThan(0.2);
   });
 
   it('keeps every berm off the worn paths as the ground draws them, so a path comes to a field between two ends', () => {
     const paths = features(map).paths;
-    const clear = PATH_WIDTH / 2 + BANK_PATH_CLEAR;
+    // Clear of the path's edge as the ground draws it (its half width and its wobble) by the number
+    // asked (0.035), with the berm as wide as it is drawn: measured from the path's half width alone,
+    // the test passed at BANK_PATH_CLEAR = 0 (the second review of step 24, mutation X2).
+    expect(BANK_PATH_CLEAR).toBeGreaterThanOrEqual(0.035);
+    const clear = PATH_WIDTH / 2 + PATH_WOBBLE + 0.035 - 0.004;
     let near = 0;
     for (const f of map.fields) {
       for (const e of fieldEdgeLayout(map, f)) {
@@ -210,8 +222,8 @@ describe('fields', () => {
         const uy = Math.sin(-e.rotation);
         for (let t = -0.5; t <= 0.5; t += 0.1) {
           for (const w of [-0.5, 0, 0.5]) {
-            const x = e.x + ux * e.length * t - uy * e.width * w;
-            const y = e.y + uy * e.length * t + ux * e.width * w;
+            const x = e.x + ux * e.length * t - uy * e.width * BERM_SECTION.wide * w;
+            const y = e.y + uy * e.length * t + ux * e.width * BERM_SECTION.wide * w;
             let best = Infinity;
             for (const c of paths) {
               for (let i = 1; i < c.xs.length; i++) {

@@ -25,7 +25,7 @@ import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
-import { hexCentre } from './coords.ts';
+import { hexCentre, neighbourOf } from './coords.ts';
 import { shownAt, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { patchObject } from './shaders.ts';
@@ -76,7 +76,9 @@ export class Crops {
     // The mist's spill reads only what is explored: the view's other parts are not needed here.
     const view = { explored: this.map.hexes.map((_, i) => (explored(i) ? 1 : 0)) } as Pick<PlayerView, 'explored'> as PlayerView;
     const clear = (x: number, z: number): boolean => shownAt(this.map, view, x, z);
-    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}:${pieceVersion(this.map, h)}`).join(',')}`;
+    // A field's rows reach over its neighbours: their mist, and so the land under it, is in the key too.
+    const around = (h: number): string => [0, 1, 2, 3, 4, 5].map((d) => neighbourOf(this.map, h, d)).map((n) => (n >= 0 ? shownKey(this.map, view, n) : '')).join('/');
+    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}:${around(h)}:${pieceVersion(this.map, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };

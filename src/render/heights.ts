@@ -7,7 +7,7 @@
 
 import { heightAt } from '../art/ground.ts';
 import { hexAtWorld, worldCentre } from '../art/hex.ts';
-import { PIECE_PAST_HEX, showPlots } from '../art/plots.ts';
+import { PIECE_PAST_HEX, pieceVersion, showPlots } from '../art/plots.ts';
 import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 import type { Rect } from './coords.ts';
@@ -89,9 +89,19 @@ export class HeightGrid {
    */
   reveal(map: GameMap, shown: (hex: number) => boolean, plain?: (x: number, z: number) => number): boolean {
     let changed = false;
-    // The fields' pieces follow what is shown (art/plots.ts showPlots): where one changed, the land
-    // it levels is sampled again, over its hex and as far round it as a piece reaches.
-    if (this.sample) for (const f of showPlots(map, shown)) this.resample(worldCentre(f % map.cols, Math.floor(f / map.cols)), 0.5 + PIECE_PAST_HEX + 0.05);
+    // The fields' pieces follow what is shown (art/plots.ts showPlots): where one changed since this
+    // grid last looked (its own record of each piece's version, so no other reader of the plots can
+    // take the change away from it), the land it levels is sampled again, over its hex and as far
+    // round it as a piece reaches.
+    if (this.sample) {
+      showPlots(map, shown);
+      for (const f of map.fields) {
+        const v = pieceVersion(map, f);
+        if ((this.pieces.get(f) ?? 0) === v) continue;
+        this.pieces.set(f, v);
+        this.resample(worldCentre(f % map.cols, Math.floor(f / map.cols)), 0.5 + PIECE_PAST_HEX + 0.05);
+      }
+    }
     for (let j = 0; j < this.nz; j++) {
       const z = this.zAt(j);
       for (let i = 0; i < this.nx; i++) {
@@ -140,6 +150,9 @@ export class HeightGrid {
     if (changed && this.smooth) this.smooth.copyFrom(this.smoothedData());
     return changed;
   }
+
+  /** The version of each field's piece as this grid last sampled it (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
 
   /** Samples the map's own height again within `r` of a point. */
   private resample(c: { x: number; y: number }, r: number): void {

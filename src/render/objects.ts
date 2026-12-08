@@ -18,18 +18,18 @@ import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quater
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
 import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
-import { hashInts, SALT, Variation } from '../art/hash.ts';
+import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
-import { pieceVersion, piecesAround } from '../art/plots.ts';
-import { BERM_SECTION, bermGeometry } from './berms.ts';
+import { piecesAround } from '../art/plots.ts';
+import { BERM_SECTION, BermCache, bermStones, clearPieces } from './berms.ts';
 import { patchObject } from './shaders.ts';
 import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
-import { hexAtPoint } from './coords.ts';
+import { hexAtPoint, neighbourOf } from './coords.ts';
 import { shownAt, shownHex, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
@@ -40,8 +40,6 @@ import type { ToolKind } from './tools.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
-/** How far apart along a field's berms the clumps of stones lie (world units). */
-const BERM_STONE_STEP = [0.12, 0.34] as const;
 
 interface Placed {
   readonly mesh: BatchedMesh;
@@ -593,6 +591,11 @@ export class ObjectLayer {
       if (hex.terrain === 'field') key += `:f${looks.get(hex.index) ?? 'bare'}`;
       // The pieces of the fields on and round it (their banks, and the scatter that keeps off them).
       key += `:v${piecesAround(this.map, hex.index)}`;
+      // A field's piece, its berm and its rows reach over its neighbours: their mist too.
+      if (hex.terrain === 'field') for (let d = 0; d < 6; d++) {
+        const n = neighbourOf(this.map, hex.index, d);
+        if (n >= 0) key += `:n${shownKey(this.map, view, n)}`;
+      }
       const pile = piles.get(hex.index);
       if (pile) key += `:p${Math.ceil(pile.logs / 5)},${Math.ceil(pile.rawTar / 5)}`;
       if (this.built.get(hex.index) === key) continue;
@@ -634,54 +637,33 @@ export class ObjectLayer {
   }
 
   /**
-   * A field's bound: its runs of berm (render/berms.ts, built once for each version of its piece) with
-   * a few stones set in them, and on a ripe field, sheaves.
+   * A field's bound: its runs of berm (render/berms.ts, made again whenever its pieces that lie clear of
+   * the mist or the land under them change) with stones set in them in clumps, and on a ripe field,
+   * sheaves.
    */
   private field(owner: string, index: number, look: FieldLook): void {
-    const pieces = fieldEdgeLayout(this.map, index);
+    const view = this.view;
+    const pieces = clearPieces(fieldEdgeLayout(this.map, index), (x, z) => shownAt(this.map, view, x, z));
     const centre = worldCentre(index % this.map.cols, Math.floor(index / this.map.cols));
-    const version = pieceVersion(this.map, index);
-    let made = this.berms.get(index);
-    if (!made || made.version !== version) {
-      const geometry = bermGeometry(pieces, (x, z) => this.heights.at(x, z), { x: centre.x, z: centre.y }, 300 + index);
-      made = { version, model: geometry ? { parts: [{ geometry, material: this.bermMaterial() }], metric: false, size: new Vector3(1, 1, 1), min: new Vector3() } : null };
-      this.berms.set(index, made);
+    const ground = (x: number, z: number): number => this.heights.at(x, z);
+    const { geometry, fresh } = this.bermMeshes.get(index, pieces, ground, { x: centre.x, z: centre.y });
+    let model = this.berms.get(index) ?? null;
+    if (fresh || !this.berms.has(index)) {
+      model = geometry ? { parts: [{ geometry, material: this.bermMaterial() }], metric: false, size: new Vector3(1, 1, 1), min: new Vector3() } : null;
+      this.berms.set(index, model);
     }
-    if (made.model) this.add(owner, made.model, this.compose(centre.x, 0, centre.y, 0, 1, 1, 1), null);
-    // Stones in the berm, in clumps of one to three at uneven steps along it, on its flanks or its top,
-    // larger in places; never in a row or two by two (a clump of three is a loose triangle).
-    const v = new Variation(hashInts(index, 77, SALT.fieldEdge));
-    let wait = v.range(0, BERM_STONE_STEP[1]);
-    for (const e of pieces) {
-      wait -= e.length;
-      if (wait > 0) continue;
-      wait = v.range(BERM_STONE_STEP[0], BERM_STONE_STEP[1]);
-      const ux = Math.cos(-e.rotation);
-      const uz = Math.sin(-e.rotation);
-      const t = v.range(-0.4, 0.4) * e.length;
-      const side = v.range(-0.45, 0.45) * e.width;
-      const cx = e.x + ux * t - uz * side;
-      const cz = e.y + uz * t + ux * side;
-      const count = 1 + Math.floor(v.next() * v.next() * 3);
-      const big = v.next() < 0.25;
-      const turn = v.range(0, 6.28);
-      for (let k = 0; k < count; k++) {
-        const stone = this.library.get('stone', v.int(0, 2));
-        if (!stone) break;
-        const r = big && k === 0 ? v.range(0.013, 0.019) : v.range(0.005, 0.011);
-        // Round the clump's middle at uneven angles and distances, never on a square.
-        const a = turn + k * 2.2 + v.range(-0.35, 0.35);
-        const d = k === 0 ? 0 : v.range(0.014, 0.024);
-        const x = cx + Math.cos(a) * d;
-        const z = cz + Math.sin(a) * d;
-        this.add(owner, stone, this.compose(x, this.heights.at(x, z) + e.height * BERM_HEIGHT * BERM_SECTION.low * 0.4 - r * 0.35, z, v.range(0, 6.28), r * v.range(1.1, 1.6), r, r * v.range(0.9, 1.3)), null);
-      }
+    if (model) this.add(owner, model, this.compose(centre.x, 0, centre.y, 0, 1, 1, 1), null);
+    for (const st of bermStones(pieces, index)) {
+      const stone = this.library.get('stone', st.kind);
+      if (!stone) break;
+      this.add(owner, stone, this.compose(st.x, ground(st.x, st.z) + st.height * BERM_HEIGHT * BERM_SECTION.low * 0.4 - st.r * 0.35, st.z, st.turn, st.r * st.sx, st.r, st.r * st.sz), null);
     }
     if (look === 'ripe' && this.library.fromFile('sheaves')) for (const t of sheafLayout(this.map, index)) this.thing(owner, 'sheaves', 0, t, 0.001);
   }
 
-  /** Each field's berm, for the version of its piece it was built for. */
-  private readonly berms = new Map<number, { version: number; model: Model | null }>();
+  /** Each field's berm mesh, for what it was made from (berms.ts BermCache), and its model. */
+  private readonly bermMeshes = new BermCache();
+  private readonly berms = new Map<number, Model | null>();
   private bermMade: MeshStandardMaterial | null = null;
 
   /** The berms' one material: earth and grass in the vertices' colours, matt. */
@@ -1073,7 +1055,7 @@ export class ObjectLayer {
     for (const g of this.toolGeometries) g.dispose();
     this.toolGeometries.length = 0;
     this.tools.clear();
-    for (const b of this.berms.values()) b.model?.parts[0]?.geometry.dispose();
+    this.bermMeshes.clear();
     this.berms.clear();
     this.bermMade?.dispose();
     this.bermMade = null;

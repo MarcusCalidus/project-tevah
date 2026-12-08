@@ -517,6 +517,8 @@ export interface EdgePiece {
 
 /** The berm's height at its crest where it is highest, over the bound's own rise (world units: one is about 20 m, so 0.22 m; with the rise 0.46 m, below the knee). */
 export const BERM_HEIGHT = 0.011;
+/** How wide a berm is drawn, as a share of its bound's width, and how high, as a share of its piece's height (render/berms.ts). */
+export const BERM_SECTION = { wide: 1.2, low: 0.7 } as const;
 /** No part of a berm comes nearer than this to a point where three pieces of land meet (world units), so berms never join there. */
 export const BANK_JUNCTION_CLEAR = 0.05;
 /** No berm's end comes nearer than this to another berm's side (world units): no T where two bounds meet, from any side. */
@@ -585,11 +587,11 @@ export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
     const h = hexAtWorld(x, y);
     if (h.col < 0 || h.row < 0 || h.col >= map.cols || h.row >= map.rows || !shownToPlots(map, h.row * map.cols + h.col)) return null;
     // Clear of a junction with its whole width, and of every path as drawn.
-    if (nearJunction(map, x, y, p, BANK_JUNCTION_CLEAR + BANK_T_CLEAR + width)) return null;
+    if (nearJunction(map, x, y, p, BANK_JUNCTION_CLEAR + BANK_T_CLEAR + width * BERM_SECTION.wide)) return null;
     const segs = f.pathNear[h.row * map.cols + h.col] ?? [];
     if (segs.length > 0) {
       nearest(f.paths, segs, x, y, near);
-      if (near.d < pathClear + width) return null;
+      if (near.d < pathClear + (shared ? width : width / 2) * BERM_SECTION.wide) return null;
     }
     // Bare here and there, by the still noise (the same from both sides of a shared line).
     if (valueNoise(o.x * BERM_FREE_CELLS, o.y * BERM_FREE_CELLS, SALT.fieldEdge * 97 + 5) < BERM_FREE) return null;
@@ -707,13 +709,19 @@ const BANK_CLEAR = 0.012;
 
 /** Whether three pieces of land (field pieces, or field land and other land) meet within `clear` of a point. */
 function nearJunction(map: GameMap, x: number, y: number, p: ReturnType<typeof newPlotPoint>, clear = BANK_JUNCTION_CLEAR): boolean {
+  // Round the circle finely, and round one of half its radius: a thin wedge of a third owner, or one
+  // that meets the others well inside the circle, is found too (the second review of step 24 found a
+  // berm 0.052 from a junction with twelve points on the circle alone).
   const seen = new Set<number>();
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2;
-    plotAt(map, x + Math.cos(a) * clear, y + Math.sin(a) * clear, p);
-    seen.add(p.owner);
+  for (const [n, r] of [[24, 1], [12, 0.5]] as const) {
+    for (let k = 0; k < n; k++) {
+      const a = ((k + (r < 1 ? 0.5 : 0)) / n) * Math.PI * 2;
+      plotAt(map, x + Math.cos(a) * clear * r, y + Math.sin(a) * clear * r, p);
+      seen.add(p.owner);
+      if (seen.size >= 3) return true;
+    }
   }
-  return seen.size >= 3;
+  return false;
 }
 
 /**
