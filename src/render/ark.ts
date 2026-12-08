@@ -15,6 +15,15 @@
  * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
  * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
  *
+ * The ark grows by what changed (`grow`, step 25a): it takes a plain input (the design and the
+ * stages' progress: `ArkInput`, which either engine's view gives through `arkInputOf`), works out the
+ * pieces a fresh build would place, and places or takes away only those that differ; everything else
+ * keeps its instances, and nothing of the kit is built again (a trimmed coat's front only where its
+ * cut moved). A piece set while the player watches comes up in place over ARK_FADE_S by a hashed
+ * alpha (no movement, no blending: each pixel is there or not); what it hides from every view goes
+ * once it is up. After a jump, a step back or a load, and for reduced motion or a still map, all of
+ * it stands at once.
+ *
  * The finished ark is mostly tar: its material is a touch warmer than the raw tar of a seep (the
  * palette's tar mixed towards its earth). At medium and high its surface (tarcoat.ts) has darker pitch
  * in the seams between the courses and at the planks' joints, a tone and a dull gloss of its own for
@@ -23,16 +32,16 @@
  * frame time).
  */
 
-import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshDepthMaterial, Quaternion, Vector3, Vector4 } from 'three';
 import type { Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, stepNode, trimCoat } from '../art/ark.ts';
 import { siteFor } from '../art/family.ts';
 import { rebound } from './bounds.ts';
 import type { PlannedOrders } from '../art/family.ts';
-import type { ArkPiece, ArkPlan, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
+import type { ArkPiece, ArkPlan, ArkView, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
 import { dressMaterial } from './assets.ts';
 import type { HeightGrid } from './heights.ts';
@@ -78,6 +87,115 @@ export const ARK_FAR_FROM = 0.68;
 
 /** Which set of instances a piece belongs to. */
 type Set3 = 'full' | 'low' | 'far';
+
+/**
+ * What the ark is drawn from: the design and each stage with its progress (amount, built, finished)
+ * and the stage being built. Plain data that the season engine's view (`PlayerView`) and the engine
+ * in ticks' view (`RtView`) both hold as it is (`arkInputOf`).
+ */
+export type ArkInput = ArkView;
+
+/** The ark's input from either engine's view. */
+export function arkInputOf(view: Pick<PlayerView | RtView, 'design' | 'stages' | 'currentStage'>): ArkInput {
+  return { design: view.design, stages: view.stages, currentStage: view.currentStage };
+}
+
+/** How long a piece set while the player watches takes to come up, seconds (CONTRIBUTING section 4: nothing brightens faster than 0.4 s). */
+export const ARK_FADE_S = 0.45;
+/**
+ * More new pieces than this at full detail in one change is a jump (a load, a fixture, a season's
+ * work told at once): they stand at once. One unit of work places at most a few (a step of the rooms
+ * on every storey, a coat's front in the bays it reaches).
+ */
+export const FADE_MOST = 8;
+
+/** Whether `next` lies behind `last`: a stage built less or no longer finished, or another design (a return, a failure, a change of the design). */
+export function steppedBack(last: ArkInput, next: ArkInput): boolean {
+  if (last.design !== next.design && JSON.stringify(last.design) !== JSON.stringify(next.design)) return true;
+  for (const s of next.stages) {
+    const o = last.stages.find((x) => x.stage === s.stage);
+    if (!o) return true;
+    if (s.built < o.built - 1e-9 || (o.finished && !s.finished) || s.amount !== o.amount) return true;
+  }
+  return last.stages.length !== next.stages.length;
+}
+
+/** Whether two lists of pieces place the same nodes at the same places. */
+function samePieces(a: readonly ArkPiece[], b: readonly ArkPiece[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i] as ArkPiece;
+    const q = b[i] as ArkPiece;
+    if (p.node !== q.node || p.bay !== q.bay || p.file !== q.file || p.mirror !== q.mirror || p.x !== q.x || p.y !== q.y || p.sx !== q.sx || p.sy !== q.sy || p.sz !== q.sz) return false;
+  }
+  return true;
+}
+
+/** Whether two plans place the same pieces (the coat's front aside, whose cuts are compared on their own). */
+function samePlan(a: ArkPlan | null, b: ArkPlan | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.shape.west !== b.shape.west || a.shape.rowY !== b.shape.rowY || !samePieces(a.pieces, b.pieces) || !samePieces(a.far, b.far)) return false;
+  if (!a.coat || !b.coat) return a.coat === b.coat;
+  return a.coat.node === b.coat.node && a.coat.first === b.coat.first && a.coat.count === b.coat.count && samePieces(a.coat.pieces, b.coat.pieces);
+}
+
+/** Whether the coat's front ends every course at the same place in every bay it reaches. */
+function sameCuts(a: Map<number, CoatCuts> | null, b: Map<number, CoatCuts> | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.size !== b.size) return false;
+  const same = (x: readonly number[], y: readonly number[]): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
+  for (const [bay, c] of a) {
+    const d = b.get(bay);
+    if (!d || !same(c.south, d.south) || !same(c.north, d.north)) return false;
+  }
+  return true;
+}
+
+/** A piece a fresh build places: its set, the kit's node and where, and for the coat's front its cuts. */
+interface Wanted {
+  readonly set: Set3;
+  readonly piece: ArkPiece;
+  readonly low: boolean;
+  readonly base: number;
+  readonly rowY: number;
+  readonly cuts: CoatCuts | null;
+  readonly front: CoatFront | null;
+}
+
+/** A piece as placed: its instances in the batches, or a trimmed coat's meshes of its own. */
+interface Live {
+  readonly set: Set3;
+  readonly bay: number;
+  readonly placed: Placed[];
+  readonly meshes: Mesh[];
+  /** How far it has come up, 0 to 1. */
+  alpha: number;
+  /** Where it waits to go once the pieces that hide it are up: the layer's clock then; null otherwise. */
+  goneAt: number | null;
+}
+
+let fadeDepthMaterial: MeshDepthMaterial | null = null;
+/**
+ * The shadow of a batch with a piece that comes up: the depth material three.js uses, with each
+ * instance's alpha (its colour's) dropping a share of its pixels, so the shadow comes up with the
+ * piece. One for all batches, made once.
+ */
+function fadeDepth(): MeshDepthMaterial {
+  if (fadeDepthMaterial) return fadeDepthMaterial;
+  const m = new MeshDepthMaterial();
+  m.name = 'ark-fade-depth';
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vArkFade;')
+      .replace('#include <batching_vertex>', '#include <batching_vertex>\n#ifdef USE_BATCHING_COLOR\n\tvArkFade = getBatchingColor( getIndirectIndex( gl_DrawID ) ).a;\n#else\n\tvArkFade = 1.0;\n#endif');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vArkFade;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n\tif ( vArkFade < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= vArkFade ) discard;');
+  };
+  m.customProgramCacheKey = () => 'ark-fade-depth';
+  fadeDepthMaterial = m;
+  return m;
+}
 
 type NodeParts = Map<string, ModelPart[]>;
 
@@ -181,21 +299,38 @@ export class ArkLayer {
   private readonly batches = new Map<Material, BatchedMesh>();
   private readonly geometryIds = new Map<BufferGeometry, number>();
   private readonly materials: Material[] = [];
-  private readonly sets: Record<Set3, { bay: number; placed: Placed[] }[]> = { full: [], low: [], far: [] };
-  /** The coat's front: its step cut back plank by plank, as meshes of their own (by bay and set). */
-  private readonly trimmed: Record<Set3, { bay: number; mesh: Mesh }[]> = { full: [], low: [], far: [] };
+  /** Every piece placed, by what and where it is (`wanted`). */
+  private readonly live = new Map<string, Live>();
+  /** Pieces coming up, and pieces waiting to go once those are up (by key). */
+  private readonly fading = new Set<string>();
+  private readonly leaving = new Set<string>();
+  /** The alpha a trimmed coat's vertices had before it came up. */
+  private readonly ownAlpha = new WeakMap<Mesh, Float32Array>();
+  /** Seconds of coming up so far (step); a still map's clock does not run. */
+  private clock = 0;
+  private still = false;
+  /** An ark has been grown since the kit came in: the next change may come up, the first stands at once. */
+  private primed = false;
+  private input: ArkInput | null = null;
+  private trimMade = 0;
+  /** What the ark was last grown to: the plan, its base and the coat front's cuts. */
+  private grown: { plan: ArkPlan | null; base: number; cuts: Map<number, CoatCuts> | null } | null = null;
+  /** A piece began to come up since the last step. */
+  private begun = false;
+  /** Each geometry of the kit by its file and node (for `drawn`), and the material it is drawn with. */
+  private readonly labels = new WeakMap<BufferGeometry, string>();
+  private readonly materialOf = new Map<BufferGeometry, Material>();
+  private readonly tint = new Vector4(1, 1, 1, 1);
   private readonly joints = new Map<string, { south: CourseJoints; north: CourseJoints }>();
   private gearPlaced: Placed[] = [];
   private plan: ArkPlan | null = null;
   private site: SiteWork | null = null;
-  private key = '';
   private view: PlayerView | null = null;
   private far = false;
   private near: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
   private nearBays = new Set<number>();
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
-  private readonly white = new Color(1, 1, 1);
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality) {
     this.map = map;
@@ -272,6 +407,8 @@ export class ArkLayer {
                 own.map((p) => ({ geometry: mirrorGeometry(p.geometry), material: p.material })),
               );
             }
+            for (const [node, parts] of plain) parts.forEach((p, i) => this.labels.set(p.geometry, `${key}${low}|${node}|${i}`));
+            for (const [node, parts] of mirror) parts.forEach((p, i) => this.labels.set(p.geometry, `${key}~${low}|${node}|${i}`));
             bays.set(key + low, plain);
             bays.set(`${key}~${low}`, mirror);
           }),
@@ -283,6 +420,7 @@ export class ArkLayer {
       file(ARK_FILES.far).then((scene) => {
         if (!scene) return;
         far = new Map([...nodesOf(scene)].map(([n, parts]) => [n, share(parts, true)]));
+        for (const [node, parts] of far) parts.forEach((p, i) => this.labels.set(p.geometry, `far|${node}|${i}`));
       }),
     );
     const gear = new Map<string, ModelPart[]>();
@@ -290,7 +428,10 @@ export class ArkLayer {
     for (const name of gearNames) {
       jobs.push(
         file(name).then((scene) => {
-          if (scene) gear.set(name, share(partsOf(scene)));
+          if (!scene) return;
+          const parts = share(partsOf(scene));
+          parts.forEach((p, i) => this.labels.set(p.geometry, `${name}|${i}`));
+          gear.set(name, parts);
         }),
       );
     }
@@ -298,8 +439,10 @@ export class ArkLayer {
     await Promise.all(dressing);
     this.materials.push(...shared.values());
     this.kit = { bays, far, gear };
-    this.key = '';
+    this.primed = false;
+    this.grown = null;
     if (this.view) this.update(this.view);
+    else if (this.input) this.grow(this.input);
   }
 
   /** The tar of the hull: a touch warmer than raw tar; its gloss is set plank by plank (tarcoat.ts). */
@@ -370,7 +513,7 @@ export class ArkLayer {
     return b;
   }
 
-  private place(parts: readonly ModelPart[], matrix: Matrix4, visible: boolean): Placed[] {
+  private place(parts: readonly ModelPart[], matrix: Matrix4, visible: boolean, alpha = 1): Placed[] {
     const out: Placed[] = [];
     for (const part of parts) {
       const mesh = this.batch(part.material);
@@ -378,68 +521,278 @@ export class ArkLayer {
       if (gid === undefined) {
         gid = mesh.addGeometry(part.geometry);
         this.geometryIds.set(part.geometry, gid);
+        this.materialOf.set(part.geometry, part.material);
       }
       if (mesh.instanceCount >= mesh.maxInstanceCount) mesh.setInstanceCount(Math.ceil(mesh.maxInstanceCount * 1.6));
       const id = mesh.addInstance(gid);
       mesh.setMatrixAt(id, matrix);
-      mesh.setColorAt(id, this.white);
+      // The colour's alpha is the piece's share come up (a freed id keeps the alpha it last had).
+      mesh.setColorAt(id, this.tint.set(1, 1, 1, alpha));
       mesh.setVisibleAt(id, visible);
       out.push({ mesh, id });
     }
     return out;
   }
 
-  private clear(): void {
-    for (const list of Object.values(this.sets)) {
-      for (const s of list) for (const p of s.placed) p.mesh.deleteInstance(p.id);
-      list.length = 0;
-    }
+  // ----- Growing from what is built -----
+
+  /** Brings the ark and the gear in line with a view: the ark as `grow`, the gear placed again when it changed. */
+  update(view: PlayerView, orders: PlannedOrders | null = null): void {
+    this.view = view;
+    this.grow(arkInputOf(view));
+    // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
+    const site = siteFor(this.map, view, orders);
+    this.site = site;
+    if (!this.kit) return;
+    const gearKey = JSON.stringify(site.gear);
+    if (gearKey === this.gearKey) return;
+    this.gearKey = gearKey;
     for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
     this.gearPlaced = [];
-    for (const list of Object.values(this.trimmed)) {
-      for (const t of list) {
-        t.mesh.removeFromParent();
-        t.mesh.geometry.dispose();
+    this.buildGear(site);
+    // A batch keeps the bounds it had when first drawn: with gear set up elsewhere, they are made
+    // again, or the new gear outside the old bounds would be culled as out of view.
+    this.rebound();
+    this.counted = null;
+  }
+
+  /**
+   * Brings the ark in line with what is built (the stages, their progress and the design: `ArkInput`).
+   * Only the pieces that differ from what stands are placed or taken away; the rest keeps its
+   * instances, and nothing of the kit is built again. A piece set while the player watches comes up
+   * in place over ARK_FADE_S (`step`); after a jump (the first ark shown, a step back, a change of
+   * the design, more than FADE_MOST pieces at once) and for a still map it stands at once. What a new
+   * piece hides from every view (art/ark.ts) is taken away once the piece is up; on a jump at once.
+   * Returns whether anything drawn changed.
+   */
+  grow(input: ArkInput): boolean {
+    const plan = arkPlan(this.map, input);
+    this.plan = plan;
+    const last = this.input;
+    this.input = input;
+    if (!this.kit) return false;
+    // The first ark after the kit came in (a load, a page opened) stands at once.
+    const first = !this.primed;
+    this.primed = true;
+    // Most changes of progress change nothing drawn (a unit is many ticks of work): found without
+    // making a key for every piece.
+    const base = plan ? this.base(plan) : 0;
+    const cuts = plan?.coat ? this.coatCuts(plan, plan.coat) : null;
+    const before = this.grown;
+    this.grown = { plan, base, cuts };
+    if (!first && before && samePlan(before.plan, plan) && before.base === base && sameCuts(before.cuts, cuts)) return false;
+    const wanted = plan ? this.wanted(plan, base, cuts) : new Map<string, Wanted>();
+    const added: [string, Wanted][] = [];
+    for (const entry of wanted) if (!this.live.has(entry[0])) added.push(entry);
+    let gone = false;
+    for (const [key, e] of this.live) if (!wanted.has(key) ? e.goneAt === null : e.goneAt !== null) gone = true;
+    if (added.length === 0 && !gone) return false;
+    const jump = first || this.still || last === null || steppedBack(last, input) || added.filter(([, w]) => w.set === 'full').length > FADE_MOST;
+    const fade = !jump && added.length > 0;
+    for (const [key, e] of this.live) {
+      if (wanted.has(key)) {
+        // Wanted again before it went: it stays.
+        if (e.goneAt !== null) {
+          e.goneAt = null;
+          this.leaving.delete(key);
+        }
+        continue;
       }
-      list.length = 0;
+      // Already waiting to go: it goes when it was to, or at once on a jump.
+      if (e.goneAt !== null) {
+        if (jump) this.drop(key, e);
+        continue;
+      }
+      // Hidden by what comes up: it goes once that is up. Else (a jump, or nothing comes up) at once.
+      if (fade && e.alpha >= 1) {
+        if (e.goneAt === null) {
+          e.goneAt = this.clock + ARK_FADE_S;
+          this.leaving.add(key);
+        }
+      } else this.drop(key, e);
+    }
+    // On a jump, what was still coming up stands at once too.
+    if (jump && this.fading.size > 0) this.settle();
+    for (const [key, w] of added) {
+      const e = this.make(w, fade ? 0 : 1);
+      this.live.set(key, e);
+      this.showEntry(e);
+      if (fade) {
+        this.fading.add(key);
+        this.begun = true;
+      }
+    }
+    if (fade) this.flagFades();
+    if (added.length > 0) this.rebound();
+    this.counted = null;
+    return true;
+  }
+
+  /**
+   * Moves the pieces that come up on by `dt` seconds, and takes away what they hid once they are up.
+   * Returns whether anything is still under way (the map then asks for the next frame).
+   */
+  step(dt: number): boolean {
+    if (this.fading.size === 0 && this.leaving.size === 0) return false;
+    if (this.still) {
+      this.settle();
+      return false;
+    }
+    // The first frame after a piece was set may come long after the frame before it: the piece's
+    // time starts with it, so its first step is one frame's at most.
+    if (this.begun) dt = Math.min(dt, 1 / 60);
+    this.begun = false;
+    this.clock += dt;
+    for (const key of this.fading) {
+      const e = this.live.get(key);
+      if (!e) {
+        this.fading.delete(key);
+        continue;
+      }
+      e.alpha = Math.min(1, e.alpha + dt / ARK_FADE_S);
+      this.applyAlpha(e);
+      if (e.alpha >= 1) this.fading.delete(key);
+    }
+    for (const key of this.leaving) {
+      const e = this.live.get(key);
+      if (!e || e.goneAt === null || e.goneAt <= this.clock + 1e-9) {
+        this.leaving.delete(key);
+        if (e && e.goneAt !== null) this.drop(key, e);
+      }
+    }
+    this.flagFades();
+    this.counted = null;
+    return this.fading.size > 0 || this.leaving.size > 0;
+  }
+
+  /**
+   * A still map, or a player who asks for reduced motion: what is coming up stands at once, and
+   * every later piece too.
+   */
+  setStill(still: boolean): void {
+    this.still = still;
+    if (still) this.settle();
+  }
+
+  /** Every piece that is coming up stands, and what it hides is gone. */
+  private settle(): void {
+    for (const key of this.fading) {
+      const e = this.live.get(key);
+      if (!e) continue;
+      e.alpha = 1;
+      this.applyAlpha(e);
+    }
+    this.fading.clear();
+    for (const key of this.leaving) {
+      const e = this.live.get(key);
+      if (e) this.drop(key, e);
+    }
+    this.leaving.clear();
+    this.flagFades();
+    this.counted = null;
+  }
+
+  /**
+   * The pieces a fresh build of the plan places, by a key that says what and where each one is (so
+   * that an unchanged piece is found again), in the order a fresh build places them.
+   */
+  private wanted(plan: ArkPlan, base: number, cuts: Map<number, CoatCuts> | null): Map<string, Wanted> {
+    const out = new Map<string, Wanted>();
+    tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
+    const front = plan.coat;
+    const pending = front?.pieces ?? [];
+    const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);
+    const want = (set: Set3, p: ArkPiece, low: boolean): void => {
+      const c = cutsOf(p);
+      let key = `${set}|${low ? 'l' : 'f'}|${p.file}${p.mirror ? '~' : ''}|${p.node}|${p.bay}|${p.x}|${p.y}|${p.sx}|${p.sy}|${p.sz}|${base}`;
+      if (c && front) key += `|${front.first}:${front.count}|${c.south.join(',')}|${c.north.join(',')}`;
+      // The same piece twice is placed twice, as a fresh build would.
+      let k = key;
+      for (let n = 1; out.has(k); n++) k = `${key}#${n}`;
+      out.set(k, { set, piece: p, low, base, rowY: plan.shape.rowY, cuts: c, front: c ? front : null });
+    };
+    for (const p of plan.pieces) {
+      want('full', p, false);
+      want('low', p, true);
+    }
+    for (const p of pending) {
+      want('full', p, false);
+      want('low', p, true);
+    }
+    for (const p of plan.far) want('far', p, p.file !== 'far');
+    for (const p of pending) want('far', p, true);
+    return out;
+  }
+
+  /** Places a wanted piece (hidden: `showEntry` shows it as the detail by distance asks), `alpha` of it come up. */
+  private make(w: Wanted, alpha: number): Live {
+    const e: Live = { set: w.set, bay: w.piece.bay, placed: [], meshes: [], alpha, goneAt: null };
+    const parts = this.partsOf(w.piece, w.low);
+    if (!parts) return e;
+    const m = this.matrixOf(w.piece, w.base, w.rowY);
+    if (w.cuts && w.front) e.meshes.push(...this.placeTrimmed(w.piece, parts, w.cuts, w.front, m));
+    else e.placed.push(...this.place(parts, m, false, alpha));
+    if (alpha < 1) this.applyAlpha(e);
+    return e;
+  }
+
+  /** Takes a piece away: its instances are freed for the next piece, a trimmed coat's own geometry is disposed. */
+  private drop(key: string, e: Live): void {
+    for (const p of e.placed) p.mesh.deleteInstance(p.id);
+    for (const mesh of e.meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    this.live.delete(key);
+    this.fading.delete(key);
+    this.leaving.delete(key);
+  }
+
+  /** Sets how far a piece has come up: the alpha of its instances' colour, or of a trimmed coat's vertex colours. */
+  private applyAlpha(e: Live): void {
+    for (const p of e.placed) p.mesh.setColorAt(p.id, this.tint.set(1, 1, 1, e.alpha));
+    for (const mesh of e.meshes) {
+      const col = mesh.geometry.getAttribute('color') as BufferAttribute;
+      let own = this.ownAlpha.get(mesh);
+      if (!own) {
+        own = new Float32Array(col.count);
+        for (let i = 0; i < col.count; i++) own[i] = col.getW(i);
+        this.ownAlpha.set(mesh, own);
+      }
+      for (let i = 0; i < col.count; i++) col.setW(i, (own[i] as number) * e.alpha);
+      col.needsUpdate = true;
+      if (e.alpha >= 1) this.ownAlpha.delete(mesh);
     }
   }
 
-  // ----- Building from the view -----
-
-  /** Brings the ark and the gear in line with a view (rebuilt only when what they show changed). */
-  update(view: PlayerView, orders: PlannedOrders | null = null): void {
-    this.view = view;
-    const plan = arkPlan(this.map, view);
-    // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
-    const site = siteFor(this.map, view, orders);
-    this.plan = plan;
-    this.site = site;
-    if (!this.kit) return;
-    const coat = plan?.coat ? `${plan.coat.node}:${plan.coat.at.toFixed(3)}` : '';
-    const key = JSON.stringify([plan?.pieces.map((p) => `${p.node}:${p.bay}:${p.y.toFixed(3)}:${p.sy.toFixed(3)}:${p.sz.toFixed(3)}`), plan?.far.map((p) => `${p.node}:${p.bay}`), coat]);
-    const gearKey = JSON.stringify(site.gear);
-    if (key === this.key && gearKey === this.gearKey) return;
-    if (key === this.key) {
-      // Only the gear changed (an order given or taken back): the ark stays, the gear is placed again.
-      this.gearKey = gearKey;
-      for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
-      this.gearPlaced = [];
-      this.buildGear(site);
-      // A batch keeps the bounds it had when first drawn: with gear set up elsewhere, they are made
-      // again, or the new gear outside the old bounds would be culled as out of view.
-      this.rebound();
-      this.counted = null;
-      return;
+  /**
+   * A material whose pieces come up draws by a hashed alpha (each pixel shown or not, more of them
+   * as the alpha rises: no blending, no change of draw order), and a batch with such a piece throws
+   * its shadow by the same rule; once nothing of it comes up, both are as before.
+   */
+  private flagFades(): void {
+    const materials = new Set<Material>();
+    const batches = new Set<BatchedMesh>();
+    for (const key of this.fading) {
+      const e = this.live.get(key);
+      if (!e) continue;
+      for (const p of e.placed) {
+        batches.add(p.mesh);
+        materials.add(p.mesh.material as Material);
+      }
+      for (const mesh of e.meshes) materials.add(mesh.material as Material);
     }
-    this.key = key;
-    this.gearKey = gearKey;
-    this.clear();
-    if (plan) this.build(plan);
-    this.buildGear(site);
-    this.nearBays = this.baysNear(this.near.x, this.near.z, this.near.r);
-    this.show();
-    this.rebound();
+    for (const m of this.materials) {
+      const on = materials.has(m);
+      if (m.alphaHash !== on) {
+        m.alphaHash = on;
+        m.needsUpdate = true;
+      }
+    }
+    for (const b of this.batches.values()) {
+      const depth = batches.has(b) ? fadeDepth() : undefined;
+      if (b.customDepthMaterial !== depth) b.customDepthMaterial = depth;
+    }
   }
 
   /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with: bounds.ts). */
@@ -469,29 +822,6 @@ export class ArkLayer {
     return kit.bays.get(key)?.get(p.node) ?? (low ? this.partsOf(p, false) : null);
   }
 
-  private build(plan: ArkPlan): void {
-    const base = this.base(plan);
-    tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
-    const rowY = plan.shape.rowY;
-    const front = plan.coat;
-    const pending = front?.pieces ?? [];
-    const cuts = front ? this.coatCuts(plan, front) : null;
-    const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);
-    const put = (set: Set3, p: ArkPiece, low: boolean): void => {
-      const parts = this.partsOf(p, low);
-      if (!parts) return;
-      const m = this.matrixOf(p, base, rowY);
-      const c = cutsOf(p);
-      if (c && front) this.placeTrimmed(set, p, parts, c, front, m);
-      else this.sets[set].push({ bay: p.bay, placed: this.place(parts, m, false) });
-    };
-    for (const p of [...plan.pieces, ...pending]) {
-      put('full', p, false);
-      put('low', p, true);
-    }
-    for (const p of [...plan.far, ...pending]) put('far', p, p.file !== 'far');
-  }
-
   /** The coat front's ends, course by course, in the bays it reaches (at the planks' joints of the full-detail files). */
   private coatCuts(plan: ArkPlan, front: CoatFront): Map<number, CoatCuts> {
     const byBay = new Map<number, ArkPiece>();
@@ -515,10 +845,12 @@ export class ArkLayer {
   }
 
   /** A coat step's node cut back to the front, as meshes of their own that share the batches' materials. */
-  private placeTrimmed(set: Set3, p: ArkPiece, parts: readonly ModelPart[], cuts: CoatCuts, front: CoatFront, matrix: Matrix4): void {
+  private placeTrimmed(p: ArkPiece, parts: readonly ModelPart[], cuts: CoatCuts, front: CoatFront, matrix: Matrix4): Mesh[] {
+    const out: Mesh[] = [];
     for (const part of parts) {
       const geo = trimCoatGeometry(part.geometry, cuts, front.first, front.count);
       if (!geo) continue;
+      this.trimMade++;
       const mesh = new Mesh(geo, part.material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(matrix);
@@ -527,8 +859,9 @@ export class ArkLayer {
       mesh.visible = false;
       mesh.name = `ark-coat-front-${p.bay}`;
       this.group.add(mesh);
-      this.trimmed[set].push({ bay: p.bay, mesh });
+      out.push(mesh);
     }
+    return out;
   }
 
   private buildGear(site: SiteWork): void {
@@ -548,6 +881,20 @@ export class ArkLayer {
 
   // ----- Detail by distance -----
 
+  /** Whether a piece of a set shows as things stand: the far set at the far zooms, else full detail near the focus and low beyond. */
+  private shows(set: Set3, bay: number): boolean {
+    const far = this.far;
+    if (set === 'far') return far;
+    const fine = this.quality.name !== 'low' && this.nearBays.has(bay);
+    return set === 'full' ? !far && fine : !far && !fine;
+  }
+
+  private showEntry(e: Live): void {
+    const on = this.shows(e.set, e.bay);
+    for (const p of e.placed) p.mesh.setVisibleAt(p.id, on);
+    for (const mesh of e.meshes) mesh.visible = on;
+  }
+
   /**
    * Which set shows: the far one at the far zooms (from ARK_FAR_FROM, at every level), else full
    * detail near the focus and low beyond; at the low level the low detail everywhere (the whole ark
@@ -555,14 +902,7 @@ export class ArkLayer {
    */
   private show(): void {
     this.counted = null;
-    const far = this.far;
-    for (const s of this.sets.far) for (const p of s.placed) p.mesh.setVisibleAt(p.id, far);
-    const fine = (bay: number): boolean => this.quality.name !== 'low' && this.nearBays.has(bay);
-    for (const s of this.sets.full) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && fine(s.bay));
-    for (const s of this.sets.low) for (const p of s.placed) p.mesh.setVisibleAt(p.id, !far && !fine(s.bay));
-    for (const t of this.trimmed.far) t.mesh.visible = far;
-    for (const t of this.trimmed.full) t.mesh.visible = !far && fine(t.bay);
-    for (const t of this.trimmed.low) t.mesh.visible = !far && !fine(t.bay);
+    for (const e of this.live.values()) this.showEntry(e);
   }
 
   /**
@@ -602,7 +942,7 @@ export class ArkLayer {
   setQuality(quality: Quality): void {
     this.quality = quality;
     for (const b of this.batches.values()) b.castShadow = quality.shadowMap > 0;
-    for (const list of Object.values(this.trimmed)) for (const t of list) t.mesh.castShadow = quality.shadowMap > 0;
+    for (const e of this.live.values()) for (const mesh of e.meshes) mesh.castShadow = quality.shadowMap > 0;
     if (this.tar) setTarSurface(this.tar, quality.name !== 'low');
     this.show();
   }
@@ -627,27 +967,68 @@ export class ArkLayer {
     return this.kit !== null && this.kit.bays.size > 0;
   }
 
+  /** Whether a piece is still coming up, or one it hides still waits to go. */
+  get growing(): boolean {
+    return this.fading.size > 0 || this.leaving.size > 0;
+  }
+
+  /**
+   * What the ark draws now, piece by piece, in no particular order: for each instance its batch's
+   * material, its geometry, its matrix, whether it shows and its alpha; for each trimmed coat its
+   * material, its vertices and whether it shows. (For the unit tests: the same ark, however reached.)
+   */
+  drawn(): { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number }[] {
+    const out: { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number }[] = [];
+    // A batch's geometry by its id there, named as the kit names it (ids follow the order of first use).
+    const named = new Map<string, string>();
+    for (const [g, id] of this.geometryIds) named.set(`${this.batch(this.materialOf.get(g) as Material).uuid}:${id}`, this.labels.get(g) ?? '?');
+    const mat = new Matrix4();
+    const col = new Vector4();
+    for (const e of this.live.values()) {
+      for (const p of e.placed) {
+        p.mesh.getMatrixAt(p.id, mat);
+        p.mesh.getColorAt(p.id, col);
+        out.push({ material: (p.mesh.material as Material).name, geometry: named.get(`${p.mesh.uuid}:${p.mesh.getGeometryIdAt(p.id)}`) ?? '?', matrix: [...mat.elements], visible: p.mesh.getVisibleAt(p.id), alpha: col.w });
+      }
+      for (const mesh of e.meshes) {
+        const pos = mesh.geometry.getAttribute('position');
+        const col4 = mesh.geometry.getAttribute('color');
+        let sum = 0;
+        for (let i = 0; i < pos.count; i++) sum += pos.getX(i) * 1.7 + pos.getY(i) * 3.1 + pos.getZ(i) * 5.3;
+        let alpha = 1;
+        for (let i = 0; i < col4.count; i++) alpha = Math.min(alpha, col4.getW(i));
+        out.push({ material: (mesh.material as Material).name, geometry: `trim:${pos.count}:${sum.toFixed(4)}`, matrix: [...mesh.matrix.elements], visible: mesh.visible, alpha });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * For the unit tests: the geometries the layer has put into its batches (each kit geometry once, at
+   * its first use) or built (a trimmed coat), and the materials it holds (the kit's, and the shadow's
+   * of a piece coming up once made). A change of progress adds none but a trimmed coat's.
+   */
+  get made(): { batched: number; built: number; materials: number } {
+    return { batched: this.geometryIds.size, built: this.trimMade, materials: this.materials.length + (fadeDepthMaterial ? 1 : 0) };
+  }
+
   /** Instances shown and their triangles, by set. */
   stats(): { shown: number; triangles: number; far: boolean; nearBays: number } {
     if (this.counted) return this.counted;
     let shown = 0;
     let triangles = 0;
-    for (const list of Object.values(this.sets)) {
-      for (const s of list) {
-        for (const p of s.placed) {
-          if (!p.mesh.getVisibleAt(p.id)) continue;
-          shown++;
-          const gid = p.mesh.getGeometryIdAt(p.id);
-          const range = p.mesh.getGeometryRangeAt(gid);
-          triangles += (range?.count ?? 0) / 3;
-        }
-      }
-    }
-    for (const list of Object.values(this.trimmed)) {
-      for (const t of list) {
-        if (!t.mesh.visible) continue;
+    for (const e of this.live.values()) {
+      for (const p of e.placed) {
+        if (!p.mesh.getVisibleAt(p.id)) continue;
         shown++;
-        triangles += t.mesh.geometry.getAttribute('position').count / 3;
+        const gid = p.mesh.getGeometryIdAt(p.id);
+        const range = p.mesh.getGeometryRangeAt(gid);
+        triangles += (range?.count ?? 0) / 3;
+      }
+      for (const mesh of e.meshes) {
+        if (!mesh.visible) continue;
+        shown++;
+        triangles += mesh.geometry.getAttribute('position').count / 3;
       }
     }
     this.counted = { shown, triangles: Math.round(triangles), far: this.far, nearBays: this.quality.name === 'low' ? 0 : this.nearBays.size };
@@ -657,7 +1038,9 @@ export class ArkLayer {
   private counted: { shown: number; triangles: number; far: boolean; nearBays: number } | null = null;
 
   dispose(): void {
-    this.clear();
+    for (const [key, e] of [...this.live]) this.drop(key, e);
+    for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
+    this.gearPlaced = [];
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
     const kit = this.kit;

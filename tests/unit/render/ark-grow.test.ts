@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import { arkPlan } from '../../../src/art/ark.ts';
+import { fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
+import type { PlayerView } from '../../../src/sim/index.ts';
+import { ark, arkLayer, finishedView, totalWork, viewAt } from './ark-files.ts';
+import type { ArkLayer } from './ark-files.ts';
+
+const { ARK_FADE_S, arkInputOf, steppedBack } = ark;
+
+/**
+ * Step 25a: the ark grows by the pieces that changed. Whatever way progress is reached (small steps,
+ * jumps, steps back), the ark drawn is the ark a fresh build at that progress draws: the same pieces
+ * of the kit, at the same places, shown or hidden alike.
+ */
+
+/** Frames until what comes up is up: the first frame after a change moves a piece by one frame's time at most. */
+function up(layer: ArkLayer): void {
+  layer.step(1 / 60);
+  layer.step(1);
+}
+
+/** What a layer draws, as sorted lines (order of instances aside). */
+function drawn(layer: ArkLayer): string[] {
+  return layer
+    .drawn()
+    .map((d) => `${d.material}|${d.geometry}|${d.matrix.map((v) => v.toFixed(6)).join(',')}|${d.visible ? 1 : 0}|${d.alpha.toFixed(4)}`)
+    .sort();
+}
+
+const base = finishedView();
+const total = totalWork(base);
+const map = getMap();
+/** The design with no hull size: no ark at all (a fresh layer's start). */
+const empty: PlayerView = { ...base, design: { ...base.design, hull_length: null } };
+/** Where the camera looks: full detail round bays 3 to 5, low detail beyond (as on the map, close up). */
+const focus = (layer: ArkLayer, zoom = 0.2): void => {
+  const plan = arkPlan(map, base);
+  if (!plan) throw new Error('no ark');
+  layer.setFocus(plan.shape.bayX[4] as number, plan.shape.rowY, zoom, 0.9);
+};
+
+/** Where each stage begins, in units of work. */
+const upTo = (id: string): number => {
+  let a = 0;
+  for (const s of base.stages) {
+    if (s.stage === id) return a;
+    a += s.amount ?? 0;
+  }
+  return a;
+};
+
+/** Values to walk through: fine steps where a unit is small (the outer coat's front, the roof), coarser elsewhere. */
+function walk(from: number, to: number): number[] {
+  const out: number[] = [];
+  const fine = (w: number): boolean => (w >= upTo('coating') && w < upTo('coating') + 300) || w >= upTo('window');
+  for (let w = from; w <= to + 1e-9; w += fine(w) ? 0.43 : 2.9) out.push(w);
+  if (out.at(-1) !== to) out.push(to);
+  return out;
+}
+
+describe('the ark grows by what changed, and is the ark a fresh build makes', () => {
+  it('walks forward in small steps through every stage, the pieces coming up as the player watches', async () => {
+    const layer = await arkLayer('high');
+    const fresh = await arkLayer('high');
+    focus(layer);
+    focus(fresh);
+    layer.update(empty);
+    let compared = 0;
+    let stepped = 0;
+    for (const w of walk(0, total)) {
+      const v = viewAt(base, w);
+      layer.grow(arkInputOf(v));
+      if (layer.growing) stepped++;
+      // Up once the fade is over (and what the new pieces hide gone).
+      up(layer);
+      expect(layer.growing).toBe(false);
+      // A fresh build: from no ark straight to this progress.
+      fresh.grow(arkInputOf(empty));
+      fresh.grow(arkInputOf(v));
+      expect(drawn(layer)).toEqual(drawn(fresh));
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(800);
+    // Most changes came up while watched (the rest were nothing new to show).
+    expect(stepped).toBeGreaterThan(100);
+  });
+
+  it('walks in jumps and backwards and is the same as a fresh layer each time', async () => {
+    const layer = await arkLayer('high');
+    focus(layer, 0.3);
+    layer.grow(arkInputOf(empty));
+    // Jumps forward and back, then a slow walk back from the coat's front to the frame.
+    const coat = upTo('coating') + 130;
+    const values = [total, 40, 700, 300, coat, upTo('window') + 18, coat - 3, 1200, total, 0, coat, ...walk(upTo('compartments') - 60, coat).reverse()];
+    const checkAt = new Set([0, 1, 2, 3, 4, 5, 6, 8, 9, 10, values.length - 1]);
+    for (const [i, w] of values.entries()) {
+      layer.grow(arkInputOf(viewAt(base, w)));
+      // A step back or a jump is never faded: it stands at once.
+      if (i < 11) expect(layer.growing).toBe(false);
+      up(layer);
+      if (checkAt.has(i)) {
+        const fresh = await arkLayer('high');
+        focus(fresh, 0.3);
+        fresh.grow(arkInputOf(viewAt(base, w)));
+        expect(drawn(layer)).toEqual(drawn(fresh));
+      } else {
+        const fresh = await freshAt(w, 0.3);
+        expect(drawn(layer)).toEqual(drawn(fresh));
+      }
+    }
+  });
+
+  it('is the same at the far zooms and at the low level', async () => {
+    for (const [quality, zoom] of [
+      ['high', 0.8],
+      ['low', 0.5],
+    ] as const) {
+      const layer = await arkLayer(quality);
+      const fresh = await arkLayer(quality);
+      focus(layer, zoom);
+      focus(fresh, zoom);
+      layer.grow(arkInputOf(empty));
+      for (const w of walk(upTo('frame') + 600, upTo('coating') + 60)) {
+        layer.grow(arkInputOf(viewAt(base, w)));
+        up(layer);
+        fresh.grow(arkInputOf(empty));
+        fresh.grow(arkInputOf(viewAt(base, w)));
+        expect(drawn(layer)).toEqual(drawn(fresh));
+      }
+    }
+  });
+
+  it('builds no geometry and no material for a change of progress, but the coat front’s own cut-back geometry', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    // A kit geometry goes into its batch once, the first time a piece uses it: after one walk, none is new.
+    const once = walk(1, upTo('coating') - 1);
+    for (const w of once) {
+      layer.grow(arkInputOf(viewAt(base, w)));
+      up(layer);
+    }
+    layer.grow(arkInputOf(viewAt(base, 1)));
+    const at = layer.made;
+    for (const w of once) {
+      layer.grow(arkInputOf(viewAt(base, w)));
+      up(layer);
+    }
+    expect(layer.made).toEqual(at);
+    // The coat's front: a geometry of its own for each trimmed piece that changed, nothing more.
+    let trims = 0;
+    let lastDrawn = new Set(drawn(layer).filter((d) => d.includes('|trim:')));
+    for (const w of walk(upTo('coating'), upTo('coating') + 120)) {
+      layer.grow(arkInputOf(viewAt(base, w)));
+      up(layer);
+      const now = new Set(drawn(layer).filter((d) => d.includes('|trim:')));
+      trims += [...now].filter((d) => !lastDrawn.has(d)).length;
+      lastDrawn = now;
+    }
+    expect(layer.made.materials).toBe(at.materials);
+    expect(layer.made.built - at.built).toBe(trims);
+    expect(trims).toBeGreaterThan(0);
+  });
+});
+
+/** A fresh layer at `w` (a cache per value would not save much: each is a few milliseconds once the kit is in). */
+let spare: ArkLayer | null = null;
+async function freshAt(w: number, zoom: number): Promise<ArkLayer> {
+  spare ??= await arkLayer('high');
+  focus(spare, zoom);
+  spare.grow(arkInputOf(empty));
+  spare.grow(arkInputOf(viewAt(base, w)));
+  return spare;
+}
+
+describe('a new piece comes up in place, and never at once while the player watches', () => {
+  /** Two units of the frame apart: a step forward that adds one bay's piece (full and low detail, and far). */
+  const a = upTo('frame') + 300;
+  const b = a + 15;
+
+  it('comes up over at least 0.4 s, by its alpha only: no piece moves, and nothing else changes', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    layer.grow(arkInputOf(viewAt(base, a)));
+    const before = drawn(layer);
+    layer.grow(arkInputOf(viewAt(base, b)));
+    expect(layer.growing).toBe(true);
+    const start = layer.drawn().filter((d) => d.alpha < 1);
+    expect(start.length).toBeGreaterThan(0);
+    expect(start.every((d) => d.alpha === 0)).toBe(true);
+    // What stood before still stands, unchanged.
+    const now = drawn(layer);
+    for (const line of before) expect(now).toContain(line);
+    // Brightening never faster than CONTRIBUTING section 4 allows: at 0.39 s it is not yet up.
+    // The first frame after the change may come long after the last one: the piece moves by one frame's time.
+    layer.step(0.1);
+    expect(Math.max(...layer.drawn().filter((d) => d.alpha < 1).map((d) => d.alpha))).toBeLessThanOrEqual(1 / 60 / ARK_FADE_S + 1e-6);
+    let t = 1 / 60;
+    const alphas: number[] = [];
+    while (layer.growing && t < 2) {
+      layer.step(1 / 60);
+      t += 1 / 60;
+      const coming = layer.drawn().filter((d) => d.geometry === start[0]?.geometry && d.matrix.join() === start[0]?.matrix.join());
+      alphas.push(coming[0]?.alpha ?? 1);
+    }
+    expect(t).toBeGreaterThanOrEqual(0.4);
+    for (let i = 1; i < alphas.length; i++) expect((alphas[i] as number) - (alphas[i - 1] as number)).toBeLessThanOrEqual(1 / 60 / 0.4 + 1e-6);
+    // The pieces never move while they come up: the same matrices as at the start.
+    const fresh = await freshAt(b, 0.2);
+    focus(layer);
+    expect(drawn(layer)).toEqual(drawn(fresh));
+  });
+
+  it('stands at once under reduced motion or a still map, and after a jump or a load', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    // The first ark after the kit came in (a load): at once.
+    layer.grow(arkInputOf(viewAt(base, a)));
+    expect(layer.growing).toBe(false);
+    expect(layer.drawn().every((d) => d.alpha === 1)).toBe(true);
+    // Reduced motion.
+    layer.setStill(true);
+    layer.grow(arkInputOf(viewAt(base, b)));
+    expect(layer.growing).toBe(false);
+    layer.setStill(false);
+    // A jump: many units at once.
+    layer.grow(arkInputOf(viewAt(base, b + 400)));
+    expect(layer.growing).toBe(false);
+    // A step back: what goes is gone at once.
+    layer.grow(arkInputOf(viewAt(base, b)));
+    expect(layer.growing).toBe(false);
+    expect(drawn(layer)).toEqual(drawn(await freshAt(b, 0.2)));
+    // Reduced motion asked for while a piece comes up: it stands at once.
+    focus(layer);
+    layer.grow(arkInputOf(viewAt(base, b + 15)));
+    expect(layer.growing).toBe(true);
+    layer.setStill(true);
+    expect(layer.growing).toBe(false);
+    expect(layer.drawn().every((d) => d.alpha === 1)).toBe(true);
+  });
+
+  it('keeps what a new piece hides until the piece is up, so nothing is seen through for a moment', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    // The roof's last half over a bay hides the rooms and decks inside it.
+    const roof = upTo('window') + 12 + 1;
+    layer.grow(arkInputOf(viewAt(base, roof)));
+    const inside = layer.drawn().length;
+    layer.grow(arkInputOf(viewAt(base, roof + 2)));
+    expect(layer.growing).toBe(true);
+    // Nothing taken away yet.
+    expect(layer.drawn().length).toBeGreaterThan(inside);
+    layer.step(ARK_FADE_S / 2);
+    expect(layer.growing).toBe(true);
+    layer.step(ARK_FADE_S);
+    expect(layer.growing).toBe(false);
+    expect(drawn(layer)).toEqual(drawn(await freshAt(roof + 2, 0.2)));
+  });
+});
+
+describe('one input for both engines', () => {
+  it('takes the design and the stages, which the engine in ticks’ view holds as the season engine’s does', async () => {
+    const done = fixtureState('complete');
+    const layer = await arkLayer('high');
+    const other = await arkLayer('high');
+    focus(layer);
+    focus(other);
+    for (const share of [0, 0.1, 0.33, 0.5, 0.71, 0.9, 1]) {
+      const v = viewAt(base, share * total);
+      const built = Object.fromEntries(v.stages.map((s) => [s.stage, s.built])) as typeof done.built;
+      // The same progress in the season engine's state and in the engine in ticks' state.
+      const season = playerView({ ...done, built: { ...done.built, ...built } });
+      const rt = rtEngine.view({ ...rtEngine.newRtGame(1), design: done.design, built: { ...done.built, ...built }, passed: [] });
+      expect(arkInputOf(rt)).toEqual(arkInputOf(season));
+      expect(arkPlan(map, arkInputOf(rt))).toEqual(arkPlan(map, season));
+      layer.grow(arkInputOf(rt));
+      other.grow(arkInputOf(season));
+      up(layer);
+      up(other);
+      expect(drawn(layer)).toEqual(drawn(other));
+    }
+  });
+
+  it('tells a step back from a step forward', () => {
+    const a = arkInputOf(viewAt(base, 500));
+    const b = arkInputOf(viewAt(base, 501));
+    expect(steppedBack(a, b)).toBe(false);
+    expect(steppedBack(b, a)).toBe(true);
+    expect(steppedBack(a, arkInputOf({ ...viewAt(base, 501), design: { ...base.design, deck_count: 2 } }))).toBe(true);
+  });
+});
