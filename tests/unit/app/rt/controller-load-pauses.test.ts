@@ -178,3 +178,27 @@ describe('nothing pauses twice after a load', () => {
     expect(causes(seen)).not.toContain('event:design_needed');
   });
 });
+
+describe('the pause that began a game', () => {
+  it('is the same object while it stands, and a new game or a second load at the same tick makes a new one (the play screen tells games apart by it)', async () => {
+    const h = harness();
+    const c = await started(h);
+    const start = c.clock().pausedBy[0];
+    await c.step(1);
+    expect(c.clock().pausedBy[0]).toBe(start);
+    expect(await c.dispatch({ type: 'new_campaign', seed: 1, replace: true })).toEqual({ ok: true });
+    const again = c.clock().pausedBy[0];
+    expect(again).toEqual(start);
+    expect(again).not.toBe(start);
+    await c.step(1);
+    await c.flush();
+    expect(await c.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: true });
+    const loaded = c.clock().pausedBy.find((p) => p.cause === 'loaded');
+    await c.dispatch({ type: 'set_speed', speed: 2 });
+    expect(c.clock().pausedBy.find((p) => p.cause === 'loaded')).toBe(loaded);
+    expect(await c.dispatch({ type: 'load_save', replace: true })).toEqual({ ok: true });
+    const second = c.clock().pausedBy.find((p) => p.cause === 'loaded');
+    expect(second).toEqual(loaded);
+    expect(second).not.toBe(loaded);
+  });
+});
