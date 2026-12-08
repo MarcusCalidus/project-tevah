@@ -156,9 +156,36 @@
   gap: 8px;
   min-height: 44px;
   width: fit-content;
+  list-style: none;
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* The disclosure's own sign, drawn: a small triangle that points right while closed and down while open (no character in CSS). */
+.aside-title .credits-licence-summary::-webkit-details-marker {
+  display: none;
+}
+
+.aside-title .credits-licence-summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 9px solid currentcolor;
+  transition: transform 0.2s ease-out;
+}
+
+.aside-title .credits-licence-text[open] > .credits-licence-summary::before {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aside-title .credits-licence-summary::before {
+    transition: none;
+  }
 }
 
 .aside-title .credits-licence-summary:focus-visible {
