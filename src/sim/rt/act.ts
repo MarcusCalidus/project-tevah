@@ -1,6 +1,6 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
-import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
+import { MEMBERS, REGIONS, ROLES, SKILLS } from '../ids.ts';
 import type { FocusRefusal, MemberId, OrderRefusal, RecallRefusal, RegionId, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
@@ -196,8 +196,8 @@ function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Poin
 /**
  * Step 21 (rules section 4): whether a role and zone can be given to a member, and what the game says
  * before it is taken: the refusal of `set_role`, or the note `region_threatened` when the zone's land
- * lies only in a `threatened` region the member is not in (`act` takes it only with `confirmed`).
- * Pure, and cheap enough for the interface to ask before it sends the role. For `set_zone`, ask with
+ * lies only in a `threatened` region the member is not in (`act` takes it only with `confirmed`),
+ * and the regions that yes would be given for (`consentFor`, step 22c). Pure, and cheap enough for the interface to ask before it sends the role. For `set_zone`, ask with
  * the member's role.
  */
 export function checkRole(input: RtState, id: MemberId, role: RoleId | null, zone: Point | null): RoleCheck {
@@ -207,7 +207,9 @@ export function checkRole(input: RtState, id: MemberId, role: RoleId | null, zon
   if (!m) return deepFreeze({ ok: false, reason: 'invalid_value' });
   const found = findRole(w, m, role, zone);
   if (!found.ok) return deepFreeze({ ok: false, reason: found.reason });
-  return deepFreeze({ ok: true, notes: found.threat.length > 0 ? ['region_threatened'] : [] });
+  // Step 22c: the regions the yes would be given for, in the regions' fixed order.
+  const consentFor = REGIONS.filter((r) => found.threat.includes(r));
+  return deepFreeze({ ok: true, notes: found.threat.length > 0 ? ['region_threatened'] : [], consentFor });
 }
 
 /**

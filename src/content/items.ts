@@ -826,4 +826,71 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.storing_late.title', 'note.assumption.storing_late.body'],
     references: [],
   },
+  // The game in real time: docs/rtwp-rules.md, section 21, entries 39 to 47, with the numbers of src/sim/data/rt.ts.
+  // Where an entry sets the game against the account, it names Genesis 6 and 7, the chapters read for it.
+  {
+    id: 'note.assumption.time_lapse',
+    kind: 'note',
+    textKeys: ['note.assumption.time_lapse.title', 'note.assumption.time_lapse.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  {
+    id: 'note.assumption.standing_roles',
+    kind: 'note',
+    textKeys: ['note.assumption.standing_roles.title', 'note.assumption.standing_roles.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  {
+    id: 'note.assumption.work_zones',
+    kind: 'note',
+    textKeys: ['note.assumption.work_zones.title', 'note.assumption.work_zones.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  {
+    id: 'note.assumption.walking',
+    kind: 'note',
+    textKeys: ['note.assumption.walking.title', 'note.assumption.walking.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  // Points to `note.assumption.warning_shown` for the warning and tells no verse.
+  {
+    id: 'note.assumption.errands',
+    kind: 'note',
+    textKeys: ['note.assumption.errands.title', 'note.assumption.errands.body'],
+    references: [],
+  },
+  // Decisions 159, 169 to 172, 197; points to `note.assumption.family_worship` for the lasting principles.
+  {
+    id: 'note.assumption.standing_routine',
+    kind: 'note',
+    textKeys: ['note.assumption.standing_routine.title', 'note.assumption.standing_routine.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  // Decisions 160, 174, 194; the window of THREAT_WINDOW_SEASONS, told by the calendar, never in seconds.
+  {
+    id: 'note.assumption.alert_and_recall',
+    kind: 'note',
+    textKeys: ['note.assumption.alert_and_recall.title', 'note.assumption.alert_and_recall.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  {
+    id: 'note.assumption.pause_and_speed',
+    kind: 'note',
+    textKeys: ['note.assumption.pause_and_speed.title', 'note.assumption.pause_and_speed.body'],
+    references: [],
+  },
+  // Names no plant: which plants are shown is checked as a fact before they are drawn (docs/rtwp-plan.md, section 5).
+  {
+    id: 'note.assumption.landscape',
+    kind: 'note',
+    textKeys: ['note.assumption.landscape.title', 'note.assumption.landscape.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
+  // Decision 186: the sheep at the family's home in the title picture.
+  {
+    id: 'note.assumption.title_picture_sheep',
+    kind: 'note',
+    textKeys: ['note.assumption.title_picture_sheep.title', 'note.assumption.title_picture_sheep.body'],
+    references: ['Genesis 6', 'Genesis 7'],
+  },
 ];

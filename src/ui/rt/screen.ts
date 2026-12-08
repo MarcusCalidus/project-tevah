@@ -1,0 +1,562 @@
+/**
+ * The play screen of the game in real time (docs/rtwp-plan.md section 6), without the map: the strip, the family, a member's panel or
+ * the drawer, the notices, the time bar, and the panels that stand while the game is paused for them. Built once: `subscribe` (anything
+ * but time changed) updates each part from its inputs, `subscribeTime` changes only the texts and attributes that time drives, so that
+ * the focus, a scrolled card and an open list survive every tick. The interface keeps no game of its own: it reads the controller and
+ * sends actions to it.
+ */
+import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
+import type { Pause, RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
+import { t } from '../../i18n/index.ts';
+import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
+import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
+import { regionInKey, seasonKey } from '../../i18n/keys.ts';
+import type { MemberId, RegionId, RtView } from '../../sim/index.ts';
+import { h, redraw } from '../dom.ts';
+import { layoutFor } from '../play/logic.ts';
+import type { Layout } from '../play/logic.ts';
+import { noMap } from './ctx.ts';
+import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
+import { buildDrawer, drawerKey } from './drawer.ts';
+import { rtControllerRefusalKey, said, say } from './keys.ts';
+import type { Said } from './keys.ts';
+import { eventLine, pauseLine } from './logic.ts';
+import { buildMemberPanel, memberPanelKey } from './member.ts';
+import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
+import type { NoticeAction, NoticeModel } from './notices.ts';
+import { buildPanel, failureId, panelFor, panelKey, pauseId, syncPanelTime } from './panels.ts';
+import { buildRoster } from './roster.ts';
+import { buildSide } from './side.ts';
+import { buildStrip } from './strip.ts';
+import { buildTimeBar } from './timebar.ts';
+
+export interface RtScreenDeps {
+  readonly controller: RtController;
+  /** The map behind the interface (step 29b); without it, a screen with an empty stage. */
+  readonly map?: RtMapPort;
+  /** The window's size, for the layout (tests give their own). */
+  readonly size?: () => { readonly width: number; readonly height: number };
+}
+
+export interface RtScreen {
+  /** The screen's root (`main.play-screen`). */
+  readonly root: HTMLElement;
+  /** Draws again (after the language changed). */
+  refresh(): void;
+  dispose(): void;
+}
+
+/** Which table a simulation action's refusal is read in. */
+function refusalTable(action: RtControllerAction): RtRefusalTable | null {
+  switch (action.type) {
+    case 'set_role':
+    case 'set_zone':
+      return 'role';
+    case 'order':
+      return 'order';
+    case 'recall':
+      return 'recall';
+    case 'talk':
+    case 'comfort':
+    case 'set_worship':
+    case 'set_rest':
+      return 'routine';
+    case 'set_focus':
+      return 'focus';
+    case 'set_design':
+      return 'design';
+    default:
+      return null;
+  }
+}
+
+/** A refusal in words: the controller's own, or the simulation's, read in the table of the action that was refused. */
+export function refusalText(action: RtControllerAction, reason: string): Said {
+  if ((RT_CONTROLLER_REFUSALS as readonly string[]).includes(reason)) return said(rtControllerRefusalKey(reason as RtControllerRefusal));
+  const table = refusalTable(action);
+  return said(table ? rtActRefusalKey(table, reason) : 'ui.controller_refusal.internal');
+}
+
+/** Whether a field to type in takes every key (the screen has none today). */
+function textTakes(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+}
+
+/** Whether a key press belongs to the control that has the focus (a button takes Space, a field takes digits). */
+function controlTakes(target: EventTarget | null, key: string): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (textTakes(target)) return true;
+  if (key === ' ') return target.closest('button, a[href], summary, [role="button"], [role="switch"], [role="checkbox"]') !== null;
+  return false;
+}
+
+export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
+  const { controller } = deps;
+  const map = deps.map ?? noMap();
+  const size = deps.size ?? (() => ({ width: window.innerWidth, height: window.innerHeight }));
+
+  const root = h('main', 'screen map-screen play-screen rt-play');
+  const stage = h('div', 'rt-stage');
+  stage.setAttribute('aria-hidden', 'true');
+  const hud = h('div', 'hud rt-hud');
+  const overlay = h('div', 'overlay rt-overlay');
+  overlay.hidden = true;
+  const dialog = h('div', 'dialog');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'rt-panel-title');
+  overlay.append(dialog);
+  // What paused the game, that it runs again, and what every notice says when it comes, said politely; never that time passes.
+  const live = h('div', 'visually-hidden');
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  live.dataset['live'] = 'rt';
+  root.append(stage, hud, overlay, live);
+  host.append(root);
+
+  const ui: RtUiState = {
+    side: null,
+    popover: null,
+    question: null,
+    refusal: null,
+    opened: new Set(),
+    failureSeen: null,
+    closed: new Set(),
+    dismissed: new Set(),
+    events: controller.seasonEvents().running.filter((e) => EVENT_NOTICES.has(e.event.id)),
+    commissionStep: 0,
+    reading: null,
+    lastMember: null,
+  };
+  let layout: Layout = 'full';
+  /** What had the focus when something opened, innermost last. */
+  const openers: string[] = [];
+
+  const focusOf = (): string | undefined => (document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement.dataset['focus'] : undefined);
+  const focusOn = (name: string | undefined): boolean => {
+    if (!name) return false;
+    const node = root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(name)}"]`);
+    if (!node || node.closest('[hidden]')) return false;
+    node.focus({ preventScroll: true });
+    return true;
+  };
+
+  /** True while `ctx.open` draws what it opened: a panel it opens has its opener pushed already. */
+  let openingFromCtx = false;
+  /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
+  let listShown = '';
+
+  const ctx: RtCtx = {
+    host: controller,
+    map,
+    ui,
+    layout: () => layout,
+    refresh: () => update(true),
+    act: async (action) => {
+      const result = await controller.dispatch(action);
+      if (!result.ok) {
+        ui.refusal = refusalText(action, result.reason);
+        announce(say(ui.refusal), 'refusal');
+      } else if (action.type === 'return_to') {
+        announceWhere();
+      }
+      update(true);
+      return result.ok;
+    },
+    announce: (text) => announce(text, 'state'),
+    open: (change) => {
+      const sideBefore = JSON.stringify(ui.side);
+      openers.push(focusOf() ?? '');
+      change();
+      // A panel that this opens (a question, a text) takes this opener as its own: it gives the focus back to it when it closes.
+      openingFromCtx = true;
+      update(true);
+      openingFromCtx = false;
+      if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
+    },
+    close: (change) => {
+      change();
+      update(true);
+      const back = openers.pop();
+      if (!focusOn(back)) {
+        if (ui.side?.kind === 'member') focusOn(`member:${ui.side.member}`);
+        else focusOn('time-toggle');
+      }
+    },
+  };
+
+  const strip = buildStrip(ctx);
+  const roster = buildRoster(ctx, () => (ui.side?.kind === 'drawer' ? ctx.close(() => (ui.side = null)) : ctx.open(() => (ui.side = { kind: 'drawer' }))));
+  const notices = buildNotices(ctx, onNotice);
+  const side = buildSide(ctx, {
+    key: (view) => (ui.side === null ? '' : ui.side.kind === 'drawer' ? drawerKey(view) : memberPanelKey(ctx, view, ui.side.member, ui.side.list)),
+    build: (view) => (ui.side === null ? null : ui.side.kind === 'drawer' ? buildDrawer(ctx, view) : buildMemberPanel(ctx, view, ui.side.member, ui.side.list)),
+    alerts: notices.sideAlerts,
+  });
+  const timebar = buildTimeBar(ctx);
+  const head = h('div', 'hud-head rt-head');
+  head.append(strip.node);
+  const dock = h('div', 'rt-dock');
+  dock.append(roster.node, side.node);
+  // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
+  hud.append(head, dock, notices.node, timebar.node);
+
+  function onNotice(notice: NoticeModel, action: NoticeAction): void {
+    switch (action.kind) {
+      case 'recall':
+        void ctx.act({ type: 'recall', region: action.region });
+        return;
+      case 'member':
+        ctx.open(() => {
+          ui.side = { kind: 'member', member: action.member, list: null };
+          ui.lastMember = action.member;
+        });
+        return;
+      case 'read':
+        ui.opened.add(notice.id);
+        ctx.open(() => (ui.reading = action.event));
+        return;
+      case 'smith': {
+        // The set the event names, and no other: a second set costs more food.
+        const member: MemberId = ui.lastMember ?? 'noah';
+        ctx.open(() => (ui.side = { kind: 'member', member, list: { kind: 'order', order: 'visit_smith', sets: [action.set] } }));
+        return;
+      }
+      case 'carried_pause':
+        void ctx.act({ type: 'set_option', option: 'pause_at_season_end', on: !controller.options().pause_at_season_end });
+        return;
+      case 'dismiss':
+        if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
+        else ui.dismissed.add(notice.id);
+        update(true);
+        focusOn('time-toggle');
+        return;
+    }
+  }
+
+  // ---- The panel over the screen.
+  let panelShown = '';
+  let panelEscape: (() => void) | null = null;
+  function renderPanel(): void {
+    const reading = ui.reading;
+    const clock = controller.clock();
+    const held = controller.failure();
+    const panel = panelFor(clock, held, ui.question, reading, ui.closed, ui.failureSeen);
+    const key = panelKey(panel, ui.commissionStep);
+    if (key === panelShown) return;
+    const opening = panelShown === '' && key !== '';
+    const closing = panelShown !== '' && key === '';
+    panelShown = key;
+    root.dataset['panel'] = panel?.kind ?? '';
+    if (!panel) {
+      overlay.hidden = true;
+      dialog.replaceChildren();
+      delete dialog.dataset['kind'];
+      hud.inert = false;
+      panelEscape = null;
+      if (closing) {
+        const back = openers.pop();
+        if (!focusOn(back)) focusOn('time-toggle');
+      }
+      return;
+    }
+    if (opening && !openingFromCtx) openers.push(focusOf() ?? '');
+    const done = (): void => {
+      if (panel.kind === 'failure') {
+        // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it.
+        ui.failureSeen = failureId(panel.held, clock);
+        announceWhere();
+      } else if (panel.kind === 'question') ui.question = null;
+      else if (panel.kind === 'reading') ui.reading = null;
+      else if (panel.kind === 'commission' || panel.kind === 'event' || panel.kind === 'season') ui.closed.add(pauseId(panel.pause));
+      update(true);
+    };
+    let focus = '';
+    redraw(dialog, () => {
+      const parts = buildPanel(ctx, panel, done);
+      focus = parts.focus;
+      panelEscape = parts.escape;
+      return parts.nodes;
+    });
+    dialog.dataset['kind'] = panel.kind;
+    overlay.hidden = false;
+    hud.inert = true;
+    focusOn(focus);
+  }
+
+  // ---- Saying what paused the game, what came and that it runs again. What comes in one moment is said together, in order: what
+  // happened (an event, the alert) before the pause it caused.
+  type Spoken = 'event' | 'refusal' | 'pause' | 'state';
+  const ORDER: Readonly<Record<Spoken, number>> = { event: 0, refusal: 1, pause: 2, state: 3 };
+  let pending: { readonly text: string; readonly kind: Spoken }[] = [];
+  function announce(text: string, kind: Spoken): void {
+    if (pending.length === 0) {
+      queueMicrotask(() => {
+        const lines = [...pending].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]).map((entry) => entry.text);
+        pending = [];
+        // A new text in the region is read out; the same text twice is set again (emptied first) so that it is read again.
+        live.textContent = '';
+        queueMicrotask(() => (live.textContent = lines.join('\n')));
+      });
+    }
+    pending.push({ text, kind });
+  }
+  function announceWhere(): void {
+    const view = controller.view();
+    if (view) announce(t('ui.rt.failure.now_at', { year: view.year, season: t(seasonKey(view.season)) }), 'state');
+  }
+  /** The pauses said so far, while the game stands; a pause that comes again after time ran is said again. */
+  let spokenPauses = new Set<string>();
+  let wasRunning = controller.clock().running;
+  function announceClock(): void {
+    const clock = controller.clock();
+    if (clock.running) {
+      if (!wasRunning) announce(t('ui.rt.live.resumed'), 'state');
+      spokenPauses = new Set();
+    } else {
+      for (const pause of clock.pausedBy) {
+        const id = pauseId(pause);
+        if (spokenPauses.has(id)) continue;
+        spokenPauses.add(id);
+        announce(say(pauseLine(pause)), 'pause');
+      }
+    }
+    wasRunning = clock.running;
+  }
+
+  /** The id of the notice that holds the focus, if one does. */
+  function focusedNotice(): string | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !notices.node.contains(active)) return null;
+    return active.closest<HTMLElement>('[data-notice]')?.dataset['notice'] ?? null;
+  }
+
+  function noticeInputs(view: RtView) {
+    if (view.focus !== null) ui.dismissed.delete('focus');
+    const held = controller.failure();
+    const inputs = {
+      view,
+      carried: controller.rtNotice() === 'carried_over',
+      carriedPause: controller.options().pause_at_season_end,
+      events: ui.events,
+      dismissed: ui.dismissed,
+      failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
+      focused: focusedNotice(),
+      opened: ui.opened,
+    };
+    // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
+    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused, ui.opened).map(eventNoticeId));
+    ui.events = ui.events.filter((e) => standing.has(eventNoticeId(e)));
+    return { ...inputs, events: ui.events };
+  }
+
+  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), what the interface keeps of later goes. */
+  let lastTick = -1;
+  /**
+   * The pause that began the game shown: a new game's start, a load, a carried-over game. The controller makes a new one each time it
+   * begins to play a game, and keeps that same one while it stands (`pausedBy` keeps its entries until the player resumes): another one is
+   * another game, also at the same tick and with the same name (a second load of the same save, a new game while the first one's start
+   * stands). This is the one sign the controller gives of another game; it gives no campaign's name and no count of loads.
+   */
+  let begunBy: Pause | null = null;
+  const BEGINS: ReadonlySet<string> = new Set(['start', 'loaded', 'carried_over']);
+  /**
+   * What the interface keeps by a name that can come again: the texts opened, the notices dismissed and the pauses whose panels were closed
+   * (each named with its tick), the failure seen, how far the commission was read, the events a notice tells, a text being read and a
+   * question. A notice or a pause that comes again comes with the same name, and must not stay hidden:
+   * - another game drops all of it;
+   * - when the game goes back to tick T, what lies after T goes: an event is named by the tick it was told in, the tick that leads from
+   *   it to the next, so one told at T or later comes again; a pause is named by the tick after it, so one at T came before T and does
+   *   not come again. What lies before T stays, unopened notices too.
+   * (The failure seen goes once no failure is held: `update`.)
+   */
+  function forgetTheFuture(tick: number): void {
+    const begun = controller.clock().pausedBy.find((pause) => BEGINS.has(pause.cause)) ?? null;
+    // Another game: a beginning that was not standing at the last update (the first update of the screen excepted).
+    const another = begun !== null && begun !== begunBy && lastTick >= 0;
+    begunBy = begun;
+    if (another) {
+      ui.events = [];
+      ui.opened.clear();
+      ui.closed.clear();
+      ui.dismissed.clear();
+      ui.failureSeen = null;
+      ui.commissionStep = 0;
+      ui.reading = null;
+      ui.question = null;
+      ui.refusal = null;
+      spokenPauses = new Set();
+      return;
+    }
+    if (tick >= lastTick) return;
+    // A name holds its tick second: `event:<tick>:...` for a notice, `<cause>:<tick>:...` for a pause.
+    const at = (name: string): number => Number(name.split(':')[1]);
+    const eventLater = (name: string): boolean => name.startsWith('event:') && at(name) >= tick;
+    ui.events = ui.events.filter((e) => e.tick < tick);
+    if (ui.reading && ui.reading.tick >= tick) ui.reading = null;
+    for (const name of [...ui.opened]) if (eventLater(name)) ui.opened.delete(name);
+    for (const name of [...ui.dismissed]) if (eventLater(name)) ui.dismissed.delete(name);
+    for (const name of [...ui.closed]) if (at(name) > tick) ui.closed.delete(name);
+  }
+  function update(full: boolean): void {
+    const view = controller.view();
+    if (!view) return;
+    forgetTheFuture(view.tick);
+    lastTick = view.tick;
+    // A failure is seen only while it stands: once time ran again (or the game went back, or another came), the same failure that comes
+    // again at the same tick, with the same name, shows its panel again (rules section 13).
+    if (!controller.failure()) ui.failureSeen = null;
+    const nextLayout = layoutFor(size().width, size().height);
+    if (nextLayout !== layout) {
+      layout = nextLayout;
+      root.dataset['layout'] = layout;
+      fitUnderStrip();
+    }
+    map.setView(view);
+    if (full && ui.side?.kind === 'member') map.markMember(ui.side.member);
+    else if (full) map.markMember(null);
+    if (full) {
+      // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
+      const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
+      if (listShown !== '' && list !== listShown) map.cancelPick();
+      listShown = list;
+    }
+    // The member whose panel was opened last, by whatever way (a tile, a notice, the keyboard, a list): the worn tools' notice opens
+    // the smith's errand for them (the event names no member).
+    if (ui.side?.kind === 'member') ui.lastMember = ui.side.member;
+    root.dataset['side'] = ui.side?.kind ?? '';
+    root.dataset['popover'] = String(ui.popover !== null);
+    root.dataset['tick'] = String(view.tick);
+    strip.update(view);
+    timebar.update(view);
+    roster.update(view);
+    side.update(view, full);
+    notices.update(noticeInputs(view), ui.refusal);
+    renderPanel();
+    if (panelShown !== '') syncPanelTime(dialog, controller.clock());
+    if (full) announceClock();
+  }
+
+  // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
+  /**
+   * A key held down presses once: the repeats of Enter and Space press nothing on this screen (no button, no row of a list, no pause key),
+   * so that a held key that pressed a panel's button cannot go on to the button the focus returns to and start time. Taken before
+   * anything else sees the key (the capturing phase); `onKey` then leaves it, as it leaves every key already taken. Nothing on the screen
+   * needs a held key: a list's row is chosen with one press. A field to type in would keep its repeats; the screen has none.
+   */
+  function holdOnce(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && !textTakes(event.target)) event.preventDefault();
+  }
+  function onKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Escape') {
+      if (panelShown !== '') {
+        if (panelEscape) {
+          event.preventDefault();
+          panelEscape();
+        }
+        return;
+      }
+      if (ui.popover !== null) {
+        event.preventDefault();
+        ctx.close(() => (ui.popover = null));
+      } else if (ui.side?.kind === 'member' && ui.side.list) {
+        event.preventDefault();
+        const member = ui.side.member;
+        // (Closing the list ends a picking on the map that is under way: `ctx.close`.)
+        ctx.close(() => (ui.side = { kind: 'member', member, list: null }));
+      } else if (ui.side !== null) {
+        event.preventDefault();
+        ctx.close(() => (ui.side = null));
+      } else if (ui.refusal !== null) {
+        event.preventDefault();
+        ui.refusal = null;
+        update(true);
+      }
+      return;
+    }
+    // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
+    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through. Under
+    // a pause's own panel (a failure, the commission, an event, the season in a few lines) nothing starts time but the panel's buttons.
+    const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
+    if (underTime && event.key === ' ') {
+      event.preventDefault();
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      return;
+    }
+    if (panelShown !== '') return;
+    if (event.key === ' ' && !controlTakes(event.target, ' ')) {
+      event.preventDefault();
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      return;
+    }
+    const speed = { '1': 1, '2': 2, '3': 4 }[event.key] as 1 | 2 | 4 | undefined;
+    if (speed !== undefined && !controlTakes(event.target, event.key)) {
+      event.preventDefault();
+      void ctx.act({ type: 'set_speed', speed });
+    }
+  }
+  document.addEventListener('keydown', holdOnce, true);
+  document.addEventListener('keydown', onKey);
+  const onResize = (): void => {
+    update(true);
+    fitUnderStrip();
+  };
+  window.addEventListener('resize', onResize);
+
+  /**
+   * The family, the card and the notices stand 10 px under `--rt-strip`, which each layout sets for its strip. Where the strip has grown
+   * past it (it wraps to two rows in the mid layout, and its lines are longer in German), they move down with it, so that nothing is
+   * cut under the strip. Measured when the layout or the window changes, and whenever the strip's size changes.
+   */
+  function fitUnderStrip(): void {
+    if (typeof getComputedStyle !== 'function') return;
+    root.style.removeProperty('--rt-strip');
+    const bottom = head.getBoundingClientRect().bottom - root.getBoundingClientRect().top;
+    const strip = parseFloat(getComputedStyle(root).getPropertyValue('--rt-strip'));
+    if (bottom > 0 && Number.isFinite(strip) && bottom > strip + 11) root.style.setProperty('--rt-strip', `${Math.ceil(bottom - 6)}px`);
+  }
+  const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitUnderStrip()) : null;
+  stripWatch?.observe(head);
+
+  const stops = [
+    controller.subscribe(() => update(true)),
+    controller.subscribeTime(() => update(false)),
+    controller.subscribeEvents((events: readonly TickedEvent[]) => {
+      let came = false;
+      for (const ticked of events) {
+        // Every notice says its line when it comes; the alert says its region.
+        if (EVENT_NOTICES.has(ticked.event.id)) {
+          ui.events.push(ticked);
+          came = true;
+        }
+        if (ticked.event.id === 'region_threatened') {
+          announce(t('ui.report.region_threatened', { region_in: t(regionInKey(ticked.event.params['region'] as RegionId)) }), 'event');
+        } else if (EVENT_NOTICES.has(ticked.event.id)) {
+          const line = eventLine(ticked.event);
+          if (line) announce(say(line.line), 'event');
+        }
+      }
+      if (came) update(true);
+    }),
+  ];
+
+  update(true);
+  root.dataset['layout'] = layout;
+  fitUnderStrip();
+  root.dataset['ready'] = '1';
+
+  return {
+    root,
+    refresh: () => update(true),
+    dispose: () => {
+      for (const stop of stops) stop();
+      stripWatch?.disconnect();
+      document.removeEventListener('keydown', holdOnce, true);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+      map.dispose();
+      root.remove();
+    },
+  };
+}
