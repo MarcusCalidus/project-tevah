@@ -39,6 +39,8 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | ark site | Archenbaustelle | working | |
 | pile (of logs or raw tar) | Haufen | working | |
 | set (a part of the design) | festlegen | working | |
+| options (the screen of settings) | Einstellungen | working | `ui.rt.options.title`, step 29c |
+| saved game; kept game (an old save of the turn-based version, kept unchanged) | Spielstand; aufbewahrter Spielstand | working | `ui.rt.menu.*`, `ui.rt.kept.*`, step 29c |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
 
 ## Terms from the account
