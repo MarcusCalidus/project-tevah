@@ -45,7 +45,15 @@ These are points an agent could not settle. They are not content items. The page
 - Genesis 4:20 in `note.assumption.tents`, and Genesis 4:22 in `note.assumption.tools`, `.smith` and `.weapons`, in both languages.
 - "perhaps 40 to 50 years" in `note.assumption.building_time` against the chapter on Noah in "Imitate Their Faith" / „Ahmt ihren Glauben nach“.
 
-**Still open:** nothing.
+**Still open:** nothing of the questions above.
+
+**Open since 2026-12-08** (the notes for the game in real time, step 31a, `content` agent):
+
+- 32. **Chapters named for what the account does not say.** The ten new entries that set the game against the account say "Genesis 6 and 7 don't …" / „1. Mose 6 und 7 … nicht …“ and link both chapters, because those are the chapters that were read for them; the cleared entries say "The account doesn't …" with no reference. The narrower form says only what was checked, but it may read as if another passage did say it. Keep the chapters, or use the cleared form?
+- 33. **The sheep in the title picture** (`note.assumption.title_picture_sheep`, decision 186). The entry says no more than the decision: Genesis 6 and 7 do not describe the household's animals, and the sheep are the game's own choice. That flocks were kept before the Flood at all rests on Genesis 4 (Abel's flock, 4:2, 4; livestock, 4:20), which the entry does not cite. Cite it, or leave it out as now? The picture is not in the repository yet (decision 188), so the entry stands before what it describes.
+- 34. **Numbers in `note.assumption.walking` and `.time_lapse`.** The walking pace (about 4 m, 13 feet, a second), the load (45 logs or raw tar, 30 of the crop) and the minute a season are the values of `src/sim/data/rt.ts` today and may change in the balance pass; a changed value makes the note untrue until it is rewritten. Keep the numbers, or say them without figures?
+- 35. **`note.assumption.pause_and_speed`** says "This is a game assumption", where the cleared `note.assumption.restart`, which it follows, says only that going back is an aid for the player. The rule that every entry says plainly that it is a game assumption asked for the sentence; `restart` was changed only as far as its rule changed and keeps its old second sentence. Make the two alike?
+- 36. **Field bounds** (`note.assumption.landscape`). The entry describes the bound between fields as the map draws it since step 24 (`docs/progress.md`, U59: rough grass and stones with low earth banks, no fence, hedge or post). The lead had read that bound as part of the land and not as a thing of the time; the entry labels it all the same, as rules section 21 asks. Nothing on jw.org or wol.jw.org was read about how fields were bounded; the entry claims nothing about it beyond the game's choice.
 
 ## Items
 
@@ -114,7 +122,7 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
 - [x] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
 - [x] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
-- [x] `note.assumption.seasons` · note · - · en:dd6d787f · de:4f661328
+- [ ] `note.assumption.seasons` · note · - · en:d722af79 · de:fef73e80
 - [x] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
 - [x] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
 - [x] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
@@ -133,13 +141,13 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
 - [x] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [x] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
-- [x] `note.assumption.rest_comfort` · note · - · en:8a4dd153 · de:94f1bfcb
+- [ ] `note.assumption.rest_comfort` · note · - · en:53ad681d · de:5789e8b4
 - [x] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
 - [x] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
 - [x] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
-- [x] `note.assumption.disagreements` · note · - · en:f962a005 · de:ea00d380
+- [ ] `note.assumption.disagreements` · note · - · en:84372e73 · de:ede9707a
 - [x] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
-- [x] `note.assumption.restart` · note · - · en:10e2e2c1 · de:b22f4239
+- [ ] `note.assumption.restart` · note · - · en:d5938505 · de:c7bb5d7f
 - [x] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
 - [x] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
 - [x] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
@@ -159,6 +167,16 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:ca9004e8
 - [x] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
 - [x] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
+- [ ] `note.assumption.time_lapse` · note · Genesis 6; Genesis 7 · en:985e4e1c · de:49f60579
+- [ ] `note.assumption.standing_roles` · note · Genesis 6; Genesis 7 · en:16f19d26 · de:ca4b0ae5
+- [ ] `note.assumption.work_zones` · note · Genesis 6; Genesis 7 · en:f4b711c9 · de:640bb6a8
+- [ ] `note.assumption.walking` · note · Genesis 6; Genesis 7 · en:79a6ceeb · de:de9b7bcc
+- [ ] `note.assumption.errands` · note · - · en:24f4aebb · de:e2c4f761
+- [ ] `note.assumption.standing_routine` · note · Genesis 6; Genesis 7 · en:4196b578 · de:d3ea2dfb
+- [ ] `note.assumption.alert_and_recall` · note · Genesis 6; Genesis 7 · en:79048679 · de:3bfe4aa7
+- [ ] `note.assumption.pause_and_speed` · note · - · en:9e8e9737 · de:8922090c
+- [ ] `note.assumption.landscape` · note · Genesis 6; Genesis 7 · en:6d0f5f7e · de:ff3ea59a
+- [ ] `note.assumption.title_picture_sheep` · note · Genesis 6; Genesis 7 · en:0057f8b9 · de:cb08db39
 
 ## Looked up
 
@@ -472,3 +490,25 @@ Five reads with the same fetch tool, one page each, each asking narrow yes-or-no
 
 - `note.assumption.music` (new; decision 120; `docs/tier1-rules.md`, section 17, item 38): Genesis 4 read once in each language (https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4), asked who verse 21 names, his role, the instruments with their footnotes and the tense, and whether the candidate sentence shares a run of five words with the verse. English: Jubal, founder, harp and pipe (footnote: flute), present tense; German: Jubal, „Stammvater“, „Harfe“ and „Flöte“ (footnote: „Pfeife“), present tense; no run of five words in either. It agrees with `docs/history-notes.md`, C5. "For the time before the Flood" / „Für die Zeit vor der Sintflut“ is the place of Genesis 4 in the account, not a word of the verse, as in `note.assumption.tents`. The other four instruments and that the music was written for the game come from the music's own files (`src/audio/music/`), as the lead reported them; they are the game's choice.
 - Second pass the same day, no page opened: the sentence on Genesis 4:21 kept the verse's clause in its order with other words swapped in, so it now tells it as reported speech, with the account as the subject, in both languages from the readings above. „Flöte“ is the German main text's word (footnote „Pfeife“). The rules' item is number 38, because another branch takes 37.
+
+### 2026-12-08: the notes for the game in real time (step 31a), `content` agent
+
+Six reads with the same fetch tool, which returns a small model's summary of the page; one page each, each asked narrow yes-or-no questions with the verse numbers that bear on them. No verse text was asked for or is recorded here.
+
+| Code | Page | Language | What was asked |
+| --- | --- | --- | --- |
+| T6e / T6d | Genesis 6: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/6, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/6 | en / de | whether verses 1 to 22, their footnotes and study notes say where the ark was built or describe the land or fields; who did which work, or the household's daily life; where the wood and the tar came from; how far anyone walked or how loads were carried; where violence made the land unsafe; animals of the household's own; worship evenings, rest days, mourning or quarrels; how long the building took; the divine name in verses 9 to 22 |
+| T7e / T7d | Genesis 7: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/7, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/7 | en / de | the same questions for verses 1 to 24, before the Flood |
+| T4e / T4d | Genesis 4: https://wol.jw.org/en/wol/b/r1/lp-e/nwtsty/1/4, https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4 | en / de | which verses tell of flocks or livestock kept before the Flood, their single terms, and whether Noah is named |
+
+**What the reads gave.** In both languages and both chapters every answer was no: Genesis 6 and 7 do not say where the ark was built or describe the land, its plants or fields; do not say who did which work or describe daily life; do not say where the wood and the tar came from, how far anyone walked or how loads were carried; name no place where violence made the land unsafe (6:11-13 speak of the earth as a whole); mention domestic animals only as animals that perish or go into the ark, never as the household's own; mention no worship evening, rest day, mourning or quarrel; give no time for the building. In 6:9-22 the account says God and the true God, not Jehovah, in both languages (the German read found the name only in the title of a publication listed beside verse 9); none of the new entries names the one who gave the instructions. Genesis 4: flocks before the Flood with Abel, livestock with Jabal (4:20); the English read put the flock in verses 2 and 4, the German one put „Schafhirte“ in verse 3 and „Herde“ and „Lämmer“ in verse 4, which is likely the tool's slip, as the cleared `worship.topic.abel` has the shepherd in 4:2 in both languages. Noah is not named in Genesis 4.
+
+**Per item**
+
+- New, `docs/rtwp-rules.md` section 21, entries 39 to 47, with the numbers of `src/sim/data/rt.ts`: `note.assumption.time_lapse` (a season in 60 seconds at 1×, a year in four minutes, rules section 1; T6, T7 for the household's daily life), `.standing_roles` (rules sections 4 and 5; T6, T7 for who did which work), `.work_zones` (rules section 4; T6, T7 for the wood and the tar), `.walking` (4 m a second, slower in woods, on hills, at fords and with a load, the ways from home, fords only, straight across inside a member's own zone, loads of 45 and 30 with practice, unity and log sledges: rules sections 3 and 9, `WALK_MM_PER_TICK`, `PACE`, `LOADED_PACE`, `HAUL_LOAD`, `CROP_LOAD`; T6, T7), `.errands` (rules section 6 and section 2 for land explored on the way; no claim about the account, it points to `note.assumption.warning_shown`), `.standing_routine` (rules section 7: the first evening at the start, then the start of `fallow` every third year, an evening counting for the seasons until the next; T6, T7 for evenings and rest; it points to `note.assumption.family_worship` for the lasting principles), `.alert_and_recall` (rules section 11: `THREAT_WINDOW_SEASONS`, told as "the end of the second season after that", never in seconds; decision 194; how long a region stays unsafe is hidden and not named; T6, T7 for where violence made the land unsafe, the claim of the cleared `note.assumption.unsafe_regions`), `.pause_and_speed` (rules section 15; no claim about a verse, the sentence on one course of events as in the cleared `note.assumption.restart`), `.landscape` (no plant is named; the field bound as drawn since step 24, `docs/progress.md`, U59; T6, T7 for the land). Open questions 32, 34 to 36.
+- New, decision 186: `note.assumption.title_picture_sheep` (T6, T7 for the household's animals; T4 read for whether flocks were kept before the Flood, not cited in the entry). Open question 33.
+- Changed, rules section 21, last paragraph: `note.assumption.seasons` (entry 2: "four turns" became four seasons; the second sentence is the cleared one), `.disagreements` (entry 18: the couples come home and talk it through, rules section 7; T6, T7 for quarrels), `.restart` (entry 20: going back to the start of a season or of an earlier year, after a failure or at any time, rules section 13; title "Going back" / „Zurückkehren“), `.rest_comfort` (entries 34 and 44: rest days spent at home, and the two seasons of comfort at home, rules section 7, `COMFORT_STAY_SEASONS`; T6, T7 for rest and mourning).
+- Read against the rules in real time and left as they are, because every sentence is still true: `note.assumption.tasks` (entry 3), `.unsafe_regions` (10), `.warning_reminder` (14), `.unity` (15), `.family_worship` (16), `.smith`, `.tool_wear`, `.trade`, `.weapons` (29), `.exploring` (30), `.practice` (32). What is new in their rules is labelled in the new entries: the window before a region becomes unsafe in `.alert_and_recall`, the evenings held in `.standing_routine`, the visit to the smith and exploring as errands in `.errands`.
+- No German line was translated from an English verse: the only verse-related sentences are the "1. Mose 6 und 7 … nicht" claims, each checked on T6d and T7d. German words from the play screen in real time follow its glossary rows (step 29a): „Arbeitsort“, „Auftrag“, „fester Ablauf“, „nach Hause rufen“, „Ruhetage“, „Tempo“, „anhalten“.
+
+**Not looked up:** nothing on jw.org about the household's animals, about field bounds or about the land's look; the entries claim nothing beyond the game's choice and the two chapters.
