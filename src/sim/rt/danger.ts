@@ -91,6 +91,53 @@ export function alertsAfter(before: RtState, after: readonly RtRegion[]): RtAler
 }
 
 /**
+ * Whether a member is in a region now, or on a way into or through it: the stretch they are on touches
+ * it, or the route ahead leads through it.
+ */
+function inOrTowards(m: RtState['members'][number], region: RegionId): boolean {
+  const hexes = getMap().hexes;
+  const inRegion = (h: number): boolean => hexes[h]?.region === region;
+  if (inRegion(hexOfMember(m))) return true;
+  if (m.where.kind === 'way' && (inRegion(m.where.from) || inRegion(m.where.to))) return true;
+  return m.route.some(inRegion);
+}
+
+/**
+ * Step 21, the lead's decision of 2026-12-08 (rules section 11): everybody who is in danger from a
+ * threatened region, in the household's order: the members its alert concerned when it came, until they
+ * are home again without the player's yes for it; and every member who is in the region now, is on a
+ * way into or through it, or holds the player's yes for it. A recall of the region brings them all
+ * home, and the alert in the view lists them, so that what the player sees under an alert is always who
+ * would be in danger if nothing were done.
+ */
+export function inDangerFrom(state: RtState, region: RegionId): MemberId[] {
+  const home = getMap().home;
+  const listed = state.alerts.find((a) => a.region === region)?.members ?? [];
+  return state.members
+    .filter((m) => {
+      if (m.consent.includes(region) || inOrTowards(m, region)) return true;
+      return listed.includes(m.id) && !(m.where.kind === 'place' && m.where.hex === home);
+    })
+    .map((m) => m.id);
+}
+
+/**
+ * Step 21: the open alerts with their lists brought up to date (`inDangerFrom`), after every action of
+ * the player and every tick's walk: a member sent in with the yes joins the list at that moment, and
+ * leaves it when home again without the yes. The same state when nothing changed.
+ */
+export function alertsNow(state: RtState): RtState {
+  let changed = false;
+  const alerts = state.alerts.map((a) => {
+    const members = inDangerFrom(state, a.region);
+    if (members.length === a.members.length && members.every((id, k) => id === a.members[k])) return a;
+    changed = true;
+    return { region: a.region, members };
+  });
+  return changed ? { ...state, alerts } : state;
+}
+
+/**
  * Rules section 11, "The safety check": the members inside a region at the moment it becomes `unsafe`
  * (the hex they are in, `hexOfMember`), in the household's order, each with that region.
  */

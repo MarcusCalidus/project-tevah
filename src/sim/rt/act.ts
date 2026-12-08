@@ -5,6 +5,7 @@ import type { FocusRefusal, MemberId, OrderRefusal, RecallRefusal, RegionId, Rol
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
+import { alertsNow, inDangerFrom } from './danger.ts';
 import { changeField, fieldAt, layDown, stateOf, working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { checkOrderIn, errandOf, orderOf, orderThreat } from './errands.ts';
@@ -29,11 +30,19 @@ import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
  * - `set_focus`: the skill in focus (rules section 7, tier 1 section 6), refused as `canFocus` refuses.
  * - `order`: a direct order (rules section 6), refused as `checkOrder` refuses; `null` ends one.
  * - `set_worship`, `set_rest`, `talk`, `comfort`: the standing routine (rules section 7).
- * - `recall` (step 21): members, or everybody an open alert concerns, put everything down and hurry home.
+ * - `recall` (step 21): members, or everybody in danger from a region with an open alert, put everything down and hurry home.
  * After a change to the routine, to talking or comforting, everybody's next step is decided at once,
  * so that the view shows who sets off home while the game is paused; no time passes.
  */
 export function act(input: RtState, action: RtAction): ActResult {
+  const result = actOn(input, action);
+  if (!result.ok) return result;
+  // Step 21: the alerts' lists follow the action at once (a member given the yes joins, danger.ts).
+  const next = alertsNow(result.state);
+  return next === result.state ? result : deepFreeze({ ok: true, state: next });
+}
+
+function actOn(input: RtState, action: RtAction): ActResult {
   const state = owned(input);
   switch (action.type) {
     case 'set_design': {
@@ -277,17 +286,19 @@ function recalledFrom(state: RtState, m: RtState['members'][number]): RegionId[]
 
 /**
  * Step 21, rules sections 6 and 11: the recall. Either the members named (`members`, each once), or
- * everybody the open alert for `region` concerns. Each recalled member puts everything down: logs and
- * raw tar on a pile where they stand (on a way: at the end of the stretch they are nearer to), the
- * crop back at the field it came from; ends an errand under way (sets paid for at the smith's stay
- * with them until they are home) and every yes for a threatened region; and hurries home, where they
- * stay. On a way they finish the stretch they are on first. A member who has no way home waits where
- * they are (cut off) and hurries home unasked when a way is open. The recall ends when every region
- * it was from is `safe` again (season.ts), or at once when the player gives a role, a zone or an
- * order. Refused: a member or region that does not exist (`invalid_value`), a region with no open
- * alert or with one that concerns nobody (`no_alert`), and when everybody named is at home already
- * with no yes for a threatened region (`at_home`): recalling them would change nothing. Members of
- * the list that are so are left as they are.
+ * everybody in danger from `region` while it has an open alert (`inDangerFrom`, the lead's decision
+ * of 2026-12-08: the alert's list, which holds also a member sent in with the yes after it came).
+ * Each recalled member puts everything down: logs and raw tar on a pile where they stand (on a way:
+ * at the end of the stretch they are nearer to), the crop back at the field it came from; ends an
+ * errand under way (sets paid for at the smith's stay with them until they are home) and every yes
+ * for a threatened region; and hurries home, where they stay. On a way they finish the stretch they
+ * are on first. A member who has no way home waits where they are (cut off) and hurries home
+ * unasked when a way is open. The recall ends when every region it was from is `safe` again
+ * (season.ts), or at once when the player gives a role, a zone or an order. Refused: a member or
+ * region that does not exist (`invalid_value`), a region with no open alert or with nobody in
+ * danger from it (`no_alert`), and when everybody named is at home already with no yes for a
+ * threatened region (`at_home`): recalling them would change nothing. Members of the list that are
+ * so are left as they are.
  */
 function recall(state: RtState, members: unknown, region: unknown): ActResult {
   let ids: MemberId[];
@@ -301,9 +312,11 @@ function recall(state: RtState, members: unknown, region: unknown): ActResult {
   } else {
     const known = state.regions.find((r) => r.id === region);
     if (!known) return refuse('invalid_value');
-    const alert = state.alerts.find((a) => a.region === known.id);
-    if (!alert || alert.members.length === 0) return refuse('no_alert');
-    ids = [...alert.members];
+    // The lead's decision of 2026-12-08: everybody in danger from the region, also a member sent in
+    // with the player's yes after the alert came (danger.ts).
+    if (!state.alerts.some((a) => a.region === known.id)) return refuse('no_alert');
+    ids = inDangerFrom(state, known.id);
+    if (ids.length === 0) return refuse('no_alert');
     fromRegion = known.id;
   }
   const home = getMap().home;

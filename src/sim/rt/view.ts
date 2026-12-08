@@ -106,7 +106,7 @@ export interface RtViewMember {
   readonly recalled: boolean;
 }
 
-/** Step 21 (rules sections 11 and 17): an open alert, with the members it concerns (none: it concerns nobody). */
+/** Step 21 (rules sections 11 and 17): an open alert, with everybody in danger from it now (none: it concerns nobody). */
 export interface RtViewAlert {
   readonly region: RegionId;
   readonly members: readonly MemberId[];

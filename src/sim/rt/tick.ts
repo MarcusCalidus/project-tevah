@@ -1,5 +1,6 @@
 import { deepFreeze, owned } from '../world.ts';
 import { closeTick } from './ark.ts';
+import { alertsNow } from './danger.ts';
 import { membersStep } from './members.ts';
 import { routineStep } from './routine.ts';
 import { endSeason } from './season.ts';
@@ -30,7 +31,8 @@ export function tick(input: RtState): TickResult {
   const state = owned(input);
   const routed = routineStep(state);
   const worked = membersStep(routed.state);
-  const closed = closeTick(state, worked.state);
+  // Step 21: the alerts' lists follow where everybody stands now (danger.ts).
+  const closed = closeTick(state, alertsNow(worked.state));
   if (!closed.ok) return closed;
   let next = closed.state;
   const told = [...routed.events, ...worked.events, ...closed.events];

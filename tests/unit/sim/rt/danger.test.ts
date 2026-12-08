@@ -371,6 +371,41 @@ describe('rules sections 6 and 11: the recall', () => {
     expect(member(called, 'shem').why).toBe('comfort_called');
   });
 
+  it('lists a member sent in with the yes after the alert at once, brings them home with the region’s recall before the window ends, and drops them from the list once home without the yes (the lead’s decision of 2026-12-08)', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const r = tick(threatenAtEnd(s0, 'river_bend'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const alerted = r.state;
+    const listed = (s: RtState) => s.alerts.find((a) => a.region === 'river_bend')?.members;
+    // Everybody is at home with no role: the alert concerns nobody, and a recall of the region is refused.
+    expect(listed(alerted)).toEqual([]);
+    expect(refusal(alerted, { type: 'recall', region: 'river_bend' })).toBe('no_alert');
+    // Ham is sent to fell in the region with the player's yes: he is on the alert's list at that moment, also in the view.
+    const sent = acting(alerted, { type: 'set_role', member: 'ham', role: 'feller', zone: centreOf(wood), confirmed: true });
+    expect(listed(sent)).toEqual(['ham']);
+    expect(view(sent).alerts.find((a) => a.region === 'river_bend')?.members).toEqual(['ham']);
+    const inside = runUntil(sent, (x) => member(x, 'ham').doing === 'fell', 3000);
+    expect(regionOf(hexOf(inside, 'ham'))).toBe('river_bend');
+    expect(listed(inside)).toEqual(['ham']);
+    // One recall of the region brings him home and ends his yes; he stays on the list until he is home.
+    const recalled = acting(inside, { type: 'recall', region: 'river_bend' });
+    expect(member(recalled, 'ham')).toMatchObject({ consent: [], recall: { from: ['river_bend'] }, doing: 'hurry_home' });
+    expect(listed(recalled)).toEqual(['ham']);
+    const home = runUntil(recalled, (x) => isHome(x, 'ham'), 3000);
+    expect(listed(home)).toEqual([]);
+    // Out before the window ends: the alert came at the end of season 0, the region turns unsafe at the end of season 2.
+    const unsafeAt = (0 + THREAT_WINDOW_SEASONS + 1) * SEASON_TICKS;
+    expect(home.tick).toBeLessThan(unsafeAt);
+    const after = run(home, unsafeAt - home.tick);
+    expect(after.regions.find((x) => x.id === 'river_bend')?.status).toBe('unsafe');
+    // Left where he was (no recall), he would have been inside: the season fails.
+    const left = run(inside, unsafeAt - 1 - inside.tick);
+    expect(regionOf(hexOf(left, 'ham'))).toBe('river_bend');
+    expect(tick(left)).toMatchObject({ ok: false, failure: { id: 'member_in_danger', params: { member: 'ham', region: 'river_bend' } } });
+  });
+
   it('has a recalled member at home take part in the family’s evening', () => {
     const s = haulerOnTheWay();
     const r = runUntil(acting(s, { type: 'recall', members: ['shem'] }), (x) => isHome(x, 'shem'), 2000);

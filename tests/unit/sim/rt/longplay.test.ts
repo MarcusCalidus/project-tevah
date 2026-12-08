@@ -33,7 +33,7 @@ describe('step 21: forty years at random, every alert answered', () => {
   });
 });
 
-describe('step 21: a reckless player, who sends members into threatened regions and leaves them there', () => {
+describe('step 21: a reckless player, who sends members into threatened regions with the yes and leaves them there', () => {
   const reckless = [3, 4, 5, 6].map((seed) => ({ seed, play: playRandom(seed, YEARS, { reckless: true }) }));
 
   it.each(reckless.map((c) => [c.seed, c.play] as const))(
@@ -50,6 +50,17 @@ describe('step 21: a reckless player, who sends members into threatened regions 
       expect(play.campaign.current.tick).toBe(END);
     },
   );
+
+  // The lead's decision of 2026-12-08: the members sent in with the yes are on the alert's list, and
+  // the region's recall brings them home too. The same reckless player, answering every alert with it
+  // at once, is never in danger on the seeds that failed above.
+  it.each([3, 4, 5, 6])('seed %i: sending members in with the yes and answering every alert at once with the region’s recall, no member is ever in danger in forty years', (seed) => {
+    const play = playRandom(seed, YEARS, { reckless: true, atOnce: true });
+    expect(play.failures).toEqual([]);
+    expect(play.trespasses).toEqual([]);
+    expect(play.recalledTicks).toBeGreaterThan(0);
+    expect(play.campaign.current.tick).toBe(END);
+  });
 });
 
 describe('step 21: a campaign at random is the same every time, and survives being saved', () => {
@@ -74,6 +85,8 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     expect(p.turnedUnsafe).toBeGreaterThan(0);
     expect(p.turnedSafe).toBeGreaterThan(0);
     expect(p.nearAtUnsafe).toBeGreaterThan(0);
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('79af26f8');
+    // 79af26f8 at a16d4f9; the lead's decision of 2026-12-08 changed the engine (the alerts' lists)
+    // and the reckless player (it recalls only the members it did not send in).
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('13e8e288');
   });
 });

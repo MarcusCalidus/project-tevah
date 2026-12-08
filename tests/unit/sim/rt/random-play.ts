@@ -24,9 +24,12 @@ import { careful, patchRt } from './helpers.ts';
  * on differently from there.
  *
  * Two players: the careful one never says yes to a threatened region; the reckless one (`reckless`)
- * sends members into threatened regions with the player's yes and leaves them there, until a member
- * is in danger; from the restore point of that failure it recalls everybody who has a yes at once and
- * says no further yes until it is past the tick it failed at.
+ * sends members into threatened regions with the player's yes. Since the lead's decision of 2026-12-08
+ * a member sent in with the yes is on the alert's list, and a recall of the region brings them home
+ * too: the reckless player who answers every alert with that recall (`atOnce`) is never in danger.
+ * Without `atOnce` the reckless player leaves the members it sent in where they are (it recalls only
+ * the others on the list), until a member is in danger; from the restore point of that failure it
+ * recalls everybody who has a yes at once and says no further yes until it is past the tick it failed at.
  */
 
 const map = getMap();
@@ -108,6 +111,38 @@ function randomActions(s: RtState, retry: number, withYes: boolean): RtAction[] 
 }
 
 /**
+ * `careful` for the reckless player who leaves the members it sent in: every alert whose list holds a
+ * member who has no yes for its region and is not recalled is answered with a recall of those members
+ * only; at a season's start a recalled member at home gets the role again, as `careful` does.
+ */
+function carefulButTheSent(state: RtState): RtState {
+  let s = state;
+  for (const a of s.alerts) {
+    const others = a.members.filter((id) => {
+      const m = s.members.find((x) => x.id === id);
+      return m !== undefined && m.recall === null && !m.consent.includes(a.region);
+    });
+    if (others.length === 0) continue;
+    const done = act(s, { type: 'recall', members: others });
+    if (done.ok) s = done.state;
+  }
+  return regiven(s);
+}
+
+/** `careful`'s second half alone: at a season's start, a recalled member at home gets the role and zone again where that needs no yes. */
+function regiven(state: RtState): RtState {
+  if (state.tick % SEASON_TICKS !== 0) return state;
+  let s = state;
+  for (const m of s.members) {
+    const atHome = m.where.kind === 'place' && m.where.hex === map.home;
+    if (m.recall === null || m.role === null || !atHome) continue;
+    const done = act(s, { type: 'set_role', member: m.id, role: m.role, zone: m.zone });
+    if (done.ok) s = done.state;
+  }
+  return s;
+}
+
+/**
  * The household's start: the commanded design set, the worship evening arranged, rest days on, and a
  * full larder, which `playRandom` fills again at every season's start: whether a household feeds
  * itself is step 22's balance, and these campaigns are about danger.
@@ -133,8 +168,9 @@ function start(seed: number): RtCampaign {
  * player takes the earliest restore point the panel offers, and where it offers none, it throws (a
  * dead end).
  */
-export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
+export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
   const reckless = options.reckless ?? false;
+  const answer = reckless && options.atOnce !== true ? carefulButTheSent : (x: RtState) => careful(x);
   // After a member was in danger: until this tick, no yes, and everybody with a yes recalled.
   let wary = -1;
   const maxRetries = options.maxRetries ?? 6;
@@ -157,12 +193,12 @@ export function playRandom(seed: number, years: number, options: { readonly reck
   while (c.current.tick < end && !c.current.complete) {
     let s = c.current;
     if (s.tick % SEASON_TICKS === 0 && s.stock.larder < 1e5) s = patchRt(s, { stock: { ...s.stock, larder: 1e6 } });
-    s = careful(s);
+    s = answer(s);
     for (const a of randomActions(s, retry, reckless && s.tick > wary)) {
       const r = act(s, a);
       if (r.ok) s = r.state;
     }
-    s = careful(s);
+    s = answer(s);
     if (s.tick <= wary) {
       const withYes = s.members.filter((m) => m.consent.length > 0).map((m) => m.id);
       const r = withYes.length > 0 ? act(s, { type: 'recall', members: withYes }) : null;
