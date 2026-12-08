@@ -12,6 +12,7 @@ import type { RtCampaign, RtRestorePoint } from '../../../../src/sim/rt/campaign
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
 import { comfortPossible } from '../../../../src/sim/rt/routine.ts';
+import { consentOf } from '../../../../src/sim/rt/walk.ts';
 import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import type { Failure } from '../../../../src/sim/types.ts';
@@ -31,6 +32,12 @@ import { careful, patchRt } from './helpers.ts';
  * Without `atOnce` the reckless player leaves the members it sent in where they are (it recalls only
  * the others on the list), until a member is in danger; from the restore point of that failure it
  * recalls everybody who has a yes at once and says no further yes until it is past the tick it failed at.
+ *
+ * With `unanswered` (decision 194, the property the reviewer checked on step 21), the careful player
+ * leaves alerts unanswered at random: for each alert (a region and its window) a draw decides once
+ * whether it recalls the members it lists, at every tick of the alert, or never. The run keeps who was
+ * listed on an alert that was left unanswered, and who held the player's yes, so that every member lost
+ * or cut off can be checked against them.
  *
  * With `farEast` (the review of step 21, point 1d), the whole map is explored from the start, every
  * feller's zone is drawn among the far woods of eastern_plain and far_uplands (`DEEP_EAST`), and at
@@ -69,6 +76,17 @@ export interface RandomPlay {
   readonly recalledIntoThreat: number;
   /** Member-ticks of a recalled member waiting away from home (cut off: in safe land, or where they are). */
   readonly recalledWaiting: number;
+  /** Member-ticks in a region that is `unsafe` (decision 194: never). */
+  readonly inUnsafe: number;
+  /** Member-ticks of a member waiting cut off away from home (`why` is `cut_off`). */
+  readonly cutOffAway: number;
+  /**
+   * Members lost (`member_in_danger`), and member-ticks of members waiting cut off away from home, who
+   * were not, in the play that led there since they were last at home, listed on an alert the player
+   * left unanswered at a tick, nor held the player's yes (decision 194: none).
+   */
+  readonly lostUnwarned: { readonly tick: number; readonly member: MemberId }[];
+  readonly cutOffUnwarned: { readonly tick: number; readonly member: MemberId }[];
 }
 
 const draw = (s: RtState, tag: string, k: number, retry: number, min: number, max: number): number => drawInt(s.seed, s.tick, `${tag}:${retry}`, k, min, max);
@@ -164,6 +182,24 @@ function deepEast(state: RtState, retry: number): RtState {
   return s;
 }
 
+/**
+ * `careful` for the player who leaves alerts unanswered at random (`unanswered`): an alert is answered,
+ * by a recall of its region, only where the draw for it (its region and the season its window ends, and
+ * the retry) says so; at a season's start a recalled member at home gets the role again, as `careful` does.
+ */
+function carefulAtRandom(state: RtState, retry: number): RtState {
+  let s = state;
+  for (const a of s.alerts) {
+    if (!a.members.some((id) => s.members.find((m) => m.id === id)?.recall === null)) continue;
+    const k = s.regions.findIndex((r) => r.id === a.region);
+    const changeAt = s.regions[k]?.changeAt ?? 0;
+    if (drawInt(s.seed, changeAt, `answer:${retry}`, k, 0, 1) === 0) continue;
+    const done = act(s, { type: 'recall', region: a.region });
+    if (done.ok) s = done.state;
+  }
+  return regiven(s);
+}
+
 /** `careful`'s second half alone: at a season's start, a recalled member at home gets the role and zone again where that needs no yes. */
 function regiven(state: RtState): RtState {
   if (state.tick % SEASON_TICKS !== 0) return state;
@@ -207,11 +243,19 @@ function start(seed: number, farEast = false): RtCampaign {
 export function playRandom(
   seed: number,
   years: number,
-  options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number; readonly each?: (campaign: RtCampaign, events: readonly RtEvent[]) => void } = {},
+  options: {
+    readonly reckless?: boolean;
+    readonly atOnce?: boolean;
+    readonly farEast?: boolean;
+    readonly unanswered?: boolean;
+    readonly maxRetries?: number;
+    readonly each?: (campaign: RtCampaign, events: readonly RtEvent[]) => void;
+  } = {},
 ): RandomPlay {
   const reckless = options.reckless ?? false;
   const farEast = options.farEast ?? false;
-  const answer = reckless && options.atOnce !== true ? carefulButTheSent : (x: RtState) => careful(x);
+  let retry = 0;
+  const answer = options.unanswered === true ? (x: RtState) => carefulAtRandom(x, retry) : reckless && options.atOnce !== true ? carefulButTheSent : (x: RtState) => careful(x);
   // After a member was in danger: until this tick, no yes, and everybody with a yes recalled.
   let wary = -1;
   const maxRetries = options.maxRetries ?? 6;
@@ -231,7 +275,17 @@ export function playRandom(
   let recalledIntoThreat = 0;
   let recalledWaiting = 0;
   let ticksPlayed = 0;
-  let retry = 0;
+  let inUnsafe = 0;
+  let cutOffAway = 0;
+  const lostUnwarned: RandomPlay['lostUnwarned'][number][] = [];
+  const cutOffUnwarned: RandomPlay['cutOffUnwarned'][number][] = [];
+  // The first tick at which each member was listed on an alert left unanswered, or held the player's yes,
+  // in the play that led to the current state since they were last at home (forgotten where a failure
+  // returns to an earlier tick, and when the member is home: what led them into danger before is over).
+  const warned = new Map<MemberId, number>();
+  const forgetFrom = (tick: number): void => {
+    for (const [id, at] of [...warned]) if (at >= tick) warned.delete(id);
+  };
   let lastFailureAt = -1;
   let inARow = 0;
   while (c.current.tick < end && !c.current.complete) {
@@ -249,12 +303,18 @@ export function playRandom(
       const r = withYes.length > 0 ? act(s, { type: 'recall', members: withYes }) : null;
       if (r?.ok) s = r.state;
     }
+    for (const a of s.alerts) {
+      for (const id of a.members) if (s.members.find((m) => m.id === id)?.recall === null && !warned.has(id)) warned.set(id, s.tick);
+    }
+    for (const m of s.members) if (consentOf(m).length > 0 && !warned.has(m.id)) warned.set(m.id, s.tick);
     const before = s;
     const r = tickCampaign({ ...c, current: s });
     ticksPlayed++;
     if (!r.ok) {
       if (!('failure' in r)) break;
       failures.push({ failure: r.failure, at: before.tick, back: r.campaign.current.tick, offers: r.offers });
+      if (r.failure.id === 'member_in_danger' && !warned.has(r.failure.params.member as MemberId)) lostUnwarned.push({ tick: before.tick, member: r.failure.params.member as MemberId });
+      forgetFrom(r.campaign.current.tick);
       if (r.failure.id === 'member_in_danger') wary = before.tick;
       inARow = before.tick === lastFailureAt ? inARow + 1 : 1;
       lastFailureAt = before.tick;
@@ -265,6 +325,7 @@ export function playRandom(
         const back = earliest ? returnTo(r.campaign, earliest) : null;
         if (!back) throw new Error(`dead end at ${before.tick}: ${JSON.stringify(r.failure)}`);
         c = back;
+        forgetFrom(c.current.tick);
         inARow = 0;
       }
       continue;
@@ -287,6 +348,12 @@ export function playRandom(
       const to = map.hexes[h]?.region;
       if (was?.recall && from !== to && after.regions.find((x) => x.id === to)?.status === 'threatened') recalledIntoThreat++;
       if (m.recall !== null && m.where.kind === 'place' && m.where.hex !== map.home && m.why === 'cut_off') recalledWaiting++;
+      if (after.regions.find((x) => x.id === to)?.status === 'unsafe') inUnsafe++;
+      if (m.why === 'cut_off' && h !== map.home) {
+        cutOffAway++;
+        if (!warned.has(m.id)) cutOffUnwarned.push({ tick: after.tick, member: m.id });
+      }
+      if (m.where.kind === 'place' && m.where.hex === map.home) warned.delete(m.id);
     }
     for (const reg of after.regions) {
       const was = before.regions.find((x) => x.id === reg.id)?.status;
@@ -302,7 +369,27 @@ export function playRandom(
     if (after.tick % SEASON_TICKS === 0) for (const reg of after.regions) if (reg.status === 'unsafe') unsafeSeasons[reg.id] = (unsafeSeasons[reg.id] ?? 0) + 1;
     c = r.campaign;
   }
-  return { campaign: c, failures, trespasses, alerts, recalledTicks, cutOffTicks, unsafeSeasons, turnedUnsafe, turnedSafe, consentTicks, nearAtUnsafe, ticksPlayed, sealedTicks, recalledIntoThreat, recalledWaiting };
+  return {
+    campaign: c,
+    failures,
+    trespasses,
+    alerts,
+    recalledTicks,
+    cutOffTicks,
+    unsafeSeasons,
+    turnedUnsafe,
+    turnedSafe,
+    consentTicks,
+    nearAtUnsafe,
+    ticksPlayed,
+    sealedTicks,
+    recalledIntoThreat,
+    recalledWaiting,
+    inUnsafe,
+    cutOffAway,
+    lostUnwarned,
+    cutOffUnwarned,
+  };
 }
 
 /**

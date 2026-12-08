@@ -540,9 +540,11 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick / SEASON_TICKS)).toEqual([0, 11, 23, 35, 47]);
   });
 
-  it.each([2, 3, 5, 12, 37, 2968])('is fed and sows every year on seed %i too, every alert answered', (seed) => {
-    // Every alert answered as a careful player does (until decision 192 none was, and none had to be:
-    // since then an alert can find shem in the lower river, as on seed 20 below).
+  it.each([2, 3, 5, 12, 37, 2968])('is fed and sows every year on seed %i too, every alert answered as a careful player does', (seed) => {
+    // Every alert answered as a careful player does (until decisions 192 and 194 none was, and none had
+    // to be: since then an alert can find shem in the lower river, as on seed 20 below; with a season of
+    // 300 ticks, decision 194 moved seed 5's lower river to come under threat at the end of season 25
+    // while Shem felled in it, which left unanswered ended in `member_in_danger` at tick 8399).
     const m = sowingAndLarder();
     const { state } = playCareful(carefulGame(seed), 48 * SEASON_TICKS, m.each);
     expect(state.tick).toBe(48 * SEASON_TICKS);
