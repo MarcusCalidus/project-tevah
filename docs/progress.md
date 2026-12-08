@@ -76,11 +76,15 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 | --- | --- | --- | --- |
 | 208 | Threatened land is a pale tint with the amber's colour back and a soft pattern; unsafe stays even and dark | Three versions of the threatened wash go to him as pictures, and he chooses | step 24, third round |
 | 209 | The fields stay joined plots, with straighter sides and rough, broken berms | Takes the place of the separate patches he approved with decision 137 | step 24, third round |
-| 210 | Close up, a selected member's diamond is not drawn through the crowns | Nothing to build: as it is. Judged again at the playtest if a member in a wood proves hard to find | nothing |
-| 211 | The planning view is freed from the lattice later, in a small step of its own | Step 24 does only what is cheap (the marks moved farther off the lattice) | a step after 29b, numbered when it is planned |
+| 210 | Close up, a selected member's diamond is not drawn through the crowns | Nothing to build: as built on step 24's branch. The lead's suggestion on the page said it is easy to judge again at the playtest; he brings it back there if a member in a wood proves hard to find | nothing |
+| 211 | The planning view is freed from the lattice later, in a small step of its own | Step 24 does only what is cheap (the marks moved farther off the lattice) | a step after the map is joined to the play screen, numbered when it is planned |
 | 212 | The mist gets texture in the step for land, foliage and light | Nothing changes in step 24; the mist still tells nothing of what lies under it | step 27 |
 
 **Still open with him from that page:** which of the three versions of the threatened wash (decision 208).
+
+**The lead's, not his.** His third answer is about close up. That the diamond shows faintly through what stands in front of it at the middle zoom and farther out is the lead's reading on step 24's branch, beside "What stands in front hides what stands behind" (CONTRIBUTING section 4); the question told him so, and step 24's record names it.
+
+**The review** (one pass by the `reviewer` agent against the page's source and his pasted answers): his words stand exactly in all five rows. Seven of the lead's own sentences said more than he chose or read as his (the mist as either plain or textured, "fairly straight" for his "straighter", every mark for the one diamond he was asked about, the plan's sentence called his, a step number no document has, the playtest remark as part of his answer, a reading cited as a rule); all corrected in the second commit.
 
 **Test status.** Documents only: `npm run content:sync` and `npm run lint` clean on this branch; the whole gate runs in CI on the pull request.
 
