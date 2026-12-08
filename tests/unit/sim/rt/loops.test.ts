@@ -86,23 +86,25 @@ describe('rules sections 5 and 9: the hauler', () => {
   const site = map.ark;
   const near = map.forests.find((h) => fedGame(1).explored[h] === 1) as number;
 
-  it('carries a load of 30 times its practice and unity, and 1.4 times more with log sledges', () => {
+  it('carries a load of HAUL_LOAD (45) times its practice and unity, and 1.4 times more with log sledges', () => {
+    // 30 until the lead's balance of step 22b.
+    expect(HAUL_LOAD).toBe(45);
     const s = fedGame(1);
     expect(loadSize(s, ZERO)).toBe(HAUL_LOAD);
     expect(loadSize(patchRt(s, { learned: ['felling_craft', 'log_sledges'] }), ZERO)).toBeCloseTo(HAUL_LOAD * LOG_SLEDGES_FACTOR, 12);
-    expect(loadSize(patchRt(s, { unity: 70 }), { ...ZERO, haul: 12, fell: 50 })).toBeCloseTo(30 * 1.3 * 0.9, 12);
+    expect(loadSize(patchRt(s, { unity: 70 }), { ...ZERO, haul: 12, fell: 50 })).toBeCloseTo(HAUL_LOAD * 1.3 * 0.9, 12);
     for (const learned of [[], ['felling_craft', 'log_sledges']] as SkillId[][]) {
       const start = acting(patchRt(s, { learned, piles: [{ hex: near, logs: 100, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' });
       const done = runUntil(start, (x) => x.stock.logs > 0, 2000);
-      expect(done.stock.logs).toBeCloseTo(learned.length ? 42 : 30, 9);
+      expect(done.stock.logs).toBeCloseTo(learned.length ? HAUL_LOAD * LOG_SLEDGES_FACTOR : HAUL_LOAD, 9);
     }
   });
 
   it('leaves raw tar alone before tar_boiling is learned', () => {
-    const s = patchRt(fedGame(1), { piles: [{ hex: near, logs: 0, rawTar: 40 }] });
+    const s = patchRt(fedGame(1), { piles: [{ hex: near, logs: 0, rawTar: HAUL_LOAD + 10 }] });
     expect(member(acting(s, { type: 'set_role', member: 'ham', role: 'hauler' }), 'ham')).toMatchObject({ doing: 'idle', why: 'no_pile' });
     const boiling = acting(patchRt(s, { learned: ['tar_boiling'] }), { type: 'set_role', member: 'ham', role: 'hauler' });
-    expect(member(boiling, 'ham').job.claim).toEqual({ hex: near, cargo: 'raw_tar', amount: 30 });
+    expect(member(boiling, 'ham').job.claim).toEqual({ hex: near, cargo: 'raw_tar', amount: HAUL_LOAD });
   });
 
   it('fetches first the material the site lacks most, and logs when nothing is lacking', () => {
@@ -130,26 +132,26 @@ describe('rules sections 5 and 9: the hauler', () => {
     const far = map.forests.find((h) => time(h) > 1600) as number;
     const piles = [
       { hex: near, logs: 5, rawTar: 0 },
-      { hex: mid, logs: 30, rawTar: 0 },
+      { hex: mid, logs: HAUL_LOAD, rawTar: 0 },
       { hex: far, logs: 100, rawTar: 0 },
     ].sort((a, b) => a.hex - b.hex);
-    const value = (p: { hex: number; logs: number }) => Math.min(p.logs, 30) / time(p.hex);
+    const value = (p: { hex: number; logs: number }) => Math.min(p.logs, HAUL_LOAD) / time(p.hex);
     const best = [...piles].sort((a, b) => value(b) - value(a))[0];
     expect(best?.hex).toBe(mid);
     expect(mid).not.toBe(near);
     expect(mid).not.toBe(far);
     const given = acting(withMembers(patchRt(s, { piles }), { ham: { where: at(site) } }), { type: 'set_role', member: 'ham', role: 'hauler' });
-    expect(member(given, 'ham').job.claim).toEqual({ hex: mid, cargo: 'logs', amount: 30 });
+    expect(member(given, 'ham').job.claim).toEqual({ hex: mid, cargo: 'logs', amount: HAUL_LOAD });
   });
 
   it('speaks for its load on setting out, so that two never walk for the same logs, and both work while there are two loads', () => {
-    const one = acting(patchRt(fedGame(1), { piles: [{ hex: near, logs: 30, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' }, { type: 'set_role', member: 'shem', role: 'hauler' });
-    expect(member(one, 'ham').job.claim).toEqual({ hex: near, cargo: 'logs', amount: 30 });
+    const one = acting(patchRt(fedGame(1), { piles: [{ hex: near, logs: HAUL_LOAD, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' }, { type: 'set_role', member: 'shem', role: 'hauler' });
+    expect(member(one, 'ham').job.claim).toEqual({ hex: near, cargo: 'logs', amount: HAUL_LOAD });
     expect(member(one, 'shem')).toMatchObject({ doing: 'idle', why: 'no_pile', job: { claim: null } });
-    const two = acting(patchRt(fedGame(1), { piles: [{ hex: near, logs: 60, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' }, { type: 'set_role', member: 'shem', role: 'hauler' });
-    expect(member(two, 'ham').job.claim?.amount).toBe(30);
-    expect(member(two, 'shem').job.claim).toEqual({ hex: near, cargo: 'logs', amount: 30 });
-    const done = runUntil(two, (x) => x.stock.logs >= 60 - 1e-9, 2000);
+    const two = acting(patchRt(fedGame(1), { piles: [{ hex: near, logs: 2 * HAUL_LOAD, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' }, { type: 'set_role', member: 'shem', role: 'hauler' });
+    expect(member(two, 'ham').job.claim?.amount).toBe(HAUL_LOAD);
+    expect(member(two, 'shem').job.claim).toEqual({ hex: near, cargo: 'logs', amount: HAUL_LOAD });
+    const done = runUntil(two, (x) => x.stock.logs >= 2 * HAUL_LOAD - 1e-9, 2000);
     expect(done.piles).toEqual([]);
   });
 
@@ -161,17 +163,17 @@ describe('rules sections 5 and 9: the hauler', () => {
     const felling = standing(s, near, 'feller', ['noah']);
     const loaded = runUntil(felling, (x) => member(x, 'ham').load !== null, 1000);
     expect(member(loaded, 'ham').load?.amount).toBeGreaterThan(12);
-    expect(member(loaded, 'ham').load?.amount).toBeLessThanOrEqual(30);
+    expect(member(loaded, 'ham').load?.amount).toBeLessThanOrEqual(HAUL_LOAD);
     // Two claims on one pile: Ham's load and Japheth's last part. A feller then adds to it; Ham, there
     // first, takes his load and leaves Japheth's part.
     const two = acting(
-      withMembers(patchRt(fedGame(1), { piles: [{ hex: near, logs: 45, rawTar: 0 }] }), { ham: { where: at(site) }, japheth: { where: at(site) } }),
+      withMembers(patchRt(fedGame(1), { piles: [{ hex: near, logs: HAUL_LOAD + 15, rawTar: 0 }] }), { ham: { where: at(site) }, japheth: { where: at(site) } }),
       { type: 'set_role', member: 'ham', role: 'hauler' },
       { type: 'set_role', member: 'japheth', role: 'hauler' },
     );
-    expect([member(two, 'ham').job.claim?.amount, member(two, 'japheth').job.claim?.amount]).toEqual([30, 15]);
+    expect([member(two, 'ham').job.claim?.amount, member(two, 'japheth').job.claim?.amount]).toEqual([HAUL_LOAD, 15]);
     const bothLoaded = runUntil(standing(two, near, 'feller', ['noah']), (x) => member(x, 'ham').load !== null && member(x, 'japheth').load !== null, 1000);
-    expect(member(bothLoaded, 'ham').load?.amount).toBe(30);
+    expect(member(bothLoaded, 'ham').load?.amount).toBe(HAUL_LOAD);
     expect(member(bothLoaded, 'japheth').load?.amount).toBeGreaterThan(15);
   });
 

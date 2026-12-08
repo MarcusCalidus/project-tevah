@@ -1,4 +1,4 @@
-import type { RoleId, SkillId, TerrainId } from '../ids.ts';
+import type { RoleId, SkillId, TaskId, TerrainId } from '../ids.ts';
 import { PREPARED_SEASONS } from './unity.ts';
 import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
@@ -103,8 +103,35 @@ export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
   storekeeper: 'food_drying',
 };
 
-/** Section 9: a load is 30 logs or 30 raw tar, times the factors for practice, unity and `log_sledges`; it has no team factor. */
-export const HAUL_LOAD = 30;
+/**
+ * Section 9 (the lead's balance of step 22b): the tick engine's own factor on the work of a task at a
+ * place, on top of tier 1 section 5's rate: a member who works a whole season does this many times
+ * what tier 1 gives for a season. 1.5 for every task; 3 for the tar's three tasks and for storing.
+ * Only the tasks worked at a place read it (`fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
+ * `farm`, `store`); a hauler's load is HAUL_LOAD, and an errand is no work. Each value is exact in
+ * binary, so the work of a season stays exact.
+ */
+export const RT_WORK_FACTOR: Readonly<Record<TaskId, number>> = {
+  fell: 1.5,
+  haul: 1.5,
+  hew: 1.5,
+  join: 1.5,
+  gather_tar: 3,
+  boil_tar: 3,
+  coat: 3,
+  farm: 1.5,
+  store: 3,
+  explore: 1.5,
+  warn: 1.5,
+  visit_smith: 1.5,
+  stay: 1.5,
+};
+
+/**
+ * Section 9: a load is 45 logs or 45 raw tar, times the factors for practice, unity and `log_sledges`;
+ * it has no team factor (30 until the lead's balance of step 22b).
+ */
+export const HAUL_LOAD = 45;
 /** Section 8 (the lead's contract for step 19): what a farmer carries home from the bundled crop in one walk. */
 export const CROP_LOAD = 30;
 /** Section 5: the food a storekeeper (and a farmer who stores) keeps in the larder for the household's meal and the smith. */
@@ -113,11 +140,11 @@ export const STORE_RESERVE = 20;
 /**
  * Section 5 (the lead's reading of 2026-12-07): a feller goes first to the nearest piece of its zone
  * that holds at least a season's work for one member without practice (tier 1 section 5:
- * BASE_WORK × FELL_FACTOR logs, so it follows the balance pass), and stays there until it is felled
- * bare; only when no piece holds that much, to the nearest with any timber. So a feller does not walk
- * for the regrowth of a log or two.
+ * BASE_WORK × FELL_FACTOR logs, times the tick engine's factor for `fell`, so it follows the balance
+ * pass), and stays there until it is felled bare; only when no piece holds that much, to the nearest
+ * with any timber. So a feller does not walk for the regrowth of a log or two.
  */
-export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR;
+export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR * RT_WORK_FACTOR.fell;
 
 /**
  * Section 9: a set of tools' condition is kept on a grid of 1 ÷ 3000 of a point, so that a tick's wear
