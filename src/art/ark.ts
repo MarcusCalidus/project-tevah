@@ -18,7 +18,7 @@
 
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
-import { hiddenByTrees } from './sight.ts';
+import { coverKey, hiddenByTrees } from './sight.ts';
 import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
@@ -218,8 +218,14 @@ export interface CoatFront {
   readonly pieces: readonly ArkPiece[];
 }
 
+/**
+ * What of a view the ark is drawn from: the design and how far each stage has come. The season
+ * engine's view and the engine in ticks' view (`RtView`) both have it.
+ */
+export type ArkView = Pick<PlayerView, 'design' | 'stages' | 'currentStage'>;
+
 /** The design's numbers, or null while the hull's size is not set. */
-function sizeOf(view: PlayerView): { length: number; width: number; height: number; gap: number; decks: number | null } | null {
+function sizeOf(view: ArkView): { length: number; width: number; height: number; gap: number; decks: number | null } | null {
   const d = view.design;
   const length = typeof d.hull_length === 'number' ? d.hull_length : null;
   const width = typeof d.hull_width === 'number' ? d.hull_width : null;
@@ -229,7 +235,7 @@ function sizeOf(view: PlayerView): { length: number; width: number; height: numb
 }
 
 /** The ark's size and place for a view, or null while the hull's size is not set. */
-export function arkShape(map: GameMap, view: PlayerView): ArkShape | null {
+export function arkShape(map: GameMap, view: ArkView): ArkShape | null {
   const size = sizeOf(view);
   const g = buildingGround(map);
   if (!size || !g) return null;
@@ -254,7 +260,7 @@ interface StageSteps {
   readonly order: 'steps' | 'roof';
 }
 
-function stepsOf(stage: StageId, view: PlayerView, shape: ArkShape): StageSteps | null {
+function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | null {
   const all = shape.bayX.map((_, b) => b);
   const d = view.design;
   switch (stage) {
@@ -349,7 +355,7 @@ function nodeFrame(fileNode: string, shape: ArkShape, storey: number): { y: numb
 }
 
 /** The node of the kit's file that stands for `node` in `bay`: in the entrance's bay, its `_door` variant where there is one, else at the seam its `_seam` variant. */
-function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView): string {
+function fileNodeOf(node: string, bay: number, shape: ArkShape, view: ArkView): string {
   const at = view.design.door_position;
   if ((at === 'side' && bay === shape.doorBay) || (at === 'end' && bay === 0)) return WALL_DOOR_NODES.has(node) ? node + DOOR_VARIANT : node;
   if (at === 'top' && bay === shape.doorBay) return ROOF_DOOR_NODES.has(node) ? node + DOOR_VARIANT : SEAM_NODES.has(node) ? node + SEAM_VARIANT : node;
@@ -363,7 +369,7 @@ function fileNodeOf(node: string, bay: number, shape: ArkShape, view: PlayerView
  * is not set: no place for it is guessed. An entrance on top is framed into the roof, so its node
  * stands once the roof over it is on.
  */
-function shownNodes(view: PlayerView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
+function shownNodes(view: ArkView, shape: ArkShape): { stage: StageId; node: string; bay: number }[] {
   const out: { stage: StageId; node: string; bay: number }[] = [];
   const at = view.design.door_position;
   const entrance = at === 'side' || at === 'end' || at === 'top';
@@ -435,7 +441,7 @@ function piecesOf(shape: ArkShape, nodes: readonly { stage: StageId; node: strin
  * has no stand-in (an entrance, a roof still being laid, the decks below the top, the rooms, the
  * inside coat) stays as bay nodes (the low-detail files).
  */
-function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
+function farOf(view: ArkView, shape: ArkShape, pieces: readonly ArkPiece[]): ArkPiece[] {
   const finished = (id: StageId): boolean => view.stages.some((s) => s.stage === id && s.finished);
   if (!finished('frame')) return [...pieces];
   const s = shape.wallTop / HW;
@@ -477,7 +483,7 @@ function farOf(view: PlayerView, shape: ArkShape, pieces: readonly ArkPiece[]): 
 }
 
 /** The work going on: the first unit not yet built of the stage being built. */
-function workOf(view: PlayerView, shape: ArkShape): ArkWork | null {
+function workOf(view: ArkView, shape: ArkShape): ArkWork | null {
   const info = view.stages.find((s) => s.current) ?? view.stages.find((s) => s.stage === view.currentStage);
   if (!info || info.amount === null || info.finished) return null;
   const s = stepsOf(info.stage, view, shape);
@@ -520,7 +526,7 @@ function workOf(view: PlayerView, shape: ArkShape): ArkWork | null {
 }
 
 /** The ark for a view, or null while the hull's size is not set. */
-export function arkPlan(map: GameMap, view: PlayerView): ArkPlan | null {
+export function arkPlan(map: GameMap, view: ArkView): ArkPlan | null {
   const shape = arkShape(map, view);
   if (!shape) return null;
   const nodes = shownNodes(view, shape);
@@ -552,7 +558,7 @@ export const COAT_STEP = 6.5;
 const COAT_SEED = 0x7a31;
 
 /** The front of the outer coat for a view, or null while no outer coat is being laid. */
-function coatFrontOf(view: PlayerView, shape: ArkShape): CoatFront | null {
+function coatFrontOf(view: ArkView, shape: ArkShape): CoatFront | null {
   const info = view.stages.find((s) => s.stage === 'coating');
   if (!info || info.finished || !info.amount || info.amount <= 0 || info.built <= 0) return null;
   const s = stepsOf('coating', view, shape);
@@ -803,26 +809,70 @@ export interface SiteWork {
  * pot.
  */
 export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
-  // A pure function of the map, the view and the stations in use: worked out once per view object.
-  let byView = siteCache.get(map);
-  if (!byView) siteCache.set(map, (byView = new WeakMap()));
-  let byBusy = byView.get(view);
-  if (!byBusy) byView.set(view, (byBusy = new Map()));
+  // A pure function of the map, what `siteKey` reads of the view and the stations in use: worked out
+  // once per key (a new view object each tick of the engine in ticks finds the layout it already has).
+  let keys = siteKeys.get(map);
+  if (!keys) siteKeys.set(map, (keys = new WeakMap()));
+  let viewKey = keys.get(view);
+  if (viewKey === undefined) keys.set(view, (viewKey = siteKey(map, view)));
+  let byKey = siteCache.get(map);
+  if (!byKey) siteCache.set(map, (byKey = new Map()));
+  let byBusy = byKey.get(viewKey);
+  if (byBusy) byKey.delete(viewKey);
+  else byBusy = new Map();
+  // The latest keys first out last: a few kept (a step back, a plan given and taken back).
+  byKey.set(viewKey, byBusy);
+  for (const old of byKey.keys()) {
+    if (byKey.size <= SITE_KEYS_KEPT) break;
+    byKey.delete(old);
+  }
   const key = `${busy.hew.map(Number).join('')}:${busy.boil.map(Number).join('')}`;
   let hit = byBusy.get(key);
   if (!hit) {
     // The layout does not depend on who works where: the stations in use only add their gear.
     let bare = byBusy.get('');
     if (!bare) byBusy.set('', (bare = layOutSite(map, view)));
-    const shownAlready = (q: StationPlace): boolean => bare.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y);
-    const used = bare.stations.filter((q) => (q.kind === 'hewing' ? busy.hew[q.index] : busy.boil[q.index]) === true && !shownAlready(q));
-    hit = used.length === 0 ? bare : { ...bare, gear: [...bare.gear, ...used.map((q): GearPlace => ({ kind: q.kind, level: 0, x: q.x, y: q.y, rotation: 0, halfX: q.halfX, halfY: q.halfY }))] };
+    hit = withBusy(bare, busy);
     byBusy.set(key, hit);
   }
   return hit;
 }
 
-const siteCache = new WeakMap<GameMap, WeakMap<PlayerView, Map<string, SiteWork>>>();
+/** The layout with the gear of the stations in use added. */
+function withBusy(bare: SiteWork, busy: SiteBusy): SiteWork {
+  const shownAlready = (q: StationPlace): boolean => bare.gear.some((g) => g.kind === q.kind && g.x === q.x && g.y === q.y);
+  const used = bare.stations.filter((q) => (q.kind === 'hewing' ? busy.hew[q.index] : busy.boil[q.index]) === true && !shownAlready(q));
+  return used.length === 0 ? bare : { ...bare, gear: [...bare.gear, ...used.map((q): GearPlace => ({ kind: q.kind, level: 0, x: q.x, y: q.y, rotation: 0, halfX: q.halfX, halfY: q.halfY }))] };
+}
+
+const siteCache = new WeakMap<GameMap, Map<string, Map<string, SiteWork>>>();
+const siteKeys = new WeakMap<GameMap, WeakMap<PlayerView, string>>();
+/** How many layouts (by key) are kept. */
+const SITE_KEYS_KEPT = 8;
+
+/**
+ * Everything the building ground's layout (`siteWork`, without the stations in use) reads of a view,
+ * as a key: two views with the same key are laid out alike. The design (the hull's size and place,
+ * the entrance); of the stages only what the plan makes of them that the layout uses (the work going
+ * on: stage, step, bay, staging level, kind; whether the side entrance stands; whether every stage
+ * is done); the stocks in the steps the layout shows them in, not as amounts (the piles of logs, the
+ * stacks of beams, the size of the raw tar's heap, whether pitch is at the site to a tenth, as the
+ * strip shows it); and which woods stand where they could hide a place from the camera. Nothing else
+ * of the view is read: not the members, the season or the fields. In the engine in ticks the stocks
+ * and the stages' progress change on every tick; the key changes only when one of them crosses a
+ * step the layout shows.
+ */
+export function siteKey(map: GameMap, view: PlayerView): string {
+  const plan = arkPlan(map, view);
+  const stock = view.stock;
+  const door = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
+  return JSON.stringify([view.design, plan ? plan.work : null, door, view.currentStage, logPiles(stock.logs), beamStacks(stock.beams), tarHeapSize(stock.rawTar), shown(stock.pitch), coverKey(map, view)]);
+}
+
+/** The layout worked out afresh, without the cache (for the unit tests: the cache gives the same). */
+export function siteWorkFresh(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+  return withBusy(layOutSite(map, view), busy);
+}
 
 function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   const g = buildingGround(map);
