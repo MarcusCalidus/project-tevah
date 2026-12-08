@@ -18,6 +18,22 @@
  *                               decides, usually in its onHexTapped handler.
  *   view.setPath(hexes)         a path preview through these hexes (dotted, ending in a small hollow
  *                               diamond), or null for none.
+ *   For the game in real time (groundmarks.ts, decision 176), in the simulation's own measure: points
+ *   { x, y } in whole millimetres as the engine tells them (src/sim/rt/geometry.ts), lengths in
+ *   millimetres. Each mark comes up and goes over 0.45 s (at once for reduced motion and a still map).
+ *   view.setMemberMark(point)   a selected member's mark: a small hollow diamond at the feet, heavier and
+ *                               in another colour than a path's end; null for none. Set it again as
+ *                               often as the member moves: it is moved, not made anew, and does not fade
+ *                               in again.
+ *   view.setZoneMark(zone)      a work zone's outline, { centre, reachMm }, soft and uneven with gaps,
+ *                               never over water or hidden land; null for none.
+ *   view.setAimMark(point)      the small hollow diamond of a path's end by itself, where an errand or a
+ *                               zone is being aimed at; no route line leads to it (decision 128).
+ *   view.pickPoint(cx, cy)      what lies under a point of the page (client pixels): { point, hex }, the
+ *                               ground point in millimetres and its hex, or null off the map's land.
+ *   view.screenOfPoint(point)   as screenOf, for a ground point in millimetres.
+ *   view.onGroundTapped(fn)     fn({ point, hex }) after a short tap or click on the map's land, beside
+ *                               onHexTapped (which still gets the hex, and the nearest hex just off the rim).
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
@@ -62,6 +78,12 @@
  * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
  * last frame drawn: 0 while they hold still).
  *
+ * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
+ * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
+ * (`x,y` in millimetres, or empty), `data-zone-mark` (`x,y,reach`, or empty), `data-zone-strokes` (the
+ * outline's strokes drawn), `data-marks-level` (how far member, zone and aim have come up, two
+ * decimals each) and `data-ground-tap` (the last ground point tapped, `x,y`). Without it none of these.
+ *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
@@ -72,7 +94,8 @@ import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
-import { hexCentre, mapRect } from './coords.ts';
+import { hexCentre, mapRect, sceneOfMm, unitsOfMm } from './coords.ts';
+import type { MmPoint } from './coords.ts';
 import { HeightGrid } from './heights.ts';
 import { MapInput } from './input.ts';
 import { Marks } from './marks.ts';
@@ -83,7 +106,12 @@ import { standInLibrary } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
-import { groundHit, pickHex } from './pick.ts';
+import { groundHit, pickGround, pickHex } from './pick.ts';
+import type { GroundPick } from './pick.ts';
+import { GroundMarks, zoneGround, zoneSeed } from './groundmarks.ts';
+import { demoMarks } from './marks-demo.ts';
+import type { MarksDemo } from './marks-demo.ts';
+import { familyOf } from './figures.ts';
 import { Planning } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
@@ -110,6 +138,10 @@ export type { Phase, PlannedOrders } from '../art/family.ts';
 export { QUALITY_NAMES } from './quality.ts';
 export type { ModelKind } from './models.ts';
 export type { SceneReport, WorkKind } from './inview.ts';
+export type { MmPoint } from './coords.ts';
+export type { GroundPick } from './pick.ts';
+export type { MarksDemo } from './marks-demo.ts';
+export { MARKS_DEMOS, isMarksDemo } from './marks-demo.ts';
 export { WORK_KINDS } from './inview.ts';
 export { MODEL_KINDS } from './models.ts';
 
@@ -128,6 +160,11 @@ export interface MapOptions {
   readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
+  /**
+   * For pictures and browser tests only (the page's `?marks=`): the new marks set at fixed places
+   * (marks-demo.ts), and the container's data attributes that say what they hold. Off by default.
+   */
+  readonly marks?: MarksDemo;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
   readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
 }
@@ -157,6 +194,14 @@ export interface RenderStats {
   /** The ark's instances and triangles shown, and whether its far stand-ins are in use. */
   readonly arkTriangles: number;
   readonly arkFar: boolean;
+  /** Meshes of the marks of the game in real time drawn now (groundmarks.ts): 0 while none is set. */
+  readonly groundMarks: number;
+}
+
+/** A work zone's outline as the map takes it: the zone's point and its reach, in millimetres. */
+export interface ZoneMark {
+  readonly centre: MmPoint;
+  readonly reachMm: number;
 }
 
 export interface MapView {
@@ -166,6 +211,16 @@ export interface MapView {
   setPlan(plan: PlannedOrders | null): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
+  /** A selected member's diamond at a point in millimetres, or none. Cheap to set again as the member moves. */
+  setMemberMark(point: MmPoint | null): void;
+  /** A work zone's outline, or none. */
+  setZoneMark(zone: ZoneMark | null): void;
+  /** The diamond of a path's end by itself at the point being aimed at, or none. */
+  setAimMark(point: MmPoint | null): void;
+  /** The ground under a point of the page (client pixels): its point in millimetres and its hex; null off the map's land. */
+  pickPoint(clientX: number, clientY: number): GroundPick | null;
+  /** Where a ground point (millimetres) is on screen, in CSS pixels of the container, and whether it is in view. */
+  screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
   /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
   readonly canTurn: boolean;
@@ -187,6 +242,8 @@ export interface MapView {
   rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[];
   readonly quality: QualityName;
   onHexTapped(fn: (hex: number) => void): () => void;
+  /** fn({ point, hex }) after a short tap or click on the map's land (never after a drag). */
+  onGroundTapped(fn: (pick: GroundPick) => void): () => void;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -401,6 +458,27 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   planning.paint(30);
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
+  // The marks of the game in real time, beside the old ones (groundmarks.ts); nothing is drawn until one is set.
+  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null));
+  scene.add(groundMarks.group);
+  /** The page's `?marks=` hook (marks-demo.ts): only then are the marks' data attributes written. */
+  const marksHook = options.marks;
+  /** What the marks were last given, in millimetres, for the hook's attributes. */
+  const marksGiven: { member: MmPoint | null; zone: ZoneMark | null; aim: MmPoint | null } = { member: null, zone: null, aim: null };
+  const mmText = (p: MmPoint | null): string => (p ? `${p.x},${p.y}` : '');
+  const reportMarks = (): void => {
+    if (!marksHook) return;
+    const st = groundMarks.state;
+    const put = (key: string, value: string): void => {
+      if (container.dataset[key] !== value) container.dataset[key] = value;
+    };
+    put('memberMark', st.member ? mmText(marksGiven.member) : '');
+    put('aimMark', st.aim ? mmText(marksGiven.aim) : '');
+    put('zoneMark', st.zone && marksGiven.zone ? `${mmText(marksGiven.zone.centre)},${marksGiven.zone.reachMm}` : '');
+    put('zoneStrokes', String(st.zone ? st.zone.strokes : 0));
+    put('marksLevel', [st.levels.member, st.levels.zone, st.levels.aim].map((v) => v.toFixed(2)).join(','));
+  };
+  const validMm = (p: MmPoint | null): MmPoint | null => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
   const crops = new Crops(map, heights);
   ground.add(crops.mesh);
   const exploredOf = (view: PlayerView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
@@ -432,6 +510,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     renderer.setSize(width, height, false);
     shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
+    // The planning view's scale for this size: the marks keep their least size there.
+    groundMarks.setPlanningScale(rig.pxPerUnit(rig.distOf(1)));
     // Until the camera has been moved, the opening view is set again for the new size.
     driver.set(opening.afterResize(driver.state));
     // The zoom and the hex in the middle belong to the size too: report them again on the next frame.
@@ -448,6 +528,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   };
 
   const tapped = new Set<(hex: number) => void>();
+  const groundTapped = new Set<(pick: GroundPick) => void>();
+  const groundAt = (px: number, py: number): GroundPick | null => pickGround(map, rig.ray(driver.state, px, py), heightAtPoint, planningAmount() > 0.5 ? 0 : null);
   const moved = new Set<(info: CameraInfo) => void>();
   const input = new MapInput(glCanvas, {
     rig,
@@ -472,6 +554,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
     anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(driver.state, px, py, 0) : (groundHit(rig.ray(driver.state, px, py), heightAtPoint) ?? rig.onPlane(driver.state, px, py, 0))),
     tap: (px, py) => {
+      const ground = groundTapped.size > 0 || marksHook ? groundAt(px, py) : null;
+      if (ground) {
+        if (marksHook) container.dataset['groundTap'] = mmText(ground.point);
+        for (const fn of groundTapped) fn(ground);
+      }
       const hex = pickAt(px, py);
       if (hex < 0) return;
       for (const fn of tapped) fn(hex);
@@ -593,6 +680,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     let moving = driver.step(dt, now);
     const cam = driver.state;
     if (marks.step(dt, reduced())) moving = true;
+    if (groundMarks.step(dt, reduced())) moving = true;
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
     if (groundDetail.step(dt)) moving = true;
@@ -606,6 +694,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shared.uZoom.value = zoom;
     planning.setAmount(plan);
     marks.setPlanning(plan);
+    groundMarks.setPlanning(plan);
+    groundMarks.setCamera(driver.yaw, rig.pxPerUnit(cam.dist));
+    reportMarks();
     ground.visible = plan < 1;
     // Haze with distance, measured from where the camera is.
     if (scene.fog instanceof Fog) {
@@ -796,11 +887,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const next = (hex: number): boolean => shownHex(map, view, hex);
       const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
       shownNow = next;
+      let reshaped = false;
       if (opened.length > 0) {
-        if (heights.reveal(map, next)) terrain.reshape();
+        reshaped = heights.reveal(map, next);
+        if (reshaped) terrain.reshape();
         terrain.setShown(next, opened);
         planning.setShown(next, opened);
       }
+      // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
+      groundMarks.refresh(zoneGround(map, view), reshaped);
       overlay.set(Overlay.looksOf(map, view));
       const looks = fieldLooks(view);
       const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
@@ -816,6 +911,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const plan = ark.current;
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
       container.dataset['figures'] = String(figures.count);
+      if (marksHook && !demoPlaced) {
+        // The hook's marks, once, at the places of marks-demo.ts (the member's at a figure that stands still).
+        demoPlaced = true;
+        const demo = demoMarks(map, marksHook, familyOf(map, view, phase, lastPlan));
+        viewApi.setZoneMark(demo.zone);
+        viewApi.setAimMark(demo.aim);
+        viewApi.setMemberMark(demo.member);
+      }
+      reportMarks();
       if (still) queue.flush();
       invalidate();
     },
@@ -839,6 +943,44 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     setPath(hexes: readonly number[] | null): void {
       marks.setPath(hexes ? hexes.filter((h) => h >= 0 && h < map.hexes.length) : null);
       invalidate();
+    },
+    setMemberMark(point: MmPoint | null): void {
+      const p = validMm(point);
+      marksGiven.member = p;
+      groundMarks.setMember(p ? sceneOfMm(p) : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    setZoneMark(zone: ZoneMark | null): void {
+      const c = zone ? validMm(zone.centre) : null;
+      const z = c && zone && Number.isFinite(zone.reachMm) && zone.reachMm > 0 ? { centre: c, reachMm: zone.reachMm } : null;
+      marksGiven.zone = z;
+      groundMarks.setZone(z ? { centre: sceneOfMm(z.centre), reach: unitsOfMm(z.reachMm), seed: zoneSeed(z.centre.x, z.centre.y) } : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    setAimMark(point: MmPoint | null): void {
+      const p = validMm(point);
+      marksGiven.aim = p;
+      groundMarks.setAim(p ? sceneOfMm(p) : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    pickPoint(clientX: number, clientY: number): GroundPick | null {
+      const r = glCanvas.getBoundingClientRect();
+      return groundAt(clientX - r.left, clientY - r.top);
+    },
+    screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null {
+      const p = validMm(point);
+      if (!p) return null;
+      const c = sceneOfMm(p);
+      const y = planningAmount() >= 1 ? 0 : heights.at(c.x, c.z);
+      rig.place(driver.state);
+      const s = rig.project(new Vector3(c.x, y, c.z));
+      return { x: s.x, y: s.y, visible: s.inFront && s.x >= 0 && s.y >= 0 && s.x <= width && s.y <= height };
     },
     moveTo(hex: number, opts?: { zoom?: number; instant?: boolean }): void {
       if (hex < 0 || hex >= map.hexes.length) return;
@@ -924,6 +1066,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       tapped.add(fn);
       return () => tapped.delete(fn);
     },
+    onGroundTapped(fn: (pick: GroundPick) => void): () => void {
+      groundTapped.add(fn);
+      return () => groundTapped.delete(fn);
+    },
     onCameraChanged(fn: (info: CameraInfo) => void): () => void {
       moved.add(fn);
       return () => moved.delete(fn);
@@ -948,6 +1094,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         shadowMB,
         arkTriangles: ark.stats().triangles,
         arkFar: ark.stats().far,
+        groundMarks: groundMarks.drawn,
       };
     },
     dispose(): void {
@@ -970,6 +1117,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       overlay.dispose();
       planning.dispose();
       marks.dispose();
+      groundMarks.dispose();
       crops.dispose();
       river.geometry.dispose();
       (river.material as { dispose(): void }).dispose();
@@ -981,6 +1129,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
   };
   let prevLooks = new Map<number, FieldLook>();
+  /** Whether the hook's marks have been set (on the first view). */
+  let demoPlaced = false;
 
   invalidate();
   return viewApi;
