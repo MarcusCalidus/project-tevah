@@ -1,0 +1,428 @@
+import { describe, expect, it } from 'vitest';
+import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
+import { HURRY_PACE, SEASON_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
+import { NAMED_EVENT_LEVELS } from '../../../../src/sim/data/violence.ts';
+import { NAMED_EVENT_REGIONS } from '../../../../src/sim/data/map.ts';
+import type { MemberId, RegionId } from '../../../../src/sim/ids.ts';
+import { getMap } from '../../../../src/sim/mapgen.ts';
+import { act, checkRole } from '../../../../src/sim/rt/act.ts';
+import { concernedBy } from '../../../../src/sim/rt/danger.ts';
+import { working } from '../../../../src/sim/rt/draft.ts';
+import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
+import { checkOrder } from '../../../../src/sim/rt/errands.ts';
+import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { buildNetwork, wayBetween, wayHome } from '../../../../src/sim/rt/network.ts';
+import { tick } from '../../../../src/sim/rt/tick.ts';
+import { seasonIndexOf } from '../../../../src/sim/rt/time.ts';
+import type { RtAction, RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
+import { view } from '../../../../src/sim/rt/view.ts';
+import { cutOff, speedInto, ticksAlong, ticksTo } from '../../../../src/sim/rt/walk.ts';
+import { fittingLand, hexOfMember, stretchLength as stretch } from '../../../../src/sim/rt/zones.ts';
+import { acting, allExplored, at, fedGame, hexOf, isHome, lastTickOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
+
+const map = getMap();
+const regionOf = (h: number): RegionId => map.hexes[h]?.region as RegionId;
+
+/** A wood whose land all lies in the region, in a state with everything explored. */
+function woodIn(s: RtState, region: RegionId): number {
+  const wood = map.forests.find((h) => regionOf(h) === region && fittingLand(s, 'wood', centreOf(h)).every((k) => regionOf(k) === region));
+  if (wood === undefined) throw new Error(`no wood in ${region}`);
+  return wood;
+}
+
+/** The state set one tick before its season's end, so that the next named event falls on `region` then. */
+function threatenAtEnd(s: RtState, region: RegionId): RtState {
+  const k = NAMED_EVENT_REGIONS.indexOf(region);
+  if (k < 0) throw new Error(`no named event on ${region}`);
+  return patchRt(s, { tick: lastTickOf(seasonIndexOf(s.tick)), violence: NAMED_EVENT_LEVELS[k] as number, namedEvents: k });
+}
+
+/** The region `threatened`, its window ending at this season's end: it becomes `unsafe` at the next tick that ends a season. */
+function unsafeAtEnd(s: RtState, region: RegionId): RtState {
+  const season = seasonIndexOf(s.tick);
+  return patchRt(s, { regions: s.regions.map((r) => (r.id === region ? { ...r, status: 'threatened', changeAt: season, named: false } : r)) });
+}
+
+/** The reason an action is refused, or null. */
+function refusal(s: RtState, action: RtAction): string | null {
+  const r = act(s, action);
+  return r.ok ? null : r.reason;
+}
+
+const base = (): RtState => allExplored(fedGame(3, 1e6));
+
+describe('rules section 11: whom an alert concerns', () => {
+  it('concerns a member in the region and one whose way leads into it; not one whose way does not, nor anybody at home in no role', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const homeWood = woodIn(s0, 'home_valley');
+    const s1 = acting(
+      s0,
+      { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(wood) },
+      { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) },
+      { type: 'set_role', member: 'ham', role: 'feller', zone: centreOf(homeWood) },
+    );
+    // Shem stands in the wood; Noah is at home, about to walk there; Ham works near home.
+    const s = withMembers(s1, { shem: { where: at(wood), route: [], doing: 'fell', why: null }, noah: { where: at(map.home), route: [] }, ham: { where: at(homeWood), route: [], doing: 'fell', why: null } });
+    const r = tick(threatenAtEnd(s, 'river_bend'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.events).toContainEqual({ id: 'region_threatened', params: { region: 'river_bend', concerns: true } });
+    const alert = r.state.alerts.find((a) => a.region === 'river_bend');
+    expect(alert?.members).toEqual(['noah', 'shem']);
+    // The view shows it, as the state has it.
+    expect(view(r.state).alerts).toContainEqual({ region: 'river_bend', members: ['noah', 'shem'] });
+    // Worked out once: it stays as it is while the region stays threatened, whoever moves.
+    const later = run(r.state, 40);
+    expect(later.alerts.find((a) => a.region === 'river_bend')).toEqual(alert);
+  });
+
+  it('concerns nobody when nobody is in the region or has a way into it, and the event says so', () => {
+    const r = tick(threatenAtEnd(base(), 'eastern_plain'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.events).toContainEqual({ id: 'region_threatened', params: { region: 'eastern_plain', concerns: false } });
+    expect(r.state.alerts.find((a) => a.region === 'eastern_plain')).toEqual({ region: 'eastern_plain', members: [] });
+  });
+
+  it('concerns a member on a walk whose route leads through the region', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const net = buildNetwork(s0.explored, s0.regions);
+    // A hex past the river bend: its way home leads through it.
+    const far = map.hexes.findIndex((h, k) => h.region !== 'river_bend' && h.terrain !== 'water' && (wayHome(net, k)?.slice(1, -1).some((x) => regionOf(x) === 'river_bend') ?? false));
+    expect(far).toBeGreaterThanOrEqual(0);
+    expect(wood).toBeGreaterThanOrEqual(0);
+    const s = withMembers(s0, { japheth: { where: at(far), route: [], doing: 'idle', why: 'no_role' } });
+    expect(concernedBy(s, s.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'threatened' } : r)), 'river_bend')).toContain('japheth');
+  });
+
+  it('concerns a member who has no way home once both of two regions threatened at once are left out, for the one their way does not lead through as well', () => {
+    // Searched on the map: a hex whose way home leads through one region when a second is closed,
+    // and through the second when the first is; only the land of those two ways is explored, so
+    // that with both closed the member has no way home.
+    const s0 = fedGame(3, 1e6);
+    const all = s0.explored.map(() => 1);
+    const ids = s0.regions.map((r) => r.id).filter((r) => !REGION_DEFS[r].protected);
+    const closed = (list: RegionId[]) => s0.regions.map((r) => ({ id: r.id, status: list.includes(r.id) ? ('threatened' as const) : ('safe' as const) }));
+    let found: { hex: number; a: RegionId; b: RegionId; ways: number[][] } | null = null;
+    for (const a of ids) {
+      for (const b of ids) {
+        if (a === b || found) continue;
+        for (let h = 0; h < map.hexes.length && !found; h++) {
+          if (regionOf(h) === a || regionOf(h) === b) continue;
+          const viaA = wayHome(buildNetwork(all, closed([b])), h);
+          const viaB = wayHome(buildNetwork(all, closed([a])), h);
+          if (viaA?.some((x) => regionOf(x) === a) && viaB?.some((x) => regionOf(x) === b)) found = { hex: h, a, b, ways: [viaA, viaB] };
+        }
+      }
+    }
+    expect(found).not.toBeNull();
+    if (!found) return;
+    const explored = s0.explored.map((_, k) => (found.ways.some((w) => w.includes(k)) ? 1 : 0));
+    const s = withMembers(patchRt(s0, { explored }), { japheth: { where: at(found.hex), route: [] } });
+    const was = buildNetwork(s.explored, s.regions);
+    // The way home before leads through one of the two (the shorter); call it `through`, the other `beside`.
+    const through = wayHome(was, found.hex)?.some((x) => regionOf(x) === found.a) ? found.a : found.b;
+    const beside = through === found.a ? found.b : found.a;
+    const after = (list: RegionId[]): RtRegion[] => s.regions.map((r) => (list.includes(r.id) ? { ...r, status: 'threatened' } : r));
+    // `beside` alone: the way home avoids it, and stays open: not concerned.
+    expect(concernedBy(s, after([beside]), beside)).not.toContain('japheth');
+    // Both at once: concerned by `through` (the way led into it) and by `beside` (no way home once its land is left out too).
+    expect(concernedBy(s, after([through, beside]), through)).toContain('japheth');
+    expect(concernedBy(s, after([through, beside]), beside)).toContain('japheth');
+    // A member who has no way home either way (here: already cut off by an unsafe region) is not concerned by an alert that changes nothing for them.
+    const cut = patchRt(s, { regions: s.regions.map((r) => (r.id === through ? { ...r, status: 'unsafe', changeAt: 1000 } : r)) });
+    expect(cutOff(working(cut), working(cut).members.find((m) => m.id === 'japheth') as WorkingMember)).toBe(false);
+    const both = cut.regions.map((r) => (r.id === beside ? { ...r, status: 'threatened' as const } : r));
+    expect(concernedBy(cut, both, beside)).toContain('japheth');
+    const cutAlready = patchRt(s, { regions: s.regions.map((r) => (r.id === through || r.id === beside ? { ...r, status: 'unsafe', changeAt: 1000 } : r)) });
+    const third = ids.find((r) => r !== through && r !== beside && !found.ways.some((w) => w.some((x) => regionOf(x) === r))) as RegionId;
+    expect(third).toBeDefined();
+    expect(concernedBy(cutAlready, cutAlready.regions.map((r) => (r.id === third ? { ...r, status: 'threatened' as const } : r)), third)).not.toContain('japheth');
+  });
+});
+
+describe('rules sections 4 to 6: nobody enters a threatened region unasked', () => {
+  it('takes a zone in a threatened region only with the player’s yes, for that member alone, and lets them in and out', () => {
+    const s0 = withRegions(base(), { river_bend: 'threatened' });
+    const wood = woodIn(s0, 'river_bend');
+    const give = (id: MemberId, confirmed?: boolean): RtAction => ({ type: 'set_role', member: id, role: 'feller', zone: centreOf(wood), ...(confirmed === undefined ? {} : { confirmed }) });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(wood))).toEqual({ ok: true, notes: ['region_threatened'] });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(woodIn(s0, 'home_valley')))).toEqual({ ok: true, notes: [] });
+    expect(checkRole(s0, 'shem', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
+    expect(refusal(s0, give('shem'))).toBe('region_threatened');
+    expect(refusal(s0, give('shem', false))).toBe('region_threatened');
+    const s = acting(s0, give('shem', true), { type: 'set_role', member: 'ham', role: 'hauler' });
+    expect(member(s, 'shem').consent).toEqual(['river_bend']);
+    expect(view(s).members.find((m) => m.id === 'shem')?.consent).toEqual(['river_bend']);
+    // Shem walks in and fells; the hauler, who was not asked about it, does not go in for the logs.
+    const there = runUntil(s, (x) => member(x, 'shem').doing === 'fell', 3000);
+    expect(regionOf(hexOf(there, 'shem'))).toBe('river_bend');
+    const later = run(there, 600);
+    expect(later.piles.some((p) => regionOf(p.hex) === 'river_bend' && p.logs > 0)).toBe(true);
+    for (let t = 0, x = there; t < 600; t++) {
+      x = run(x, 1);
+      expect(regionOf(hexOf(x, 'ham'))).not.toBe('river_bend');
+    }
+    // A zone set without the yes for the same wood is refused for another member, with the yes given to Shem.
+    expect(refusal(there, give('noah'))).toBe('region_threatened');
+    // A new role replaces the yes.
+    expect(member(acting(there, { type: 'set_role', member: 'shem', role: 'hauler' }), 'shem').consent).toEqual([]);
+  });
+
+  it('takes an order into a threatened region only with the yes, which opens it for that member while it stays threatened', () => {
+    const s0 = withRegions(base(), { river_bend: 'threatened' });
+    const smith = map.smiths.find((h) => regionOf(h) === 'river_bend') as number;
+    const order = { kind: 'warn', settlement: smith } as const;
+    expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[] });
+    expect(refusal(s0, { type: 'order', member: 'noah', order })).toBe('region_threatened');
+    const s = acting(s0, { type: 'order', member: 'noah', order, confirmed: true });
+    expect(member(s, 'noah').consent).toEqual(['river_bend']);
+    expect(member(s, 'noah').order?.stage).toBe('going');
+    const arrived = runUntil(s, (x) => member(x, 'noah').order?.stage === 'there', 3000);
+    expect(hexOf(arrived, 'noah')).toBe(smith);
+  });
+
+  it('ends the yes when the region stops being threatened, and nobody goes in unasked under the next threat', () => {
+    const s0 = withRegions(base(), { river_bend: 'threatened' });
+    const wood = woodIn(s0, 'river_bend');
+    const s = acting(s0, { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(wood), confirmed: true });
+    // He is at home when the region becomes unsafe (here, set by the test): the yes ends with the threat.
+    const home = withMembers(s, { shem: { where: at(map.home), route: [], doing: 'idle', why: null } });
+    const r = tick(unsafeAtEnd(patchRt(home, { tick: lastTickOf(0) }), 'river_bend'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(member(r.state, 'shem').consent).toEqual([]);
+    // Safe again, he works there as his role says; then a new threat: he is at home then, and waits there.
+    const safe = patchRt(r.state, { regions: r.state.regions.map((x) => (x.id === 'river_bend' ? { ...x, status: 'safe', changeAt: -1 } : x)) });
+    const working1 = runUntil(safe, (x) => member(x, 'shem').doing === 'fell', 3000);
+    expect(regionOf(hexOf(working1, 'shem'))).toBe('river_bend');
+    const again = withMembers(working1, { shem: { where: at(map.home), route: [], doing: 'idle', why: null } });
+    const next = tick(threatenAtEnd(again, 'river_bend'));
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    expect(next.state.alerts.find((a) => a.region === 'river_bend')?.members).toContain('shem');
+    const after = run(next.state, 400);
+    expect(member(after, 'shem')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'zone_threatened', consent: [] });
+  });
+});
+
+/** The ticks a member needs to walk home from where they stand: hurrying or not. */
+function homeTicks(s: RtState, id: MemberId, hurry: boolean): number {
+  const w = working(s);
+  const m = w.members.find((x) => x.id === id) as WorkingMember;
+  return ticksTo(w, { ...m, recall: hurry ? { from: [] } : null }, map.home, false) as number;
+}
+
+/** A household with a feller in the home valley's wood and a hauler, run until the hauler carries logs on a way. */
+function haulerOnTheWay(): RtState {
+  const s0 = base();
+  const wood = woodIn(s0, 'home_valley');
+  const s = acting(s0, { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) }, { type: 'set_role', member: 'shem', role: 'hauler' });
+  return runUntil(s, (x) => member(x, 'shem').load?.cargo === 'logs' && member(x, 'shem').where.kind === 'way' && (member(x, 'shem').where as { mm: number }).mm > 0, 6000);
+}
+
+describe('rules sections 6 and 11: the recall', () => {
+  it('puts the logs on a pile where the member stands and hurries home at the hurrying pace', () => {
+    const s = haulerOnTheWay();
+    const shem = member(s, 'shem');
+    const amount = shem.load?.amount as number;
+    const where = hexOfMember(shem);
+    const pile = (x: RtState) => x.piles.find((p) => p.hex === where)?.logs ?? 0;
+    const r = acting(s, { type: 'recall', members: ['shem'] });
+    expect(member(r, 'shem')).toMatchObject({ load: null, doing: 'hurry_home', why: 'recalled', recall: { from: [] }, order: null });
+    expect(pile(r)).toBeCloseTo(pile(s) + amount, 9);
+    expect(view(r).members.find((m) => m.id === 'shem')?.recalled).toBe(true);
+    // Home in the ticks the hurrying pace gives, about two thirds of a walk's.
+    const hurry = homeTicks(r, 'shem', true);
+    const walk = homeTicks(r, 'shem', false);
+    expect(hurry).toBeLessThan(walk);
+    expect(hurry).toBeGreaterThanOrEqual(Math.floor(walk / HURRY_PACE) - 2);
+    const home = runUntil(r, (x) => isHome(x, 'shem'), 2000);
+    expect(home.tick - r.tick).toBe(hurry);
+    expect(speedInto(map.home, false, true)).toBeGreaterThan(speedInto(map.home, false));
+    // There he stays: no region to wait for, so only a role or an order ends it.
+    const later = run(home, 3 * SEASON_TICKS);
+    expect(member(later, 'shem')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'recalled' });
+    // A role given ends it at once.
+    const given = acting(later, { type: 'set_role', member: 'shem', role: 'hauler' });
+    expect(member(given, 'shem').recall).toBeNull();
+    expect(member(given, 'shem').doing).not.toBe('idle');
+    // So does an order.
+    const ordered = acting(later, { type: 'order', member: 'shem', order: { kind: 'explore', ...centreOf(map.home) } });
+    expect(member(ordered, 'shem').recall).toBeNull();
+  });
+
+  it('lays a crop load back at the field it came from', () => {
+    const s0 = acting(base(), { type: 'set_role', member: 'ham', role: 'farmer' });
+    const fields = s0.fields.map((f) => ({ ...f, bundled: 0 }));
+    const field = map.home === fields[0]?.hex ? fields[1] : fields[0];
+    const s1 = patchRt(s0, { fields: fields.map((f) => (f.hex === field?.hex ? { ...f, bundled: 4 } : f)), tick: 2 * SEASON_TICKS + 10 });
+    const s = runUntil(s1, (x) => member(x, 'ham').load?.cargo === 'food', 3000);
+    const ham = member(s, 'ham');
+    const at0 = s.fields.find((f) => f.hex === ham.job.field)?.bundled as number;
+    const r = acting(s, { type: 'recall', members: ['ham'] });
+    expect(member(r, 'ham').load).toBeNull();
+    expect(r.fields.find((f) => f.hex === ham.job.field)?.bundled).toBeCloseTo(at0 + (ham.load?.amount as number), 9);
+    expect(r.stock.larder).toBe(s.stock.larder);
+  });
+
+  it('ends an errand under way, and is refused where it would change nothing', () => {
+    const s0 = base();
+    const smith = map.smiths.find((h) => regionOf(h) === 'river_bend') as number;
+    const sent = run(acting(s0, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: smith } }), 20);
+    const r = acting(sent, { type: 'recall', members: ['noah'] });
+    expect(member(r, 'noah').order).toBeNull();
+    expect(member(r, 'noah').recall).toEqual({ from: [] });
+    // At home with nothing to end: refused; with an order still waiting there: taken, and the order ends.
+    expect(refusal(s0, { type: 'recall', members: ['noah'] })).toBe('at_home');
+    expect(refusal(s0, { type: 'recall', members: ['noah', 'shem'] })).toBe('at_home');
+    expect(refusal(s0, { type: 'recall', region: 'river_bend' })).toBe('no_alert');
+    for (const bad of [{ type: 'recall' }, { type: 'recall', members: [] }, { type: 'recall', members: ['noah', 'noah'] }, { type: 'recall', members: ['lamech'] }, { type: 'recall', region: 'atlantis' }, { type: 'recall', members: ['noah'], region: 'river_bend' }]) {
+      expect(refusal(sent, bad as RtAction), JSON.stringify(bad)).toBe('invalid_value');
+    }
+    const later = patchRt(s0, { routine: { ...s0.routine, stay: 'called', callDue: 1_000_000 } });
+    const waiting = acting(later, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: smith } });
+    expect(member(waiting, 'noah').order?.stage).toBe('waiting');
+    expect(member(acting(waiting, { type: 'recall', members: ['noah'] }), 'noah').order).toBeNull();
+    // A recall leaves the input as it was.
+    const text = JSON.stringify(sent);
+    act(sent, { type: 'recall', members: ['noah'] });
+    expect(JSON.stringify(sent)).toBe(text);
+  });
+
+  it('recalls everybody an alert concerns with one action; they stay home through the unsafe time and take the role up again when the region is safe', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const s1 = acting(s0, { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(wood) }, { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) });
+    const placed = withMembers(s1, { shem: { where: at(wood), route: [], doing: 'fell', why: null } });
+    const r = tick(threatenAtEnd(placed, 'river_bend'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const recalled = acting(r.state, { type: 'recall', region: 'river_bend' });
+    for (const id of ['noah', 'shem'] as const) expect(member(recalled, id).recall).toEqual({ from: ['river_bend'] });
+    const home = runUntil(recalled, (x) => isHome(x, 'shem'), 600);
+    // The window: unsafe at the end of the second season after the alert, nobody inside.
+    const season = seasonIndexOf(r.state.tick);
+    const unsafe = run(home, (season + THREAT_WINDOW_SEASONS) * SEASON_TICKS + SEASON_TICKS - home.tick);
+    expect(unsafe.regions.find((x) => x.id === 'river_bend')?.status).toBe('unsafe');
+    expect(unsafe.alerts.find((a) => a.region === 'river_bend')).toBeUndefined();
+    for (const id of ['noah', 'shem'] as const) expect(member(unsafe, id)).toMatchObject({ where: at(map.home), recall: { from: ['river_bend'] }, why: 'recalled' });
+    // Safe again at a season's end: the recall ends there, and the fellers set off at the next tick.
+    const end = unsafe.regions.find((x) => x.id === 'river_bend')?.changeAt as number;
+    const safe = run(patchRt(unsafe, { tick: lastTickOf(end) }), 1);
+    expect(safe.regions.find((x) => x.id === 'river_bend')?.status).toBe('safe');
+    expect(member(safe, 'shem').recall).toBeNull();
+    const off = run(safe, 1);
+    expect(member(off, 'shem').doing).toBe('walk_to_work');
+  });
+
+  it('leaves a recalled member who has no way home where they are, cut off, and brings them home unasked when a way opens', () => {
+    const s0 = fedGame(3, 1e6);
+    const all = s0.explored.map(() => 1);
+    const net = buildNetwork(all, s0.regions);
+    // A hex in the far uplands whose way home crosses another region that is not protected; only that way is explored.
+    const hex = map.hexes.findIndex((h, k) => h.region === 'far_uplands' && (wayHome(net, k)?.some((x) => regionOf(x) !== 'far_uplands' && !REGION_DEFS[regionOf(x)].protected) ?? false));
+    const way = wayHome(net, hex) as number[];
+    const between = regionOf(way.find((x) => regionOf(x) !== 'far_uplands' && !REGION_DEFS[regionOf(x)].protected) as number);
+    const s = withRegions(withMembers(patchRt(s0, { explored: s0.explored.map((e, k) => (way.includes(k) ? 1 : e)) }), { japheth: { where: at(hex), route: [], doing: 'idle', why: 'no_role' } }), { [between]: 'unsafe' });
+    const r = acting(s, { type: 'recall', members: ['japheth'] });
+    expect(member(r, 'japheth')).toMatchObject({ where: at(hex), doing: 'idle', why: 'cut_off' });
+    expect(view(r).members.find((m) => m.id === 'japheth')).toMatchObject({ cutOff: true, recalled: true });
+    const still = run(r, 200);
+    expect(member(still, 'japheth')).toMatchObject({ where: at(hex), why: 'cut_off' });
+    const open = patchRt(still, { regions: still.regions.map((x) => (x.id === between ? { ...x, status: 'safe', changeAt: -1 } : x)) });
+    const next = run(open, 1);
+    expect(member(next, 'japheth')).toMatchObject({ doing: 'hurry_home', why: 'recalled' });
+    expect(isHome(runUntil(next, (x) => isHome(x, 'japheth'), 3000), 'japheth')).toBe(true);
+  });
+
+  it('has a recalled member at home take part in the family’s evening', () => {
+    const s = haulerOnTheWay();
+    const r = runUntil(acting(s, { type: 'recall', members: ['shem'] }), (x) => isHome(x, 'shem'), 2000);
+    // An evening arranged in a season that has none kept calls the family at once (the test's routine counts the evening as kept).
+    const arranged = acting(patchRt(r, { routine: { ...r.routine, worshipKept: false } }), { type: 'set_worship', rotation: [{ format: 'account', topic: null }] });
+    const evening = runUntil(arranged, (x) => x.routine.stay === 'evening', 3000);
+    const next = run(evening, 1);
+    expect(member(next, 'shem')).toMatchObject({ doing: 'worship', recall: { from: [] } });
+  });
+});
+
+describe('rules section 11: the safety check', () => {
+  it('fails the season when a member is inside a region at the moment it becomes unsafe: the first in the household’s order, and how many', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const s = unsafeAtEnd(patchRt(withMembers(s0, { ham: { where: at(wood), route: [] }, shem: { where: at(wood), route: [] } }), { tick: lastTickOf(0) }), 'river_bend');
+    const r = tick(s);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.failure).toEqual({ id: 'member_in_danger', params: { member: 'shem', region: 'river_bend', count: 2 } });
+    // One tick earlier nothing fails, and with both away it passes.
+    expect(tick(patchRt(s, { tick: lastTickOf(0) - 1 })).ok).toBe(true);
+    expect(tick(withMembers(s, { ham: { where: at(map.home) }, shem: { where: at(map.home) } })).ok).toBe(true);
+  });
+
+  it('counts a member on a way in the hex of the stretch’s nearer end', () => {
+    const s0 = base();
+    const wood = woodIn(s0, 'river_bend');
+    const net = buildNetwork(s0.explored, s0.regions);
+    const way = wayBetween(net, wood, map.home) as number[];
+    const k = way.findIndex((x) => regionOf(x) !== 'river_bend');
+    const [from, to] = [way[k - 1] as number, way[k] as number];
+    const half = Math.floor(stretch(from, to) / 2);
+    const on = (mm: number) => unsafeAtEnd(patchRt(withMembers(s0, { ham: { where: { kind: 'way', from, to, mm }, route: [map.home], doing: 'walk_home', why: null } }), { tick: lastTickOf(0) }), 'river_bend');
+    expect(tick(on(half - 5000)).ok).toBe(false);
+    expect(tick(on(half + 5000)).ok).toBe(true);
+  });
+});
+
+describe('rules section 11: the window is long enough for a recall, by play', () => {
+  it('has every member who hurries from any hex of a region that can become unsafe out of it for good within four fifths of the window', () => {
+    const s0 = allExplored(fedGame(3, 1e6));
+    const window = THREAT_WINDOW_SEASONS * SEASON_TICKS;
+    const regions = s0.regions.map((r) => r.id).filter((r) => !REGION_DEFS[r].protected);
+    let worst = 0;
+    const played: { region: RegionId; hex: number; bound: number }[] = [];
+    for (const region of regions) {
+      const threatened = s0.regions.map((r) => (r.id === region ? { ...r, status: 'threatened' as const } : r));
+      const net = buildNetwork(s0.explored, threatened, [region]);
+      const hexes = map.hexes.filter((h) => h.region === region && h.terrain !== 'water').map((h) => h.index);
+      let most = { hex: -1, bound: -1 };
+      for (const [n, hex] of hexes.entries()) {
+        const way = wayHome(net, hex);
+        expect(way, `${region} ${hex}`).not.toBeNull();
+        if (!way) continue;
+        // Out for good once past the middle of the stretch that leaves the region for the last time: at its end at the latest.
+        const last = way.reduce((k, x, i) => (regionOf(x) === region ? i : k), 0);
+        const bound = ticksAlong(way.slice(0, last + 2), 0, false, true);
+        expect(bound, `${region} ${hex}`).toBeLessThanOrEqual(Math.floor((window * 4) / 5));
+        if (bound > most.bound) most = { hex, bound };
+        if (n % 6 === 0) played.push({ region, hex, bound });
+        worst = Math.max(worst, bound);
+      }
+      played.push({ region, ...most });
+    }
+    // Measured: 334 ticks (33.4 seconds) at the worst point, as the rules say (34 seconds); the window is 600.
+    expect(worst).toBeGreaterThan(300);
+    // Played: the member recalled at the first tick after the alert is out within the bound and never goes back in.
+    for (const p of played) {
+      const season = 4;
+      const s = patchRt(withMembers(s0, { japheth: { where: at(p.hex), route: [], doing: 'idle', why: 'no_role' } }), {
+        tick: season * SEASON_TICKS,
+        regions: s0.regions.map((r) => (r.id === p.region ? { ...r, status: 'threatened', changeAt: season - 1 + THREAT_WINDOW_SEASONS, named: false } : r)),
+      });
+      let x = acting(s, { type: 'recall', members: ['japheth'] });
+      let out = -1;
+      while (!isHome(x, 'japheth') && member(x, 'japheth').why !== 'cut_off') {
+        x = run(x, 1);
+        const inside = regionOf(hexOf(x, 'japheth')) === p.region;
+        if (!inside && out < 0) out = x.tick - s.tick;
+        if (inside) out = -1;
+        expect(x.tick - s.tick, `${p.region} ${p.hex}`).toBeLessThan(window);
+      }
+      expect(out, `${p.region} ${p.hex}`).toBeLessThanOrEqual(p.bound);
+    }
+    expect(played.length).toBeGreaterThan(30);
+  });
+});
