@@ -35,11 +35,16 @@ import type { WorkingMember } from './draft.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { setsAway } from './errands.ts';
+import { foodForecast } from './food.ts';
+import type { RtFoodForecast } from './food.ts';
+import { householdOutlook } from './outlook.ts';
+import type { RtRoleOutlook } from './outlook.ts';
+import { seenState } from './seen.ts';
 import { comfortPossible } from './routine.ts';
 import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
 import { consentOf, cutOff } from './walk.ts';
-import { stretchLength } from './zones.ts';
+import { lineHexAt, linePoint, offPoint } from './line.ts';
 
 /** A member's direct order as the player may see it (rules section 6): what it is and how far it has come. */
 export interface RtViewOrder {
@@ -74,10 +79,7 @@ export interface RtViewRoutine {
   readonly restNeglected: boolean;
 }
 
-/**
- * A member as the player may see them (rules section 17). What the member's role brings in a season
- * at the present pace (rules section 17) comes with the step that builds the controller's seam.
- */
+/** A member as the player may see them (rules section 17). */
 export interface RtViewMember {
   readonly id: MemberId;
   /** Where the member is, in whole millimetres: a place's hex centre (the layout places the figure inside it), or the point on the way or the line. */
@@ -104,6 +106,12 @@ export interface RtViewMember {
    * the regions they left are safe again or the player gives a role, a zone or an order.
    */
   readonly recalled: boolean;
+  /**
+   * Step 22c (rules section 17): what the member's role brings in a season at the present pace, worked
+   * out from this view alone (outlook.ts), which is also where unity's work factor shows, as an effect on
+   * the amounts and never as a number of its own; null with no role.
+   */
+  readonly brings: RtRoleOutlook | null;
 }
 
 /**
@@ -184,6 +192,8 @@ export interface RtView {
   readonly prepared: Readonly<Record<PrepareTopic, boolean>>;
   /** The sets of tools on their way to a smith with a member, or brought home from one (rules section 6). */
   readonly toolsAway: readonly ToolSet[];
+  /** Step 22c (rules section 8): whether the food lasts until the next harvest, from the stocks and the fields as they stand (food.ts). */
+  readonly food: RtFoodForecast;
   readonly lastEvents: readonly RtEvent[];
 }
 
@@ -218,15 +228,25 @@ function routineView(state: RtState): RtViewRoutine {
 
 /**
  * The point of a member in whole millimetres: at a place its hex's centre; on a way the point `mm`
- * along the stretch, on a line the point `mm` along it, worked out with whole numbers (rules section 16).
+ * along the stretch, on a line the point `mm` along it, worked out with whole numbers (rules section 16);
+ * leaving a line (step 22e), the point on the straight walk from the line's point to the middle of the
+ * land under it.
  */
 export function pointOf(m: Pick<RtMember, 'where'>): Point {
   const w = m.where;
   if (w.kind === 'place') return centreOf(w.hex);
-  const a = centreOf(w.from);
-  const b = centreOf(w.to);
-  const length = stretchLength(w.from, w.to);
-  return { x: a.x + Math.round(((b.x - a.x) * w.mm) / length), y: a.y + Math.round(((b.y - a.y) * w.mm) / length) };
+  if (w.kind === 'off_line') return offPoint(w.lineFrom, w.lineTo, w.at, w.gone);
+  return linePoint(w.from, w.to, w.mm);
+}
+
+/** The two hexes a member walks between, for the view: none at a place; leaving a line (step 22e), the land under the point, which they walk to the middle of. */
+function headingOf(w: RtMember['where']): { readonly from: number; readonly to: number } | null {
+  if (w.kind === 'place') return null;
+  if (w.kind === 'off_line') {
+    const hex = lineHexAt(w.lineFrom, w.lineTo, w.at);
+    return { from: hex, to: hex };
+  }
+  return { from: w.from, to: w.to };
 }
 
 /** Rules section 17: the player's view of a state in real time. Frozen. */
@@ -236,9 +256,13 @@ export function view(state: RtState): RtView {
   const missing = stage ? designMissingFor(state.design, stage) : [];
   const season = seasonIndexOf(state.tick);
   const w = working(state);
-  // Rules section 17: what lies on land that is not explored is not shown (the map's terrain and the
-  // regions are known; what stands, grows or lies on the land is seen only once it is explored).
+  // Rules section 17: land that is not explored lies under the mist. Neither its terrain nor what stands,
+  // grows or lies on it is shown, nor the region it belongs to (the regions' states are listed, and the
+  // renderer draws them on explored land only); nothing the view tells is worked out from it.
   const seen = (hex: number): boolean => state.explored[hex] === 1;
+  // Step 22c: the food forecast and what each role brings, worked out from what the player sees (seen.ts).
+  const sight = working(seenState(state));
+  const brings = householdOutlook(sight);
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -250,7 +274,7 @@ export function view(state: RtState): RtView {
       id: m.id,
       point: pointOf(m),
       place: m.where.kind === 'place' ? m.where.hex : null,
-      heading: m.where.kind === 'place' ? null : { from: m.where.from, to: m.where.to },
+      heading: headingOf(m.where),
       role: m.role,
       zone: m.zone ? { x: m.zone.x, y: m.zone.y } : null,
       doing: m.doing,
@@ -261,6 +285,7 @@ export function view(state: RtState): RtView {
       consent: consentOf(m),
       cutOff: cutOff(w, w.members[k] as WorkingMember),
       recalled: m.recall !== null,
+      brings: brings[k] ?? null,
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     alerts: state.alerts.map((a) => {
@@ -291,6 +316,7 @@ export function view(state: RtState): RtView {
     comfort: state.comfort ? state.comfort.stage : null,
     prepared: { ridicule: state.preparedUntil.ridicule >= season, violence: state.preparedUntil.violence >= season },
     toolsAway: TOOL_SETS.filter((set) => state.members.some((m) => setsAway(m).includes(set))),
+    food: foodForecast(sight),
     lastEvents: state.lastEvents.map((e) => ({ id: e.id, params: { ...e.params } })),
   });
 }

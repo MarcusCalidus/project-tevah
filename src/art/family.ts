@@ -31,12 +31,13 @@
 import { normalizeOrder } from '../sim/index.ts';
 import type { GameMap, MemberId, Order, PlayerView } from '../sim/index.ts';
 import { features } from './features.ts';
-import { buildingGround, FIELD_EDGE, onBuildingGround, groundModel, hexDistance, MAT, newSample, plotDistance, sampleGround, SEEP } from './ground.ts';
+import { buildingGround, onBuildingGround, groundModel, hexDistance, MAT, newSample, sampleGround, SEEP } from './ground.ts';
+import { newPlotPoint, pieceSigned, plotAt, showPlots } from './plots.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hexSteps, villageLayout } from './people.ts';
-import { atFrontEdge, homeLayout, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
+import { atFrontEdge, homeLayout, onFieldEdge, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
 import { gearBlocks, siteWork, STATIONS } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
@@ -170,6 +171,11 @@ function doings(view: PlayerView): Map<string, Doing> {
 
 /** Least distance between two figures, and from a figure to a building's footprint edge (world units; a hex is 20 m). */
 const APART = 0.045;
+/** A member at work on a field stands this far out from its piece's outline, on the grass (world units). */
+const FARM_OUT = 0.035;
+/** On the bound: at least this far in from the outline, and this far clear of a bank (world units). */
+const STAND_IN = 0.012;
+const piece = newPlotPoint();
 /** How far beyond a head of cattle's body the family keeps (world units: half a metre). */
 const CATTLE_CLEAR = 0.025;
 /** Half the length of the stretch a carrying member walks. */
@@ -302,15 +308,19 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const ground = buildingGround(map);
   const hull = site.hull;
   const { placed, walked } = taken;
-  const clear = (x: number, y: number, keep = APART): boolean => {
+  /** `bound`: a member at work on a field may stand on its piece's bound, off its banks. */
+  const clear = (x: number, y: number, keep = APART, bound = false): boolean => {
     // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground, never inside the hull.
     if (onSite && ground) {
       if (!onBuildingGround(ground, x, y)) return false;
       if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return false;
-    } else if (hexDistance(x - c.x, y - c.y) > 0.46) return false;
+    } else if (hexDistance(x - c.x, y - c.y) > 0.46 && !(doing === 'farm' && pieceSigned(map, hex, x, y) > -FARM_OUT * 2)) return false;
     if (shown && !shown(x, y)) return false;
     sampleGround(model, x, y, 64, sample);
-    if (sample.mat === MAT.soil || sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
+    // On a field's hex a member may stand on its piece's edge (the piece fills the hex): its bound or
+    // headland, off its banks and its rows.
+    const edge = (bound || h.terrain === 'field') && (sample.mat === MAT.bank || sample.mat === MAT.soil) && onFieldEdge(map, x, y);
+    if (((sample.mat === MAT.soil || sample.mat === MAT.bank) && !edge) || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return false;
     // With a plan, only the tar gatherers stand in the stained hollow round a seep: anyone else there looks to stand in the pit.
     if (planned && doing !== 'gather_tar' && sample.mat === MAT.stain) return false;
     if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) return false;
@@ -395,13 +405,14 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
     } else if (hexDistance(x - c.x, y - c.y) > 0.46) return Infinity;
     if (placed.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) return Infinity;
     sampleGround(model, x, y, 64, sample);
-    if (sample.mat === MAT.bank || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return Infinity;
+    const edge = h.terrain === 'field' && (sample.mat === MAT.bank || sample.mat === MAT.soil) && onFieldEdge(map, x, y);
+    if ((sample.mat === MAT.bank && !edge) || sample.mat === MAT.bed || sample.mat === MAT.wet || sample.mat === MAT.tar) return Infinity;
     let w = 0;
     if (rounds.length > 0 && roundBehindHead(map, x, y, 1.62, rounds)) w += 1;
     if (shown && !shown(x, y)) w += 2;
     if (walked.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) w += 4;
     if (block.some((b) => Math.hypot(x - b.x, y - b.y) < b.r)) w += 8;
-    if (sample.mat === MAT.soil || (doing !== 'gather_tar' && sample.mat === MAT.stain)) w += 16;
+    if ((sample.mat === MAT.soil && !edge) || (doing !== 'gather_tar' && sample.mat === MAT.stain)) w += 16;
     return w;
   };
   /** Near (cx, cy), facing it; walking needs a route, so a carrier without one stands. With a plan a worker here still does the work. */
@@ -485,22 +496,31 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       return standAround(doing, c.x, c.y, 0.15, 0.35);
     }
     case 'farm': {
-      // On the plot's edge, facing in: never on its rows.
+      // Just outside the piece's outline on the grass, facing in; where that is taken (by a
+      // neighbouring piece, the mist or another member), on the piece's own bound off its banks.
+      // Never on its rows. The piece may reach a little past its hex (art/plots.ts), and the member
+      // with it.
       const plot = features(map).plots[hex];
       if (plot) {
+        const inPiece = (r: number, a: number): boolean => plotAt(map, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, piece) && piece.owner === hex;
         for (let k = 0; k < (planned ? 64 : 24); k++) {
           const a = v.range(0, Math.PI * 2);
           let lo = 0;
-          let hi = 0.5;
+          let hi = 0.8;
           for (let i = 0; i < 20; i++) {
             const mid = (lo + hi) / 2;
-            if (plotDistance(Math.cos(a) * mid, Math.sin(a) * mid, plot) < FIELD_EDGE + 0.06) lo = mid;
+            if (inPiece(mid, a)) lo = mid;
             else hi = mid;
           }
-          const x = c.x + Math.cos(a) * lo;
-          const y = c.y + Math.sin(a) * lo;
-          if (!clear(x, y)) continue;
-          return put('farm', 'stoop', x, y, face(x, y, c.x, c.y));
+          const x = c.x + Math.cos(a) * (lo + FARM_OUT);
+          const y = c.y + Math.sin(a) * (lo + FARM_OUT);
+          if (clear(x, y)) return put('farm', 'stoop', x, y, face(x, y, c.x, c.y));
+          // On the bound: halfway across it, inside the piece.
+          plotAt(map, c.x + Math.cos(a) * lo * 0.98, c.y + Math.sin(a) * lo * 0.98, piece);
+          const inward = Math.max(STAND_IN, piece.bound / 2);
+          const bx = c.x + Math.cos(a) * (lo - inward);
+          const by = c.y + Math.sin(a) * (lo - inward);
+          if (clear(bx, by, APART, true)) return put('farm', 'stoop', bx, by, face(bx, by, c.x, c.y));
         }
       }
       return standAround('farm', c.x, c.y, 0.38, 0.44);
@@ -753,6 +773,7 @@ function tablesFor(map: GameMap, view: PlayerView, mist: boolean): Map<number, M
 export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'auto', plan: PlannedOrders | null = null, options: LayoutOptions = {}): FigurePlace[] {
   const evening = phase === 'evening' || (phase === 'auto' && eveningShown(map, view, plan));
   const atHome = evening ? view.members.filter((m) => m.position === map.home) : [];
+  showPlots(map, (h) => hexShown(map, view, h));
   // With a plan the places are worked out on the ground as it is with no station in use: every
   // station's room is kept clear anyway, so the places are the same whoever works where.
   const site = siteWork(map, view);
@@ -801,6 +822,16 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
       return { placed, walked, routes: [] };
     };
     const p = table[mi]?.get(keyOf(w)) ?? placeOne(env, mi, m.id, w, 99, others());
+    // The tables are kept per hex; a member staying or farming may stand near the edge of the hex (a
+    // field's piece reaches a little past it), so that place is checked against every member placed
+    // so far, and placed again clear of them all where it comes closer than APART.
+    if (p && (w.doing === 'stay' || w.doing === 'farm') && out.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < APART)) {
+      const all = others();
+      const again = placeOne(env, mi, m.id, w, 99, { placed: [...all.placed, ...out.map((q) => ({ x: q.x, y: q.y }))], walked: all.walked, routes: [] });
+      // Where no clear place is found the member stands where the table had them: nobody is left out of the picture.
+      out.push(again ?? p);
+      return;
+    }
     if (p) out.push(p);
   });
   return out;

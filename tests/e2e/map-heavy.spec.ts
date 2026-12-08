@@ -34,32 +34,54 @@ test('the water’s shimmer draws frames only while explored water is in view', 
   expect(drawn).toBeLessThanOrEqual(45);
 });
 
-test('a region’s rim is left out where a path or the river crosses it', async ({ page }, testInfo) => {
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1');
+test('a region is a soft wash with no line along its outline, threatened lighter than unsafe', async ({ page }, testInfo) => {
+  // The midgame has a threatened and an unsafe region side by side in view here (step 24's picture e).
+  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&hex=135&zoom=0.58');
   await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
   const result = await page.evaluate(() => {
-    const view = (window as unknown as { __tevahMap: { probeOverlay(x: number, z: number): number; rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[] } }).__tevahMap;
-    // The rim is a band just inside the hex's edge: probe a little way in from the edge.
-    const inward = (x: number, y: number, cx: number, cy: number): { x: number; y: number } => {
-      const d = Math.hypot(cx - x, cy - y) || 1;
-      return { x: x + ((cx - x) / d) * 0.025, y: y + ((cy - y) / d) * 0.025 };
+    type Probe = { mist: number; threatened: number; unsafe: number };
+    const view = (window as unknown as { __tevahMap: { probeField(x: number, z: number): Probe; screenOfScene(x: number, z: number): { x: number; y: number; visible: boolean } } }).__tevahMap;
+    const canvas = document.querySelector('.map-view canvas') as HTMLCanvasElement;
+    const gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
+    const scale = canvas.width / canvas.clientWidth;
+    const px = new Uint8Array(4);
+    // The lightness of the picture at a ground point (the still picture keeps its drawing buffer).
+    const luma = (x: number, z: number): number | null => {
+      const s = view.screenOfScene(x, z);
+      if (!s.visible) return null;
+      gl.readPixels(Math.round(s.x * scale), Math.round(canvas.height - s.y * scale), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return 0.2126 * (px[0] as number) + 0.7152 * (px[1] as number) + 0.0722 * (px[2] as number);
     };
-    return view.rimCrossings().map((c) => {
-      // On the same rim a little way along it, away from the crossing.
-      const far = Math.hypot(c.ax - c.x, c.ay - c.y) > Math.hypot(c.bx - c.x, c.by - c.y) ? { x: c.ax, y: c.ay } : { x: c.bx, y: c.by };
-      const at = inward(c.x, c.y, c.cx, c.cy);
-      const rim = inward(c.x + (far.x - c.x) * 0.55, c.y + (far.y - c.y) * 0.55, c.cx, c.cy);
-      return { unsafe: c.unsafe, river: c.river, at: view.probeOverlay(at.x, at.y), rim: view.probeOverlay(rim.x, rim.y) };
-    });
+    const groups = { safe: [] as number[], threatened: [] as number[], unsafe: [] as number[], unsafeEdge: [] as number[], threatenedEdge: [] as number[] };
+    for (let z = -1; z < 15; z += 0.061) {
+      for (let x = -1; x < 25; x += 0.059) {
+        const f = view.probeField(x, z);
+        // Clear of the mist (its byte well above its edge).
+        if (f.mist < 0.7) continue;
+        const l = luma(x, z);
+        if (l === null) continue;
+        // Well inside a region: the unsafe byte at its strength within (WASH_INNER, 0.9) or on its rim
+        // above it; the threatened byte above 0.55, which lies under every look's floor between its patches.
+        // (Once these asked for 0.98 and 0.9, which since the washes' rims and patches only their rims
+        // reach: the test then measured a thin band along the edge, not the land within.)
+        if (f.unsafe > 0.88) groups.unsafe.push(l);
+        else if (f.threatened > 0.55) groups.threatened.push(l);
+        else if (f.unsafe > 0.4 && f.unsafe < 0.6) groups.unsafeEdge.push(l);
+        else if (f.threatened === 0 && f.unsafe === 0) groups.safe.push(l);
+      }
+    }
+    const mean = (a: number[]): number => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
+    return { counts: Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.length])), safe: mean(groups.safe), threatened: mean(groups.threatened), unsafe: mean(groups.unsafe), unsafeEdge: mean(groups.unsafeEdge) };
   });
-  expect(result.length).toBeGreaterThan(0);
-  for (const r of result) {
-    if (!r.unsafe) continue;
-    // The unsafe wash is about 0.45 to 0.65 opaque (stronger at the outline), its rim about 0.95: at the crossing only the wash is left. Along
-    // a path's crossing the rim goes on a little way off (the river's gap is wider than that).
-    expect(r.at).toBeLessThan(0.75);
-    if (!r.river) expect(r.rim).toBeGreaterThan(0.85);
-  }
+  for (const k of ['safe', 'threatened', 'unsafe', 'unsafeEdge'] as const) expect(result.counts[k], k).toBeGreaterThan(30);
+  // Threatened land is lighter than unsafe land by a clear margin (not only another hue).
+  expect(result.threatened - result.unsafe).toBeGreaterThan(40);
+  // Unsafe land is darker than safe land.
+  expect(result.safe - result.unsafe).toBeGreaterThan(20);
+  // Along the outline the picture lies between the two sides: no dark rim line (which was darker
+  // than the wash inside) and no light one.
+  expect(result.unsafeEdge).toBeGreaterThan(result.unsafe + 5);
+  expect(result.unsafeEdge).toBeLessThan(result.safe - 5);
 });
 
 test('the ark stands as the view has built it, in full detail close up and as its far stand-ins far out', async ({ page }, testInfo) => {

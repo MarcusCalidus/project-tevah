@@ -37,7 +37,8 @@ function carryOut(s0: RtState, hex: number): RtState {
     s = r.state;
     for (const m of s.members) {
       const w = m.where;
-      const hexes = w.kind === 'place' ? [w.hex] : [w.from, w.to];
+      // Off a line (step 22e: a recalled member who left it) the line's two ends stand for it, as a way's and a line's do.
+      const hexes = w.kind === 'place' ? [w.hex] : w.kind === 'off_line' ? [w.lineFrom, w.lineTo] : [w.from, w.to];
       for (const h of hexes) expect(isWater(h), `${m.id} at tick ${s.tick}`).toBe(false);
     }
   }

@@ -35,7 +35,7 @@ import {
 } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { hexAt } from './geometry.ts';
-import { lineHexes, lineLength } from './line.ts';
+import { lineHexAt, lineHexes, lineLength, offLength } from './line.ts';
 import { isZonePoint, stretchLength } from './zones.ts';
 
 /*
@@ -137,9 +137,21 @@ function oneZone(from: number, to: number): boolean {
   return (both(map.forests) && lineLength(from, to) <= 2 * WOOD_ZONE_REACH_MM) || both(map.tarpits) || both(map.householdFields);
 }
 
+/** A line of a zone (decision 193): two hexes of one zone, no farther apart than a zone reaches, over land. */
+const isZoneLine = (from: number, to: number): boolean => from !== to && lineLength(from, to) <= LINE_MAX_MM && lineHexes(from, to).every(isLand) && oneZone(from, to);
+
 const where: Check = (v, path) => {
   if (!isRec(v)) return path;
   if (v.kind === 'place') return record({ kind: value(() => true), hex: value(isLand) })(v, path);
+  if (v.kind === 'off_line') {
+    // Step 22e: leaving a line of a zone from a point of it, short of the middle of the land under it.
+    const bad = record({ kind: value(() => true), lineFrom: value(isLand), lineTo: value(isLand), at: value(isInt), gone: value(isInt) })(v, path);
+    if (bad) return bad;
+    const [from, to, at, gone] = [v.lineFrom as number, v.lineTo as number, v.at as number, v.gone as number];
+    if (!isZoneLine(from, to)) return `${path}.lineTo`;
+    if (at < 0 || at >= lineLength(from, to)) return `${path}.at`;
+    return gone >= 0 && gone < offLength(from, to, at) ? null : `${path}.gone`;
+  }
   if (v.kind !== 'way' && v.kind !== 'line') return `${path}.kind`;
   const bad = record({ kind: value(() => true), from: value(isLand), to: value(isLand), mm: value(isInt) })(v, path);
   if (bad) return bad;
@@ -147,7 +159,7 @@ const where: Check = (v, path) => {
   const to = v.to as number;
   if (v.kind === 'way' && !neighbours(from).includes(to)) return `${path}.to`;
   // Decision 193: a line joins two hexes of a zone, no farther apart than a zone reaches, over land.
-  if (v.kind === 'line' && (from === to || lineLength(from, to) > LINE_MAX_MM || !lineHexes(from, to).every(isLand) || !oneZone(from, to))) return `${path}.to`;
+  if (v.kind === 'line' && !isZoneLine(from, to)) return `${path}.to`;
   return (v.mm as number) >= 0 && (v.mm as number) < stretchLength(from, to) ? null : `${path}.mm`;
 };
 
@@ -297,7 +309,7 @@ const state = record(STATE);
 type Shaped = {
   readonly tick: number;
   readonly explored: readonly number[];
-  readonly members: readonly { readonly where: { readonly kind: string; readonly from?: number; readonly to?: number }; readonly load: unknown; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
+  readonly members: readonly { readonly where: { readonly kind: string; readonly from?: number; readonly to?: number; readonly lineFrom?: number; readonly lineTo?: number; readonly at?: number }; readonly load: unknown; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
   readonly piles: readonly { readonly hex: number }[];
   readonly regions: readonly { readonly id: string; readonly status: string; readonly changeAt: number }[];
   readonly alerts: readonly { readonly region: string }[];
@@ -331,13 +343,16 @@ function impossible(s: Shaped, path: string): string | null {
   for (const [i, m] of s.members.entries()) {
     const at = `${path}.members[${i}]`;
     if (m.where.kind === 'place' && m.route.length > 0) return `${at}.route`;
-    const walk = m.where.kind === 'place' ? [] : [m.where.to as number, ...m.route];
-    // Decision 193: a line is walked only over explored land.
-    if (m.where.kind === 'line' && !lineHexes(m.where.from as number, m.where.to as number).every((h) => s.explored[h] === 1)) return `${at}.where`;
+    const off = m.where.kind === 'off_line' ? lineHexAt(m.where.lineFrom as number, m.where.lineTo as number, m.where.at as number) : -1;
+    const walk = m.where.kind === 'place' ? [] : [off >= 0 ? off : (m.where.to as number), ...m.route];
+    // Decision 193: a line is walked only over explored land; step 22e: and is left only from such a line.
+    const line = m.where.kind === 'line' ? [m.where.from as number, m.where.to as number] : m.where.kind === 'off_line' ? [m.where.lineFrom as number, m.where.lineTo as number] : null;
+    if (line && !lineHexes(line[0] as number, line[1] as number).every((h) => s.explored[h] === 1)) return `${at}.where`;
     // Decision 193: nobody carries on a line. A load is taken up only at a place (on arrival), and a
     // member with a load brings it in first, on the ways (loops.ts, `decide`); the walks that may be
-    // lines, to work and to a pile, are never begun with a load.
-    if (m.where.kind === 'line' && m.load !== null) return `${at}.load`;
+    // lines, to work and to a pile, are never begun with a load. Step 22e: nor off it, since only a
+    // recalled member leaves a line, and a recall lays every load down.
+    if (line && m.load !== null) return `${at}.load`;
     if (walk.some((h, k) => k > 0 && !neighbours(walk[k - 1] as number).includes(h))) return `${at}.route`;
     if (m.lastWarnSeason > season) return `${at}.lastWarnSeason`;
     const o = m.order;

@@ -579,13 +579,28 @@ export interface Plot {
   readonly phase: number;
 }
 
-const FURROW_ANGLE_MAX = (40 * Math.PI) / 180;
+/** The furrows of two neighbouring plots differ by at least this much, so their rows never line up. */
+export const FURROW_ANGLE_APART = (15 * Math.PI) / 180;
 
+/** The three turns of the furrows, one per class of a three-colouring of the hexes; each plot is turned a little off its own. */
+const FURROW_SLOTS = [(-26 * Math.PI) / 180, 0, (26 * Math.PI) / 180] as const;
+const FURROW_JITTER = (5 * Math.PI) / 180;
+
+/**
+ * Each field's furrows from its own place alone, so a plot tells nothing of the land beside it (hidden
+ * or not): the hexes are coloured in three classes so that no two neighbours share one (in axial
+ * coordinates, q − r modulo 3), each class has its own turn, and a hash turns each plot a little off
+ * it. Neighbours then differ by at least 26° − 2 × 5° = 16°, never less than FURROW_ANGLE_APART.
+ */
 function plots(map: GameMap): (Plot | null)[] {
   return map.hexes.map((h) => {
     if (h.terrain !== 'field') return null;
     const v = new Variation(hashInts(h.col, h.row, SALT.field));
-    return { angle: v.range(-FURROW_ANGLE_MAX, FURROW_ANGLE_MAX), phase: v.next() };
+    const q = h.col - (h.row - (h.row & 1)) / 2;
+    const slot = (((q - h.row) % 3) + 3) % 3;
+    const angle = (FURROW_SLOTS[slot] as number) + v.range(-FURROW_JITTER, FURROW_JITTER);
+    const phase = v.next();
+    return { angle, phase };
   });
 }
 

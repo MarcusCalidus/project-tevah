@@ -51,6 +51,8 @@ export function stripJob(painter: Painter, base: Omit<PaintRequest, 'x' | 'y' | 
       if (!strip || strip.height !== h || strip.width !== rect.width) strip = makeCanvas(rect.width, h);
       const ctx = context2d(strip);
       painter(ctx, { ...base, x: rect.x, y: rect.y + y, width: rect.width, height: h });
+      // Replaced, not laid over: the planning picture keeps the river's mark in its alpha (art/ground.ts planningColourOf).
+      target.clearRect(dx, dy + y, rect.width, h);
       target.drawImage(strip, dx, dy + y);
       y += h;
       if (y >= rect.height) {
