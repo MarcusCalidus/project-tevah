@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
 import { expect, test } from './fixtures.ts';
-import { closeEvents, dispatch, openRt, panel, readCommission, screen, stepUntil } from './rt-helpers.ts';
+import { closeEvents, dispatch, openRt, panel, readCommission, screen, stepToAlert, stepUntil } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -109,7 +109,8 @@ test('an alert that concerns a member: the danger piece, once; the game paused b
   await stepUntil(page, 200, 200);
   expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
   const at = (await music(page)).length;
-  await stepUntil(page, 'alert', 3000);
+  // As far as the play screen's own tests step for it (the balance of step 22b made the seasons longer: `ALERT_BY` in rt-helpers.ts).
+  await stepToAlert(page);
   const concerns = await page.evaluate(() => (window as Window).__tevahRt?.view()?.alerts.filter((a) => a.members.length > 0).map((a) => a.region));
   expect(concerns).toEqual(['lower_river']);
   const asked = (await since(page, at)).filter((call) => call.startsWith('playInterlude'));
@@ -157,6 +158,9 @@ test('the menu, the skills and the earlier years open and close with the two pan
   await expect(title).toBeVisible();
   await title.locator('[data-role="continue"]').click();
   await expect(title).toHaveCount(0);
+  // The pause the game was saved at has a panel of its own (a part of the design is needed), and it shows again over the play screen
+  // (step 29a): closed as a player closes it, without a sound, so that the strip's buttons can be reached below.
+  await closeEvents(page);
   await page.waitForTimeout(200);
   expect((await sounds(page)).asked).toEqual([]);
 
