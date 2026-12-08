@@ -352,6 +352,31 @@ for (const lang of languages) {
       expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
     });
 
+    test("a held Enter presses a pause's panel button once, and its repeats never start time on the button the focus returns to", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closeEvents(page);
+      // The focus on the pause button, as a player leaves it; then the food runs out.
+      await page.locator('[data-focus="time-toggle"]').focus();
+      await stepUntil(page, 'failure', 8 * SEASON);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-foot .btn').first()).toBeFocused();
+      // Held down: the first keydown presses the panel's first way (staying), the focus goes back to the pause button, and the
+      // repeats press nothing there.
+      await page.keyboard.down('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('[data-focus="time-toggle"]')).toBeFocused();
+      for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // A new press is a press: the pause button resumes.
+      await page.keyboard.press('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+    });
+
     test('a failure offers an earlier year, and taking it leaves the game paused by the player there', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);

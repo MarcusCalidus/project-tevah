@@ -809,9 +809,13 @@ describe('time under a question or a text', () => {
     await settle();
     expect(root.dataset['panel']).toBe('question');
     const note = q('.rt-overlay .rt-panel-time .rt-paused-note');
+    const why = q('.rt-overlay .rt-panel-why');
     const toggle = q('.rt-overlay [data-focus="panel-time"]');
     expect(controller.clock().running).toBe(false);
     expect(note.hidden).toBe(false);
+    // Why it stands is shown, in the time bar's words (the time bar lies under the panel).
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(q('.rt-why').textContent);
     expect(note.textContent).toBe(t('ui.rt.panel.paused_note'));
     expect(toggle.textContent).toBe(t('ui.rt.time.resume'));
     // Space, with the focus on the question's No: time runs, the question stands.
@@ -821,6 +825,7 @@ describe('time under a question or a text', () => {
     expect(controller.clock().running).toBe(true);
     expect(root.dataset['panel']).toBe('question');
     expect(note.hidden).toBe(true);
+    expect(why.hidden).toBe(true);
     expect(toggle.textContent).toBe(t('ui.rt.time.pause'));
     // A speed's key does not get through.
     const speed = controller.clock().speed;
@@ -831,6 +836,8 @@ describe('time under a question or a text', () => {
     await settle();
     expect(controller.clock().running).toBe(false);
     expect(note.hidden).toBe(false);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(t('ui.rt.paused.player'));
     // The toggle on the panel works by pointer.
     toggle.click();
     await settle();
@@ -1262,10 +1269,44 @@ describe('more of the way through a question', () => {
     await settle();
     fakeDocument.activeElement = fakeDocument.body;
     pressKey(' ');
-    pressKey(' ', true);
-    pressKey(' ', true);
     await settle();
     expect(controller.clock().running).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey(' ', true).defaultPrevented).toBe(true);
+      await settle();
+      expect(controller.clock().running, `repeat ${i + 1}`).toBe(true);
+    }
+  });
+
+  it('a held Enter presses once: its repeats press nothing, on a panel\'s button or on the button the focus returns to', async () => {
+    await ready();
+    // The focus on the pause button (as a player leaves it), then a season's end with its panel.
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    q('[data-focus="time-toggle"]').focus();
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    expect(root.dataset['panel']).toBe('season');
+    const close = q('.rt-overlay [data-focus="panel-close"]');
+    expect(fakeDocument.activeElement).toBe(close);
+    // The first keydown is the button's (the browser presses it): nothing takes it from the button.
+    const first = pressKey('Enter');
+    expect(first.defaultPrevented).toBe(false);
+    close.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(fakeDocument.activeElement?.dataset['focus']).toBe('time-toggle');
+    // The repeats are taken before the button the focus returned to sees them: the browser presses nothing, and time stands.
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey('Enter', true).defaultPrevented, `repeat ${i + 1}`).toBe(true);
+      await settle();
+    }
+    expect(controller.clock().running).toBe(false);
+    // Under a question or a text too, and on a list's row.
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    q('.rt-side [data-focus="order:explore"]').focus();
+    expect(pressKey('Enter', true).defaultPrevented).toBe(true);
+    expect(pressKey('Enter').defaultPrevented).toBe(false);
   });
 });
 

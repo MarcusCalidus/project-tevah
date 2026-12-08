@@ -77,10 +77,15 @@ export function refusalText(action: RtControllerAction, reason: string): Said {
   return said(table ? rtActRefusalKey(table, reason) : 'ui.controller_refusal.internal');
 }
 
+/** Whether a field to type in takes every key (the screen has none today). */
+function textTakes(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+}
+
 /** Whether a key press belongs to the control that has the focus (a button takes Space, a field takes digits). */
 function controlTakes(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target.closest('input, textarea, select')) return true;
+  if (textTakes(target)) return true;
   if (key === ' ') return target.closest('button, a[href], summary, [role="button"], [role="switch"], [role="checkbox"]') !== null;
   return false;
 }
@@ -411,6 +416,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
+  /**
+   * A key held down presses once: the repeats of Enter and Space press nothing on this screen (no button, no row of a list, no pause key),
+   * so that a held key that pressed a panel's button cannot go on to the button the focus returns to and start time. Taken before
+   * anything else sees the key (the capturing phase); `onKey` then leaves it, as it leaves every key already taken. Nothing on the screen
+   * needs a held key: a list's row is chosen with one press. A field to type in would keep its repeats; the screen has none.
+   */
+  function holdOnce(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && !textTakes(event.target)) event.preventDefault();
+  }
   function onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') {
@@ -442,17 +456,16 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
     // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through. Under
     // a pause's own panel (a failure, the commission, an event, the season in a few lines) nothing starts time but the panel's buttons.
-    // A key held down toggles once.
     const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
     if (underTime && event.key === ' ') {
       event.preventDefault();
-      if (!event.repeat) void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     if (panelShown !== '') return;
     if (event.key === ' ' && !controlTakes(event.target, ' ')) {
       event.preventDefault();
-      if (!event.repeat) void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     const speed = { '1': 1, '2': 2, '3': 4 }[event.key] as 1 | 2 | 4 | undefined;
@@ -461,6 +474,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       void ctx.act({ type: 'set_speed', speed });
     }
   }
+  document.addEventListener('keydown', holdOnce, true);
   document.addEventListener('keydown', onKey);
   const onResize = (): void => {
     update(true);
@@ -516,6 +530,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     dispose: () => {
       for (const stop of stops) stop();
       stripWatch?.disconnect();
+      document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
       map.dispose();
