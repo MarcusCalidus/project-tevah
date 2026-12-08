@@ -1,5 +1,6 @@
 import { HEX_COUNT, neighbours } from '../hex.ts';
 import { centreOf, distanceMm } from './geometry.ts';
+import type { Point } from './geometry.ts';
 
 /*
  * Decision 193 (rules sections 3 and 5): straight across inside the zone. A line is the straight walk
@@ -132,6 +133,36 @@ export function nextCrossing(from: number, to: number, mm: number): number {
   if (from < to) return k + 1 < shape.cells.length ? (shape.cells[k + 1] as LineCell).at : shape.length;
   // Walked from the higher hex, the point leaves the hex it is in once it lies before where that hex begins.
   return k === 0 ? shape.length : Math.min(shape.length, shape.length - (shape.cells[k] as LineCell).at + 1);
+}
+
+/**
+ * The point `mm` along the line from `from` to `to` in whole millimetres, rounded to the nearest (as the
+ * view draws a member there). Also a way's stretch, which is the line between two neighbours.
+ */
+export function linePoint(from: number, to: number, mm: number): Point {
+  const a = centreOf(from);
+  const b = centreOf(to);
+  const length = lineLength(from, to);
+  return { x: a.x + Math.round(((b.x - a.x) * mm) / length), y: a.y + Math.round(((b.y - a.y) * mm) / length) };
+}
+
+/**
+ * Step 22e (the second review of step 22b, points 2 and 3): the length of the straight walk from the
+ * point `at` millimetres along the line from `from` to `to` (`linePoint`) to the centre of the hex that
+ * point lies in (`lineHexAt`), in whole millimetres: how far a recalled member who leaves a line where
+ * they stand walks to that land's middle. 0 where the point is that centre.
+ */
+export function offLength(from: number, to: number, at: number): number {
+  return distanceMm(linePoint(from, to, at), centreOf(lineHexAt(from, to, at)));
+}
+
+/** The point `gone` millimetres along the walk from a line's point to the middle of the land under it (`offLength`), in whole millimetres. */
+export function offPoint(from: number, to: number, at: number, gone: number): Point {
+  const p = linePoint(from, to, at);
+  const c = centreOf(lineHexAt(from, to, at));
+  const length = offLength(from, to, at);
+  if (length === 0) return p;
+  return { x: p.x + Math.round(((c.x - p.x) * gone) / length), y: p.y + Math.round(((c.y - p.y) * gone) / length) };
 }
 
 /** The hexes the line from `from` to `to` runs through after the point `mm` along it, in the order walked, down to `to`; the hex at `mm` first. */

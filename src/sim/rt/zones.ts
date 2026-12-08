@@ -19,12 +19,14 @@ import type { RtMember, RtState } from './types.ts';
 /**
  * The hex a member is in (rules section 2): the hex of a place, or on a way the end of the stretch the
  * point is nearer to; at the very middle the lower index, as `hexAt` gives it. On a line (decision 193)
- * the hex the point lies in (line.ts).
+ * the hex the point lies in (line.ts); leaving a line (step 22e), the hex of the point they left from,
+ * throughout the walk to its middle.
  */
 export function hexOfMember(m: Pick<RtMember, 'where'>): number {
   const w = m.where;
   if (w.kind === 'place') return w.hex;
   if (w.kind === 'line') return lineHexAt(w.from, w.to, w.mm);
+  if (w.kind === 'off_line') return lineHexAt(w.lineFrom, w.lineTo, w.at);
   const twice = 2 * w.mm;
   const length = stretchLength(w.from, w.to);
   if (twice < length) return w.from;

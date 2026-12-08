@@ -39,7 +39,7 @@ import { comfortPossible } from './routine.ts';
 import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
 import { consentOf, cutOff } from './walk.ts';
-import { stretchLength } from './zones.ts';
+import { lineHexAt, linePoint, offPoint } from './line.ts';
 
 /** A member's direct order as the player may see it (rules section 6): what it is and how far it has come. */
 export interface RtViewOrder {
@@ -206,15 +206,25 @@ function routineView(state: RtState): RtViewRoutine {
 
 /**
  * The point of a member in whole millimetres: at a place its hex's centre; on a way the point `mm`
- * along the stretch, on a line the point `mm` along it, worked out with whole numbers (rules section 16).
+ * along the stretch, on a line the point `mm` along it, worked out with whole numbers (rules section 16);
+ * leaving a line (step 22e), the point on the straight walk from the line's point to the middle of the
+ * land under it.
  */
 export function pointOf(m: Pick<RtMember, 'where'>): Point {
   const w = m.where;
   if (w.kind === 'place') return centreOf(w.hex);
-  const a = centreOf(w.from);
-  const b = centreOf(w.to);
-  const length = stretchLength(w.from, w.to);
-  return { x: a.x + Math.round(((b.x - a.x) * w.mm) / length), y: a.y + Math.round(((b.y - a.y) * w.mm) / length) };
+  if (w.kind === 'off_line') return offPoint(w.lineFrom, w.lineTo, w.at, w.gone);
+  return linePoint(w.from, w.to, w.mm);
+}
+
+/** The two hexes a member walks between, for the view: none at a place; leaving a line (step 22e), the land under the point, which they walk to the middle of. */
+function headingOf(w: RtMember['where']): { readonly from: number; readonly to: number } | null {
+  if (w.kind === 'place') return null;
+  if (w.kind === 'off_line') {
+    const hex = lineHexAt(w.lineFrom, w.lineTo, w.at);
+    return { from: hex, to: hex };
+  }
+  return { from: w.from, to: w.to };
 }
 
 /** Rules section 17: the player's view of a state in real time. Frozen. */
@@ -238,7 +248,7 @@ export function view(state: RtState): RtView {
       id: m.id,
       point: pointOf(m),
       place: m.where.kind === 'place' ? m.where.hex : null,
-      heading: m.where.kind === 'place' ? null : { from: m.where.from, to: m.where.to },
+      heading: headingOf(m.where),
       role: m.role,
       zone: m.zone ? { x: m.zone.x, y: m.zone.y } : null,
       doing: m.doing,

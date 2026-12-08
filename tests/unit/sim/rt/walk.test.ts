@@ -155,7 +155,7 @@ describe('rules sections 2 and 3: nobody walks on water, unexplored or closed la
       if (!r.ok) throw new Error(JSON.stringify(r.failure));
       const next = r.state;
       for (const m of next.members) {
-        const ends = m.where.kind === 'place' ? [m.where.hex] : [m.where.from, m.where.to];
+        const ends = m.where.kind === 'place' ? [m.where.hex] : m.where.kind === 'off_line' ? [m.where.lineFrom, m.where.lineTo] : [m.where.from, m.where.to];
         for (const h of ends) {
           expect(map.hexes[h]?.terrain, m.id).not.toBe('water');
           expect(next.explored[h], m.id).toBe(1);
@@ -181,7 +181,7 @@ describe('rules section 2: land is explored as the members walk', () => {
     const reached = new Set<number>();
     let s = start;
     for (let t = 0; t < 8 * SEASON_TICKS; t++) {
-      for (const m of s.members) reached.add(m.where.kind === 'place' ? m.where.hex : m.where.from);
+      for (const m of s.members) reached.add(m.where.kind === 'place' ? m.where.hex : m.where.kind === 'off_line' ? m.where.lineFrom : m.where.from);
       s = run(s, 1);
     }
     const sight = new Set([...reached].flatMap((h) => [...sightFrom(h)]));

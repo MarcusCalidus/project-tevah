@@ -5,7 +5,7 @@ import { getMap } from '../mapgen.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { entryCost, wayBetween } from './network.ts';
 import type { RtRegion } from './types.ts';
-import { lineHexAt, lineLength, nextCrossing } from './line.ts';
+import { lineHexAt, lineLength, nextCrossing, offLength } from './line.ts';
 import { networkFor, speedInto } from './walk.ts';
 import { atTick, UNIT, walkOn } from './clock.ts';
 import { hexOfMember, stretchLength } from './zones.ts';
@@ -44,6 +44,13 @@ export interface Escape {
   readonly home: boolean;
   /** On a way or a line: whether the member turns round on it first (`way[0]` is then the hex they came from). */
   readonly turn: boolean;
+  /**
+   * Step 22e (the second review of step 22b, points 2 and 3): on a line, whether the member leaves it
+   * and walks straight to the middle of the land under their point (`way[0]` is that hex), counted in
+   * that land throughout: where they stand, or (with `stop`) at the first point of a piece of land the
+   * line enters further along it, after `turn`.
+   */
+  readonly off: boolean;
   /** The moment the walk reaches the target, on the walk's clock (clock.ts). */
   readonly arrives: number;
   /**
@@ -56,7 +63,8 @@ export interface Escape {
    * Decision 193 with rules section 11: on a line, where no way leads home, the millimetres along it
    * (counted from the end walked away from, after `turn`) at which the member stands in `safe` land and
    * waits: where they are when the land under them is `safe`, otherwise the first point of it they reach
-   * in time in that direction (`way` is then the hex of that point alone). Null for a walk on to the
+   * in time in that direction (`way` is then the hex of that point alone). With `off`, the point at
+   * which they leave the line, null where they leave it where they stand. Null for a walk on to the
    * line's end and along `way`, and off a line.
    */
   readonly stop: number | null;
@@ -85,8 +93,11 @@ function deadlines(w: Working): Readonly<Partial<Record<RegionId, number>>> {
   return out;
 }
 
-/** Where a source of the search lies: the place the member stands at, the end ahead of their stretch or line, or the end behind (turned round). */
-type Origin = 'place' | 'on' | 'back';
+/**
+ * Where a source of the search lies: the place the member stands at, the end ahead of their stretch or
+ * line, the end behind (turned round), or the middle of the land under their point on a line (step 22e).
+ */
+type Origin = 'place' | 'on' | 'back' | 'off';
 
 /**
  * A start of the search: a hex reached at a moment, whether the walk to it is out of every threatened
@@ -99,6 +110,10 @@ interface Source {
   readonly ok: boolean;
   readonly out: number;
   readonly origin: Origin;
+  /** Off a line (step 22e): the point, in millimetres from the end walked away from, at which the member leaves it; null where they stand. */
+  readonly at?: number | null;
+  /** Off a line: whether they walk along it turned round to that point first. */
+  readonly turned?: boolean;
 }
 
 /**
@@ -110,6 +125,7 @@ interface Source {
 function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Partial<Record<RegionId, number>>>): Source[] {
   const loaded = m.load !== null;
   if (m.where.kind === 'place') return [{ hex: m.where.hex, time: start, ok: true, out: start, origin: 'place' }];
+  if (m.where.kind === 'off_line') return [offSource(m.where.lineFrom, m.where.lineTo, m.where.at, m.where.gone, loaded, start)];
   if (m.where.kind === 'line') {
     const { from, to, mm } = m.where;
     return [lineSource(w, from, to, mm, loaded, start, due, 'on'), lineSource(w, to, from, lineLength(from, to) - mm, loaded, start, due, 'back')];
@@ -117,6 +133,59 @@ function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Pa
   const { from, to, mm } = m.where;
   const length = stretchLength(from, to);
   return [stretchSource(from, to, mm, loaded, start, due, 'on'), stretchSource(to, from, length - mm, loaded, start, due, 'back')];
+}
+
+/**
+ * Step 22e (the second review of step 22b, points 2 and 3; the lead's reading of decision 194 and rules
+ * section 3, U61 (j)): the middle of the land under the point `at` along the line from `from` to `to`
+ * as a source, for a recalled member who leaves the line there, `gone` millimetres of the straight walk
+ * to it behind them (line.ts `offLength`), at the hurrying pace of that land. They are counted in that
+ * land throughout, which is where they are already, so the walk leaves no region.
+ */
+function offSource(from: number, to: number, at: number, gone: number, loaded: boolean, start: number): Source {
+  const hex = lineHexAt(from, to, at);
+  const rest = offLength(from, to, at) - gone;
+  return { hex, time: rest > 0 ? walkOn(start, speedInto(hex, loaded, true), rest) : start, ok: true, out: start, origin: 'off', at: null, turned: false };
+}
+
+/**
+ * Step 22e: the walks off a line further along it. From `mm` along the line from `from` to `to`, the
+ * member walks along it (as `lineStop`: tick by tick at the pace of the hex the point is in at the
+ * tick's start, out of every `threatened` hex in time, over nothing `unsafe`) to the first point of
+ * each piece of land it enters, stops there (the rest of the tick is not used, as at a stop), and from
+ * the next tick walks straight to the middle of that land at its hurrying pace: a source at that middle
+ * for each such point, in the order they are reached.
+ */
+function offSources(w: Working, from: number, to: number, mm: number, loaded: boolean, start: number, due: Readonly<Partial<Record<RegionId, number>>>, turned: boolean): Source[] {
+  const hexes = getMap().hexes;
+  const length = lineLength(from, to);
+  const out: Source[] = [];
+  let at = mm;
+  let ticks = 0;
+  let left = start;
+  while (at < length) {
+    const speed = speedInto(lineHexAt(from, to, at), loaded, true);
+    const begins = start + ticks * UNIT;
+    ticks++;
+    const end = Math.min(length, at + speed);
+    for (let x = at; x < end; ) {
+      const cross = nextCrossing(from, to, x);
+      if (cross > end || cross >= length) break;
+      const counted = begins + (cross - at) * (UNIT / speed);
+      const deadline = due[hexes[lineHexAt(from, to, x)]?.region as RegionId];
+      if (deadline !== undefined) {
+        if (counted > deadline) return out;
+        left = counted;
+      }
+      const hex = lineHexAt(from, to, cross);
+      if (!walkable(w, hex)) return out;
+      const time = walkOn(start + ticks * UNIT, speedInto(hex, loaded, true), offLength(from, to, cross));
+      out.push({ hex, time, ok: true, out: left, origin: 'off', at: cross, turned });
+      x = cross;
+    }
+    at = end;
+  }
+  return out;
 }
 
 /** The end `to` of a member's stretch from `from`, `mm` along it, as a source (`sourcesOf`). */
@@ -364,36 +433,45 @@ function wayTo(prev: readonly number[], target: number): number[] {
  * where neither exists (they wait where they are). `loaded`: at the loaded pace (by default with the
  * member's load). First the way of the member's own network (as for anybody: from a place, or from the
  * end of the stretch or line they are on), if it is out of every threatened region in time; otherwise the
- * quickest over all land that is not `unsafe`, on along the stretch or line or turned round. On a line
- * (decision 193, the review of step 22b) the land under the member's point counts as a place's does:
- * with no way home, the nearest `safe` land may be where they stand or a point of the line (`stop`).
+ * quickest over explored land that is not `unsafe`, on along the stretch or line or turned round, and on
+ * a line (step 22e) also leaving it for the middle of the land under a point of it. On a line (decision
+ * 193, the review of step 22b) the land under the member's point counts as a place's does: with no way
+ * home, the nearest `safe` land may be where they stand or a point of the line (`stop`).
  */
 export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick), loaded = m.load !== null): Escape | null {
   const home = getMap().home;
   const due = deadlines(w);
-  const sources = sourcesOf(w, m, start, due);
+  const sources: Source[] = sourcesOf(w, m, start, due);
   // The member's own way home, if it is out in time (from a place, or from the end of the stretch).
   const own = sources[0] as Source;
   if (walkable(w, own.hex)) {
     const way = wayBetween(networkFor(w, m), own.hex, home);
     const times = way ? timed(w, way, own, loaded, due) : null;
-    if (way && times) return { way, home: true, turn: false, ...times, stop: null };
+    if (way && times) return { way, home: true, turn: false, off: false, ...times, stop: null };
   }
-  const found = search(w, sources, loaded, due);
-  const result = (target: number): Escape => {
+  type Found = ReturnType<typeof search>;
+  const result = (found: Found, target: number): Escape => {
     const way = wayTo(found.prev, target);
     const source = sources[found.from[way[0] as number] as number] as Source;
     const times = timed(w, way, source, loaded, due) as { readonly arrives: number; readonly out: number };
-    return { way, home: target === home, turn: source.origin === 'back', ...times, stop: null };
+    const off = source.origin === 'off';
+    return { way, home: target === home, turn: source.origin === 'back' || (off && source.turned === true), off, ...times, stop: off ? (source.at ?? null) : null };
   };
-  if ((found.at[home] as number) < Infinity) return result(home);
-  const hexes = getMap().hexes;
-  let best = -1;
-  for (let h = 0; h < HEX_COUNT; h++) {
-    const region = hexes[h]?.region;
-    if (region === undefined || w.status[region] !== 'safe' || (found.at[h] as number) === Infinity) continue;
-    if (best === -1 || (found.at[h] as number) < (found.at[best] as number)) best = h;
+  let found = search(w, sources, loaded, due);
+  if ((found.at[home] as number) < Infinity) return result(found, home);
+  // Step 22e (the second review of step 22b, points 2 and 3): where the line leads home in time through
+  // neither end, a member on a line is as anybody at a place on the land under their point: they may
+  // walk straight to its middle and take the ways from there, home where a way is in time, otherwise to
+  // the nearest safe land, of which the line's own points stay candidates (below).
+  if (m.where.kind === 'line') {
+    const { from, to, mm } = m.where;
+    sources.push(offSource(from, to, mm, 0, loaded, start));
+    // Or further along the line, in either direction, from the first point of any land it enters.
+    sources.push(...offSources(w, from, to, mm, loaded, start, due, false), ...offSources(w, to, from, lineLength(from, to) - mm, loaded, start, due, true));
+    found = search(w, sources, loaded, due);
+    if ((found.at[home] as number) < Infinity) return result(found, home);
   }
+  const best = nearestSafe(w, found);
   // Decision 193 (the review of step 22b): on a line the land under the member's point counts, and so
   // does every point of the line. The nearest `safe` land is where they stand when it is `safe`, or the
   // first point of the line in `safe` land in either direction, where they stand there no later than
@@ -406,8 +484,20 @@ export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick)
     const back = lineStop(w, to, from, length - mm, start, due);
     const pick = on && (!back || on.time <= back.time) ? { stop: on, turn: false, a: from, b: to } : back ? { stop: back, turn: true, a: to, b: from } : null;
     if (pick && (best === -1 || pick.stop.time <= (found.at[best] as number))) {
-      return { way: [lineHexAt(pick.a, pick.b, pick.stop.mm)], home: false, turn: pick.turn, arrives: pick.stop.time, out: pick.stop.out, stop: pick.stop.mm };
+      return { way: [lineHexAt(pick.a, pick.b, pick.stop.mm)], home: false, turn: pick.turn, off: false, arrives: pick.stop.time, out: pick.stop.out, stop: pick.stop.mm };
     }
   }
-  return best === -1 ? null : result(best);
+  return best === -1 ? null : result(found, best);
+}
+
+/** The `safe` hex a search reaches first (on equal times the lower hex), or −1. */
+function nearestSafe(w: Working, found: { readonly at: readonly number[] }): number {
+  const hexes = getMap().hexes;
+  let best = -1;
+  for (let h = 0; h < HEX_COUNT; h++) {
+    const region = hexes[h]?.region;
+    if (region === undefined || w.status[region] !== 'safe' || (found.at[h] as number) === Infinity) continue;
+    if (best === -1 || (found.at[h] as number) < (found.at[best] as number)) best = h;
+  }
+  return best;
 }

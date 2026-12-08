@@ -6,11 +6,13 @@ import { working } from '../../../../src/sim/rt/draft.ts';
 import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
 import { escape } from '../../../../src/sim/rt/escape.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
-import { lineHexAt, lineLength } from '../../../../src/sim/rt/line.ts';
+import { lineHexAt, lineLength, offLength } from '../../../../src/sim/rt/line.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
+import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
+import { speedInto } from '../../../../src/sim/rt/walk.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
-import { acting, allExplored, fedGame, member, patchRt, run, withMembers } from './helpers.ts';
+import { acting, allExplored, asInPlay, fedGame, member, patchRt, run, withMembers } from './helpers.ts';
 
 /*
  * The review of step 22b, the blocker: a late recall walked a member who stood on a straight line inside
@@ -72,18 +74,23 @@ describe('the review of step 22b, the blocker: a member recalled late on a line'
     }
   });
 
-  it('waits where he stands in safe land when no way home is in time, and is not lost', () => {
+  it('leaves the line where he stands and goes home over the land under him when no way through either end is in time, and is not lost (step 22e)', () => {
+    // Until step 22e he waited where he stood (the review of step 22b), for as long as eastern_plain was
+    // unsafe: three seasons in the second review's run (its point 3). Hex 42 has ways home through
+    // upper_river, which is safe.
     for (const { from, to, mm } of CASES) {
       for (const left of [1, 3, 6, 10, 20, 30]) {
         const s = acting(onLine(from, to, mm, 'eastern_plain', left), { type: 'recall', members: ['shem'] });
         const name = `${from}-${to}, ${left} ticks left`;
-        // No way home in time: the nearest safe land is where he stands.
+        // The recall sets him on the walk off the line; from there the way home leads through 42.
+        expect(member(s, 'shem').where, name).toEqual({ kind: 'off_line', lineFrom: from, lineTo: to, at: mm, gone: 0 });
         const w = working(s);
-        expect(escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember), name).toMatchObject({ home: false, stop: mm, way: [42] });
+        expect(escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember), name).toMatchObject({ home: true, stop: null });
+        expect(escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember)?.way[0], name).toBe(42);
         const played = playTo(s, END);
         expect(played.failed, name).toBeNull();
-        expect(member(played.state, 'shem'), name).toMatchObject({ where: { kind: 'line', mm }, doing: 'hurry_home', why: 'cut_off' });
-        expect(hexOfMember(member(played.state, 'shem')), name).toBe(42);
+        expect(regionOf(hexOfMember(member(played.state, 'shem'))), name).not.toBe('eastern_plain');
+        expect(member(played.state, 'shem').where.kind, name).not.toBe('line');
       }
     }
   });
@@ -130,16 +137,20 @@ describe('the review of step 22b, the blocker: a member recalled late on a line'
     // Shem in 42 (upper_river, threatened) 79 mm past where it begins, facing 43 (eastern_plain, safe,
     // with ways home). The line leaves upper_river 5,694 mm on, 12 ticks away, and the window has 5
     // left: the end ahead is no way out. Back, the line is in eastern_plain (19) within a tick: he
-    // turns, steps into it and waits there.
+    // turns and steps into it. Until step 22e he waited there; since then he leaves the line at that
+    // point, at the next tick, and walks home over the land under it (19).
     expect(lineHexAt(18, 43, 17400)).toBe(42);
     expect(lineHexAt(18, 43, 17320)).toBe(19);
     const before = onLine(18, 43, 17400, 'upper_river', 5);
     const w = working(withMembers(before, { shem: { recall: { from: [] } } }));
-    expect(escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember)).toMatchObject({ home: false, turn: true, way: [19] });
+    const plan = escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember);
+    expect(plan).toMatchObject({ home: true, turn: true, off: true, stop: 17321 });
+    expect(plan?.way[0]).toBe(19);
     const s = acting(before, { type: 'recall', members: ['shem'] });
     expect(member(s, 'shem').where).toEqual({ kind: 'line', from: 43, to: 18, mm: lineLength(18, 43) - 17400 });
     const played = playTo(s, END);
     expect(played.failed).toBeNull();
+    expect(member(played.state, 'shem').where).toMatchObject({ kind: 'off_line', lineFrom: 43, lineTo: 18, at: 17321 });
     expect(hexOfMember(member(played.state, 'shem'))).toBe(19);
   });
 
@@ -153,36 +164,37 @@ describe('the review of step 22b, the blocker: a member recalled late on a line'
     if (!r.ok) expect(r.failure).toMatchObject({ id: 'member_in_danger', params: { member: 'shem', region: 'upper_river' } });
   });
 
-  it('goes on after the threat: waits through the unsafe time, cut off, and when the region is safe again walks on to the line’s end and works', () => {
+  it('the long wait (the second review of step 22b, point 3, its scenario A): recalled with 10 ticks left he is home 406 ticks later, while eastern_plain is unsafe', () => {
+    // Until step 22e he stood on the line, cut off, for as long as eastern_plain was unsafe (three seasons
+    // in the reviewer's run). The bound: the walk off the line to the middle of hex 42 (510 mm hurried a
+    // tick in the wood) and the ways home from there, 406 ticks, well inside the first season after.
     const { from, to, mm } = CASES[0] as (typeof CASES)[number];
     let s = acting(onLine(from, to, mm, 'eastern_plain', 10), { type: 'recall', members: ['shem'] });
-    s = run(s, 10);
-    expect(s.regions.find((r) => r.id === 'eastern_plain')?.status).toBe('unsafe');
-    expect(member(s, 'shem')).toMatchObject({ where: { kind: 'line', from, to, mm }, why: 'cut_off', recall: { from: ['eastern_plain'] } });
-    // While it is unsafe he stands where he is; the season it is safe again the recall ends.
-    let seasons = 0;
-    while (s.regions.find((r) => r.id === 'eastern_plain')?.status !== 'safe') {
-      s = run(s, SEASON_TICKS);
-      seasons++;
-      if (s.regions.find((r) => r.id === 'eastern_plain')?.status !== 'safe') expect(member(s, 'shem').where).toEqual({ kind: 'line', from, to, mm });
+    const recalledAt = s.tick;
+    let homeAt = -1;
+    while (homeAt < 0 && s.tick < recalledAt + SEASON_TICKS) {
+      s = run(s, 1);
+      const m = member(s, 'shem');
+      if (m.where.kind === 'place' && m.where.hex === map.home) homeAt = s.tick;
+      if (s.tick === END) expect(s.regions.find((r) => r.id === 'eastern_plain')?.status).toBe('unsafe');
     }
-    expect(seasons).toBeGreaterThan(0);
-    expect(member(s, 'shem').recall).toBeNull();
-    // He walks on to the line's end and takes up his role there.
-    s = run(s, 200);
-    expect(member(s, 'shem').where.kind).toBe('place');
-    expect(member(s, 'shem').role).toBe('feller');
-    expect(member(s, 'shem').doing).not.toBe('hurry_home');
+    expect(homeAt - recalledAt).toBe(406);
+    expect(member(s, 'shem')).toMatchObject({ doing: 'idle', why: 'recalled', recall: { from: ['eastern_plain'] } });
   });
 
-  it('goes on after the threat with a role given while it is unsafe: waits, cut off, until the land ahead is open, then works', () => {
+  it('holds a member who is not recalled on the line while the land ahead and behind is closed, and lets a role given then wait for the line’s end', () => {
+    // Not recalled, he is held where he stands, in safe land, until the land ahead is open (the rules'
+    // "an order or a change of role waits for the line's end"); only a recalled member leaves a line.
     const { from, to, mm } = CASES[0] as (typeof CASES)[number];
-    let s = run(acting(onLine(from, to, mm, 'eastern_plain', 10), { type: 'recall', members: ['shem'] }), 10);
+    let s = run(onLine(from, to, mm, 'eastern_plain', 10), 10);
+    expect(s.regions.find((r) => r.id === 'eastern_plain')?.status).toBe('unsafe');
     s = acting(s, { type: 'set_role', member: 'shem', role: 'hewer' });
-    expect(member(s, 'shem').recall).toBeNull();
     s = run(s, 5);
     expect(member(s, 'shem')).toMatchObject({ where: { kind: 'line', from, to, mm }, why: 'cut_off' });
-    while (s.regions.find((r) => r.id === 'eastern_plain')?.status !== 'safe') s = run(s, SEASON_TICKS);
+    while (s.regions.find((r) => r.id === 'eastern_plain')?.status !== 'safe') {
+      s = run(s, SEASON_TICKS);
+      if (s.regions.find((r) => r.id === 'eastern_plain')?.status !== 'safe') expect(member(s, 'shem').where).toEqual({ kind: 'line', from, to, mm });
+    }
     s = run(s, 2 * SEASON_TICKS);
     expect(member(s, 'shem').where).toEqual({ kind: 'place', hex: map.ark });
   });
@@ -196,5 +208,94 @@ describe('the review of step 22b, the blocker: a member recalled late on a line'
     const two = run(mid, 2 * SEASON_TICKS - 12);
     expect(JSON.stringify(two)).toBe(JSON.stringify(one));
     expect(JSON.parse(JSON.stringify(one))).toEqual(one);
+  });
+});
+
+describe('step 22e: a recalled member leaves a line where he stands', () => {
+  const [from, to, mm] = [19, 67, 12001];
+  const length = offLength(from, to, mm);
+  /** Recalled with 10 ticks left: no way through the line's ends is out in time. */
+  const recalled = (): RtState => acting(onLine(from, to, mm, 'eastern_plain', 10), { type: 'recall', members: ['shem'] });
+
+  it('walks straight to the middle of hex 42 at the wood’s pace, and the safety check counts him in hex 42 at every tick of it', () => {
+    let s = recalled();
+    const speed = speedInto(42, false, true);
+    expect(length).toBeGreaterThan(speed);
+    let walked = 0;
+    while (member(s, 'shem').where.kind === 'off_line') {
+      const m = member(s, 'shem');
+      expect(m.where).toEqual({ kind: 'off_line', lineFrom: from, lineTo: to, at: mm, gone: walked });
+      // The safety check's count of where he is (zones.ts `hexOfMember`): hex 42, upper_river, safe.
+      expect(hexOfMember(m)).toBe(42);
+      expect(m).toMatchObject({ doing: 'hurry_home', why: 'recalled', load: null });
+      const r = tick(s);
+      if (!r.ok) throw new Error(JSON.stringify(r.failure));
+      s = r.state;
+      walked += speed;
+      // Every state of the walk is a valid save.
+      expect(invalidRtStateField(JSON.parse(JSON.stringify(asInPlay(s))) as unknown)).toBeNull();
+    }
+    // At the middle he takes the ways, from 42 on with what is left of the tick.
+    expect(walked).toBeGreaterThanOrEqual(length);
+    expect(member(s, 'shem').where).toMatchObject({ kind: 'way', from: 42 });
+  });
+
+  it('gives the same states through a JSON round trip in the middle of the walk off the line', () => {
+    const start = recalled();
+    const mid = run(start, 3);
+    expect(member(mid, 'shem').where.kind).toBe('off_line');
+    const back = JSON.parse(JSON.stringify(mid)) as RtState;
+    expect(back).toEqual(mid);
+    expect(JSON.stringify(run(back, 400))).toBe(JSON.stringify(run(start, 403)));
+  });
+
+  it('is a valid save in the middle of the walk off the line, and its malformed forms are refused', () => {
+    const mid = asInPlay(run(recalled(), 3));
+    expect(invalidRtStateField(JSON.parse(JSON.stringify(mid)) as unknown)).toBeNull();
+    const shem = mid.members.findIndex((m) => m.id === 'shem');
+    const where = mid.members[shem]?.where as Extract<RtState['members'][number]['where'], { kind: 'off_line' }>;
+    const withWhere = (w: unknown, more: object = {}): unknown => JSON.parse(JSON.stringify({ ...mid, members: mid.members.map((m, k) => (k === shem ? { ...m, where: w, ...more } : m)) })) as unknown;
+    const refused = (w: unknown, more: object = {}): string | null => invalidRtStateField(withWhere(w, more));
+    // Not a line of a zone: the ends too far apart, the same hex, or over water.
+    expect(refused({ ...where, lineTo: 200 })).toMatch(/where/);
+    expect(refused({ ...where, lineTo: from })).toMatch(/where/);
+    // The point beyond the line, or not a whole number.
+    expect(refused({ ...where, at: lineLength(from, to) })).toMatch(/where\.at/);
+    expect(refused({ ...where, at: -1 })).toMatch(/where\.at/);
+    expect(refused({ ...where, at: 12001.5 })).toMatch(/where/);
+    // Already at the middle or beyond it, or walked back.
+    expect(refused({ ...where, gone: length })).toMatch(/where\.gone/);
+    expect(refused({ ...where, gone: -1 })).toMatch(/where\.gone/);
+    // A field missing, or one too many.
+    expect(refused({ kind: 'off_line', lineFrom: from, lineTo: to, at: mm })).toMatch(/where/);
+    expect(refused({ ...where, mm: 0 })).toMatch(/where/);
+    // With a load: nobody carries off a line.
+    expect(refused(where, { load: { cargo: 'timber', amount: 1, from: 42 } })).not.toBeNull();
+    // A route that does not begin beside hex 42.
+    expect(refused(where, { route: [203] })).not.toBeNull();
+  });
+
+  it('tells by `doing` what he does once the recall has ended: an order given on the walk home (the second review’s scenario D)', () => {
+    let s = run(recalled(), 10);
+    expect(member(s, 'shem')).toMatchObject({ doing: 'hurry_home', recall: { from: ['eastern_plain'] } });
+    expect(member(s, 'shem').where.kind).not.toBe('place');
+    s = acting(s, { type: 'order', member: 'shem', order: { kind: 'explore', x: centreOf(42).x, y: centreOf(42).y } });
+    expect(member(s, 'shem').recall).toBeNull();
+    s = run(s, 1);
+    // Until step 22e he kept `hurry_home` for 1,200 ticks after the order.
+    expect(member(s, 'shem').doing).toBe('walk_to_errand');
+  });
+
+  it('tells by `doing` what he does once the recall has ended: the region safe again at a season’s end while he walks', () => {
+    let s = run(recalled(), 40);
+    expect(member(s, 'shem')).toMatchObject({ doing: 'hurry_home', where: { kind: 'way' } });
+    // eastern_plain safe again at the end of the season: the recall ends there (rules section 6).
+    s = patchRt(s, { tick: 10 * SEASON_TICKS - 1, regions: s.regions.map((r) => (r.id === 'eastern_plain' ? { ...r, status: 'unsafe' as const, changeAt: 9 } : r)) });
+    s = run(s, 1);
+    expect(s.regions.find((r) => r.id === 'eastern_plain')?.status).toBe('safe');
+    expect(member(s, 'shem').recall).toBeNull();
+    s = run(s, 1);
+    // He takes his role up again from where he walks (until step 22e he kept `hurry_home` to the stretch's end and on).
+    expect(member(s, 'shem').doing).toBe('walk_to_work');
   });
 });

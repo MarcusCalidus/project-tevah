@@ -92,7 +92,7 @@ function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefus
  */
 function settle(w: Working): void {
   for (const m of w.members) {
-    if (m.where.kind !== 'place' && m.where.mm === 0) {
+    if ((m.where.kind === 'way' || m.where.kind === 'line') && m.where.mm === 0) {
       m.where = { kind: 'place', hex: m.where.from };
       m.route = [];
     }

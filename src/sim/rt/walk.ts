@@ -9,8 +9,8 @@ import { escape, holds, holdsOnLine } from './escape.ts';
 import type { Escape } from './escape.ts';
 import { wayBetween } from './network.ts';
 import type { Network } from './network.ts';
-import type { RtMember } from './types.ts';
-import { lineAhead, lineHexAt, lineLength, nextCrossing } from './line.ts';
+import type { RtMember, RtWhere } from './types.ts';
+import { lineAhead, lineHexAt, lineLength, nextCrossing, offLength } from './line.ts';
 import { hexOfMember, stretchLength } from './zones.ts';
 
 /*
@@ -152,6 +152,8 @@ export function cutOff(w: Working, m: WorkingMember): boolean {
     const back = (net.cost[from] as number) >= 0 && !lineClosed(w, m, to, from, lineLength(from, to) - mm);
     return !on && !back;
   }
+  // Step 22e: on the walk off a line to the middle of the land under it, that land is where they are.
+  if (m.where.kind === 'off_line') return (net.cost[hexOfMember(m)] as number) < 0;
   return (net.cost[m.where.to] as number) < 0 && (net.cost[m.where.from] as number) < 0;
 }
 
@@ -199,6 +201,18 @@ export function ticksLineThen(from: number, to: number, mm: number, way: readonl
   return ticksAlong(way, 0, loaded, hurry, line);
 }
 
+/**
+ * Step 22e: the walk off a line from the point `at` along it to the middle of the land under that point
+ * (line.ts `offLength`), `gone` millimetres of it behind, as `offTick` walks it: every tick at the pace
+ * of that land. The ticks it takes and what is left of the last, as `lineWalk` gives them.
+ */
+export function offWalk(lineFrom: number, lineTo: number, at: number, gone: number, loaded: boolean, hurry = false): { readonly ticks: number; readonly avail: number; readonly speed: number } {
+  const speed = speedInto(lineHexAt(lineFrom, lineTo, at), loaded, hurry);
+  const rest = offLength(lineFrom, lineTo, at) - gone;
+  const ticks = Math.max(1, Math.ceil(rest / speed));
+  return { ticks, avail: ticks * speed - rest, speed };
+}
+
 /** The ticks a member on a way or a line takes from the point they are at to the end ahead and then along `way` from it. */
 function ticksOnThen(where: Extract<RtMember['where'], { kind: 'way' | 'line' }>, way: readonly number[], loaded: boolean, hurry: boolean): number {
   if (where.kind === 'line') return ticksLineThen(where.from, where.to, where.mm, way, loaded, hurry);
@@ -217,8 +231,16 @@ function ticksOnThen(where: Extract<RtMember['where'], { kind: 'way' | 'line' }>
 export function planRecalled(w: Working, m: WorkingMember, start?: number): boolean {
   if (m.where.kind === 'place') return false;
   const out = escape(w, m, start);
+  if (m.where.kind === 'off_line') {
+    // Step 22e: they walk on to the middle of the land under them, and on from there.
+    m.route = out ? out.way.slice(1) : [];
+    return out !== null;
+  }
   if (m.where.kind === 'line') {
     planLine(m, out);
+    // A walk off the line of no length (the point is the land's middle): at that place, they set off from
+    // it on the next tick, as anybody at a place.
+    if ((m.where as RtWhere).kind === 'place') m.route = [];
     return out !== null;
   }
   const from = m.where.from;
@@ -237,14 +259,30 @@ export function planRecalled(w: Working, m: WorkingMember, start?: number): bool
  * their way out (`escape`): home where a way leads there in time, along the line to its end and on;
  * otherwise to the nearest `safe` land they reach in time: where they stand when the land under them is
  * `safe` (they never walk on from it into land under threat), a point of the line in either direction,
- * or land beyond an end; where there is none, they wait where they are. Returns the millimetres along
- * the line, as `m.where` now stands, at which they stop and wait, or null where they walk on to its end.
+ * or land beyond an end; where there is none, they wait where they are. Step 22e: where the line leads
+ * home in time through neither end, they leave it where they stand (`Escape.off`): `m.where` becomes the
+ * walk to the middle of the land under their point (a place there, where the point is that middle), and
+ * the route the way on from it. Returns the millimetres along the line, as `m.where` now stands, at
+ * which they stop and wait, or null where they walk on.
  */
 function planLine(m: WorkingMember, out: Escape | null): number | null {
   if (m.where.kind !== 'line') throw new Error('plan_line_off_a_line');
   if (!out) {
     m.route = [];
     return m.where.mm;
+  }
+  if (out.off && out.stop !== null) {
+    // Step 22e: they leave the line further along it: they walk to that point first, and leave it from
+    // there at the next tick (the way out is taken anew there, `recalledOnLine`).
+    if (out.turn) m.where = turned(m.where);
+    m.route = [];
+    return out.stop;
+  }
+  if (out.off) {
+    const { from, to, mm } = m.where;
+    m.where = offLength(from, to, mm) > 0 ? { kind: 'off_line', lineFrom: from, lineTo: to, at: mm, gone: 0 } : { kind: 'place', hex: lineHexAt(from, to, mm) };
+    m.route = out.way.slice(1);
+    return null;
   }
   if (out.turn) m.where = turned(m.where);
   m.route = out.stop === null ? out.way.slice(1) : [];
@@ -280,7 +318,8 @@ function towardsSafer(w: Working, m: WorkingMember): number {
 /** The hex a walk leads to: the end of the route, or the end of the stretch when the route is empty. */
 export function targetOf(m: WorkingMember): number {
   if (m.where.kind === 'place') return m.where.hex;
-  return m.route.length > 0 ? (m.route[m.route.length - 1] as number) : m.where.to;
+  if (m.route.length > 0) return m.route[m.route.length - 1] as number;
+  return m.where.kind === 'off_line' ? hexOfMember(m) : m.where.to;
 }
 
 /**
@@ -356,6 +395,14 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
     const way = wayBetween(net, m.where.hex, target);
     return way ? ticksAlong(way, 0, loaded, hurry) : null;
   }
+  if (m.where.kind === 'off_line') {
+    // Step 22e: to the middle of the land under them, and on from there.
+    const { lineFrom, lineTo, at, gone } = m.where;
+    const way = wayBetween(net, hexOfMember(m), target);
+    if (!way) return null;
+    const off = offWalk(lineFrom, lineTo, at, gone, loaded, hurry);
+    return way.length < 2 ? off.ticks : ticksAlong(way, 0, loaded, hurry, off);
+  }
   let where = m.where;
   // Where the stretch ahead is closed to them they turn round on it (`walkTick`), and walk from `from`.
   if (closedAhead(w, m, where) && !closedAhead(w, m, turned(where))) where = turned(where);
@@ -374,6 +421,13 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
 export function redirect(w: Working, m: WorkingMember, target: number): 'set' | 'none' {
   if (m.where.kind === 'place') throw new Error('redirect_at_a_place');
   const net = networkFor(w, m);
+  if (m.where.kind === 'off_line') {
+    // Step 22e: the walk off a line goes on to the middle of the land under it; the way on from there.
+    const way = wayBetween(net, hexOfMember(m), target);
+    if (!way) return 'none';
+    m.route = way.slice(1);
+    return 'set';
+  }
   const loaded = m.load !== null;
   const hurry = m.recall !== null;
   const ahead = m.where;
@@ -414,6 +468,7 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
   const loaded = m.load !== null;
   const hurry = m.recall !== null;
   if (m.where.kind === 'line') return lineTick(w, m);
+  if (m.where.kind === 'off_line') return offTick(w, m);
   let { from, to, mm } = m.where;
   // Both ends closed: a member who was inside a region when it became threatened and is still inside
   // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
@@ -456,6 +511,13 @@ function lineTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stoppe
   let stop: number | null = null;
   if (m.recall !== null) {
     stop = recalledOnLine(w, m);
+    // Step 22e: leaving the line where they stand, to the middle of the land under them.
+    const now = m.where as RtWhere;
+    if (now.kind === 'off_line') return offTick(w, m);
+    if (now.kind === 'place') {
+      const speed = speedInto(now.hex, loaded, hurry);
+      return walkWays(w, m, now.hex, now.hex, 0, speed, speed);
+    }
     if (stop !== null && stop <= m.where.mm) return 'held';
   } else {
     if (closedAhead(w, m, m.where) && closedAhead(w, m, turned(m.where))) return 'held';
@@ -491,6 +553,26 @@ function lineTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stoppe
   }
   // At the line's end: on as at a stretch's end, with what is left of the tick.
   return walkWays(w, m, to, to, 0, speed, avail);
+}
+
+/**
+ * Step 22e (the second review of step 22b, points 2 and 3): one tick of the walk off a line, from the
+ * point a recalled member left it at straight to the middle of the land under it, at the pace of that
+ * land (with a load, the loaded pace; hurrying while recalled): the land they are in throughout, so
+ * nothing on it is closed to them and they never turn back. At the middle they explore what is in sight
+ * and walk on along their route with what is left of the tick (`walkWays`), as at a line's end.
+ */
+function offTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
+  if (m.where.kind !== 'off_line') throw new Error('off_tick_on_no_line');
+  const hex = hexOfMember(m);
+  const speed = speedInto(hex, m.load !== null, m.recall !== null);
+  const { lineFrom, lineTo, at, gone } = m.where;
+  const length = offLength(lineFrom, lineTo, at);
+  if (gone + speed < length) {
+    m.where = { kind: 'off_line', lineFrom, lineTo, at, gone: gone + speed };
+    return 'walking';
+  }
+  return walkWays(w, m, hex, hex, 0, speed, speed - (length - gone));
 }
 
 /**

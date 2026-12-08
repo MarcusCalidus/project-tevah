@@ -43,6 +43,14 @@ export function membersStep(base: RtState): { readonly state: RtState; readonly 
   for (const m of w.members) {
     if (m.where.kind !== 'place') {
       headHome(w, m);
+      // Step 22e (the second review of step 22b): `doing` says what the member does. A member who
+      // hurried home and whose recall has ended (the regions safe again, or an order or a role given on
+      // the way) decides anew: on a way or a line they finish the stretch or the line, and off a line
+      // the walk to the middle, and take the way to the new target from there.
+      if (m.recall === null && m.doing === 'hurry_home') {
+        decideAgain(w, m, true, moved);
+        continue;
+      }
       // Step 21 (rules section 8): a farmer's work belongs to its season. A farmer on the way to work
       // decides anew at a season's first tick, as the new season's work and the fields stand.
       if (seasonBegins && m.role === 'farmer' && m.doing === 'walk_to_work' && m.order === null && m.recall === null) {
@@ -140,7 +148,7 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
  */
 export function decideAgain(w: Working, m: WorkingMember, walk: boolean, moved: Set<WorkingMember>): void {
   const map = getMap();
-  if (m.where.kind !== 'place' && m.where.mm === 0) {
+  if ((m.where.kind === 'way' || m.where.kind === 'line') && m.where.mm === 0) {
     m.where = { kind: 'place', hex: m.where.from };
     m.route = [];
   }

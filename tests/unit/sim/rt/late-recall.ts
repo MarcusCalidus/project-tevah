@@ -12,7 +12,7 @@ import { working } from '../../../../src/sim/rt/draft.ts';
 import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import type { Point } from '../../../../src/sim/rt/geometry.ts';
-import { lineAhead, lineHexAt, lineHexes, lineLength, nextCrossing } from '../../../../src/sim/rt/line.ts';
+import { lineAhead, lineHexAt, lineHexes, lineLength, nextCrossing, offLength } from '../../../../src/sim/rt/line.ts';
 import { straightLand, straightTicks } from '../../../../src/sim/rt/loops.ts';
 import { buildNetwork, entryCost } from '../../../../src/sim/rt/network.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
@@ -136,8 +136,10 @@ function onward(m: Mark, speed: number, mm: number, first: number): { readonly m
  * `threatened` region's land before its window ends (counted in the next piece of land by the tick at
  * whose end the window ends), never on `unsafe` land; Infinity where they cannot. With the engine's own
  * arithmetic (rules section 3 as walk.ts walks it): along a line tick by tick at the pace of the hex the
- * point is in at the tick's start, to its first point in land under no threat or to an end; on a way on
- * along the stretch or back; from a place or an end on over every stretch between neighbouring hexes
+ * point is in at the tick's start, to its first point in land under no threat or to an end, or (step
+ * 22e) straight to the middle of the land under the point, where they stand or from the first point of
+ * any land the line enters, stopping there for the rest of that tick; on a way on along the stretch or back; from a
+ * place, an end or that middle on over every stretch between neighbouring hexes
  * that can be walked, at the pace of the hex entered, what is left of a tick carried on and rounded
  * down; a member counted in a stretch's far hex once past its middle. Over the land explored at the
  * recall, or with `anyLand` over all land. A member stands outside in time exactly when this is at most
@@ -161,8 +163,21 @@ export function reachTime(s: RtState, where: RtWhere, anyLand = false): number {
     const known = marks[h];
     if (open(s, h, anyLand) && (!known || earlier(m, known))) marks[h] = m;
   };
+  // Step 22e: a member on a line, or leaving it, may walk straight to the middle of the land under their
+  // point, at that land's pace, in that land throughout.
+  // Further along the line they may stop at the first point of a piece of land it enters and leave it
+  // there from the next tick (`after`: the ticks walked along the line to that point).
+  const off = (from: number, to: number, at: number, gone: number, after = 0): void => {
+    const hex = lineHexAt(from, to, at);
+    const rest = offLength(from, to, at) - gone;
+    const speed = hurried(hex);
+    const ticks = Math.ceil(rest / speed);
+    seed(hex, rest > 0 ? { ticks: after + ticks, left: ticks * speed - rest, speed } : { ticks: after, left: 0, speed: 1 });
+  };
   if (where.kind === 'place') seed(where.hex, { ticks: 0, left: 0, speed: 1 });
-  else if (where.kind === 'line' || where.kind === 'way') {
+  else if (where.kind === 'off_line') off(where.lineFrom, where.lineTo, where.at, where.gone);
+  else {
+    if (where.kind === 'line') off(where.from, where.to, where.mm, 0);
     const length = stretchLength(where.from, where.to);
     for (const [a, b, mm] of [
       [where.from, where.to, where.mm],
@@ -189,6 +204,7 @@ export function reachTime(s: RtState, where: RtWhere, anyLand = false): number {
               ok = false;
               break;
             }
+            off(a, b, cross, 0, ticks);
             y = cross;
           }
           if (ok && end === length) seed(b, { ticks, left: speed - (length - x), speed });
@@ -231,6 +247,7 @@ export function reachTime(s: RtState, where: RtWhere, anyLand = false): number {
 function ahead(m: RtMember): number[] {
   if (m.where.kind === 'place') return [m.where.hex, ...m.route];
   if (m.where.kind === 'line') return [...lineAhead(m.where.from, m.where.to, m.where.mm), ...m.route];
+  if (m.where.kind === 'off_line') return [hexOfMember(m), ...m.route];
   return [hexOfMember(m), m.where.to, ...m.route];
 }
 
@@ -468,7 +485,9 @@ export function unsafeBeside(threatened: RegionId): RegionId | null {
  * checks every case and its own counts, pinned when the cures of the review of step 22b were built
  * (2026-12-08) and pinned again in step 22e when the planner was made exact (point 1 of the second
  * review: 37 fewer lost at places and on ways, none fewer on lines; two more steps into the threatened
- * land on a way home that is out in time); late-recall.test.ts checks that the parts add up to the whole.
+ * land on a way home that is out in time), and again when a recalled member could leave a line for the
+ * land under it (points 2 and 3: on lines 2,247 lost became 2,222, every one of the 25 saved played to
+ * home); late-recall.test.ts checks that the parts add up to the whole.
  */
 
 export const LINE_PARTS = 4;

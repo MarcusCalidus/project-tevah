@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineHexes } from '../../../../src/sim/rt/line.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import { STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../../../../src/sim/data/food.ts';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { commandedDesign } from '../../../../src/sim/design.ts';
@@ -246,7 +247,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
       const played = replay(s, at, s.tick + SEASON_TICKS, (_, after) => {
         for (const m of after.members) {
           // Decision 193: on a line, every hex it touches.
-          for (const h of m.where.kind === 'place' ? [m.where.hex] : m.where.kind === 'line' ? lineHexes(m.where.from, m.where.to) : [m.where.from, m.where.to]) {
+          for (const h of m.where.kind === 'place' ? [m.where.hex] : m.where.kind === 'line' ? lineHexes(m.where.from, m.where.to) : m.where.kind === 'off_line' ? [hexOfMember(m)] : [m.where.from, m.where.to]) {
             expect(after.explored[h]).toBe(1);
             expect(map.hexes[h]?.terrain).not.toBe('water');
           }
