@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, groundModel, heightAt, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
 import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceOutline, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import type { EdgePiece } from '../../../src/art/placement.ts';
 import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_SECTION, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 import { PITCH_CLOSE } from '../../../src/render/camera.ts';
+import { bermGeometry } from '../../../src/render/berms.ts';
+import { HEIGHT_SCALE } from '../../../src/render/heights.ts';
 
 const map = getMap();
 const model = groundModel(map);
@@ -127,6 +129,16 @@ describe('fields', () => {
   it('keeps the berms lower than a knee: their height and the bound’s rise together under half a metre', () => {
     // One world unit is about 20 m.
     expect((BERM_HEIGHT + BOUND_RISE) * 20).toBeLessThan(0.5);
+    // And the mesh as drawn: its highest vertex over the land under it (which has the bound's rise in it).
+    let most = 0;
+    for (const f of map.fields) {
+      const ground = (x: number, z: number): number => heightAt(map, x, z) * HEIGHT_SCALE;
+      const g = bermGeometry(fieldEdgeLayout(map, f), ground, { x: 0, z: 0 }, 300 + f);
+      const pos = g?.getAttribute('position');
+      if (pos) for (let i = 0; i < pos.count; i++) most = Math.max(most, pos.getY(i) - ground(pos.getX(i), pos.getZ(i)));
+    }
+    expect(most).toBeGreaterThan(0);
+    expect((most + BOUND_RISE) * 20).toBeLessThan(0.5);
   });
 
   it('breaks the berms: none shorter than BERM_RUN_MIN or longer than BERM_RUN_SHARE of its piece’s outline, and a third of every outline free of berm', () => {

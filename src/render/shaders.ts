@@ -182,7 +182,7 @@ function patchVertex(shader: WebGLProgramParametersWithUniforms): void {
  */
 const VERTEX_STAND = /* glsl */ `
 {
-  #if defined(USE_INSTANCING) || defined(USE_BATCHING)
+  #if (defined(USE_INSTANCING) || defined(USE_BATCHING)) && !defined(TEVAH_AS_GROUND)
     vec4 o = vec4(0.0, 0.0, 0.0, 1.0);
     #ifdef USE_BATCHING
       o = batchingMatrix * o;
@@ -197,11 +197,15 @@ const VERTEX_STAND = /* glsl */ `
   vec4 sf = fieldAt(stand);
   vStandMist = mistCoverAt(stand, sf, 0.0);
   vStandUnsafe = min(1.0, sf.b / ${WASH_INNER.toFixed(4)});
+  #ifdef TEVAH_AS_GROUND
+    vStandThreat = sf.g;
+    vStandUnsafe = sf.b;
+  #endif
 }`;
 
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\n${NOISE}\n${FIELD}`)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;\n${NOISE}\n${FIELD}`)
     .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
 }
 
@@ -397,12 +401,15 @@ float gPlain = 0.0;
  * Objects: darkened in an unsafe region and misted where the map ends. `fuzz` > 0 adds a fine
  * break-up of the colour (needles, straw), strongest close up and gone far out.
  */
-export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null): void {
+export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false): void {
   void name;
+  // A thing that is part of the land (a field's berm): it takes the mist and the region washes at
+  // each of its own points, as the ground under it does, not one value at its model's middle.
+  if (asGround) material.defines = { ...material.defines, TEVAH_AS_GROUND: '' };
   // One program for every material with the same features (three.js adds its own: map, normal map,
   // alpha test…); the texture's mean is a uniform of each material, so materials share programs and a
   // slow device compiles a handful of shaders, not one per material.
-  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}`;
+  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}`;
   // A model file's texture adds detail as luminance only: the vertex colour keeps the palette's hue.
   const map =
     meanLum === null
@@ -417,7 +424,7 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
     Object.assign(shader.uniforms, shared, { uMeanLum: { value: Math.max(0.02, meanLum ?? 1) } });
     patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
@@ -434,11 +441,21 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
   diffuseColor.rgb *= 1.0 + ${fuzz.toFixed(2)} * ((n1 - 0.5) * 0.8 * near + (n2 - 0.5) * 0.6 * mid);`
       : ''
   }
+#ifdef TEVAH_AS_GROUND
+  // The ground's own washes (patchGround), at this point.
+  diffuseColor.rgb = ${threatMix('diffuseColor.rgb', 'vStandThreat', 1)};
+  if (vStandUnsafe > 0.0) {
+    float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), min(1.0, vStandUnsafe * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, min(1.0, vStandUnsafe * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}));
+  }
+#else
   // In an unsafe region (fields.ts: soft at its edge, the same for the whole thing): darker and duller.
   if (vStandUnsafe > 0.0) {
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55 + uUnsafe * 0.35, ${UNSAFE_DARKEN.toFixed(3)} * vStandUnsafe);
   }
+#endif
 }`,
       )
       .replace(

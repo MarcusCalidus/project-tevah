@@ -671,7 +671,7 @@ export class ObjectLayer {
     if (!this.bermMade) {
       this.bermMade = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
       this.bermMade.name = 'berm';
-      patchObject(this.bermMade, 'berm', 0.3);
+      patchObject(this.bermMade, 'berm', 0.3, null, true);
     }
     return this.bermMade;
   }

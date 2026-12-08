@@ -21,6 +21,8 @@ const ACROSS = [-1, -0.7, -0.38, 0, 0.38, 0.7, 1] as const;
 const RISE = [0, 0.26, 0.74, 1, 0.74, 0.26, 0] as const;
 /** How wide a berm lies, as a share of its bound's width, and how high, as a share of its piece's height (art/placement.ts). */
 export { BERM_SECTION };
+/** The berm's tones against the palette's: the lit ground's grass is darker than its flat tone, under its texture's shade (measured on the land: the berm 20 per cent lighter at 1). */
+const BERM_TONE = 0.82;
 /** Over this length (world units) a run's ends come down to nothing and narrow. */
 const END_EASE = 0.035;
 /** Along a berm its outline is cut every this far (world units), so its crest can wander. */
@@ -110,7 +112,7 @@ export function bermGeometry(pieces: readonly EdgePiece[], ground: (x: number, z
       const half = BERM_SECTION.wide * p.half * (0.55 + 0.45 * ease) * (0.85 + 0.3 * valueNoise(p.x * 30, p.z * 30, seed + 5));
       const h = BERM_SECTION.low * p.height * ease * lump;
       // Along its length the grass is broken: where this is low, the earth shows through.
-      const worn = valueNoise(p.x * 16, p.z * 16, seed + 17) * 0.7 + valueNoise(p.x * 55, p.z * 55, seed + 19) * 0.3;
+      const worn = valueNoise(p.x * 9, p.z * 9, seed + 17) * 0.6 + valueNoise(p.x * 55, p.z * 55, seed + 19) * 0.4;
       ACROSS.forEach((a, j) => {
         const off = (a + (RISE[j] as number) * sway) * half;
         const x = p.x + nx * off;
@@ -121,12 +123,12 @@ export function bermGeometry(pieces: readonly EdgePiece[], ground: (x: number, z
         // Earth at the foot and where the grass is worn, the meadow's grass lighter and darker in
         // tufts over the rest, dry tufts here and there.
         const g = valueNoise(x * 140, z * 140, seed + 7) * 0.6 + valueNoise(x * 35, z * 35, seed + 11) * 0.4;
-        const cover = Math.max(0, Math.min(1, 0.35 + r * 0.5 + (worn - 0.45) * 2.2 + (g - 0.5) * 0.9));
-        g2.copy(grassDark).lerp(grassLight, valueNoise(x * 70, z * 70, seed + 21));
+        const cover = Math.max(0, Math.min(1, 0.45 + r * 0.45 + (worn - 0.45) * 1.8 + (g - 0.5) * 1.1));
+        g2.copy(grassDark).lerp(grassLight, valueNoise(x * 70, z * 70, seed + 21) * 0.5);
         c.copy(earth)
           .lerp(g2, cover)
           .lerp(dry, Math.max(0, valueNoise(x * 22, z * 22, seed + 9) - 0.5) * 1.1)
-          .multiplyScalar(0.9 + 0.2 * valueNoise(x * 90, z * 90, seed + 13));
+          .multiplyScalar((0.9 + 0.2 * valueNoise(x * 90, z * 90, seed + 13)) * BERM_TONE);
         col.push(c.r, c.g, c.b);
       });
       if (i > 0) {
