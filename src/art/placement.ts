@@ -524,7 +524,7 @@ export const BANK_T_CLEAR = 0.04;
 /** A berm keeps this far from the edge of a worn path (world units): where a path comes to a field, it passes between two ends. */
 export const BANK_PATH_CLEAR = 0.035;
 /** A run of berm shorter than this is left out (world units). */
-const BERM_RUN_MIN = 0.07;
+const BERM_RUN_MIN = 0.14;
 /** The outline is followed in this many steps round a piece. */
 const BERM_STEPS = 160;
 /** A bound narrower than this share of its widest gets no berm: the gaps, and where it thins out. */
