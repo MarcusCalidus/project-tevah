@@ -71,7 +71,7 @@ Each member has one **role** that stands until the player changes it, or none (t
 | `tar_gatherer` | `gather_tar` | a zone at a tar pit | always |
 | `pitch_worker` | `boil_tar`, `coat` | the building ground | `tar_boiling` is learned |
 | `farmer` | `farm` | a zone of household fields | always |
-| `storekeeper` | `store` | home and the ark | `food_drying` is learned and the compartments are finished |
+| `storekeeper` | `store` | home and the ark (not built as written: the engine has the storing done at home, see section 5 and `docs/progress.md`, U62) | `food_drying` is learned and the compartments are finished |
 
 - **A work zone** is a place the player marks on the map for one member's role: a point and a fixed reach round it (50 m in a wood and for a hauler, 60 m for fields; at a tar pit the whole group of the pit that lies within 50 m of the point). It takes in the land of the fitting kind within that reach that is explored and not in an `unsafe` region, nor in a `threatened` one for a member who is not there (section 5); what it takes in follows the map as land is explored and regions change. Zones are soft: they may overlap, two members may mark the same wood, they have no grid and no straight borders, and a zone of fields never takes in a settlement's fields.
 - A new campaign starts with nobody in a role and the household's fields as the zone of the first farmer.
@@ -147,6 +147,7 @@ Set once and changed when the player sees fit (decision 159). It replaces the se
 - The forecast says, as today, whether the food lasts until the next harvest, from the stocks and the fields as they stand. **As built in step 22c** (the player's view, `food`), and the lead's readings where real time differs from tier 1 (U62):
   - **Food is food only at home.** What lasts is counted from the larder and the ark's stores alone, eaten and spoiling as a season's end eats and spoils them. The crop that is not home yet (still to be reaped, lying bundled at a field, or being carried) is counted only in what the crop is expected to bring, never in whether the food lasts: a load can still be laid back at the field.
   - **Until the next harvest** counts the season ends the food at home must cover before a harvest brings food in: two from `sowing`, one from `growing`, three from `fallow`. In `harvest` the crop under way counts only once it is home, so the count is four: at a harvest's start the forecast says "it lasts" only if the larder and the stores cover the year by themselves.
+  - **In `sowing` the crop that is expected counts only what is sown so far**, not what the farmers will still sow in the season: the turn-based forecast counted the season's planned work, and in real time there is no plan to count.
   - A visit to the smith that is under way may still take its price from the larder: it is counted as paid at whichever season's end leaves the food lasting least.
   - It never says "it lasts" before a season end at which a household that goes on as it does then runs out (a test, over seeded campaigns of the careful player and of the one built to run out of food).
 
