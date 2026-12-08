@@ -830,7 +830,10 @@ class Player {
     const needs = workLeft(sight, Math.max(1, fellersNow), currentWood, homeReachLimit(sight, this.memory));
     // A member on an errand keeps the role (a role would end the errand) but does not count for it: the errand runner is
     // away most of the time (measured: seed 1, years 1 to 3, Noah away exploring while he was the only hewer).
-    const away = (m: RtViewMember) => busy.has(m.id) && m.role !== 'farmer';
+    // A farmer too: the errand runner kept the farmer's role on an errand far off and the year's only field went
+    // unsown while the farmer who stood there was made a hauler (measured with faster work, an experiment: seed 2,
+    // year 41, the field reached at the end of `sowing`, 2 of 20 sown; the household failed with `food_out`).
+    const away = (m: RtViewMember) => busy.has(m.id);
     const builders = MEMBERS.length - farmers - v.members.filter(away).length;
     const counts = Object.fromEntries(ROLE_ORDER.map((r) => [r, v.members.filter((m) => m.role === r && !away(m)).length])) as Record<RtRoleId, number>;
     // Roles are shared out anew at a season's start and when the reach of the zones changes, and kept in between, so
@@ -892,7 +895,8 @@ class Player {
     const plan = this.memory.fields;
     const room = new Map(plan.map((p, k) => [k, p.farmers]));
     const at = (point: RtPoint | null) => plan.findIndex((p) => point !== null && p.point.x === point.x && p.point.y === point.y);
-    const farmerIds = v.members.filter((m) => planned[m.id] === 'farmer');
+    // Members on an errand last: a field's place goes first to a farmer who is free to work it.
+    const farmerIds = v.members.filter((m) => planned[m.id] === 'farmer').sort((a, b) => Number(busy.has(a.id)) - Number(busy.has(b.id)));
     for (const m of farmerIds) {
       const k = m.role === 'farmer' ? at(m.zone) : -1;
       if (k >= 0 && (room.get(k) ?? 0) > 0) {
