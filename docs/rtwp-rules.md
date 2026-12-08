@@ -37,10 +37,10 @@
 ## 1. Time
 
 - The simulation advances in **ticks** of one tenth of a second of game time. It never reads a clock: the controller counts real time and asks for ticks, none while the game is paused, and 10, 20 or 40 a second at the speeds 1×, 2× and 4×.
-- **A season lasts 30 seconds at 1×** (300 ticks), a year two minutes (decision 168). A campaign of 40 to 45 years is 80 to 90 minutes at 1× and half of that at 2×.
+- **A season lasts 60 seconds at 1×** (600 ticks), a year four minutes (decision 192, which replaces the two minutes of decision 168 after whole campaigns had been played: at two minutes the build did not fit). A campaign of 40 to 45 years is about three hours at 1×, an hour and a half at 2× and 45 minutes at 4×. What these rules give in seconds stays in seconds.
 - The year keeps its four seasons and their names: `sowing`, `growing`, `harvest`, `fallow`. The campaign starts paused in the `sowing` season of year 1, after the commission.
 - **No day and no night.** At this pace a day would last a quarter of a second. The light on the map does not change with time (one sun, all shadows one way, as today).
-- **The map shows time lapse** (decision 168). Two clocks share the screen. The calendar runs in fast-forward, because forty years have to fit into about eighty minutes. The figures do not: a walk, or the felling of a tree, is shown at a pace the eye can follow. So what a figure does is a sample: a walk to the woods that takes 40 seconds on the screen stands for the walks of all the days of that time, one felled tree for a season's felling, one load for many, one evening together for the family's regular evenings. What stays literal is the place: where a figure stands is where that member is. The notes view says so (section 21, entry 39).
+- **The map shows time lapse** (decision 168). Two clocks share the screen. The calendar runs in fast-forward, because forty years have to fit into about three hours. The figures do not: a walk, or the felling of a tree, is shown at a pace the eye can follow. So what a figure does is a sample: a walk to the woods that takes 40 seconds on the screen stands for the walks of all the days of that time, one felled tree for a season's felling, one load for many, one evening together for the family's regular evenings. What stays literal is the place: where a figure stands is where that member is. The notes view says so (section 21, entry 39).
 - The building has no deadline and no countdown, as before. The target for balance stays about 40 to 45 years for a careful player.
 
 ## 2. The world under the map
@@ -258,7 +258,7 @@ Each line becomes one entry in the notes view, written by the `content` agent in
 
 | # | Id | The assumption | Status |
 | --- | --- | --- | --- |
-| 39 | `note.assumption.time_lapse` | The map shows the household's life in time lapse: a year passes in about two minutes, no day and night are shown, and a walk, a tree felled, a load brought in or an evening together shown once stands for many | `needs-check` |
+| 39 | `note.assumption.time_lapse` | The map shows the household's life in time lapse: a year passes in about four minutes, no day and night are shown, and a walk, a tree felled, a load brought in or an evening together shown once stands for many | `needs-check` |
 | 40 | `note.assumption.standing_roles` | That each member keeps one kind of work until told otherwise, and what a member does unasked | `needs-check` |
 | 41 | `note.assumption.work_zones` | That felling, tar gathering and farming are tied to places the player marks | `needs-check` |
 | 42 | `note.assumption.walking` | How fast people walk and carry, that they keep to worn ways from home, and how much one load is | `needs-check` |
