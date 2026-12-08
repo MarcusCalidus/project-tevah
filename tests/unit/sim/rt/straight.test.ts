@@ -149,16 +149,35 @@ describe('decision 193: on a line a member is at a point between two places, as 
     expect(inDangerFrom(withMembers(s, { shem: { where: { kind: 'place', hex: e } } }), regionOf(f))).not.toContain('shem');
   });
 
-  it('turns towards the safer end at a recall when no way out is in time', () => {
+  it('is listed for the land under its point and the land still ahead, never for land behind it (rules section 3; the review of step 22b, mutation P)', () => {
+    // On the line from 18 (upper_river) to 21 (eastern_plain), 10 mm short of its end: the point lies in
+    // eastern_plain, and upper_river lies behind.
+    const length = lineLength(18, 21);
+    const s = withMembers(OPEN, { shem: { where: { kind: 'line', from: 18, to: 21, mm: length - 10 }, route: [], role: 'feller', zone: centreOf(21), doing: 'walk_to_work' } });
+    expect([regionOf(18), regionOf(hexOfMember(member(s, 'shem')))]).toEqual(['upper_river', 'eastern_plain']);
+    expect(lineHexes(18, 21).map(regionOf)).toContain('upper_river');
+    expect(inDangerFrom(s, 'upper_river')).not.toContain('shem');
+    expect(inDangerFrom(s, 'eastern_plain')).toContain('shem');
+    // Facing the other way at the same point, upper_river lies ahead.
+    const back = withMembers(s, { shem: { where: { kind: 'line', from: 21, to: 18, mm: 10 } } });
+    expect(inDangerFrom(back, 'upper_river')).toContain('shem');
+    expect(inDangerFrom(back, 'eastern_plain')).toContain('shem');
+  });
+
+  it('waits where it stands at a recall when no safe land is reached in time (the review of step 22b)', () => {
     // The far end's region is unsafe and the near end's threatened with its window already ended: no way
-    // out; the member turns towards the end whose land is only threatened, and waits there.
+    // out and no safe land in reach. On a line the land under the point counts, as at a place (rules
+    // section 11: "only where even that does not exist do they wait where they are"); until the review
+    // of step 22b the member turned towards the end whose land was only threatened.
     const season = Math.floor(OPEN.tick / SEASON_TICKS);
     const regions = OPEN.regions.map((r) => (r.id === regionOf(f) ? { ...r, status: 'unsafe' as const, changeAt: 1000 } : r.id === regionOf(e) ? { ...r, status: 'threatened' as const, changeAt: season - 1 } : r));
     const s = patchRt(onLine(OPEN, 10), { regions, alerts: [{ region: regionOf(e), members: ['shem'] }] });
     const recalled = acting(s, { type: 'recall', members: ['shem'] });
-    const where = member(recalled, 'shem').where;
-    expect(where).toEqual({ kind: 'line', from: f, to: e, mm: lineLength(e, f) - 10 });
+    expect(member(recalled, 'shem').where).toEqual({ kind: 'line', from: e, to: f, mm: 10 });
     expect(member(recalled, 'shem').doing).toBe('hurry_home');
+    const r = tick(recalled);
+    if (!r.ok) throw new Error(JSON.stringify(r.failure));
+    expect(member(r.state, 'shem')).toMatchObject({ where: { kind: 'line', from: e, to: f, mm: 10 }, why: 'cut_off' });
   });
 
   it('takes a new role or order at the end of the line it is nearer to, or walks on', () => {
