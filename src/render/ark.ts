@@ -213,6 +213,30 @@ export class ArkLayer {
    */
   async load(catalog: Catalog, store: TextureStore, prepare: (material: Material, mean: number | null) => void): Promise<void> {
     const loader = new GLTFLoader();
+    const file = async (name: string): Promise<Object3D | null> => {
+      const url = catalog.models.get(name);
+      if (!url) return null;
+      try {
+        return (await loader.loadAsync(url)).scene;
+      } catch {
+        return null;
+      }
+    };
+    await this.loadKit(file, async (material) => {
+      const d = await dressMaterial(material, store);
+      this.tune(material);
+      prepare(material, d ? d.mean : null);
+      if (material.name === 'tar_coat') patchTarCoat(material, this.quality.name !== 'low');
+      material.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Takes the kit from `file` (a file's scene by name, or null where there is none) and dresses each
+   * shared material once with `dress`. `load` reads the files from the catalog; the unit tests read
+   * them from `assets/models` without textures.
+   */
+  async loadKit(file: (name: string) => Promise<Object3D | null>, dress: (material: Material) => Promise<void>): Promise<void> {
     const shared = new Map<string, Material>();
     const dressing: Promise<void>[] = [];
     // The coat's faces are measured once (tarcoat.ts); `banded`: the file draws several courses as one face.
@@ -224,28 +248,12 @@ export class ArkLayer {
           m = p.material;
           shared.set(name, m);
           const material = m;
-          dressing.push(
-            dressMaterial(material, store).then((d) => {
-              this.tune(material);
-              prepare(material, d ? d.mean : null);
-              if (material.name === 'tar_coat') patchTarCoat(material, this.quality.name !== 'low');
-              material.needsUpdate = true;
-            }),
-          );
+          dressing.push(dress(material));
         } else if (m !== p.material) p.material.dispose();
         const geometry = batchable(p.geometry);
         if (m.name === 'tar_coat') addTarSeams(geometry, banded);
         return { geometry, material: m };
       });
-    const file = async (name: string): Promise<Object3D | null> => {
-      const url = catalog.models.get(name);
-      if (!url) return null;
-      try {
-        return (await loader.loadAsync(url)).scene;
-      } catch {
-        return null;
-      }
-    };
     const bays = new Map<string, NodeParts>();
     const jobs: Promise<void>[] = [];
     for (const key of ['mid', 'end'] as const) {
