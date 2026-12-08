@@ -76,6 +76,14 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
     expect(field(end, far).tended).toBeGreaterThan(19);
   });
 
+  it('gives the same states for the same start, and a state that survives a JSON round trip', () => {
+    const start = farmersAt(patchRt(onlyField(131), { tick: 4 * SEASON_TICKS }), 131, ['shem', 'ham']);
+    const one = runWatching(start, 5 * SEASON_TICKS + 10, () => undefined);
+    const two = runWatching(start, 5 * SEASON_TICKS + 10, () => undefined);
+    expect(JSON.stringify(two)).toBe(JSON.stringify(one));
+    expect(JSON.parse(JSON.stringify(one))).toEqual(one);
+  });
+
   it('does not leave for logs to hew at a building ground too far away to be back in time, and waits at the field', () => {
     // Field 131 is 200 ticks from the building ground: there and back takes longer than a season.
     const base = onlyField(131);
