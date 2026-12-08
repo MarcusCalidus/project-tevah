@@ -12,7 +12,8 @@ import type { RandomPlay } from './random-play.ts';
  */
 
 const YEARS = 40;
-const END = YEARS * 4 * SEASON_TICKS;
+const YEAR_TICKS = 4 * SEASON_TICKS;
+const END = YEARS * YEAR_TICKS;
 
 const dangers = (p: RandomPlay) => p.failures.filter((f) => f.failure.id === 'member_in_danger');
 
@@ -42,7 +43,10 @@ describe('step 21: a reckless player, who sends members into threatened regions 
       expect(dangers(play).length).toBeGreaterThan(0);
       for (const f of dangers(play)) {
         expect(f.back).toBe(f.at + 1 - THREAT_WINDOW_SEASONS * SEASON_TICKS);
-        expect(f.offers).toEqual([]);
+        // The start of the year returned into and of the year before are offered too (the review of step 21).
+        const year = Math.floor(f.back / YEAR_TICKS) + 1;
+        const offered = [year, year - 1].filter((y) => y >= 1 && (y - 1) * YEAR_TICKS !== f.back);
+        expect(f.offers).toEqual(offered.map((y) => ({ kind: 'year', year: y })));
       }
       // The only failure is the danger the player chose: nobody steps into a region without the yes.
       expect(play.failures.length).toBe(dangers(play).length);
@@ -86,8 +90,9 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     expect(p.turnedSafe).toBeGreaterThan(0);
     expect(p.nearAtUnsafe).toBeGreaterThan(0);
     // 79af26f8 at a16d4f9; the lead's decisions of 2026-12-08 changed the engine (the alerts' lists, a
-    // farmer's season, a role taking effect on a way, the yes of an order belonging to it) and the
-    // reckless player (it recalls only the members it did not send in).
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('1caf99f4');
+    // farmer's season, a role taking effect on a way, the yes of an order belonging to it, the years
+    // offered after a member in danger) and the reckless player (it recalls only the members it did not
+    // send in).
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('c1e35fab');
   });
 });

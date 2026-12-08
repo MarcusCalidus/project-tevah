@@ -148,7 +148,9 @@ describe('rules section 13: a failure returns to its restore point', () => {
     expect(back.current.tick).toBe(SEASON_TICKS);
     expect(back.current.alerts).toContainEqual({ region: 'river_bend', members: ['shem'] });
     expect(back.current.regions.find((r) => r.id === 'river_bend')).toMatchObject({ status: 'threatened', changeAt: 2 });
-    expect(first.result.offers).toEqual([]);
+    // The panel offers the start of this year too (the lead's decision of 2026-12-08); there is no year before it.
+    expect(first.result.offers).toEqual([{ kind: 'year', year: 1 }]);
+    expect(returnTo(back, { kind: 'year', year: 1 })?.current.tick).toBe(0);
     expect(startTicks(back.seasonStarts)).toEqual([0, SEASON_TICKS]);
     // Nothing changed: the same tick fails again.
     const again = untilFailure(back, 4 * SEASON_TICKS);
@@ -162,6 +164,40 @@ describe('rules section 13: a failure returns to its restore point', () => {
     expect(safe.current.regions.find((r) => r.id === 'river_bend')?.status).toBe('unsafe');
     // Left there again from the alert's season start (another run of the same choices): it fails at the same tick.
     expect(untilFailure(back, 4 * SEASON_TICKS).at).toBe(first.at);
+  });
+
+  it('member_in_danger across a year’s start: the year’s point lies ahead of the return and is discarded, the earlier years are kept and offered, and the year’s point is kept anew when the year begins again', () => {
+    // Played to the last tick of season 6; then, from the state of `riverBend` (the restore points of
+    // the run kept), Shem fells in the river bend's wood and the named event
+    // threatens it at the end of season 6 (the third season of year 2). It becomes unsafe at the end of
+    // season 8, the first of year 3: the failure returns to the start of season 7, in year 2.
+    const played = ticks(rtCampaignFromState(allExplored(fedGame(3, 1e6))), lastTickOf(6));
+    expect(startTicks(played.yearStarts)).toEqual([0, 4 * SEASON_TICKS]);
+    // The regions as at the start (all safe), so that only the named event changes them.
+    const c0 = { ...played, current: patchRt(riverBend(), { tick: played.current.tick }) };
+    const first = untilFailure(c0, 4 * SEASON_TICKS);
+    expect(first.at).toBe(lastTickOf(8));
+    expect(first.result.failure).toMatchObject({ id: 'member_in_danger', params: { member: 'shem', region: 'river_bend' } });
+    const back = first.result.campaign;
+    expect(back.current.tick).toBe(7 * SEASON_TICKS);
+    // The start of year 3 (season 8) lay ahead of the state returned to: discarded. Years 1 and 2 are kept, and offered.
+    expect(startTicks(back.yearStarts)).toEqual([0, 4 * SEASON_TICKS]);
+    expect(first.result.offers).toEqual([
+      { kind: 'year', year: 2 },
+      { kind: 'year', year: 1 },
+    ]);
+    const year1 = returnTo(back, { kind: 'year', year: 1 });
+    expect(year1?.current.tick).toBe(0);
+    expect(year1 && ticks(year1, 10).current.tick).toBe(10);
+    // Recalled at once and played on: year 3 begins again, and its point is kept anew.
+    const recalled = actCampaign(back, { type: 'recall', region: 'river_bend' });
+    expect(recalled.ok).toBe(true);
+    if (!recalled.ok) return;
+    const on = ticks(recalled.campaign, 2 * SEASON_TICKS);
+    expect(startTicks(on.yearStarts)).toEqual([0, 4, 8].map((k) => k * SEASON_TICKS));
+    // No earlier year's point was lost on the way: the points of years 1 and 2 are the very ones of before the failure.
+    expect(on.yearStarts[0]).toEqual(played.yearStarts[0]);
+    expect(on.yearStarts[1]).toEqual(played.yearStarts[1]);
   });
 
   it('design_mismatch: back to the start of the season, with the design as the player has it now; corrected, it passes', () => {

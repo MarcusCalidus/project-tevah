@@ -91,7 +91,9 @@ const yearStart = (s: RtState): boolean => seasonStart(s) && seasonIndexOf(s.tic
 /**
  * The campaign at a restore point: `state` is current, and every point after it is discarded
  * (rules section 13); the point itself stays, so that a later return to the start of this season
- * finds it.
+ * finds it. A return across a year's start (a member in danger whose alert came in the year before)
+ * discards that year's point too: it lies ahead of the state returned to, and is kept anew when the
+ * year begins again (`tickCampaign`). No earlier year's point is ever discarded by a failure.
  */
 function backTo(campaign: RtCampaign, point: RtState, current: RtState = point): RtCampaign {
   const seasons = campaign.seasonStarts.filter((s) => s.tick < point.tick);
@@ -116,7 +118,11 @@ function thisSeason(campaign: RtCampaign): RtState {
  *   began with it, with the alert up and the whole window ahead. Its region becomes unsafe at the end
  *   of season `changeAt`, so the alert came at the end of season `changeAt − THREAT_WINDOW_SEASONS`.
  *   Where that point is not kept (a campaign carried over from the season engine keeps one season's
- *   start), the earliest kept after it.
+ *   start), the earliest kept after it. The panel also offers the start of the year returned into
+ *   and of the year before, where they are kept and are not that same point (the lead's decision of
+ *   2026-12-08, the review of step 21: a player who let a member be sealed in can go back to before
+ *   it). The start of the failure's own year is offered so whenever the alert came in that year; when
+ *   it came in the year before, the return discards that point (`backTo`).
  * - `design_mismatch`: the start of the current season, with the design as the player has it now, so
  *   that it can be corrected.
  * - `food_out`, `unity_lost`: the start of that season; the panel also offers the start of this year
@@ -129,18 +135,29 @@ function restored(campaign: RtCampaign, failure: Failure): { readonly campaign: 
     const region = current.regions.find((r) => r.id === failure.params.region);
     const season = (region?.changeAt ?? seasonIndexOf(current.tick)) - THREAT_WINDOW_SEASONS + 1;
     const point = campaign.seasonStarts.find((s) => seasonIndexOf(s.tick) >= season) ?? start;
-    return { campaign: backTo(campaign, point), offers: [] };
+    const back = backTo(campaign, point);
+    return { campaign: back, offers: yearsOffered(back, point) };
   }
   if (failure.id === 'design_mismatch') {
     return { campaign: backTo(campaign, start, { ...start, design: current.design }), offers: [] };
   }
-  const year = yearOfTick(current.tick);
+  const back = backTo(campaign, start);
+  return { campaign: back, offers: yearsOffered(back, start) };
+}
+
+/**
+ * The years the failure panel offers besides the point returned to: the start of the year of `point`
+ * and of the years before it (OFFERED_YEARS in all), where the campaign after the return keeps them
+ * and they are not `point` itself; the latest first.
+ */
+function yearsOffered(back: RtCampaign, point: RtState): RtRestorePoint[] {
+  const year = yearOfTick(point.tick);
   const offers: RtRestorePoint[] = [];
   for (let y = year; y > year - OFFERED_YEARS && y >= 1; y--) {
-    const point = campaign.yearStarts.find((s) => yearOfTick(s.tick) === y);
-    if (point && point.tick !== start.tick) offers.push({ kind: 'year', year: y });
+    const kept = back.yearStarts.find((s) => yearOfTick(s.tick) === y);
+    if (kept && kept.tick !== point.tick) offers.push({ kind: 'year', year: y });
   }
-  return { campaign: backTo(campaign, start), offers };
+  return offers;
 }
 
 /**
