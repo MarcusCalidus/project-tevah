@@ -3,7 +3,7 @@ import { DESIGN_PARAMETERS, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { closeEvents, dispatch, expectScreenFits, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
+import { closeEvents, dispatch, expectBelowStrip, expectScreenFits, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -358,5 +358,24 @@ for (const lang of languages) {
     await page.keyboard.press('Escape');
     await expect(design).toHaveCount(0);
     await expect(play(page)).toBeVisible();
+  });
+}
+
+// The strip is longer in another language. The language is changed in the options, where the play screen is hidden and cannot be
+// measured: back on the play screen, the family, the side card and the notices are fitted under the new strip (the second review look).
+for (const lang of languages) {
+  test(`in ${lang}: after the language is changed in the options, nothing of the play screen is cut under the strip`, async ({ page }) => {
+    const other: Lang = lang === 'en' ? 'de' : 'en';
+    await freshGame(page, lang, '&nosave=1');
+    await expectBelowStrip(page, `${lang}: before the change`);
+    await openFromStrip(page, 'menu');
+    await aside(page, 'title').locator('[data-role="options"]').click();
+    await aside(page, 'options').locator(`.language-switch button[lang="${other}"]`).click();
+    await expect(aside(page, 'options')).toContainText(text(other, 'ui.rt.options.pause_on_alert'));
+    await page.keyboard.press('Escape');
+    await aside(page, 'title').locator('[data-role="back"]').click();
+    await expect(play(page)).toBeVisible();
+    // The fit follows the strip's size within a frame; a single reading could fall between the strip's new text and its fit.
+    await expect(async () => expectBelowStrip(page, `${lang} to ${other}: back on the play screen`)).toPass({ timeout: 3000 });
   });
 }

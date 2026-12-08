@@ -606,6 +606,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
       update(true);
+      // The strip may have changed while the screen was hidden (another language, another window): hidden, it could not be measured.
+      fitUnderStrip();
     },
     setClosing: (next) => {
       underClosing = next;
