@@ -19,7 +19,7 @@ import type {
   TaskId,
   ToolSet,
 } from '../../src/sim/index.ts';
-import { ROLE_TASKS, RULES, SKILL_PRACTICE, seasonWork } from './rt-rules.ts';
+import { LINE_SHARE, ROLE_TASKS, RULES, SKILL_PRACTICE, seasonWork } from './rt-rules.ts';
 
 /*
  * The reference policy of the engine in ticks: a careful player (docs/rtwp-rules.md section 19: "the design as
@@ -561,9 +561,11 @@ interface Needs {
 }
 
 /**
- * The work still to do for each role that can do it now, in member-seasons at the base rate (a season's work at the
- * task, BASE_WORK × RT_WORK_FACTOR, times the task's factor; practice, team, skills and tools left out, which raise
- * every line alike). The tick engine's factor may differ by task (on 2026-12-08 it was 3 for the tar's tasks and storing),
+ * The work still to do for each role that can do it now, in member-seasons at what a member of the line brings (a
+ * season's work at the task, BASE_WORK × RT_WORK_FACTOR, times the task's factor, times the share the bench measured:
+ * LINE_SHARE; practice, team, skills and tools left out, which raise every line alike). Counted at the base rate, the
+ * fellers, who walk to their pieces, were given too few, and hewers waited for logs 28 % of their time (P2 of the
+ * fourth pass). The tick engine's factor may differ by task (on 2026-12-08 it was 3 for the tar's tasks and storing),
  * so it is counted per line: left out, the tar's lines would be given twice the members they need. Downstream from what is
  * already at hand: beams still to build in, less beams held, are hewn; less logs at the site, are hauled (loads of
  * HAUL_LOAD, as many a season as the round trip to the wood allows, measured on the ways); less logs on piles, are
@@ -606,12 +608,12 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   };
 
   const timberStage = v.currentStage !== null && v.stages.find((s) => s.stage === v.currentStage)?.material === 'beams';
-  if (timberStage && sight.learned('carpentry')) add('joiner', beamsLeft / (base('join') * RULES.JOIN_FACTOR));
+  if (timberStage && sight.learned('carpentry')) add('joiner', beamsLeft / (base('join') * RULES.JOIN_FACTOR * LINE_SHARE.joiner));
   const toHew = Math.max(0, beamsLeft - v.stock.beams);
-  add('hewer', toHew / (base('hew') * RULES.HEW_FACTOR));
+  add('hewer', toHew / (base('hew') * RULES.HEW_FACTOR * LINE_SHARE.hewer));
   const logHaul = perHaul(chosenWood ? rt.hexAt(chosenWood) : null);
   if (logHaul !== null) add('hauler', Math.max(0, toHew - logsSite) / logHaul);
-  if (wood) add('feller', Math.max(0, toHew - logsSite - logsPiles) / (base('fell') * RULES.FELL_FACTOR));
+  if (wood) add('feller', Math.max(0, toHew - logsSite - logsPiles) / (base('fell') * RULES.FELL_FACTOR * LINE_SHARE.feller));
 
   if (pitchLeft > 0) {
     const tarKnown = sight.learned('tar_boiling');
@@ -626,14 +628,14 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
     const atLeast = (role: RtRoleId, n: number) => add(role, practise ? Math.max(n, 1) : n);
     if (tarKnown) {
       const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
-      atLeast('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0));
+      atLeast('pitch_worker', (Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0)) / LINE_SHARE.pitch_worker);
       const perTarHaul = perHaul(chosenPit);
       if (perTarHaul !== null) {
         tarHaul = Math.max(practise ? 1 : 0, Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
         atLeast('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
       }
     }
-    if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR));
+    if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR * LINE_SHARE.tar_gatherer));
   }
   if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
   return { work, wood, pit, tarHaul };

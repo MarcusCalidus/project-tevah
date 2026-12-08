@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getMap, rt, rtEngine } from '../../../src/sim/index.ts';
 import type { RtAction, RtPoint, RtState } from '../../../src/sim/index.ts';
 import { CAREFUL, internals, newMemory } from '../../../tools/campaign/rt-policy.ts';
+import { LINE_SHARE, RULES, seasonWork } from '../../../tools/campaign/rt-rules.ts';
 
 /*
  * The careful player's own rules, each on the smallest state that shows the fault it cures (balance passes 3 and 4,
@@ -171,5 +172,15 @@ describe('the fellers move on while their wood still has body', () => {
 
   it('a wood that holds a year’s felling is kept', () => {
     expect(internals.chooseWood(sightOf(holding(5 * season)), current, 1)).toEqual(current);
+  });
+});
+
+describe('the share-out counts each line at what a member of it brings (LINE_SHARE, the bench)', () => {
+  it('fellers and hewers: the logs still to fell and hew over a season’s work times the bench’s share', () => {
+    const view = rtEngine.view(designed);
+    const beams = view.stages.filter((s) => s.material === 'beams').reduce((a, s) => a + (s.amount ?? 0) - s.built, 0);
+    const work = internals.workLeft(sightOf(designed), 1, null, null).work;
+    expect(work.hewer).toBeCloseTo(beams / (seasonWork('hew') * RULES.HEW_FACTOR * LINE_SHARE.hewer), 6);
+    expect(work.feller).toBeCloseTo(beams / (seasonWork('fell') * RULES.FELL_FACTOR * LINE_SHARE.feller), 6);
   });
 });

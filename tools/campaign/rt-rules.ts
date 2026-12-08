@@ -91,6 +91,16 @@ export function seasonWork(task: TaskId): number {
   return RULES.BASE_WORK * RT_WORK_FACTOR[task];
 }
 
+/**
+ * Not a rule value: what one member of a line brings in a member-season, as a share of a season's work at its task
+ * (`seasonWork` × the task's factor), measured on the bench (`node tools/campaign/bench.ts`, 2026-12-08, candidate A,
+ * 16 seasons a case): a feller of the near wood's chain 13.0 logs of 15 (walks to the pieces and home), a hewer alone
+ * 14.1 of 15, a joiner alone 11.3 of 12, a tar gatherer of the nearest pit's chain 7.6 of 9, a pitch worker alone
+ * 11.3 of 12 (the routine's evenings and rest in each). The careful player shares members out by it (`workLeft`);
+ * `tests/unit/campaign/rt-bench.test.ts` holds it to the bench.
+ */
+export const LINE_SHARE = Object.freeze({ feller: 0.87, hewer: 0.94, joiner: 0.94, tar_gatherer: 0.85, pitch_worker: 0.94 });
+
 /** data/skills.ts: the tasks that give a skill its learning points while it is the focus. */
 export const SKILL_PRACTICE: Readonly<Record<SkillId, readonly TaskId[]>> = Object.freeze({
   carpentry: ['hew'],
