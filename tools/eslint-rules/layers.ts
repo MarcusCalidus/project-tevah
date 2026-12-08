@@ -140,8 +140,8 @@ function checkTarget(from: Layer, specifier: string, target: string, root: strin
   if (!ALLOWED[from].includes(to)) {
     return { message: `Layer "${from}" must not import from layer "${to}" (docs/development.md, "What may import what").` };
   }
-  if (from === 'ui' && to === 'app' && !/controller-interface(\.ts)?$/.test(target)) {
-    return { message: 'Layer "ui" may import only the controller\'s interface (src/app/controller-interface.ts) from "app".' };
+  if (from === 'ui' && to === 'app' && !/(controller|rt)-interface(\.ts)?$/.test(target)) {
+    return { message: 'Layer "ui" may import only the controllers\' interfaces (src/app/controller-interface.ts, src/app/rt-interface.ts) from "app".' };
   }
   return checkIndexOnly(to, target, root);
 }
