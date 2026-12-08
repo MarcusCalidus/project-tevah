@@ -60,6 +60,11 @@ describe('which browser spec runs in which project', () => {
     }
   });
 
+  it('runs the map fed by the game in real time (step 25b) where the map suite runs', () => {
+    expect(projectsOf('map-rt.spec.ts')).toEqual(projectsOf('map.spec.ts'));
+    expect(projectsOf('map-rt.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+  });
+
   it('runs the controller of the game in real time (step 28) on the desktop only: it tests the controller, not a layout', () => {
     expect(projectsOf('rt-controller.spec.ts')).toEqual(['desktop']);
   });
