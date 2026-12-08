@@ -1398,11 +1398,11 @@ const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: strin
   noah: { y: 0.74, sha256: '93673bf32f75bf3155c3c1e26133ac927bce5e10ab62e02dfc47867c9ccef796' },
   noah_wife: { y: 0.55, sha256: '321c8946395a9cb310aad423a077cc3123e7964f852f6dab993d9cbbc6cf79a3' },
   shem: { y: 0.74, sha256: '5b6bf32856b9378f068c5d0282002eee823170c72da132ca9e1fc05615698279' },
-  shem_wife: { y: 0.56, sha256: 'f27925970f22339b89c43e523e9f88969787237e203f6f4dfe4d9c8a33167e7d' },
+  shem_wife: { y: 0.56, sha256: '176d6278a53e1fed140433219b89bd8de11c388e8ad78f4358700f968b10feba' },
   ham: { y: 0.67, sha256: '1498f52121e35fcbe1010f97333d13236c3d865ba0a03b5814b973b35398eba7' },
-  ham_wife: { y: 0.55, sha256: '7ec9c28d53b7f525287d71d7c5c27db59a8201aa35fa6b24681fe5dc7008be68' },
+  ham_wife: { y: 0.55, sha256: '437d19b1b150091c94d7aabf1cb4a901eca2a273561b6f54a43c647982e0ace5' },
   japheth: { y: 0.74, sha256: 'd40aa030ae1a98e1b1dd6bb95fcab3ddfc9c1962bdcd47f6bcb228a376741ad9' },
-  japheth_wife: { y: 0.57, sha256: '1c1f5fcfbb5ae7228eb0b1da1d511e6f117932c2b6a4ce9a7137b7a5a0111521' },
+  japheth_wife: { y: 0.57, sha256: '0b5518a26eb9db985b6196bc3e8b6fa9dd7e355f87656ae63c0baff826940933' },
 };
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {

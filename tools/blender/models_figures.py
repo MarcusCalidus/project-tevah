@@ -1139,7 +1139,7 @@ def sash(p, body, P, PW, cfg, sm, z_mid, height, sides=14):
     dirs, _a = ring_dirs(sides)
     col = cloth_col(cfg["sash"], 7.0)
     dark_edge = col_scale(linear(cfg["sash"]), 0.78)
-    # Give extra clearance when wrapping over a belted vest, shawl tail, overwrap or apron
+    # extra clearance where it wraps over a belted vest, the shawl's ends tucked under it, an overwrap or an apron
     layer_bump = 0.025 if (cfg.get("vest") and cfg.get("vest_belted", True)) or cfg.get("shawl") or cfg.get("overwrap") or cfg.get("apron") else 0.005
     start = p.mark()
     rings = []
@@ -1740,6 +1740,23 @@ def fit_head(cfg, body):
         for kk in range(sides):
             ang = 2 * math.pi * kk / sides
             tube_v.append((math.cos(ang) * ax, ncy + math.sin(ang) * ay, z))
+    # where the head is small on a heavy neck (the Nephilim) the tube stood out of the nape by up to
+    # 2 cm, and the two surfaces showed through each other behind the neck as a jagged pale patch:
+    # wherever a ring comes out of the nape it is taken back to 6 mm inside it
+    head_tree = BVHTree.FromPolygons([Vector(tuple(v)) for v in V], [list(f) for f in F])
+    for ti in range(len(tube_v)):
+        x, y, z = tube_v[ti]
+        if y <= ncy:
+            continue
+        d = Vector((x, y - ncy, 0.0)).normalized()
+        hit = head_tree.ray_cast(Vector((0.0, ncy, z)), d, 0.3)
+        if hit[0] is None:
+            continue
+        r_head = hit[3]
+        r_tube = math.hypot(x, y - ncy)
+        if r_tube > r_head:
+            s_ = max(0.0, r_head - 0.006) / r_tube
+            tube_v[ti] = (x * s_, ncy + (y - ncy) * s_, z)
     V = np.concatenate([V, np.array(tube_v)])
     for ri in range(len(rings) - 1):
         for kk in range(sides):
@@ -2165,9 +2182,7 @@ def _sheets(cfg, spec):
     if style == "long" and cfg.get("one_lock"):
         # open hair that leaves the face and the neck free: it leaves the head behind the ears and
         # falls down the back; one broad lock comes forward over one shoulder (the one the shawl
-        # leaves free) and lies on the body from the collarbone down. Never round the face. Its locks
-        # stand out more than other hair's (no flat block behind the neck), and below the head it
-        # follows the neck and the spine, so in a stoop or a swing it lies down the back.
+        # leaves free) and lies on the body from the collarbone down. Never round the face.
         sg = 1.0 if cfg["one_lock"] == "l" else -1.0
 
         def side(a):
@@ -2194,11 +2209,11 @@ def _sheets(cfg, spec):
 
         a0, a1 = (98, 262) if sg > 0 else (-262, -98)
         return [dict(a0=a0, a1=a1, nu=15, rest=rest, drop=0.32, drop_fn=drop, t=0.022, wave=0.006, waves=1.2, rise=0.0, tip=0.08,
-                     relief=0.6, groove=1.5, spine=True)]
+                     relief=0.35, groove=1.2, back=True)]
     if style == "long":
-        return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
+        return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1, back=True)]
     if style == "wavy":
-        return [dict(a0=98, a1=262, nu=13, rest=back_rest(0.74), drop=0.2, t=0.028, wave=0.012, waves=1.8, rise=0.07, tip=0.14)]
+        return [dict(a0=98, a1=262, nu=13, rest=back_rest(0.74), drop=0.2, t=0.028, wave=0.012, waves=1.8, rise=0.07, tip=0.14, back=True)]
     if style == "shoulder":
         return [dict(a0=88, a1=272, nu=13, rest=back_rest(0.55), drop=-0.035, t=0.018, wave=0.004, waves=1.0, rise=0.02, tip=0.4)]
     if style == "tail":
@@ -2221,14 +2236,24 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
     sh_z = J["upper_arm_l"].z + 0.03
     collar = J["neck"].z - 0.012
     rest_z = collar + 0.01
-    z_end0 = sh_z - sd["drop"]
     layered = bool(cfg.get("shawl") or cfg.get("vest"))
     pad = 0.024 if layered else 0.012
     nu = sd["nu"]
     a0, a1 = math.radians(sd["a0"]), math.radians(sd["a1"])
     rng = rng_for(cfg["name"] + "sheet" + tag)
     jit = [0.6 + 0.4 * rng.random() for _ in range(nu)]
+    back = bool(sd.get("back"))
     rows = sd.get("rows", (0.0, 0.14, 0.3, 0.47, 0.64, 0.82, 1.0))
+    # everything built so far that the hair can lie on: skin, garment, sash, vest, shawl
+    body_faces = [f[0] for f in p.b.faces if f[1] in ("skin", "garment")]
+    body_tree = BVHTree.FromPolygons([Vector(v) for v in p.b.verts], [list(f) for f in body_faces])
+
+    def outermost(cz, n, reach):
+        """Distance from the point cz out to the outermost layer of the body along n, looking no
+        further out than `reach` (so an arm beside the body is never taken for a layer), or 0."""
+        hit = body_tree.ray_cast(cz + n * reach, -n, reach)
+        return reach - hit[3] if hit[0] is not None else 0.0
+
     start = p.mark()
     outer, inner = [], []
     for ri, s in enumerate(rows):
@@ -2242,7 +2267,12 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
             t_h = _hair_thick(spec, rim, a)
             drop_c = sd["drop_fn"](a) if sd.get("drop_fn") else sd["drop"]
             tip_d = max(drop_c, 0.1) if sd.get("drop_fn") else drop_c
-            z_end = sh_z - drop_c + sd["rise"] * edge ** 2 + (-sd["tip"] * tip_d * jit[ci] if lock > 0 else 0.5 * sd["tip"] * tip_d)
+            if back:
+                # long hair down the back ends in one soft rounded edge, longest in the middle, never
+                # in separate lock tips (which a bend would lift off the back one by one)
+                z_end = sh_z - drop_c + sd["rise"] * edge ** 2 - 0.4 * sd["tip"] * tip_d * (1.0 - edge ** 2)
+            else:
+                z_end = sh_z - drop_c + sd["rise"] * edge ** 2 + (-sd["tip"] * tip_d * jit[ci] if lock > 0 else 0.5 * sd["tip"] * tip_d)
             phi1 = rim + math.radians(5)
             q1 = _hair_point(H, phi1, a, _skull_radius(H, phi1, a) + t_h * 0.75 + 0.004)
             if s == 0.0:
@@ -2274,10 +2304,20 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 # the garment pushes the hair out only where the hair reaches it: above the
                 # neckline there is nothing but the neck under it
                 R_body *= smoothstep(collar + 0.03, collar - 0.005, z)
+                if back and math.cos(ang - math.pi / 2) > 0.5:
+                    # long hair down the back lies on the outermost layer under it (the shawl or the
+                    # vest where they are), never inside it, from the neck down
+                    R0, _c = _body_radius(sm, zc, ang, 0.0)
+                    lay = outermost(Vector((c[0], c[1], z)), Vector((math.cos(ang), math.sin(ang), 0.0)), R0 + 0.05)
+                    if lay > 0 and z < collar:
+                        R_body = lay + 0.009
+                    else:
+                        R_body = max(R_body, lay + 0.007)
                 R = max(math.hypot(x - c[0], y - c[1]), R_body)
                 wave = sd["wave"] * math.sin(2 * math.pi * sd["waves"] * f + 0.9 * ci + seed) * math.sin(math.pi * min(1.0, f * 1.2))
                 R_in = max(R_body - 0.003, R + wave)
-                th = sd["t"] * (1.0 + sd.get("relief", spec["relief"]) * lock * jit[ci]) * (1.0 - 0.5 * smoothstep(0.55, 1.0, f))
+                relief = sd.get("relief", spec["relief"]) * ((1.0 - smoothstep(0.45, 0.95, f)) if back else 1.0)
+                th = sd["t"] * (1.0 + relief * lock * jit[ci]) * (1.0 - 0.5 * smoothstep(0.55, 1.0, f))
                 if ri == len(rows) - 1:
                     th *= 0.35
                 n = Vector((math.cos(ang), math.sin(ang), 0.0))
@@ -2304,15 +2344,59 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
         nxt = Vector(p.b.verts[outer[len(rows) // 2][ci - int(sgn)]])
         _orient_last(p, len(rows) - 1, tuple(mid - nxt))
     X = p.verts(start)
-    W = _hair_weights(X, J, collar if sd.get("spine") else z_end0)
-    # where it lies on the cloth it moves with the cloth, so a bend or a stoop never pushes the
-    # body through it
-    F_ = _follow_weights(p.tunic_w, X)
-    for i, x in enumerate(X):
-        bl = smoothstep(collar + 0.03, collar - 0.03, x[2])
-        if bl > 0:
-            W[i] = (1.0 - bl) * W[i] + bl * F_[i]
+    if not back:
+        W = _hair_weights(X, J, sh_z - sd["drop"])
+        # where it lies on the cloth it moves with the cloth, so a bend or a stoop never pushes the
+        # body through it
+        F_ = _follow_weights(p.tunic_w, X)
+        for i, x in enumerate(X):
+            bl = smoothstep(collar + 0.03, collar - 0.03, x[2])
+            if bl > 0:
+                W[i] = (1.0 - bl) * W[i] + bl * F_[i]
+    else:
+        # long hair down the back: each point moves as the body's surface right under it moves (the
+        # head where it leaves the head, then the neck), taking only the trunk's share, so a raised
+        # arm or a hunched shoulder never lifts it; from the collar down the chest alone carries
+        # it. Graded so from the head over the neck to the chest, it stays on the back as one piece
+        # in a stoop or a swing, instead of being bent by the waist's weights under it or bridging
+        # from the head to the shoulder blades as a stiff sheet
+        W = _surface_weights(p, start, X, TRUNK)
+        cy = J["neck"].y
+        for i, x in enumerate(X):
+            bl = smoothstep(collar - 0.02, collar - 0.08, x[2]) * smoothstep(cy - 0.02, cy + 0.04, x[1])
+            if bl > 0:
+                row = np.zeros(NB)
+                row[BI["chest"]] = 1.0
+                W[i] = (1.0 - bl) * W[i] + bl * row
     p.set_weights(start, limit4(W))
+
+
+TRUNK = ("hips", "spine", "chest", "neck", "head")
+
+
+def _surface_weights(p, start, X, keep=None):
+    """Weights for points X lying over the body: those of the nearest point of the skin or the cloth
+    built so far (everything before index `start`), blended over that face's corners. With `keep`,
+    only those bones (the rest of a row goes to the chest)."""
+    V = [Vector(v) for v in p.b.verts[:start]]
+    faces = [f[0] for f in p.b.faces if f[1] in ("skin", "garment") and max(f[0]) < start]
+    tree = BVHTree.FromPolygons(V, [list(f) for f in faces])
+    Wb = np.array(p.W[:start])
+    out = np.zeros((len(X), NB))
+    for i, x in enumerate(X):
+        loc, _n, fi, _d = tree.find_nearest(Vector(tuple(x)))
+        idx = faces[fi]
+        d = np.array([(V[j] - loc).length for j in idx])
+        w = 1.0 / (d + 1e-4) ** 2
+        out[i] = (Wb[list(idx)] * w[:, None]).sum(axis=0) / w.sum()
+    if keep is not None:
+        mask = np.zeros(NB)
+        for n in keep:
+            mask[BI[n]] = 1.0
+        lost = (out * (1.0 - mask)).sum(axis=1)
+        out = out * mask
+        out[:, BI["chest"]] += lost
+    return out
 
 
 def _hair_knot(p, H, cfg, spec, hcol, seed):
