@@ -215,11 +215,13 @@ A failure at any step ends the tick, and nothing of it is kept. The player's act
 
 ## 15. When the game pauses by itself
 
-| Always | If the player's switch is on (on at the start) | Never: a notice at the edge only |
+| Always | If the player's switch for it is on | Never: a notice at the edge only |
 | --- | --- | --- |
-| an instruction panel; the commission; a design section that must be set; a stage finished and checked; a named event; Lamech's death; a disagreement beginning; a failure; the ark complete; the page hidden | a region becoming `threatened`, when it concerns a member | an alert that concerns nobody; the response to a warning; ridicule near a settlement; the worship evening's text; the smith's offer; a skill learned; no skill in focus; tools worn; the food forecast; the yearly reminder; a region safe again |
+| an instruction panel; the commission; a design section that must be set; a stage finished and checked; a named event; Lamech's death; a disagreement beginning; a failure; the ark complete; the page hidden | a region becoming `threatened`, when it concerns a member (on at the start: decision 174); a season's end (off at the start: decision 200) | an alert that concerns nobody; the response to a warning; ridicule near a settlement; the worship evening's text; the smith's offer; a skill learned; no skill in focus; tools worn; the food forecast; the yearly reminder; a region safe again |
 
 Reading a text that paused the game does not start it again: the player does. A notice that carries a text (a response, the smith's offer, an evening's topic) opens it in full.
+
+**The pause at a season's end** (decisions 200 and 201) is for a player who wants the rhythm of the turn-based game: plan, let a season run, read, plan again. Its switch is off for a new player. It is in the options, and the one notice that a game carried over from the turn-based version opens with (section 18) offers it; nothing switches it on for the player. With it on, the game pauses when a season's end has been carried out (section 14), before the first tick of the next season, and a small panel lists the notices of the season that just ended: what was built, the food, unity's word if it changed, alerts. The panel adds nothing that the notices did not tell and counts nothing new: no number of worship evenings, prayers or warning visits. Closing it does not start time: the player does, and time goes on at the speed last chosen. Where something else pauses the game at the same season's end (a named event, a disagreement, an alert that concerns a member, a failure), there is one pause, and that text comes first. The switch belongs to the controller and is kept with the options on the device, apart from saved games: it changes no rule, and the same seed with the same actions at the same ticks gives the same game with it on or off. *The lead's readings, not decided: the moment of the pause, the one pause where two fall together, and that the panel is not shown after a failure.*
 
 ## 16. Randomness and determinism
 
