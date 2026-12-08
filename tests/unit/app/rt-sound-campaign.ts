@@ -32,8 +32,10 @@ export interface Heard {
   readonly status: string;
   readonly minutes: number;
   readonly pieces: Readonly<Record<string, PieceShare>>;
-  /** The stages finished (events), and those of them that had their cue (every one but the compartments' should). */
+  /** The stages finished (events), and those of them that had their cue (`cueOwed` says which should). */
   readonly stagesFinished: readonly string[];
+  /** The stage whose end fell in the tick the ark was completed, or null: the closing begins there, and it has no cue. */
+  readonly completedWith: string | null;
   readonly cued: readonly string[];
   /** The happenings that came, by kind (`alert` only where it concerns a member). */
   readonly came: Readonly<Record<string, number>>;
@@ -83,6 +85,7 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
   let last = -1;
   let build: BuildState | undefined;
   const stagesFinished: string[] = [];
+  let completedWith: string | null = null;
   const cueAt: number[] = [];
   const came: Record<string, number> = {};
   const msPerTick = 1000 / (rt.TICKS_PER_SECOND * speed);
@@ -90,8 +93,18 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
     const view = rtEngine.view(state);
     return { id: view.currentStage, stages: view.stages.map((stage) => ({ built: stage.built, finished: stage.finished })) };
   };
+  // As `situationOf` in src/ui/rt/sound.ts reports it from the same state: a completed ark is the closing (`phase: 'complete'`). A failure
+  // is never held here: the driver returns the campaign to its restore point at once and tells the observer nothing of it, so no report
+  // with `phase: 'failed'` can be made; what follows is a return to an earlier tick, which the reports do show.
   const report = (state: RtState, texts: readonly string[]): void => {
-    const situation: RtSoundSituation = { screen: 'play', texts, ...(build ? { build } : {}), tick: state.tick, happenings: happeningsOf([...ended, ...running]) };
+    const situation: RtSoundSituation = {
+      screen: 'play',
+      texts,
+      ...(state.complete ? { phase: 'complete' as const } : {}),
+      ...(build ? { build } : {}),
+      tick: state.tick,
+      happenings: happeningsOf([...ended, ...running]),
+    };
     sound.realTime(situation);
   };
 
@@ -116,6 +129,7 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
       report(after, []);
       for (const stage of finished) {
         stagesFinished.push(stage);
+        if (after.complete) completedWith = stage;
         if (asked.filter((call) => call.id === PIECES.stageChecked).length > cues) cueAt.push(stagesFinished.length - 1);
       }
       if (events.some((event) => event.id === 'lamech_death')) {
@@ -158,10 +172,15 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
     minutes: total / 60_000,
     pieces,
     stagesFinished,
+    completedWith,
     cued: cueAt.map((index) => stagesFinished[index] ?? ''),
     came,
   };
 }
 
-/** The stages whose end should have the cue (decision 150): all but the compartments'. */
-export const cueOwed = (stages: readonly string[]): string[] => stages.filter((stage) => stage !== MOURNING_STAGE);
+/**
+ * The stages whose end is owed the cue: every one but the compartments' (decision 150: mourning only) and the one whose end falls in the
+ * tick the ark is completed (the closing begins there, with no piece in between and no cue, as in the turn-based game).
+ */
+export const cueOwed = (heard: Pick<Heard, 'stagesFinished' | 'completedWith'>): string[] =>
+  heard.stagesFinished.filter((stage) => stage !== MOURNING_STAGE && stage !== heard.completedWith);

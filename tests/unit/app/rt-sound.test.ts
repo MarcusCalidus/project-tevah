@@ -561,6 +561,8 @@ describe('the hold comes first: under a hold nothing is asked of the engine (the
   ];
   /** What a report may ask of the engine while a hold stands: the hold, and (where a screen covers the map) that no map is in view. */
   const allowed = (call: string): boolean => call === 'hold' || call === 'setScene undefined';
+  /** What begins or asks for music or a short sound: never while a hold stands, in any case below. */
+  const beginsSound = (call: string): boolean => /^(playMusic|playRotation|playInterlude|playSound|prepare)\b/.test(call);
   const cases = panels.flatMap((panel) => HAPPENINGS.flatMap((id) => (['before', 'same', 'after'] as const).map((when) => [panel.name, id, when, panel.extra] as const)));
 
   it('has a case for every instruction panel and the notes view, every happening, and the tick before, of and after (252: the review\'s 288 without `region_unsafe`, which is no happening now)', () => {
@@ -590,6 +592,7 @@ describe('the hold comes first: under a hold nothing is asked of the engine (the
     const held = t.calls.slice(mark);
     // The panel's report begins with its hold (unless it stood already), and nothing but the hold is asked while it stands.
     if (when !== 'after') expect(held[0]).toBe('hold');
+    expect(held.filter(beginsSound)).toEqual([]);
     expect(held.filter((call) => !allowed(call))).toEqual([]);
     // At the release: the release first; mourning comes back under its text that still stands, and nothing else in between is played.
     const release = t.calls.length;
@@ -599,5 +602,49 @@ describe('the hold comes first: under a hold nothing is asked of the engine (the
     expect(after[0]).toBe('release');
     const played = after.filter((call) => call.startsWith('playInterlude') || call.startsWith('playSound'));
     expect(played).toEqual(id === 'lamech_death' && when !== 'before' ? [`playInterlude "${PIECES.mourning}"`] : []);
+  });
+
+  // A panel that appears while something sounds: a piece in between, the cue, or mourning; and the closing's last panel, which also
+  // comes straight over the building music. While the hold stands, the only further calls allowed are those that stop music:
+  // `endInterlude` (a piece in between or mourning gives way), and `stopMusic` for the closing's panel (the turn-based body fades the
+  // music out until the closing's last panel has been read).
+  const SOUNDING = ['danger', 'warning', 'evening', 'market', 'cue', 'mourning'] as const;
+  type Sounding = (typeof SOUNDING)[number] | 'nothing';
+  const CLOSING: Partial<RtSoundSituation> = { screen: 'play', texts: ['instruction.did_so'], phase: 'complete' };
+  const sounding: (readonly [string, Sounding, Partial<RtSoundSituation>])[] = [
+    ...panels.flatMap((panel) => SOUNDING.map((kind) => [panel.name, kind, panel.extra] as const)),
+    ...(['nothing', ...SOUNDING] as const).map((kind) => ['closing', kind, CLOSING] as const),
+  ];
+  /** What may be asked while the hold stands where something sounded: the hold, no map in view, and what stops music. */
+  const stops = (call: string): boolean => allowed(call) || call === 'endInterlude' || call.startsWith('stopMusic');
+
+  it('has a case for every instruction panel and the notes view with each kind of piece sounding, and for the closing\'s last panel (79)', () => {
+    expect(sounding).toHaveLength(12 * 6 + 7);
+  });
+
+  it.each(sounding)('%s over %s', (_name, kind, extra) => {
+    const t = playing();
+    const start: Record<Sounding, Happening[]> = {
+      nothing: [],
+      danger: [h('alert', 19)],
+      warning: [h('warned', 19)],
+      evening: [h('evening', 19)],
+      market: [h('smith', 19)],
+      cue: [h('stage_finished', 19, 'frame')],
+      mourning: [h('lamech_death', 19)],
+    };
+    const hs = start[kind];
+    t.sound.realTime({ ...at(20, ...hs), texts: kind === 'mourning' ? [MOURNING_TEXT] : [] });
+    if (kind !== 'nothing') expect(interludes(t.calls)).toHaveLength(1);
+    t.advance(25);
+    const mark = t.calls.length;
+    t.sound.realTime({ ...at(21, ...hs), ...extra });
+    t.advance(25);
+    t.sound.realTime({ ...at(22, ...hs), ...extra });
+    const held = t.calls.slice(mark);
+    expect(held[0]).toBe('hold');
+    expect(held.filter(beginsSound)).toEqual([]);
+    expect(held.filter((call) => !stops(call))).toEqual([]);
+    if (extra === CLOSING) expect(held).toContain('stopMusic {"fadeMs":1500}');
   });
 });
