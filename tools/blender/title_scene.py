@@ -7,7 +7,9 @@ picture.
 
 The shipped picture was rendered on 2026-12-07 with the models as they were then. A run today uses
 today's models, so it will not reproduce that file bit for bit; a new render replaces the picture
-only with the maintainer's yes. The script therefore never writes into assets/: its output is a PNG
+only with the maintainer's yes. The picture shows the family's figures as they were on 2026-12-07
+(the women with head cloths), before the figures' look was changed on 2026-12-08; whether it is
+rendered again with the new figures is the maintainer's to say. The script therefore never writes into assets/: its output is a PNG
 under tools/out/ (git-ignored), and the step to the WebP is done by hand:
 
     blender --background --factory-startup --python-exit-code 1 \
