@@ -56,6 +56,23 @@ describe('what the interface reads (rules section 17)', () => {
     expect(calls.filter((x) => x === 'change')).toHaveLength(2);
   });
 
+  it('clock() gives the tick now, so that a listener of time needs no view; null without a campaign', async () => {
+    const empty = await createRtController(harness().deps);
+    expect(empty.clock().tick).toBeNull();
+    const h = harness({ fixture: 'early' });
+    const c = await createRtController(h.deps);
+    const start = c.view()?.tick ?? -1;
+    expect(c.clock().tick).toBe(start);
+    const seen: (number | null)[] = [];
+    c.subscribeTime(() => seen.push(c.clock().tick));
+    await c.dispatch({ type: 'resume' });
+    h.advance(100);
+    h.advance(100);
+    h.advance(300);
+    expect(seen).toEqual([start + 1, start + 2, start + 5]);
+    expect(c.clock().tick).toBe(c.view()?.tick);
+  });
+
   it('a listener that throws stops neither the game nor the other listeners', async () => {
     const errors: unknown[] = [];
     const h = harness({ onListenerError: (error) => errors.push(error) });

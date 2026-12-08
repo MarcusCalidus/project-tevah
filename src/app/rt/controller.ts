@@ -456,6 +456,8 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
           return no('save_unreachable');
         }
         await readKept();
+        // A record is free now: when the last write failed at the copy (every record taken), it is tried again at once.
+        if (keepFailed && campaign) save();
         return done(true);
       }
       case 'new_campaign': {
