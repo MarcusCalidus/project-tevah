@@ -956,7 +956,7 @@ function exploreTarget(sight: Sight, input: PolicyInput): RtPoint | null {
 /**
  * The skill in focus (tier 1 section 6). First what the build needs soon: the skill of the current stage and of the
  * next, each after the skill it requires; `tar_boiling` once a member gathers tar (pitch workers and the haul of raw
- * tar wait for it); `field_care` and `food_drying` once the compartments are current or next (food goes into the ark
+ * tar wait for it); `hull_coating` once a member boils (it is learned only by boiling and coating); `field_care` and `food_drying` once the compartments are current or next (food goes into the ark
  * after them). Then what speeds the most work: `felling_craft`, `log_sledges`, `field_care`, `store_keeping` once
  * storing has begun; then the later stages' skills in their order. Of these, the first that can be the focus and whose
  * practice task some member does in the plan (learning counts time at that work); if none is practised, the first
@@ -977,6 +977,11 @@ function planFocus(sight: Sight, planned: Record<MemberId, RtRoleId>): RtAction[
   for (const s of open.slice(Math.max(0, k), Math.max(0, k) + 2)) push(s.skill);
   const roles = Object.values(planned);
   if (roles.includes('tar_gatherer')) push('tar_boiling');
+  // `hull_coating` is learned by boiling and coating, and the coating cannot begin without it: learned while pitch
+  // workers still boil, or the ark can wait at the coating with all its pitch boiled and nobody practising it
+  // (measured: seed 1 with faster walking and work, compartments finished in year 37, pitch 481 in stock, the focus
+  // on `store_keeping`, and no coating in the 23 years after).
+  if (roles.includes('pitch_worker')) push('hull_coating');
   if (open.slice(Math.max(0, k), Math.max(0, k) + 2).some((s) => s.stage === 'compartments')) push('food_drying');
   for (const skill of ['felling_craft', 'log_sledges', 'field_care'] as const) push(skill);
   if (storingAllowed(sight)) push('store_keeping');
