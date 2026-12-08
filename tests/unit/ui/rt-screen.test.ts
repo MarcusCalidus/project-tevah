@@ -1121,6 +1121,54 @@ describe("a pause's own panel over a question or a text (rules section 15: these
     expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.failure', { headline: t(FAILURE_HEADLINE_KEY) }));
   });
 
+  it('a failure that comes again at the same tick, after staying and letting time run, shows its panel again, and Space starts nothing', async () => {
+    await ready();
+    // Seed 12 with nobody at work: the food runs out at tick 3000, and with the same actions again at the same tick (rules section 13).
+    const failAgain = async (): Promise<void> => {
+      for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+      await settle();
+    };
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    const first = controller.failure();
+    const tick = controller.view()?.tick;
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    await failAgain();
+    expect(controller.failure()?.failure).toEqual(first?.failure);
+    expect(controller.view()?.tick).toBe(tick);
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    expect(root.dataset['panel']).toBe('failure');
+  });
+
+  it('a design that does not match, failing again at the same tick with the same name, shows its panel again', async () => {
+    await ready();
+    // Constructed as above: the held failure is read as one of the design (seed 12 reaches none in a short run).
+    const real = controller.failure.bind(controller);
+    (controller as { failure: RtController['failure'] }).failure = () => (real() ? { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] } : null);
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(root.querySelector('.rt-notice[data-notice="design_fix:hull"]')).not.toBeNull();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()?.failure.id).toBe('design_mismatch');
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+  });
+
   it('the commission: neither Space nor Enter starts time under it', async () => {
     expect(root.dataset['panel']).toBe('commission');
     await keysStartNothing();

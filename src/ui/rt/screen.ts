@@ -376,6 +376,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (!view) return;
     forgetTheFuture(view.tick);
     lastTick = view.tick;
+    // A failure is seen only while it stands: once time ran again (or the game went back, or another came), the same failure that comes
+    // again at the same tick, with the same name, shows its panel again (rules section 13).
+    if (!controller.failure()) ui.failureSeen = null;
     const nextLayout = layoutFor(size().width, size().height);
     if (nextLayout !== layout) {
       layout = nextLayout;
