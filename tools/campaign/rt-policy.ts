@@ -201,8 +201,11 @@ function spoilage(sight: Sight): { readonly larder: number; readonly stores: num
   return { larder: kept ? RULES.LARDER_SPOILAGE_KEPT : RULES.LARDER_SPOILAGE, stores: kept ? RULES.STORES_SPOILAGE_KEPT : RULES.STORES_SPOILAGE };
 }
 
-/** Larder and stores after `seasons` season ends of eating and spoiling, as the player can work it out from the rules; from the larder as it is, or as given. */
-function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stock.larder): number {
+/**
+ * Larder and stores after `seasons` season ends of eating and spoiling, as the player can work it out from the rules; from
+ * the larder as it is, or as given. With `part`, the larder or the stores alone.
+ */
+function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stock.larder, part: 'both' | 'larder' | 'stores' = 'both'): number {
   const rate = spoilage(sight);
   let larder = from;
   let stores = sight.view.stock.stores;
@@ -213,7 +216,7 @@ function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stoc
     larder *= 1 - rate.larder;
     stores *= 1 - rate.stores;
   }
-  return larder + stores;
+  return part === 'larder' ? larder : part === 'stores' ? stores : larder + stores;
 }
 
 /** Whether larder and stores feed the household at the next `seasons` season ends, without anything carried in meanwhile. */
@@ -365,11 +368,17 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   const season = Math.floor(v.tick / SEASON_TICKS);
   // From the start: the meals of `sowing` and `growing` come before the crop; from `fallow`, also that of `fallow`.
   const bundled = sum(householdFields(sight).map((f) => f.bundled));
-  const left = foodAfter(sight, firstYear ? 2 : 3, v.stock.larder + bundled);
+  const meals = firstYear ? 2 : 3;
+  // While food can go into the ark, what the stores still lack is aimed for on top of the year's need, so the stores
+  // are not counted as food left over as well: counted twice, a household with stores of 175 planned one farmer and
+  // never filled them (measured: seed 33, 2026-12-08, every stage built by year 38, the stores at 140 to 190 until
+  // year 70 while six members waited as hewers).
+  const storing = storingAllowed(sight);
+  const left = foodAfter(sight, meals, v.stock.larder + bundled, storing ? 'larder' : 'both');
   // After a `food_out` the player plans with more margin: a quarter more for each (`Memory.foodFailures`).
   let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN * (1 + 0.25 * memory.foodFailures);
-  if (storingAllowed(sight)) {
-    const stores = v.stock.stores;
+  if (storing) {
+    const stores = foodAfter(sight, meals, v.stock.larder + bundled, 'stores');
     aim += Math.max(0, RULES.STORES_TARGET - stores) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
   }
   const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
