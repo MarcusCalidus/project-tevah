@@ -366,12 +366,17 @@ export function cropLeft(w: Working, f: RtField): number {
  * sown), `harvest` reap. What is reaped lies bundled at the field; in `harvest` the farmer carries a
  * crop load home whenever one lies bundled, and when nothing is left to reap carries in what is left.
  * In `fallow`, or when the fields need nothing: carry in what is bundled, then store if that is
- * possible, otherwise hew at the building ground, otherwise wait. In `fallow` no walk is begun that
- * could not be back at the fields when `sowing` begins, and the farmer goes to them in time.
+ * possible, otherwise hew at the building ground, otherwise wait (at home in `harvest` and `fallow`, at
+ * the fields in `sowing` and `growing`).
  * Step 21: the season's work belongs to its season. A farmer sets out only for a field whose work can
  * begin before the season ends (the walk there takes fewer ticks than are left of it); when no field of
  * the zone can be reached in time, the fields need nothing in this season. A farmer on the way decides
  * anew at a season's first tick (members.ts).
+ * Step 22 (the lead's decision of 2026-12-08), in every season but `harvest`: no walk is begun that
+ * could not be back at the fields when the next season begins, and the farmer goes to them in time
+ * (until step 22 this held in `fallow` only). A crop that lies bundled is safe, so the field's own work
+ * comes first: outside `harvest` it is fetched only when the walk to it, home with it at the loaded
+ * pace and back to the fields fits before the next season begins.
  */
 function farmer(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
@@ -407,28 +412,37 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
     if (step) return step;
   }
   // Fallow, or the fields need nothing.
-  const bundled = fetchCrop(fields.filter((f) => f.bundled > PRODUCED_MIN));
-  if (bundled) return withWhy(bundled, 'fields_need_nothing');
-  const fieldHexes = fields.map((f) => f.hex);
-  if (season === 'fallow') {
-    // Back at the fields when sowing begins: the walk there, and any walk begun, must fit in what is left of fallow.
-    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
-    const toFields = nearestWithTicks(w, m, here, fieldHexes);
-    const backFrom = (place: number): number => {
-      const there = ticksBetween(w, m, here, place);
-      const back = nearestWithTicks(w, m, place, fieldHexes);
-      return there === null || back === null ? Infinity : there + back.ticks;
-    };
-    const fits = (place: number) => backFrom(place) < left;
-    if (toFields && toFields.ticks + 1 >= left) return toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', 'fields_need_nothing');
-    if (storeAllowed(w) && storeBlocked(w) === null && fits(map.home)) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
-    if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
-    if (toFields && !fits(map.home)) return toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', 'fields_need_nothing');
+  const bundledFields = fields.filter((f) => f.bundled > PRODUCED_MIN);
+  if (season === 'harvest') {
+    // Harvest is followed by fallow, which has no work at the fields: nothing to be back for.
+    const bundled = fetchCrop(bundledFields);
+    if (bundled) return withWhy(bundled, 'fields_need_nothing');
+    if (storeAllowed(w) && storeBlocked(w) === null) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+    if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
     return idle('fields_need_nothing', true);
   }
-  if (storeAllowed(w) && storeBlocked(w) === null) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
-  if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
-  return idle('fields_need_nothing', true);
+  // Step 22, in every season but harvest: back at the fields when the next season begins. The walk
+  // there, and any walk begun, must fit in what is left of the season.
+  const fieldHexes = fields.map((f) => f.hex);
+  const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+  const toFields = nearestWithTicks(w, m, here, fieldHexes);
+  const backTo = (place: number): number => nearestWithTicks(w, m, place, fieldHexes)?.ticks ?? Infinity;
+  const fits = (place: number) => (ticksBetween(w, m, here, place) ?? Infinity) + backTo(place) < left;
+  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', 'fields_need_nothing'));
+  if (toFields && toFields.ticks + 1 >= left) return toTheFields();
+  // Step 22: a crop that lies bundled is safe, so it is fetched only when the walk to it, home with it
+  // at the loaded pace, and back to the fields fits in what is left of the season.
+  const loadedHome = (hex: number): number => {
+    const way = wayBetween(networkFor(w, m), hex, map.home);
+    return way ? wayTicks(way, LOADED_PACE) : Infinity;
+  };
+  const crop = fetchCrop(bundledFields.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) + loadedHome(f.hex) + backTo(map.home) < left));
+  if (crop) return withWhy(crop, 'fields_need_nothing');
+  if (storeAllowed(w) && storeBlocked(w) === null && fits(map.home)) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+  if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
+  // In fallow the farmer waits at home while the walk there and back fits; in sowing and growing at the fields.
+  if (season === 'fallow' && fits(map.home)) return idle('fields_need_nothing', true);
+  return toTheFields();
 }
 
 function withWhy(step: Step, why: WhyId | null): Step {

@@ -477,7 +477,9 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // lead's cure of 2026-12-08 changed the run (7c8e3ba7 before): a farmer decides anew at a season's
     // first tick and sets out only for field work that can begin before the season ends. The yes of an
     // order is the order's since the review of step 21 (each order has a `consent`); with it left out,
-    // the text still gives e31419ca.
-    expect(fnv1a(JSON.stringify(s))).toBe('81fa9f44');
+    // the text still gives e31419ca. Step 22 changed the run (81fa9f44 before): a farmer whose fields
+    // need nothing begins no walk in `sowing` or `growing` that could not be back at the fields when
+    // the next season begins (until then this held in `fallow` only).
+    expect(fnv1a(JSON.stringify(s))).toBe('14a6407a');
   });
 });
