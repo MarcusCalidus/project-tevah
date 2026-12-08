@@ -25,6 +25,7 @@ export interface Drawn {
   readonly matrix: readonly number[];
   readonly visible: boolean;
   readonly alpha: number;
+  readonly rank: number;
 }
 
 /** The part of src/render/ark.ts's ArkLayer the tests use. */

@@ -19,11 +19,15 @@ function up(layer: ArkLayer): void {
   layer.step(1);
 }
 
-/** What a layer draws, as sorted lines (order of instances aside). */
-function drawn(layer: ArkLayer): string[] {
+/**
+ * What a layer draws, as sorted lines: each instance's kit geometry, matrix, whether it shows, its
+ * alpha, and (with `order`) its place in its batch's draw order, so that where two faces lie at one
+ * depth the same one wins as after a rebuild.
+ */
+function drawn(layer: ArkLayer, order = true): string[] {
   return layer
     .drawn()
-    .map((d) => `${d.material}|${d.geometry}|${d.matrix.map((v) => v.toFixed(6)).join(',')}|${d.visible ? 1 : 0}|${d.alpha.toFixed(4)}`)
+    .map((d) => `${d.material}|${d.geometry}|${d.matrix.map((v) => v.toFixed(6)).join(',')}|${d.visible ? 1 : 0}|${d.alpha.toFixed(4)}${order ? `|${d.rank}` : ''}`)
     .sort();
 }
 
@@ -181,14 +185,14 @@ describe('a new piece comes up in place, and never at once while the player watc
     const layer = await arkLayer('high');
     focus(layer);
     layer.grow(arkInputOf(viewAt(base, a)));
-    const before = drawn(layer);
+    const before = drawn(layer, false);
     layer.grow(arkInputOf(viewAt(base, b)));
     expect(layer.growing).toBe(true);
     const start = layer.drawn().filter((d) => d.alpha < 1);
     expect(start.length).toBeGreaterThan(0);
     expect(start.every((d) => d.alpha === 0)).toBe(true);
     // What stood before still stands, unchanged.
-    const now = drawn(layer);
+    const now = drawn(layer, false);
     for (const line of before) expect(now).toContain(line);
     // Brightening never faster than CONTRIBUTING section 4 allows: at 0.39 s it is not yet up.
     // The first frame after the change may come long after the last one: the piece moves by one frame's time.

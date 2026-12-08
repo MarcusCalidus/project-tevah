@@ -313,6 +313,9 @@ export class ArkLayer {
   private primed = false;
   private input: ArkInput | null = null;
   private trimMade = 0;
+  /** The keys of the pieces wanted, in the order a fresh build places them, and each instance's place in that order, by batch. */
+  private order: string[] = [];
+  private readonly rank = new Map<BatchedMesh, Int32Array>();
   /** What the ark was last grown to: the plan, its base and the coat front's cuts. */
   private grown: { plan: ArkPlan | null; base: number; cuts: Map<number, CoatCuts> | null } | null = null;
   /** A piece began to come up since the last step. */
@@ -504,7 +507,16 @@ export class ArkLayer {
       b = new BatchedMesh(512, Math.max(verts, 64), Math.max(index, 64), material);
       b.castShadow = this.quality.shadowMap > 0;
       b.receiveShadow = true;
-      b.sortObjects = false;
+      // Drawn in the order a fresh build would have placed the instances (`reorder`), whatever ids they
+      // got: where two faces lie at one depth, the same one shows as after a rebuild.
+      b.sortObjects = true;
+      const batch = b;
+      b.customSort = (list) => {
+        const rank = this.rank.get(batch);
+        // Each item also carries its instance's id (three.js's typings leave it out).
+        const id = (item: object): number => (item as { index?: number }).index ?? 0;
+        if (rank) list.sort((x, y) => (rank[id(x)] ?? 0) - (rank[id(y)] ?? 0));
+      };
       b.perObjectFrustumCulled = true;
       b.name = `ark-${material.name || material.uuid.slice(0, 6)}`;
       this.batches.set(material, b);
@@ -550,6 +562,7 @@ export class ArkLayer {
     for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
     this.gearPlaced = [];
     this.buildGear(site);
+    this.reorder();
     // A batch keeps the bounds it had when first drawn: with gear set up elsewhere, they are made
     // again, or the new gear outside the old bounds would be culled as out of view.
     this.rebound();
@@ -622,6 +635,8 @@ export class ArkLayer {
         this.begun = true;
       }
     }
+    this.order = [...wanted.keys()];
+    this.reorder();
     if (fade) this.flagFades();
     if (added.length > 0) this.rebound();
     this.counted = null;
@@ -793,6 +808,27 @@ export class ArkLayer {
       const depth = batches.has(b) ? fadeDepth() : undefined;
       if (b.customDepthMaterial !== depth) b.customDepthMaterial = depth;
     }
+  }
+
+  /**
+   * Each instance's place in the order a fresh build places them: the ark's pieces as `wanted` lists
+   * them, then what waits to go, then the gear (a rebuild placed the gear after the ark).
+   */
+  private reorder(): void {
+    let r = 0;
+    const put = (p: Placed): void => {
+      let a = this.rank.get(p.mesh);
+      if (!a || a.length <= p.id) {
+        const b = new Int32Array(Math.max(64, p.mesh.maxInstanceCount, p.id + 1));
+        if (a) b.set(a);
+        a = b;
+        this.rank.set(p.mesh, a);
+      }
+      a[p.id] = r++;
+    };
+    for (const key of this.order) for (const p of this.live.get(key)?.placed ?? []) put(p);
+    for (const key of this.leaving) for (const p of this.live.get(key)?.placed ?? []) put(p);
+    for (const p of this.gearPlaced) put(p);
   }
 
   /** Each batch's bounds made again from what it now holds (a batch keeps the bounds it was first drawn with: bounds.ts). */
@@ -975,10 +1011,11 @@ export class ArkLayer {
   /**
    * What the ark draws now, piece by piece, in no particular order: for each instance its batch's
    * material, its geometry, its matrix, whether it shows and its alpha; for each trimmed coat its
-   * material, its vertices and whether it shows. (For the unit tests: the same ark, however reached.)
+   * material, its vertices and whether it shows; for an instance also its place in the draw order
+   * of its batch (-1 for a trimmed coat). (For the unit tests: the same ark, however reached.)
    */
-  drawn(): { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number }[] {
-    const out: { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number }[] = [];
+  drawn(): { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number; rank: number }[] {
+    const out: { material: string; geometry: string; matrix: readonly number[]; visible: boolean; alpha: number; rank: number }[] = [];
     // A batch's geometry by its id there, named as the kit names it (ids follow the order of first use).
     const named = new Map<string, string>();
     for (const [g, id] of this.geometryIds) named.set(`${this.batch(this.materialOf.get(g) as Material).uuid}:${id}`, this.labels.get(g) ?? '?');
@@ -988,7 +1025,7 @@ export class ArkLayer {
       for (const p of e.placed) {
         p.mesh.getMatrixAt(p.id, mat);
         p.mesh.getColorAt(p.id, col);
-        out.push({ material: (p.mesh.material as Material).name, geometry: named.get(`${p.mesh.uuid}:${p.mesh.getGeometryIdAt(p.id)}`) ?? '?', matrix: [...mat.elements], visible: p.mesh.getVisibleAt(p.id), alpha: col.w });
+        out.push({ material: (p.mesh.material as Material).name, geometry: named.get(`${p.mesh.uuid}:${p.mesh.getGeometryIdAt(p.id)}`) ?? '?', matrix: [...mat.elements], visible: p.mesh.getVisibleAt(p.id), alpha: col.w, rank: this.rank.get(p.mesh)?.[p.id] ?? -2 });
       }
       for (const mesh of e.meshes) {
         const pos = mesh.geometry.getAttribute('position');
@@ -997,7 +1034,7 @@ export class ArkLayer {
         for (let i = 0; i < pos.count; i++) sum += pos.getX(i) * 1.7 + pos.getY(i) * 3.1 + pos.getZ(i) * 5.3;
         let alpha = 1;
         for (let i = 0; i < col4.count; i++) alpha = Math.min(alpha, col4.getW(i));
-        out.push({ material: (mesh.material as Material).name, geometry: `trim:${pos.count}:${sum.toFixed(4)}`, matrix: [...mesh.matrix.elements], visible: mesh.visible, alpha });
+        out.push({ material: (mesh.material as Material).name, geometry: `trim:${pos.count}:${sum.toFixed(4)}`, matrix: [...mesh.matrix.elements], visible: mesh.visible, alpha, rank: -1 });
       }
     }
     return out;
