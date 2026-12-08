@@ -965,9 +965,13 @@ class Player {
         if (!away(m)) open[m.role] -= 1;
       }
     }
+    // In `fallow`, when the farming year is decided, Noah does not keep a role in a zone: he runs the errands, and a
+    // field whose only farmer is away on one goes unsown (measured: seed 11, year 26, Noah the only farmer, away to warn
+    // in `growing`, 10 food reaped; the household failed with `food_out`). He takes it again below if nobody else is free.
+    const keeps = (m: RtViewMember) => !(anew && v.season === 'fallow' && m.id === ERRAND_RUNNER && m.role !== null && ZONE_ROLES.includes(m.role));
     for (const m of v.members) {
       if (planned[m.id]) continue;
-      if (m.role !== null && open[m.role] > 0) {
+      if (m.role !== null && open[m.role] > 0 && keeps(m)) {
         planned[m.id] = m.role;
         open[m.role] -= 1;
       } else {
