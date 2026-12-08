@@ -125,6 +125,24 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Open for the maintainer:** U62, the storekeeper first: there the engine and the approved rules differ.
 
+## 2026-12-08 · Step 31a, the notes of the game in real time and "How to play" (content check: open questions 32 to 38)
+
+**What it is.** The texts of phase 3 that tell a game assumption (`docs/rtwp-plan.md` section 6, "Texts"; `docs/rtwp-rules.md` section 21): the notes view's entries for what the game in real time assumes, the entries and lines that a game in real time no longer makes true, and "How to play" in both languages. Written by the `content` agent on the lead's contract (branch `step/31a-rtwp-notes`). **Reviewed before it was pushed**, twice, by the `reviewer` agent for its shape against CONTRIBUTING section 1, and corrected (CLAUDE.md, "Texts and notes about scripture are reviewed before they are pushed").
+
+**Ten new entries of the notes view**, each a game assumption, in English and German, each `needs-check`: that years pass in minutes (`time_lapse`); standing roles; work zones; walking; errands; the household's standing routine; the alert and the call home; pausing and the speeds; the landscape; and the sheep in the title picture (decision 186). Where an entry names what the account says, it gives the reference and tells nothing the verses do not; where the account is silent, it says so and calls the rule the game's own.
+
+**Changed, and `needs-check` again:** the entries on the seasons, on disagreements, on rest and comfort and on going back (its title is now "Going back"), and two of the disagreement event's three texts, which spoke of "this season" as a plan for one season. Fifteen items are open in `docs/content-check.md` (the ten new entries and these five); while they are, the game marks them "not yet checked" and the title says that the content has not yet been checked (CONTRIBUTING section 1).
+
+**Read and left as cleared.** Every line of the content was read against the rules of the game in real time. Eight entries of the notes view whose rule changed still hold word for word and were not touched; rules section 21 says which entries changed and which were read and left. Two sentences the maintainer had cleared drew a doubt from the reviewer (the seasons "of Noah's time"; quarrels in the household). The lead left both as cleared, because only the maintainer clears or changes a cleared sentence, and listed the doubt as open questions 37 and 38; the verses the reviewer named for its doubt were named from its memory and were not looked up, and the questions say so.
+
+**"How to play"** for the game in real time, in English (`docs/how-to-play.rt.md`) and German (`docs/how-to-play.rt.de.md`). Both carry a comment at the top that they get their last pass when the other screens exist (steps 29b and 29c), and nothing links to them yet: the turn-based game is still the game.
+
+**Not changed in this step, and why.** The four failure texts end with "The season starts again." In real time a failure goes back to a restore point and the panel's own line says where the game now stands, so the sentence is no longer exact for a member in danger. The turn-based game still shows these texts and its tests pin them; the lead's choice is to drop the sentence in the step that removes the turn-based game (step 32), and the proposals are kept in the agent's list for that step.
+
+**Test status** (the lead's run on commit df07cfb): the string check and the content check clean; the unit tests of the texts, the references, the shared wordings and the interface with the notes view green (11 files, 165 tests); a fresh build; the browser tests of the screens, the notes view among them, green on the desktop project (71 tests). The whole gate runs in CI on the pull request.
+
+**Open for the maintainer:** the fifteen items in `docs/content-check.md`, with open questions 32 to 38.
+
 ## 2026-12-08 · Step 22b, the balance of the game in real time: decisions 192 to 194 built, the values set, sixty campaigns complete (U57, U58)
 
 **What it is.** The step that makes the build fit. The night's first measurement (the entry of step 22 below, U52) had no campaign completing within 60 years; the maintainer chose a year of four minutes, straight walks inside a zone and that no land is ever cut off (decisions 192 to 194). This step builds the three, sets the values, cures the harness's stand-in player and measures. The simulation by the `sim-core` agent (branch `step/22b-rtwp-balance`), the harness by the `test-harness` agent (`step/22d-rtwp-harness`, which holds both and is the branch of the pull request), the measurements and the proposals by the `balance` agent, which changes no value itself.

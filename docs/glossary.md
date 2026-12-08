@@ -22,6 +22,9 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
+| time lapse | Zeitraffer (title: „Im Zeitraffer“) | working | `note.assumption.time_lapse` (step 31a) |
+| place of work (in the notes, for a work zone) | Arbeitsort | working | `note.assumption.work_zones`, `.standing_roles`, `.walking`; as the play screen's „Arbeitsort“ |
+| title picture | Titelbild | working | `note.assumption.title_picture_sheep` (decision 186) |
 
 ## Terms from the account
 
