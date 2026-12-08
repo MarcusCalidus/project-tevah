@@ -7,7 +7,8 @@
  * feller, tar pits for a tar gatherer, the household's fields for a farmer, woods and tar pits where a hauler fetches from), the
  * unexplored land next to explored land for exploring, and the explored settlements (those with a smith for a visit to the smith). Land of
  * one kind in one region is one place where its pieces lie close together, and several where they lie apart; then each is named with its
- * direction from home.
+ * direction from home. Unexplored land is only "unexplored land" with its direction from home (as on the turn-based screen, tier 1
+ * section 21): nothing about it (its region, whether it is water) names it or decides whether it is listed.
  */
 import { regionInKey } from '../../i18n/keys.ts';
 import { getMap, neighbours, rt } from '../../sim/index.ts';
@@ -86,11 +87,10 @@ function grouped(hexes: readonly number[]): readonly Group[] {
   return groups;
 }
 
-type Kind = 'woods' | 'tarpit' | 'edge';
+type Kind = 'woods' | 'tarpit';
 const KIND_KEYS = {
   woods: { plain: 'ui.rt.place.woods', toward: 'ui.rt.place.woods_toward' },
   tarpit: { plain: 'ui.rt.place.tarpit', toward: 'ui.rt.place.tarpit_toward' },
-  edge: { plain: 'ui.rt.place.edge', toward: 'ui.rt.place.edge_toward' },
 } as const satisfies Record<Kind, { plain: Said['key']; toward: Said['key'] }>;
 
 /** Places named by kind and region; where a region has more than one place of the kind, each also says which way it lies from home. */
@@ -128,18 +128,28 @@ export function zonePlaces(view: Pick<RtView, 'explored'>, role: RtRoleId): read
   }
 }
 
-/** The places to explore: unexplored land that is no water, next to explored land. */
+/**
+ * The places to explore: for each direction from home, the piece of unexplored land next to explored land that lies nearest home. Only
+ * what is explored decides which: whether the order can be given there is the controller's answer.
+ */
 export function explorePlaces(view: Pick<RtView, 'explored'>): readonly Place[] {
   const map = getMap();
-  const edge = new Set<number>();
+  const home = rt.centreOf(map.home);
+  const nearest = new Map<Direction, number>();
   for (const hex of map.hexes) {
     if (!explored(view, hex.index)) continue;
     for (const next of neighbours(hex.index)) {
-      const there = map.hexes[next];
-      if (there && !explored(view, next) && there.terrain !== 'water') edge.add(next);
+      if (explored(view, next) || !map.hexes[next]) continue;
+      const direction = directionFromHome(rt.centreOf(next));
+      const best = nearest.get(direction);
+      const far = (hex: number): number => rt.distanceMm(rt.centreOf(hex), home);
+      if (best === undefined || far(next) < far(best) || (far(next) === far(best) && next < best)) nearest.set(direction, next);
     }
   }
-  return named(grouped([...edge]), () => 'edge');
+  return DIRECTIONS.flatMap((direction) => {
+    const hex = nearest.get(direction);
+    return hex === undefined ? [] : [{ id: `edge:${direction}`, label: said('ui.rt.place.edge_dir', { direction: said(DIRECTION_KEYS[direction]) }), point: rt.centreOf(hex) }];
+  });
 }
 
 /** The explored settlements, for a warning; only those with a smith for a visit to the smith. */
@@ -153,16 +163,48 @@ export function settlementPlaces(view: Pick<RtView, 'explored'>, smithsOnly: boo
   });
 }
 
-/** Where a member works, in words: the zone's land, or the ark site or home for a role without a zone. */
+/** Where a member works, as a place standing by itself (the overview's list): the zone's land, or the ark site or home for a role without a zone. */
 export function workPlace(role: RtRoleId | null, zone: RtPoint | null): Said {
   if (role === null) return said('ui.rt.place.home');
   const land = ROLE_LAND[role];
   if (land === null) return said(role === 'storekeeper' ? 'ui.rt.place.home' : 'ui.rt.place.ark');
-  if (zone === null) return said(land === 'fields' ? 'ui.rt.place.fields' : 'ui.rt.place.any_pile');
+  if (zone === null || land === 'fields') return said(land === 'fields' ? 'ui.rt.place.fields' : 'ui.rt.place.any_pile');
+  return zoneLabel(zone);
+}
+
+/** Where a member works, as a sentence of its own (the member's panel). */
+export function workLine(role: RtRoleId, zone: RtPoint | null): Said {
+  const land = ROLE_LAND[role];
+  // The storekeeper stores the food from the larder at home (the engine plays no walk to the ark).
+  if (land === null) return said(role === 'storekeeper' ? 'ui.rt.member.works_home' : 'ui.rt.member.works_ark');
+  if (land === 'fields') return said('ui.rt.member.works_fields');
+  if (zone === null) return said('ui.rt.member.works_any_pile');
+  return said('ui.rt.member.works_at', { place: zoneLabel(zone) });
+}
+
+/** A work zone's land by name: the woods or the tar pit and its region. */
+function zoneLabel(zone: RtPoint): Said {
   const map = getMap();
   const hex = rt.hexAt(zone);
   const region = map.hexes[hex]?.region ?? 'home_valley';
-  if (land === 'fields') return said('ui.rt.place.fields');
-  const key = map.tarpits.includes(hex) ? 'ui.rt.place.tarpit' : 'ui.rt.place.woods';
-  return said(key, { region_in: said(regionInKey(region)) });
+  return said(map.tarpits.includes(hex) ? 'ui.rt.place.tarpit' : 'ui.rt.place.woods', { region_in: said(regionInKey(region)) });
 }
+
+/** The heading of a list of places: one line for each kind of list. */
+export function listHeading(list: { readonly kind: 'role'; readonly role: RtRoleId } | { readonly kind: 'order'; readonly order: 'explore' | 'warn' | 'visit_smith' }): Said {
+  if (list.kind === 'order') return said(LIST_ORDER_KEYS[list.order]);
+  return said(LIST_ROLE_KEYS[list.role] ?? 'ui.rt.member.list_hauler');
+}
+
+const LIST_ORDER_KEYS = { explore: 'ui.rt.member.list_explore', warn: 'ui.rt.member.list_warn', visit_smith: 'ui.rt.member.list_visit_smith' } as const satisfies Record<string, Said['key']>;
+/** Only roles with a zone have a list. */
+const LIST_ROLE_KEYS: Readonly<Record<RtRoleId, Said['key'] | null>> = {
+  feller: 'ui.rt.member.list_feller',
+  hauler: 'ui.rt.member.list_hauler',
+  hewer: null,
+  joiner: null,
+  tar_gatherer: 'ui.rt.member.list_tar_gatherer',
+  pitch_worker: null,
+  farmer: 'ui.rt.member.list_farmer',
+  storekeeper: null,
+};

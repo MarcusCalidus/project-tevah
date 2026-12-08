@@ -8,10 +8,13 @@ import type { RtView } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import type { RtCtx } from './ctx.ts';
 
+/** An updater of a line of the side card: on every change (`full`) and on every tick. */
+export type Live = (view: RtView, full: boolean) => void;
+
 /** What a part of the side card hands back: its nodes, and the updaters of the lines that time drives. */
 export interface SideContent {
   readonly nodes: readonly Node[];
-  readonly live: readonly ((view: RtView) => void)[];
+  readonly live: readonly Live[];
   /** The name of the card for a screen reader. */
   readonly label: string;
 }
@@ -22,11 +25,19 @@ export interface SideCard {
   update(view: RtView, full: boolean): void;
 }
 
-export function buildSide(ctx: RtCtx, parts: { readonly key: (view: RtView) => string; readonly build: (view: RtView) => SideContent | null }): SideCard {
+export function buildSide(
+  ctx: RtCtx,
+  parts: { readonly key: (view: RtView) => string; readonly build: (view: RtView) => SideContent | null; readonly alerts?: HTMLElement },
+): SideCard {
   const card = h('section', 'frame rt-side');
   card.hidden = true;
+  // The content is built into a box of its own; under it, the alerts that name members (seen in the card on the layouts where the card
+  // hides the notices: mid, narrow, phone).
+  const content = h('div', 'rt-side-content');
+  card.append(content);
+  if (parts.alerts) card.append(parts.alerts);
   let shown = '';
-  let live: readonly ((view: RtView) => void)[] = [];
+  let live: readonly Live[] = [];
 
   function update(view: RtView, full: boolean): void {
     if (full) {
@@ -34,19 +45,19 @@ export function buildSide(ctx: RtCtx, parts: { readonly key: (view: RtView) => s
       if (key !== shown) {
         shown = key;
         let label = '';
-        redraw(card, () => {
-          const content = parts.build(view);
-          live = content?.live ?? [];
-          label = content?.label ?? '';
-          return content?.nodes ?? [];
+        redraw(content, () => {
+          const built = parts.build(view);
+          live = built?.live ?? [];
+          label = built?.label ?? '';
+          return built?.nodes ?? [];
         });
-        card.hidden = live.length === 0 && card.childNodes.length === 0;
+        card.hidden = live.length === 0 && content.childNodes.length === 0;
         card.dataset['kind'] = ctx.ui.side?.kind ?? '';
         if (label) card.setAttribute('aria-label', label);
         else card.removeAttribute('aria-label');
       }
     }
-    for (const run of live) run(view);
+    for (const run of live) run(view, full);
   }
 
   return { node: card, update };

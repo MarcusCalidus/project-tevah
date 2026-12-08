@@ -13,7 +13,7 @@ import { button, h } from '../dom.ts';
 import type { RtCtx } from './ctx.ts';
 import { say } from './keys.ts';
 import { workPlace } from './places.ts';
-import type { SideContent } from './side.ts';
+import type { Live, SideContent } from './side.ts';
 import { setText } from './strip.ts';
 
 /** Every way of holding the evening the player can add to the rotation: each format, and preparing once for each topic. */
@@ -32,7 +32,7 @@ export function drawerKey(view: RtView): string {
 }
 
 export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
-  const live: ((view: RtView) => void)[] = [];
+  const live: Live[] = [];
   const head = h('div', 'frame-head rt-side-head');
   const title = h('h2', 'hud-h', t('ui.rt.drawer.title'));
   title.tabIndex = -1;

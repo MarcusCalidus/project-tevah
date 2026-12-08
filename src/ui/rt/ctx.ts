@@ -74,12 +74,17 @@ export type Side =
 /** What hangs from the strip: a stock's name and amount, the unity word's hint, the saving state. */
 export type Popover = `stock:${ResourceId}` | 'unity' | 'saving' | null;
 
-/** A question before an action is taken (the player's yes for land under threat, the note about several warners). */
+/**
+ * A question before an action is taken: the player's yes for land under threat (rules section 6), and what the game says when several go
+ * to warn and the family is not prepared (decision 64). Yes and No stand as equals.
+ */
 export interface Question {
-  /** What is said before the action is taken: one line, or two where two notes apply. */
+  /** What is said before the action is taken: a line for each region under threat, then the rest. */
   readonly lines: readonly Said[];
   readonly yes: Said;
   readonly action: RtControllerAction;
+  /** What follows once the action was taken (the list of places closes). */
+  readonly after?: () => void;
 }
 
 /** The interface's own state. Nothing of the game. */
@@ -87,15 +92,15 @@ export interface RtUiState {
   side: Side;
   popover: Popover;
   question: Question | null;
-  /** The text of the last refusal, shown at the edge until it is dismissed. */
-  refusal: string | null;
-  /** A note the game says after an order was given (several warners and the family not prepared), shown at the edge until it is dismissed. */
-  note: Said | null;
+  /** The last refusal in words, shown at the edge until it is dismissed (kept as keys, so that it follows a change of language). */
+  refusal: Said | null;
+  /** The failure whose panel the player closed by staying where the game went back to (`failureId`); it stays held until time runs again. */
+  failureSeen: string | null;
   /** The pause panels that were closed, by the pause they belong to (`pauseId`). */
   readonly closed: Set<string>;
   /** The notices the player dismissed, by their id. */
   readonly dismissed: Set<string>;
-  /** The events of the season so far that a notice may tell, in order. */
+  /** The events that a notice tells, in order, until each is dismissed (or the oldest plain ones give way, `notices.ts`). */
   events: TickedEvent[];
   /** How far the start's texts have been read: the commission's intro, then the instruction panels. */
   commissionStep: number;

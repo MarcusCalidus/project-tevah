@@ -215,6 +215,42 @@
   outline: none;
 }
 
+/* The card's content lies in a box of its own (rebuilt when what it shows changed); its head and body are the card's rows. */
+.rt-side-content {
+  display: contents;
+}
+
+/* The alerts that name members, at the foot of the card, on the layouts where an open card hides the notices (mid, narrow, phone). */
+.rt-side-alerts {
+  display: none;
+}
+
+.rt-play:is([data-layout='mid'], [data-layout='narrow'], [data-layout='phone']) .rt-side-alerts:not([hidden]) {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40dvh;
+  padding: 6px 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 3px solid var(--ui-rim);
+}
+
+/*
+ * On a phone the card is low: the copy in it keeps only who is in danger and the call home, in one row; its title and line stand in the
+ * notice at the edge once the card is closed.
+ */
+.rt-play[data-layout='phone'] .rt-side-alerts .rt-notice {
+  flex-flow: row wrap;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.rt-play[data-layout='phone'] .rt-side-alerts .rt-notice > :is(.t, .rt-notice-head) {
+  display: none;
+}
+
 .rt-side-body {
   display: flex;
   flex-direction: column;
@@ -424,6 +460,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.rt-named[data-many='true'] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 
 .rt-named-label {

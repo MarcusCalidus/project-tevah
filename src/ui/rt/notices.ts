@@ -1,17 +1,21 @@
 /**
  * The notices at the edge of the screen, each with something to do: an open alert with the members it names (each opens that member's
- * panel) and the call home; the part of the design that is needed; no skill in focus; the carried-over game; a refusal or a note after
- * an order; and the events of the season that pause nothing (a word of unity, a stage finished, tools worn, a response to a warning),
- * each to be read in full or dismissed. A notice says only what the view, the events or the controller tell (docs/rtwp-plan.md
+ * panel) and the call home; the part of the design that is needed, or that must be corrected after a failure; no skill in focus; the
+ * carried-over game; a refusal; and the events that pause nothing (a word of unity, a stage finished, tools worn, a response to a
+ * warning), each to be read in full or dismissed. A notice says only what the view, the events or the controller tell (docs/rtwp-plan.md
  * section 6); the forecast of food is not in the view, so there is no notice for it yet.
+ *
+ * A notice stays until the player dismisses it or it is no longer true (a region's state changed again, a set of tools is in another
+ * condition). The column scrolls inside itself. Only beyond `MAX_PLAIN` notices of events do the oldest plain ones give way: never one
+ * that holds the focus, never an alert, never one that asks for something (tools to be repaired).
  *
  * Kept by id: a notice that stays keeps its node, and only notices that came or went are added or taken out.
  */
-import type { TickedEvent } from '../../app/rt-interface.ts';
-import { t } from '../../i18n/index.ts';
+import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
+import { getLanguage, t } from '../../i18n/index.ts';
 import { memberKey, regionInKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
-import type { MemberId, RegionId, RtView } from '../../sim/index.ts';
+import type { MemberId, RegionId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { glyph } from '../play/glyphs.ts';
 import type { RtCtx } from './ctx.ts';
@@ -21,7 +25,7 @@ import type { Said } from './keys.ts';
 import { eventLine, isTextEvent } from './logic.ts';
 
 /** Events told in a notice of their own: those that pause nothing and are not shown otherwise (an alert has its own notice). */
-const EVENT_NOTICES: ReadonlySet<string> = new Set([
+export const EVENT_NOTICES: ReadonlySet<string> = new Set([
   'region_unsafe',
   'region_safe',
   'stage_finished',
@@ -38,21 +42,21 @@ const EVENT_NOTICES: ReadonlySet<string> = new Set([
   'worship',
 ]);
 
-/** How many notices of events stand at once: the newest. */
-const MAX_EVENT_NOTICES = 3;
+/** Beyond this many plain notices of events, the oldest give way. */
+export const MAX_PLAIN = 8;
 
 export type NoticeAction =
   | { readonly kind: 'recall'; readonly region: RegionId }
   | { readonly kind: 'member'; readonly member: MemberId }
   | { readonly kind: 'read'; readonly event: TickedEvent }
-  | { readonly kind: 'smith' }
+  | { readonly kind: 'smith'; readonly set: ToolSet }
   | { readonly kind: 'carried_pause' }
   | { readonly kind: 'dismiss' };
 
 export interface NoticeModel {
   /** Stable while the notice stands. */
   readonly id: string;
-  readonly kind: 'refusal' | 'note' | 'alert' | 'carried' | 'design' | 'focus' | 'event';
+  readonly kind: 'alert' | 'carried' | 'design' | 'design_fix' | 'focus' | 'event';
   readonly title: Said;
   readonly line: Said | null;
   /** The members an alert names, each a button to their panel. */
@@ -60,28 +64,58 @@ export interface NoticeModel {
   readonly actions: readonly { readonly action: NoticeAction; readonly label: Said; readonly primary?: boolean; readonly pressed?: boolean }[];
 }
 
-/** Events kept for the notices: the newest, of the kinds told in a notice, not dismissed. */
-export function eventNotices(events: readonly TickedEvent[], dismissed: ReadonlySet<string>): readonly TickedEvent[] {
-  return events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e))).slice(-MAX_EVENT_NOTICES);
+export const eventNoticeId = (e: TickedEvent): string => `event:${e.tick}:${e.event.id}:${JSON.stringify(e.event.params)}`;
+
+/** Whether what an event's notice says is still true in the view: a region's new state, a set of tools' condition, unity's word. */
+function stillTrue(view: RtView, e: TickedEvent): boolean {
+  const region = view.regions.find((r) => r.id === e.event.params['region']);
+  switch (e.event.id) {
+    case 'region_unsafe':
+      return region?.status === 'unsafe';
+    case 'region_safe':
+      return region?.status === 'safe';
+    case 'tools_worn':
+      return view.tools[e.event.params['set'] as ToolSet] === e.event.params['condition'];
+    case 'unity_word':
+      return view.unity === e.event.params['word'];
+    default:
+      return true;
+  }
 }
 
-export const eventNoticeId = (e: TickedEvent): string => `event:${e.tick}:${e.event.id}:${JSON.stringify(e.event.params)}`;
+/** Whether an event's notice asks the player for something (and so never gives way to newer ones). */
+const asks = (e: TickedEvent): boolean => e.event.id === 'tools_worn';
+
+/**
+ * The events whose notices stand, in order: those of the kinds told in a notice that are not dismissed and still true; beyond `MAX_PLAIN`
+ * plain ones, the oldest plain ones give way, except the one that holds the focus.
+ */
+export function eventNotices(view: RtView, events: readonly TickedEvent[], dismissed: ReadonlySet<string>, focused: string | null = null): readonly TickedEvent[] {
+  const standing = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  let over = standing.filter((e) => !asks(e)).length - MAX_PLAIN;
+  return standing.filter((e) => {
+    if (over <= 0 || asks(e) || eventNoticeId(e) === focused) return true;
+    over--;
+    return false;
+  });
+}
 
 export interface NoticeInputs {
   readonly view: RtView;
-  readonly refusal: string | null;
-  readonly note: Said | null;
   readonly carried: boolean;
   readonly carriedPause: boolean;
   readonly events: readonly TickedEvent[];
   readonly dismissed: ReadonlySet<string>;
+  /** The failure held, once the player has closed its panel by staying where the game went back to: its design section must be corrected. */
+  readonly failureSeen: HeldFailure | null;
+  /** The id of the notice that holds the focus, if one does. */
+  readonly focused: string | null;
 }
 
 export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   const { view } = input;
   const list: NoticeModel[] = [];
   const dismiss = { action: { kind: 'dismiss' as const }, label: said('ui.hud.dismiss') };
-  if (input.note) list.push({ id: 'note', kind: 'note', title: said('ui.order.warn'), line: input.note, named: [], actions: [dismiss] });
   for (const alert of view.alerts) {
     list.push({
       id: `alert:${alert.region}`,
@@ -91,6 +125,10 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       named: alert.members,
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
+  }
+  const fix = input.failureSeen?.failure.id === 'design_mismatch' ? (input.failureSeen.failure.params['section'] as SectionId | undefined) : undefined;
+  if (fix) {
+    list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [] });
   }
   if (input.carried) {
     list.push({
@@ -118,12 +156,12 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
     list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [dismiss] });
   }
-  for (const ticked of eventNotices(input.events, input.dismissed)) {
+  for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused)) {
     const found = eventLine(ticked.event);
     if (!found) continue;
     const actions: NoticeModel['actions'][number][] = [];
     if (isTextEvent(ticked.event)) actions.push({ action: { kind: 'read', event: ticked }, label: said('ui.rt.notice.open_text') });
-    if (ticked.event.id === 'tools_worn') actions.push({ action: { kind: 'smith' }, label: said('ui.rt.notice.tools_go') });
+    if (ticked.event.id === 'tools_worn') actions.push({ action: { kind: 'smith', set: ticked.event.params['set'] as ToolSet }, label: said('ui.rt.notice.tools_go') });
     actions.push(dismiss);
     list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.line, named: [], actions });
   }
@@ -132,7 +170,9 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
 
 export interface Notices {
   readonly node: HTMLElement;
-  update(input: NoticeInputs): void;
+  /** The alerts that name members, for the side card on the layouts where it hides the notices (mid, narrow, phone). */
+  readonly sideAlerts: HTMLElement;
+  update(input: NoticeInputs, refusal: Said | null): void;
 }
 
 export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: NoticeAction) => void): Notices {
@@ -143,14 +183,18 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
   const list = h('div', 'rt-notice-list');
   list.dataset['scroll'] = 'notices';
   box.append(refusal, list);
+  const sideAlerts = h('div', 'rt-side-alerts');
+  sideAlerts.hidden = true;
   const shown = new Map<string, { node: HTMLElement; key: string }>();
+  const shownSide = new Map<string, { node: HTMLElement; key: string }>();
 
-  function render(notice: NoticeModel): HTMLElement {
+  function render(notice: NoticeModel, prefix: string): HTMLElement {
     const node = h('article', `frame rt-notice is-${notice.kind}`);
-    node.dataset['notice'] = notice.id;
+    // The copy in the side card is a notice of its own name, so that each is found once.
+    node.dataset['notice'] = prefix === 'notice:' ? notice.id : `side:${notice.id}`;
     const head = h('div', 'rt-notice-head');
     const icon = h('span', 'ico');
-    icon.append(notice.kind === 'alert' ? rtGlyph('danger') : glyph(notice.kind === 'design' ? 'design' : notice.kind === 'focus' ? 'skills' : 'note'));
+    icon.append(notice.kind === 'alert' ? rtGlyph('danger') : glyph(notice.kind === 'design' || notice.kind === 'design_fix' ? 'design' : notice.kind === 'focus' ? 'skills' : 'note'));
     head.append(icon, h('b', undefined, say(notice.title)));
     node.append(head);
     if (notice.line) node.append(h('p', 't', say(notice.line)));
@@ -158,16 +202,18 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
       const names = h('div', 'rt-named');
       names.setAttribute('role', 'group');
       names.setAttribute('aria-label', t('ui.rt.notice.named'));
+      // From three names on, one column: two rows of buttons whose gaps line up would make a plus sign.
+      names.dataset['many'] = String(notice.named.length >= 3);
       names.append(h('span', 'rt-named-label', t('ui.rt.notice.named')));
       for (const member of notice.named) {
-        names.append(button(t(memberKey(member)), () => handle(notice, { kind: 'member', member }), { className: 'btn rt-named-member', focus: `notice:${notice.id}:${member}` }));
+        names.append(button(t(memberKey(member)), () => handle(notice, { kind: 'member', member }), { className: 'btn rt-named-member', focus: `${prefix}${notice.id}:${member}` }));
       }
       node.append(names);
     }
     if (notice.actions.length > 0) {
       const row = h('div', 'rt-notice-actions');
       for (const [index, entry] of notice.actions.entries()) {
-        const options = { className: entry.primary ? 'btn btn-primary' : 'btn', focus: `notice:${notice.id}:${index}` };
+        const options = { className: entry.primary ? 'btn btn-primary' : 'btn', focus: `${prefix}${notice.id}:${index}` };
         row.append(button(say(entry.label), () => handle(notice, entry.action), entry.pressed === undefined ? options : { ...options, pressed: entry.pressed }));
       }
       node.append(row);
@@ -175,41 +221,48 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     return node;
   }
 
-  function update(input: NoticeInputs): void {
-    refusal.hidden = input.refusal === null;
-    if (input.refusal !== null) {
-      const text = `${t('ui.hud.notice_refused')}\n${input.refusal}`;
-      if (refusal.dataset['text'] !== text) {
-        refusal.dataset['text'] = text;
-        refusal.replaceChildren(h('b', undefined, t('ui.hud.notice_refused')), h('span', 't', input.refusal), h('small', 'rt-notice-dismiss', t('ui.hud.dismiss')));
-      }
-    }
-    const models = noticeModels(input);
+  /** Puts the notices into a host by id: a notice that stays keeps its node, one whose words changed is drawn again with the focus kept. */
+  function reconcile(host: HTMLElement, shownHere: Map<string, { node: HTMLElement; key: string }>, models: readonly NoticeModel[], prefix: string): void {
     const keep = new Set(models.map((m) => m.id));
-    for (const [id, entry] of shown) {
+    for (const [id, entry] of shownHere) {
       if (!keep.has(id)) {
         entry.node.remove();
-        shown.delete(id);
+        shownHere.delete(id);
       }
     }
-    let before: Node | null = list.firstChild;
+    let before: Node | null = host.firstChild;
     for (const model of models) {
-      const key = JSON.stringify([model.title, model.line, model.named, model.actions.map((a) => [a.label, a.pressed])]);
-      let entry = shown.get(model.id);
+      const key = JSON.stringify([getLanguage(), model.title, model.line, model.named, model.actions.map((a) => [a.label, a.pressed])]);
+      let entry = shownHere.get(model.id);
       if (!entry || entry.key !== key) {
-        const node = render(model);
-        // Keeps the focus on a notice whose words changed (the members it names).
+        const node = render(model, prefix);
         const focused = entry && document.activeElement instanceof HTMLElement && entry.node.contains(document.activeElement) ? document.activeElement.dataset['focus'] : undefined;
         if (entry) entry.node.replaceWith(node);
         entry = { node, key };
-        shown.set(model.id, entry);
+        shownHere.set(model.id, entry);
         if (focused) node.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
       }
-      if (entry.node !== before) list.insertBefore(entry.node, before);
+      if (entry.node !== before) host.insertBefore(entry.node, before);
       before = entry.node.nextSibling;
     }
-    box.hidden = models.length === 0 && input.refusal === null;
   }
 
-  return { node: box, update };
+  function update(input: NoticeInputs, refused: Said | null): void {
+    refusal.hidden = refused === null;
+    if (refused !== null) {
+      const text = say(refused);
+      if (refusal.dataset['text'] !== text) {
+        refusal.dataset['text'] = text;
+        refusal.replaceChildren(h('b', undefined, t('ui.hud.notice_refused')), h('span', 't', text), h('small', 'rt-notice-dismiss', t('ui.hud.dismiss')));
+      }
+    }
+    const models = noticeModels(input);
+    reconcile(list, shown, models, 'notice:');
+    const named = models.filter((m) => m.kind === 'alert' && m.named.length > 0);
+    reconcile(sideAlerts, shownSide, named, 'side-alert:');
+    sideAlerts.hidden = named.length === 0;
+    box.hidden = models.length === 0 && refused === null;
+  }
+
+  return { node: box, sideAlerts, update };
 }

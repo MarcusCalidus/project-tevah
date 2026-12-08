@@ -6,12 +6,11 @@
  * sends actions to it.
  */
 import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
-import type { Pause, RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
+import type { RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
 import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
 import { regionInKey, seasonKey } from '../../i18n/keys.ts';
-import { rt } from '../../sim/index.ts';
 import type { MemberId, RegionId, RtView } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import { layoutFor } from '../play/logic.ts';
@@ -19,12 +18,13 @@ import type { Layout } from '../play/logic.ts';
 import { noMap } from './ctx.ts';
 import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
 import { buildDrawer, drawerKey } from './drawer.ts';
-import { rtControllerRefusalKey, say } from './keys.ts';
-import { pauseLine } from './logic.ts';
+import { rtControllerRefusalKey, said, say } from './keys.ts';
+import type { Said } from './keys.ts';
+import { eventLine, pauseLine } from './logic.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
-import { buildNotices } from './notices.ts';
+import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
-import { buildPanel, panelFor, panelKey, pauseId } from './panels.ts';
+import { buildPanel, failureId, panelFor, panelKey, pauseId } from './panels.ts';
 import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { buildStrip } from './strip.ts';
@@ -71,10 +71,10 @@ function refusalTable(action: RtControllerAction): RtRefusalTable | null {
 }
 
 /** A refusal in words: the controller's own, or the simulation's, read in the table of the action that was refused. */
-export function refusalText(action: RtControllerAction, reason: string): string {
-  if ((RT_CONTROLLER_REFUSALS as readonly string[]).includes(reason)) return t(rtControllerRefusalKey(reason as RtControllerRefusal));
+export function refusalText(action: RtControllerAction, reason: string): Said {
+  if ((RT_CONTROLLER_REFUSALS as readonly string[]).includes(reason)) return said(rtControllerRefusalKey(reason as RtControllerRefusal));
   const table = refusalTable(action);
-  return t(table ? rtActRefusalKey(table, reason) : 'ui.controller_refusal.internal');
+  return said(table ? rtActRefusalKey(table, reason) : 'ui.controller_refusal.internal');
 }
 
 /** Whether a key press belongs to the control that has the focus (a button takes Space, a field takes digits). */
@@ -101,7 +101,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'rt-panel-title');
   overlay.append(dialog);
-  // What paused the game and the notices that came, said politely; never that time passes.
+  // What paused the game, that it runs again, and what every notice says when it comes, said politely; never that time passes.
   const live = h('div', 'visually-hidden');
   live.setAttribute('role', 'status');
   live.setAttribute('aria-live', 'polite');
@@ -114,10 +114,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     popover: null,
     question: null,
     refusal: null,
-    note: null,
+    failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
-    events: [...controller.seasonEvents().running],
+    events: controller.seasonEvents().running.filter((e) => EVENT_NOTICES.has(e.event.id)),
     commissionStep: 0,
     reading: null,
     lastMember: null,
@@ -145,10 +145,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       const result = await controller.dispatch(action);
       if (!result.ok) {
         ui.refusal = refusalText(action, result.reason);
-        announce(ui.refusal);
+        announce(say(ui.refusal), 'refusal');
       } else if (action.type === 'return_to') {
-        const view = controller.view();
-        if (view) announce(t('ui.rt.failure.now_at', { year: view.year, season: t(seasonKey(view.season)) }));
+        announceWhere();
       }
       update(true);
       return result.ok;
@@ -161,7 +160,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
     close: (change) => {
+      const listBefore = ui.side?.kind === 'member' ? ui.side.list : null;
       change();
+      // A list that closes ends a picking on the map that is under way (step 29b).
+      if (listBefore && !(ui.side?.kind === 'member' && ui.side.list)) map.cancelPick();
       update(true);
       const back = openers.pop();
       if (!focusOn(back)) {
@@ -173,11 +175,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   const strip = buildStrip(ctx);
   const roster = buildRoster(ctx, () => (ui.side?.kind === 'drawer' ? ctx.close(() => (ui.side = null)) : ctx.open(() => (ui.side = { kind: 'drawer' }))));
+  const notices = buildNotices(ctx, onNotice);
   const side = buildSide(ctx, {
     key: (view) => (ui.side === null ? '' : ui.side.kind === 'drawer' ? drawerKey(view) : memberPanelKey(ctx, view, ui.side.member, ui.side.list)),
     build: (view) => (ui.side === null ? null : ui.side.kind === 'drawer' ? buildDrawer(ctx, view) : buildMemberPanel(ctx, view, ui.side.member, ui.side.list)),
+    alerts: notices.sideAlerts,
   });
-  const notices = buildNotices(ctx, onNotice);
   const timebar = buildTimeBar(ctx);
   const head = h('div', 'hud-head rt-head');
   head.append(strip.node);
@@ -201,16 +204,16 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ctx.open(() => (ui.reading = action.event));
         return;
       case 'smith': {
+        // The set the event names, and no other: a second set costs more food.
         const member: MemberId = ui.lastMember ?? 'noah';
-        ctx.open(() => (ui.side = { kind: 'member', member, list: { kind: 'order', order: 'visit_smith', sets: ['felling', 'shaping'] } }));
+        ctx.open(() => (ui.side = { kind: 'member', member, list: { kind: 'order', order: 'visit_smith', sets: [action.set] } }));
         return;
       }
       case 'carried_pause':
         void ctx.act({ type: 'set_option', option: 'pause_at_season_end', on: !controller.options().pause_at_season_end });
         return;
       case 'dismiss':
-        if (notice.kind === 'note') ui.note = null;
-        else if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
+        if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
         else ui.dismissed.add(notice.id);
         update(true);
         focusOn('time-toggle');
@@ -223,7 +226,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   let panelEscape: (() => void) | null = null;
   function renderPanel(): void {
     const reading = ui.reading;
-    const panel = panelFor(controller.clock(), controller.failure(), ui.question, reading, ui.closed);
+    const clock = controller.clock();
+    const held = controller.failure();
+    const panel = panelFor(clock, held, ui.question, reading, ui.closed, ui.failureSeen);
     const key = panelKey(panel, ui.commissionStep);
     if (key === panelShown) return;
     const opening = panelShown === '' && key !== '';
@@ -244,7 +249,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     if (opening) openers.push(focusOf() ?? '');
     const done = (): void => {
-      if (panel.kind === 'question') ui.question = null;
+      if (panel.kind === 'failure') {
+        // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it.
+        ui.failureSeen = failureId(panel.held, clock);
+        announceWhere();
+      } else if (panel.kind === 'question') ui.question = null;
       else if (panel.kind === 'reading') ui.reading = null;
       else if (panel.kind === 'commission' || panel.kind === 'event' || panel.kind === 'season') ui.closed.add(pauseId(panel.pause));
       update(true);
@@ -262,38 +271,78 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     focusOn(focus);
   }
 
-  // ---- Saying what paused the game and what came, once each.
-  const said = new Set<string>();
-  function announce(text: string): void {
-    // A new text in the region is read out; the same text twice is set again so that it is read again.
-    live.textContent = '';
-    queueMicrotask(() => (live.textContent = text));
-  }
-  function announcePauses(pauses: readonly Pause[]): void {
-    for (const pause of pauses) {
-      const id = pauseId(pause);
-      if (said.has(id)) continue;
-      said.add(id);
-      announce(say(pauseLine(pause)));
+  // ---- Saying what paused the game, what came and that it runs again. What comes in one moment is said together, in order: what
+  // happened (an event, the alert) before the pause it caused.
+  type Spoken = 'event' | 'refusal' | 'pause' | 'state';
+  const ORDER: Readonly<Record<Spoken, number>> = { event: 0, refusal: 1, pause: 2, state: 3 };
+  let pending: { readonly text: string; readonly kind: Spoken }[] = [];
+  function announce(text: string, kind: Spoken): void {
+    if (pending.length === 0) {
+      queueMicrotask(() => {
+        const lines = [...pending].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]).map((entry) => entry.text);
+        pending = [];
+        // A new text in the region is read out; the same text twice is set again (emptied first) so that it is read again.
+        live.textContent = '';
+        queueMicrotask(() => (live.textContent = lines.join('\n')));
+      });
     }
+    pending.push({ text, kind });
+  }
+  function announceWhere(): void {
+    const view = controller.view();
+    if (view) announce(t('ui.rt.failure.now_at', { year: view.year, season: t(seasonKey(view.season)) }), 'state');
+  }
+  /** The pauses said so far, while the game stands; a pause that comes again after time ran is said again. */
+  let spokenPauses = new Set<string>();
+  let wasRunning = controller.clock().running;
+  function announceClock(): void {
+    const clock = controller.clock();
+    if (clock.running) {
+      if (!wasRunning) announce(t('ui.rt.live.resumed'), 'state');
+      spokenPauses = new Set();
+    } else {
+      for (const pause of clock.pausedBy) {
+        const id = pauseId(pause);
+        if (spokenPauses.has(id)) continue;
+        spokenPauses.add(id);
+        announce(say(pauseLine(pause)), 'pause');
+      }
+    }
+    wasRunning = clock.running;
+  }
+
+  /** The id of the notice that holds the focus, if one does. */
+  function focusedNotice(): string | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !notices.node.contains(active)) return null;
+    return active.closest<HTMLElement>('[data-notice]')?.dataset['notice'] ?? null;
   }
 
   function noticeInputs(view: RtView) {
     if (view.focus !== null) ui.dismissed.delete('focus');
-    return {
+    const held = controller.failure();
+    const inputs = {
       view,
-      refusal: ui.refusal,
-      note: ui.note,
       carried: controller.rtNotice() === 'carried_over',
       carriedPause: controller.options().pause_at_season_end,
       events: ui.events,
       dismissed: ui.dismissed,
+      failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
+      focused: focusedNotice(),
     };
+    // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
+    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused).map(eventNoticeId));
+    ui.events = ui.events.filter((e) => standing.has(eventNoticeId(e)));
+    return { ...inputs, events: ui.events };
   }
 
+  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), the notices of what came later are gone. */
+  let lastTick = -1;
   function update(full: boolean): void {
     const view = controller.view();
     if (!view) return;
+    if (view.tick < lastTick) ui.events = [];
+    lastTick = view.tick;
     const nextLayout = layoutFor(size().width, size().height);
     if (nextLayout !== layout) {
       layout = nextLayout;
@@ -309,12 +358,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     timebar.update(view);
     roster.update(view);
     side.update(view, full);
-    notices.update(noticeInputs(view));
+    notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
-    if (full) {
-      const clock = controller.clock();
-      if (!clock.running) announcePauses(clock.pausedBy);
-    }
+    if (full) announceClock();
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
@@ -334,6 +380,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       } else if (ui.side?.kind === 'member' && ui.side.list) {
         event.preventDefault();
         const member = ui.side.member;
+        // (Closing the list ends a picking on the map that is under way: `ctx.close`.)
         ctx.close(() => (ui.side = { kind: 'member', member, list: null }));
       } else if (ui.side !== null) {
         event.preventDefault();
@@ -365,13 +412,21 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     controller.subscribe(() => update(true)),
     controller.subscribeTime(() => update(false)),
     controller.subscribeEvents((events: readonly TickedEvent[]) => {
+      let came = false;
       for (const ticked of events) {
-        // A season that begins starts the notices' list afresh: what came before is the season's panel's.
-        const last = ui.events[ui.events.length - 1];
-        if (last && rt.seasonIndexOf(last.tick) !== rt.seasonIndexOf(ticked.tick)) ui.events = [];
-        ui.events.push(ticked);
-        if (ticked.event.id === 'region_threatened') announce(t('ui.report.region_threatened', { region_in: t(regionInKey(ticked.event.params['region'] as RegionId)) }));
+        // Every notice says its line when it comes; the alert says its region.
+        if (EVENT_NOTICES.has(ticked.event.id)) {
+          ui.events.push(ticked);
+          came = true;
+        }
+        if (ticked.event.id === 'region_threatened') {
+          announce(t('ui.report.region_threatened', { region_in: t(regionInKey(ticked.event.params['region'] as RegionId)) }), 'event');
+        } else if (EVENT_NOTICES.has(ticked.event.id)) {
+          const line = eventLine(ticked.event);
+          if (line) announce(say(line.line), 'event');
+        }
       }
+      if (came) update(true);
     }),
   ];
 

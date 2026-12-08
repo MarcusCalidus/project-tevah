@@ -1,16 +1,19 @@
 /**
  * What stands over the screen while the game is paused for it: the commission at the start (its intro, then the instruction panels, as
- * the turn-based screen shows them), an event that always pauses with its text, the season in a few lines (decision 201) when the game
- * paused at a season's end, a failure that holds the game, a question before an order into land under threat, and a text a notice
- * opened. Closing a panel never starts time; the panels say so. Which panel stands is worked out from the clock and the interface's own
- * state (`panelFor`), without the DOM.
+ * the turn-based screen shows them), an event that always pauses with its text (with what decision 173 offers on it: talking a
+ * disagreement through, comforting one another), the season in a few lines (decision 201) when the game paused at a season's end, a
+ * failure that holds the game, a question before an order, and a text a notice opened. Closing a panel never starts time; the panels
+ * say so. Which panel stands is worked out from the clock and the interface's own state (`panelFor`), without the DOM.
+ *
+ * Where a panel offers choices (the ways on after a failure, yes and no, an event's offer and Close), they stand as equals: none is
+ * drawn as the one to take.
  */
 import type { ClockView, HeldFailure, Pause, TickedEvent } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { describeFailure, FAILURE_HEADLINE_KEY, lineText, seasonKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
 import { rt } from '../../sim/index.ts';
-import type { RtEvent, RtRestorePoint } from '../../sim/index.ts';
+import type { RtEvent, RtRestorePoint, RtView } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { itemOf, markFor, passageLinks } from '../panels/base.ts';
 import { START_INSTRUCTIONS, instructionBlock, textBlockOf } from '../play/places.ts';
@@ -32,9 +35,25 @@ export type Panel =
 /** A pause's own name, for remembering that its panel was closed. */
 export const pauseId = (pause: Pause): string => `${pause.cause}:${pause.tick}:${pause.event?.id ?? '-'}:${JSON.stringify(pause.event?.params ?? {})}`;
 
-/** The panel that stands now, or null: a failure first, then a question, a text being read, then the first pause not yet closed. */
-export function panelFor(clock: ClockView, failure: HeldFailure | null, question: Question | null, reading: TickedEvent | null, closed: ReadonlySet<string>): Panel | null {
-  if (failure) return { kind: 'failure', held: failure };
+/** A held failure's own name, for remembering that the player closed its panel: its id, parameters and the tick it paused at. */
+export function failureId(held: HeldFailure, clock: ClockView): string {
+  const tick = clock.pausedBy.find((pause) => pause.cause === 'failure')?.tick ?? -1;
+  return `${held.failure.id}:${JSON.stringify(held.failure.params)}:${tick}`;
+}
+
+/**
+ * The panel that stands now, or null: a failure first (until the player closes it by staying where the game went back to), then a
+ * question, a text being read, then the first pause not yet closed.
+ */
+export function panelFor(
+  clock: ClockView,
+  failure: HeldFailure | null,
+  question: Question | null,
+  reading: TickedEvent | null,
+  closed: ReadonlySet<string>,
+  failureSeen: string | null = null,
+): Panel | null {
+  if (failure && failureId(failure, clock) !== failureSeen) return { kind: 'failure', held: failure };
   if (question) return { kind: 'question', question };
   if (reading) return { kind: 'reading', event: reading };
   if (clock.running) return null;
@@ -85,6 +104,13 @@ export function restoreLine(point: RtRestorePoint): Said {
   return point.kind === 'season' ? said('ui.rt.failure.back_season') : said('ui.rt.failure.back_year', { year: point.year });
 }
 
+/** What an event's panel offers beside Close (decision 173), where the view says it can be taken. */
+export function eventOffer(event: RtEvent, view: RtView | null): { readonly action: 'talk' | 'comfort'; readonly label: 'ui.plan.talk' | 'ui.plan.comfort' } | null {
+  if (event.id === 'disagreement' && view?.talkPossible) return { action: 'talk', label: 'ui.plan.talk' };
+  if (event.id === 'lamech_death' && view?.comfortPossible) return { action: 'comfort', label: 'ui.plan.comfort' };
+  return null;
+}
+
 export interface PanelParts {
   readonly nodes: readonly Node[];
   /** The `data-focus` of what takes the focus when the panel opens. */
@@ -116,7 +142,15 @@ function foot(...nodes: Node[]): HTMLElement {
 
 const pausedNote = (): HTMLElement => h('p', 'rt-paused-note', t('ui.rt.panel.paused_note'));
 
-/** Builds a panel. `done` closes it (the panel's own close), `actions` sends what the panel offers. */
+/** The way that stays where the game went back to: for a design that does not match, on to the design that must be corrected. */
+export function stayLine(held: HeldFailure): Said {
+  return said(held.failure.id === 'design_mismatch' ? 'ui.rt.failure.to_design' : 'ui.rt.failure.stay');
+}
+
+/**
+ * Builds a panel. `done` closes it (the panel's own close; for a failure, staying where the game went back to). Every action goes to the
+ * controller through `ctx.act`.
+ */
 export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelParts {
   switch (panel.kind) {
     case 'failure': {
@@ -127,24 +161,28 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       if (mark) body.push(mark);
       const links = passageLinks(itemOf(contentId)?.references ?? []);
       if (links) body.push(links);
+      body.push(pausedNote());
+      // The game has gone back already (rules section 13): the first way stays there; the others are the earlier points the controller
+      // offers. They stand as equals: none is marked as the one to take.
+      const stay = button(say(stayLine(panel.held)), done, { className: 'btn rt-restore rt-stay', focus: 'restore:stay' });
       const offers = panel.held.offers.map((point, index) =>
-        // The ways back stand side by side as equals: none is marked as the one to take.
         button(say(restoreLine(point)), () => void ctx.act({ type: 'return_to', point }), { className: 'btn rt-restore', focus: `restore:${index}` }),
       );
-      return { nodes: [head(headline ? lineText(headline) : t(FAILURE_HEADLINE_KEY)), sheet(body), foot(...offers)], focus: 'restore:0', escape: null };
+      return { nodes: [head(headline ? lineText(headline) : t(FAILURE_HEADLINE_KEY)), sheet(body), foot(stay, ...offers)], focus: 'restore:stay', escape: null };
     }
     case 'question': {
       const q = panel.question;
       const body = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      // Yes and No stand as equals: the question never tells which is wise.
       const yes = button(say(q.yes), () => {
         done();
         void ctx.act(q.action).then((ok) => {
-          if (ok && ctx.ui.side?.kind === 'member') ctx.ui.side = { kind: 'member', member: ctx.ui.side.member, list: null };
+          if (ok) q.after?.();
           ctx.refresh();
         });
-      }, { className: 'btn btn-primary', focus: 'question-yes' });
+      }, { className: 'btn', focus: 'question-yes' });
       const no = button(t('ui.rt.confirm.no'), done, { className: 'btn', focus: 'question-no' });
-      return { nodes: [head(t('ui.play.dialog')), sheet(body), foot(yes, no)], focus: 'question-no', escape: done };
+      return { nodes: [head(t('ui.rt.confirm.title')), sheet(body), foot(yes, no)], focus: 'question-no', escape: done };
     }
     case 'reading': {
       const event = panel.event.event;
@@ -176,9 +214,21 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
         if (line) body.push(h('p', 'rt-event-line', say(line.line)));
       }
       body.push(pausedNote());
-      const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
+      // Decision 173: the disagreement's beginning offers to talk it through, Lamech's death to comfort one another, where the view says
+      // they can be taken; beside Close, as equals.
+      const offer = eventOffer(event, ctx.host.view());
+      const close = button(t('ui.rt.panel.close'), done, { className: offer ? 'btn' : 'btn btn-primary', focus: 'panel-close' });
+      const buttons = offer
+        ? [
+            button(t(offer.label), () => {
+              done();
+              void ctx.act({ type: offer.action });
+            }, { className: 'btn rt-offer', focus: `offer:${offer.action}` }),
+            close,
+          ]
+        : [close];
       const title = isTextEvent(event) ? t('ui.play.dialog') : t(rtEventTitleKey(event.id));
-      return { nodes: [head(title), sheet(body), foot(close)], focus: 'panel-close', escape: done };
+      return { nodes: [head(title), sheet(body), foot(...buttons)], focus: 'panel-close', escape: done };
     }
     case 'season': {
       const ended = endedSeason(panel.pause);
