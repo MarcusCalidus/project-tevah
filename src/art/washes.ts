@@ -17,15 +17,19 @@
 import { PALETTE } from './palette.ts';
 import type { Rgb } from './palette.ts';
 
-/** The threatened wash's colour: light. */
-export const THREAT_WASH: Rgb = PALETTE.threat.base;
+/**
+ * The threatened wash's colour: a pale amber (the warning's tone mixed towards paper), so threatened
+ * land is clearly paler than the land round it, also in grey (before the cure round of step 24 it was
+ * the warning's base tone, which left light grass and ripe grain no paler).
+ */
+export const THREAT_WASH: Rgb = PALETTE.threat.pale;
 /** How strongly the threatened wash covers the ground in its patches (between them, the patches' low share of it). */
 export const THREAT_STRENGTH = 0.4;
 
 /** The unsafe wash's colour: dark and warm, the tar's near-black. */
 export const UNSAFE_WASH: Rgb = PALETTE.tar.base;
 /** How strongly the unsafe wash covers the ground, evenly, and how far it first drains the ground's colour towards grey. */
-export const UNSAFE_STRENGTH = 0.5;
+export const UNSAFE_STRENGTH = 0.55;
 export const UNSAFE_GREY = 0.6;
 
 /** How much an unsafe region darkens the things that stand in it (trees, houses, people), towards the wash's colour. */

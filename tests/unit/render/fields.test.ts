@@ -12,13 +12,19 @@
  *     (checked below, so the measure can see a hex), and a run shorter than half a side (0.289)
  *     cannot show one. Measured with these fields: mist at most 0.27, washes at most 0.18.
  *   - Findable: the wash's half line lies on average within 0.12 of the region's outline, and
- *     nowhere further than 0.3 (a little over half of half a hex).
+ *     nowhere further than 0.3 (a little over half of half a hex). Its edge is found: from where it
+ *     starts (a twentieth of its strength) it reaches 0.85 of it within WASH_RISE (0.14, a seventh of
+ *     a hex), measured up its slope on the field as the graphics chip reads it.
  *   - The two washes differ in lightness by a margin on every ground tone, and in pattern: the
- *     threatened wash varies across its land (coefficient of variation at least 0.25), the unsafe one
- *     does not (at most 0.02).
- *   - No hard edge: across a wash's edge no step of 0.02 changes it by more than 0.1, so it rises over
- *     0.3 of a hex or more (smoothstep's steepest slope is 1.5 over its width); the threatened
- *     patches, the mist and the plain by no more than 0.15 (0.2 of a hex or more). A line would jump at once.
+ *     threatened wash varies across its land (coefficient of variation at least 0.1), the unsafe one
+ *     does not (at most 0.02). Threatened land is paler than safe land of the same kind (by 5 L* or
+ *     more; ripe grain, the lightest ground, by 1), unsafe land darker (by 8 L* or more), and the
+ *     threatened wash's patches never fall below THREAT_PATCH.low, well above half.
+ *   - No hard edge: across a wash's edge no step of 0.02 changes it by more than 0.25, so it rises over
+ *     0.08 of a hex or more (about 18 CSS pixels at the middle zoom, 70 close up), the threatened one
+ *     with its patches the same; the mist and the plain by no more than 0.15 (0.2 of a hex or more).
+ *     A line would jump at once. (Until the cure round of step 24 a wash's edge was held to 0.1 a step
+ *     and the threatened one to 0.15, a rise over 0.3 of a hex: so soft that the edge could not be found.)
  */
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial, ShaderLib } from 'three';
@@ -27,7 +33,7 @@ import { HEX_RADIUS, hexAtWorld } from '../../../src/art/hex.ts';
 import { hexSteps } from '../../../src/art/people.ts';
 import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
-import { THREAT_STRENGTH, THREAT_WASH, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
+import { PLANNING_WASH_BOOST, THREAT_STRENGTH, THREAT_WASH, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { measure } from './outline-measure.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
@@ -56,6 +62,8 @@ import {
   signedBorderDistance,
   THREAT_PATCH,
   threatPatch,
+  WASH_INNER,
+  WASH_RISE,
 } from '../../../src/render/fields.ts';
 import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
@@ -358,7 +366,7 @@ describe('no hex shows on the ground', () => {
     expect(measured).toBeGreaterThanOrEqual(3);
   });
 
-  it('has no hard edge: a wash’s edge rises over 0.3 of a hex or more, the patches, the mist and the plain over 0.2', () => {
+  it('has no hard edge: a wash’s edge rises over 0.08 of a hex or more, the mist and the plain over 0.2', () => {
     // The threatened wash's edge is made as the unsafe one's (washEdge), then patterned: the unsafe
     // wash measures the edge, the threatened one the edge and its patches together.
     const worst = { unsafe: 0, patches: 0, mist: 0, plain: 0 };
@@ -375,8 +383,8 @@ describe('no hex shows on the ground', () => {
         }
       }
     }
-    expect(worst.unsafe).toBeLessThanOrEqual(0.1);
-    expect(worst.patches).toBeLessThanOrEqual(0.15);
+    expect(worst.unsafe).toBeLessThanOrEqual(0.25);
+    expect(worst.patches).toBeLessThanOrEqual(0.25);
     expect(worst.mist).toBeLessThanOrEqual(0.15);
     expect(worst.plain).toBeLessThanOrEqual(0.15);
   });
@@ -402,10 +410,75 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
     const u = inner(regions[1]).map(([x, z]) => sampleField(f, 2, x, z));
     expect(t.length).toBeGreaterThan(100);
     expect(u.length).toBeGreaterThan(100);
-    expect(cv(t)).toBeGreaterThanOrEqual(0.25);
+    expect(cv(t)).toBeGreaterThanOrEqual(0.1);
     expect(cv(u)).toBeLessThanOrEqual(0.02);
-    // The patches never fade out: threatened land is washed everywhere.
-    expect(Math.min(...t) / 255).toBeGreaterThanOrEqual(THREAT_PATCH.low - 0.02);
+    // The patches never fade out: threatened land is washed everywhere, between its patches at well
+    // over half its strength (no green holes).
+    expect(THREAT_PATCH.low).toBeGreaterThanOrEqual(0.65);
+    expect(Math.min(...t) / 255).toBeGreaterThanOrEqual(THREAT_PATCH.low * WASH_INNER - 0.01);
+  });
+
+  it('the edge is found: from where a wash starts (a twentieth of its strength) it reaches 0.85 of it within WASH_RISE, a seventh of a hex', () => {
+    expect(WASH_RISE).toBeLessThanOrEqual(1 / 7 + 1e-9);
+    // Its strength as a share of the strength within (its rim may be a little more), the patches taken out.
+    const strength = (channel: 1 | 2) => (x: number, z: number): number => sampleField(f, channel, x, z) / 255 / WASH_INNER / (channel === 1 ? threatPatch(x, z) : 1);
+    let starts = 0;
+    for (const channel of [1, 2] as const) {
+      const s = strength(channel);
+      for (const [x0, z0] of points(0.031, 0)) {
+        const v = s(x0, z0);
+        if (v < 0.05 || v > 0.07) continue;
+        // Up the wash's slope, in small steps, at most WASH_RISE: it reaches 0.9 on the way.
+        let x = x0;
+        let z = z0;
+        let reached = false;
+        for (let walked = 0; walked <= WASH_RISE + 1e-9; walked += 0.004) {
+          if (s(x, z) >= 0.85) {
+            reached = true;
+            break;
+          }
+          const e = 0.004;
+          const gx = s(x + e, z) - s(x - e, z);
+          const gz = s(x, z + e) - s(x, z - e);
+          const g = Math.hypot(gx, gz) || 1;
+          x += (gx / g) * 0.004;
+          z += (gz / g) * 0.004;
+        }
+        starts++;
+        expect(reached, `${channel === 1 ? 'threatened' : 'unsafe'} from ${x0.toFixed(3)},${z0.toFixed(3)}`).toBe(true);
+      }
+    }
+    expect(starts).toBeGreaterThan(50);
+    // And it is a little stronger just inside its edge than within, never more than WASH_RIM.
+    let rim = 0;
+    for (const [x, z] of points(0.023, 0)) rim = Math.max(rim, strength(2)(x, z));
+    expect(rim).toBeGreaterThan(1.03);
+    expect(rim).toBeLessThanOrEqual(1 / WASH_INNER + 0.01);
+  });
+
+  it('threatened land is paler than safe land of the same kind, unsafe land darker, on every ground tone (in grey)', () => {
+    const lin = (c: Rgb): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255].map((v) => (v / 255) ** 2.2) as [number, number, number];
+    const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
+    // CIE lightness, 0 to 100: how light a grey copy of the picture is.
+    const L = (c: readonly number[]): number => 116 * Math.cbrt(luma(c)) - 16;
+    const mix = (a: readonly number[], b: readonly number[], t: number): number[] => a.map((v, i) => v + ((b[i] as number) - v) * t);
+    for (const tone of [PALETTE.meadow, PALETTE.forestFloor, PALETTE.soil, PALETTE.hill, PALETTE.earth, PALETTE.crop, PALETTE.grain] as const) {
+      for (const shade of ['shade', 'base', 'light'] as const) {
+        const g = lin(tone[shade] as Rgb);
+        // Between its patches, at its floor.
+        const threat = mix(g, lin(THREAT_WASH), THREAT_STRENGTH * THREAT_PATCH.low);
+        const unsafe = mix(mix(g, [luma(g), luma(g), luma(g)], UNSAFE_GREY), lin(UNSAFE_WASH), UNSAFE_STRENGTH);
+        // Ripe grain, the lightest ground there is, is paler still, by less.
+        expect(L(threat) - L(g), `threatened on ${tone.base.toString(16)} ${shade}`).toBeGreaterThanOrEqual(tone === PALETTE.grain ? 1 : 5);
+        expect(L(unsafe) - L(g), `unsafe on ${tone.base.toString(16)} ${shade}`).toBeLessThanOrEqual(-8);
+      }
+    }
+    // The shaders read the strengths within a region: the bytes are WASH_INNER there (the rim above it).
+    const land = groundFragment();
+    expect(land).toContain(`fld.g * ${(THREAT_STRENGTH / WASH_INNER).toFixed(4)}`);
+    expect(land).toContain(`fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}`);
+    expect(PLANNING_FIELDS).toContain(`f.g * ${((THREAT_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
+    expect(PLANNING_FIELDS).toContain(`f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
   });
 
   it('threatened is lighter than unsafe on every ground tone, also between its patches', () => {
