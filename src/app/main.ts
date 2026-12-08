@@ -132,6 +132,8 @@ async function start(app: HTMLElement): Promise<void> {
         quality: mapHooks.quality ?? 'auto',
         still: mapHooks.still,
         turn: mapHooks.turn,
+        // The new marks at fixed places, on a fixture page only (pictures and browser tests).
+        ...(fixture && mapHooks.marks !== undefined ? { marks: mapHooks.marks } : {}),
         start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
       });
       // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).

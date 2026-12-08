@@ -40,14 +40,14 @@ test('a region is a soft wash with no line along its outline, threatened lighter
   await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
   const result = await page.evaluate(() => {
     type Probe = { mist: number; threatened: number; unsafe: number };
-    const view = (window as unknown as { __tevahMap: { probeField(x: number, z: number): Probe; screenOfPoint(x: number, z: number): { x: number; y: number; visible: boolean } } }).__tevahMap;
+    const view = (window as unknown as { __tevahMap: { probeField(x: number, z: number): Probe; screenOfScene(x: number, z: number): { x: number; y: number; visible: boolean } } }).__tevahMap;
     const canvas = document.querySelector('.map-view canvas') as HTMLCanvasElement;
     const gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
     const scale = canvas.width / canvas.clientWidth;
     const px = new Uint8Array(4);
     // The lightness of the picture at a ground point (the still picture keeps its drawing buffer).
     const luma = (x: number, z: number): number | null => {
-      const s = view.screenOfPoint(x, z);
+      const s = view.screenOfScene(x, z);
       if (!s.visible) return null;
       gl.readPixels(Math.round(s.x * scale), Math.round(canvas.height - s.y * scale), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       return 0.2126 * (px[0] as number) + 0.7152 * (px[1] as number) + 0.0722 * (px[2] as number);

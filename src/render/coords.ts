@@ -9,7 +9,8 @@
  */
 
 import { HEX_RADIUS, hexAtWorld, worldCentre } from '../art/hex.ts';
-import type { GameMap } from '../sim/index.ts';
+import { getMap, rt } from '../sim/index.ts';
+import type { GameMap, RtPoint } from '../sim/index.ts';
 
 export interface Rect {
   readonly x0: number;
@@ -104,4 +105,50 @@ export function neighbourOf(map: Pick<GameMap, 'cols' | 'rows'>, index: number, 
   const r = row + dr;
   const c = q + dq + (r - (r & 1)) / 2;
   return inMap(map, c, r) ? indexOf(map, c, r) : -1;
+}
+
+// ----- The simulation's measure: whole millimetres -----
+//
+// The engine in real time (src/sim/rt/geometry.ts) places a point in whole millimetres, `x` east and
+// `y` south of the map's north-west corner, with a hex 20 m across. The scene's unit is one hex
+// width. The frame between the two is read from the simulation's own hex centres (`rt.centreOf`), so
+// no measure is written twice: the scene x is the millimetres from hex 0's centre over the width of
+// a hex, the scene z the millimetres over the distance between two rows, times the rows' distance
+// in the scene. Every hex centre goes over exactly; between them the two measures differ by less
+// than a millimetre in a metre (the simulation rounds a row's distance to a whole millimetre).
+
+/** A point on the ground in the simulation's whole millimetres (src/sim/rt/geometry.ts `Point`). */
+export type MmPoint = RtPoint;
+
+let mmFrame: { readonly x0: number; readonly y0: number; readonly hex: number; readonly row: number } | null = null;
+
+function frameMm(): { readonly x0: number; readonly y0: number; readonly hex: number; readonly row: number } {
+  if (!mmFrame) {
+    const a = rt.centreOf(0);
+    const b = rt.centreOf(1);
+    // The first hex of the second row lies straight south of the first hex's centre plus half a hex.
+    const c = rt.centreOf(getMap().cols);
+    mmFrame = { x0: a.x, y0: a.y, hex: b.x - a.x, row: c.y - a.y };
+  }
+  return mmFrame;
+}
+
+/** The distance between two rows of hexes in the scene (world units). */
+const ROW_UNITS = 1.5 * HEX_RADIUS;
+
+/** Scene x and z of a point in the simulation's millimetres. */
+export function sceneOfMm(p: MmPoint): { x: number; z: number } {
+  const f = frameMm();
+  return { x: (p.x - f.x0) / f.hex, z: ((p.y - f.y0) / f.row) * ROW_UNITS };
+}
+
+/** The point in whole millimetres of a scene point (x, z): the inverse of sceneOfMm, rounded to the millimetre. */
+export function mmOfScene(x: number, z: number): MmPoint {
+  const f = frameMm();
+  return { x: Math.round(f.x0 + x * f.hex), y: Math.round(f.y0 + (z / ROW_UNITS) * f.row) };
+}
+
+/** A length in millimetres (a zone's reach) in scene units: over the width of a hex. */
+export function unitsOfMm(mm: number): number {
+  return mm / frameMm().hex;
 }

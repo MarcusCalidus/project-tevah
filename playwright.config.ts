@@ -29,6 +29,7 @@ const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.t
 // every test that runs in a project asserts something there (no test ends early because it does not apply).
 const MAP = spec('map'); // camera, mouse, keys, stillness: where the map is shown
 const MAP_TURN = spec('map-turn'); // the view turned with `?turn=1`, and the compass: where the map is shown, as map.spec
+const MAP_MARKS = spec('map-marks'); // the marks of the game in real time with `?marks=`, and the ground point of a tap: where the map is shown, as map.spec
 const MAP_TOUCH = spec('map-touch'); // two fingers: touch screens only
 const MAP_PHONE = spec('map-phone'); // the landscape phone's opening zoom
 const MAP_ROTATE = spec('map-rotate'); // the upright phone: the rotate screen hides the map
@@ -46,7 +47,7 @@ const PLAY_COMPACT = spec('play-compact'); // the play screen in a wide window o
 const RT_CONTROLLER = spec('rt-controller'); // the controller of the game in real time behind `?rt=1` (step 28): one project, `desktop`; it tests no layout
 const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
-const layoutOnly = { testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, ROTATE_SCREENS, MAP, MAP_TURN, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
+const layoutOnly = { testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [ROTATE_SCREENS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
@@ -83,12 +84,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TURN, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
+    testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [PLAY, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TURN, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
+    testIgnore: [PLAY, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },
