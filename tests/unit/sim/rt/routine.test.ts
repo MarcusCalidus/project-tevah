@@ -530,9 +530,13 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick / SEASON_TICKS)).toEqual([0, 11, 23, 35, 47]);
   });
 
-  it.each([2, 3, 5, 12, 37, 2968])('is fed and sows every year on seed %i too', (seed) => {
+  it.each([2, 3, 5, 12, 37, 2968])('is fed and sows every year on seed %i too, every alert answered as a careful player does', (seed) => {
+    // Decision 194 (no land is ever cut off) moved the regions' course of seed 5: lower_river, held back
+    // at the end of season 21, came under threat at the end of season 25 instead, while Shem felled in
+    // the part of his wood that lies in it; left unanswered, that alert ended in `member_in_danger` at
+    // tick 8399. A careful player answers it (`playCareful`), as this test's name says.
     const m = sowingAndLarder();
-    const { state } = play(carefulGame(seed), 48 * SEASON_TICKS, {}, m.each);
+    const { state } = playCareful(carefulGame(seed), 48 * SEASON_TICKS, m.each);
     expect(state.tick).toBe(48 * SEASON_TICKS);
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
     expect(m.lowest.larder).toBeGreaterThan(10);
