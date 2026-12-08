@@ -7,11 +7,13 @@ import { expect, expectOnlyTranslatedText, markCount, noticeKey, openGame, pseud
 import { openScreen } from './screens-harness.ts';
 
 /**
- * The side screens (title, menu, notes, skills and the three panels), mounted by `src/ui/preview.ts` from a fixture, at the
+ * The side screens (title, its credits, menu, notes, skills and the three panels), mounted by `src/ui/preview.ts` from a fixture, at the
  * sizes of the gate, in English and in the pseudo-language. They are opened through the page's `?fixture=&screen=` hook.
  */
 const FIXTURES = ['start', 'midgame', 'late', 'complete'] as const;
-const SCREENS = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+const SCREENS = ['title', 'credits', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+/** The class of a screen's root: the menu and the credits are the title's (the credits open in its place). */
+const rootOf = (screen: (typeof SCREENS)[number]): string => `.aside-${screen === 'menu' || screen === 'credits' ? 'title' : screen}`;
 
 /** The English line of a key: interface lines are in ui.json, the content's in content.json. */
 function text(_lang: 'en', key: string): string {
@@ -55,7 +57,8 @@ for (const screen of SCREENS) {
   for (const fixture of FIXTURES) {
     test(`${screen} opens from the ${fixture} fixture, fits, and has big enough targets`, async ({ page }) => {
       await openScreen(page, screen, fixture);
-      await expect(page.locator(`.aside-${screen === 'menu' ? 'title' : screen}`)).toBeVisible();
+      await expect(page.locator(rootOf(screen))).toBeVisible();
+      if (screen === 'credits') await expect(page.locator('.title-credits')).toBeVisible();
       expect(await layoutProblems(page)).toEqual([]);
     });
   }
@@ -347,7 +350,7 @@ test('the years to return to, with forty: the list opens at its newest year, and
 });
 
 for (const lang of ['en', 'de'] as const) {
-  for (const screen of ['menu', 'skills', 'notes', 'title'] as const) {
+  for (const screen of ['menu', 'skills', 'notes', 'title', 'credits'] as const) {
     test(`no word of a short line is broken on the ${screen} screen, with a wide font too, in ${lang}`, async ({ page }) => {
       await openScreen(page, screen, 'late', lang);
       await expect(page.locator('.aside-screen')).toBeVisible();
