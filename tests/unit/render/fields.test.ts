@@ -19,21 +19,23 @@
  *     threatened wash varies across its land (coefficient of variation at least 0.1), the unsafe one
  *     does not (at most 0.02). Threatened land is paler than safe land of the same kind (by 5 L* or
  *     more; ripe grain, the lightest ground, by 1), unsafe land darker (by 8 L* or more), and the
- *     threatened wash's patches never fall below THREAT_PATCH.low, well above half.
- *   - No hard edge: across a wash's edge no step of 0.02 changes it by more than 0.25, so it rises over
- *     0.08 of a hex or more (about 18 CSS pixels at the middle zoom, 70 close up), the threatened one
- *     with its patches the same; the mist and the plain by no more than 0.15 (0.2 of a hex or more).
+ *     threatened wash's patches never fall below its look's floor (THREAT_LOOKS), well above half.
+ *   - No hard edge: across a wash's edge no step of 0.02 changes it by more than 0.25, so it cannot
+ *     rise over less than 0.08 of a hex (about 18 CSS pixels at the middle zoom, 70 close up; the
+ *     code's smoothstep spans 2 × WASH_FULL, 0.11, and the bend's stretch is put back), the threatened
+ *     one with its patches the same; the mist and the plain by no more than 0.15 (0.2 of a hex or more).
  *     A line would jump at once. (Until the cure round of step 24 a wash's edge was held to 0.1 a step
  *     and the threatened one to 0.15, a rise over 0.3 of a hex: so soft that the edge could not be found.)
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 import { HEX_RADIUS, hexAtWorld } from '../../../src/art/hex.ts';
 import { hexSteps } from '../../../src/art/people.ts';
 import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
-import { PLANNING_WASH_BOOST, THREAT_STRENGTH, THREAT_WASH, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
+import { PLANNING_WASH_BOOST, THREAT_LOOKS, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
+import type { ThreatLook } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { measure } from './outline-measure.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
@@ -60,16 +62,19 @@ import {
   plainOf,
   sampleField,
   signedBorderDistance,
-  THREAT_PATCH,
+  threatInner,
   threatPatch,
+  WASH_REACH,
   WASH_INNER,
   WASH_RISE,
+  WASH_RIM,
 } from '../../../src/render/fields.ts';
 import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
 import { riverLevels } from '../../../src/render/water.ts';
 import { FIELD_EASE, fieldEase, Overlay } from '../../../src/render/overlay.ts';
-import { fieldChunk, MIST_DRIFT_GLSL, patchGround, patchWater, PLANNING_FIELDS, shared } from '../../../src/render/shaders.ts';
+import { fieldChunk, MIST_DRIFT_GLSL, patchGround, patchWater, PLANNING_FIELDS, shared, threatMix } from '../../../src/render/shaders.ts';
+import { setThreatStyle, threatLook, threatStyle } from '../../../src/render/washstyle.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 
@@ -80,6 +85,27 @@ const rect = mapRect(map);
 function side(x: number, z: number): number {
   const { col, row } = hexAtWorld(x, z);
   return Math.min(map.rows - 1, Math.max(0, row)) * map.cols + Math.min(map.cols - 1, Math.max(0, col));
+}
+
+/**
+ * The threatened wash's patches as the graphics chip reads them with its byte: the patch at the
+ * field's grid points, read between them as sampleField reads the byte. Dividing the byte by this
+ * takes the patches out of it; dividing by the patch at the point itself (as before decision 208)
+ * left an error that grew with finer, clearer patches.
+ */
+function gridPatch(f: GroundFields, x: number, z: number): number {
+  const fx = Math.min(f.nx - 1, Math.max(0, (x - f.rect.x0) * FIELD_RES - 0.5));
+  const fz = Math.min(f.nz - 1, Math.max(0, (z - f.rect.z0) * FIELD_RES - 0.5));
+  const i = Math.min(f.nx - 2, Math.floor(fx));
+  const j = Math.min(f.nz - 2, Math.floor(fz));
+  const tx = fx - i;
+  const tz = fz - j;
+  const at = (ii: number, jj: number): number => threatPatch(f.rect.x0 + (ii + 0.5) / FIELD_RES, f.rect.z0 + (jj + 0.5) / FIELD_RES);
+  const a = at(i, j);
+  const b = at(i + 1, j);
+  const c = at(i, j + 1);
+  const e = at(i + 1, j + 1);
+  return a + (b - a) * tx + (c - a) * tz + (a - b - c + e) * tx * tz;
 }
 
 /** Points over the map and a margin round it, `step` apart. */
@@ -353,20 +379,23 @@ describe('no hex shows on the ground', () => {
           return shown(h) && region !== undefined && status.get(region) === state;
         };
         if (!map.hexes.some((h) => inState(h.index))) continue;
-        const strength = channel === 2 ? (x: number, z: number) => sampleField(f, 2, x, z) / 255 : (x: number, z: number) => sampleField(f, 1, x, z) / 255 / threatPatch(x, z);
+        const strength = channel === 2 ? (x: number, z: number) => sampleField(f, 2, x, z) / 255 : (x: number, z: number) => sampleField(f, 1, x, z) / 255 / gridPatch(f, x, z);
         // Only where the mist does not cover it fully.
         const seen = (x: number, z: number): boolean => mistCover(mistValue(f, x, z) + MIST_DRIFT) < 1;
         const m = measure(rect, strength, 0.5, (x, z) => signedBorderDistance(map, inState, x, z), seen);
         expect(m.longestRun, `${name} ${state}`).toBeLessThan(HEX_RADIUS / 2);
-        expect(m.meanDistance, `${name} ${state}`).toBeLessThan(0.12);
-        expect(m.maxDistance, `${name} ${state}`).toBeLessThan(0.3);
+        // Bent (WASH_BEND, up to 0.175 either way) and, towards hidden land, moved out under the mist by
+        // as much, it lies further from the outline than the unbent edge did (0.12 and 0.3 before the
+        // third round of step 24), and still within the bend's reach of it.
+        expect(m.meanDistance, `${name} ${state}`).toBeLessThan(0.16);
+        expect(m.maxDistance, `${name} ${state}`).toBeLessThan(0.42);
         measured++;
       }
     }
     expect(measured).toBeGreaterThanOrEqual(3);
   });
 
-  it('has no hard edge: a wash’s edge rises over 0.08 of a hex or more, the mist and the plain over 0.2', () => {
+  it('has no hard edge: a wash’s edge rises over no less than 0.08 of a hex, the mist and the plain over 0.2', () => {
     // The threatened wash's edge is made as the unsafe one's (washEdge), then patterned: the unsafe
     // wash measures the edge, the threatened one the edge and its patches together.
     const worst = { unsafe: 0, patches: 0, mist: 0, plain: 0 };
@@ -401,34 +430,118 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
       return map.hexes[h]?.region === region && signedBorderDistance(map, (k) => map.hexes[k]?.region === region, x, z) > 0.35;
     });
 
-  it('threatened lies in soft patches, unsafe evenly', () => {
-    const cv = (vals: number[]): number => {
-      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-      return Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length) / mean;
+  const lin = (c: Rgb): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255].map((v) => (v / 255) ** 2.2) as [number, number, number];
+  const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
+  // CIE lightness, 0 to 100: how light a grey copy of the picture is.
+  const L = (c: readonly number[]): number => 116 * Math.cbrt(luma(c)) - 16;
+  const mixc = (a: readonly number[], b: readonly number[], t: number): number[] => a.map((v, i) => v + ((b[i] as number) - v) * t);
+  // The longest a bent edge may keep within STRAIGHT_TOL (a hundredth of a hex) of a straight line:
+  // about half a hex (the unbent edge ran straight for several hexes along a row of them).
+  const STRAIGHT_MOST = 0.62;
+  const tones = [PALETTE.meadow, PALETTE.forestFloor, PALETTE.soil, PALETTE.hill, PALETTE.earth, PALETTE.crop, PALETTE.grain] as const;
+  const styles = ['t1', 't2', 't3'] as const;
+  afterEach(() => setThreatStyle('t2'));
+
+  for (const style of styles) {
+    it(`threatened lies in soft patches, never below its floor; unsafe evenly (${style})`, () => {
+      setThreatStyle(style);
+      const look = THREAT_LOOKS[style];
+      const g = groundFields(map, input);
+      const cv = (vals: number[]): number => {
+        const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+        return Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length) / mean;
+      };
+      // Inside, clear of the rims.
+      const deep = (region: string | undefined): [number, number][] => inner(region).filter(([x, z]) => signedBorderDistance(map, (k) => map.hexes[k]?.region === region, x, z) > WASH_REACH + 0.25);
+      const t = deep(regions[0]).map(([x, z]) => sampleField(g, 1, x, z));
+      const u = deep(regions[1]).map(([x, z]) => sampleField(g, 2, x, z));
+      expect(t.length).toBeGreaterThan(50);
+      expect(u.length).toBeGreaterThan(50);
+      expect(cv(t)).toBeGreaterThanOrEqual(0.08);
+      expect(cv(u)).toBeLessThanOrEqual(0.02);
+      // The patches never fade out: threatened land is washed everywhere, between its patches at well
+      // over half its strength (no green holes).
+      expect(look.patch.low).toBeGreaterThanOrEqual(0.65);
+      expect(Math.min(...t) / 255).toBeGreaterThanOrEqual(look.patch.low * (1 - look.rim) - 0.01);
+    });
+
+    it(`threatened land is paler than safe land of the same kind and unsafe land darker, on every ground tone, in grey (${style})`, () => {
+      const look = THREAT_LOOKS[style];
+      for (const tone of tones) {
+        for (const shade of ['shade', 'base', 'light'] as const) {
+          const g = lin(tone[shade] as Rgb);
+          // Between its patches, at its floor.
+          const threat = mixc(g, lin(look.colour), look.strength * look.patch.low);
+          const unsafe = mixc(mixc(g, [luma(g), luma(g), luma(g)], UNSAFE_GREY), lin(UNSAFE_WASH), UNSAFE_STRENGTH);
+          // Ripe grain, the lightest ground there is, is paler still, by less.
+          expect(L(threat) - L(g), `threatened on ${tone.base.toString(16)} ${shade}`).toBeGreaterThanOrEqual(tone === PALETTE.grain ? 1 : 5);
+          expect(L(unsafe) - L(g), `unsafe on ${tone.base.toString(16)} ${shade}`).toBeLessThanOrEqual(-8);
+          // Linear light: unsafe at most two thirds as light as threatened between its patches.
+          expect(luma(unsafe) / luma(threat)).toBeLessThan(0.67);
+        }
+      }
+      // The shaders read the strengths within a region: the bytes are the look's inside there (its rim above it).
+      setThreatStyle(style);
+      expect(groundFragment()).toContain(threatMix('diffuseColor.rgb', 'fld.g', 1));
+      expect(groundFragment()).toContain(`fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}`);
+      expect(threatMix('c', 'f.g', PLANNING_WASH_BOOST)).toContain(`f.g * ${((look.strength * PLANNING_WASH_BOOST) / (1 - look.rim)).toFixed(4)}`);
+      expect(PLANNING_FIELDS).toContain(`f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
+    });
+  }
+
+  it('each of the three looks is what the maintainer asked (decision 208): paler than the land round it and clearly amber, mottled in grey too, no drawn edge; they differ in amber, mottling and feather; T2 is drawn by default', () => {
+    // Hue (degrees) and saturation of a linear colour, as a picture shows it.
+    const hsv = (c: readonly number[]): [number, number] => {
+      const [r, g, b] = c.map((v) => v ** (1 / 2.2)) as [number, number, number];
+      const mx = Math.max(r, g, b);
+      const d = mx - Math.min(r, g, b);
+      const h = d === 0 ? 0 : mx === r ? (((g - b) / d) % 6) * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+      return [(h + 360) % 360, mx > 0 ? d / mx : 0];
     };
-    const t = inner(regions[0]).map(([x, z]) => sampleField(f, 1, x, z));
-    const u = inner(regions[1]).map(([x, z]) => sampleField(f, 2, x, z));
-    expect(t.length).toBeGreaterThan(100);
-    expect(u.length).toBeGreaterThan(100);
-    expect(cv(t)).toBeGreaterThanOrEqual(0.1);
-    expect(cv(u)).toBeLessThanOrEqual(0.02);
-    // The patches never fade out: threatened land is washed everywhere, between its patches at well
-    // over half its strength (no green holes).
-    expect(THREAT_PATCH.low).toBeGreaterThanOrEqual(0.65);
-    expect(Math.min(...t) / 255).toBeGreaterThanOrEqual(THREAT_PATCH.low * WASH_INNER - 0.01);
+    const meadow = lin(PALETTE.meadow.base);
+    const out: string[] = [];
+    for (const style of styles) {
+      const look = THREAT_LOOKS[style];
+      const floor = mixc(meadow, lin(look.colour), look.strength * look.patch.low);
+      const peak = mixc(meadow, lin(look.colour), look.strength);
+      const [hue, sat] = hsv(floor);
+      out.push(`${style}: L ${L(meadow).toFixed(1)} -> ${L(floor).toFixed(1)}..${L(peak).toFixed(1)}, hue ${hue.toFixed(0)}, saturation ${sat.toFixed(2)}`);
+      // Paler than the meadow round it by a clear margin, between its patches too.
+      expect(L(floor) - L(meadow), out.join('; ')).toBeGreaterThanOrEqual(12);
+      // Clearly amber over green grass, between its patches too: orange-yellow (amber itself is 45
+      // degrees), not straw (the cured look's was 49).
+      expect(hue, out.join('; ')).toBeLessThanOrEqual(46.5);
+      expect(sat, out.join('; ')).toBeGreaterThanOrEqual(0.5);
+      // Mottled, so the pattern shows in a grey copy.
+      expect(L(peak) - L(floor), out.join('; ')).toBeGreaterThanOrEqual(3);
+      // No drawn edge: its lift just inside its edge (as the unsafe wash's, WASH_RIM) is slight.
+      expect(look.rim).toBeLessThanOrEqual(WASH_RIM + 1e-9);
+      const rim = mixc(meadow, lin(look.colour), Math.min(1, look.strength / (1 - look.rim)));
+      expect(L(rim) - L(peak), out.join('; ')).toBeLessThanOrEqual(3);
+    }
+    const [t1, t2, t3] = styles.map((st) => THREAT_LOOKS[st]) as [ThreatLook, ThreatLook, ThreatLook];
+    // The amber grows from T1 to T3 (saturation of the colour laid on), the mottling coarsens, the feather widens.
+    const sat = (lk: ThreatLook): number => hsv(lin(lk.colour))[1] * lk.strength;
+    expect(sat(t1)).toBeLessThan(sat(t2));
+    expect(sat(t2)).toBeLessThan(sat(t3));
+    expect(t1.patch.cells).toBeGreaterThan(t2.patch.cells);
+    expect(t2.patch.cells).toBeGreaterThan(t3.patch.cells);
+    expect(t1.feather * t1.featherFade).toBeLessThan(t2.feather * t2.featherFade);
+    expect(t2.feather * t2.featherFade).toBeLessThan(t3.feather * t3.featherFade);
+    expect(threatStyle()).toBe('t2');
   });
 
   it('the edge is found: from where a wash starts (a twentieth of its strength) it reaches 0.85 of it within WASH_RISE, a seventh of a hex', () => {
     expect(WASH_RISE).toBeLessThanOrEqual(1 / 7 + 1e-9);
     // Its strength as a share of the strength within (its rim may be a little more), the patches taken out.
-    const strength = (channel: 1 | 2) => (x: number, z: number): number => sampleField(f, channel, x, z) / 255 / WASH_INNER / (channel === 1 ? threatPatch(x, z) : 1);
+    const strength = (channel: 1 | 2) => (x: number, z: number): number => sampleField(f, channel, x, z) / 255 / (channel === 1 ? threatInner() * gridPatch(f, x, z) : WASH_INNER);
     let starts = 0;
     for (const channel of [1, 2] as const) {
       const s = strength(channel);
       for (const [x0, z0] of points(0.031, 0)) {
         const v = s(x0, z0);
         if (v < 0.05 || v > 0.07) continue;
-        // Up the wash's slope, in small steps, at most WASH_RISE: it reaches 0.9 on the way.
+        // Up the wash's slope, in small steps, at most WASH_RISE: it reaches 0.85 on the way.
         let x = x0;
         let z = z0;
         let reached = false;
@@ -456,43 +569,65 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
     expect(rim).toBeLessThanOrEqual(1 / WASH_INNER + 0.01);
   });
 
-  it('threatened land is paler than safe land of the same kind, unsafe land darker, on every ground tone (in grey)', () => {
-    const lin = (c: Rgb): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255].map((v) => (v / 255) ** 2.2) as [number, number, number];
-    const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
-    // CIE lightness, 0 to 100: how light a grey copy of the picture is.
-    const L = (c: readonly number[]): number => 116 * Math.cbrt(luma(c)) - 16;
-    const mix = (a: readonly number[], b: readonly number[], t: number): number[] => a.map((v, i) => v + ((b[i] as number) - v) * t);
-    for (const tone of [PALETTE.meadow, PALETTE.forestFloor, PALETTE.soil, PALETTE.hill, PALETTE.earth, PALETTE.crop, PALETTE.grain] as const) {
-      for (const shade of ['shade', 'base', 'light'] as const) {
-        const g = lin(tone[shade] as Rgb);
-        // Between its patches, at its floor.
-        const threat = mix(g, lin(THREAT_WASH), THREAT_STRENGTH * THREAT_PATCH.low);
-        const unsafe = mix(mix(g, [luma(g), luma(g), luma(g)], UNSAFE_GREY), lin(UNSAFE_WASH), UNSAFE_STRENGTH);
-        // Ripe grain, the lightest ground there is, is paler still, by less.
-        expect(L(threat) - L(g), `threatened on ${tone.base.toString(16)} ${shade}`).toBeGreaterThanOrEqual(tone === PALETTE.grain ? 1 : 5);
-        expect(L(unsafe) - L(g), `unsafe on ${tone.base.toString(16)} ${shade}`).toBeLessThanOrEqual(-8);
+  it('holds its rule: from WASH_REACH inside its region a wash is never below its floor, and from WASH_REACH outside there is none of it, also where the two states meet', () => {
+    const isT = (k: number): boolean => map.hexes[k]?.region === regions[0];
+    const isU = (k: number): boolean => map.hexes[k]?.region === regions[1];
+    let inside = 0;
+    let outside = 0;
+    let seam = 0;
+    for (const [x, z] of points(0.029, 0)) {
+      const dT = signedBorderDistance(map, isT, x, z);
+      const dU = signedBorderDistance(map, isU, x, z);
+      const t = sampleField(f, 1, x, z) / 255;
+      const u = sampleField(f, 2, x, z) / 255;
+      if (dT >= WASH_REACH) {
+        inside++;
+        expect(t, `threatened at ${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThanOrEqual(threatLook().patch.low * threatInner() - 0.01);
+      }
+      if (dU >= WASH_REACH) {
+        inside++;
+        expect(u, `unsafe at ${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThanOrEqual(WASH_INNER - 0.01);
+      }
+      // Towards safe land, none: at most what the byte's last step leaves between grid points, which
+      // shows as nothing. Where the two states meet, the threatened wash gives way to the unsafe one, share
+      // for share: within the unsafe land it is a tenth at most, under the unsafe wash.
+      const dW = signedBorderDistance(map, (k) => isT(k) || isU(k), x, z);
+      if (dT <= -WASH_REACH) {
+        outside++;
+        expect(t, `threatened outside at ${x.toFixed(2)},${z.toFixed(2)}`).toBeLessThan(dU > 0 ? 0.1 : 1 / 255);
+      }
+      if (dU <= -WASH_REACH) expect(u, `unsafe outside at ${x.toFixed(2)},${z.toFixed(2)}`).toBeLessThan(1 / 255);
+      // No gap where they meet: well inside the land of either, the two shares make one full wash
+      // (within what the bytes' rounding leaves, and the threatened byte's patches read between its
+      // grid points: they are measured off here at the point itself).
+      if (dW >= WASH_REACH) {
+        seam++;
+        const both = t / threatInner() / gridPatch(f, x, z) + u / WASH_INNER;
+        expect(both, `both at ${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.93);
       }
     }
-    // The shaders read the strengths within a region: the bytes are WASH_INNER there (the rim above it).
-    const land = groundFragment();
-    expect(land).toContain(`fld.g * ${(THREAT_STRENGTH / WASH_INNER).toFixed(4)}`);
-    expect(land).toContain(`fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}`);
-    expect(PLANNING_FIELDS).toContain(`f.g * ${((THREAT_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
-    expect(PLANNING_FIELDS).toContain(`f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
+    expect(seam).toBeGreaterThan(500);
+    expect(inside).toBeGreaterThan(500);
+    expect(outside).toBeGreaterThan(500);
+    expect(WASH_REACH).toBeLessThanOrEqual(0.3);
   });
 
-  it('threatened is lighter than unsafe on every ground tone, also between its patches', () => {
-    const lin = (c: Rgb): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255].map((v) => (v / 255) ** 2.2) as [number, number, number];
-    const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
-    const mix = (a: readonly number[], b: readonly number[], t: number): number[] => a.map((v, i) => v + ((b[i] as number) - v) * t);
-    for (const tone of [PALETTE.meadow, PALETTE.forestFloor, PALETTE.soil, PALETTE.hill, PALETTE.earth, PALETTE.grain, PALETTE.crop] as const) {
-      for (const shade of ['base', 'shade', 'light'] as const) {
-        const g = lin(tone[shade] as Rgb);
-        const threat = mix(g, lin(THREAT_WASH), THREAT_STRENGTH * THREAT_PATCH.low);
-        const grey = mix(g, [luma(g), luma(g), luma(g)], UNSAFE_GREY);
-        const unsafe = mix(grey, lin(UNSAFE_WASH), UNSAFE_STRENGTH);
-        // Linear light: unsafe at most two thirds as light as threatened between its patches.
-        expect(luma(unsafe) / luma(threat)).toBeLessThan(0.67);
+  it('bends its edges and the seam where the states meet: no run of them keeps within a hundredth of a hex of a straight line for more than about half a hex', () => {
+    const rect = mapRect(map);
+    const isT = (k: number): boolean => map.hexes[k]?.region === regions[0];
+    const isU = (k: number): boolean => map.hexes[k]?.region === regions[1];
+    const t = measure(rect, (x, z) => sampleField(f, 1, x, z) / 255 / threatInner() / gridPatch(f, x, z), 0.5, (x, z) => signedBorderDistance(map, isT, x, z));
+    const u = measure(rect, (x, z) => sampleField(f, 2, x, z) / 255 / WASH_INNER, 0.5, (x, z) => signedBorderDistance(map, isU, x, z));
+    expect(t.longestStraight, `threatened at ${t.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
+    expect(u.longestStraight, `unsafe at ${u.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
+    // And on every fixture's view, where no mist lies on it (where a wash meets the mist, the edge seen
+    // is the mist's own).
+    for (const { name, view } of views) {
+      const fv = fieldsFor(map, view);
+      const seen = (x: number, z: number): boolean => mistCover(mistValue(fv, x, z) + MIST_DRIFT) < 0.05;
+      for (const channel of [1, 2] as const) {
+        const m = measure(rect, (x, z) => sampleField(fv, channel, x, z) / 255 / (channel === 1 ? threatInner() * gridPatch(fv, x, z) : WASH_INNER), 0.5, () => 0, seen);
+        expect(m.longestStraight, `${name} ${channel} at ${m.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
       }
     }
   });

@@ -246,18 +246,20 @@ describe('rules section 7 (the lead’s decisions of 2026-12-08): the family wai
   });
 
   it('waits not a tick when a talk is taken while a member is on the way to warn shortly before a due moment', () => {
-    // Noah sets off to warn at tick 2250, the evening due at 3300; at 2500 a talk calls him home: his
-    // errand goes back to waiting, and begins again after the stay.
+    // Noah sets off to warn 1050 ticks before the evening is due (at 2250 for 3300 with a season of 300
+    // ticks); 800 ticks before it a talk calls him home: his errand goes back to waiting, and begins
+    // again after the stay.
     const base = stillRegions(allExplored(newRtGame(2968)), ['river_bend']);
     let s = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_worship', rotation: [ACCOUNT, PRAYER] });
-    s = acting(play(s, 2250).state, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } });
-    s = play(s, 2500).state;
+    const due = 11 * SEASON_TICKS;
+    s = acting(play(s, due - 1050).state, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } });
+    s = play(s, due - 800).state;
     expect(s.members.find((m) => m.id === 'noah')?.order?.stage).toBe('going');
     s = acting(patchRt(s, { disagreement: { a: 'noah', b: 'shem', variant: 0 } }), { type: 'talk' });
     const waits = errandWaits();
-    const { events, state } = play(s, 5000, {}, (_, after) => waits.each(after));
+    const { events, state } = play(s, due + 1700, {}, (_, after) => waits.each(after));
     expect(waits.longest()).toBe(0);
-    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([3300]);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([due]);
     expect(events.filter((e) => e.event.id === 'warn_response')).toHaveLength(1);
     expect(state.members.find((m) => m.id === 'noah')?.order).toBeNull();
   });

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
-import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
+import { buildingGround, groundModel, heightAt, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceOutline, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import type { EdgePiece } from '../../../src/art/placement.ts';
-import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_SECTION, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 import { PITCH_CLOSE } from '../../../src/render/camera.ts';
+import { bermGeometry } from '../../../src/render/berms.ts';
+import { HEIGHT_SCALE } from '../../../src/render/heights.ts';
 
 const map = getMap();
 const model = groundModel(map);
@@ -127,11 +129,61 @@ describe('fields', () => {
   it('keeps the berms lower than a knee: their height and the bound’s rise together under half a metre', () => {
     // One world unit is about 20 m.
     expect((BERM_HEIGHT + BOUND_RISE) * 20).toBeLessThan(0.5);
+    // And the mesh as drawn: its highest vertex over the land under it (which has the bound's rise in it).
+    let most = 0;
+    for (const f of map.fields) {
+      const ground = (x: number, z: number): number => heightAt(map, x, z) * HEIGHT_SCALE;
+      const g = bermGeometry(fieldEdgeLayout(map, f), ground, { x: 0, z: 0 }, 300 + f);
+      const pos = g?.getAttribute('position');
+      if (pos) for (let i = 0; i < pos.count; i++) most = Math.max(most, pos.getY(i) - ground(pos.getX(i), pos.getZ(i)));
+    }
+    expect(most).toBeGreaterThan(0);
+    expect((most + BOUND_RISE) * 20).toBeLessThan(0.5);
+  });
+
+  it('breaks the berms: none shorter than BERM_RUN_MIN or longer than BERM_RUN_SHARE of its piece’s outline, and a third of every outline free of berm', () => {
+    const p = newPlotPoint();
+    const all = map.fields.map((f) => ({ f, pieces: fieldEdgeLayout(map, f) }));
+    const shares: number[] = [];
+    let longest = 0;
+    for (const { f, pieces } of all) {
+      const ring = pieceOutline(map, f, 160, p);
+      let outline = 0;
+      for (let i = 0; i < ring.length; i++) outline += Math.hypot((ring[(i + 1) % ring.length] as { x: number }).x - (ring[i] as { x: number }).x, (ring[(i + 1) % ring.length] as { y: number }).y - (ring[i] as { y: number }).y);
+      // Each berm's length: its pieces, one after another.
+      const runs = new Map<number, number>();
+      for (const e of pieces) runs.set(e.run, (runs.get(e.run) ?? 0) + e.length);
+      for (const length of runs.values()) {
+        // A piece's ends lie on the outline's steps: a berm may fall a step short of the least.
+        expect(length, `a berm of ${f}`).toBeGreaterThanOrEqual(BERM_RUN_MIN - 0.03);
+        expect(length / outline, `a berm of ${f}`).toBeLessThanOrEqual(BERM_RUN_SHARE + 0.02);
+        longest = Math.max(longest, length / outline);
+      }
+      // The outline's steps that a berm lies on, its own or its neighbour's on a shared line.
+      let covered = 0;
+      for (const o of ring) {
+        const on = all.some(({ pieces: ps }) =>
+          ps.some((e) => {
+            const ux = Math.cos(-e.rotation);
+            const uy = Math.sin(-e.rotation);
+            const t = (o.x - e.x) * ux + (o.y - e.y) * uy;
+            const across = -(o.x - e.x) * uy + (o.y - e.y) * ux;
+            return Math.abs(t) <= e.length / 2 + 0.004 && Math.abs(across) <= e.width / 2 + 0.03;
+          }),
+        );
+        if (on) covered++;
+      }
+      shares.push(1 - covered / ring.length);
+      expect(1 - covered / ring.length, `free share of ${f}`).toBeGreaterThanOrEqual(1 / 3);
+    }
+    expect(longest).toBeGreaterThan(0.08);
+    expect(Math.max(...shares)).toBeLessThan(0.95);
   });
 
   it('keeps every part of a berm clear of a point where three pieces of land meet (no join, no T there)', () => {
     const p = newPlotPoint();
     let junctions = 0;
+    let nearest = Infinity;
     for (const f of map.fields) {
       const hex = map.hexes[f] as { col: number; row: number };
       const c = worldCentre(hex.col, hex.row);
@@ -154,16 +206,27 @@ describe('fields', () => {
         for (let t = -0.5; t <= 0.5; t += 0.1) {
           const x = e.x + ux * e.length * t;
           const y = e.y + uy * e.length * t;
-          for (const [jx, jy] of meet) expect(Math.hypot(x - jx, y - jy) - e.width / 2, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR - 0.02);
+          // As wide as it is drawn; what the code means (BANK_JUNCTION_CLEAR + BANK_T_CLEAR), less the
+          // grid's step that finds a junction here (0.012). It asked for 0.03 before the second review of step 24.
+          for (const [jx, jy] of meet) {
+            const d = Math.hypot(x - jx, y - jy) - (e.width / 2) * BERM_SECTION.wide;
+            nearest = Math.min(nearest, d);
+            expect(d, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR + BANK_T_CLEAR - 0.012);
+          }
         }
       }
     }
     expect(junctions).toBeGreaterThan(20);
+    expect(nearest).toBeLessThan(0.2);
   });
 
   it('keeps every berm off the worn paths as the ground draws them, so a path comes to a field between two ends', () => {
     const paths = features(map).paths;
-    const clear = PATH_WIDTH / 2 + BANK_PATH_CLEAR;
+    // Clear of the path's edge as the ground draws it (its half width and its wobble) by the number
+    // asked (0.035), with the berm as wide as it is drawn: measured from the path's half width alone,
+    // the test passed at BANK_PATH_CLEAR = 0 (the second review of step 24, mutation X2).
+    expect(BANK_PATH_CLEAR).toBeGreaterThanOrEqual(0.035);
+    const clear = PATH_WIDTH / 2 + PATH_WOBBLE + 0.035 - 0.004;
     let near = 0;
     for (const f of map.fields) {
       for (const e of fieldEdgeLayout(map, f)) {
@@ -171,8 +234,8 @@ describe('fields', () => {
         const uy = Math.sin(-e.rotation);
         for (let t = -0.5; t <= 0.5; t += 0.1) {
           for (const w of [-0.5, 0, 0.5]) {
-            const x = e.x + ux * e.length * t - uy * e.width * w;
-            const y = e.y + uy * e.length * t + ux * e.width * w;
+            const x = e.x + ux * e.length * t - uy * e.width * BERM_SECTION.wide * w;
+            const y = e.y + uy * e.length * t + ux * e.width * BERM_SECTION.wide * w;
             let best = Infinity;
             for (const c of paths) {
               for (let i = 1; i < c.xs.length; i++) {

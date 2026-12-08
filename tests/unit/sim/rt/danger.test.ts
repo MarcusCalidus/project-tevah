@@ -88,7 +88,7 @@ describe('rules section 11: whom an alert concerns (who would be in danger if no
     const zone = centreOf(21);
     expect(fittingLand(g, 'wood', zone).every((h) => regionOf(h) === 'eastern_plain')).toBe(true);
     const s0 = acting(g, { type: 'set_role', member: 'japheth', role: 'feller', zone });
-    const s = patchRt(withMembers(s0, { japheth: { where: at(map.home), route: [] } }), { tick: 299, violence: 100, routine: { ...s0.routine, stay: 'rest', callDue: 289, ends: 349, dueSeason: 1 } });
+    const s = patchRt(withMembers(s0, { japheth: { where: at(map.home), route: [] } }), { tick: SEASON_TICKS - 1, violence: 100, routine: { ...s0.routine, stay: 'rest', callDue: SEASON_TICKS - 11, ends: SEASON_TICKS + 49, dueSeason: 1 } });
     const r = tick(s);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

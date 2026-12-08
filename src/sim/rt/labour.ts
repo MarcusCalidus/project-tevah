@@ -1,5 +1,5 @@
 import { PRACTICE_PER_SEASON } from '../data/household.ts';
-import { HAUL_LOAD, SEASON_TICKS, WEAR_GRID } from '../data/rt.ts';
+import { HAUL_LOAD, RT_WORK_FACTOR, SEASON_TICKS, WEAR_GRID } from '../data/rt.ts';
 import { LEARNING_PER_MEMBER, SKILL_DEFS } from '../data/skills.ts';
 import { TOOL_WEAR } from '../data/tools.ts';
 import { BASE_WORK, TASK_GROUP } from '../data/work.ts';
@@ -34,14 +34,14 @@ export type WorkFactors = Pick<GameState, 'learned' | 'tools' | 'unity'>;
 
 /**
  * Rules section 9: one tick of a member's `work` (tier 1 section 5): `10 × practice × team × unity ×
- * skill × tools`, divided by the ticks of a season. A task's own factor (FELL_FACTOR and the others)
- * multiplies it, as in tier 1.
+ * skill × tools`, times the tick engine's factor for the task (RT_WORK_FACTOR), divided by the ticks of
+ * a season. A task's own factor (FELL_FACTOR and the others) multiplies it, as in tier 1.
  */
 export function workPerTick(state: WorkFactors, practice: RtMember['practice'], task: TaskId, team: number): number {
   const group = TASK_GROUP[task];
   const points = group ? practice[group] : 0;
   const common = practiceMultiplier(points) * teamFactor(team) * unityFactorOf(state.unity) * skillFactor(state, task);
-  return (BASE_WORK * common * toolFactor(state, task)) / SEASON_TICKS;
+  return (BASE_WORK * RT_WORK_FACTOR[task] * common * toolFactor(state, task)) / SEASON_TICKS;
 }
 
 /**

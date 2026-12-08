@@ -7,7 +7,9 @@ import type { RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { buildNetwork, computeNetwork, entryCost, wayBetween, wayHome, wayTicks } from '../../../../src/sim/rt/network.ts';
 import type { Network } from '../../../../src/sim/rt/network.ts';
+import { mayComeUnderThreat } from '../../../../src/sim/rt/course.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
+import { hasWayHome, statusesOf } from './way-home.ts';
 
 const map = getMap();
 const ALL = Array.from({ length: HEX_COUNT }, (_, i) => i);
@@ -174,7 +176,8 @@ describe('rules sections 3 and 5: the network of ways', () => {
 
     it('(b) a hurrying member is out of every region within four fifths of the threat window (section 11, "The recall")', () => {
       const limit = (4 / 5) * THREAT_WINDOW_SEASONS * SEASON_TICKS;
-      expect(limit).toBe(480);
+      // 960 ticks since decision 192 (a season of 600 ticks); 480 with a season of 300, which held too.
+      expect(limit).toBe(960);
       for (const region of unprotected) {
         const net = buildNetwork(everything, statuses({ [region]: 'threatened' }), [region]);
         let worst = 0;
@@ -189,6 +192,48 @@ describe('rules sections 3 and 5: the network of ways', () => {
         }
         expect(worst, region).toBeLessThanOrEqual(limit);
       }
+    });
+
+    it('(c) with three and more regions threatened or unsafe, decision 194 keeps every piece of land a member can stand on with a way home (section 11, "Cut off"): each change of a region, checked on all 2187 states', () => {
+      // Three closed regions can cut land off on this map (the river regions and the far east). The rule
+      // keeps the course out of it: land that has a way home keeps one through every change a season's
+      // end can make, one region at a time (several at once are made one after another, as the course
+      // judges them). A region comes under threat only where the rule lets it; a threatened region turning
+      // unsafe takes away only its own land; an unsafe one turning safe takes nothing away. So, from a new
+      // game's state, where all land has a way home, land a member can stand on never loses it: land
+      // without one is only land that turned safe while every way to it was closed, where nobody can be.
+      let states = 0;
+      let threeOrMore = 0;
+      let held = 0;
+      for (let code = 0; code < 3 ** unprotected.length; code++) {
+        const set: Partial<Record<RegionId, RegionStatus>> = {};
+        let c = code;
+        for (const r of unprotected) {
+          set[r] = (['safe', 'threatened', 'unsafe'] as const)[c % 3] as RegionStatus;
+          c = Math.floor(c / 3);
+        }
+        const status = statusesOf(statuses(set));
+        const before = hasWayHome(status);
+        states++;
+        if (unprotected.filter((r) => status[r] !== 'safe').length >= 3) threeOrMore++;
+        for (const r of unprotected) {
+          const next: RegionStatus = status[r] === 'safe' ? 'threatened' : status[r] === 'threatened' ? 'unsafe' : 'safe';
+          if (next === 'threatened' && !mayComeUnderThreat(REGIONS.map((id) => status[id]), r)) {
+            held++;
+            continue;
+          }
+          const after = hasWayHome({ ...status, [r]: next });
+          const lost = ALL.filter((h) => before[h] && !after[h] && !(next === 'unsafe' && regionOf(h) === r));
+          expect(lost, `${code}: ${r} → ${next}`).toEqual([]);
+        }
+      }
+      expect(states).toBe(2187);
+      expect(threeOrMore).toBeGreaterThan(1000);
+      expect(held).toBeGreaterThan(100);
+      // From a new game's state every piece of land has a way home.
+      const start = newRtGame(1);
+      const all = hasWayHome(statusesOf(start.regions));
+      expect(ALL.filter((h) => walkable(h) && !all[h])).toEqual([]);
     });
   });
 });

@@ -72,7 +72,7 @@ describe('rules section 13: restore points', () => {
   it('returns to the start of this season or of a kept year, with everything as it stood, and discards the later points', () => {
     const wood = homeWood;
     const c0 = rtCampaignFromState(fedGame(1, 1e6));
-    const c = ticks(c0, 10 * SEASON_TICKS + 5, { 3000: [{ type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) }] });
+    const c = ticks(c0, 10 * SEASON_TICKS + 5, { [10 * SEASON_TICKS]: [{ type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(wood) }] });
     const season = returnTo(c, { kind: 'season' });
     expect(season?.current.tick).toBe(10 * SEASON_TICKS);
     expect(season?.current.members[0]?.role).toBeNull();

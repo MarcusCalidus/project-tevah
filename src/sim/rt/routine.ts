@@ -20,7 +20,7 @@ import type { Mutable, Working, WorkingMember } from './draft.ts';
 import { farthestTicks } from './network.ts';
 import { seasonIndexOf } from './time.ts';
 import type { RtEvent, RtGathering, RtMember, RtRoutine, RtState, RtWorship } from './types.ts';
-import { cutOff, networkFor, ticksTo } from './walk.ts';
+import { cutOff, lineWalk, networkFor, ticksTo } from './walk.ts';
 
 /*
  * Rules section 7, with the lead's reading of 2026-12-08: the household's standing routine. At the
@@ -91,9 +91,13 @@ export function ticksHome(w: Working, m: WorkingMember): number | null {
  */
 const STRETCH_MARGIN_TICKS = 200;
 
-/** The most ticks a walk home can take a member in their network, loaded, with a margin: a cheap bound for `ticksHome`. */
+/**
+ * The most ticks a walk home can take a member in their network, loaded, with a margin: a cheap bound
+ * for `ticksHome`. On a line (decision 193), longer than a stretch, the whole line's walk on top.
+ */
 export function homeReach(w: Working, m: WorkingMember): number {
-  return Math.ceil(farthestTicks(networkFor(w, m)) / LOADED_PACE) + STRETCH_MARGIN_TICKS;
+  const line = m.where.kind === 'line' ? lineWalk(m.where.from, m.where.to, 0, true).ticks : 0;
+  return Math.ceil(farthestTicks(networkFor(w, m)) / LOADED_PACE) + STRETCH_MARGIN_TICKS + line;
 }
 
 /** Whether some member who is neither on an errand nor called by a gathering must set off now to be home in `left` ticks. */

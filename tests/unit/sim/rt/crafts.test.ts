@@ -51,11 +51,14 @@ describe('rules section 9: a whole season of each task gives what tier 1’s doW
     for (const [season, doing, sown, tended] of [[0, 'sow', 0, 0], [1, 'tend', 20, 0], [2, 'reap', 20, 20]] as const) {
       const { rt, game } = pair(setting, { tick: season * SEASON_TICKS + 0, fields: fields(sown, tended) }, { turn: season });
       const start = standing(rt, field, 'farmer', ['ham']);
-      const s = membersOnly(start, SEASON_TICKS);
+      // With the tick engine's factor of 1.5 on `farm` (the lead's balance of step 22b) a farmer reaps
+      // the whole of a full field in less than a season: the reaping is held against half a season.
+      const ticks = doing === 'reap' ? SEASON_TICKS / 2 : SEASON_TICKS;
+      const s = membersOnly(start, ticks);
       expect(member(s, 'ham').doing, doing).toBe(doing);
       const f = s.fields.find((x) => x.hex === field);
       const got = doing === 'sow' ? f?.sown : doing === 'tend' ? f?.tended : f?.reaped;
-      expect(got, doing).toBeCloseTo(tier1(game, { ham: { task: 'farm', hex: field } }), 9);
+      expect(got, doing).toBeCloseTo((tier1(game, { ham: { task: 'farm', hex: field } }) * ticks) / SEASON_TICKS, 9);
       if (doing === 'reap') expect(f?.bundled).toBe(f?.reaped);
     }
   });

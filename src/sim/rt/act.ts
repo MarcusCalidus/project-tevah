@@ -92,7 +92,7 @@ function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefus
  */
 function settle(w: Working): void {
   for (const m of w.members) {
-    if (m.where.kind === 'way' && m.where.mm === 0) {
+    if (m.where.kind !== 'place' && m.where.mm === 0) {
       m.where = { kind: 'place', hex: m.where.from };
       m.route = [];
     }
@@ -137,7 +137,7 @@ function giveOrder(state: RtState, id: MemberId, given: unknown, confirmed: bool
   // Step 21: the yes belongs to the order and ends with it (the lead's decision of 2026-12-08).
   const threat = order === null ? null : orderThreat(w, m, order);
   m.order = order === null ? null : errandOf(order, threat === null ? [] : [threat]);
-  if (m.where.kind === 'way') m.route = [];
+  if (m.where.kind !== 'place') m.route = [];
   else carryOut(w, m, nextStep(w, m), false, new Set());
   return { ok: true, state: stateOf(w) };
 }
@@ -338,7 +338,7 @@ function recall(state: RtState, members: unknown, region: unknown): ActResult {
       layDown(w, m);
     }
     m.job = { claim: null, walkTicks: 0, field: m.load ? m.job.field : -1 };
-    if (m.where.kind === 'way') hurryHome(w, m);
+    if (m.where.kind !== 'place') hurryHome(w, m);
     else carryOut(w, m, nextStep(w, m), false, new Set());
   }
   if (!any) return refuse('at_home');

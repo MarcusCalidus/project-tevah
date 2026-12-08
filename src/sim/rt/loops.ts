@@ -9,12 +9,13 @@ import { fieldAt, pileAmount } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import type { Point } from './geometry.ts';
 import { loadSize } from './labour.ts';
-import { wayBetween, wayTicks } from './network.ts';
+import { lineHexes } from './line.ts';
+import { entryCost, wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
-import { networkFor, openFor, targetOf } from './walk.ts';
+import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
-import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
+import { fittingLand, hexOfMember, tarGroups, withinReach, zoneKindOf, zoneLand } from './zones.ts';
 
 /*
  * Rules section 5: what a member does without being told. A member at a place decides the next step
@@ -71,8 +72,53 @@ function standsInZone(w: Working, m: WorkingMember, hex: number, kind: 'wood' | 
 }
 
 /**
- * Among `candidates`, the one nearest to `here` by the ticks of the way in the member's network; on
- * equal ticks the lower hex. `null` when no way leads to any.
+ * The pieces of a member's work zone between which its role walks straight across (decision 193): a
+ * feller's wood within the zone's reach (also a piece felled bare: the feller stands there), a tar
+ * gatherer's pits, a farmer's fields; null for a role without a zone, a zone not given, and a hauler's,
+ * whose trips to a pile and to the site stay on the ways. Whether a piece is explored and open to the
+ * member is the line's own test (`straightTicks`).
+ */
+export function straightLand(w: Working, m: WorkingMember): readonly number[] | null {
+  if (m.role === null || m.zone === null) return null;
+  const kind = zoneKindOf(m.role);
+  if (kind === null || kind === 'piles') return null;
+  const point = m.zone;
+  return kind === 'wood' ? getMap().forests.filter((h) => withinReach(h, point, WOOD_ZONE_REACH_MM)) : fittingLand(zoneState(w), kind, point);
+}
+
+/**
+ * Decision 193 (rules sections 3 and 5): the ticks of the straight line from `here` to `target`, or
+ * null where the member walks the ways. A member at a piece of their zone's land (`land`) whom their
+ * role sends to another piece of it walks straight across where every hex the line touches is land
+ * they could walk now (explored, not water: the river is crossed only at fords and on the ways; not
+ * `unsafe`, and not `threatened` unless it is opened for them), where the ways lead there too, and
+ * where the line is quicker than the way (both counted as walked, at their pace). Never home or the
+ * building ground, never on an errand or after a recall.
+ */
+export function straightTicks(w: Working, m: WorkingMember, here: number, target: number, land: readonly number[] | null): number | null {
+  if (land === null || here === target || m.recall !== null || (m.order !== null && m.order.stage !== 'waiting')) return null;
+  const kind = m.role === null ? null : zoneKindOf(m.role);
+  if (kind === null || kind === 'piles') return null;
+  const map = getMap();
+  if (here === map.home || here === map.ark || target === map.home || target === map.ark) return null;
+  if (!land.includes(here) || !land.includes(target)) return null;
+  for (const h of lineHexes(here, target)) if (w.explored[h] !== 1 || entryCost(h) === null || closedFor(w, m, h)) return null;
+  const way = wayBetween(networkFor(w, m), here, target);
+  if (!way) return null;
+  const loaded = m.load !== null;
+  const line = lineWalk(here, target, 0, loaded).ticks;
+  return line < ticksAlong(way, 0, loaded) ? line : null;
+}
+
+/** Decision 193: whether a member walks straight from `here` to `target` (`straightTicks`). */
+export function straightTo(w: Working, m: WorkingMember, here: number, target: number): boolean {
+  return straightTicks(w, m, here, target, straightLand(w, m)) !== null;
+}
+
+/**
+ * Among `candidates`, the one nearest to `here` by the ticks of the way in the member's network, or of
+ * the straight line across the zone where the member would walk it (decision 193); on equal ticks the
+ * lower hex. `null` when no way leads to any.
  */
 function nearestByWay(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): number | null {
   return nearestWithTicks(w, m, here, candidates)?.hex ?? null;
@@ -80,20 +126,21 @@ function nearestByWay(w: Working, m: WorkingMember, here: number, candidates: re
 
 function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
   const net = networkFor(w, m);
+  const land = straightLand(w, m);
   let best: { hex: number; ticks: number } | null = null;
   for (const h of [...candidates].sort((a, b) => a - b)) {
     const way = wayBetween(net, here, h);
     if (!way) continue;
-    const ticks = wayTicks(way);
+    const ticks = Math.min(wayTicks(way), straightTicks(w, m, here, h, land) ?? Infinity);
     if (!best || ticks < best.ticks) best = { hex: h, ticks };
   }
   return best;
 }
 
-/** The ticks of the way between two hexes in a member's network, or null where none leads. */
+/** The ticks of the way between two hexes in a member's network (or of the line across the zone, decision 193), or null where none leads. */
 function ticksBetween(w: Working, m: WorkingMember, a: number, b: number): number | null {
   const way = wayBetween(networkFor(w, m), a, b);
-  return way ? wayTicks(way) : null;
+  return way ? Math.min(wayTicks(way), straightTicks(w, m, a, b, straightLand(w, m)) ?? Infinity) : null;
 }
 
 /** What the current stage and the next one still need of a material (rules section 5, the hauler's rule). A stage whose amount is not yet set needs nothing. */
@@ -188,7 +235,9 @@ export function haulStep(w: Working, m: WorkingMember, here: number, within: rea
       const there = wayBetween(net, here, p.hex);
       const back = there ? wayBetween(net, p.hex, site) : null;
       if (!there || !back) continue;
-      const time = wayTicks(there) + wayTicks(back, LOADED_PACE);
+      // Decision 193: a feller who hauls from the zone's piles walks straight to one where it is quicker.
+      const straight = within === null ? null : straightTicks(w, m, here, p.hex, within);
+      const time = Math.min(wayTicks(there), straight ?? Infinity) + wayTicks(back, LOADED_PACE);
       if (time > left) continue;
       const amount = Math.min(free, load);
       // amount ÷ time > best.amount ÷ best.time, multiplied out (a time may be 0).

@@ -14,9 +14,12 @@ import type { FailureRecord, RunRecord } from './types.ts';
  * - the careful player plays ten years on each seed with every action accepted and no failure;
  * - each careless policy reaches its failure, and the campaign goes on after it from its restore point, without that
  *   failure again, for some years.
- * Rules section 19 also asks that each such campaign can still be completed after its failure. Nothing completes
- * with today's values (the balance pass has not set them: docs/progress.md), so what is checked is what holds now:
- * the campaign plays on. Completion is owed once the values are decided, and this check is to be made that strict then.
+ * Rules section 19 also asks that the careful player completes and that each careless campaign can still be completed
+ * after its failure. With the values of the balance pass (candidate A, 2026-12-08) both hold: 60 of 60 careful
+ * campaigns complete, in years 37 to 43, and every careless one of seeds 1 to 10 completes after its failure
+ * (docs/balance/2026-12-08-fifth-pass.md). Playing whole campaigns here for three seeds and four policies would make
+ * the gate's quick check long, so it checks the first years and the years after each failure; one whole careful
+ * campaign and one whole careless campaign to the finished ark are played by tests/unit/campaign/rt-complete.test.ts.
  */
 
 const SEASON_TICKS = rt.SEASON_TICKS;

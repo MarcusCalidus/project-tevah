@@ -433,6 +433,22 @@ export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0)
 }
 
 /**
+ * The building ground's edge in the planning view: one rounded rectangle round both the ground and the
+ * strip the longest ark needs (joined as on the land they leave a narrower tab at the ground's end,
+ * which the flat picture shows as a step), with the land's wander without its finest octaves.
+ */
+export function planningSiteEdge(g: BuildingGround, wx: number, wy: number): number {
+  // The land's wander is a few pixels at the planning view's scale, so the flat picture's edge would
+  // run ruler-straight: it wanders PLANNING_SITE_SWAY times as far here.
+  const wander = edgeWander(wx, wy, PLANNING_SITE_WAVE) * PLANNING_SITE_SWAY;
+  const s = paintedStrip(g);
+  // The ground widened to the strip's ends: one rounded rectangle, with no step where the ground
+  // stopped and the strip went on.
+  const both = { x0: Math.min(g.x0, s.x0), x1: Math.max(g.x1, s.x1), y0: g.y0, y1: g.y1 };
+  return softMin(roundRectEdge(both, SITE_CORNER, wx, wy) + SITE_IN + wander, keepEdge(g, wx, wy, wander));
+}
+
+/**
  * What the building ground puts at a point: trodden earth inside its edge, with tufts of grass holding
  * on near the edge, the work tracks and the chips of the hewing; round it, grass worn by feet.
  */
@@ -1070,6 +1086,8 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o + 3] = s.mat === MAT.bed ? PLANNING_WATER_ALPHA : 255;
 }
 
+/** How much further the building ground's edge wanders in the planning view than on the land. */
+const PLANNING_SITE_SWAY = 2.5;
 /** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
 const PLANNING_SITE_WAVE = 0.5;
 
@@ -1115,7 +1133,7 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   // The building ground on whatever hex it reaches, as on the land (sampleGround), with the land's
   // wandering edge without its finest wander: no straight end and no corner of a hex.
   const g = buildingGround(model.map);
-  if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && siteEdge(g, wx, wy, PLANNING_SITE_WAVE) < 0) s.mat = MAT.site;
+  if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && planningSiteEdge(g, wx, wy) < 0) s.mat = MAT.site;
   const river = f.riverNear[own] ?? [];
   if (river.length > 0) {
     nearest(f.river, river, wx, wy, near);

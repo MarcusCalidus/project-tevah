@@ -16,9 +16,10 @@
 
 import { Color, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
-import { PLANNING_WASH_BOOST, THREAT_STRENGTH, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
+import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
-import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, TONGUE_SCALE, WASH_INNER } from './fields.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
+import { threatLook } from './washstyle.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
@@ -181,7 +182,7 @@ function patchVertex(shader: WebGLProgramParametersWithUniforms): void {
  */
 const VERTEX_STAND = /* glsl */ `
 {
-  #if defined(USE_INSTANCING) || defined(USE_BATCHING)
+  #if (defined(USE_INSTANCING) || defined(USE_BATCHING)) && !defined(TEVAH_AS_GROUND)
     vec4 o = vec4(0.0, 0.0, 0.0, 1.0);
     #ifdef USE_BATCHING
       o = batchingMatrix * o;
@@ -196,11 +197,15 @@ const VERTEX_STAND = /* glsl */ `
   vec4 sf = fieldAt(stand);
   vStandMist = mistCoverAt(stand, sf, 0.0);
   vStandUnsafe = min(1.0, sf.b / ${WASH_INNER.toFixed(4)});
+  #ifdef TEVAH_AS_GROUND
+    vStandThreat = sf.g;
+    vStandUnsafe = sf.b;
+  #endif
 }`;
 
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\n${NOISE}\n${FIELD}`)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;\n${NOISE}\n${FIELD}`)
     .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
 }
 
@@ -365,7 +370,7 @@ float gPlain = 0.0;
   if (gFogA > 0.0) gFogTone = mistTone(p);
   // The region washes (fields.ts): threatened light and in soft patches, unsafe dark and even.
   // The bytes are WASH_INNER well inside a region and 1 on its rim: the strengths are those within.
-  diffuseColor.rgb = mix(diffuseColor.rgb, uThreat, min(1.0, fld.g * ${(THREAT_STRENGTH / WASH_INNER).toFixed(4)}));
+  diffuseColor.rgb = ${threatMix('diffuseColor.rgb', 'fld.g', 1)};
   if (fld.b > 0.0) {
     float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), min(1.0, fld.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}));
@@ -396,12 +401,15 @@ float gPlain = 0.0;
  * Objects: darkened in an unsafe region and misted where the map ends. `fuzz` > 0 adds a fine
  * break-up of the colour (needles, straw), strongest close up and gone far out.
  */
-export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null): void {
+export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false): void {
   void name;
+  // A thing that is part of the land (a field's berm): it takes the mist and the region washes at
+  // each of its own points, as the ground under it does, not one value at its model's middle.
+  if (asGround) material.defines = { ...material.defines, TEVAH_AS_GROUND: '' };
   // One program for every material with the same features (three.js adds its own: map, normal map,
   // alpha test…); the texture's mean is a uniform of each material, so materials share programs and a
   // slow device compiles a handful of shaders, not one per material.
-  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}`;
+  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}`;
   // A model file's texture adds detail as luminance only: the vertex colour keeps the palette's hue.
   const map =
     meanLum === null
@@ -416,7 +424,7 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
     Object.assign(shader.uniforms, shared, { uMeanLum: { value: Math.max(0.02, meanLum ?? 1) } });
     patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
@@ -433,11 +441,21 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
   diffuseColor.rgb *= 1.0 + ${fuzz.toFixed(2)} * ((n1 - 0.5) * 0.8 * near + (n2 - 0.5) * 0.6 * mid);`
       : ''
   }
+#ifdef TEVAH_AS_GROUND
+  // The ground's own washes (patchGround), at this point.
+  diffuseColor.rgb = ${threatMix('diffuseColor.rgb', 'vStandThreat', 1)};
+  if (vStandUnsafe > 0.0) {
+    float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), min(1.0, vStandUnsafe * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, min(1.0, vStandUnsafe * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}));
+  }
+#else
   // In an unsafe region (fields.ts: soft at its edge, the same for the whole thing): darker and duller.
   if (vStandUnsafe > 0.0) {
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55 + uUnsafe * 0.35, ${UNSAFE_DARKEN.toFixed(3)} * vStandUnsafe);
   }
+#endif
 }`,
       )
       .replace(
@@ -484,6 +502,17 @@ export function patchWater(material: Material): void {
   };
 }
 
+/**
+ * The threatened wash laid on a colour (GLSL, linear), by the look in use (render/washstyle.ts): its
+ * colour mixed in by the byte `g` times its strength (`boost` more in the planning view), the byte's
+ * inside (threatInner) counting as the full strength.
+ */
+export function threatMix(c: string, g: string, boost: number): string {
+  const look = threatLook();
+  const col = new Color().setHex(look.colour);
+  return `mix(${c}, vec3(${col.r.toFixed(5)}, ${col.g.toFixed(5)}, ${col.b.toFixed(5)}), min(1.0, ${g} * ${((look.strength * boost) / threatInner()).toFixed(4)}))`;
+}
+
 /** How much further into shown land the planning view's mist edge reaches than the land's (field value, world units): a softer edge. */
 export const PLANNING_MIST_SOFT = 0.18;
 /** Over how much of shown land (field value) the river's band eases into the mist before it reaches it. */
@@ -511,7 +540,7 @@ vec3 planningFields(vec2 p, vec3 c, float a) {
   float water = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0) * (1.0 - hiddenAt(p));
   float land = 1.0 - water;
   c = mix(c, uPlain, plainAt(f) * land);
-  c = mix(c, uThreat, min(1.0, f.g * ${((THREAT_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, ${threatMix('c', 'f.g', PLANNING_WASH_BOOST)}, land);
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
   c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
   // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown

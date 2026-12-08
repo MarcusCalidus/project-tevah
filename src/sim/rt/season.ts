@@ -1,7 +1,7 @@
 import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../data/food.ts';
 import { FOREST_REGROWTH, FOREST_REGROWTH_CAP } from '../data/forest.ts';
-import { NAMED_EVENT_REGIONS, REGION_DEFS } from '../data/map.ts';
-import { PREPARED_SPAN_SEASONS, THREAT_WINDOW_SEASONS } from '../data/rt.ts';
+import { NAMED_EVENT_REGIONS } from '../data/map.ts';
+import { PREPARED_SPAN_SEASONS } from '../data/rt.ts';
 import { SEASONS_PER_YEAR } from '../data/time.ts';
 import {
   COMFORT_GAIN,
@@ -24,17 +24,7 @@ import {
   WORSHIP_VARIETY_GAIN,
 } from '../data/unity.ts';
 import { WARN_REMINDER_SEASONS } from '../data/warning.ts';
-import {
-  NAMED_EVENT_LEVELS,
-  NAMED_UNSAFE_MAX_SEASONS,
-  NAMED_UNSAFE_MIN_SEASONS,
-  THREAT_FACTOR,
-  UNSAFE_MAX_SEASONS,
-  UNSAFE_MIN_SEASONS,
-  VIOLENCE_MAX,
-  VIOLENCE_RISE,
-  VIOLENCE_START,
-} from '../data/violence.ts';
+import { NAMED_EVENT_LEVELS, VIOLENCE_MAX, VIOLENCE_RISE, VIOLENCE_START } from '../data/violence.ts';
 import { HUSBANDS, VARIANT_COUNT } from '../ids.ts';
 import type { EventId, FailureId, HusbandId, PrepareTopic, RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
@@ -43,10 +33,11 @@ import type { Params } from '../types.ts';
 import { unityWordOf } from '../work.ts';
 import { clone, deepFreeze, owned } from '../world.ts';
 import type { Draft } from '../world.ts';
+import { regionCourse } from './course.ts';
 import { alertsNow, inDanger } from './danger.ts';
 import { currentOf } from './stages.ts';
 import { seasonIndexOf, seasonOfTick } from './time.ts';
-import type { RtEvent, RtRegion, RtState, TickResult } from './types.ts';
+import type { RtEvent, RtState, TickResult } from './types.ts';
 
 /*
  * Rules section 14, "A season's end". The arithmetic is tier 1's and follows `resolve.ts` (steps 5
@@ -109,10 +100,14 @@ function end(state: RtState): TickResult {
     }
   }
 
-  let namedRegion: RegionId | null = null;
+  // The regions' course of this season's end (rules section 11, decision 194: no land is ever cut off),
+  // worked out here because a named event whose region is held back is not told yet (course.ts); the
+  // regions change in step 4. A function of the seed alone.
   const nextLevel = NAMED_EVENT_LEVELS[state.namedEvents];
-  if (nextLevel !== undefined && state.violence >= nextLevel) {
-    namedRegion = NAMED_EVENT_REGIONS[state.namedEvents] ?? 'eastern_plain';
+  const due: RegionId | null = nextLevel !== undefined && state.violence >= nextLevel ? (NAMED_EVENT_REGIONS[state.namedEvents] ?? 'eastern_plain') : null;
+  const course = regionCourse(state.regions, seed, turn, state.violence, due);
+  const namedRegion: RegionId | null = course.named ? due : null;
+  if (namedRegion !== null) {
     events.push({ id: `nephilim_event_${state.namedEvents + 1}` as EventId, params: { region: namedRegion } });
     s.namedEvents = state.namedEvents + 1;
     delta -= drop(NAMED_EVENT_LOSS, 'violence');
@@ -186,43 +181,20 @@ function end(state: RtState): TickResult {
     }
   }
 
-  // Step 4: regions change (rules section 11); the violence level rises.
+  // Step 4: regions change (rules section 11, decision 194: course.ts); the violence level rises.
   let neighbourLoss = 0;
   const homeNeighbours = map.regionNeighbours[map.hexes[map.home]?.region ?? 'home_valley'];
-  s.regions = state.regions.map((r, k): RtRegion => {
-    const def = REGION_DEFS[r.id];
-    if (def.protected) return { id: r.id, status: 'safe', changeAt: -1, named: false };
-    const named = namedRegion === r.id;
-    if (r.status === 'safe') {
-      const chance = (state.violence / 100) * def.weight * THREAT_FACTOR;
-      const threatened = draw(seed, turn, 'region_threat', k) < chance;
-      if (!named && !threatened) return { ...r };
-      // Whether the alert concerns anybody is filled in below, once every region has changed.
-      events.push({ id: 'region_threatened', params: { region: r.id } });
-      return { id: r.id, status: 'threatened', changeAt: turn + THREAT_WINDOW_SEASONS, named };
-    }
-    if (r.status === 'threatened') {
-      // The window is never shortened: a named event on a region that is already threatened only
-      // makes its unsafe time the long one.
-      if (turn < r.changeAt) return { ...r, named: r.named || named };
-      const long = r.named || named;
-      const seasons = long
-        ? drawInt(seed, turn, 'named_unsafe', k, NAMED_UNSAFE_MIN_SEASONS, NAMED_UNSAFE_MAX_SEASONS)
-        : drawInt(seed, turn, 'unsafe_duration', k, UNSAFE_MIN_SEASONS, UNSAFE_MAX_SEASONS);
+  s.regions = course.regions.map((r) => ({ ...r }));
+  for (const [k, r] of course.regions.entries()) {
+    const was = state.regions[k]?.status;
+    // Whether the alert concerns anybody is filled in below, once every region has changed.
+    if (was === 'safe' && r.status === 'threatened') events.push({ id: 'region_threatened', params: { region: r.id } });
+    if (was === 'threatened' && r.status === 'unsafe') {
       events.push({ id: 'region_unsafe', params: { region: r.id } });
       if (homeNeighbours.includes(r.id)) neighbourLoss += drop(NEIGHBOUR_UNSAFE_LOSS, 'violence');
-      return { id: r.id, status: 'unsafe', changeAt: turn + seasons, named: false };
     }
-    if (named) {
-      const seasons = drawInt(seed, turn, 'named_unsafe', k, NAMED_UNSAFE_MIN_SEASONS, NAMED_UNSAFE_MAX_SEASONS);
-      return { ...r, changeAt: turn + seasons };
-    }
-    if (turn >= r.changeAt) {
-      events.push({ id: 'region_safe', params: { region: r.id } });
-      return { id: r.id, status: 'safe', changeAt: -1, named: false };
-    }
-    return { ...r };
-  });
+    if (was === 'unsafe' && r.status === 'safe') events.push({ id: 'region_safe', params: { region: r.id } });
+  }
   if (neighbourLoss > 0) {
     s.unity = Math.max(0, s.unity - neighbourLoss);
     if (s.unity <= UNITY_LOST_AT) return fail('unity_lost');

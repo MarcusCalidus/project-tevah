@@ -1,3 +1,4 @@
+import { RT_WORK_FACTOR } from '../../../../src/sim/data/rt.ts';
 import type { MemberId, PracticeGroup, SkillId, TaskId } from '../../../../src/sim/ids.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
 import { doWork } from '../../../../src/sim/resolve.ts';
@@ -61,7 +62,11 @@ export function pair(setting: Setting, extra: Partial<RtState> = {}, gameExtra: 
   return { rt, game };
 }
 
-/** What tier 1 gives these members for a season with these orders, with the travel and plan factors set aside. */
+/**
+ * What tier 1 gives these members for a season with these orders, with the travel and plan factors set
+ * aside, times the tick engine's own factor for each task (RT_WORK_FACTOR, the lead's balance of step
+ * 22b; a hauler's load has none): what a season of work in ticks gives.
+ */
 export function tier1(game: GameState, orders: Partial<Record<MemberId, Order>>): number {
   const result = doWork(game, { ...NO_PLAN, orders });
   let sum = 0;
@@ -69,7 +74,7 @@ export function tier1(game: GameState, orders: Partial<Record<MemberId, Order>>)
     const out = result.outputs.find((x) => x.member === m && x.task === (o.task as TaskId));
     const e = result.effective[m as MemberId];
     if (e.order.task !== o.task) throw new Error(`tier 1 refused ${o.task}: ${JSON.stringify(result.report.find((r) => r.id === 'order_refused'))}`);
-    sum += (out?.amount ?? 0) / (o.task === 'haul' ? 1 : travelFactor(e.cost));
+    sum += o.task === 'haul' ? (out?.amount ?? 0) : ((out?.amount ?? 0) * RT_WORK_FACTOR[o.task as TaskId]) / travelFactor(e.cost);
   }
   return sum;
 }

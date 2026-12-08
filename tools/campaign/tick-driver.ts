@@ -190,7 +190,8 @@ class TickSession implements RunSession {
    * - the failure a careless policy is built to reach, the first time: from that restore point; the policy, told of
    *   the failure, plays as the careful player from there;
    * - any other failure, and the same failure met again at its tick: from the earliest point the panel offers that was
-   *   not taken for that tick yet, as a player who goes back further; where none is left, from the restore point itself
+   *   not taken for that tick yet, as a player who goes back further; once every point the panel offers was taken, from
+   *   the start of the latest kept year before them (`earlierYear`); where none is left, from the restore point itself
    *   the first time (the policy changes what it does after a failure), and otherwise the run is stuck.
    * A failure is unexpected (the careful player should never fail) unless it is the careless policy's own, the same
    * failure met again at its tick, or one met on the way back from the careless policy's own failure, before the run
@@ -220,7 +221,7 @@ class TickSession implements RunSession {
     if (!own) {
       const tried = this.tried.get(at) ?? new Set<string>();
       this.tried.set(at, tried);
-      const earliest = [...result.offers].reverse().find((p) => !tried.has(key(p)));
+      const earliest = [...result.offers].reverse().find((p) => !tried.has(key(p))) ?? earlierYear(result.offers, tried, rtEngine.returnYears(this.engine.campaign), rt.yearOfTick(this.engine.state.tick));
       if (earliest !== undefined && this.engine.returnTo(earliest)) tried.add(key(earliest));
       else if (repeat || this.failureCount > MAX_FAILURES) return { ...none, status: 'stuck', failures: [record(null)], stuck: { kind: failure.id, turn } };
     }
@@ -343,6 +344,22 @@ class TickSession implements RunSession {
 
 /** A restore point offered, as a key. */
 const key = (p: RtRestorePoint): string => (p.kind === 'year' ? `year:${p.year}` : 'season');
+
+/**
+ * Rules section 13: the player can return to the start of this season or of any earlier year at any time, and the
+ * game keeps every year's start for good (`returnYears`). A player whose failure comes back from every point the
+ * panel offers (a choice made earlier than those points caused it: measured, seed 18 with the factors of candidate
+ * A, comfort taken in year 35 swallowed that harvest and the next sowing, and `food_out` came in year 37, after both
+ * points offered) goes back one more year each time: the latest kept year before the earliest point offered that
+ * was not tried for this failure yet (`kept`: the years the campaign can return to; `year`: the year of the point the
+ * failure returned to). Undefined when there is none.
+ */
+export function earlierYear(offers: readonly RtRestorePoint[], tried: ReadonlySet<string>, kept: readonly number[], year: number): RtRestorePoint | undefined {
+  const offered = offers.flatMap((p) => (p.kind === 'year' ? [p.year] : []));
+  const before = offered.length > 0 ? Math.min(...offered) : year;
+  const back = kept.filter((y) => y < before && !tried.has(key({ kind: 'year', year: y }))).sort((a, b) => b - a)[0];
+  return back === undefined ? undefined : { kind: 'year', year: back };
+}
 
 /** A policy as a driver; with `observe`, each session is watched by the observer it makes for its seed. */
 export function tickRunDriver(policy: PolicyDef, observe?: (seed: number) => TickObserver): RunDriver {

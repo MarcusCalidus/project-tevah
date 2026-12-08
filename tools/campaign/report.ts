@@ -1,6 +1,6 @@
 import { FAILURES } from '../../src/sim/index.ts';
 import type { FailureId } from '../../src/sim/index.ts';
-import { TASKS, UNITY_WORDS } from '../../src/sim/index.ts';
+import { TASKS, UNITY_WORDS, rt } from '../../src/sim/index.ts';
 import { maxOf, median, minOf, summarizeBands, summarizeThird } from './stats.ts';
 import type { BandSummary, ThirdSummary } from './stats.ts';
 import type { RunRecord } from './types.ts';
@@ -43,7 +43,7 @@ export function summarize(strategy: string, runs: readonly RunRecord[]): Strateg
     yearMin: minOf(years),
     yearMedian: median(years),
     yearMax: maxOf(years),
-    // Whole for the season engine; for the engine in ticks member-seasons are member-ticks ÷ 300, so round to two places.
+    // Whole for the season engine; for the engine in ticks member-seasons are member-ticks ÷ rt.SEASON_TICKS, so round to two places.
     smithVisits: Math.round(runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0) * 100) / 100,
     failures,
     thirds: [0, 1, 2].map((t) => summarizeThird(bands, t)),
@@ -134,7 +134,7 @@ export function markdownReport(summaries: readonly StrategySummary[], runs: read
     out.push(
       '## Engine in ticks',
       '',
-      'One unit is a season of 300 ticks. Time is counted in member-ticks: each of the eight members once in every tick. No count of worship evenings or warning visits is kept: the time at home together and the time on errands are shares of time.',
+      `One unit is a season of ${rt.SEASON_TICKS} ticks. Time is counted in member-ticks: each of the eight members once in every tick. No count of worship evenings or warning visits is kept: the time at home together and the time on errands are shares of time.`,
       '',
     );
     for (const s of summaries) if (s.rt) out.push(...tickMarkdown(s.strategy, s.rt, runs.filter((r) => r.strategy === s.strategy)));

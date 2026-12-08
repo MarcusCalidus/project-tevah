@@ -13,8 +13,13 @@ import type { Harness } from './helpers.ts';
  */
 
 const S = rt.SEASON_TICKS;
-/** A seed whose first concerned alert falls while the script plays (found by trying seeds; the test says so if it no longer does). */
-const SEED = 12;
+/**
+ * A seed whose first concerned alert falls while the script plays, with seasons left after it for the recall
+ * to be played out (found by trying seeds; the test says so if it no longer does). With the values of step 22b
+ * an alert that concerns this script's household is rare in twelve seasons: of the seeds 1 to 60 only seven
+ * bring one, and seed 15 brings it earliest, at the end of the ninth season.
+ */
+const SEED = 15;
 const SEASONS = 12;
 const END = SEASONS * S;
 
@@ -97,6 +102,8 @@ describe('the controller against the engine alone', () => {
     // The seed brings an alert that concerns the household while the script plays, and the recall answers it.
     expect(engine.recalled, `seed ${SEED} no longer brings a concerned alert in ${SEASONS} seasons: choose another`).not.toBeNull();
     const recalled = engine.recalled ?? 0;
+    // And not at the script's very end: the recall is played for at least two seasons.
+    expect(recalled, `seed ${SEED} brings its alert too late for the recall to be played: choose another`).toBeLessThanOrEqual(END - 2 * S);
     for (const t of [recalled - 1, recalled]) at.add(t);
     const again = byEngine(at);
     const h = harness();

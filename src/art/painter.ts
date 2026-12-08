@@ -200,21 +200,75 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
     const terrain = req.map.hexes[index]?.terrain;
     const pen = new Pen(ctx, h.centre.x, h.centre.y, req.scale);
     const v = new Variation(hashInts(h.col, h.row, SALT.marks));
-    // A wood's or a hill's mark stands off the hex's middle, each its own way (the map's hash), so the
-    // marks do not line up in the hex grid's rows.
-    const place = new Variation(hashInts(h.col, h.row, SALT.markPlace));
-    const a = place.range(0, Math.PI * 2);
-    const r = place.range(MARK_OFF[0], MARK_OFF[1]) * req.scale;
-    const off = new Pen(ctx, h.centre.x + Math.cos(a) * r, h.centre.y + Math.sin(a) * r, req.scale);
-    if (terrain === 'forest') woodMark(off, v);
-    else if (terrain === 'hill') hillMark(off, v);
+    // A wood's or a hill's mark stands off the hex's middle, each its own way and a little larger or
+    // smaller (markPlaces), so the marks do not line up in the hex grid's rows.
+    // A wood or a hill whose painted land has no room for its mark goes without one.
+    const at = markPlaces(req.map).get(index);
+    const off = at ? new Pen(ctx, h.centre.x + at.dx * req.scale, h.centre.y + at.dy * req.scale, req.scale * at.size) : null;
+    if (terrain === 'forest' && off) woodMark(off, v);
+    else if (terrain === 'hill' && off) hillMark(off, v);
     else if (terrain === 'home') blockMark(pen, PALETTE.household.base, 0.36);
     else if (terrain === 'settlement') blockMark(pen, PALETTE.roof.shade, 0.3);
   }
 }
 
-/** How far a wood's or a hill's mark stands off its hex's middle (world units, a hex is 1 across). */
-export const MARK_OFF = [0.06, 0.16] as const;
+/** How far a wood's or a hill's mark stands off its hex's middle at most (world units, a hex is 1 across), and how much larger or smaller it is drawn. */
+export const MARK_OFF = [0, 0.3] as const;
+export const MARK_SIZE = [0.88, 1.12] as const;
+/** How far a mark reaches from its middle at its own size (world units: both marks are about 0.6 across). */
+export const MARK_REACH = 0.3;
+
+const markPlacesOf = new WeakMap<GameMap, Map<number, { dx: number; dy: number; size: number }>>();
+
+/**
+ * Where each wood's and hill's planning mark stands, off its hex's middle, and how large it is drawn:
+ * for the whole map at once and in the hexes' order, so that every strip of the picture paints the
+ * same. Each takes the first of a few places from the map's hash (up to MARK_OFF[1] off, its own
+ * size from MARK_SIZE) where all of it lies on land of its own kind and it keeps clear of the marks
+ * already placed round it; else it stands smaller, at its hex's middle, or, with no room for it there
+ * either, it is left out.
+ */
+export function markPlaces(map: GameMap): Map<number, { dx: number; dy: number; size: number }> {
+  let out = markPlacesOf.get(map);
+  if (out) return out;
+  out = new Map();
+  const placed: { x: number; y: number; r: number }[] = [];
+  // What the planning picture paints at a point: a mark lies all on its own land as painted (a wood's
+  // or a hill's mass, never the building ground, the river or a field that reaches into the hex).
+  const model = groundModel(map);
+  const sample = newSample();
+  const kindAt = (x: number, y: number): string | undefined => {
+    const { col, row } = hexAtWorld(x, y);
+    if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return undefined;
+    samplePlanning(model, x, y, sample);
+    return sample.mat === MAT.forest ? 'forest' : sample.mat === MAT.hill ? 'hill' : undefined;
+  };
+  for (const h of map.hexes) {
+    if (h.terrain !== 'forest' && h.terrain !== 'hill') continue;
+    const c = worldCentre(h.col, h.row);
+    const place = new Variation(hashInts(h.col, h.row, SALT.markPlace));
+    const size = place.range(MARK_SIZE[0], MARK_SIZE[1]);
+    const fits = (x: number, y: number, size: number): boolean => {
+      const reach = MARK_REACH * size;
+      if (!placed.every((q) => Math.hypot(q.x - x, q.y - y) >= q.r + reach + 0.04)) return false;
+      for (const f of [1, 0.6]) for (let j = 0; j < 32; j++) if (kindAt(x + Math.cos((j / 32) * Math.PI * 2) * reach * f, y + Math.sin((j / 32) * Math.PI * 2) * reach * f) !== h.terrain) return false;
+      return kindAt(x, y) === h.terrain;
+    };
+    let chosen: { dx: number; dy: number; size: number } | null = null;
+    for (let k = 0; k < 10 && !chosen; k++) {
+      const a = place.range(0, Math.PI * 2);
+      const r = place.range(MARK_OFF[1] * 0.35, MARK_OFF[1]);
+      if (fits(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, size)) chosen = { dx: Math.cos(a) * r, dy: Math.sin(a) * r, size };
+    }
+    // Else smaller, at its hex's middle; a wood or a hill whose painted land has no room for one goes without.
+    for (const smaller of [MARK_SIZE[0], 0.75, 0.62]) if (!chosen && fits(c.x, c.y, smaller)) chosen = { dx: 0, dy: 0, size: smaller };
+    if (!chosen) continue;
+    out.set(h.index, chosen);
+    placed.push({ x: c.x + chosen.dx, y: c.y + chosen.dy, r: MARK_REACH * chosen.size });
+  }
+  markPlacesOf.set(map, out);
+  return out;
+}
 
 /** The hexes whose marks may reach into the rectangle. */
 function hexesNear(req: PaintRequest): { col: number; row: number; centre: Point }[] {

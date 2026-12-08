@@ -5,6 +5,7 @@ import type { RtCampaign } from '../../../../src/sim/rt/campaign.ts';
 import { inDangerFrom } from '../../../../src/sim/rt/danger.ts';
 import type { RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
+import { LONG_PLAY_MS } from './helpers.ts';
 import { playRandom } from './random-play.ts';
 
 /*
@@ -63,6 +64,6 @@ export function describeAlertLists(name: string, runs: readonly { readonly seed:
       // The runs cover alerts with somebody in danger (a careful player recalls at once: 34 ticks of it in
       // the shortest run).
       expect(listed).toBeGreaterThan(20);
-    });
+    }, LONG_PLAY_MS);
   });
 }

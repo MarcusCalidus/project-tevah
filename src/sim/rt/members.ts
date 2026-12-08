@@ -12,7 +12,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick } from './labour.ts';
-import { claimedByOthers, cropLeft, WORK_DOINGS } from './loops.ts';
+import { claimedByOthers, cropLeft, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
@@ -41,7 +41,7 @@ export function membersStep(base: RtState): { readonly state: RtState; readonly 
   const moved = new Set<WorkingMember>();
   const seasonBegins = ticksIntoSeason(w.base.tick) === 0;
   for (const m of w.members) {
-    if (m.where.kind === 'way') {
+    if (m.where.kind !== 'place') {
       headHome(w, m);
       // Step 21 (rules section 8): a farmer's work belongs to its season. A farmer on the way to work
       // decides anew at a season's first tick, as the new season's work and the fields stand.
@@ -100,7 +100,13 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
     m.doing = 'idle';
     return;
   }
-  const result = setOff(w, m, target);
+  // Decision 193: from a piece of the zone's land to another, straight across where that is quicker.
+  const straight = step.kind === 'go' && (step.doing === 'walk_to_work' || step.doing === 'walk_to_pile') && straightTo(w, m, here, target);
+  if (straight) {
+    m.where = { kind: 'line', from: here, to: target, mm: 0 };
+    m.route = [];
+  }
+  const result = straight ? 'set' : setOff(w, m, target);
   if (result === 'none') {
     // No way leads there: a load is laid down where they stand, and they wait (rules sections 5 and 6).
     layDown(w, m);
@@ -134,7 +140,7 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
  */
 export function decideAgain(w: Working, m: WorkingMember, walk: boolean, moved: Set<WorkingMember>): void {
   const map = getMap();
-  if (m.where.kind === 'way' && m.where.mm === 0) {
+  if (m.where.kind !== 'place' && m.where.mm === 0) {
     m.where = { kind: 'place', hex: m.where.from };
     m.route = [];
   }
@@ -264,9 +270,10 @@ const NOTHING: Readonly<Record<WorkDoing, WhyId>> = {
  * those of the tick's start (the tools' condition included). Joining and coating build into the stage
  * that was current at the tick's start, never past its amount or the stock (tier 1 section 5); the
  * stage is closed and checked after the work (rules section 14, step 3). Work that produced something
- * gives, for each tick: 1 ÷ 300 of a practice point in the task's group, 1 ÷ 300 of a learning point
- * to the skill in focus when the task is one of its practice tasks, and the wear of the set of tools
- * the task uses (tier 1 section 22) divided by 300.
+ * gives, for each tick: 1 ÷ SEASON_TICKS of a practice point in the task's group, 1 ÷ SEASON_TICKS of
+ * a learning point to the skill in focus when the task is one of its practice tasks, and the wear of
+ * the set of tools the task uses (tier 1 section 22) divided by SEASON_TICKS: what tier 1 gives for a
+ * season, for a season's worth of ticks.
  */
 function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   const workers = w.members.filter((m) => !moved.has(m) && m.where.kind === 'place' && WORK_DOINGS.includes(m.doing));
