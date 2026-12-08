@@ -381,7 +381,9 @@ describe('rules section 18: format 6', () => {
     expect(refused((d) => (d.current.members[0].job.claim = { hex: water, cargo: 'logs', amount: 1 }))).toEqual(['invalid_state', 'current.members[0].job.claim.hex']);
     expect(refused((d) => (d.current.members[0].job.field = a))).toEqual(['invalid_state', 'current.members[0].job.field']);
     expect(refused((d) => (d.current.members[6].order = { ...errand, target: water }))).toEqual(['invalid_state', 'current.members[6].order.target']);
-    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
+    // Step 22c: an `explore` order's point may lie over water (an order to land not explored never depends on its
+    // terrain); nobody walks to it: the errand's target, which is walked to, must be land (above).
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toBeNull();
     // A zone's point may lie over water: only the land it takes in counts.
     expect(refused((d) => (d.current.members[6].zone = centreOf(water)))).toBeNull();
 
