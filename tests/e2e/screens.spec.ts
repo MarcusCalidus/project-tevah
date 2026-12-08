@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { contentItems } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, markCount, noticeKey, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { contentIdShowing, expect, expectOnlyTranslatedText, markCount, noticeKey, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { openScreen } from './screens-harness.ts';
 
 /**
@@ -222,7 +222,12 @@ test('the failure panel shows the fixed headline, the text with its link and mar
   await openScreen(page, 'failure', 'start');
   await expect(page.locator('#failure-headline')).toHaveText(text('en', 'failure.headline'));
   await expect(page.locator('.aside-failure .aside-link')).toHaveAttribute('href', /wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-  await expect(page.locator('.aside-failure .check-mark')).toHaveCount(markCount(['failure.headline', 'failure.food_out', 'failure.member_in_danger', 'failure.design_mismatch', 'failure.unity_lost']));
+  // One mark when the headline or the failure's own text that the panel shows (found by its line) is unchecked.
+  const shown = [
+    contentIdShowing('en', (await page.locator('#failure-headline').textContent()) ?? '', ['failure']),
+    contentIdShowing('en', (await page.locator('.aside-failure .aside-panel > p').first().textContent()) ?? '', ['failure']),
+  ];
+  await expect(page.locator('.aside-failure .check-mark'), `the mark on the failure panel of ${shown.join(' and ')}`).toHaveCount(markCount(shown));
   await expect(page.locator('.aside-failure :is(button)')).not.toHaveCount(0);
 });
 

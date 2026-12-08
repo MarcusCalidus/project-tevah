@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { contentIdShowing, expect, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
 /** The English line of a key: interface lines are in ui.json, the commission's in content.json. */
 function text(_lang: 'en', key: string): string {
@@ -18,8 +18,6 @@ function text(_lang: 'en', key: string): string {
  */
 const FIXTURES_SHOWN = ['start', 'design', 'midgame', 'late'] as const;
 const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;
-/** The content items of the commission panels of the sections (`instruction.<section>`, `instructionKeys`). */
-const INSTRUCTION_IDS = SECTIONS.map((section) => `instruction.${section}`);
 
 const open = (page: Page, fixture: string, lang = 'en') => openGame(page, `lang=${lang}&fixture=${fixture}&screen=design`);
 
@@ -43,7 +41,9 @@ for (const fixture of FIXTURES_SHOWN) {
     for (const section of SECTIONS) await expect(step(page, section)).toBeVisible();
     await expect(page.locator('.commission h2')).toBeVisible();
     await expect(page.locator('.commission-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-    await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(INSTRUCTION_IDS));
+    // The mark stands exactly when the section's instruction that the panel shows (found by its title) is unchecked.
+    const shown = contentIdShowing('en', (await page.locator('.commission h2').textContent()) ?? '', ['instruction']);
+    await expect(page.locator('.commission .check-mark'), `the mark on the commission of ${shown}`).toHaveCount(markCount([shown]));
     await expect(page.locator('.plan-art svg')).toBeVisible();
     await expect(page.locator('.step[aria-current="step"]')).toHaveCount(1);
     await expect(page.locator('.option').first()).toBeVisible();
