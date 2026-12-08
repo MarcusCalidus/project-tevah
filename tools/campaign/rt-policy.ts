@@ -1,0 +1,924 @@
+import { DESIGN_PARAMETERS, MEMBERS, getMap, neighbours, rt } from '../../src/sim/index.ts';
+import type {
+  MemberId,
+  PrepareTopic,
+  RtAction,
+  RtEvent,
+  RtOrder,
+  RtOrderCheck,
+  RtPoint,
+  RtRoleId,
+  RtView,
+  RtViewMember,
+  RtWorship,
+  SectionId,
+  SkillId,
+  TaskId,
+  ToolSet,
+} from '../../src/sim/index.ts';
+import { ROLE_TASKS, RULES, SKILL_PRACTICE } from './rt-rules.ts';
+
+/*
+ * The reference policy of the engine in ticks: a careful player (docs/rtwp-rules.md section 19: "the design as
+ * commanded, the routine arranged, roles by need, every alert answered").
+ *
+ * IT IS THE PLAYER. It sees what the player sees and acts as the player acts, by construction:
+ * - its one input is `PolicyInput`: the view (`RtView`, which holds no hidden value: no unity number, no violence
+ *   level, no time at which a region changes), the events the ticks told since it was last asked, why it is asked now,
+ *   and `checkOrder`, which the session binds to the state as the controller does for the interface. There is no state
+ *   in it and no way to reach one;
+ * - its one output is a list of actions, which the session carries out through `rtEngine.act`;
+ * - this module imports nothing that holds or advances a state (no `rtEngine`, no `RtState`): a unit test reads its
+ *   imports and fails on any of the lint rule's holders;
+ * - the fixed map (`getMap`) is read only where the player sees it: the terrain, the region, the fertility and the
+ *   timber of explored land, and for unexplored land its place and nothing else.
+ *
+ * It decides at a season's start and when the session asks because something happened (an event, a member who
+ * became idle, an errand that ended), never on every tick. Every rule below says why; where it needs a number, the
+ * number is a rule value (`rt-rules.ts`) or something it has measured, and the comment says which.
+ */
+
+/** Why the policy is asked now. */
+export type Trigger = 'start' | 'season' | 'event' | 'idle' | 'errand_done';
+
+export interface PolicyInput {
+  /** What the player sees (frozen by the engine). */
+  readonly view: RtView;
+  /** The events told since the policy was last asked, in order. */
+  readonly events: readonly RtEvent[];
+  readonly triggers: readonly Trigger[];
+  /** Whether a direct order can be given, as the interface asks it before it sends one. */
+  readonly checkOrder: (member: MemberId, order: RtOrder) => RtOrderCheck;
+}
+
+/** A policy: from what the player sees to what the player does. It may remember what it saw, as a player does. */
+export type Policy = (input: PolicyInput) => readonly RtAction[];
+
+export interface PolicyDef {
+  readonly name: string;
+  readonly description: string;
+  /** A new player with an empty memory, for one campaign. */
+  make(): Policy;
+}
+
+const SEASON_TICKS = rt.SEASON_TICKS;
+const SEASONS_PER_YEAR = 4;
+
+/** What a player remembers between decisions. */
+interface Memory {
+  /** The tick of the last warning that arrived (a `warn_response` was told); −Infinity before the first. */
+  lastWarnArrival: number;
+  /** The fields of the farming year and their farmers, decided at its sowing; the year they were decided for. */
+  fields: readonly FieldPlan[];
+  farmersYear: number;
+  /** What the crop of each year measured came to, as a share of what the plan counted on (`cropShare`); the last year measured. */
+  shares: number[];
+  shareYear: number;
+}
+
+/** The roles in a fixed order: the order in which slots are filled and actions sent. */
+const ROLE_ORDER: readonly RtRoleId[] = ['farmer', 'joiner', 'hewer', 'hauler', 'feller', 'pitch_worker', 'tar_gatherer', 'storekeeper'];
+
+/** The member who runs the errands: Noah, as the season engine's careful player sends him. */
+const ERRAND_RUNNER: MemberId = 'noah';
+/** The roles that work in a zone away from home and the building ground. */
+const ZONE_ROLES: readonly RtRoleId[] = ['farmer', 'feller', 'tar_gatherer'];
+
+/** The practice group of a role's first task (for choosing who takes a role). */
+const ROLE_GROUP: Readonly<Record<RtRoleId, string>> = {
+  feller: 'fell',
+  hauler: 'haul',
+  hewer: 'hew',
+  joiner: 'join',
+  tar_gatherer: 'tar',
+  pitch_worker: 'tar',
+  farmer: 'farm',
+  storekeeper: 'store',
+};
+
+/** What the player can work out from the view about places and ways. */
+class Sight {
+  readonly view: RtView;
+  readonly map = getMap();
+  readonly net;
+  private readonly status: ReadonlyMap<string, string>;
+
+  constructor(view: RtView) {
+    this.view = view;
+    this.net = rt.buildNetwork(view.explored, view.regions);
+    this.status = new Map(view.regions.map((r) => [r.id, r.status]));
+  }
+
+  explored(hex: number): boolean {
+    return this.view.explored[hex] === 1;
+  }
+
+  /** An explored hex whose region is `safe` (the player sees the region of land that is explored). */
+  safe(hex: number): boolean {
+    const h = this.map.hexes[hex];
+    return h !== undefined && this.explored(hex) && this.status.get(h.region) === 'safe';
+  }
+
+  /** The ticks of the way from `a` to `b` in the household's network, or null where none leads. */
+  ticks(a: number, b: number): number | null {
+    const way = rt.wayBetween(this.net, a, b);
+    return way ? rt.wayTicks(way) : null;
+  }
+
+  /** The ticks of a load's round trip from the building ground to `hex` and back loaded (rules section 3). */
+  roundTrip(hex: number): number | null {
+    const way = rt.wayBetween(this.net, this.map.ark, hex);
+    return way ? rt.wayTicks(way) + rt.wayTicks(way, RULES.LOADED_PACE) : null;
+  }
+
+  learned(skill: SkillId): boolean {
+    return this.view.skills.some((s) => s.skill === skill && s.learned);
+  }
+
+  /**
+   * The logs standing on an explored forest hex; 0 for land not yet explored. The view lists every forest hex with its
+   * timber, explored or not, which the player does not see on the map: the careful player does not read it there.
+   */
+  timber(hex: number): number {
+    if (!this.explored(hex)) return 0;
+    return this.view.timber.find((t) => t.hex === hex)?.logs ?? 0;
+  }
+
+  within(hex: number, point: RtPoint, reach: number): boolean {
+    const c = rt.centreOf(hex);
+    const dx = c.x - point.x;
+    const dy = c.y - point.y;
+    return dx * dx + dy * dy <= reach * reach;
+  }
+}
+
+const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Food (tier 1 section 9, rules section 8)
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+function spoilage(sight: Sight): { readonly larder: number; readonly stores: number } {
+  const kept = sight.learned('store_keeping');
+  return { larder: kept ? RULES.LARDER_SPOILAGE_KEPT : RULES.LARDER_SPOILAGE, stores: kept ? RULES.STORES_SPOILAGE_KEPT : RULES.STORES_SPOILAGE };
+}
+
+/** Larder and stores after `seasons` season ends of eating and spoiling, as the player can work it out from the rules; from the larder as it is, or as given. */
+function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stock.larder): number {
+  const rate = spoilage(sight);
+  let larder = from;
+  let stores = sight.view.stock.stores;
+  for (let k = 0; k < seasons; k++) {
+    const fromLarder = Math.min(RULES.FOOD_PER_SEASON, larder);
+    larder -= fromLarder;
+    stores = Math.max(0, stores - (RULES.FOOD_PER_SEASON - fromLarder));
+    larder *= 1 - rate.larder;
+    stores *= 1 - rate.stores;
+  }
+  return larder + stores;
+}
+
+/** The food the larder must hold when a crop is in so that the household eats at the next `meals` season ends, the larder spoiling after each. */
+function needFor(sight: Sight, meals: number): number {
+  const keep = 1 - spoilage(sight).larder;
+  let total = 0;
+  for (let k = 0; k < meals; k++) total += keep ** k;
+  return (RULES.FOOD_PER_SEASON * total) / keep ** Math.max(0, meals - 1);
+}
+
+/** Whether a coming home is due at the start of the `fallow` of the farming year that holds season index `season` (rules section 7). */
+function homeInFallow(sight: Sight, season: number): boolean {
+  const r = sight.view.routine;
+  const fallow = season - (season % SEASONS_PER_YEAR) + 3;
+  return (r.arranged || r.rest) && r.dueSeason === fallow;
+}
+
+/**
+ * Season ends, this one included, before the next crop is in the larder. Measured, not ruled: the crop is reaped in
+ * `harvest` and lies bundled at the fields; farmers carry a load home only when a field holds a full one, and the rest
+ * when nothing is left to reap, so most of it reaches the larder in `fallow`, after the harvest's meal: from `sowing`
+ * three meals (sowing, growing, harvest), from `fallow` none. In a year whose `fallow` begins with a coming home, the
+ * evening and the rest fill that season (rules section 7: 12 and 17 seconds of its 30), and the crop is carried in
+ * after it: one meal more (measured: seed 2, tick 14399, `food_out` with 25 food bundled at a field).
+ */
+function seasonsToCrop(sight: Sight, season: number = Math.floor(sight.view.tick / SEASON_TICKS)): number {
+  const left = [3, 2, 1, 0][season % SEASONS_PER_YEAR] as number;
+  if (!homeInFallow(sight, season)) return left;
+  const r = sight.view.routine;
+  const over = r.stay === 'rest' || (r.stay === 'none' && season % SEASONS_PER_YEAR === 3 && sight.view.tick >= r.dueSeason * SEASON_TICKS);
+  return over ? left : left + 1;
+}
+
+/** The food the household needs from one crop to the next: four meals, five when the next year's `fallow` begins with a coming home. */
+function yearNeed(sight: Sight): number {
+  const season = Math.floor(sight.view.tick / SEASON_TICKS);
+  const nextYear = season - (season % SEASONS_PER_YEAR) + SEASONS_PER_YEAR;
+  return needFor(sight, SEASONS_PER_YEAR + (homeInFallow(sight, nextYear) || coming(sight, nextYear) ? 1 : 0));
+}
+
+/** Whether the calendar puts a coming home into the `fallow` of the year that begins at season index `season` (every third year: the routine's next date plus whole spans of three years). */
+function coming(sight: Sight, season: number): boolean {
+  const r = sight.view.routine;
+  if (!(r.arranged || r.rest)) return false;
+  const fallow = season + 3;
+  return fallow >= r.dueSeason && (fallow - r.dueSeason) % (3 * SEASONS_PER_YEAR) === 0;
+}
+
+/** The household's fields that the player sees. */
+function householdFields(sight: Sight) {
+  return sight.view.fields.filter((f) => f.household && sight.explored(f.hex));
+}
+
+/**
+ * What one farmer sows on a field in a `sowing` season, worked out from the rules: BASE_WORK × FARM_FACTOR for a whole
+ * season at work, times the share of the season left after the walk from home to the field (the ways' ticks) and,
+ * while the season's evening is still to come, the evening (EVENING_TICKS); in the first year the season's sowing
+ * waits for the first evening. Tending is the same work, so a farmer tends what it sowed. Practice raises it, which the
+ * careful player leaves as a margin. Not measured from the fields: a farmer moved to another field walks there through
+ * home, and a year's measure then says less about the next (measured: seed 1, ticks 1200 to 1395, a farmer moved from
+ * one field to another at the start of `sowing` sowed 3).
+ */
+function sowRate(sight: Sight, hex: number): number {
+  const v = sight.view;
+  const full = RULES.BASE_WORK * RULES.FARM_FACTOR;
+  const elapsed = v.season === 'sowing' ? v.seasonTicks : 0;
+  const evening = v.season === 'sowing' && (!v.routine.arranged || v.routine.stay === 'called' || v.routine.stay === 'evening') ? RULES.EVENING_TICKS : 0;
+  const walk = sight.ticks(sight.map.home, hex) ?? SEASON_TICKS;
+  const left = Math.max(0, SEASON_TICKS - elapsed - evening - walk);
+  return Math.max(0.5, (full * left) / SEASON_TICKS);
+}
+
+/**
+ * The points whose zone takes in one household field and no other (a zone takes in every field within
+ * FIELD_ZONE_REACH_MM of its point), sought among the hex centres: one per field that has one. One field to a zone,
+ * because the farmers of a zone all go to its nearest field that still needs the season's work, and ways from home
+ * never cross (rules section 3), so the walk between two fields of a zone can lead through home and run on into the
+ * next season (measured: seed 4, ticks 10075 to 10225, eight farmers of one zone tended one field, walked 150 ticks to
+ * the other and arrived in `harvest`).
+ */
+function fieldPoints(sight: Sight): Map<number, RtPoint> {
+  const all = householdFields(sight).map((f) => f.hex);
+  const out = new Map<number, RtPoint>();
+  for (let hex = 0; hex < sight.map.hexes.length; hex++) {
+    const point = rt.centreOf(hex);
+    const fields = all.filter((h) => sight.within(h, point, RULES.FIELD_ZONE_REACH_MM));
+    if (fields.length === 1 && !out.has(fields[0] as number)) out.set(fields[0] as number, point);
+  }
+  return out;
+}
+
+/** Whether food can go into the ark now: the storekeeper's role can be given (rules section 4). */
+function storingAllowed(sight: Sight): boolean {
+  const compartments = sight.view.stages.find((s) => s.stage === 'compartments');
+  return sight.learned('food_drying') && compartments !== undefined && compartments.finished && sight.view.lockedSections.includes('compartments');
+}
+
+/** A field of the farming year: its zone's point and how many farmers work it. */
+interface FieldPlan {
+  readonly hex: number;
+  readonly point: RtPoint;
+  readonly farmers: number;
+  /** The crop the plan counts on from this field. */
+  readonly crop: number;
+}
+
+/**
+ * The share of the crop the plan counts on that the careful player expects to reap: measured, the lowest of the last
+ * three years (`measureCrop`); 1 before the first measure. The plan's own numbers leave out the time lost to walks
+ * across the turn of a season (rules section 5: a member decides its next step when it arrives, so a farmer who set
+ * off from the field in a season's last ticks walks on into the next; measured, seed 1, ticks 2999 to 3180, a farmer
+ * walked home and back at the start of `harvest`) and the coming home that cuts a harvest short (rules section 7).
+ */
+function cropShare(memory: Memory): number {
+  return memory.shares.length === 0 ? 1 : Math.max(0.1, Math.min(1, ...memory.shares.slice(-3)));
+}
+
+/**
+ * The farming year, decided at the start of `sowing` and kept until the next (the fields are worked in their seasons by
+ * the same hands, and a zone moved in `growing` would leave sown fields out of it: measured, seed 1, tick 2700). The
+ * crop must cover the food until the crop after it (`yearNeed`) with the season engine's careful margin
+ * (REFERENCE_FOOD_MARGIN), less what the larder and the stores will still hold when it is in (`seasonsToCrop`); while
+ * food can go into the ark, also the stores still missing and what they lose in a year. A farmer's crop is what one
+ * sows (`sowRate`) and tends the next season as much again, times the field's fertility (tier 1 section 9). Farmers go
+ * to the fields that have a zone of their own (`fieldPoints`), the nearest to home first, as many to a field as sow it
+ * full (SOWN_MAX) and no more, until the crop, times the share the careful player expects to reap (`cropShare`), is
+ * covered. At least one farmer. A farmer with nothing left to do in the
+ * fields stores or hews (rules section 5).
+ */
+function planFarming(sight: Sight, memory: Memory): readonly FieldPlan[] {
+  const left = foodAfter(sight, seasonsToCrop(sight));
+  let aim = yearNeed(sight) * RULES.REFERENCE_FOOD_MARGIN;
+  if (storingAllowed(sight)) {
+    const stores = sight.view.stock.stores;
+    aim += Math.max(0, RULES.STORES_TARGET - stores) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
+  }
+  const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
+  const points = fieldPoints(sight);
+  const home = sight.map.home;
+  const fields = [...points.keys()].sort((a, b) => (sight.ticks(home, a) ?? Infinity) - (sight.ticks(home, b) ?? Infinity) || a - b);
+  let want = Math.max(0, aim - left);
+  let total = 0;
+  const plan: FieldPlan[] = [];
+  for (const hex of fields) {
+    if ((want <= 0 && plan.length > 0) || total >= MEMBERS.length) break;
+    const rate = sowRate(sight, hex);
+    const perField = Math.max(1, Math.ceil(RULES.SOWN_MAX / rate - 1e-9));
+    const fertility = (sight.map.hexes[hex]?.fertility ?? 0) * care * cropShare(memory);
+    const crop = 2 * Math.min(rate, RULES.SOWN_MAX) * fertility;
+    const farmers = Math.min(perField, Math.max(1, Math.ceil(want / crop - 1e-9)), MEMBERS.length - total);
+    const expected = Math.min(farmers * rate, RULES.SOWN_MAX) * 2 * (sight.map.hexes[hex]?.fertility ?? 0) * care;
+    plan.push({ hex, point: points.get(hex) as RtPoint, farmers, crop: expected });
+    total += farmers;
+    want -= expected * cropShare(memory);
+  }
+  return plan;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Places: woods, tar pits, settlements
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/** The forests a wood zone at `point` takes in that the player sees (explored), and whether all of it lies in safe land. */
+function woodZone(sight: Sight, point: RtPoint): { readonly land: readonly number[]; readonly timber: number; readonly safe: boolean } {
+  const land = sight.map.forests.filter((h) => sight.explored(h) && sight.within(h, point, RULES.WOOD_ZONE_REACH_MM));
+  const reachable = land.filter((h) => sight.safe(h) && sight.ticks(sight.map.home, h) !== null);
+  return { land: reachable, timber: sum(reachable.map((h) => sight.timber(h))), safe: land.every((h) => sight.safe(h)) };
+}
+
+/**
+ * The fellers' wood. Kept while it holds at least a season's felling for them (BASE_WORK × FELL_FACTOR each) and none
+ * of its land lies in a region that is not safe; otherwise the nearest wood to the building ground (by the way's
+ * ticks: the haul is the long walk) that holds a year's felling for them, all of it in safe land; failing that, the
+ * safe wood with the most timber. Null when no wood with timber is known.
+ */
+function chooseWood(sight: Sight, current: RtPoint | null, fellers: number): RtPoint | null {
+  const season = Math.max(1, fellers) * RULES.BASE_WORK * RULES.FELL_FACTOR;
+  if (current) {
+    const zone = woodZone(sight, current);
+    if (zone.safe && zone.timber >= season) return current;
+  }
+  let near: { point: RtPoint; ticks: number } | null = null;
+  let most: { point: RtPoint; timber: number } | null = null;
+  for (const hex of sight.map.forests) {
+    if (!sight.safe(hex) || sight.timber(hex) <= 0) continue;
+    const ticks = sight.ticks(sight.map.ark, hex);
+    if (ticks === null) continue;
+    const point = rt.centreOf(hex);
+    const zone = woodZone(sight, point);
+    if (!zone.safe) continue;
+    if (zone.timber >= season * SEASONS_PER_YEAR && (!near || ticks < near.ticks)) near = { point, ticks };
+    if (!most || zone.timber > most.timber) most = { point, timber: zone.timber };
+  }
+  return near?.point ?? most?.point ?? null;
+}
+
+/** The nearest tar pit to the building ground that the player sees, in safe land and with every pit of its zone safe, or null. */
+function choosePit(sight: Sight): number | null {
+  let best: { hex: number; ticks: number } | null = null;
+  for (const hex of sight.map.tarpits) {
+    if (!sight.safe(hex)) continue;
+    const point = rt.centreOf(hex);
+    const zone = sight.map.tarpits.filter((p) => sight.within(p, point, RULES.TAR_ZONE_REACH_MM) || neighbours(p).includes(hex));
+    if (!zone.every((p) => !sight.explored(p) || sight.safe(p))) continue;
+    const ticks = sight.ticks(sight.map.ark, hex);
+    if (ticks !== null && (!best || ticks < best.ticks)) best = { hex, ticks };
+  }
+  return best?.hex ?? null;
+}
+
+/** The settlements the player sees, in safe land, that a way reaches, nearest from home first; with a smith only, if asked. */
+function settlements(sight: Sight, smith: boolean): number[] {
+  return sight.map.settlements
+    .filter((h) => sight.safe(h) && (!smith || sight.map.smiths.includes(h)))
+    .map((h) => ({ h, t: sight.ticks(sight.map.home, h) }))
+    .filter((x): x is { h: number; t: number } => x.t !== null)
+    .sort((a, b) => a.t - b.t || a.h - b.h)
+    .map((x) => x.h);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * The work still to do, in member-seasons, by role
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+interface Needs {
+  /** Member-seasons of work left for each role that can do it now. */
+  readonly work: Partial<Record<RtRoleId, number>>;
+  readonly wood: RtPoint | null;
+  readonly pit: number | null;
+}
+
+/**
+ * The work still to do for each role that can do it now, in member-seasons at the base rate (BASE_WORK times the
+ * task's factor; practice, team, skills and tools left out, which raise every line alike). Downstream from what is
+ * already at hand: beams still to build in, less beams held, are hewn; less logs at the site, are hauled (loads of
+ * HAUL_LOAD, as many a season as the round trip to the wood allows, measured on the ways); less logs on piles, are
+ * felled. The same for the coating: pitch still to coat, less pitch, is boiled; less raw tar at the site, is hauled
+ * from the pit; less raw tar on piles, is gathered. The storekeeper fills the stores to their target. A line counts
+ * only where its role can do it now: joiners once `carpentry` is learned and while a timber stage is under way;
+ * pitch workers once `tar_boiling` is learned; raw tar is hauled only then (the hauler's rule); a feller needs a wood,
+ * a gatherer a tar pit, both known and safe; a storekeeper food above the larder's reserve. With a `reach`, a wood or a
+ * pit whose way home takes longer is not worked (see `homeReachLimit`).
+ */
+function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, reach: number | null): Needs {
+  const v = sight.view;
+  const stages = v.stages.filter((s) => !s.finished);
+  const beamsLeft = sum(stages.filter((s) => s.material === 'beams').map((s) => Math.max(0, (s.amount ?? 0) - s.built)));
+  const pitchLeft = sum(stages.filter((s) => s.material === 'pitch').map((s) => Math.max(0, (s.amount ?? 0) - s.built)));
+  const carried = (cargo: string) => sum(v.members.map((m) => (m.load?.cargo === cargo ? m.load.amount : 0)));
+  const logsSite = v.stock.logs + carried('logs');
+  const logsPiles = sum(v.piles.map((p) => p.logs));
+  const rawSite = v.stock.rawTar + carried('raw_tar');
+  const rawPiles = sum(v.piles.map((p) => p.rawTar));
+  const base = RULES.BASE_WORK;
+  const work: Partial<Record<RtRoleId, number>> = {};
+  const add = (role: RtRoleId, n: number) => {
+    if (n > 0) work[role] = (work[role] ?? 0) + n;
+  };
+  const near = (hex: number | null) => reach === null || (hex !== null && (sight.ticks(hex, sight.map.home) ?? Infinity) / RULES.LOADED_PACE <= reach);
+  const chosenWood = chooseWood(sight, currentWood, fellers);
+  const wood = chosenWood && near(rt.hexAt(chosenWood)) ? chosenWood : null;
+  const chosenPit = choosePit(sight);
+  const pit = near(chosenPit) ? chosenPit : null;
+  const perHaul = (hex: number | null): number | null => {
+    const trip = hex === null ? null : sight.roundTrip(hex);
+    return trip === null ? null : (RULES.HAUL_LOAD * SEASON_TICKS) / Math.max(1, trip);
+  };
+
+  const timberStage = v.currentStage !== null && v.stages.find((s) => s.stage === v.currentStage)?.material === 'beams';
+  if (timberStage && sight.learned('carpentry')) add('joiner', beamsLeft / (base * RULES.JOIN_FACTOR));
+  const toHew = Math.max(0, beamsLeft - v.stock.beams);
+  add('hewer', toHew / (base * RULES.HEW_FACTOR));
+  const logHaul = perHaul(chosenWood ? rt.hexAt(chosenWood) : null);
+  if (logHaul !== null) add('hauler', Math.max(0, toHew - logsSite) / logHaul);
+  if (wood) add('feller', Math.max(0, toHew - logsSite - logsPiles) / (base * RULES.FELL_FACTOR));
+
+  if (pitchLeft > 0) {
+    const tarKnown = sight.learned('tar_boiling');
+    if (tarKnown) {
+      const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
+      add('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base * RULES.COAT_FACTOR) : 0));
+      const tarHaul = perHaul(chosenPit);
+      if (tarHaul !== null) add('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / tarHaul);
+    }
+    if (pit !== null) add('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base * RULES.GATHER_FACTOR));
+  }
+  if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base * RULES.STORE_FACTOR));
+  return { work, wood, pit };
+}
+
+/**
+ * The order in which a line of work gets its first member: the timber line first, from the wood to the ark (a line
+ * with nobody in it stops everything after it, and the lines after the felling have nothing to work on until logs come:
+ * measured, seed 6 from tick 3000, logs lay on piles while joiners waited because the shares had rounded the hauler
+ * away; and seed 1 at tick 0, with two members free the hewer and the hauler waited for logs nobody felled; farmers hew
+ * when the fields need nothing), then the coating's line the same way, then the stores.
+ */
+const FIRST_MEMBER: readonly RtRoleId[] = ['feller', 'hauler', 'hewer', 'joiner', 'tar_gatherer', 'pitch_worker', 'storekeeper'];
+
+/**
+ * Shares `count` members out over the lines that have work: first one member to each line, in the order of
+ * FIRST_MEMBER, while members are left; then each further member to the line that would otherwise finish last (the
+ * fewest members for its work), so that every line ends at about the same time. On a tie, the line with more work.
+ */
+function apportion(work: Partial<Record<RtRoleId, number>>, count: number): Record<RtRoleId, number> {
+  const out = Object.fromEntries(ROLE_ORDER.map((r) => [r, 0])) as Record<RtRoleId, number>;
+  const lines = FIRST_MEMBER.filter((r) => (work[r] ?? 0) > 0);
+  let left = count;
+  for (const r of lines) {
+    if (left <= 0) break;
+    out[r] = 1;
+    left -= 1;
+  }
+  while (left > 0 && lines.length > 0) {
+    const next = [...lines].sort((a, b) => out[a] / (work[a] ?? 1) - out[b] / (work[b] ?? 1) || (work[b] ?? 0) - (work[a] ?? 0))[0] as RtRoleId;
+    out[next] += 1;
+    left -= 1;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * The policy
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+function commandedValues(section: SectionId): Record<string, string | number> {
+  return Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, p.commanded]));
+}
+
+/**
+ * The design as commanded: every section that is not set yet is set at once, from the first decision on, so that no
+ * stage ever waits for a part (rules section 10). Every section can be set at the start; a locked one is never touched.
+ */
+function planDesign(view: RtView): RtAction[] {
+  const sections = [...new Set(DESIGN_PARAMETERS.map((p) => p.section))];
+  return sections
+    .filter((section) => !view.lockedSections.includes(section) && DESIGN_PARAMETERS.some((p) => p.section === section && view.design[p.id] !== p.commanded))
+    .map((section) => ({ type: 'set_design', section, values: commandedValues(section) }));
+}
+
+/** Prepare for violence while a region is not safe (what the player sees), otherwise for ridicule, as the season engine's careful player does. */
+function prepareTopic(view: RtView): PrepareTopic {
+  return view.regions.some((r) => r.status !== 'safe') ? 'violence' : 'ridicule';
+}
+
+/**
+ * The routine (rules section 7): the worship evening arranged at the start, as a rotation of all four formats so that
+ * each evening differs from the one before (tier 1 section 12: a different format counts), and rest days left on.
+ * Before an evening of `prepare` is called, its topic follows what the player sees: the rotation is given again,
+ * starting at that entry, so that it stays the next one (a changed rotation starts at its first entry).
+ */
+function planRoutine(view: RtView): RtAction[] {
+  const r = view.routine;
+  const out: RtAction[] = [];
+  if (!r.arranged) {
+    const rotation: RtWorship[] = [
+      { format: 'account', topic: null },
+      { format: 'retell', topic: null },
+      { format: 'prayer', topic: null },
+      { format: 'prepare', topic: prepareTopic(view) },
+    ];
+    out.push({ type: 'set_worship', rotation });
+  } else if (r.next?.format === 'prepare' && r.next.topic !== prepareTopic(view) && r.stay === 'none') {
+    const k = r.rotation.findIndex((e) => e.format === 'prepare');
+    const turned = [...r.rotation.slice(k), ...r.rotation.slice(0, k)].map((e) => (e.format === 'prepare' ? { format: e.format, topic: prepareTopic(view) } : e));
+    out.push({ type: 'set_worship', rotation: turned });
+  }
+  if (!r.rest) out.push({ type: 'set_rest', on: true });
+  return out;
+}
+
+/**
+ * Talking a disagreement through (rules section 7): taken when it is offered, but not while a coming home is called or
+ * under way, nor in a season at whose start one is due (the evening waits until the talk is over, and the evening and
+ * the rest would then run on into `sowing`); and while a member it calls home is a farmer, only in `fallow` (the
+ * fields' work of sowing, growing and harvest cannot be made up: rules section 8), and only if the four can be home and
+ * the talk over before `sowing` begins (measured: seed 4, tick 5700, a talk taken while Noah was away on an errand ran
+ * on into `sowing`). An open disagreement costs unity each season (tier 1 section 12), so it is taken at the first
+ * season that allows it.
+ */
+function planTalk(sight: Sight): RtAction[] {
+  const view = sight.view;
+  if (!view.talkPossible || !view.disagreement) return [];
+  const called = new Set<MemberId>([view.disagreement.a, view.disagreement.b].flatMap((h) => [h, `${h}_wife` as MemberId]));
+  const four = view.members.filter((m) => called.has(m.id));
+  if (view.routine.stay !== 'none' || view.routine.dueSeason === Math.floor(view.tick / SEASON_TICKS)) return [];
+  if (four.some((m) => m.role === 'farmer')) {
+    if (view.season !== 'fallow') return [];
+    // It must be over before `sowing`: the farthest of the four walks home, then they sit together (RULES.TALK_TICKS).
+    const home = (m: RtViewMember) => sight.ticks(m.place ?? m.heading?.to ?? sight.map.home, sight.map.home) ?? Infinity;
+    if (Math.max(...four.map(home)) + RULES.TALK_TICKS > SEASON_TICKS - view.seasonTicks) return [];
+  }
+  return [{ type: 'talk' }];
+}
+
+/**
+ * Comforting one another after Lamech's death (rules section 7): everybody comes home and stays two seasons. Taken
+ * when it is offered and the food lasts through it: the larder and the stores must feed the household until a crop
+ * sown after the stay is in (`seasonsToCrop` after the next `sowing` that begins once the stay is over), so that the
+ * stay never starves the household. If that never holds in the two seasons it is offered, it is not taken: the
+ * household is not put in danger of `food_out` for it.
+ */
+function planComfort(sight: Sight): RtAction[] {
+  const v = sight.view;
+  if (!v.comfortPossible) return [];
+  const season = Math.floor(v.tick / SEASON_TICKS);
+  const stayEnds = season + 2 + (v.seasonTicks > 0 ? 1 : 0);
+  const sowing = stayEnds + ((4 - (stayEnds % SEASONS_PER_YEAR)) % SEASONS_PER_YEAR);
+  const meals = sowing + seasonsToCrop(sight, sowing) - season;
+  return foodAfter(sight, meals) >= RULES.FOOD_PER_SEASON ? [{ type: 'comfort' }] : [];
+}
+
+/**
+ * Before a coming home at the start of `fallow` (rules section 7), how far from home a zone may lie this season, in
+ * ticks of the way home with a load (LOADED_PACE): the family is called as soon as its farthest member must set off,
+ * and from then a farmer who is at home waits there instead of going back to the fields (measured: seed 4, tick 6600,
+ * and seed 1, tick 24600, a harvest left unreaped while a tar gatherer and a feller walked home from far). So a zone
+ * whose walk home would call the family before this season ends is left at the season's start, unless it is no
+ * farther than the farmers' farthest field (they set off then anyway). Null when no coming home is that near: no limit.
+ */
+function homeReachLimit(sight: Sight, memory: Memory): number | null {
+  const v = sight.view;
+  const r = v.routine;
+  const season = Math.floor(v.tick / SEASON_TICKS);
+  if (!(r.arranged || r.rest) || r.dueSeason % SEASONS_PER_YEAR !== 3 || r.dueSeason <= season) return null;
+  const fields = Math.max(0, ...memory.fields.map((p) => sight.ticks(p.hex, sight.map.home) ?? 0)) / RULES.LOADED_PACE;
+  const untilCall = (r.dueSeason - season - 1) * SEASON_TICKS;
+  return Math.max(fields, untilCall);
+}
+
+/** The practice levels a member has in the groups a set of tools serves (felling: fell; shaping: hew and join). */
+function timberPractice(m: RtViewMember): number {
+  return (m.practice.fell ?? 0) + (m.practice.hew ?? 0) + (m.practice.join ?? 0);
+}
+
+class Player {
+  private readonly memory: Memory = { lastWarnArrival: -Infinity, fields: [], farmersYear: -1, shares: [], shareYear: -1 };
+
+  decide(input: PolicyInput): RtAction[] {
+    const view = input.view;
+    for (const e of input.events) if (e.id === 'warn_response') this.memory.lastWarnArrival = view.tick;
+    const sight = new Sight(view);
+    this.measureCrop(sight);
+    // Roles before errands: giving a role ends an errand, giving an errand keeps the role (rules section 6).
+    const busy = new Set<MemberId>(view.members.filter((m) => m.order !== null).map((m) => m.id));
+    const actions: RtAction[] = [...planRoutine(view), ...planTalk(sight), ...planComfort(sight), ...planDesign(view)];
+    // The design first: the work of every role follows from the stages' amounts, which a section sets. The session
+    // asks again once these actions are carried out, and the roles are planned from the design as it is then.
+    if (actions.some((a) => a.type === 'set_design')) return actions;
+    const roles = this.planRoles(sight, busy, input.triggers);
+    actions.push(...roles.actions);
+    actions.push(...this.planErrands(sight, input, busy));
+    actions.push(...planFocus(sight, roles.planned));
+    // Step 21: an alert that concerns a member is answered here, by recalling everybody it concerns (rules section 11).
+    return actions;
+  }
+
+  /** In `fallow` the year's crop is reaped (rules section 8: reaping is `harvest` work): what it came to, against the plan. */
+  private measureCrop(sight: Sight): void {
+    const v = sight.view;
+    const m = this.memory;
+    if (v.season !== 'fallow' || m.shareYear === v.year || m.farmersYear !== v.year || m.fields.length === 0) return;
+    m.shareYear = v.year;
+    const reaped = new Map(householdFields(sight).map((f) => [f.hex, f.reaped]));
+    const planned = sum(m.fields.map((p) => p.crop));
+    if (planned > 0) m.shares.push(sum(m.fields.map((p) => reaped.get(p.hex) ?? 0)) / planned);
+  }
+
+  /**
+   * Direct orders (rules section 6), each given to a member who has none:
+   * - the smith, as soon as a set of tools is no longer `sharp` (the first word the player sees: tier 1 section 22),
+   *   with the sets that are not sharp and not already on their way, if the larder can spare their price
+   *   (SMITH_PRICE each) and still holds a season's meal and lasts until the crop is in; else the worse set alone, or
+   *   none yet. The member with the least practice in the timber work the tools serve goes, a farmer only when nobody
+   *   else can, to the nearest smith in safe land;
+   * - exploring, while land that is needed is not yet seen: woods while the known timber is less than the logs the
+   *   ark still needs, a tar pit while none is known and pitch is still needed, a smith and a settlement while none is
+   *   known. Noah goes (he warns too, and the season engine's careful player sends him), one errand at a time;
+   * - a warning visit when none has arrived for WARN_REMINDER_SEASONS (the yearly reminder's span): Noah, to the
+   *   nearest settlement in safe land. The rules give no number; once a year is what the season engine's careful
+   *   player does.
+   */
+  private planErrands(sight: Sight, input: PolicyInput, busy: Set<MemberId>): RtAction[] {
+    const out: RtAction[] = [];
+    const v = sight.view;
+    const give = (member: MemberId, order: RtOrder): boolean => {
+      if (busy.has(member) || !input.checkOrder(member, order).ok) return false;
+      busy.add(member);
+      out.push({ type: 'order', member, order });
+      return true;
+    };
+
+    // The smith.
+    const due: ToolSet[] = (['felling', 'shaping'] as const).filter((set) => v.tools[set] !== 'sharp' && !v.toolsAway.includes(set));
+    const onTheWay = v.members.some((m) => m.order?.kind === 'visit_smith');
+    if (due.length > 0 && !onTheWay) {
+      const word = (set: ToolSet) => (v.tools[set] === 'blunt' ? 2 : 1);
+      const worst = [...due].sort((a, b) => word(b) - word(a));
+      const spare = (n: number) => {
+        const after = v.stock.larder - n * RULES.SMITH_PRICE;
+        return after >= RULES.FOOD_PER_SEASON && foodAfter(sight, seasonsToCrop(sight), after) >= RULES.FOOD_PER_SEASON;
+      };
+      const sets = spare(worst.length) ? worst : spare(1) ? worst.slice(0, 1) : [];
+      const smiths = settlements(sight, true);
+      if (sets.length > 0 && smiths.length > 0) {
+        const candidates = v.members
+          .filter((m) => !busy.has(m.id))
+          .sort((a, b) => Number(a.role === 'farmer') - Number(b.role === 'farmer') || timberPractice(a) - timberPractice(b) || MEMBERS.indexOf(a.id) - MEMBERS.indexOf(b.id));
+        outer: for (const m of candidates) {
+          for (const hex of smiths) if (give(m.id, { kind: 'visit_smith', settlement: hex, sets })) break outer;
+        }
+      }
+    }
+
+    // Exploring and the warning are long walks to the edge of the known land, where a region's alert can turn the way
+    // round (rules section 3) and keep the walker out past the next coming home; while an errand is under way the
+    // family waits for it and the call is moved to a later `fallow` (rules section 7; measured: seed 6, ticks 6900 to
+    // 7370, and seed 2, ticks 14100 to 14640, the family sat at home through part of `sowing`). So neither is begun in
+    // the year before a coming home.
+    const quiet = (v.routine.arranged || v.routine.rest) && v.routine.dueSeason - Math.floor(v.tick / SEASON_TICKS) <= SEASONS_PER_YEAR;
+
+    // Exploring.
+    if (!quiet && !v.members.some((m) => m.order?.kind === 'explore') && this.exploreNeeded(sight)) {
+      const point = exploreTarget(sight, input);
+      if (point) give(ERRAND_RUNNER, { kind: 'explore', x: point.x, y: point.y });
+    }
+
+    // The warning.
+    const warning = v.members.some((m) => m.order?.kind === 'warn');
+    if (!quiet && !warning && v.tick - this.memory.lastWarnArrival >= RULES.WARN_REMINDER_SEASONS * SEASON_TICKS) {
+      for (const hex of settlements(sight, false)) if (give(ERRAND_RUNNER, { kind: 'warn', settlement: hex })) break;
+    }
+    return out;
+  }
+
+  private exploreNeeded(sight: Sight): boolean {
+    const v = sight.view;
+    const stages = v.stages.filter((s) => !s.finished);
+    const beamsLeft = sum(stages.filter((s) => s.material === 'beams').map((s) => Math.max(0, (s.amount ?? 0) - s.built)));
+    const pitchLeft = sum(stages.filter((s) => s.material === 'pitch').map((s) => Math.max(0, (s.amount ?? 0) - s.built)));
+    const logsHeld = v.stock.beams + v.stock.logs + sum(v.piles.map((p) => p.logs));
+    const known = sum(sight.map.forests.filter((h) => sight.safe(h) && sight.ticks(sight.map.home, h) !== null).map((h) => sight.timber(h)));
+    if (known < beamsLeft - logsHeld) return true;
+    if (pitchLeft > 0 && choosePit(sight) === null) return true;
+    return settlements(sight, true).length === 0 || settlements(sight, false).length === 0;
+  }
+
+  /**
+   * Roles by need (rules section 4). First the farmers for the year (`planFarming`), decided at sowing, each on a
+   * field of the plan; the others are shared out over the lines of work that have work (`workLeft`, `apportion`). A
+   * member on an errand keeps the role (giving a role would end the errand) and does not count for it. The shares are
+   * made anew at a season's start and when a line has work and nobody, or somebody and no work; in between the roles
+   * stay, so that nobody is moved back and forth. Members who have a role that is still wanted keep it; the open places
+   * go to the members with the most practice in their work, Noah last for a role in a zone (he runs the errands). A
+   * member left over joins the farmers (who store and hew outside the fields' seasons). Zones: the fellers share the
+   * chosen wood, a gatherer the chosen tar pit; no zone lies in land that is not safe, and a zone in land that has
+   * turned so is moved (rules section 5). A role whose place is not known now is not given: the member hews.
+   */
+  private planRoles(sight: Sight, busy: ReadonlySet<MemberId>, triggers: readonly Trigger[]): { actions: RtAction[]; planned: Record<MemberId, RtRoleId> } {
+    const v = sight.view;
+    // The farmers and their fields are decided at sowing and kept through the farming year: a zone moved in `growing`
+    // or `harvest` would leave sown fields out of it (measured: seed 1, tick 2700, a field of 20 sown never tended).
+    if (v.season === 'sowing' && this.memory.farmersYear !== v.year) {
+      this.memory.fields = planFarming(sight, this.memory);
+      this.memory.farmersYear = v.year;
+    }
+    const farmers = Math.max(1, sum(this.memory.fields.map((p) => p.farmers)));
+    const fellersNow = v.members.filter((m) => m.role === 'feller').length;
+    const currentWood = v.members.find((m) => m.role === 'feller' && m.zone)?.zone ?? null;
+    const needs = workLeft(sight, Math.max(1, fellersNow), currentWood, homeReachLimit(sight, this.memory));
+    // A member on an errand keeps the role (a role would end the errand) but does not count for it: the errand runner is
+    // away most of the time (measured: seed 1, years 1 to 3, Noah away exploring while he was the only hewer).
+    const away = (m: RtViewMember) => busy.has(m.id) && m.role !== 'farmer';
+    const builders = MEMBERS.length - farmers - v.members.filter(away).length;
+    const counts = Object.fromEntries(ROLE_ORDER.map((r) => [r, v.members.filter((m) => m.role === r && !away(m)).length])) as Record<RtRoleId, number>;
+    // Roles are shared out anew at a season's start and when the reach of the zones changes, and kept in between, so
+    // that nobody is moved back and forth on every small change of the work left. A line that has work and nobody
+    // in it, or a member in a line with no work left, is put right at once.
+    const lacking = ROLE_ORDER.some((r) => r !== 'farmer' && ((counts[r] === 0 && (needs.work[r] ?? 0) > 0) || (counts[r] > 0 && (needs.work[r] ?? 0) <= 0)));
+    const anew = triggers.includes('start') || triggers.includes('season') || lacking || v.members.some((m) => m.role === null) || counts.farmer !== farmers;
+    let target: Record<RtRoleId, number>;
+    if (anew) {
+      target = apportion(needs.work, builders);
+      target.farmer = farmers + Math.max(0, builders - sum(Object.values(target)));
+    } else {
+      target = counts;
+    }
+
+    // Who takes which role: those on an errand keep theirs, then those who have the role keep it, then by practice.
+    const planned = {} as Record<MemberId, RtRoleId>;
+    const open = { ...target };
+    const free: RtViewMember[] = [];
+    for (const m of v.members) {
+      if (busy.has(m.id) && m.role !== null) {
+        planned[m.id] = m.role;
+        if (!away(m)) open[m.role] -= 1;
+      }
+    }
+    for (const m of v.members) {
+      if (planned[m.id]) continue;
+      if (m.role !== null && open[m.role] > 0) {
+        planned[m.id] = m.role;
+        open[m.role] -= 1;
+      } else {
+        free.push(m);
+      }
+    }
+    // Noah runs the errands (exploring, the warning): he takes a role in a zone (fields, a wood, a tar pit) only when
+    // nobody else is free, so that a zone's work is not left while he is away; at the building ground others go on.
+    const errandRunner = (m: RtViewMember, role: RtRoleId) => Number(m.id === ERRAND_RUNNER && ZONE_ROLES.includes(role));
+    for (const role of ROLE_ORDER) {
+      while (open[role] > 0 && free.length > 0) {
+        const group = ROLE_GROUP[role];
+        free.sort((a, b) => errandRunner(a, role) - errandRunner(b, role) || (b.practice[group as never] ?? 0) - (a.practice[group as never] ?? 0) || MEMBERS.indexOf(a.id) - MEMBERS.indexOf(b.id));
+        const m = free.shift() as RtViewMember;
+        planned[m.id] = role;
+        open[role] -= 1;
+      }
+    }
+    for (const m of free) planned[m.id] = 'farmer';
+
+    const fellers = MEMBERS.filter((id) => planned[id] === 'feller').length;
+    const wood = chooseWood(sight, currentWood, fellers);
+    const pit = needs.pit;
+    // Each farmer to a field of the year's plan: those already on a field of it stay, the others fill what is open;
+    // one left over goes to the first field.
+    const fieldOf = new Map<MemberId, RtPoint>();
+    const plan = this.memory.fields;
+    const room = new Map(plan.map((p, k) => [k, p.farmers]));
+    const at = (point: RtPoint | null) => plan.findIndex((p) => point !== null && p.point.x === point.x && p.point.y === point.y);
+    const farmerIds = v.members.filter((m) => planned[m.id] === 'farmer');
+    for (const m of farmerIds) {
+      const k = m.role === 'farmer' ? at(m.zone) : -1;
+      if (k >= 0 && (room.get(k) ?? 0) > 0) {
+        fieldOf.set(m.id, plan[k]!.point);
+        room.set(k, (room.get(k) ?? 0) - 1);
+      }
+    }
+    for (const m of farmerIds) {
+      if (fieldOf.has(m.id)) continue;
+      const k = plan.findIndex((_, i) => (room.get(i) ?? 0) > 0);
+      const target = plan[k >= 0 ? k : 0];
+      if (k >= 0) room.set(k, (room.get(k) ?? 0) - 1);
+      fieldOf.set(m.id, target ? target.point : rt.centreOf(sight.map.home));
+    }
+    const zoneFor = (role: RtRoleId, id: MemberId): RtPoint | null | undefined => {
+      if (role === 'feller') return wood;
+      if (role === 'farmer') return fieldOf.get(id) ?? (plan[0]?.point ?? null);
+      if (role === 'tar_gatherer') return pit === null ? null : rt.centreOf(pit);
+      return undefined;
+    };
+    const actions: RtAction[] = [];
+    for (const m of v.members) {
+      let role = planned[m.id];
+      const zone = zoneFor(role, m.id);
+      // A role that needs a place and has none known now is not given: the member hews instead (work at the site).
+      if (zone === null) role = 'hewer';
+      const point = zoneFor(role, m.id);
+      const same = (a: RtPoint | null, b: RtPoint | null | undefined) => (b === undefined ? true : a !== null && b !== null && a.x === b.x && a.y === b.y);
+      if (m.role === role && same(m.zone, point)) continue;
+      if (busy.has(m.id)) continue;
+      if (m.role === role && point) actions.push({ type: 'set_zone', member: m.id, zone: point });
+      else actions.push(point ? { type: 'set_role', member: m.id, role, zone: point } : { type: 'set_role', member: m.id, role });
+      planned[m.id] = role;
+    }
+    return { actions, planned };
+  }
+}
+
+/**
+ * Where to explore: the edge of the explored land where one `explore` order shows the most land not yet seen (the
+ * hexes within EXPLORE_REACH_MM of the point that are not explored: their place is all the player knows of them) for
+ * the walk there and back. The point is the centre of an unexplored hex next to explored land; the first that the
+ * interface accepts (`checkOrder`) is taken.
+ */
+function exploreTarget(sight: Sight, input: PolicyInput): RtPoint | null {
+  const map = sight.map;
+  const candidates: { point: RtPoint; score: number; hex: number }[] = [];
+  for (let hex = 0; hex < map.hexes.length; hex++) {
+    if (sight.explored(hex)) continue;
+    const from = neighbours(hex).filter((n) => sight.explored(n));
+    if (from.length === 0) continue;
+    const ticks = Math.min(...from.map((n) => sight.ticks(map.home, n) ?? Infinity));
+    if (ticks === Infinity) continue;
+    const point = rt.centreOf(hex);
+    let unseen = 0;
+    for (let h = 0; h < map.hexes.length; h++) if (!sight.explored(h) && sight.within(h, point, RULES.EXPLORE_REACH_MM)) unseen += 1;
+    candidates.push({ point, hex, score: unseen / (2 * ticks + 1) });
+  }
+  candidates.sort((a, b) => b.score - a.score || a.hex - b.hex);
+  for (const c of candidates.slice(0, 12)) {
+    if (input.checkOrder(ERRAND_RUNNER, { kind: 'explore', x: c.point.x, y: c.point.y }).ok) return c.point;
+  }
+  return null;
+}
+
+/**
+ * The skill in focus (tier 1 section 6). First what the build needs soon: the skill of the current stage and of the
+ * next, each after the skill it requires; `tar_boiling` once a member gathers tar (pitch workers and the haul of raw
+ * tar wait for it); `field_care` and `food_drying` once the compartments are current or next (food goes into the ark
+ * after them). Then what speeds the most work: `felling_craft`, `log_sledges`, `field_care`, `store_keeping` once
+ * storing has begun; then the later stages' skills in their order. Of these, the first that can be the focus and whose
+ * practice task some member does in the plan (learning counts time at that work); if none is practised, the first
+ * that can be the focus.
+ */
+function planFocus(sight: Sight, planned: Record<MemberId, RtRoleId>): RtAction[] {
+  const v = sight.view;
+  const info = new Map(v.skills.map((s) => [s.skill, s]));
+  const order: SkillId[] = [];
+  const push = (skill: SkillId) => {
+    const s = info.get(skill);
+    if (!s || s.learned || order.includes(skill)) return;
+    if (s.requires) push(s.requires);
+    order.push(skill);
+  };
+  const open = v.stages.filter((s) => !s.finished);
+  const k = open.findIndex((s) => s.current);
+  for (const s of open.slice(Math.max(0, k), Math.max(0, k) + 2)) push(s.skill);
+  const roles = Object.values(planned);
+  if (roles.includes('tar_gatherer')) push('tar_boiling');
+  if (open.slice(Math.max(0, k), Math.max(0, k) + 2).some((s) => s.stage === 'compartments')) push('food_drying');
+  for (const skill of ['felling_craft', 'log_sledges', 'field_care'] as const) push(skill);
+  if (storingAllowed(sight)) push('store_keeping');
+  for (const s of open) push(s.skill);
+  push('food_drying');
+  push('store_keeping');
+  const tasks = new Set<TaskId>(roles.flatMap((r) => ROLE_TASKS[r]));
+  const can = order.filter((s) => info.get(s)?.canFocus);
+  const pick = can.find((s) => SKILL_PRACTICE[s].some((t) => tasks.has(t))) ?? can[0] ?? null;
+  return pick !== null && pick !== v.focus ? [{ type: 'set_focus', skill: pick }] : [];
+}
+
+/** The careful player as a policy: a new memory for each campaign. */
+export const CAREFUL: PolicyDef = {
+  name: 'reference',
+  description: 'The careful player: the design as commanded, the routine arranged, roles by need, the smith before tools are low, a warning once a year.',
+  make() {
+    const player = new Player();
+    return (input) => player.decide(input);
+  },
+};
+
+export const POLICIES: readonly PolicyDef[] = [CAREFUL];
+
+/** The policy's parts, for the unit tests and the harness's own checks. */
+export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed };
