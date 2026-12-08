@@ -1,6 +1,71 @@
 {
   "files": [
     {
+      "path": "assets/audio/ambience/birds/birds-forest.m4a",
+      "kind": "ambience",
+      "title": "Birds in a forest (\"Forest #4\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/forest-4-s2749.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). Original as downloaded that day: AMBForst_Forest 4 (ID 2749)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 225.9 s, sha256 bd9b507bdc08ab2abbed65eec3efc596f104ce6bae7575ba6e42bcd21a48e721. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 35 s to 80 s of the original, -5.4 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "15c96c504172d007b6c9909672290d11fe3e5d3665a054518414199535dd586d"
+    },
+    {
+      "path": "assets/audio/ambience/herd/sheep-herd.m4a",
+      "kind": "ambience",
+      "title": "A herd of sheep (\"Sheep Herd\"), 45 seconds for a loop",
+      "source": "https://freesound.org/people/swiftoid/sounds/182508/",
+      "author": "swiftoid; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 182508__swiftoid__sheep-herd.wav, WAV 96 kHz 24 bit stereo, 59.4 s, sha256 568b2fca3c7d89c490b86e7eb171b30a7599a8e0ec306f8a5268f5734b233456. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
+    },
+    {
+      "path": "assets/audio/ambience/leaves/leaves-soft-wind.m4a",
+      "kind": "ambience",
+      "title": "Wind in leaves (\"sweet wind in automn foliage\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/bruno.auzet/sounds/718411/",
+      "author": "bruno.auzet; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 718411__brunoauzet__sweet-wind-in-automn-foliage.wav, WAV 48 kHz 24 bit stereo, 225.6 s, sha256 bd0fe11e682596b014a45e863f23d86b4c1120bee89ebc2cd37c0399bc4a2a87. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "20b78f99cd2edf0b2655b14a629b7f86dd45105ed0261179d94d0ef9a198b05a"
+    },
+    {
+      "path": "assets/audio/ambience/market/market-a.m4a",
+      "kind": "ambience",
+      "title": "The murmur of an outdoor market (\"Outdoor Market #1\"), 45 seconds for a loop",
+      "source": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
+      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). The page says where it was recorded: the market place of Nogent-le-Rotrou in France. Original as downloaded that day: AMBMrkt_Outdoor market 1 (ID 2728)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 199.0 s, sha256 8b031108d93b07a58eb5ea1abb783e02a8997154cba4000389aea03dc5cf9813. Held back by the maintainer on 2026-12-06 until he had heard the whole cut (decision 139); approved by him by ear on 2026-12-07 (decision 143).",
+      "conversion": "cut to 78 s to 123 s of the original, +3.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "65fe3e72990f67d1d9ee8fd2a602cd0176dfdd63e58b5d959fdcc8ccd42e0152"
+    },
+    {
+      "path": "assets/audio/ambience/water/water-forest-stream.m4a",
+      "kind": "ambience",
+      "title": "A brook in a forest (\"Forest stream\"), 30 seconds for a loop",
+      "source": "https://freesound.org/people/gadesound/sounds/653597/",
+      "author": "gadesound; cut, levelled and packed: Project Tevah",
+      "licence": "CC0-1.0",
+      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 653597__gadesound__forest-stream.wav, WAV 48 kHz 24 bit stereo, 75.9 s, sha256 ee6fcdaca72dc1d022c2ebda387a37fe9bce1cb77ca66147af46366c4d90ec26. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
+      "conversion": "cut to 4 s to 34 s of the original, +11.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
+      "date": "2026-12-06",
+      "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
+    },
+    {
       "path": "assets/fonts/literata/Literata-VF.woff2",
       "kind": "font",
       "title": "Literata: variable text serif (weight 200 to 900, optical size 7 to 72), upright; the interface's text face: headings, event, report and instruction texts, notes, closing",
@@ -3339,71 +3404,6 @@
       "date": "2026-12-05",
       "conversion": "cwebp -q 75 -metadata none from rough_wood_rough_1k.jpg (original not kept in the repository)",
       "sha256": "cf3a0da4c41b0fd208718646df23b3596dbf1ecd217e06e3b151355f3deefcd5"
-    },
-    {
-      "path": "assets/audio/ambience/water/water-forest-stream.m4a",
-      "kind": "ambience",
-      "title": "A brook in a forest (\"Forest stream\"), 30 seconds for a loop",
-      "source": "https://freesound.org/people/gadesound/sounds/653597/",
-      "author": "gadesound; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 653597__gadesound__forest-stream.wav, WAV 48 kHz 24 bit stereo, 75.9 s, sha256 ee6fcdaca72dc1d022c2ebda387a37fe9bce1cb77ca66147af46366c4d90ec26. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 4 s to 34 s of the original, +11.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
-    },
-    {
-      "path": "assets/audio/ambience/leaves/leaves-soft-wind.m4a",
-      "kind": "ambience",
-      "title": "Wind in leaves (\"sweet wind in automn foliage\"), 30 seconds for a loop",
-      "source": "https://freesound.org/people/bruno.auzet/sounds/718411/",
-      "author": "bruno.auzet; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 718411__brunoauzet__sweet-wind-in-automn-foliage.wav, WAV 48 kHz 24 bit stereo, 225.6 s, sha256 bd0fe11e682596b014a45e863f23d86b4c1120bee89ebc2cd37c0399bc4a2a87. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "20b78f99cd2edf0b2655b14a629b7f86dd45105ed0261179d94d0ef9a198b05a"
-    },
-    {
-      "path": "assets/audio/ambience/birds/birds-forest.m4a",
-      "kind": "ambience",
-      "title": "Birds in a forest (\"Forest #4\"), 45 seconds for a loop",
-      "source": "https://bigsoundbank.com/forest-4-s2749.html",
-      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). Original as downloaded that day: AMBForst_Forest 4 (ID 2749)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 225.9 s, sha256 bd9b507bdc08ab2abbed65eec3efc596f104ce6bae7575ba6e42bcd21a48e721. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 35 s to 80 s of the original, -5.4 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "15c96c504172d007b6c9909672290d11fe3e5d3665a054518414199535dd586d"
-    },
-    {
-      "path": "assets/audio/ambience/herd/sheep-herd.m4a",
-      "kind": "ambience",
-      "title": "A herd of sheep (\"Sheep Herd\"), 45 seconds for a loop",
-      "source": "https://freesound.org/people/swiftoid/sounds/182508/",
-      "author": "swiftoid; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: Creative Commons 0. Original as downloaded that day: 182508__swiftoid__sheep-herd.wav, WAV 96 kHz 24 bit stereo, 59.4 s, sha256 568b2fca3c7d89c490b86e7eb171b30a7599a8e0ec306f8a5268f5734b233456. Chosen by the maintainer by ear on 2026-12-06 (decisions 110 and 138).",
-      "conversion": "cut to 5 s to 50 s of the original, mixed to one channel, resampled from 96 kHz, +6.4 dB, 80 kbit/s mono; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "f4dc0d87d91a8fde2312d552de42ae38760775516b205255e1d30d95474fd8e5"
-    },
-    {
-      "path": "assets/audio/ambience/market/market-a.m4a",
-      "kind": "ambience",
-      "title": "The murmur of an outdoor market (\"Outdoor Market #1\"), 45 seconds for a loop",
-      "source": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
-      "author": "Joseph SARDIN; cut, levelled and packed: Project Tevah",
-      "licence": "CC0-1.0",
-      "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "note": "Licence as shown on the sound's own page on 2026-12-06: \"CC0 (public domain)\", with a link to the site's licence page (https://bigsoundbank.com/licenses.html: Creative Commons CC0 1.0 Universal, attribution optional). The page says where it was recorded: the market place of Nogent-le-Rotrou in France. Original as downloaded that day: AMBMrkt_Outdoor market 1 (ID 2728)_BigSoundBank.com.wav, WAV 48 kHz 24 bit stereo, 199.0 s, sha256 8b031108d93b07a58eb5ea1abb783e02a8997154cba4000389aea03dc5cf9813. Held back by the maintainer on 2026-12-06 until he had heard the whole cut (decision 139); approved by him by ear on 2026-12-07 (decision 143).",
-      "conversion": "cut to 78 s to 123 s of the original, +3.7 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata",
-      "date": "2026-12-06",
-      "sha256": "65fe3e72990f67d1d9ee8fd2a602cd0176dfdd63e58b5d959fdcc8ccd42e0152"
     }
   ],
   "buildInputs": [
