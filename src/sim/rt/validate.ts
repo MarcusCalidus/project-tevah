@@ -45,7 +45,8 @@ import { isZonePoint, stretchLength } from './zones.ts';
  * included), or null. The season engine's check (validate.ts) is left as it is.
  *
  * Since the review of step 21: every hex the state names that someone stands on or walks to is land
- * (a place, both ends of a way, a route, a pile, a claim, an errand's target and the point it explores);
+ * (a place, both ends of a way, a route, a pile, a claim, an errand's target); the point an `explore`
+ * order explores is a hex of the map, which may be water (step 22c);
  * the tick is at most RT_TICK_LIMIT; and a state that is well formed but cannot come about in play is
  * refused too (`impossible`): a talk with no disagreement, a stay or a time together that ends further
  * ahead than it lasts, a call due after the date it belongs to, a date further ahead than the calendar
@@ -142,7 +143,9 @@ const order: Check = (v, path) => {
   if (v.kind === 'visit_smith') return record({ kind: value(() => true), settlement, sets: value((x) => ids(TOOL_SETS)(x, '') === null && (x as unknown[]).length > 0) })(v, path);
   if (v.kind === 'explore') {
     const bad = record({ kind: value(() => true), x: value(isInt), y: value(isInt) })(v, path);
-    return bad ?? (isLand(hexAt({ x: v.x as number, y: v.y as number })) ? null : `${path}.x`);
+    // Step 22c: the point of an `explore` order is any hex of the map, water too (an order may be given to
+    // land that is not explored, whatever it is); nobody walks to it: the errand's target is land.
+    return bad ?? (isHex(hexAt({ x: v.x as number, y: v.y as number })) ? null : `${path}.x`);
   }
   return `${path}.kind`;
 };
