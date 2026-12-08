@@ -553,6 +553,8 @@ interface Needs {
   readonly work: Partial<Record<RtRoleId, number>>;
   readonly wood: RtPoint | null;
   readonly pit: number | null;
+  /** Of the haulers' work, the member-seasons of raw tar from the chosen pit. */
+  readonly tarHaul: number;
 }
 
 /**
@@ -586,6 +588,7 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   const rawPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.rawTar));
   const base = seasonWork;
   const work: Partial<Record<RtRoleId, number>> = {};
+  let tarHaul = 0;
   const add = (role: RtRoleId, n: number) => {
     if (n > 0) work[role] = (work[role] ?? 0) + n;
   };
@@ -621,13 +624,16 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
     if (tarKnown) {
       const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
       atLeast('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0));
-      const tarHaul = perHaul(chosenPit);
-      if (tarHaul !== null) atLeast('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / tarHaul);
+      const perTarHaul = perHaul(chosenPit);
+      if (perTarHaul !== null) {
+        tarHaul = Math.max(practise ? 1 : 0, Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
+        atLeast('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
+      }
     }
     if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR));
   }
   if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
-  return { work, wood, pit };
+  return { work, wood, pit, tarHaul };
 }
 
 /**
@@ -1055,6 +1061,17 @@ class Player {
       // with no logs waits there. Not a farmer: a second farmer on a field finishes its season's work early and walks
       // off it (measured on the bench: two farmers on a field tend 15 of 20).
       target.hewer = (target.hewer ?? 0) + Math.max(0, builders - sum(Object.values(target)));
+      // While pitch workers are planned and raw tar is to be hauled from the pit, one hauler is kept for it (below:
+      // `tarHauler`), on top of a hauler for the logs while logs are to be hauled; the member comes from the line with
+      // the most members for its work.
+      const logHaul = (needs.work.hauler ?? 0) - needs.tarHaul > 0 ? 1 : 0;
+      if (target.pitch_worker > 0 && needs.tarHaul > 0 && needs.pit !== null && target.hauler < logHaul + 1) {
+        const from = ROLE_ORDER.filter((r) => r !== 'farmer' && r !== 'hauler' && target[r] > 1).sort((a, b) => target[b] / (needs.work[b] ?? 1) - target[a] / (needs.work[a] ?? 1))[0];
+        if (from !== undefined) {
+          target[from] -= 1;
+          target.hauler += 1;
+        }
+      }
       target.farmer = farmers;
     } else {
       target = counts;
@@ -1122,7 +1139,20 @@ class Player {
       if (k >= 0) room.set(k, (room.get(k) ?? 0) - 1);
       fieldOf.set(m.id, target ? target.point : rt.centreOf(sight.map.home));
     }
+    // P4 of the fourth pass: pitch workers waited for raw tar while it lay on piles at the pit (the hauler's rule fetches
+    // logs first until the coating is next; measured: the middle campaign of the third pass, raw tar on piles of 140 to
+    // 330 from year 4 to 16, pitch workers waiting 37 % of their time). A player gives one hauler a zone at the pit (a
+    // zone may say where from: rules section 4) while pitch workers are planned and raw tar is to be hauled from it:
+    // the hauler who has it already, else the last hauler in the family's order.
+    const haulers = MEMBERS.filter((id) => planned[id] === 'hauler' && !busy.has(id));
+    const pitPoint = pit === null ? null : rt.centreOf(pit);
+    const atPit = (m: RtViewMember | undefined) => m?.zone !== null && m?.zone !== undefined && pitPoint !== null && m.zone.x === pitPoint.x && m.zone.y === pitPoint.y;
+    const tarHauler =
+      pitPoint !== null && needs.tarHaul > 0 && MEMBERS.some((id) => planned[id] === 'pitch_worker')
+        ? (haulers.find((id) => atPit(v.members.find((m) => m.id === id))) ?? (haulers.length > 1 || (needs.work.hauler ?? 0) - needs.tarHaul <= 0 ? haulers[haulers.length - 1] : undefined))
+        : undefined;
     const zoneFor = (role: RtRoleId, id: MemberId): RtPoint | null | undefined => {
+      if (role === 'hauler') return id === tarHauler ? pitPoint : undefined;
       if (role === 'feller') return wood;
       if (role === 'farmer') return fieldOf.get(id) ?? (plan[0]?.point ?? null);
       if (role === 'tar_gatherer') return pit === null ? null : rt.centreOf(pit);
@@ -1137,6 +1167,12 @@ class Player {
       const point = zoneFor(role, m.id);
       const same = (a: RtPoint | null, b: RtPoint | null | undefined) => (b === undefined ? true : a !== null && b !== null && a.x === b.x && a.y === b.y);
       const regive = m.recalled && m.place === sight.map.home;
+      // A hauler who no longer hauls the raw tar loses the zone at the pit.
+      const unzone = role === 'hauler' && point === undefined && m.role === 'hauler' && m.zone !== null;
+      if (unzone && !busy.has(m.id) && !held.has(m.id)) {
+        actions.push({ type: 'set_zone', member: m.id, zone: null });
+        continue;
+      }
       if (m.role === role && same(m.zone, point) && !regive) continue;
       if (busy.has(m.id) || held.has(m.id)) continue;
       if (m.role === role && point && !regive) actions.push({ type: 'set_zone', member: m.id, zone: point });

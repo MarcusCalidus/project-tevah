@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getMap, rt, rtEngine } from '../../../src/sim/index.ts';
-import type { RtPoint, RtState } from '../../../src/sim/index.ts';
+import type { RtAction, RtPoint, RtState } from '../../../src/sim/index.ts';
 import { CAREFUL, internals, newMemory } from '../../../tools/campaign/rt-policy.ts';
 
 /*
@@ -20,6 +20,33 @@ const designed: RtState = internals.planDesign(rtEngine.view(base)).reduce((s: R
   const done = rtEngine.act(s, a);
   return done.ok ? done.state : s;
 }, base);
+
+/**
+ * The careful player asked as the driver asks it: with the failure if one is given, its actions carried out (the design
+ * and the routine first), and asked again; the actions and the state after them.
+ */
+function decide(state: RtState, failure: { id: 'food_out'; params: Record<string, never> } | null = null): { actions: RtAction[]; now: RtState } {
+  const policy = CAREFUL.make();
+  let now = state;
+  const actions: RtAction[] = [];
+  for (let round = 0; round < 3; round++) {
+    const first = round === 0;
+    const at = now;
+    const asked = policy({
+      view: rtEngine.view(at),
+      events: [],
+      triggers: first ? (failure ? ['failure'] : ['season']) : [],
+      checkOrder: (member, order) => rtEngine.checkOrder(at, member, order),
+      failure: first ? failure : null,
+    });
+    actions.push(...asked);
+    for (const a of asked) {
+      const done = rtEngine.act(now, a);
+      if (done.ok) now = done.state;
+    }
+  }
+  return { actions, now };
+}
 
 /** The explored hex farthest from home by the ways, within a season's walk. */
 function farHex(state: RtState): { hex: number; ticks: number } {
@@ -72,25 +99,7 @@ describe('after a return to the middle of a farming year, the farmers stay on th
   it('its farmer is neither given another role nor moved to another field', () => {
     // As the driver does: the policy is asked with the failure, its actions are carried out (the design and the routine
     // first), and it is asked again.
-    const policy = CAREFUL.make();
-    const ask = (s: RtState, first: boolean) =>
-      policy({
-        view: rtEngine.view(s),
-        events: [],
-        triggers: first ? ['failure'] : [],
-        checkOrder: (member, order) => rtEngine.checkOrder(s, member, order),
-        failure: first ? { id: 'food_out', params: {} } : null,
-      });
-    let now = state;
-    const actions = [];
-    for (let round = 0; round < 3; round++) {
-      const asked = ask(now, round === 0);
-      actions.push(...asked);
-      for (const a of asked) {
-        const done = rtEngine.act(now, a);
-        if (done.ok) now = done.state;
-      }
-    }
+    const { actions, now } = decide(state, { id: 'food_out', params: {} });
     expect(actions.filter((a) => (a.type === 'set_role' || a.type === 'set_zone') && a.member === 'shem')).toEqual([]);
     expect(now.members.find((m) => m.id === 'shem')?.zone).toEqual(point);
   });
@@ -116,5 +125,30 @@ describe('the stores are filled over the years the rest of the build takes, not 
     expect(internals.buildYearsLeft(sightOf(early))).toBeGreaterThan(2);
     expect(internals.buildYearsLeft(sightOf(late))).toBe(1);
     expect(farmers(early)).toBeLessThan(farmers(late));
+  });
+});
+
+describe('while pitch workers are planned, one hauler has a zone at the tar pit', () => {
+  // Year 10, the first tick of `growing`: the tar is known, the coating still needs all its pitch, nothing is boiled.
+  // Carpentry is not learned, so that there is no joiners' line and a member is left for a second hauler.
+  const state: RtState = { ...designed, tick: 9 * YEAR + SEASON, learned: [...designed.learned, 'tar_boiling'] };
+  const pit = internals.choosePit(sightOf(state)) as number;
+
+  it('the pit is known and safe', () => {
+    expect(pit).not.toBeNull();
+  });
+
+  it('pitch workers are planned and exactly one hauler is zoned at the pit', () => {
+    const { now } = decide(state);
+    expect(now.members.some((m) => m.role === 'pitch_worker')).toBe(true);
+    const zoned = now.members.filter((m) => m.role === 'hauler' && m.zone !== null);
+    expect(zoned.map((m) => m.zone)).toEqual([rt.centreOf(pit)]);
+  });
+
+  it('with no pitch left to boil, no hauler keeps a zone', () => {
+    const { now } = decide(state);
+    const coated: RtState = { ...now, stock: { ...now.stock, pitch: 480 } };
+    const after = decide(coated).now;
+    expect(after.members.filter((m) => m.role === 'hauler' && m.zone !== null)).toEqual([]);
   });
 });
