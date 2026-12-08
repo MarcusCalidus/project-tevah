@@ -24,10 +24,11 @@ import { hexOfMember, stretchLength } from './zones.ts';
  * Times are counted in whole thousandths of a tick from tick 0, so that every sum is exact. A stretch
  * costs its length at the hurrying pace of the hex it enters, rounded up, and one millimetre's time more
  * for what `walkTick` loses when it carries what is left of a tick into the next stretch; so the walk
- * itself is never later than its count. A member is taken to be in a hex until they reach the centre of
- * the next one (a little longer than `hexOfMember` counts them in it), but for the stretch they stand on
- * when the way is planned: there the safety check's own test holds (the review of step 21, second pass),
- * and a member is out of the region of the end they walk away from once they are nearer the other end.
+ * itself is never later than its count. A member is out of the region of the end they walk away from
+ * once they are counted in the other end, past the stretch's middle: the safety check's own test
+ * (`hexOfMember`), on the stretch they stand on when the way is planned (the review of step 21, second
+ * pass) and, since the review of step 22b, on every stretch after it, where until then they had to
+ * reach the next hex's centre (which lost a member recalled late who could still step across a border).
  */
 
 const MILLI = 1000;
@@ -49,12 +50,39 @@ export interface Escape {
   readonly arrives: number;
   /** The time the walk is out of every `threatened` region it crosses, in thousandths of a tick (its start when it crosses none). */
   readonly out: number;
+  /**
+   * Decision 193 with rules section 11: on a line, where no way leads home, the millimetres along it
+   * (counted from the end walked away from, after `turn`) at which the member stands in `safe` land and
+   * waits: where they are when the land under them is `safe`, otherwise the first point of it they reach
+   * in time in that direction (`way` is then the hex of that point alone). Null for a walk on to the
+   * line's end and along `way`, and off a line.
+   */
+  readonly stop: number | null;
 }
 
 /** The time a stretch from `from` into `to` takes at the hurrying pace, in thousandths of a tick, rounded up with what a tick's carry may lose. */
 export function stretchMilli(from: number, to: number, loaded: boolean, mm = stretchLength(from, to)): number {
   const speed = speedInto(to, loaded, true);
   return Math.ceil((mm * MILLI) / speed) + Math.ceil(MILLI / speed);
+}
+
+/**
+ * The review of step 22b (point 2): the time from `from`'s centre until a member walking the stretch to
+ * `to` is counted in `to` by the safety check (`hexOfMember`: past the middle, or the middle itself
+ * where it falls to `to`), at the hurrying pace, rounded up as `stretchMilli` is. A member is out of
+ * `from`'s region from then on, though they reach `to`'s centre later.
+ */
+const counts = new Map<number, number>();
+function countedMilli(from: number, to: number, loaded: boolean): number {
+  const key = (from * HEX_COUNT + to) * 2 + (loaded ? 1 : 0);
+  let milli = counts.get(key);
+  if (milli === undefined) {
+    const length = stretchLength(from, to);
+    const first = length % 2 === 0 && hexOfMember({ where: { kind: 'way', from, to, mm: length / 2 } }) === to ? length / 2 : Math.floor(length / 2) + 1;
+    milli = stretchMilli(from, to, loaded, first);
+    counts.set(key, milli);
+  }
+  return milli;
 }
 
 /** The deadline of each region for a member in it, in thousandths of a tick: a `threatened` region's window end, otherwise none. */
@@ -110,8 +138,9 @@ function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Pa
 }
 
 /**
- * Decision 193: an end of the line a recalled member is on as a source (`sourcesOf`): reached at the end
- * of the tick in which the hurried walk along the line gets there, from `mm` along it towards `to`. It
+ * Decision 193: an end of the line a recalled member is on as a source (`sourcesOf`): reached within the
+ * tick in which the hurried walk along the line gets there, from `mm` along it towards `to`, at the part
+ * of that tick it uses (the review of step 22b; until then at the tick's end). It
  * is a source only where the line on the way there crosses no `unsafe` land and the member leaves every
  * hex of a `threatened` region on it (by the end of the tick in which they cross out of it) before that
  * region's window ends; otherwise its latest time is −Infinity.
@@ -122,11 +151,15 @@ function lineSource(w: Working, from: number, to: number, mm: number, loaded: bo
   let at = mm;
   let ok = true;
   let ticks = 0;
+  // The end is reached within the last tick; what is left of it carries into the way on (walk.ts
+  // `lineTick`), so the time is the part of that tick used, rounded up (the review of step 22b).
+  let reached = start;
   while (at < length) {
     const here = lineHexAt(from, to, at);
     const speed = speedInto(here, loaded, true);
     ticks++;
     const end = Math.min(length, at + speed);
+    if (end === length) reached = start + (ticks - 1) * MILLI + Math.ceil(((length - at) * MILLI) / speed);
     // Every hex left in this tick is left by its end.
     for (let x = at; x < end; ) {
       const cross = nextCrossing(from, to, x);
@@ -139,7 +172,56 @@ function lineSource(w: Working, from: number, to: number, mm: number, loaded: bo
     }
     at = end;
   }
-  return { hex: to, milli: start + ticks * MILLI, latest: ok ? Infinity : -Infinity };
+  return { hex: to, milli: reached, latest: ok ? Infinity : -Infinity };
+}
+
+/**
+ * Decision 193 with rules section 11 ("they hurry to the nearest `safe` land they can reach in time and
+ * wait there"; the review of step 22b): the nearest point of a line, from `mm` along it towards `to`, at
+ * which a recalled member stands in `safe` land, with the time they are there (the end of the tick in
+ * which the hurried walk reaches it, as `lineSource` counts it). `mm` itself where the land under it is
+ * `safe`. Null where the line on the way crosses land that cannot be walked (`unsafe`) first, where a
+ * `threatened` hex on it is not left before its region's window ends (by the end of the tick in which
+ * they cross out of it), or where no point up to `to` lies in `safe` land.
+ */
+function lineStop(w: Working, from: number, to: number, mm: number, start: number, due: Readonly<Partial<Record<RegionId, number>>>): { readonly mm: number; readonly milli: number } | null {
+  const hexes = getMap().hexes;
+  const safe = (h: number): boolean => w.status[hexes[h]?.region as RegionId] === 'safe';
+  if (safe(lineHexAt(from, to, mm))) return { mm, milli: start };
+  const length = lineLength(from, to);
+  let at = mm;
+  let ticks = 0;
+  while (at < length) {
+    const speed = speedInto(lineHexAt(from, to, at), false, true);
+    ticks++;
+    const end = Math.min(length, at + speed);
+    for (let x = at; x < end; ) {
+      const cross = nextCrossing(from, to, x);
+      if (cross > end || cross >= length) break;
+      const deadline = due[hexes[lineHexAt(from, to, x)]?.region as RegionId];
+      if (deadline !== undefined && start + ticks * MILLI > deadline) return null;
+      const next = lineHexAt(from, to, cross);
+      if (!walkable(w, next)) return null;
+      if (safe(next)) return { mm: cross, milli: start + ticks * MILLI };
+      x = cross;
+    }
+    at = end;
+  }
+  return null;
+}
+
+/**
+ * Decision 193: whether a recalled member on a line still makes the walk they set out on in time (as
+ * `holds` for a way): the line on to its end, out of every `threatened` hex on it in time and over
+ * nothing `unsafe`, and the route from that end.
+ */
+export function holdsOnLine(w: Working, m: WorkingMember, start = w.base.tick * MILLI): boolean {
+  if (m.where.kind !== 'line') return false;
+  const due = deadlines(w);
+  const loaded = m.load !== null;
+  const { from, to, mm } = m.where;
+  const source = lineSource(w, from, to, mm, loaded, start, due);
+  return walkable(w, to) && timed(w, [to, ...m.route], source.milli, source.latest, loaded, due) !== null;
 }
 
 /** Whether a recalled member can walk a hex: explored land that is not water, in a region that is not `unsafe`. */
@@ -162,12 +244,12 @@ function timed(w: Working, way: readonly number[], first: number, latest: number
     const h = way[k - 1] as number;
     const n = way[k] as number;
     if (!walkable(w, n)) return null;
-    t += stretchMilli(h, n, loaded);
     const deadline = due[hexes[h]?.region as RegionId];
-    if (deadline !== undefined) {
-      if (t > deadline) return null;
-      out = t;
-    }
+    // Out of `h`'s region once counted in `n` (past the stretch's middle); `out` stays the later time
+    // at which `n`'s centre is reached.
+    if (deadline !== undefined && t + countedMilli(h, n, loaded) > deadline) return null;
+    t += stretchMilli(h, n, loaded);
+    if (deadline !== undefined) out = t;
   }
   return { arrives: t, out };
 }
@@ -247,8 +329,9 @@ function search(w: Working, sources: readonly Source[], loaded: boolean, due: Re
     const deadline = due[hexes[h]?.region as RegionId] ?? Infinity;
     for (const n of neighbours(h)) {
       if (done[n] || !walkable(w, n)) continue;
+      // Out of `h`'s region once counted in `n` (the review of step 22b): past the stretch's middle.
+      if (t + countedMilli(h, n, loaded) > deadline) continue;
       const next = t + stretchMilli(h, n, loaded);
-      if (next > deadline) continue;
       const known = at[n] as number;
       if (next < known || (next === known && h < (prev[n] as number))) {
         at[n] = next;
@@ -275,7 +358,9 @@ function wayTo(prev: readonly number[], target: number): number[] {
  * member's load). First the way of the member's own network (as for
  * anybody: from a place, or from the end of the stretch they are on), if it is out of every threatened
  * region in time; otherwise the quickest over all land that is not `unsafe`, on along the stretch or
- * turned round.
+ * turned round. On a line (decision 193, the review of step 22b) the land under the member's point counts
+ * as a place's does: with no way home, the nearest `safe` land may be where they stand or a point of the
+ * line (`stop`); null only where none is reached in time, and then they wait where they are.
  */
 export function escape(w: Working, m: WorkingMember, start = w.base.tick * MILLI, loaded = m.load !== null): Escape | null {
   const home = getMap().home;
@@ -286,7 +371,7 @@ export function escape(w: Working, m: WorkingMember, start = w.base.tick * MILLI
   if (walkable(w, own.hex)) {
     const way = wayBetween(networkFor(w, m), own.hex, home);
     const times = way ? timed(w, way, own.milli, own.latest, loaded, due) : null;
-    if (way && times) return { way, home: true, turn: false, ...times };
+    if (way && times) return { way, home: true, turn: false, ...times, stop: null };
   }
   const { at, prev } = search(w, sources, loaded, due);
   const result = (target: number): Escape => {
@@ -294,7 +379,7 @@ export function escape(w: Working, m: WorkingMember, start = w.base.tick * MILLI
     const first = way[0] as number;
     const source = sources.find((s) => s.hex === first) as Source;
     const times = timed(w, way, source.milli, source.latest, loaded, due) as { readonly arrives: number; readonly out: number };
-    return { way, home: target === home, turn: m.where.kind !== 'place' && first === m.where.from && first !== m.where.to, ...times };
+    return { way, home: target === home, turn: m.where.kind !== 'place' && first === m.where.from && first !== m.where.to, ...times, stop: null };
   };
   if ((at[home] as number) < Infinity) return result(home);
   const hexes = getMap().hexes;
@@ -303,6 +388,21 @@ export function escape(w: Working, m: WorkingMember, start = w.base.tick * MILLI
     const region = hexes[h]?.region;
     if (region === undefined || w.status[region] !== 'safe' || (at[h] as number) === Infinity) continue;
     if (best === -1 || (at[h] as number) < (at[best] as number)) best = h;
+  }
+  // Decision 193 (the review of step 22b): on a line the land under the member's point counts, and so
+  // does every point of the line. The nearest `safe` land is where they stand when it is `safe`, or the
+  // first point of the line in `safe` land in either direction, where that is reached no later than the
+  // nearest `safe` hex by an end (on equal times the point of the line, and on along it before back).
+  if (m.where.kind === 'line') {
+    const { from, to, mm } = m.where;
+    const length = lineLength(from, to);
+    const on = lineStop(w, from, to, mm, start, due);
+    const back = lineStop(w, to, from, length - mm, start, due);
+    const pick = on && (!back || on.milli <= back.milli) ? { stop: on, turn: false, a: from, b: to } : back ? { stop: back, turn: true, a: to, b: from } : null;
+    if (pick && (best === -1 || pick.stop.milli <= (at[best] as number))) {
+      // Out of threatened land when they reach the point (at once where they stand in safe land).
+      return { way: [lineHexAt(pick.a, pick.b, pick.stop.mm)], home: false, turn: pick.turn, arrives: pick.stop.milli, out: pick.stop.milli, stop: pick.stop.mm };
+    }
   }
   return best === -1 ? null : result(best);
 }
