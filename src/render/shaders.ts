@@ -89,6 +89,14 @@ float edgeMist(vec2 p) {
  * fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
  * art/hex.ts hexAtWorld, off the map the nearest rim hex), for the river's cut (fields.ts waterGone).
  */
+/** MIST_DRIFT as the shader writes it (exported for its test: the drift's bound comes from this one constant). */
+export const MIST_DRIFT_GLSL = MIST_DRIFT.toFixed(6);
+
+/** The field chunk's text, for tests. */
+export function fieldChunk(): string {
+  return FIELD;
+}
+
 const FIELD = /* glsl */ `
 uniform sampler2D uFieldA;
 uniform sampler2D uFieldB;
@@ -123,7 +131,9 @@ float mistDrift(vec2 p) {
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
   float t = uMistTime;
   float n = vnoise(q * 1.25 + vec2(t * 0.045, -t * 0.03)) * 0.65 + vnoise(q * 2.7 + vec2(-t * 0.06, t * 0.05) + 7.3) * 0.35;
-  return (n * 2.0 - 1.0) * ${MIST_DRIFT.toFixed(4)};
+  // Bounded here, by the one constant: whatever the noise does, the drift never passes MIST_DRIFT
+  // either way, which every test of the mist's edge and every placement's margin count on.
+  return clamp(n * 2.0 - 1.0, -1.0, 1.0) * ${MIST_DRIFT_GLSL};
 }
 float frontierAt(vec4 f) {
   return (f.r * 255.0 / 127.5 - 1.0) * ${MIST_RANGE.toFixed(4)};

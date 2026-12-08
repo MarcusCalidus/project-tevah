@@ -127,10 +127,21 @@ export function shownKey(map: GameMap, view: PlayerView | null, hex: number): st
       const t = f.data[(j * f.nx + i) * 4 + 3] as number;
       bytes += String.fromCharCode(65 + (b >> 4), 65 + (b & 15), 65 + (t >> 4), 65 + (t & 15));
       // The lookup between grid points never exceeds the points round it: all clear, every point clear.
-      if (decodeMist(b) - (t / 255) * TONGUE_SCALE - MIST_DRIFT < MIST_CLEAR + STAND_MARGIN) clear = false;
+      if (!gridPointClear(f, j * f.nx + i)) clear = false;
     }
   }
   return clear ? 'e' : `m${bytes}`;
+}
+
+/**
+ * Whether grid point `k` of the fields lies clear of the mist at the worst phase of its drift, with
+ * the margin a thing keeps (fields.ts `clearOfMist`, at a grid point). Exported for its test: a
+ * field of any one value makes every lookup that value, and this must then agree with clearOfMist.
+ */
+export function gridPointClear(f: GroundFields, k: number): boolean {
+  const b = f.data[k * 4] as number;
+  const t = f.data[k * 4 + 3] as number;
+  return !(decodeMist(b) - (t / 255) * TONGUE_SCALE - MIST_DRIFT < MIST_CLEAR + STAND_MARGIN);
 }
 
 const footprints = new WeakMap<GameMap, ReadonlySet<number>>();

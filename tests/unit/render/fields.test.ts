@@ -61,7 +61,7 @@ import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
 import { riverLevels } from '../../../src/render/water.ts';
 import { FIELD_EASE, fieldEase, Overlay } from '../../../src/render/overlay.ts';
-import { patchGround, patchWater, PLANNING_FIELDS, shared } from '../../../src/render/shaders.ts';
+import { fieldChunk, MIST_DRIFT_GLSL, patchGround, patchWater, PLANNING_FIELDS, shared } from '../../../src/render/shaders.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 
@@ -108,6 +108,18 @@ const cases: { name: string; shown: (hex: number) => boolean }[] = [
 ];
 const rivers = riverCourse(map).rivers;
 const fieldsOf = (shown: (hex: number) => boolean): GroundFields => groundFields(map, { shown, state: () => 'safe', rivers });
+
+describe('the mist’s drift in the shader', () => {
+  it('is bounded by MIST_DRIFT itself: the shader clamps the noise to −1..1 and scales it by that one constant, and nothing else', () => {
+    const body = /float mistDrift\(vec2 p\) \{([\s\S]*?)\n\}/.exec(fieldChunk())?.[1] ?? '';
+    const returns = body.match(/return /g) ?? [];
+    expect(returns.length).toBe(1);
+    expect(body).toMatch(/return clamp\([^;]+, -1\.0, 1\.0\) \* ([0-9.]+);\s*$/);
+    const k = /\* ([0-9.]+);\s*$/.exec(body)?.[1];
+    expect(k).toBe(MIST_DRIFT_GLSL);
+    expect(Number(k)).toBeCloseTo(MIST_DRIFT, 9);
+  });
+});
 
 describe('the mist and the plain: nothing of hidden land is shown', () => {
   it('the blur leaves no hidden point above MIST_BIAS, so the plain is full there', () => {
