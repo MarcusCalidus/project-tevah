@@ -51,6 +51,12 @@ export const HOLDERS: readonly string[] = [
   'RtRegion',
   'RtTickResult',
   'RtActResult',
+  // Step 21: the campaign in real time with its restore points, and the results that carry it.
+  'RtCampaign',
+  'RtCampaignTickResult',
+  'RtCampaignActResult',
+  'RtLoadResult',
+  'rtSaves',
 ];
 
 /**

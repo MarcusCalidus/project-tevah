@@ -24,11 +24,13 @@ import {
   ROLE_NOTES,
   ROLE_REFUSALS,
   ROLES,
+  RECALL_REFUSALS,
   ROUTINE_REFUSALS,
   RT_EVENT_IDS,
   STAY_STAGES,
 } from '../ids.ts';
 import { act, checkRole } from './act.ts';
+import { actCampaign, newRtCampaign, returnTo, returnYears, tickCampaign } from './campaign.ts';
 import { checkOrder } from './errands.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
@@ -62,6 +64,7 @@ export type {
   RoleCheck,
 } from './types.ts';
 export type { RtView, RtViewAlert, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
+export type { RtCampaign, RtCampaignActResult, RtCampaignTickResult, RtRestorePoint, RtSuggestion } from './campaign.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
 export type {
@@ -78,6 +81,7 @@ export type {
   OrderRefusal,
   OrderNote,
   RoleNote,
+  RecallRefusal,
   StayStage,
   GatheringStage,
   RoutineRefusal,
@@ -97,7 +101,7 @@ export type {
  *   order has come), ORDER_WAITS (why it waits), ORDER_REFUSALS, ORDER_NOTES (what is said before an
  *   order is taken), STAY_STAGES (where the coming home stands), GATHERING_STAGES (talking,
  *   comforting) and ROUTINE_REFUSALS; step 21: ROLE_NOTES (what is said before a role or zone is
- *   taken).
+ *   taken) and RECALL_REFUSALS.
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -130,6 +134,7 @@ export const rt = Object.freeze({
   GATHERING_STAGES,
   ROUTINE_REFUSALS,
   ROLE_NOTES,
+  RECALL_REFUSALS,
 });
 
 /**
@@ -145,5 +150,28 @@ export const rt = Object.freeze({
  *   only with the player's yes, `confirmed`). The controller asks it for the interface.
  * - checkRole(state, member, role, zone): pure; step 21: the same for a role and its zone.
  * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen.
+ * Step 21, the campaign with its restore points (rules section 13) and its saves (section 18):
+ * - newRtCampaign(seed): a campaign at tick 0 (RtCampaign); the controller holds it.
+ * - tickCampaign(campaign): pure; one tick later, a season's and a year's start kept as restore
+ *   points; on a failure the campaign at the restore point the failure names, with the other points
+ *   the panel offers; a complete campaign is refused.
+ * - actCampaign(campaign, action): pure; `act` on the current state; the first action clears the
+ *   roles suggested after a carry-over.
+ * - returnTo(campaign, point): pure; back to the start of this season or of a kept year, later points
+ *   discarded; null if there is no such point. returnYears(campaign): the years that can be returned to.
+ * The saves of a campaign are not here but in `rtSaves` (saves.ts): reading a save of the season engine
+ * runs through its loader, which the files a tick runs through may not import (closure.test.ts).
  */
-export const rtEngine = Object.freeze({ newRtGame, tick, act, checkOrder, checkRole, view });
+export const rtEngine = Object.freeze({
+  newRtGame,
+  tick,
+  act,
+  checkOrder,
+  checkRole,
+  view,
+  newRtCampaign,
+  tickCampaign,
+  actCampaign,
+  returnTo,
+  returnYears,
+});

@@ -165,3 +165,15 @@ export const PREPARED_SPAN_SEASONS = PREPARED_SEASONS * COMING_HOME_SEASONS;
  * a settlement's centre.
  */
 export const SETTLEMENT_NEAR_MM = 40000;
+
+/*
+ * Step 21: restore points.
+ */
+
+/** Section 13: the game keeps the state at the start of each of the last four seasons (and of every year, for good). */
+export const RESTORE_SEASONS = 4;
+/**
+ * Section 13: after `food_out` or `unity_lost` the panel offers, beside the start of that season, the
+ * start of this year and of the year before: this many years' starts, counted back from this one.
+ */
+export const OFFERED_YEARS = 2;

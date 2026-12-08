@@ -285,9 +285,9 @@ function recalledFrom(state: RtState, m: RtState['members'][number]): RegionId[]
  * they are (cut off) and hurries home unasked when a way is open. The recall ends when every region
  * it was from is `safe` again (season.ts), or at once when the player gives a role, a zone or an
  * order. Refused: a member or region that does not exist (`invalid_value`), a region with no open
- * alert (`no_alert`), and when everybody named is at home already with no yes for a threatened region
- * (`at_home`): recalling them would change nothing. Members of the list that are so are left as they
- * are.
+ * alert or with one that concerns nobody (`no_alert`), and when everybody named is at home already
+ * with no yes for a threatened region (`at_home`): recalling them would change nothing. Members of
+ * the list that are so are left as they are.
  */
 function recall(state: RtState, members: unknown, region: unknown): ActResult {
   let ids: MemberId[];
@@ -302,7 +302,7 @@ function recall(state: RtState, members: unknown, region: unknown): ActResult {
     const known = state.regions.find((r) => r.id === region);
     if (!known) return refuse('invalid_value');
     const alert = state.alerts.find((a) => a.region === known.id);
-    if (!alert) return refuse('no_alert');
+    if (!alert || alert.members.length === 0) return refuse('no_alert');
     ids = [...alert.members];
     fromRegion = known.id;
   }

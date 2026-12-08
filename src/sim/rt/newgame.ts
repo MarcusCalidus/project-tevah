@@ -10,7 +10,7 @@ import type { RtRegion, RtRoutine, RtState } from './types.ts';
  * it: an `unsafe` region turns safe at the end of the same season; a `threatened` one gets its whole
  * window, as if its alert had come at the end of the season before (rules sections 11 and 18).
  */
-function regionOf(r: RegionState, season: number): RtRegion {
+export function regionOf(r: RegionState, season: number): RtRegion {
   const changeAt = r.status === 'unsafe' ? r.safeAfter : r.status === 'threatened' ? season - 1 + THREAT_WINDOW_SEASONS : -1;
   return { id: r.id, status: r.status, changeAt, named: r.named };
 }
@@ -25,7 +25,7 @@ function regionOf(r: RegionState, season: number): RtRegion {
  * by the rest taken. The next coming home on the calendar is due at the start of the `fallow` season
  * of year 3.
  */
-function firstRoutine(nextTopic: number): RtRoutine {
+export function firstRoutine(nextTopic: number): RtRoutine {
   return {
     rotation: [],
     next: 0,
