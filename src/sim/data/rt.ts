@@ -120,6 +120,9 @@ export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
  * Only the tasks worked at a place read it (`fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
  * `farm`, `store`); a hauler's load is HAUL_LOAD, and an errand is no work. Each value is exact in
  * binary, so the work of a season stays exact.
+ * The entries for `haul`, `explore`, `warn`, `visit_smith` and `stay` are read by no rule: they stand
+ * because the table is keyed by every task (a narrower key would need its own type of task), and the
+ * campaign harness's copy (tools/campaign/rt-rules.ts) and its test compare the whole table.
  */
 export const RT_WORK_FACTOR: Readonly<Record<TaskId, number>> = {
   fell: 1.5,
