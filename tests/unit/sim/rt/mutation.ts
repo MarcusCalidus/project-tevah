@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { RT_TICK_LIMIT } from '../../../../src/sim/data/rt.ts';
 import { HEX_COUNT } from '../../../../src/sim/hex.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
@@ -151,4 +152,24 @@ export function mutate(from: number, to: number, ticks = 900): MutationResult[] 
     }
   }
   return out;
+}
+
+/** How many mutations in all, and how many parts (and test files, mutation-a to mutation-h.test.ts) they are cut into. */
+export const MUTATIONS = 2000;
+export const MUTATION_PARTS = 8;
+
+/** The test of part `p`: its share of the mutations, each refused cleanly or played without a throw. */
+export function describeMutations(p: number): void {
+  const size = MUTATIONS / MUTATION_PARTS;
+  const [from, to] = [p * size, (p + 1) * size];
+  describe(`loading a save changed in one field (the review of step 21, point 4): mutations ${from} to ${to - 1} of ${MUTATIONS}`, () => {
+    it('refuses it cleanly, or loads it and plays 900 ticks without a throw', () => {
+      const results = mutate(from, to);
+      expect(results.length).toBe(size);
+      expect(results.filter((r) => r.outcome === 'threw').map((r) => r.detail)).toEqual([]);
+      // Both kinds occur: the mutations reach what loads as well as what is refused.
+      expect(results.filter((r) => r.outcome === 'refused').length).toBeGreaterThan(size / 5);
+      expect(results.filter((r) => r.outcome === 'played').length).toBeGreaterThan(size / 5);
+    });
+  });
 }
