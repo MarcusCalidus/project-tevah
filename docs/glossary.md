@@ -21,7 +21,7 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | Sowing, Growing, Harvest, Fallow (the four seasons) | Aussaat, Wachstum, Ernte, Brache | working | Farming names (decision 21), as the texts have them (`season.*`). The wording is content and `needs-check` |
 | Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
-| pause / paused; resume | anhalten / angehalten; Weiter (weiterlaufen lassen) | working | The game in real time (`ui.rt.*`), step 29a |
+| pause / paused; resume | anhalten / angehalten; fortsetzen | working | The game in real time (`ui.rt.*`), step 29a. The buttons are „Anhalten“ and „Fortsetzen“ (`ui.rt.time.*`); a line that tells the player to resume says „fortsetzen“ |
 | speed | Tempo | working | |
 | role (a member's standing work) | Arbeit; the roles as activities: Holzfällen, Transport, Behauen, Zimmern, Teersammeln, Teerkochen, Feldarbeit, Einlagern | working | Activity nouns, so that a role reads the same for a man and a wife. „Vorratshaltung“ stays the skill's name |
 | work zone | Arbeitsort (in a list: Ort) | working | |
@@ -40,7 +40,7 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | pile (of logs or raw tar) | Haufen | working | |
 | set (a part of the design) | festlegen | working | |
 | options (the screen of settings) | Einstellungen | working | `ui.rt.options.title`, step 29c |
-| saved game; kept game (an old save of the turn-based version, kept unchanged) | Spielstand; aufbewahrter Spielstand | working | `ui.rt.menu.*`, `ui.rt.kept.*`, step 29c |
+| saved game; kept game (an old save of the turn-based version, kept unchanged) | Spielstand (as a label: gespeicherter Spielstand); aufbewahrter Spielstand | working | As the title has it: „Gespeicherter Spielstand: Jahr {year}, {season}.“ (`ui.title.stored_game`), „Spielstand“ in a sentence and on a button. `ui.rt.menu.*`, `ui.rt.kept.*`, step 29c |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
 
 ## Terms from the account
