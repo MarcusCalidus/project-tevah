@@ -6,7 +6,7 @@
  * sends actions to it.
  */
 import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
-import type { RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
+import type { RtController, RtControllerAction, RtControllerRefusal, ShortSound, TickedEvent } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
 import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
@@ -27,6 +27,7 @@ import type { NoticeAction, NoticeModel } from './notices.ts';
 import { buildPanel, failureId, panelFor, panelKey, pauseId } from './panels.ts';
 import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
+import { orderStroke, panelTexts } from './sound.ts';
 import { buildStrip } from './strip.ts';
 import { buildTimeBar } from './timebar.ts';
 import type { RtScreenName } from './shell-logic.ts';
@@ -39,6 +40,10 @@ export interface RtScreenDeps {
   readonly size?: () => { readonly width: number; readonly height: number };
   /** Opens another screen over this one (the shell, `shell.ts`): the strip's round buttons, a notice's way to the design or the skills. */
   readonly openScreen?: (screen: RtScreenName, section?: SectionId) => void;
+  /** Called after every update of the screen (the shell tells the sound what stands now). */
+  readonly onUpdate?: () => void;
+  /** A short sound for something that happened here (the stroke for an order taken). */
+  readonly sound?: (id: ShortSound) => void;
 }
 
 export interface RtScreen {
@@ -50,6 +55,8 @@ export interface RtScreen {
   setActive(active: boolean): void;
   /** The closing's panels stand over the screen (`data-closing`): the stage stays and the interface steps back (play.css). */
   setClosing(closing: boolean): void;
+  /** The content ids of the texts its panel shows now, for the sound (`sound.ts`). */
+  texts(): readonly string[];
   dispose(): void;
 }
 
@@ -149,7 +156,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     layout: () => layout,
     refresh: () => update(true),
     act: async (action) => {
+      const before = controller.view();
       const result = await controller.dispatch(action);
+      // The stroke for an order: a role, a zone or a direct order that was taken and is new (none for one refused or taken back).
+      if (result.ok && orderStroke(action, before)) deps.sound?.('sound.order_given');
       if (!result.ok) {
         ui.refusal = refusalText(action, result.reason);
         announce(say(ui.refusal), 'refusal');
@@ -239,6 +249,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   // ---- The panel over the screen.
   let panelShown = '';
+  /** The content ids of the texts the panel shows (`panelTexts`), set when the panel changes. */
+  let shownTexts: readonly string[] = [];
   let panelEscape: (() => void) | null = null;
   function renderPanel(): void {
     const reading = ui.reading;
@@ -250,6 +262,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     const opening = panelShown === '' && key !== '';
     const closing = panelShown !== '' && key === '';
     panelShown = key;
+    shownTexts = panelTexts(panel, ui.commissionStep);
     root.dataset['panel'] = panel?.kind ?? '';
     if (!panel) {
       overlay.hidden = true;
@@ -386,6 +399,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
     if (full) announceClock();
+    deps.onUpdate?.();
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
@@ -483,6 +497,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     setClosing: (closing) => {
       root.dataset['closing'] = String(closing);
     },
+    texts: () => shownTexts,
     dispose: () => {
       for (const stop of stops) stop();
       document.removeEventListener('keydown', onKey);

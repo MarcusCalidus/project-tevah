@@ -8,8 +8,7 @@
  * closing it never starts time: the player does. Escape goes back, the focus returns to what opened a screen, and a polite live region
  * says which screen opened.
  */
-import type { SoundPort } from '../../app/controller-interface.ts';
-import type { RtController, RtControllerAction } from '../../app/rt-interface.ts';
+import type { NarrationSwitch, RtController, RtControllerAction, RtSoundPort, ShortSound } from '../../app/rt-interface.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import type { DesignValues, SectionId } from '../../sim/index.ts';
@@ -29,6 +28,7 @@ import type { MenuExtra } from './menu.ts';
 import { mountOptions } from './options.ts';
 import { mountRtScreen } from './screen.ts';
 import type { RtScreen } from './screen.ts';
+import { situationOf } from './sound.ts';
 import { actionOnOpen, designSource, hashOf, parseRtHash, restoreSource, rtScreenFor, skillsSource, titleSource } from './shell-logic.ts';
 import type { RtScreenName } from './shell-logic.ts';
 import '../design/design.css';
@@ -41,10 +41,12 @@ export interface RtShellDeps {
   /** The sketch of the ark for a design, as SVG text (`arkPlan` of `src/art`). */
   readonly arkSketch: (design: DesignValues) => string;
   /**
-   * The sound's port, handed through as the turn-based shell has it: here only the player's switch is read and set (the sound of the game
-   * in real time is step 30's). Without it the switch reads off.
+   * The sound's port: the player's switch, and (step 30) the place that is told on every change which screen and texts stand and what has
+   * happened (`realTime`), and the short sounds. Without it the switch reads off and nothing is told.
    */
-  readonly sound?: Pick<SoundPort, 'enabled' | 'setEnabled'>;
+  readonly sound?: RtSoundPort;
+  /** The narration's own switch, shown in the options (decisions 164 and 177). Without it the options show none. */
+  readonly narration?: NarrationSwitch;
   /** Changes the language and stores it as an option; the shell draws again afterwards. */
   readonly setLanguage: (language: 'en' | 'de') => void;
   /** A game was loaded when the page opened: the title comes first and offers "Continue" (the test hooks leave this off). */
@@ -104,6 +106,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   let shown: RtScreenName = open;
   let play: RtScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen; extra?: MenuExtra } | null = null;
+  /** The content id of the text a screen over the game shows (the design's instruction panel, the closing's page), for the sound. */
+  let sideText: string | null = null;
 
   function say(screen: RtScreenName): void {
     live.textContent = '';
@@ -112,6 +116,13 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
 
   function go(name: RtScreenName, section?: SectionId): void {
     const status = controller.status().kind;
+    // The skills, the menu and the earlier years over the game open and close with a short sound, as on the turn-based page (never over
+    // the title, and none from one of them to another).
+    const covers = (screen: RtScreenName): boolean => screen === 'skills' || screen === 'menu' || screen === 'restore';
+    if (status !== 'no_campaign' && !resume) {
+      if (open === 'play' && covers(name)) deps.sound?.sound?.('sound.panel_open');
+      else if (covers(open) && name === 'play') deps.sound?.sound?.('sound.panel_close');
+    }
     const pause = actionOnOpen(name, status, controller.clock().running);
     if (pause) void controller.dispatch(pause);
     if (name === 'design') designAt = section;
@@ -161,6 +172,10 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
         return {
           mounted: mountDesignScreen(node, {
             host: designSource(controller),
+            onPanel: (content) => {
+              sideText = content;
+              if (content !== null) report();
+            },
             plan: deps.arkSketch,
             onClose: () => go('play'),
             // Until the map is mounted under the game in real time, the design goes back to the game, not to a map.
@@ -190,6 +205,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             controller,
             sound: deps.sound?.enabled() ?? false,
             onSound: (on) => deps.sound?.setEnabled(on),
+            ...(deps.narration ? { narration: deps.narration.enabled(), onNarration: (on: boolean) => deps.narration?.setEnabled(on) } : {}),
             onLanguage: (language) => {
               deps.setLanguage(language);
               refresh();
@@ -206,6 +222,10 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
               go('play');
             },
             start: closingPage,
+            onText: (content) => {
+              sideText = content;
+              if (content !== null) report();
+            },
           }),
         };
       case 'restore': {
@@ -280,10 +300,19 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       controller,
       ...(deps.map ? { map: deps.map } : {}),
       openScreen: (screen, section) => go(screen, section),
+      onUpdate: () => report(),
+      sound: (id: ShortSound) => deps.sound?.sound?.(id),
     });
     // The play screen stands first in the slot, under every other screen.
     slot.prepend(made.root);
     return made;
+  }
+
+  /** Tells the sound which screen and texts stand and what has happened (ids, never words; `sound.ts`). */
+  function report(): void {
+    if (!deps.sound?.realTime) return;
+    const title = controller.status().kind === 'no_campaign' || resume;
+    deps.sound.realTime(situationOf(controller, { title, shown, playTexts: play && !play.root.hidden ? play.texts() : [], sideText }));
   }
 
   function render(): void {
@@ -319,6 +348,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       mountOther(screen);
     }
     if (screen !== 'design') document.documentElement.classList.remove('design-page');
+    report();
   }
 
   function refresh(): void {

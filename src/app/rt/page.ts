@@ -8,8 +8,18 @@ import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index
 import { settleFonts } from '../fonts.ts';
 import { parseMapHooks } from '../map-page.ts';
 import type { Hooks } from '../hooks.ts';
-import { readOptions, soundIsOn, writeOptions } from '../options.ts';
+import { narrationIsOn, readOptions, soundIsOn, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
+import { createAudio } from '../../audio/index.ts';
+import { createAmbienceFiles } from '../sound/ambience.ts';
+import { browserHost, isPhone } from '../sound/browser.ts';
+import { createSound } from '../sound/index.ts';
+import type { RtSoundSituation, Sound } from '../sound/index.ts';
+import { loadBytes } from '../sound/load.ts';
+import { createNarration } from '../sound/narration.ts';
+import type { Narration } from '../sound/narration.ts';
+import { COMMISSION_TEXT } from '../sound/situation.ts';
+import type { ShortSound } from '../sound/situation.ts';
 import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
 import { indexedDbHookStores } from './hook-record.ts';
@@ -53,6 +63,80 @@ export interface RtHooks {
   /** The calendar: ticks a second at 1× and ticks a season, from the engine. */
   readonly ticksPerSecond: number;
   readonly seasonTicks: number;
+}
+
+/** `window.__tevahSound` under `?rt=1`, for the browser tests (as on the turn-based page, with the holds and the narration's requests). */
+export interface RtSoundHooks {
+  /** What the interface last told the sound. */
+  situation(): RtSoundSituation | undefined;
+  /** The short sounds that were asked for, in order (whether or not they could sound). */
+  sounds(): readonly string[];
+  /** The short sounds that were passed on to the engine. */
+  passed(): readonly string[];
+  /** What was asked of the engine's music, in order, as `name args`: pieces, rotations, pieces in between, holds and releases. */
+  music(): readonly string[];
+  /** The addresses the narration fetched (none while no clip exists). */
+  fetched(): readonly string[];
+}
+
+/**
+ * The sound of the game in real time (step 30): one audio object, made now, which makes no AudioContext and no sound until the player's
+ * first tap, click or key press; the ambient recordings are fetched from here on, in the background, but not on a phone; and the
+ * narration's hooks, which fetch nothing while no clip exists. The map's scene is not read yet: the page has no map (step 29b).
+ */
+function rtSound(storage: () => OptionsStorage | undefined): { readonly sound: Sound; readonly narration: Narration } {
+  const options = readOptions(storage());
+  const engine = createAudio();
+  const music: string[] = [];
+  const passed: string[] = [];
+  const asked: string[] = [];
+  const fetched: string[] = [];
+  const noted =
+    <A extends unknown[]>(name: string, call: (...args: A) => void) =>
+    (...args: A): void => {
+      music.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a)).join(' ')}` : name);
+      call(...args);
+    };
+  const sound = createSound({
+    audio: {
+      ...engine,
+      playSound: (id: string) => (passed.push(id), engine.playSound(id)),
+      playMusic: noted('playMusic', engine.playMusic),
+      playRotation: noted('playRotation', engine.playRotation),
+      playInterlude: noted('playInterlude', engine.playInterlude),
+      endInterlude: noted('endInterlude', engine.endInterlude),
+      stopMusic: noted('stopMusic', engine.stopMusic),
+      hold: noted('hold', engine.hold),
+      release: noted('release', engine.release),
+    },
+    host: browserHost(),
+    enabled: soundIsOn(options),
+    store: (on) => writeOptions(storage(), { sound: on }),
+    phone: isPhone(),
+    ambience: () => createAmbienceFiles(loadBytes),
+    scene: () => undefined,
+  });
+  const narration = createNarration({
+    enabled: narrationIsOn(options),
+    store: (on) => writeOptions(storage(), { narration: on }),
+    language: () => (getLanguage() === 'de' ? 'de' : 'en'),
+    load: (address) => (fetched.push(address), loadBytes(address)),
+  });
+  let said: RtSoundSituation | undefined;
+  const watched: Sound = {
+    ...sound,
+    realTime: (situation) => {
+      said = situation;
+      sound.realTime(situation);
+      // The narration: the commission's opening text is next while the title stands; the texts that stand are spoken where a clip exists.
+      narration.ahead(situation.screen === 'title' ? [COMMISSION_TEXT] : []);
+      narration.show(situation.texts);
+    },
+    sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
+  };
+  const hooks: RtSoundHooks = { situation: () => said, sounds: () => [...asked], passed: () => [...passed], music: () => [...music], fetched: () => [...fetched] };
+  (window as unknown as { __tevahSound?: RtSoundHooks }).__tevahSound = hooks;
+  return { sound: watched, narration };
 }
 
 /** Animation frames, from the browser. */
@@ -100,6 +184,7 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined): Promise<void> {
   // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
   const fonts = settleFonts();
+  const { sound, narration } = rtSound(storage);
   const fixture = hooks.fixture !== undefined && isFixtureName(hooks.fixture) ? hooks.fixture : undefined;
   const inMemory = hooks.nosave || fixture !== undefined;
   // While `?rt=1` is a test bed, its game lives in a record of its own (`hook-record.ts`, key `rt_hook_campaign`):
@@ -143,11 +228,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   mountRtShell(root, {
     controller,
     arkSketch: (design) => arkPlan(design).svg,
-    // The sound of the game in real time is step 30's: until then the port holds the player's switch only, stored as on the turn-based page.
-    sound: {
-      enabled: () => soundIsOn(readOptions(storage())),
-      setEnabled: (on) => writeOptions(storage(), { sound: on }),
-    },
+    sound,
+    narration,
     setLanguage: (language) => {
       setLanguage(language);
       writeOptions(storage(), { lang: language });
