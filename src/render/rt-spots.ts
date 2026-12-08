@@ -7,7 +7,7 @@
  * - **Hewing** (`hewSpot`; joining before the walls have places is hewing at a trestle, with the adze): the layout stands a hewer off the end of a trestle's log, looking along it,
  *   so that the blade comes down on the ground short of the log's end (and two hewers at two trestles
  *   stand back to back in the gap between them). Here a hewer stands beside the log, on the side the
- *   map's usual view sees, facing it: the two of a trestle at its two halves, 3.2 m apart, so that
+ *   map's usual view sees, facing it: the two of a trestle at its two halves, 2.4 m apart, so that
  *   neither stands in the other's swing.
  * - **Gathering tar** (`tarSpot`): the layout's ring round a seep follows the stained hollow's radii,
  *   and its outer ring stands the gatherer on the grass several metres off the tar. Here a gatherer
