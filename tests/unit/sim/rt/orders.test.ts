@@ -207,6 +207,40 @@ describe('rules section 6: visit_smith', () => {
   });
 });
 
+describe('rules section 6: the smith is paid once for a repair', () => {
+  it('refuses to send a member again for a set they have paid for and bring home, and pays nothing twice', () => {
+    // The reviewer's case: seed 3, the felling tools at 40, a larder of 500, rest off; japheth visits
+    // the smith for the felling tools, pays, and is sent again on his way home.
+    const base = allExplored(newRtGame(3));
+    let s = acting(patchRt(base, { tools: { felling: 40, shaping: 100 }, stock: { ...base.stock, larder: 500 } }), { type: 'set_rest', on: false });
+    s = acting(s, { type: 'order', member: 'japheth', order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling'] } });
+    const paid = until(s, 'tools_repaired');
+    expect(member(paid.state, 'japheth')).toMatchObject({ repairs: ['felling'], order: { stage: 'returning' } });
+    expect(paid.state.tools.felling).toBe(40);
+    // Sent again on his way home: the felling tools are repaired already (he brings them home).
+    expect(checkOrder(paid.state, 'japheth', { kind: 'visit_smith', settlement: SMITH, sets: ['felling'] })).toEqual({ ok: false, reason: 'nothing_to_repair' });
+    expect(refusal(paid.state, { type: 'order', member: 'japheth', order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling'] } })).toBe('nothing_to_repair');
+    const worn = patchRt(paid.state, { tools: { felling: 40, shaping: 50 } });
+    expect(refusal(worn, { type: 'order', member: 'japheth', order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling', 'shaping'] } })).toBe('set_on_its_way');
+    // Another member cannot be sent for it either.
+    expect(refusal(paid.state, { type: 'order', member: 'ham', order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling'] } })).toBe('set_on_its_way');
+    // Home: full again, paid once.
+    const { state, events } = play(paid.state, paid.state.tick + 1500);
+    expect(state.tools.felling).toBe(100);
+    expect(events.filter((e) => e.event.id === 'tools_repaired')).toEqual([]);
+    expect(paid.event.params).toEqual({ member: 'japheth', set: 'felling', food: SMITH_PRICE });
+  });
+
+  it('pays nothing at the smith for a set already paid for and on its way home with another member', () => {
+    const base = allExplored(newRtGame(3));
+    const s = patchRt(withMembers(base, { ham: { repairs: ['felling'] } }), { tools: { felling: 40, shaping: 30 }, stock: { ...base.stock, larder: 500 } });
+    // The order is given as it would have been before the cure (the check refuses it now): ham's set is skipped at the smith's.
+    const given = withMembers(s, { japheth: { order: { order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling', 'shaping'] }, stage: 'waiting', waits: null, target: -1, until: -1 } } });
+    const events = playEvents(given, 'smith_offer');
+    expect(events.filter((e) => e.id.startsWith('tools_')).map((e) => [e.id, e.params.set])).toEqual([['tools_repaired', 'shaping']]);
+  });
+});
+
 /** The events told up to and including the first with `id`. */
 function playEvents(state: RtState, id: string): RtEvent[] {
   const out: RtEvent[] = [];

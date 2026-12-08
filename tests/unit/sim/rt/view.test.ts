@@ -71,7 +71,6 @@ describe('rules section 17: what the player may see', () => {
       'restNeglect',
       'nearSettlement',
       'worshipKept',
-      'restKept',
       'lastSeason',
     ]) {
       expect(keys.has(hidden), hidden).toBe(false);
@@ -143,7 +142,7 @@ describe('rules section 17: what the player may see', () => {
     const w = rtEngine.view(s);
     const japheth = w.members.find((m) => m.id === 'japheth');
     // Arranging an evening with the routine set aside (kept) does not call the family at once.
-    expect(w.routine).toEqual({ rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }], next: { format: 'prepare', topic: 'violence' }, arranged: true, rest: false, dueSeason: 1_000_000, stay: 'none' });
+    expect(w.routine).toEqual({ rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }], next: { format: 'prepare', topic: 'violence' }, arranged: true, rest: true, dueSeason: 1_000_000, stay: 'none' });
     expect(japheth?.order).toEqual({ kind: 'visit_smith', settlement: smith, point: null, sets: ['felling'], stage: 'going', waits: null });
     expect(w.members.find((m) => m.id === 'noah')?.order).toMatchObject({ kind: 'explore', settlement: null, point: centreOf(map.home), sets: [] });
     expect(w.toolsAway).toEqual(['felling']);

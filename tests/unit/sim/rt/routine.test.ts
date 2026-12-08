@@ -44,7 +44,7 @@ const STAY = EVENING_TICKS + REST_TICKS;
 describe('rules section 7 (the lead’s reading of 2026-12-08): the start of a campaign', () => {
   it('holds nobody at home with no evening arranged: work begins at the first tick; rest counts as kept, worship as neglected', () => {
     const start = acting(allExplored(newRtGame(SEED)), { type: 'set_role', member: 'noah', role: 'hewer' });
-    expect(start.routine).toMatchObject({ stay: 'none', dueSeason: COMING_HOME_FIRST_SEASON, worshipKept: false, restKept: true });
+    expect(start.routine).toMatchObject({ stay: 'none', dueSeason: COMING_HOME_FIRST_SEASON, worshipKept: false, rest: true });
     expect(member(start, 'noah').doing).toBe('walk_to_work');
     const { state, events } = play(start, SEASON_TICKS);
     expect(events.filter((e) => e.event.id === 'worship')).toEqual([]);
@@ -62,7 +62,7 @@ describe('rules section 7 (the lead’s reading of 2026-12-08): the start of a c
     const start = acting(roles, { type: 'set_worship', rotation: [ACCOUNT] });
     // The members who had set off and not moved are at home again, waiting for the evening.
     expect(allHome(start)).toBe(true);
-    expect(start.routine).toMatchObject({ stay: 'called', callDue: 0, evening: ACCOUNT, withRest: false, worshipKept: true, restKept: true });
+    expect(start.routine).toMatchObject({ stay: 'called', callDue: 0, evening: ACCOUNT, withRest: false, worshipKept: true });
     const stays: [number, string][] = [];
     const { events, state } = play(start, EVENING_TICKS + 40, {}, (before, after) => {
       if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay]);
@@ -162,27 +162,68 @@ describe('rules section 7: due, called, held', () => {
 });
 
 describe('rules section 7: never without all eight', () => {
-  it('lets a member on an errand finish it first while the others wait at home', () => {
+  it('does not call the family while a member is on an errand: everybody works on, and the call comes when that member is home again', () => {
     // Rest off and no evening: nothing is called, so the warning is begun at once. Then an evening
-    // is arranged: a coming home was due without one (at the start), so the family is called at once.
+    // is arranged while noah is on his way (the lead's decision of 2026-12-08): the call waits.
     const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend']);
     const start = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_rest', on: false }, { type: 'set_role', member: 'japheth', role: 'hewer' });
     expect(start.routine.stay).toBe('none');
-    const calledAt = 400;
+    const arrangedAt = 400;
+    let called = -1;
     let evening = -1;
-    let noahHome = -1;
-    play(start, 3000, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: SETTLEMENT } }], [calledAt]: [{ type: 'set_worship', rotation: [PRAYER] }] }, (before, after) => {
-      if (before.tick < calledAt) return;
+    let done = -1;
+    let home = -1;
+    play(start, 3000, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: SETTLEMENT } }], [arrangedAt]: [{ type: 'set_worship', rotation: [PRAYER] }] }, (before, after) => {
+      if (before.tick < arrangedAt) return;
+      if (done < 0 && member(after, 'noah').order === null) done = after.tick;
+      if (called < 0 && after.routine.stay === 'called') called = before.tick;
       if (evening < 0 && after.routine.stay === 'evening') evening = before.tick;
-      if (noahHome < 0 && isHome(after, 'noah')) noahHome = after.tick;
-      // Until noah is home the family waits: the others at home once they are there, noah on the errand.
-      if (evening < 0 && before.tick > calledAt + 60) {
-        expect(after.members.filter((m) => m.id !== 'noah').every((m) => isHome(after, m.id)), `tick ${before.tick}`).toBe(true);
-        if (!isHome(after, 'noah')) expect(member(after, 'noah').order, `tick ${before.tick}`).not.toBeNull();
+      if (called >= 0 && home < 0 && allHome(after)) home = after.tick;
+      // While noah's errand is under way nobody is called: japheth hews on.
+      if (done < 0) {
+        expect(after.routine.stay, `tick ${before.tick}`).toBe('none');
+        for (const m of after.members) expect(m.why === 'called_home', `${m.id} at ${before.tick}`).toBe(false);
       }
     });
-    expect(noahHome).toBeGreaterThan(calledAt + 300);
-    expect(evening).toBe(noahHome);
+    expect(done).toBeGreaterThan(arrangedAt + 300);
+    // Called in the tick noah is home and his errand done; the evening as soon as all eight are there
+    // (japheth walks home from the building ground).
+    expect(called).toBe(done);
+    expect(evening).toBe(home);
+    expect(evening - called).toBeLessThan(60);
+  });
+
+  it('sends a member whom a talk broke off on an errand to the evening with the others, and lets the errand go on only after the stay', () => {
+    // The reviewer's case: a disagreement between shem and ham; rest off; shem sent to warn at tick 0;
+    // the talk taken at tick 200; an evening arranged at tick 401.
+    const base = allExplored(newRtGame(SEED));
+    let s = patchRt(base, { stock: { ...base.stock, larder: 5000 }, disagreement: { a: 'shem', b: 'ham', variant: 0 } });
+    s = acting(s, { type: 'set_rest', on: false }, { type: 'order', member: 'shem', order: { kind: 'warn', settlement: SETTLEMENT } });
+    let evenings = 0;
+    const { state } = play(s, 2000, { 200: [{ type: 'talk' }], 401: [{ type: 'set_worship', rotation: [ACCOUNT] }] }, (before, after) => {
+      if (after.routine.stay === 'evening' || after.routine.stay === 'rest') {
+        evenings++;
+        expect(member(after, 'shem'), `tick ${before.tick}`).toMatchObject({ where: { kind: 'place', hex: map.home }, doing: 'worship' });
+        expect(member(after, 'shem').order?.stage, `tick ${before.tick}`).toBe('waiting');
+      }
+    });
+    expect(evenings).toBe(EVENING_TICKS);
+    // After the evening the warning is begun again.
+    expect(member(state, 'shem').order?.stage).not.toBe('waiting');
+  });
+
+  it('keeps everybody at the evening and its rest whatever else waits for them: a talk taken during the evening is held after the stay', () => {
+    const start = spread();
+    const during = play(start, DUE + 20).state;
+    expect(during.routine.stay).toBe('evening');
+    const s = acting(patchRt(during, { disagreement: { a: 'shem', b: 'ham', variant: 0 } }), { type: 'talk' });
+    let together = -1;
+    play(s, DUE + STAY + 400, {}, (before, after) => {
+      const r = after.routine.stay;
+      if (r === 'evening' || r === 'rest') for (const m of after.members) expect(m.doing, `${m.id} at ${before.tick}`).toBe(r === 'evening' ? 'worship' : 'rest');
+      if (together < 0 && after.talk?.stage === 'together') together = before.tick;
+    });
+    expect(together).toBeGreaterThanOrEqual(DUE + STAY);
   });
 
   it('keeps an order given during the stay waiting until the stay is over', () => {
@@ -364,7 +405,8 @@ describe('rules section 7: arranging later, taking it back, both off', () => {
     const { events, state } = play(back, NEXT + REST_TICKS + 10);
     expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick, e.event.params.format])).toEqual([[DUE, 'prayer']]);
     // The next one is called and held for rest alone, and worship is neglected from its season.
-    expect(state.routine).toMatchObject({ stay: 'none', worshipKept: false, restKept: true, dueSeason: 35 });
+    expect(state.routine).toMatchObject({ stay: 'none', worshipKept: false, rest: true, dueSeason: 35 });
+    expect(state.restNeglect).toBe(0);
   });
 
   it('calls nobody home with no evening arranged and rest days off', () => {
@@ -377,8 +419,9 @@ describe('rules section 7: arranging later, taking it back, both off', () => {
         for (const m of after.members) expect(m.why === 'called_home', m.id).toBe(false);
       }).state;
     }
-    expect(s.routine).toMatchObject({ worshipKept: false, restKept: false, dueSeason: 35 });
+    expect(s.routine).toMatchObject({ worshipKept: false, rest: false, dueSeason: 35 });
     expect(s.worshipNeglect).toBe(2 * COMING_HOME_SEASONS + 1);
+    expect(s.restNeglect).toBe(2 * COMING_HOME_SEASONS + 1);
   });
 
   it('refuses a rotation that is not one, and a format twice', () => {
@@ -515,5 +558,21 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
     expect(state.tick).toBe(48 * SEASON_TICKS);
     expect(m.lowest.larder).toBeCloseTo(10.95, 2);
+  });
+});
+
+describe('rules section 7 (the lead’s decision of 2026-12-08): rest counted by its switch, season by season', () => {
+  it('counts a season as rest kept when rest days are on at its end, and as neglected by the run when they are off', () => {
+    let s = acting(spread(), { type: 'set_rest', on: false });
+    s = play(s, 2 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(2);
+    // Turned on again: the next season's end counts it kept, long before any coming home.
+    s = acting(s, { type: 'set_rest', on: true });
+    s = play(s, 3 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(0);
+    expect(s.routine.stay).toBe('none');
+    // Off again in the middle of a season: neglected at its end, the run starting anew.
+    s = play(acting(play(s, 3 * SEASON_TICKS + 150).state, { type: 'set_rest', on: false }), 4 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(1);
   });
 });

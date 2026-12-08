@@ -9,10 +9,10 @@ import { checkOrder } from '../../../../src/sim/rt/errands.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
-import type { RtAction, RtOrder, RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtOrder, RtState, RtWorship } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { toolWordOf } from '../../../../src/sim/work.ts';
-import { ACCOUNT, acting, allExplored, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions } from './helpers.ts';
+import { ACCOUNT, acting, allExplored, patchRt, play, PRAYER, PREPARE_RIDICULE, RETELL, stillRegions, withMembers } from './helpers.ts';
 
 const map = getMap();
 
@@ -87,8 +87,14 @@ describe('rules sections 7 and 20: no count of worship evenings or warning visit
   });
 });
 
-/** A household at work over the whole map, the regions as the seed has them, with errands given at random (the test's own generator). */
-function busyHousehold(seed: number, seasons: number, each: (before: RtState, after: RtState) => void): { state: RtState; errands: number } {
+/**
+ * A household at work over the whole map, the regions as the seed has them, with errands given at
+ * random (the test's own generator), disagreements talked through at random. With `wild`, also the
+ * routine changed at random (the rotation, rest days, an evening taken back and arranged again), and
+ * now and then a disagreement and Lamech's death set by the test so that talks and comfort fall at
+ * random moments too, during errands, calls and evenings.
+ */
+function busyHousehold(seed: number, seasons: number, each: (before: RtState, after: RtState) => void, wild = false): { state: RtState; errands: number; gatherings: number } {
   const rand = lcg(seed * 7919);
   const base = allExplored(newRtGame(seed));
   const wood = (region: string) => map.forests.find((h) => map.hexes[h]?.region === region) as number;
@@ -106,8 +112,25 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
   );
   const edges = Array.from({ length: HEX_COUNT }, (_, h) => h).filter((h) => map.hexes[h]?.terrain !== 'water');
   let errands = 0;
+  let gatherings = 0;
+  const pairs = [['noah', 'shem'], ['shem', 'ham'], ['ham', 'japheth'], ['noah', 'japheth']] as const;
+  const rotations = [[ACCOUNT, PRAYER], [PREPARE_RIDICULE], [RETELL, ACCOUNT, PRAYER], []];
   while (s.tick < seasons * SEASON_TICKS) {
     const actions: RtAction[] = [];
+    if (wild) {
+      // The routine changed at random can lose unity; these runs are about who is at home, so the test holds it up.
+      if (s.tick % SEASON_TICKS === 0) s = patchRt(s, { unity: 100 });
+      if (rand() < 0.002) actions.push({ type: 'set_worship', rotation: rotations[Math.floor(rand() * rotations.length)] as RtWorship[] });
+      if (rand() < 0.001) actions.push({ type: 'set_rest', on: rand() < 0.7 });
+      if (s.disagreement === null && rand() < 0.002) {
+        const pair = pairs[Math.floor(rand() * pairs.length)] ?? pairs[0];
+        s = patchRt(s, { disagreement: { a: pair[0], b: pair[1], variant: 0 } });
+      }
+      if ((s.comfort === null || s.comfort.stage === 'done') && rand() < 0.0005) {
+        s = patchRt(s, { lamechDeathSeason: Math.floor(s.tick / SEASON_TICKS) - 1, comfort: null });
+        actions.push({ type: 'comfort' });
+      }
+    }
     if (rand() < 0.01) {
       const id = MEMBERS[Math.floor(rand() * MEMBERS.length)] as MemberId;
       const pick = rand();
@@ -125,6 +148,7 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
       const done = act(s, a);
       if (done.ok) s = done.state;
       if (done.ok && a.type === 'order') errands++;
+      if (done.ok && (a.type === 'talk' || a.type === 'comfort')) gatherings++;
     }
     const before = s;
     const r = tick(s);
@@ -132,24 +156,39 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
     s = r.state;
     each(before, s);
   }
-  return { state: s, errands };
+  return { state: s, errands, gatherings };
 }
 
 describe('rules section 7: never without all eight', () => {
-  it('has all eight at home at every tick of an evening and of the rest, over a long run with errands at random', () => {
+  it.each([
+    [2968, false],
+    [2968, true],
+    [5, true],
+    [12, true],
+  ])('has all eight at home and taking part at every tick of an evening and of the rest, over sixty seasons with errands, talks, comfort and routine changes at random (seed %i, routine changed: %s)', (seed, wild) => {
     let evenings = 0;
     let ticks = 0;
-    const { state: end, errands } = busyHousehold(2968, 60, (before, after) => {
-      if (after.routine.stay === 'evening' || after.routine.stay === 'rest') {
-        ticks++;
-        for (const m of after.members) expect(m.where, `${m.id} at tick ${after.tick}`).toEqual({ kind: 'place', hex: map.home });
-        expect(after.members.every((m) => m.doing === (after.routine.stay === 'evening' ? 'worship' : 'rest') || m.doing === 'talk' || m.doing === 'comfort')).toBe(true);
-      }
-      if (before.routine.stay !== 'evening' && after.routine.stay === 'evening') evenings++;
-    });
-    expect(evenings).toBeGreaterThanOrEqual(5);
+    const { state: end, errands, gatherings } = busyHousehold(
+      seed,
+      60,
+      (before, after) => {
+        const stay = after.routine.stay;
+        if (stay === 'evening' || stay === 'rest') {
+          ticks++;
+          for (const m of after.members) {
+            expect(m.where, `${m.id} at tick ${after.tick}`).toEqual({ kind: 'place', hex: map.home });
+            expect(m.doing, `${m.id} at tick ${after.tick}`).toBe(stay === 'evening' ? 'worship' : 'rest');
+            if (m.order) expect(m.order.stage, `${m.id}'s order at tick ${after.tick}`).toBe('waiting');
+          }
+        }
+        if (before.routine.stay !== 'evening' && stay === 'evening') evenings++;
+      },
+      wild,
+    );
+    expect(evenings).toBeGreaterThanOrEqual(4);
     expect(ticks).toBeGreaterThanOrEqual(evenings * EVENING_TICKS);
     expect(errands).toBeGreaterThan(10);
+    if (wild) expect(gatherings).toBeGreaterThan(3);
     expect(end.tick).toBe(60 * SEASON_TICKS);
   });
 });
@@ -176,25 +215,49 @@ function errandWaits(): { readonly each: (after: RtState) => void; readonly long
   };
 }
 
-describe('rules section 7: the family waits at home for an errand only briefly', () => {
-  it('never waits longer than a season for a member on an errand, over twenty years with errands at random', () => {
-    // An errand is begun only when it can be back before the next coming home is due, so in a
-    // careful run (the evening arranged from the start) the family does not wait for one at all:
-    // measured 0 ticks over these twenty years.
+describe('rules section 7 (the lead’s decision of 2026-12-08): the family never waits at home for an errand', () => {
+  it.each([false, true])('waits not a tick over twenty years with errands at random (routine changed at random: %s)', (wild) => {
     const waits = errandWaits();
-    busyHousehold(2968, 80, (_, after) => waits.each(after));
-    expect(waits.longest()).toBeLessThanOrEqual(SEASON_TICKS);
+    busyHousehold(2968, 80, (_, after) => waits.each(after), wild);
     expect(waits.longest()).toBe(0);
   });
 
-  it('sees a wait where there is one: an evening arranged later while a warning is under way', () => {
-    // The rule bounds the errands begun before a coming home on the calendar, not an evening arranged
-    // later, which calls the family at once: here the family waits for the warner.
+  it('waits not a tick when an evening is arranged later while a warning is under way: the call comes when the warner is home', () => {
     const base = stillRegions(allExplored(newRtGame(2968)), ['river_bend']);
     const start = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_rest', on: false });
     const waits = errandWaits();
-    play(start, 2500, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } }], 400: [{ type: 'set_worship', rotation: [ACCOUNT] }] }, (_, after) => waits.each(after));
-    expect(waits.longest()).toBeGreaterThan(SEASON_TICKS);
+    const { events } = play(start, 2500, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } }], 400: [{ type: 'set_worship', rotation: [ACCOUNT] }] }, (_, after) => waits.each(after));
+    expect(waits.longest()).toBe(0);
+    expect(events.filter((e) => e.event.id === 'worship')).toHaveLength(1);
+  });
+
+  it('waits not a tick when a talk is taken while a member is on the way to warn shortly before a due moment', () => {
+    // Noah sets off to warn at tick 2250, the evening due at 3300; at 2500 a talk calls him home: his
+    // errand goes back to waiting, and begins again after the stay.
+    const base = stillRegions(allExplored(newRtGame(2968)), ['river_bend']);
+    let s = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_worship', rotation: [ACCOUNT, PRAYER] });
+    s = acting(play(s, 2250).state, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } });
+    s = play(s, 2500).state;
+    expect(s.members.find((m) => m.id === 'noah')?.order?.stage).toBe('going');
+    s = acting(patchRt(s, { disagreement: { a: 'noah', b: 'shem', variant: 0 } }), { type: 'talk' });
+    const waits = errandWaits();
+    const { events, state } = play(s, 5000, {}, (_, after) => waits.each(after));
+    expect(waits.longest()).toBe(0);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([3300]);
+    expect(events.filter((e) => e.event.id === 'warn_response')).toHaveLength(1);
+    expect(state.members.find((m) => m.id === 'noah')?.order).toBeNull();
+  });
+
+  it('sees a wait where there is one (the measure itself)', () => {
+    const base = allExplored(newRtGame(2968));
+    const waiting = patchRt(withMembers(base, { noah: { where: { kind: 'place', hex: 187 }, order: { order: { kind: 'warn', settlement: 187 }, stage: 'there', waits: null, target: 187, until: 500 } } }), {
+      tick: 400,
+      routine: { ...base.routine, stay: 'called', callDue: 300 },
+    });
+    const waits = errandWaits();
+    waits.each(waiting);
+    waits.each(patchRt(waiting, { tick: 401 }));
+    expect(waits.longest()).toBe(2);
   });
 });
 
