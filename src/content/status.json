@@ -2,7 +2,6 @@
   "checked": [
     "event.commission",
     "event.complete",
-    "event.disagreement",
     "event.disagreement_resolved",
     "event.lamech_death",
     "event.nephilim_event_1",

@@ -155,9 +155,9 @@
   "event.settlement_ridicule.2.body": "A few people from the settlement made fun of the builders as they passed. Then they went back to their own business without another thought.",
   "event.disagreement.title": "A disagreement",
 
-  "event.disagreement.0.body": "Who should make the long trip to the far forest this season? {couple_a} would rather work near the site, and so would {couple_b}. Both couples are tired.",
+  "event.disagreement.0.body": "Who should make the long trip to the far forest? {couple_a} would rather work near the site, and so would {couple_b}. Both couples are tired.",
   "event.disagreement.1.body": "{couple_a} wanted the same tools on the same day as {couple_b}. A few sharp words were said, because everyone was tired.",
-  "event.disagreement.2.body": "{couple_a} want to share the work at the ark one way this season, and {couple_b} another. Each couple has its reasons, and all four are worn out.",
+  "event.disagreement.2.body": "{couple_a} want to share the work at the ark one way, and {couple_b} another. Each couple has its reasons, and all four are worn out.",
   "event.disagreement_resolved.title": "Talked through",
   "event.disagreement_resolved.body": "The two couples talked it through and settled the matter. The work goes on together.",
 
@@ -319,7 +319,7 @@
   "note.assumption.work_zones.title": "Places of work",
   "note.assumption.work_zones.body": "In the game, trees are felled, tar is gathered and fields are farmed at places you choose for each member: a patch of land around a point, without fixed borders. Several members can work at the same place. This is a game assumption. Genesis 6 and 7 don't say where the wood and the tar came from.",
   "note.assumption.walking.title": "Walking and carrying",
-  "note.assumption.walking.body": "In the game, people walk about 4 meters (13 feet) a second on open ground. They're a little slower in woods, on hills and at fords, and slower still with a load. They keep to worn paths that lead out from home and cross the river only at fords; within their own place of work they walk straight from spot to spot. A load is 45 logs or as much raw tar, or 30 of the crop, and practice, the family's unity and log sledges change how much that is. All of this is a game assumption. Genesis 6 and 7 don't say how far anyone walked or how loads were carried.",
+  "note.assumption.walking.body": "How fast people walk and carry on the map, and how much one load is, are the game's own choice. They're slower in woods, on hills and at fords, and slower with a load. They keep to worn paths that lead out from home and cross the river only at fords; within their own place of work they walk straight from spot to spot. Practice and log sledges make a load of logs or raw tar bigger, and when the family's unity suffers, such a load is smaller. All of this is a game assumption. Genesis 6 and 7 don't say how far anyone walked or how loads were carried.",
   "note.assumption.errands.title": "Errands",
   "note.assumption.errands.body": "In the game, a single errand sets a member's usual work aside for a while: going to a settlement to warn the people there, taking tools to the smith, or exploring land nobody has seen yet. When it's done, the member walks home and goes back to the usual work. Land also becomes known as the family walks through it. All of this is a game assumption. The warning has an entry of its own: “How the warning is shown”.",
   "note.assumption.standing_routine.title": "A standing routine",
@@ -329,7 +329,7 @@
   "note.assumption.pause_and_speed.title": "Pausing and speed",
   "note.assumption.pause_and_speed.body": "Pausing the game and letting it run twice or four times as fast are aids for the player, and so are the pauses the game makes by itself. This is a game assumption: the account has only one course of events.",
   "note.assumption.landscape.title": "The look of the land",
-  "note.assumption.landscape.body": "The look of the land in the game, with its plants, rocks and ground, is a game assumption. So is the way the fields are marked off: uneven plots side by side, with a low edge of rough grass, stones and earth between them. Genesis 6 and 7 don't describe the land where Noah's household lived.",
+  "note.assumption.landscape.body": "The look of the land in the game, with its plants, rocks and ground, is a game assumption. How the fields are marked off from one another is the game's choice too. Genesis 6 and 7 don't describe the land where Noah's household lived.",
   "note.assumption.title_picture_sheep.title": "Sheep in the title picture",
   "note.assumption.title_picture_sheep.body": "Genesis 6 and 7 don't describe the household's animals. The sheep at the family's home in the title picture are the game's own choice: a game assumption."
 }
