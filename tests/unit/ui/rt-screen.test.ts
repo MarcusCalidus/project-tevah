@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { RtController } from '../../../src/app/rt-interface.ts';
+import type { RtController, RtControllerAction } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { seasonKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
@@ -565,5 +565,67 @@ describe('notices', () => {
     }
     // Someone carried in the run, so that the tiles' lines changed while the nodes stayed.
     expect(carried).toBe(true);
+  });
+});
+
+/** Every action the screen sends to the controller, from now on. */
+function recordActions(): RtControllerAction[] {
+  const sent: RtControllerAction[] = [];
+  const dispatch = controller.dispatch.bind(controller);
+  (controller as { dispatch: RtController['dispatch'] }).dispatch = (action) => {
+    sent.push(action);
+    return dispatch(action);
+  };
+  return sent;
+}
+const memberOf = (id: string) => controller.view()?.members.find((m) => m.id === id);
+/** The question's lines as they stand. */
+const questionLines = (): string[] => root.querySelectorAll('.rt-overlay .rt-question-line').map((line) => line.textContent);
+/** Opens a member's list: their tile, then the role's or the order's button. */
+async function openList(member: string, focus: string): Promise<void> {
+  q(`.rt-member[data-member="${member}"]`).click();
+  await settle();
+  q(`.rt-side [data-focus="${focus}"]`).click();
+  await settle();
+}
+/** From the alert of seed 12 (tick 3600): Shem called home, and time on until the lower river is unsafe (tick 4800). */
+async function toUnsafe(): Promise<void> {
+  await toAlert();
+  await closePanels();
+  expect((await controller.dispatch({ type: 'recall', region: 'lower_river' })).ok).toBe(true);
+  const unsafe = (): boolean => controller.view()?.regions.find((r) => r.id === 'lower_river')?.status === 'unsafe';
+  for (let i = 0; i < 40 && !unsafe(); i++) await stepThrough(controller, 50);
+  await settle();
+  expect(unsafe(), `seed 12: the lower river is not unsafe by tick ${controller.view()?.tick}`).toBe(true);
+  await closePanels();
+}
+/** The row of the explore list towards the south-east from home: on seed 12 that unexplored land lies along the lower river. */
+const SOUTH_EAST = '.rt-side [data-focus="place:edge:se"]';
+
+describe('a refused place in a list', () => {
+  it('is marked, says why in words under it, and neither a click nor a key gives the order', async () => {
+    await toUnsafe();
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    const row = q(SOUTH_EAST);
+    // The controller refuses that place, and the row says so.
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.classList.contains('is-refused')).toBe(true);
+    const note = row.querySelector('.rt-choice-note');
+    expect(note?.hidden).toBe(false);
+    expect(note?.textContent).toBe(t('ui.refusal.region_unsafe'));
+    // The other directions are not refused, and say nothing under them.
+    const others = root.querySelectorAll('.rt-side .rt-places .rt-choice').filter((node) => node !== row);
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) expect([other.getAttribute('aria-disabled'), other.querySelector('.rt-choice-note')?.hidden]).toEqual(['false', true]);
+    row.click();
+    row.focus();
+    pressKey('Enter');
+    pressKey(' ');
+    await settle();
+    expect(sent.filter((action) => action.type === 'order')).toEqual([]);
+    expect(memberOf('japheth')?.order).toBeNull();
+    expect(root.dataset['panel']).toBe('');
+    expect(root.contains(row)).toBe(true);
   });
 });
