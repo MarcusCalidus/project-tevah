@@ -1,9 +1,9 @@
-import { HARVEST_FACTOR, SOWN_MAX, STORES_TARGET } from '../data/food.ts';
+import { SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
 import { CROP_LOAD, SETTLEMENT_NEAR_MM, STORE_RESERVE } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
-import { BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
+import { TASK_GROUP } from '../data/work.ts';
 import { HEX_COUNT } from '../hex.ts';
 import type { WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
@@ -11,7 +11,7 @@ import { changeField, changePile, fieldAt, layDown, pileAmount, stateOf, takeTim
 import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
-import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick } from './labour.ts';
+import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick, yieldOf } from './labour.ts';
 import { claimedByOthers, cropLeft, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
@@ -299,11 +299,11 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
     let produced = 0;
     switch (doing) {
       case 'fell':
-        produced = takeTimber(w, here, FELL_FACTOR * rate);
+        produced = takeTimber(w, here, yieldOf('fell', rate));
         if (produced > 0) changePile(w, here, 'logs', produced);
         break;
       case 'hew':
-        produced = Math.min(HEW_FACTOR * rate, w.stock.logs);
+        produced = Math.min(yieldOf('hew', rate), w.stock.logs);
         w.stock.logs -= produced;
         w.stock.beams += produced;
         break;
@@ -311,7 +311,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       case 'coat': {
         const beams = doing === 'join';
         if (!stage || STAGE_DEFS[stage].material !== (beams ? 'beams' : 'pitch')) break;
-        produced = Math.max(0, Math.min((beams ? JOIN_FACTOR : COAT_FACTOR) * rate, beams ? w.stock.beams : w.stock.pitch, room()));
+        produced = Math.max(0, Math.min(yieldOf(doing, rate), beams ? w.stock.beams : w.stock.pitch, room()));
         w.built[stage] += produced;
         w.seasonBuilt += produced;
         if (beams) w.stock.beams -= produced;
@@ -319,11 +319,11 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         break;
       }
       case 'gather_tar':
-        produced = GATHER_FACTOR * rate;
+        produced = yieldOf('gather_tar', rate);
         changePile(w, here, 'raw_tar', produced);
         break;
       case 'boil_tar':
-        produced = Math.min(BOIL_FACTOR * rate, w.stock.rawTar);
+        produced = Math.min(yieldOf('boil_tar', rate), w.stock.rawTar);
         w.stock.rawTar -= produced;
         w.stock.pitch += produced;
         break;
@@ -332,7 +332,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       case 'reap': {
         const field = fieldAt(w, here);
         if (!field) break;
-        const work = FARM_FACTOR * rate;
+        const work = yieldOf(doing, rate);
         if (doing === 'sow') {
           produced = Math.max(0, Math.min(work, SOWN_MAX - field.sown));
           changeField(w, here, { sown: field.sown + produced });
@@ -340,14 +340,14 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
           produced = Math.max(0, Math.min(work, field.sown - field.tended));
           changeField(w, here, { tended: field.tended + produced });
         } else {
-          // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop; here it is reaped and bundled.
-          produced = Math.min(HARVEST_FACTOR * work, cropLeft(w, field));
+          // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop (`yieldOf`); here it is reaped and bundled.
+          produced = Math.min(work, cropLeft(w, field));
           changeField(w, here, { reaped: field.reaped + produced, bundled: field.bundled + produced });
         }
         break;
       }
       case 'store':
-        produced = Math.max(0, Math.min(STORE_FACTOR * rate, w.stock.larder - STORE_RESERVE, STORES_TARGET - w.stock.stores));
+        produced = Math.max(0, Math.min(yieldOf('store', rate), w.stock.larder - STORE_RESERVE, STORES_TARGET - w.stock.stores));
         w.stock.larder -= produced;
         w.stock.stores += produced;
         break;
