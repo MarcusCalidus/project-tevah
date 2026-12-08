@@ -135,6 +135,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     return true;
   };
 
+  /** True while `ctx.open` draws what it opened: a panel it opens has its opener pushed already. */
+  let openingFromCtx = false;
+  /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
+  let listShown = '';
+
   const ctx: RtCtx = {
     host: controller,
     map,
@@ -156,14 +161,14 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       const sideBefore = JSON.stringify(ui.side);
       openers.push(focusOf() ?? '');
       change();
+      // A panel that this opens (a question, a text) takes this opener as its own: it gives the focus back to it when it closes.
+      openingFromCtx = true;
       update(true);
+      openingFromCtx = false;
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
     close: (change) => {
-      const listBefore = ui.side?.kind === 'member' ? ui.side.list : null;
       change();
-      // A list that closes ends a picking on the map that is under way (step 29b).
-      if (listBefore && !(ui.side?.kind === 'member' && ui.side.list)) map.cancelPick();
       update(true);
       const back = openers.pop();
       if (!focusOn(back)) {
@@ -247,7 +252,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       }
       return;
     }
-    if (opening) openers.push(focusOf() ?? '');
+    if (opening && !openingFromCtx) openers.push(focusOf() ?? '');
     const done = (): void => {
       if (panel.kind === 'failure') {
         // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it.
@@ -351,6 +356,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     map.setView(view);
     if (full && ui.side?.kind === 'member') map.markMember(ui.side.member);
     else if (full) map.markMember(null);
+    if (full) {
+      // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
+      const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
+      if (listShown !== '' && list !== listShown) map.cancelPick();
+      listShown = list;
+    }
     root.dataset['side'] = ui.side?.kind ?? '';
     root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['tick'] = String(view.tick);

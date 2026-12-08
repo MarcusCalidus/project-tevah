@@ -338,6 +338,9 @@ async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList): Promise<v
   const point = await ctx.map.pickPoint();
   if (!point) return;
   const member = m.id;
+  // A pick that comes after its list has closed (another tile, the drawer, a notice) gives nothing (the screen also ends the picking).
+  const side = ctx.ui.side;
+  if (side?.kind !== 'member' || side.member !== member || JSON.stringify(side.list) !== JSON.stringify(list)) return;
   const back = (): void => ctx.close(() => (ctx.ui.side = { kind: 'member', member, list: null }));
   if (list.kind === 'role') {
     const check = ctx.host.checkRole(member, list.role, point);

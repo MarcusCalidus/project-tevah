@@ -629,3 +629,37 @@ describe('a refused place in a list', () => {
     expect(root.contains(row)).toBe(true);
   });
 });
+
+describe('a picking on the map', () => {
+  it('ends when its list closes by another way (another tile, the drawer), and a late pick gives nothing', async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    dispose();
+    mount({ ...noMap(), canPick: true, pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)), cancelPick: () => cancelled++ });
+    await closePanels();
+    const sent = recordActions();
+    const role = memberOf('shem')?.role;
+    for (const away of [() => q('.rt-member[data-member="ham"]').click(), () => q('.rt-drawer-toggle').click()]) {
+      const before = cancelled;
+      await openList('shem', 'role:feller');
+      q('.rt-side [data-focus="list-pick"]').click();
+      await settle();
+      expect(picking).not.toBeNull();
+      away();
+      await settle();
+      expect(cancelled).toBe(before + 1);
+      // The map answers late anyway: Shem gets nothing, and the card stays where the player went.
+      const side = JSON.stringify(root.dataset['side']);
+      (picking as unknown as (point: RtPoint | null) => void)(rt.centreOf(249));
+      picking = null;
+      await settle();
+      expect(sent).toEqual([]);
+      expect(memberOf('shem')?.role).toBe(role);
+      expect(memberOf('shem')?.zone).toBeNull();
+      expect(JSON.stringify(root.dataset['side'])).toBe(side);
+      pressKey('Escape');
+      await settle();
+    }
+  });
+});
