@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { RtController, RtControllerAction } from '../../../src/app/rt-interface.ts';
+import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
@@ -21,9 +21,18 @@ interface ScreenModule {
 }
 const MODULE = '../../../src/ui/rt/screen.ts';
 let mountRtScreen: ScreenModule['mountRtScreen'];
+/** What the notices' module tells of itself (src/ui/rt/notices.ts, loaded as the screen is). */
+interface NoticesModule {
+  MAX_PLAIN: number;
+  eventNoticeId(e: TickedEvent): string;
+}
+const NOTICES = '../../../src/ui/rt/notices.ts';
+let MAX_PLAIN: number;
+let eventNoticeId: NoticesModule['eventNoticeId'];
 beforeAll(async () => {
   installFakeDom();
   ({ mountRtScreen } = (await import(/* @vite-ignore */ MODULE)) as ScreenModule);
+  ({ MAX_PLAIN, eventNoticeId } = (await import(/* @vite-ignore */ NOTICES)) as NoticesModule);
 });
 
 let h: Harness;
@@ -920,5 +929,50 @@ describe('text that must stand', () => {
     await settle();
     expect(controller.clock().running).toBe(true);
     expect(live()).toBe('');
+  });
+});
+
+describe('a notice with a text, on the screen', () => {
+  it('keeps its place while its text is unopened; once opened through its button and closed, it gives way as any other', async () => {
+    await ready();
+    // The events come through the controller's own seam, as the engine sends them: one with a text (the smith's offer), then more
+    // plain ones than the column holds (constructed: seed 12 brings no such run of events in a short game).
+    dispose();
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
+    const deliver = async (events: readonly TickedEvent[]): Promise<void> => {
+      (send as unknown as (events: readonly TickedEvent[]) => void)(events);
+      await settle();
+    };
+    const offerNode = (): FakeElement | null => root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`);
+    const plainShown = (): number => root.querySelectorAll('.rt-notices .rt-notice.is-event').filter((node) => node !== offerNode()).length;
+    await deliver([offer]);
+    expect(offerNode()).not.toBeNull();
+    await deliver(Array.from({ length: MAX_PLAIN + 3 }, (_, i) => learned(i)));
+    // Unopened, it stands beside as many plain notices as the column holds.
+    expect(offerNode()).not.toBeNull();
+    expect(plainShown()).toBe(MAX_PLAIN);
+    // The player opens its text with the notice's own button, and closes it again.
+    const open = offerNode()?.querySelector(`[data-focus="notice:${eventNoticeId(offer)}:0"]`);
+    expect(open?.textContent).toBe(t('ui.rt.notice.open_text'));
+    open?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    // Opened, it is a plain notice like the others: the oldest of more than the column holds, it gives way (U60: it stays until it is
+    // opened or dismissed), and the plain ones still stand as many as the column holds.
+    expect(offerNode()).toBeNull();
+    expect(plainShown()).toBe(MAX_PLAIN);
   });
 });
