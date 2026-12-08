@@ -730,8 +730,8 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.houses.title', 'note.assumption.houses.body'],
     references: [],
   },
-  // Decision 186: the sheep at the home in the title picture, and the yard there (docs/history-notes.md, B6 and B7).
-  // No verse is told: Genesis 4:20 keeps its one wording in `note.assumption.tents`, to which the entry points.
+  // The yard at the home in the title picture (docs/history-notes.md, B6). The sheep there (decision 186) are told in
+  // `note.assumption.title_picture_sheep` (step 31a), not here. No verse is told.
   {
     id: 'note.assumption.title_picture',
     kind: 'note',
