@@ -147,6 +147,23 @@ async function waitForMap(page: Page): Promise<void> {
   }
 }
 
+/**
+ * On the title and its credits, the picture has arrived and has come up before the shot (or the wait gives up): it fades in over
+ * 0.6 s once decoded, and the veil over it for the credits over 0.5 s (title.css). Without this wait a shot shows the bare ground.
+ */
+async function waitForPicture(page: Page): Promise<void> {
+  if ((await page.locator('.title-backdrop').count()) === 0) return;
+  try {
+    await page.locator('.title-backdrop:not([data-picture="loading"])').waitFor({ state: 'attached', timeout: 30_000 });
+    // As text: this script is checked without the browser's types, as the wait for the fonts is.
+    await page.evaluate(
+      'Promise.race([Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, 3000))]).then(() => undefined)',
+    );
+  } catch {
+    console.warn("checkpoint: the title's picture did not come up in time; shot as it was.");
+  }
+}
+
 async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[], scrolls?: readonly (string | undefined)[]): Promise<void> {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -166,6 +183,7 @@ async function shoot(viewport: { name: string; width: number; height: number; to
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await page.evaluate('document.fonts.ready');
       if (/(^|&)fixture=/.test(query)) await waitForMap(page);
+      await waitForPicture(page);
       const scroll = scrolls?.[qi];
       if (scroll) await page.locator(`[data-scroll="${scroll}"]`).evaluate((node) => node.scrollTo({ top: (node.scrollHeight - node.clientHeight) / 2 }));
       const name = [prefix, names?.[qi], viewport.name, lang, names ? '' : slug(query)].filter(Boolean).join('-') + '.png';
