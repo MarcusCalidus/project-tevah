@@ -300,7 +300,10 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       controller,
       ...(deps.map ? { map: deps.map } : {}),
       openScreen: (screen, section) => go(screen, section),
-      onUpdate: () => report(),
+      // Not while it is being made (a new play screen is made only while there is none): the shell reports once it stands.
+      onUpdate: () => {
+        if (play) report();
+      },
       sound: (id: ShortSound) => deps.sound?.sound?.(id),
     });
     // The play screen stands first in the slot, under every other screen.
