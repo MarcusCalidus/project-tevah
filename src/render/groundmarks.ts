@@ -466,11 +466,11 @@ export function zoneDabs(centre: GroundPoint, reach: number, plan: ZonePlan, pie
 
 /** Rows across a dab, as shares of its half-width, and its strength there: soft towards both edges, no hard rim. */
 const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
-const ACROSS_ALPHA = [0, 0.55, 1, 0.55, 0] as const;
+const ACROSS_ALPHA = [0, 0.75, 1, 0.75, 0] as const;
 /** A dab fades in and out over this share of its length at each end. */
 const DAB_FADE = 0.35;
 
-/** The ribbons of the dabs: positions (x, y, z), normals, colours with alpha (r, g, b, a) and indices; the same counts for the same dabs at every width. */
+/** The ribbons of the dabs: positions (x, y, z), normals (of the land if given, else up), colours with alpha (r, g, b, a) and indices; the same counts for the same dabs at every width. */
 export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: number, z: number) => number, normal: ((x: number, z: number) => [number, number, number]) | null = null): { position: Float32Array; normal: Float32Array; color: Float32Array; index: number[] } {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -508,7 +508,8 @@ export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: numbe
       if (i > 0) {
         const r0 = base + (i - 1) * ACROSS.length;
         const r1 = base + i * ACROSS.length;
-        for (let k = 0; k + 1 < ACROSS.length; k++) index.push(r0 + k, r1 + k, r1 + k + 1, r0 + k, r1 + k + 1, r0 + k + 1);
+        // Wound to face up, so that the light falls on their front (a face seen from behind is lit as from below).
+        for (let k = 0; k + 1 < ACROSS.length; k++) index.push(r0 + k, r1 + k + 1, r1 + k, r0 + k, r0 + k + 1, r1 + k + 1);
       }
     }
   }
@@ -517,7 +518,7 @@ export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: numbe
 
 /** The zone's band, half its width, world units (0.28 m), held on the screen between ZONE_PX.min and ZONE_PX.max wide (CSS pixels). */
 export const ZONE_HALF_WIDTH = 0.014;
-export const ZONE_PX = { min: 3, max: 6.5 } as const;
+export const ZONE_PX = { min: 3, max: 7 } as const;
 export const ZONE_FLAT_PX = ZONE_PX.min;
 
 /** The zone's half-width at a scale (CSS pixels per world unit): ZONE_HALF_WIDTH, but never wider than ZONE_PX.max nor narrower than ZONE_PX.min on the screen. */
@@ -534,7 +535,7 @@ export function zoneFlatHalfWidth(planPpu: number): number {
 
 /** How strongly the draped outline is drawn at a scale: fainter close up (where it is wide on the screen) than far. */
 export function zoneDrapedStrength(pxPerUnit: number): number {
-  return 0.75 - 0.3 * smoothstep(150, 650, pxPerUnit);
+  return 0.85 - 0.25 * smoothstep(150, 650, pxPerUnit);
 }
 
 // ----- Where an outline may lie -----
@@ -787,6 +788,23 @@ class Fade {
   }
 }
 
+/**
+ * How far above the outline its shadow is looked up (world units: 1.6 m). The outline lies a hand
+ * above the land, under the land's own depth in the sun's shadow map in places, where it would be
+ * drawn in shadow everywhere; looked up above it, it is in shadow where the land is.
+ */
+export const SHADOW_LIFT = 0.08;
+
+/** The lit material of the outline on the land: as the ground's, with its shadow looked up SHADOW_LIFT higher. */
+function litMaterial(colour: Color, depthTest: boolean): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, roughness: 1, metalness: 0, fog: false, side: DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP\nworldPosition.y += ${SHADOW_LIFT.toFixed(3)};\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.y -= ${SHADOW_LIFT.toFixed(3)};\n#endif`);
+  };
+  m.customProgramCacheKey = () => 'zone-outline-lit';
+  return m;
+}
+
 function diamondGeometry(): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(DIAMOND_VERTS * 3), 3));
@@ -794,6 +812,17 @@ function diamondGeometry(): BufferGeometry {
   g.setAttribute('color', new BufferAttribute(c, 4));
   return g;
 }
+
+/** Where a diamond is drawn: its middle and its outer corners' reach, draped and flat. */
+interface DiamondPlace {
+  readonly near: GroundPoint;
+  readonly nearExtent: number;
+  readonly flat: GroundPoint;
+  readonly flatExtent: number;
+}
+
+/** The least gap kept between the aim's and the member's diamonds before the aim's gives way (CSS pixels). */
+export const DIAMONDS_APART_PX = 2;
 
 /** What the marks hold now, for the tests and the page's hook. */
 export interface GroundMarksState {
@@ -812,6 +841,13 @@ export class GroundMarks {
   private readonly aim: MarkMeshes;
   private readonly zone: MarkMeshes;
   private readonly fades = { member: new Fade(), zone: new Fade(), aim: new Fade() };
+  /**
+   * The aim's diamond gives way where it would lie on the member's (two hollow diamonds over each
+   * other cross at right angles): it fades out there and back in when they part, draped and flat apart.
+   */
+  private readonly aimClear = { near: Object.assign(new Fade(), { on: true, level: 1 }), flat: Object.assign(new Fade(), { on: true, level: 1 }) };
+  /** Where each diamond was last drawn, draped and flat, with its outer corners' reach. */
+  private readonly placed: { member: DiamondPlace | null; aim: DiamondPlace | null } = { member: null, aim: null };
   private memberAt: GroundPoint | null = null;
   private aimAt: GroundPoint | null = null;
   private zoneAt: { centre: GroundPoint; reach: number; plan: ZonePlan; pattern: DabSpan[] } | null = null;
@@ -847,10 +883,9 @@ export class GroundMarks {
 
   private meshes(colour: Color, order: number, diamond: boolean): MarkMeshes {
     const mk = (geometry: BufferGeometry, depthTest: boolean, ro: number, lit: boolean): Mesh => {
-      // The zone's outline on the land is lit as the ground is and takes its shadows; the diamonds and every flat form are not.
-      const material = lit
-        ? new MeshStandardMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, roughness: 1, metalness: 0, fog: false, side: DoubleSide })
-        : new MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, toneMapped: false, fog: false, side: DoubleSide });
+      // The zone's outline on the land is lit as the ground is and takes its shadows, so a tree's
+      // shadow passes over it; the diamonds and every flat form are drawn as they are.
+      const material = lit ? litMaterial(colour, depthTest) : new MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, toneMapped: false, fog: false, side: DoubleSide });
       const m = new Mesh(geometry, material);
       m.receiveShadow = lit;
       m.renderOrder = ro;
@@ -869,6 +904,7 @@ export class GroundMarks {
     this.memberAt = p;
     this.fades.member.on = p !== null;
     if (p) this.placeDiamond(this.member, p, MEMBER_DIAMOND);
+    else this.placed.member = null;
     this.apply();
   }
 
@@ -877,6 +913,7 @@ export class GroundMarks {
     this.aimAt = p;
     this.fades.aim.on = p !== null;
     if (p) this.placeDiamond(this.aim, p, AIM_DIAMOND);
+    else this.placed.aim = null;
     this.apply();
   }
 
@@ -925,9 +962,9 @@ export class GroundMarks {
     this.yaw = yaw;
     this.ppu = pxPerUnit;
     this.through = seeThrough(pxPerUnit);
-    this.apply();
     if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
     if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
+    this.apply();
     // The outline's width follows the scale (held in pixels): its places are written again, no new geometry.
     const half = zoneHalfWidth(pxPerUnit);
     if (this.zoneAt && Math.abs(half - this.zoneHalf) > this.zoneHalf * 0.05) this.writeDraped(half);
@@ -940,6 +977,7 @@ export class GroundMarks {
     this.outline = box;
     if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
     if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
+    this.apply();
   }
 
   /** The planning view's scale (CSS pixels per world unit when it is complete): its marks keep their least size there. */
@@ -948,6 +986,7 @@ export class GroundMarks {
     this.planPpu = pxPerUnit;
     if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
     if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
+    this.apply();
     if (this.zoneAt) {
       this.zoneKey = '';
       this.buildZone();
@@ -963,7 +1002,7 @@ export class GroundMarks {
   /** Advances the fades; true while one still changes. */
   step(dt: number, instant: boolean): boolean {
     let changing = false;
-    for (const f of [this.fades.member, this.fades.zone, this.fades.aim]) if (f.step(dt, instant)) changing = true;
+    for (const f of [this.fades.member, this.fades.zone, this.fades.aim, this.aimClear.near, this.aimClear.flat]) if (f.step(dt, instant)) changing = true;
     this.apply();
     return changing;
   }
@@ -1008,7 +1047,9 @@ export class GroundMarks {
     const near = diamondSize(spec, this.ppu);
     const far = diamondSize(spec, this.planPpu);
     // In the planning view the diamond stands clear of the ark's outline (clearOfOutline).
-    const flatAt = clearOfOutline(p, far.radius + (far.width / 2) * Math.SQRT2, this.yaw, this.planPpu, this.outline);
+    const flatExtent = far.radius + (far.width / 2) * Math.SQRT2;
+    const flatAt = clearOfOutline(p, flatExtent, this.yaw, this.planPpu, this.outline);
+    this.placed[m === this.member ? 'member' : 'aim'] = { near: p, nearExtent: near.radius + (near.width / 2) * Math.SQRT2, flat: flatAt, flatExtent };
     for (const [mesh, size, flat] of [
       [m.draped, near, false],
       [m.flat, far, true],
@@ -1103,6 +1144,18 @@ export class GroundMarks {
     };
     show(this.member, this.fades.member.level, DIAMOND_STRENGTH);
     show(this.aim, this.fades.aim.level, DIAMOND_STRENGTH);
+    // The aim's diamond gives way where it would lie on the member's.
+    const a = this.fades.aim.on ? this.placed.aim : null;
+    const b = this.fades.member.on ? this.placed.member : null;
+    this.aimClear.near.on = !(a && b && Math.hypot(a.near.x - b.near.x, a.near.z - b.near.z) < a.nearExtent + b.nearExtent + DIAMONDS_APART_PX / Math.max(1e-6, this.ppu));
+    this.aimClear.flat.on = !(a && b && Math.hypot(a.flat.x - b.flat.x, a.flat.z - b.flat.z) < a.flatExtent + b.flatExtent + DIAMONDS_APART_PX / Math.max(1e-6, this.planPpu));
+    const near = this.aimClear.near.level;
+    const flat = this.aimClear.flat.level;
+    (this.aim.draped.material as MeshBasicMaterial).opacity *= near;
+    (this.aim.through.material as MeshBasicMaterial).opacity *= near;
+    (this.aim.flat.material as MeshBasicMaterial).opacity *= flat;
+    if (near <= 0) this.aim.draped.visible = this.aim.through.visible = false;
+    if (flat <= 0) this.aim.flat.visible = false;
     show(this.zone, this.zoneAt || this.fades.zone.level > 0 ? this.fades.zone.level : 0, { ...ZONE_STRENGTH, draped: ZONE_STRENGTH.draped * zoneDrapedStrength(this.ppu) });
   }
 

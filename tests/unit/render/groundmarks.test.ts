@@ -40,7 +40,7 @@ import {
   zoneWander,
 } from '../../../src/render/groundmarks.ts';
 import type { GroundPoint, OutlineBox } from '../../../src/render/groundmarks.ts';
-import { OUTLINE_PX } from '../../../src/render/groundmarks.ts';
+import { OUTLINE_PX, SHADOW_LIFT } from '../../../src/render/groundmarks.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { demoMarks } from '../../../src/render/marks-demo.ts';
 import { pathShape } from '../../../src/render/marks.ts';
@@ -429,7 +429,7 @@ describe('the zone mark', () => {
     marks.setCamera(0, 866);
     expect(marks.built).toBe(built);
     expect(2 * marks.zoneHalfWidth * 866).toBeCloseTo(ZONE_PX.max, 6);
-    expect((marks.parts.zone.draped.material as MeshBasicMaterial).opacity).toBeLessThan(0.5);
+    expect((marks.parts.zone.draped.material as MeshBasicMaterial).opacity).toBeLessThan(0.65);
     marks.dispose();
   });
 
@@ -632,6 +632,16 @@ describe('the zone mark', () => {
     expect(nor.count).toBe(pos.count);
     for (let i = 0; i < pos.count; i += 7) expect(pos.getY(i)).toBeCloseTo(heights.at(pos.getX(i), pos.getZ(i)) + 0.012, 6);
     for (let i = 0; i < nor.count; i += 11) expect(nor.getY(i)).toBeGreaterThan(0.5);
+    // Every triangle faces up, so the light falls on its front (a face seen from behind is lit as from below, dark).
+    const idx = g.getIndex() as BufferAttribute;
+    for (let i = 0; i < idx.count; i += 3) {
+      const [a, b, c] = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
+      const ux = pos.getX(b) - pos.getX(a);
+      const uz = pos.getZ(b) - pos.getZ(a);
+      const vx = pos.getX(c) - pos.getX(a);
+      const vz = pos.getZ(c) - pos.getZ(a);
+      expect(uz * vx - ux * vz).toBeGreaterThan(0);
+    }
     let middling = 0;
     for (let i = 0; i < col.count; i++) {
       const a = col.getW(i);
@@ -642,10 +652,13 @@ describe('the zone mark', () => {
       if (a > 0.05 && a < 0.95) middling++;
     }
     expect(middling).toBeGreaterThan(col.count / 4);
-    // Lit as the ground is, and in its shadows; the diamonds and the flat forms are not.
+    // Lit as the ground is, and in its shadows (looked up a little above it); the diamonds and the flat forms are not.
     const draped = marks.parts.zone.draped as Mesh;
     expect(draped.receiveShadow).toBe(true);
     expect((draped.material as { type: string }).type).toBe('MeshStandardMaterial');
+    const shader = { vertexShader: 'a\n#include <shadowmap_vertex>\nb', fragmentShader: '', uniforms: {} };
+    (draped.material as unknown as { onBeforeCompile(s: unknown): void }).onBeforeCompile(shader);
+    expect(shader.vertexShader).toContain(`worldPosition.y += ${SHADOW_LIFT.toFixed(3)}`);
     expect((marks.parts.zone.flat.material as { type: string }).type).toBe('MeshBasicMaterial');
     expect((marks.parts.member.draped.material as { type: string }).type).toBe('MeshBasicMaterial');
     marks.dispose();
@@ -734,6 +747,37 @@ describe('the flat diamonds and the ark’s outline in the planning view', () =>
     expect(Math.abs(middle(flat).x - at.x)).toBeGreaterThan(0.05);
     marks.setOutline(null);
     expect(middle(flat).x).toBeCloseTo(at.x, 4);
+    marks.dispose();
+  });
+});
+
+describe('the aim’s and the member’s diamonds together', () => {
+  it('the aim’s diamond fades out where it would lie on the member’s (their sides would cross at right angles), and comes back when they part', () => {
+    const marks = new GroundMarks(heights, 0, everywhere);
+    marks.setCamera(0, 219);
+    marks.setPlanningScale(57);
+    const home = hexCentre(map, map.home);
+    marks.setMember(home);
+    marks.setAim({ x: home.x + 0.05, z: home.z });
+    marks.step(1, true);
+    const aim = marks.parts.aim;
+    expect(aim.draped.visible).toBe(false);
+    // Far enough apart for both forms: the draped one comes back over the fade, not at once.
+    marks.setAim({ x: home.x + 0.6, z: home.z });
+    marks.step(FADE_TIME / 2, false);
+    const half = (aim.draped.material as MeshBasicMaterial).opacity;
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(0.9);
+    marks.step(FADE_TIME, false);
+    expect((aim.draped.material as MeshBasicMaterial).opacity).toBeCloseTo(0.95, 6);
+    // In the planning view the diamonds are larger on the land: there they still lie together.
+    marks.setPlanning(1);
+    marks.setAim({ x: home.x + 0.2, z: home.z });
+    marks.step(1, true);
+    expect(aim.flat.visible).toBe(false);
+    marks.setAim({ x: home.x + 0.8, z: home.z });
+    marks.step(1, true);
+    expect(aim.flat.visible).toBe(true);
     marks.dispose();
   });
 });
