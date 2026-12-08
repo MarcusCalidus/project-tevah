@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexPixelCentre, worldCentre } from '../../../src/art/hex.ts';
+import { hexAtWorld, hexPixelCentre, worldCentre } from '../../../src/art/hex.ts';
 import { cssColour, PALETTE } from '../../../src/art/palette.ts';
 import { groundModel, MAT, newSample, samplePlanning } from '../../../src/art/ground.ts';
 import { buildingGround } from '../../../src/art/site.ts';
@@ -18,12 +18,15 @@ const map = getMap();
 /** The painter, loaded by a path the type check of the tests does not follow (it draws on a canvas, a DOM type: as nogrid.test.ts). */
 interface Painter {
   readonly MARK_OFF: readonly [number, number];
+  readonly MARK_SIZE: readonly [number, number];
+  readonly MARK_REACH: number;
+  markPlaces(m: typeof map): Map<number, { dx: number; dy: number; size: number }>;
   paintPlanning(ctx: unknown, req: { map: typeof map; scale: number; x: number; y: number; width: number; height: number }): void;
   hexPixelRect(col: number, row: number, scale: number): { x: number; y: number; width: number; height: number };
 }
 const painterPath = '../../../src/art/painter.ts';
 const painter = (await import(/* @vite-ignore */ painterPath)) as Painter;
-const { MARK_OFF, paintPlanning, hexPixelRect } = painter;
+const { MARK_OFF, MARK_REACH, MARK_SIZE, markPlaces, paintPlanning, hexPixelRect } = painter;
 
 /** The flat shapes the planning picture fills, each with its colour and the middle of its points (pixels). */
 function shapes(scale: number): { colour: string; x: number; y: number }[] {
@@ -83,6 +86,29 @@ describe('the planning view’s marks and building ground', () => {
       const quarters = new Set(angles.map((a) => Math.floor(((a + Math.PI) / (Math.PI / 2)) % 4)));
       expect(quarters.size, kind).toBe(4);
     }
+  });
+
+  it('sets each mark up to 0.3 of a hex off, all of it on land of its own kind, clear of the others, and a little larger or smaller', () => {
+    const places = markPlaces(map);
+    const all = [...places.entries()].map(([i, p]) => {
+      const h = map.hexes[i] as { col: number; row: number; terrain: string };
+      const c = worldCentre(h.col, h.row);
+      return { i, kind: h.terrain, x: c.x + p.dx, y: c.y + p.dy, r: MARK_REACH * p.size, off: Math.hypot(p.dx, p.dy), size: p.size };
+    });
+    expect(all.length).toBeGreaterThan(10);
+    for (const m of all) {
+      expect(m.off).toBeLessThanOrEqual(MARK_OFF[1] + 1e-9);
+      for (let j = 0; j < 24; j++) {
+        const x = m.x + Math.cos((j / 24) * Math.PI * 2) * m.r * 0.98;
+        const y = m.y + Math.sin((j / 24) * Math.PI * 2) * m.r * 0.98;
+        const { col, row } = hexAtWorld(x, y);
+        expect(map.hexes[row * map.cols + col]?.terrain, `mark of ${m.i} reaches onto other land`).toBe(m.kind);
+      }
+      for (const q of all) if (q !== m) expect(Math.hypot(q.x - m.x, q.y - m.y), `marks of ${m.i} and ${q.i}`).toBeGreaterThanOrEqual(q.r + m.r);
+    }
+    // Off by much and by little, and of several sizes.
+    expect(Math.max(...all.map((m) => m.off))).toBeGreaterThan(0.2);
+    expect(Math.max(...all.map((m) => m.size)) - Math.min(...all.map((m) => m.size))).toBeGreaterThan((MARK_SIZE[1] - MARK_SIZE[0]) * 0.5);
   });
 
   it('paints the building ground with uneven ends: its left and right edges wander, row by row', () => {
