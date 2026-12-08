@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { DESIGN_PARAMETERS } from '../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
@@ -14,6 +14,8 @@ import type { Window } from './rt-helpers.ts';
  */
 
 const SHELL = '.rt-screen';
+const SEASON = rt.SEASON_TICKS;
+const YEAR = 4 * SEASON;
 const aside = (page: Page, name: string): Locator => page.locator(`.aside-screen[data-screen="${name}"]`);
 const live = (page: Page): Locator => page.locator('[data-live="shell"]');
 
@@ -74,7 +76,7 @@ for (const lang of languages) {
     test('a reload opens on the title with Continue; a new game replaces the stored one only after the question, and starts with the commission', async ({ page }) => {
       await freshGame(page, lang);
       // To the second season's start (a save moment), through the pauses on the way.
-      expect(await stepUntil(page, 300, 400)).toBe(300);
+      expect(await stepUntil(page, SEASON, SEASON + 100)).toBe(SEASON);
       await closeEvents(page);
       await page.evaluate(() => (window as Window).__tevahRt?.flush());
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
@@ -96,7 +98,7 @@ for (const lang of languages) {
       await expectScreenFits(page, `${lang}: the question before a new game`);
       await title.locator('[data-role="cancel_new"]').click();
       await expect(title.locator('[data-role="confirm_new"]')).toHaveCount(0);
-      await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '300');
+      await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', String(SEASON));
 
       // Continue: the game as it was saved, paused.
       await title.locator('[data-role="continue"]').click();
@@ -206,15 +208,15 @@ for (const lang of languages) {
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
       // To the season's end: the game stops there, with the season in a few lines.
       const stopped = await page.evaluate(async () => {
-        const rt = (window as Window).__tevahRt;
-        if (!rt) return [];
-        for (let i = 0; i < 20; i++) {
-          const result = await rt.step(400);
+        const hook = (window as Window).__tevahRt;
+        if (!hook) return [];
+        for (let i = 0; i < 40; i++) {
+          const result = await hook.step(400);
           if (result.stoppedBy.some((p) => p.cause === 'season_end') || result.ran === 0) return [result.tick, ...result.stoppedBy.map((p) => p.cause)];
         }
         return [];
       });
-      expect(stopped).toEqual([300, 'season_end']);
+      expect(stopped).toEqual([SEASON, 'season_end']);
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', /season_end/);
       // The panels of the events on the way stand first; then the season's.
       await closeEvents(page);
@@ -226,8 +228,8 @@ for (const lang of languages) {
       await freshGame(page, lang, '&nosave=1');
       // Farmers, so that the household eats through two years.
       for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife', 'japheth_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
-      const tick = await stepUntil(page, 2 * 1200 + 5, 2600);
-      expect(tick).toBe(2405);
+      const tick = await stepUntil(page, 2 * YEAR + 5, 2 * YEAR + 200);
+      expect(tick).toBe(2 * YEAR + 5);
       await closeEvents(page);
       expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
       await openFromStrip(page, 'years');
@@ -241,7 +243,7 @@ for (const lang of languages) {
       await restore.locator('[data-role="confirm"]').click();
       await expect(restore).toHaveCount(0);
       await expect(play(page)).toBeVisible();
-      await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '1200');
+      await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', String(YEAR));
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'player');
     });
 
