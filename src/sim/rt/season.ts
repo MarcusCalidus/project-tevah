@@ -138,9 +138,10 @@ function end(state: RtState): TickResult {
     delta -= WORSHIP_NEGLECT[Math.min(state.worshipNeglect, WORSHIP_NEGLECT.length - 1)] ?? 0;
     s.worshipNeglect = state.worshipNeglect + 1;
   }
-  // Rest is counted season by season by its switch, as tier 1 counts it (the lead's decision of
-  // 2026-12-08): on at the season's end, kept; off, neglected by the run.
-  if (r.rest) {
+  // Rest that is taken counts (the lead's decision of 2026-12-08, routine.ts): kept from a stay that had
+  // its whole rest, neglected from one without it or cut short and from a coming home due with none;
+  // at the start, until the first coming home, by the switch.
+  if (r.restKept === null ? r.rest : r.restKept) {
     delta += REST_GAIN;
     s.restNeglect = 0;
   } else {

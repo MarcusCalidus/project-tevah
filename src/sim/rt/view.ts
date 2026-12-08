@@ -64,6 +64,11 @@ export interface RtViewRoutine {
   readonly dueSeason: number;
   /** Whether the family is called, gathered, at its evening or resting, or nothing is under way. */
   readonly stay: StayStage;
+  /**
+   * Whether rest counts as neglected now (yes or no, told in words; not a hidden value): rest that is
+   * taken counts, so the switch may be on while it is not being kept.
+   */
+  readonly restNeglected: boolean;
 }
 
 /**
@@ -174,6 +179,7 @@ function routineView(state: RtState): RtViewRoutine {
     rest: r.rest,
     dueSeason: r.dueSeason,
     stay: r.stay,
+    restNeglected: !(r.restKept === null ? r.rest : r.restKept),
   };
 }
 

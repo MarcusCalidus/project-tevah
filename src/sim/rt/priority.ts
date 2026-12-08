@@ -115,8 +115,10 @@ export function nextStep(w: Working, m: WorkingMember): Step {
     if (m.order?.stage === 'waiting' && m.order.waits !== 'family_home') m.order = { ...m.order, waits: 'family_home' };
     return stay(r.stay === 'evening' ? 'worship' : 'rest');
   }
-  // 3 and 4. Comforting, then talking. They end an errand's time there (the warning is cut short);
-  // an errand still on its way goes back to waiting.
+  // 3 and 4. Comforting, then talking, for the members they call (comfort: everybody; a talk: the
+  // two couples). They end an errand's time there (the warning is cut short); an errand still on its
+  // way goes back to waiting. A member a talk does not call goes on with an errand under way during
+  // the talk; only new errands wait until it is over (errands.ts). That is intended.
   const gathering = gatheringFor(w.base, m.id);
   if (gathering) {
     const e = m.order;

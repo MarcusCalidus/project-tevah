@@ -163,14 +163,19 @@ function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | nul
   const s = w.base;
   const r = s.routine;
   // No errand begins or resumes while the family is called, at home together, at its evening or its
-  // rest, or while a talk or comfort is under way (the lead's decision of 2026-12-08).
+  // rest, or while a talk or comfort is under way (the lead's decision of 2026-12-08). That holds for
+  // every member, also those a talk does not call: their new errands wait. An errand already under way
+  // of a member the talk does not call goes on during the talk (priority.ts breaks off only those it
+  // calls): that is intended.
   if ((r.stay !== 'none' && r.stay !== 'put_off') || gatheringUnderWay(s)) return 'family_home';
   const target = targetFor(w, m, order);
   if (target === null) return 'no_way';
   const there = ticksTo(w, m, target, false);
   const back = there === null ? null : ticksTo(w, { ...m, where: { kind: 'place', hex: target } }, getMap().home, false);
   if (there === null || back === null) return 'no_way';
-  // A coming home put off is due already: an errand begun now could not be back before it.
+  // A coming home put off, or a call at once waiting for an errand, is due already: an errand begun
+  // now could not be back before it.
+  if (r.atOnce) return 'back_too_late';
   const due = r.stay === 'put_off' ? r.callDue : r.dueSeason * SEASON_TICKS;
   if (r.stay === 'put_off' || r.rotation.length > 0 || r.rest) {
     const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;

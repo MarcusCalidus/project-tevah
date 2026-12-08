@@ -56,7 +56,8 @@ export function couplesOf(d: Pick<Disagreement, 'a' | 'b'>): MemberId[] {
 
 /**
  * Whether comforting (everybody) or talking (the two couples) calls a member home, and whether they
- * sit together already. Comforting comes first (rules section 5).
+ * sit together already. Comforting comes first (rules section 5). This is the one place that tells
+ * the members a talk calls from everybody: `gatheringUnderWay` asks for any talk or comfort at all.
  */
 export function gatheringFor(state: Pick<RtState, 'comfort' | 'talk' | 'disagreement'>, id: MemberId): { readonly kind: 'comfort' | 'talk'; readonly together: boolean } | null {
   if (state.comfort && state.comfort.stage !== 'done') return { kind: 'comfort', together: state.comfort.stage === 'together' };
@@ -129,19 +130,20 @@ function takeEvening(r: Mutable<RtRoutine>): RtWorship | null {
 }
 
 /**
- * Calls the family home for the moment `due` (a tick: the calendar's, the `fallow` an evening was put
- * off to, or now, for an evening arranged later): with the evening that was put off, or else the
- * rotation's next evening if one is arranged, and with a rest stay as rest days are set, but none at
- * the start (tick 0: the family has not worked yet). The worship evening counts as kept from this
- * season when one is called. `offCalendar`: an evening arranged later (a coming home put off is off
- * the calendar already).
+ * Calls the family home for the moment `due` (a tick: the calendar's, the `fallow` a coming home was
+ * put off to, or now, for an evening arranged later or rest turned on again while neglected): with the
+ * evening that was put off, or else the rotation's next evening if one is arranged (none for the rest
+ * alone), and with a rest stay as rest days are set, but none at the start (tick 0: the family has not
+ * worked yet). The worship evening counts as kept from this season when one is called. `offCalendar`:
+ * a call at once (a coming home put off is off the calendar already).
  */
 function callHome(r: Mutable<RtRoutine>, due: number, offCalendar: boolean): void {
   r.stay = 'called';
   r.callDue = due;
   r.offCalendar = r.offCalendar || offCalendar;
+  r.atOnce = false;
   r.ends = -1;
-  r.evening = r.evening ?? takeEvening(r);
+  r.evening = r.evening ?? (r.restAlone ? null : takeEvening(r));
   r.withRest = r.rest && due !== 0;
   if (r.evening) r.worshipKept = true;
 }
@@ -175,6 +177,7 @@ function begin(r: Mutable<RtRoutine>, t: number, events: RtEvent[]): void {
   } else {
     r.stay = 'rest';
     r.ends = t + REST_TICKS;
+    r.restKept = true;
   }
   if (t > r.callDue) r.offCalendar = true;
 }
@@ -185,6 +188,8 @@ function endStay(r: Mutable<RtRoutine>, t: number): void {
   r.stay = 'none';
   r.callDue = -1;
   r.offCalendar = false;
+  r.restAlone = false;
+  r.atOnce = false;
   r.ends = -1;
   r.evening = null;
 }
@@ -223,27 +228,40 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
   }
   const busy = (comfort !== null && comfort.stage !== 'done') || talk !== null;
 
-  // The coming home. The lead's decision of 2026-12-08: the family is not called while a member's
-  // errand is under way; everybody works on, and the call comes when that member is home again. So
-  // the family never waits at home for an errand.
+  // The coming home. The lead's decisions of 2026-12-08: the family is not called while a member's
+  // errand is under way; everybody works on. A call at once (an evening arranged later, rest turned
+  // on again while neglected) comes when that member is home again. A coming home on the calendar (or
+  // at the `fallow` a put-off one was moved to) that an errand holds back past its due moment becomes
+  // due at the start of the next `fallow` at or after the moment it can be called, as one put off. If
+  // the member is home before the due moment, the stay is on its date. So the family never waits at
+  // home for an errand, and a late stay never takes a sowing or a harvest.
   const arranged = r.rotation.length > 0;
   const errand = state.members.some(onErrand);
   if (r.stay === 'none') {
     const due = r.dueSeason * SEASON_TICKS;
-    // An evening put off (r.evening kept) is called at its `fallow` even when the arrangement was taken back.
-    if (arranged || r.rest || r.evening !== null) {
-      // A coming home due without an evening: worship is neglected from its season, also while its call waits for an errand.
+    if (r.atOnce) {
+      if (!errand) callHome(r, t, true);
+    } else if (arranged || r.rest || r.evening !== null) {
+      // An evening put off (r.evening kept) is called at its `fallow` even when the arrangement was taken back.
+      // A coming home due without an evening: worship is neglected from its season, also while its call waits.
       if (t >= due && !arranged && r.evening === null) r.worshipKept = false;
-      if ((t >= due || someoneMustSetOff(state, due - t)) && !errand) callHome(r, due, false);
+      if (t > due && !errand) {
+        r.dueSeason = nextFallow(t);
+        r.offCalendar = r.dueSeason !== nextDue(t, false);
+      } else if ((t >= due || someoneMustSetOff(state, due - t)) && !errand) {
+        callHome(r, due, false);
+      }
     } else if (t >= due) {
-      // With both off nobody is called: worship is neglected from the season it would have been due.
+      // With both off nobody is called: worship and rest are neglected from the season it would have been due.
       r.worshipKept = false;
+      r.restKept = false;
       while (r.dueSeason * SEASON_TICKS <= t) r.dueSeason += COMING_HOME_SEASONS;
     }
   }
   if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') {
-    // A coming home due without an evening: worship is neglected from the season it was due.
-    if (r.evening === null && t >= r.callDue) r.worshipKept = false;
+    // A coming home due without an evening: worship is neglected from the season it was due (not for
+    // the rest alone, which rest days turned on again call while an evening may well be arranged).
+    if (r.evening === null && !r.restAlone && t >= r.callDue) r.worshipKept = false;
     // Rules section 7: while a member is cut off from home the evening is put off: nobody is called or
     // held, and the call is taken back if it was made. Once every member has a way, the coming home
     // becomes due at the start of the next `fallow` season that begins at or after that moment (the
@@ -270,10 +288,14 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
       r.stay = 'called';
     }
   } else if (r.stay === 'evening' && t >= r.ends) {
+    // Rest that is taken counts: whether the stay has its rest is settled by the switch now. The
+    // evening of the start has no rest stay and leaves rest counted by the switch.
     if (r.withRest) {
       r.stay = 'rest';
       r.ends = t + REST_TICKS;
+      r.restKept = true;
     } else {
+      if (r.callDue !== 0) r.restKept = false;
       endStay(r, t);
     }
   } else if (r.stay === 'rest' && t >= r.ends) {
@@ -308,7 +330,7 @@ const sameEntry = (a: RtWorship, b: RtWorship): boolean => a.format === b.format
  * arranging one calls the family home at once: it is held as soon as all eight are there, with its
  * rest stay if rest days are on (none at tick 0), and the next coming home is the next on the
  * calendar (`nextDue`, off the calendar). While a member's errand is under way the call waits until
- * that member is home (it becomes due in the current season, off the calendar).
+ * that member is home (`atOnce`).
  */
 export function setWorship(state: RtState, rotation: unknown): { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: RoutineRefusal } {
   if (!Array.isArray(rotation) || !rotation.every(isEntry)) return { ok: false, reason: 'invalid_value' };
@@ -319,13 +341,14 @@ export function setWorship(state: RtState, rotation: unknown): { readonly ok: tr
   const r: Mutable<RtRoutine> = same ? { ...old } : { ...old, rotation: entries, next: 0 };
   const t = state.tick;
   if (entries.length > 0 && !r.worshipKept) {
-    if (r.stay === 'none' && state.members.some(onErrand)) {
-      r.dueSeason = seasonIndexOf(t);
-      r.offCalendar = true;
-    } else if (r.stay === 'none') {
-      callHome(r, t, true);
+    if (r.stay === 'none') {
+      // A rest alone waiting to be called takes the evening with it.
+      r.restAlone = false;
+      if (state.members.some(onErrand)) r.atOnce = true;
+      else callHome(r, t, true);
     } else if ((r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') && r.evening === null) {
       r.evening = takeEvening(r);
+      r.restAlone = false;
       r.worshipKept = true;
       r.callDue = Math.min(r.callDue, t);
       r.offCalendar = true;
@@ -340,21 +363,39 @@ export function setWorship(state: RtState, rotation: unknown): { readonly ok: tr
 }
 
 /**
- * The action `set_rest`. Rest is counted season by season by this switch, as tier 1 counts it (the
- * lead's decision of 2026-12-08, season.ts). Until the rest of a coming home under way has begun, the
- * coming home follows the setting (the evening of the start has no rest stay); a coming home with
- * neither an evening nor rest left is not called any more.
+ * The action `set_rest` (the lead's decision of 2026-12-08: rest that is taken counts; decision 171:
+ * switching rest off shortens the stay and costs unity).
+ * - Until the rest of a coming home under way has begun, the coming home follows the setting (the
+ *   evening of the start has no rest stay); a coming home with neither an evening nor rest left is
+ *   not called any more.
+ * - Switched off during the rest, the rest is cut short: the stay ends, and rest counts as neglected.
+ * - Turned on while rest counts as neglected, the family is called home at once for the rest alone,
+ *   by the rules of any coming home (not while an errand is under way, put off while a member has no
+ *   way home); the season in which that rest is held counts as kept.
+ * At the start, until the first coming home, rest counts by the switch (season.ts).
  */
 export function setRest(state: RtState, on: unknown): { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: RoutineRefusal } {
   if (typeof on !== 'boolean') return { ok: false, reason: 'invalid_value' };
   const r: Mutable<RtRoutine> = { ...state.routine, rest: on };
-  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'evening') {
+  if (r.stay === 'rest' && !on) {
+    r.restKept = false;
+    endStay(r, state.tick);
+  } else if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'evening') {
     r.withRest = on && r.callDue !== 0;
     if (!on && r.evening === null && r.stay !== 'evening') {
       r.stay = 'none';
       r.callDue = -1;
       r.offCalendar = false;
+      r.restAlone = false;
     }
+  } else if (r.stay === 'none' && !on && r.restAlone) {
+    // A rest alone waiting for an errand to end is not called any more.
+    r.atOnce = false;
+    r.restAlone = false;
+  } else if (r.stay === 'none' && on && r.restKept === false && r.evening === null && !r.atOnce) {
+    r.restAlone = true;
+    if (state.members.some(onErrand)) r.atOnce = true;
+    else callHome(r, state.tick, true);
   }
   if (sameRoutine(r, state.routine)) return { ok: true, state };
   return { ok: true, state: { ...state, routine: r } };
