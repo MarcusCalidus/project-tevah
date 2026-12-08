@@ -216,7 +216,13 @@ function errandWaits(): { readonly each: (after: RtState) => void; readonly long
   };
 }
 
-describe('rules section 7 (the lead’s decision of 2026-12-08): the family never waits at home for an errand', () => {
+/*
+ * The lead's decisions of 2026-12-08: no errand begins that could not be back before the next date of
+ * the calendar, whatever the switches, and none while the family is called or together; a call at
+ * once waits until an errand is over. So the family waits at home for an errand only when one overran
+ * a date because its way grew longer (routine.test.ts has that case); in these runs, never.
+ */
+describe('rules section 7 (the lead’s decisions of 2026-12-08): the family waits at home for an errand only when one overran a date', () => {
   it.each([false, true])('waits not a tick over twenty years with errands at random (routine changed at random: %s)', (wild) => {
     const waits = errandWaits();
     busyHousehold(2968, 80, (_, after) => waits.each(after), wild);

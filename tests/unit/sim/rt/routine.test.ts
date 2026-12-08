@@ -610,8 +610,9 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is ta
     // The reviewer's toggle over 12,000 ticks: rest off during each evening on the calendar (ticks
     // 3300, 6900, 10500), on again at the start of the next season. Each stay ends without its rest:
     // rest is neglected from its season (season 11's end counts neglected), and the view says so.
-    // Turned on again while neglected, rest calls the family home at once for the rest alone: the
-    // season of that rest counts as kept. So no rest is skipped without a loss.
+    // Turned on again while neglected, rest calls the family home at once for the rest alone: rest
+    // counts as kept from the end of that rest (the lead's decision of 2026-12-08, third review of step
+    // 20: never from its beginning), here in season 13. So no rest is skipped without a loss.
     const actions: Record<number, RtAction[]> = {};
     for (const due of [DUE, NEXT, NEXT + COMING_HOME_SEASONS * SEASON_TICKS]) {
       actions[due + 10] = [{ type: 'set_rest', on: false }];
@@ -627,13 +628,18 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is ta
     expect(stays.filter(([t]) => t >= DUE && t < DUE + 3 * SEASON_TICKS).map(([, x]) => x)).toEqual(['evening', 'none', 'called', 'rest', 'none']);
     expect(stays.find(([t, x]) => t > DUE && x === 'called')?.[0]).toBe(DUE + SEASON_TICKS);
     const rested = stays.find(([t, x]) => t > DUE + SEASON_TICKS && x === 'rest')?.[0] as number;
+    const restEnd = stays.find(([t, x]) => t > rested && x === 'none')?.[0] as number;
     expect(Math.floor(rested / SEASON_TICKS)).toBe(12);
-    expect(ends[12]).toBe(0);
-    expect(neglected[rested + 1]).toBe(false);
+    expect(restEnd - rested).toBe(REST_TICKS);
+    expect(Math.floor(restEnd / SEASON_TICKS)).toBe(13);
+    // Still neglected while the rest is under way; kept from its end.
+    expect([ends[12], ends[13]]).toEqual([2, 0]);
+    expect(neglected[rested + 1]).toBe(true);
+    expect(neglected[restEnd + 1]).toBe(false);
     // The rest alone holds no evening.
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, DUE, NEXT, NEXT + COMING_HOME_SEASONS * SEASON_TICKS]);
-    // At each of the three stays the same: neglected at the end of its season, kept at the next.
-    expect([ends[23], ends[24], ends[35], ends[36]]).toEqual([1, 0, 1, 0]);
+    // At each of the three stays the same: neglected at the end of its season and the next, kept from the rest's end.
+    expect([ends[23], ends[24], ends[25], ends[35], ends[36], ends[37]]).toEqual([1, 2, 0, 1, 2, 0]);
   });
 
   it('counts the stay without its rest as neglected when rest days are off through a calendar date with an evening arranged', () => {
@@ -689,12 +695,13 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is ta
   });
 });
 
-describe('rules section 7 (the lead’s decision of 2026-12-08): a coming home held back by an errand', () => {
-  it('is due at the start of the next `fallow` when an errand overruns its due moment, and the harvest before it is worked', () => {
+describe('rules section 7 (the lead’s decision of 2026-12-08, third review of step 20): a coming home and an errand that overran its date', () => {
+  it('is called on its date: the others come home and wait, the stay is held when the last of the eight is home, and the next date stays the calendar’s', () => {
     // shem_wife (no role) is sent to warn at settlement 309 at tick 1932, so that she would be home
     // exactly at the due moment (3300). While she warns there, the lower river is closed: her way
-    // home takes 50 ticks more, and she is home after 3300. The family is not called while her errand
-    // is under way; when she is home, the coming home is due at the start of season 15 (fallow).
+    // home takes 49 ticks more. The date does not move: the family is called for 3300 (the farthest
+    // sets off at 3041), waits at home for her, and the evening is held when she is home, at 3349.
+    // Step 20 moved such a coming home to the next `fallow`, a year on; that was the dodge.
     const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend', 'lower_river', 'far_uplands']);
     let s = acting(
       patchRt(base, { stock: { ...base.stock, larder: 5000 } }),
@@ -707,18 +714,29 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): a coming home h
     s = runUntil(s, (x) => member(x, 'shem_wife').order?.stage === 'there');
     s = withRegions(s, { lower_river: 'unsafe' });
     let home = -1;
-    let reaped = 0;
-    const { events, state } = play(s, 15 * SEASON_TICKS + STAY + 5, {}, (before, after) => {
+    const stays: [number, string, number][] = [];
+    const ends: number[] = [];
+    /** The ticks after the due moment at which everybody but her was at home, and those at which somebody else was not. */
+    const waited: number[] = [];
+    const { events, state } = play(s, NEXT + STAY + 5, {}, (before, after) => {
       if (home < 0 && member(after, 'shem_wife').order === null) home = after.tick;
-      if (seasonOfTick(before.tick) === 'harvest') reaped = Math.max(reaped, after.fields.reduce((a, f) => a + f.reaped, 0));
-      // Nobody is called while her errand is under way, or before the fallow it moved to.
-      if (before.tick < 15 * SEASON_TICKS - 900) expect(after.routine.stay, `tick ${before.tick}`).toBe('none');
+      if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay, after.routine.dueSeason]);
+      if (before.tick % SEASON_TICKS === SEASON_TICKS - 1) ends[Math.floor(before.tick / SEASON_TICKS)] = after.restNeglect;
+      if (home < 0 && after.tick > DUE) waited.push(after.members.every((x) => x.id === 'shem_wife' || isHome(after, x.id)) ? after.tick : -after.tick);
     });
-    expect(home).toBeGreaterThan(DUE);
-    expect(play(s, home + 1).state.routine.dueSeason).toBe(15);
-    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([15 * SEASON_TICKS]);
-    expect(reaped).toBeGreaterThan(10);
-    // Kept meanwhile.
+    expect(home).toBe(DUE + 49);
+    // Everybody but her is home and waits from the due moment until she is.
+    expect(waited).toEqual(Array.from({ length: 48 }, (_, k) => DUE + 1 + k));
+    expect(stays.slice(0, 4)).toEqual([
+      [3041, 'called', 11],
+      [home, 'evening', 11],
+      [home + EVENING_TICKS, 'rest', 11],
+      [home + STAY, 'none', 23],
+    ]);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([home, NEXT]);
+    // The evening counts as kept from its call; the first date passed without its rest, which ended
+    // in season 12: season 11 counts rest as neglected, season 12 as kept (rule G).
     expect(state.worshipNeglect).toBe(0);
+    expect([ends[10], ends[11], ends[12]]).toEqual([0, 1, 0]);
   });
 });
