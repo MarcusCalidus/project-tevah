@@ -602,7 +602,7 @@
   "ui.rt.notice.carried_line": "This game was saved by the turn-based version. It runs in real time now, and nothing was lost.",
   "ui.rt.notice.carried_pause": "Pause at the end of each season",
   "ui.rt.notice.carried_ok": "Got it",
-  "ui.rt.saving.keep_failed": "The game isn't being saved yet: the saved game of the turn-based version couldn't be set aside first. It's tried again soon.",
+  "ui.rt.saving.keep_failed": "The game isn't being saved yet: the saved game of the turn-based version couldn't be set aside first. The game will try again soon.",
   "ui.rt.roster.label": "The family: who does what",
   "ui.rt.member.tool_state": "{set}, condition: {condition}",
   "ui.rt.place.woods_toward": "Woods {region_in}, {direction}",
