@@ -415,12 +415,17 @@ export type ActResult = { readonly ok: true; readonly state: RtState } | { reado
 
 /**
  * Result of `checkOrder` (rules section 6, decision 64): the refusal, or the notes the game says
- * before it takes the order.
+ * before it takes the order. Step 22c: `consentFor`, the `threatened` regions the player's yes would be
+ * given for (with the note `region_threatened`; empty without it), in the regions' fixed order: for an
+ * order, the region its place lies in (an `explore` order's point, a settlement).
  */
-export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[] } | { readonly ok: false; readonly reason: OrderRefusal };
+export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: OrderRefusal };
 
 /**
  * Result of `checkRole` (step 21, rules section 4): the refusal, or the notes the game says before
- * it takes the role or zone (`region_threatened`: it is taken only with the player's yes).
+ * it takes the role or zone (`region_threatened`: it is taken only with the player's yes). Step 22c:
+ * `consentFor`, the `threatened` regions the yes would be given for (the regions the zone's land lies
+ * in, which need not be the region of the zone's point; empty without the note), in the regions'
+ * fixed order.
  */
-export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[] } | { readonly ok: false; readonly reason: RoleRefusal };
+export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: RoleRefusal };

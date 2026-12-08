@@ -89,7 +89,7 @@ describe('what the interface reads (rules section 17)', () => {
 
   it('passes the order and role checks through, and the years that can be returned to', async () => {
     const c = await started(harness());
-    expect(c.checkRole('ham', 'farmer', null)).toEqual({ ok: true, notes: [] });
+    expect(c.checkRole('ham', 'farmer', null)).toEqual({ ok: true, notes: [], consentFor: [] });
     expect(c.checkRole('ham', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
     expect(c.checkOrder('noah', { kind: 'explore', x: -1, y: -1 })).toMatchObject({ ok: false });
     expect(c.returnYears()).toEqual([1]);

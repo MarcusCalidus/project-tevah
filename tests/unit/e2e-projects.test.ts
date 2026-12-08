@@ -64,6 +64,12 @@ describe('which browser spec runs in which project', () => {
     expect(projectsOf('rt-controller.spec.ts')).toEqual(['desktop']);
   });
 
+  it('runs the play screen of the game in real time (step 29a) in the gate\'s three sizes, on an upright tablet and in the narrow windows, its compact window on the desktop, and its rotate request on the upright phone', () => {
+    expect(projectsOf('rt-play.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over']);
+    expect(projectsOf('rt-play-compact.spec.ts')).toEqual(['desktop']);
+    expect(projectsOf('rt-rotate.spec.ts')).toEqual(['phone-portrait']);
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);
