@@ -108,7 +108,7 @@ import { Overlay, rimCrossings } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
 import { groundHit, pickGround, pickHex } from './pick.ts';
 import type { GroundPick } from './pick.ts';
-import { GroundMarks, zoneGround, zoneSeed } from './groundmarks.ts';
+import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
 import { demoMarks } from './marks-demo.ts';
 import type { MarksDemo } from './marks-demo.ts';
 import { familyOf } from './figures.ts';
@@ -459,7 +459,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
   // The marks of the game in real time, beside the old ones (groundmarks.ts); nothing is drawn until one is set.
-  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null));
+  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), wornWays(map).beside);
   scene.add(groundMarks.group);
   /** The page's `?marks=` hook (marks-demo.ts): only then are the marks' data attributes written. */
   const marksHook = options.marks;
@@ -909,7 +909,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       container.dataset['herds'] = String(herds.count);
       ark.update(view, lastPlan);
       const plan = ark.current;
-      planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
+      const arkBox = plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null;
+      planning.setArk(arkBox);
+      // The flat diamonds stand clear of that outline and of the line where its fill ends.
+      groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
       container.dataset['figures'] = String(figures.count);
       placeDemo();
       reportMarks();
@@ -1126,6 +1129,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let prevLooks = new Map<number, FieldLook>();
   /** Whether the hook's zone and aim have been set (on the first view). */
   let demoPlaced = false;
+  /** The member's mark as the hook last set it. */
+  let demoMember: MmPoint | null = null;
   /**
    * The hook's marks (marks-demo.ts): the zone and the aim once, on the first view; the member's
    * diamond at its figure's feet whenever the view, the plan or the phase moves the family, as the
@@ -1139,8 +1144,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       viewApi.setZoneMark(demo.zone);
       viewApi.setAimMark(demo.aim);
     }
+    // Only while the member's mark is the hook's own: one set from outside (a test, a picture) stays.
     const now = marksGiven.member;
-    if (!now || now.x !== demo.member.x || now.y !== demo.member.y) viewApi.setMemberMark(demo.member);
+    if (now !== demoMember) return;
+    if (!now || now.x !== demo.member.x || now.y !== demo.member.y) {
+      viewApi.setMemberMark(demo.member);
+      demoMember = marksGiven.member;
+    }
   }
 
   invalidate();

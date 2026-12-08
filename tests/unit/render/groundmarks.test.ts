@@ -1,10 +1,16 @@
 import type { BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { features } from '../../../src/art/features.ts';
+import { PATH_WIDTH } from '../../../src/art/ground.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
 import { hexAtPoint, hexCentre, mapRect, sceneOfMm, unitsOfMm } from '../../../src/render/coords.ts';
 import { shownAt } from '../../../src/render/explored.ts';
 import {
   AIM_DIAMOND,
+  clearOfOutline,
+  DAB_GAP_MIN,
+  DAB_MAX,
+  DAB_MIN,
   diamondSize,
   diamondTriangles,
   FADE_TIME,
@@ -17,15 +23,24 @@ import {
   STROKE_MIN,
   WANDER_MAX,
   WANDER_MIN,
+  WAY_ALONG_DEG,
+  WAY_BESIDE,
   WIDE_MIN,
+  wornWays,
   ZONE_HALF_WIDTH,
+  ZONE_PX,
+  zoneDabPattern,
+  zoneDabs,
+  zoneDrapedStrength,
   zoneGround,
+  zoneHalfWidth,
   zonePlan,
   zoneSeed,
   zoneStrokes,
   zoneWander,
 } from '../../../src/render/groundmarks.ts';
-import type { GroundPoint } from '../../../src/render/groundmarks.ts';
+import type { GroundPoint, OutlineBox } from '../../../src/render/groundmarks.ts';
+import { OUTLINE_PX } from '../../../src/render/groundmarks.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { demoMarks } from '../../../src/render/marks-demo.ts';
 import { pathShape } from '../../../src/render/marks.ts';
@@ -326,6 +341,98 @@ describe('the zone mark', () => {
     }
   });
 
+  it('is uneven over every quarter turn: its distance from the point varies there by at least 0.07 of the reach, so it never reads as arcs of one circle', () => {
+    let least = Infinity;
+    for (let seed = 1; seed <= 400; seed++) {
+      const plan = zonePlan(zoneSeed(seed * 7919, seed * 104729));
+      const n = 720;
+      const rr: number[] = [];
+      for (let i = 0; i < n; i++) rr.push(zoneWander(plan, (i / n) * TAU));
+      for (let i = 0; i < n; i += 2) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let j = 0; j <= n / 4; j++) {
+          const v = rr[(i + j) % n] as number;
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+        }
+        least = Math.min(least, hi - lo);
+      }
+    }
+    expect(least).toBeGreaterThanOrEqual(0.07);
+  });
+
+  it(`is drawn in short, uneven dabs: none longer than ${DAB_MAX * 20} m, with gaps between them, from the same seed every time, and no dab of two strokes meets another`, () => {
+    let dabsSeen = 0;
+    for (const seed of seeds.slice(0, 60)) {
+      const plan = zonePlan(seed);
+      const c = { x: 3, z: 4 };
+      const reach = 2.5;
+      const pattern = zoneDabPattern(c, reach, plan);
+      expect(zoneDabPattern(c, reach, plan)).toEqual(pattern);
+      const lines = zoneStrokes(c, reach, plan, everywhere, ZONE_HALF_WIDTH);
+      const dabs = zoneDabs(c, reach, plan, lines, pattern);
+      // Every stroke is broken: several dabs each.
+      expect(dabs.length).toBeGreaterThan(lines.length * 4);
+      const lengths = new Set<number>();
+      for (const d of dabs) {
+        let len = 0;
+        for (let i = 1; i < d.line.length; i++) len += Math.hypot((d.line[i] as GroundPoint).x - (d.line[i - 1] as GroundPoint).x, (d.line[i] as GroundPoint).z - (d.line[i - 1] as GroundPoint).z);
+        // The longest unbroken dab (measured along it).
+        expect(len).toBeLessThanOrEqual(DAB_MAX + 0.002);
+        lengths.add(Math.round(len * 100));
+        // On the zone's own curve.
+        for (const p of d.line) expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeCloseTo(reach * zoneWander(plan, Math.atan2(p.z - c.z, p.x - c.x)), 9);
+        expect(d.strength).toBeGreaterThan(0);
+        expect(d.strength).toBeLessThanOrEqual(1);
+      }
+      // Uneven: dabs of many lengths.
+      expect(lengths.size).toBeGreaterThan(4);
+      // A gap of at least DAB_GAP_MIN between dabs that follow one another.
+      for (let i = 1; i < dabs.length; i++) {
+        const a = (dabs[i - 1] as { line: GroundPoint[] }).line;
+        const b = (dabs[i] as { line: GroundPoint[] }).line;
+        const end = a[a.length - 1] as GroundPoint;
+        const start = b[0] as GroundPoint;
+        expect(Math.hypot(start.x - end.x, start.z - end.z)).toBeGreaterThan(DAB_GAP_MIN * 0.9);
+      }
+      dabsSeen += dabs.length;
+    }
+    expect(dabsSeen).toBeGreaterThan(60 * 50);
+    expect(DAB_MIN).toBeLessThan(DAB_MAX);
+  });
+
+  it(`is slight: at most ${ZONE_PX.max} px wide on the screen close up and ${ZONE_PX.min} px far out, and fainter close up than far`, () => {
+    // CSS pixels per world unit at 1440×900 at zoom 0, 0.53 and 1 (the planning view), and at 844×390.
+    for (const [ppu, want] of [
+      [866, ZONE_PX.max],
+      [219, 2 * ZONE_HALF_WIDTH * 219],
+      [57, ZONE_PX.min],
+      [572, ZONE_PX.max],
+      [98, ZONE_PX.min],
+      [26.7, ZONE_PX.min],
+    ] as const) {
+      const px = 2 * zoneHalfWidth(ppu) * ppu;
+      expect(px, `${ppu}`).toBeCloseTo(want, 6);
+      expect(px).toBeLessThanOrEqual(ZONE_PX.max + 1e-9);
+      expect(px).toBeGreaterThanOrEqual(ZONE_PX.min - 1e-9);
+    }
+    expect(zoneDrapedStrength(866)).toBeLessThan(zoneDrapedStrength(219));
+    expect(zoneDrapedStrength(219)).toBeLessThanOrEqual(zoneDrapedStrength(57));
+    expect(zoneDrapedStrength(866)).toBeGreaterThan(0.3);
+    // As drawn: zooming in writes the band narrower into the same buffers, no new geometry.
+    const marks = new GroundMarks(heights, 0, everywhere);
+    const home = hexCentre(map, map.home);
+    marks.setCamera(0, 219);
+    marks.setZone({ centre: home, reach: 2.5, seed: 77 });
+    const built = marks.built;
+    marks.setCamera(0, 866);
+    expect(marks.built).toBe(built);
+    expect(2 * marks.zoneHalfWidth * 866).toBeCloseTo(ZONE_PX.max, 6);
+    expect((marks.parts.zone.draped.material as MeshBasicMaterial).opacity).toBeLessThan(0.5);
+    marks.dispose();
+  });
+
   it('has no two strokes that cross or touch, and no stroke that crosses itself', () => {
     const found: string[] = [];
     let pairs = 0;
@@ -350,14 +457,30 @@ describe('the zone mark', () => {
     expect(found).toEqual([]);
   });
 
-  /** The land an outline may not lie on, checked apart from the module's own test: off the map, hidden or in the mist's edge, the river's water, or built ground. */
+  /** The land an outline may not lie on, checked apart from the module's own test: off the map, hidden or in the mist's edge, the river's water, built ground, or a worn path. */
   function forbidden(view: PlayerView): (x: number, z: number) => boolean {
     const rivers = riverCourse(map).rivers;
+    const paths = features(map).paths;
+    const onPath = (x: number, z: number): boolean => {
+      for (const c of paths) {
+        for (let i = 1; i < c.xs.length; i++) {
+          const ax = c.xs[i - 1] as number;
+          const az = c.ys[i - 1] as number;
+          const dx = (c.xs[i] as number) - ax;
+          const dz = (c.ys[i] as number) - az;
+          if (Math.abs(x - ax) > 1 || Math.abs(z - az) > 1) continue;
+          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) < PATH_WIDTH / 2) return true;
+        }
+      }
+      return false;
+    };
     const built = [map.home, map.ark, ...map.arkFootprint, ...map.settlements].map((h) => hexCentre(map, h));
     return (x, z) => {
       if (hexAtPoint(map, x, z) < 0 || !shownAt(map, view, x, z)) return true;
       // Within the hex of home, of the ark's ground or of a settlement (half a unit from its middle).
       if (built.some((c) => Math.hypot(c.x - x, c.z - z) < 0.5)) return true;
+      if (onPath(x, z)) return true;
       for (const river of rivers) {
         for (let i = 1; i < river.length; i++) {
           const a = river[i - 1] as { x: number; y: number; width: number };
@@ -372,7 +495,7 @@ describe('the zone mark', () => {
     };
   }
 
-  it('is never drawn over water, hidden land, the mist’s edge, built ground (home, the ark’s ground, a settlement) or off the map, on the game’s map for zones at many places; there it simply has a gap', () => {
+  it('is never drawn over water, hidden land, the mist’s edge, built ground (home, the ark’s ground, a settlement), a worn path or off the map, on the game’s map for zones at many places; there it simply has a gap', () => {
     for (const fixture of FIXTURES) {
       const view = playerView(fixtureState(fixture));
       const ground = zoneGround(map, view);
@@ -436,6 +559,56 @@ describe('the zone mark', () => {
     expect(wood.drawn).toBeGreaterThan(0.3);
   });
 
+  it('where it meets a worn path it has a gap: it never crosses one as a bar, nor runs along one as a second track', () => {
+    const view = playerView(fixtureState('early'));
+    const ground = zoneGround(map, view);
+    const ways = wornWays(map);
+    const paths = features(map).paths;
+    const nearPath = (x: number, z: number): { d: number; dx: number; dz: number } => {
+      let best = { d: Infinity, dx: 1, dz: 0 };
+      for (const c of paths) {
+        for (let i = 1; i < c.xs.length; i++) {
+          const ax = c.xs[i - 1] as number;
+          const az = c.ys[i - 1] as number;
+          const dx = (c.xs[i] as number) - ax;
+          const dz = (c.ys[i] as number) - az;
+          if (Math.abs(x - ax) > 1.5 || Math.abs(z - az) > 1.5) continue;
+          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+          if (d < best.d) best = { d, dx, dz };
+        }
+      }
+      return best;
+    };
+    const cosAlong = Math.cos((WAY_ALONG_DEG * Math.PI) / 180);
+    let cutAtWays = 0;
+    const centres = map.hexes.filter((h) => (view.explored[h.index] ?? 0) > 0 && (h.terrain === 'forest' || h.terrain === 'field')).map((h) => hexCentre(map, h.index));
+    for (const c of centres) {
+      const plan = zonePlan(zoneSeed(c.x * 20000, c.z * 20000));
+      const lines = zoneStrokes(c, 2.5, plan, ground, ZONE_HALF_WIDTH, ways.beside);
+      const without = zoneStrokes(c, 2.5, plan, zoneGround(map, view), ZONE_HALF_WIDTH);
+      if (lines.flat().length < without.flat().length) cutAtWays++;
+      for (const line of lines) {
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1] as GroundPoint;
+          const b = line[i] as GroundPoint;
+          const n = nearPath(b.x, b.z);
+          // Never on a path or its bank.
+          expect(n.d).toBeGreaterThan(PATH_WIDTH / 2);
+          // Never close beside one and running with it.
+          if (n.d < WAY_BESIDE * 0.95) {
+            const tx = b.x - a.x;
+            const tz = b.z - a.z;
+            const cos = Math.abs(tx * n.dx + tz * n.dz) / ((Math.hypot(tx, tz) || 1) * (Math.hypot(n.dx, n.dz) || 1));
+            expect(cos).toBeLessThanOrEqual(cosAlong + 0.05);
+          }
+        }
+      }
+    }
+    // Some outlines met a path, so the check meant something.
+    expect(cutAtWays).toBeGreaterThan(3);
+  });
+
   it('as the marks draw it: the outline’s strokes are those of zoneStrokes for its ground, made anew only when they change', () => {
     const view = playerView(fixtureState('early'));
     const marks = new GroundMarks(heights, 0, zoneGround(map, null));
@@ -449,15 +622,118 @@ describe('the zone mark', () => {
     marks.refresh(zoneGround(map, view), false);
     expect(marks.built).toBe(built);
     expect(marks.state.zone?.strokes).toBe(marks.strokes.length);
-    // The draped band lies on the land, its soft edges transparent and its core opaque.
+    // The draped dabs lie on the land, with its normals; soft: nothing at either edge, their strength
+    // falling off towards both edges and both ends, never a hard rim.
     const g = marks.parts.zone.draped.geometry;
     const pos = g.getAttribute('position') as BufferAttribute;
     const col = g.getAttribute('color') as BufferAttribute;
+    const nor = g.getAttribute('normal') as BufferAttribute;
     expect(col.itemSize).toBe(4);
+    expect(nor.count).toBe(pos.count);
     for (let i = 0; i < pos.count; i += 7) expect(pos.getY(i)).toBeCloseTo(heights.at(pos.getX(i), pos.getZ(i)) + 0.012, 6);
-    const alphas = new Set<number>();
-    for (let i = 0; i < col.count; i++) alphas.add(col.getW(i));
-    expect([...alphas].sort()).toEqual([0, 1]);
+    for (let i = 0; i < nor.count; i += 11) expect(nor.getY(i)).toBeGreaterThan(0.5);
+    let middling = 0;
+    for (let i = 0; i < col.count; i++) {
+      const a = col.getW(i);
+      expect(a).toBeGreaterThanOrEqual(0);
+      expect(a).toBeLessThanOrEqual(1);
+      // Five rows across: the two edges are clear.
+      if (i % 5 === 0 || i % 5 === 4) expect(a).toBe(0);
+      if (a > 0.05 && a < 0.95) middling++;
+    }
+    expect(middling).toBeGreaterThan(col.count / 4);
+    // Lit as the ground is, and in its shadows; the diamonds and the flat forms are not.
+    const draped = marks.parts.zone.draped as Mesh;
+    expect(draped.receiveShadow).toBe(true);
+    expect((draped.material as { type: string }).type).toBe('MeshStandardMaterial');
+    expect((marks.parts.zone.flat.material as { type: string }).type).toBe('MeshBasicMaterial');
+    expect((marks.parts.member.draped.material as { type: string }).type).toBe('MeshBasicMaterial');
+    marks.dispose();
+  });
+});
+
+describe('the flat diamonds and the ark’s outline in the planning view', () => {
+  const box: OutlineBox = { x0: 8, z0: 6.7, x1: 14, z1: 7.35, fill: 9.5 };
+  const ppu = 57;
+  const px = 1 / ppu;
+
+  /** Whether a flat diamond, drawn at q, touches the outline's line or the fill's line (with the clearance kept). */
+  function touches(q: GroundPoint, extent: number, yaw: number): boolean {
+    const outer = points(diamondTriangles(q.x, q.z, extent - 0.0001, 0, yaw)).slice(0);
+    // The outer diamond's corners and points along its sides.
+    const pts: GroundPoint[] = [];
+    const ax = Math.cos(yaw);
+    const az = Math.sin(yaw);
+    const corners = [
+      { x: q.x + extent * ax, z: q.z + extent * az },
+      { x: q.x + extent * Math.sin(yaw), z: q.z - extent * Math.cos(yaw) },
+      { x: q.x - extent * ax, z: q.z - extent * az },
+      { x: q.x - extent * Math.sin(yaw), z: q.z + extent * Math.cos(yaw) },
+    ];
+    for (let k = 0; k < 4; k++) {
+      const a = corners[k] as GroundPoint;
+      const b = corners[(k + 1) % 4] as GroundPoint;
+      for (let t = 0; t <= 1; t += 0.05) pts.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+    }
+    void outer;
+    const clear = (OUTLINE_PX.clear - 0.01) * px;
+    const line = OUTLINE_PX.line * px;
+    const isOut = pts.every((p) => p.x < box.x0 - clear || p.x > box.x1 + clear || p.z < box.z0 - clear || p.z > box.z1 + clear);
+    const isIn = pts.every((p) => p.x > box.x0 + line + clear && p.x < box.x1 - line - clear && p.z > box.z0 + line + clear && p.z < box.z1 - line - clear);
+    if (!isOut && !isIn) return true;
+    if (isIn && box.fill !== null) {
+      const side = pts.map((p) => Math.sign(p.x - box.fill!));
+      if (!side.every((v) => v === side[0])) return true;
+      if (pts.some((p) => Math.abs(p.x - box.fill!) < (OUTLINE_PX.fill / 2 + OUTLINE_PX.clear - 0.01) * px)) return true;
+    }
+    return false;
+  }
+
+  it('stand clear of the outline and of the fill’s end at the ark’s ends and along both long sides, at yaw 0, 45 and 90, moving as little as needed', () => {
+    for (const spec of [MEMBER_DIAMOND, AIM_DIAMOND]) {
+      const size = diamondSize(spec, ppu);
+      const extent = size.radius + (size.width / 2) * Math.SQRT2;
+      for (const deg of [0, 45, 90]) {
+        const yaw = (deg * Math.PI) / 180;
+        const places: GroundPoint[] = [];
+        // Along both long sides, both ends, the corners and the fill's end, on the line and a little to either side.
+        for (let x = box.x0 - 0.3; x <= box.x1 + 0.3; x += 0.05) for (const z of [box.z0, box.z1, box.z0 + 0.05, box.z1 - 0.05, box.z0 - 0.05, box.z1 + 0.05]) places.push({ x, z });
+        for (let z = box.z0 - 0.3; z <= box.z1 + 0.3; z += 0.03) for (const x of [box.x0, box.x1, box.fill as number, box.x0 + 0.04, box.x1 - 0.04]) places.push({ x, z });
+        for (const p of places) {
+          const q = clearOfOutline(p, extent, yaw, ppu, box);
+          expect(touches(q, extent, yaw), `${deg} degrees at ${p.x.toFixed(2)}, ${p.z.toFixed(2)} moved to ${q.x.toFixed(3)}, ${q.z.toFixed(3)}`).toBe(false);
+          // Never further than the diamond's size and the line's width with its clearance on both sides.
+          expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeLessThanOrEqual(2 * extent + (OUTLINE_PX.line + 2 * OUTLINE_PX.clear) * px + 1e-9);
+          // A diamond that is clear already stays where it is.
+          if (!touches(p, extent, yaw)) expect(q).toEqual(p);
+        }
+      }
+    }
+    // Without an ark there is nothing to keep clear of.
+    expect(clearOfOutline({ x: 8, z: 6.7 }, 0.2, 0, ppu, null)).toEqual({ x: 8, z: 6.7 });
+  });
+
+  it('as the marks draw it: the member’s flat diamond moves off the ark’s outline, its draped one stays at the feet', () => {
+    const marks = new GroundMarks(heights, 0, everywhere);
+    marks.setPlanningScale(ppu);
+    marks.setOutline(box);
+    const at = { x: box.x1, z: (box.z0 + box.z1) / 2 };
+    marks.setMember(at);
+    const flat = marks.parts.member.flat.geometry.getAttribute('position') as BufferAttribute;
+    const draped = marks.parts.member.draped.geometry.getAttribute('position') as BufferAttribute;
+    const middle = (a: BufferAttribute): GroundPoint => {
+      let x = 0;
+      let z = 0;
+      for (let i = 0; i < a.count; i++) {
+        x += a.getX(i);
+        z += a.getZ(i);
+      }
+      return { x: x / a.count, z: z / a.count };
+    };
+    expect(middle(draped).x).toBeCloseTo(at.x, 4);
+    expect(Math.abs(middle(flat).x - at.x)).toBeGreaterThan(0.05);
+    marks.setOutline(null);
+    expect(middle(flat).x).toBeCloseTo(at.x, 4);
     marks.dispose();
   });
 });

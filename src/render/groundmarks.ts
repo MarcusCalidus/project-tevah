@@ -8,20 +8,30 @@
  * - **The aim mark**: the small hollow diamond of a path's end by itself (AIM_DIAMOND, the path end's
  *   size and line, in its paper tone), at the point an errand or a zone is being aimed at. No route
  *   line leads to it (decision 128: the member who walks is the preview).
- * - **The zone mark**: the outline of a work zone round its point at its reach. Soft (a feathered band
- *   whose strokes taper to nothing at both ends), uneven (its distance from the point wanders a little
- *   with a few slow waves), broken into strokes of unequal length with gaps of unequal length, one of
- *   them wide, so that it is never closed and never a ring. All strokes are parts of one curve round
- *   the point whose distance never falls to zero, so no two cross or meet. The curve's form comes from
- *   the zone's point alone (seeded from it, never from `Math.random`) and is the same every time;
- *   where it would lie over water, over land that is not shown or off the map, it simply has a gap,
- *   so its shape tells nothing about hidden land. It has a gap over built ground too (home, the ark's
- *   ground, a settlement), so that it never runs through a house or under the ark, where its faint
- *   seen-through form would lie across a wall or the hull.
+ * - **The zone mark**: the outline of a work zone round its point at its reach, drawn so that it reads
+ *   as a mark and never as a thing on the ground (a worn way on this map is continuous, earth-coloured
+ *   and darker than the grass; this is broken, pale and faint):
+ *   - uneven: its distance from the point wanders with a few slow waves, between WANDER_MIN and
+ *     WANDER_MAX of the reach, so that it never reads as arcs of one circle;
+ *   - broken twice: into strokes of unequal length with gaps of unequal length, one of them wide, so
+ *     that it is never closed and never a ring; and inside each stroke into a run of short, uneven
+ *     dabs (DAB_MIN to DAB_MAX long, DAB_GAP_MIN to DAB_GAP_MAX apart), so that no piece runs on as a band;
+ *   - soft: each dab fades towards both its edges and both its ends, and it is lit as the ground is
+ *     and takes its shadows, so a tree's shadow passes over it;
+ *   - slight: ZONE_PX on the screen at most, and fainter close up than far.
+ *   All strokes are parts of one curve round the point whose distance never falls to zero, so no two
+ *   cross or meet. The curve's form comes from the zone's point alone (seeded from it, never from
+ *   `Math.random`) and is the same every time; where it would lie over water, over land that is not
+ *   shown or off the map, it simply has a gap, so its shape tells nothing about hidden land. It has a
+ *   gap over built ground too (home, the ark's ground, a settlement), so that it never runs through a
+ *   house or under the ark, where its faint seen-through form would lie across a wall or the hull; and
+ *   where it meets a worn path, both where it would cross it and where it would run along it as a
+ *   second track.
  *
  * Both diamonds lie with a corner towards the view whichever way the view faces, so that they read
- * as diamonds at every yaw and none of their sides runs level behind a figure's legs; they keep a
- * least size on the screen (a few pixels drawn as a speck could read as a plus sign, CONTRIBUTING
+ * as diamonds at every yaw and none of their sides runs level behind a figure's legs; in the planning
+ * view they stand clear of the ark's outline and of the line where its fill ends (clearOfOutline), so
+ * that no line runs through a hollow diamond; they keep a least size on the screen (a few pixels drawn as a speck could read as a plus sign, CONTRIBUTING
  * section 3). Each mark exists three times, as the old ones: draped on the land, seen faintly
  * through what stands in front of it, and flat for the planning view. The seen-through form is drawn
  * over everything, figures too, so it fades out towards the people's scale (SEE_THROUGH_PX): close up
@@ -31,8 +41,10 @@
  * into the same buffers: no new geometry, no new fade.
  */
 
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import type { Color } from 'three';
+import { features } from '../art/features.ts';
+import { PATH_WIDTH } from '../art/ground.ts';
 import { riverCourse } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
@@ -178,6 +190,8 @@ export interface ZonePlan {
   readonly waves: readonly Wave[];
   readonly start: number;
   readonly strokes: readonly (readonly [number, number])[];
+  /** The seed of the dabs inside the strokes (zoneDabPattern). */
+  readonly dabSeed: number;
 }
 
 export const STROKE_MIN = 0.07;
@@ -190,19 +204,56 @@ export const GAP_MAX = 0.047;
 export const WIDE_MIN = 0.05;
 export const WIDE_MAX = 0.08;
 /** The outline's distance from its point stays within these shares of the reach (the waves' amplitudes summed). */
-export const WANDER_MIN = 0.8;
-export const WANDER_MAX = 1.2;
+export const WANDER_MIN = 0.7;
+export const WANDER_MAX = 1.3;
+/** Over any quarter turn the outline's distance from its point varies by at least this share of the reach, sampled at 144 points a turn (finely sampled, at least 0.07; tested): it never reads as arcs of one circle. */
+export const WANDER_QUARTER = 0.08;
+
+/** How often the waves may be drawn again for a rounder quarter turn (the last draw stands). */
+const WANDER_TRIES = 24;
+
+/** The least variation of the outline's distance (share of the reach) over any quarter turn, sampled. */
+export function quarterVariation(waves: readonly Wave[]): number {
+  const n = 144;
+  const r: number[] = [];
+  for (let i = 0; i < n; i++) {
+    let v = 1;
+    const ang = (i / n) * TAU;
+    for (const w of waves) v += w.a * Math.sin(w.k * ang + w.phase);
+    r.push(v);
+  }
+  let least = Infinity;
+  for (let i = 0; i < n; i++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let j = 0; j <= n / 4; j++) {
+      const v = r[(i + j) % n] as number;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    least = Math.min(least, hi - lo);
+  }
+  return least;
+}
 
 export function zonePlan(seed: number): ZonePlan {
   const rnd = generator(seed);
-  // Four slow waves (two to five per turn) and two small ripples: a soft, uneven line, never a circle.
-  const waves: Wave[] = [
-    { k: 2, a: 0.04 + 0.03 * rnd(), phase: rnd() * TAU },
-    { k: 3, a: 0.02 + 0.025 * rnd(), phase: rnd() * TAU },
-    { k: 4, a: 0.01 + 0.015 * rnd(), phase: rnd() * TAU },
-    { k: 5, a: 0.01 + 0.015 * rnd(), phase: rnd() * TAU },
-  ];
-  for (const k of [7, 11]) waves.push({ k, a: 0.003 + 0.005 * rnd(), phase: rnd() * TAU });
+  // Four slow waves (two to five per turn), the two slowest strong, and two small ripples: an
+  // uneven line that is visibly not a circle at every zoom, also in the planning view.
+  // Where the waves would happen to cancel over some quarter turn (a stretch that reads as part of a
+  // circle), their phases are drawn again, from the same seed, until no quarter turn is that round.
+  let waves: Wave[] = [];
+  for (let attempt = 0; attempt < WANDER_TRIES; attempt++) {
+    waves = [
+      { k: 2, a: 0.08 + 0.03 * rnd(), phase: rnd() * TAU },
+      { k: 3, a: 0.06 + 0.02 * rnd(), phase: rnd() * TAU },
+      { k: 4, a: 0.03 + 0.015 * rnd(), phase: rnd() * TAU },
+      { k: 5, a: 0.02 + 0.01 * rnd(), phase: rnd() * TAU },
+    ];
+    waves.push({ k: 7, a: 0.008 + 0.006 * rnd(), phase: rnd() * TAU });
+    waves.push({ k: 11, a: 0.004 + 0.004 * rnd(), phase: rnd() * TAU });
+    if (quarterVariation(waves) >= WANDER_QUARTER) break;
+  }
   const start = rnd() * TAU;
   const end = (1 - (WIDE_MIN + (WIDE_MAX - WIDE_MIN) * rnd())) * TAU;
   const strokes: [number, number][] = [];
@@ -219,7 +270,7 @@ export function zonePlan(seed: number): ZonePlan {
     const short = strokes.length % 2 === 1;
     a += len + (short ? GAP_MIN + (GAP_MID - GAP_MIN) * rnd() : GAP_MID + (GAP_MAX - GAP_MID) * rnd()) * TAU;
   }
-  return { waves, start, strokes };
+  return { waves, start, strokes, dabSeed: Math.floor(rnd() * 4294967296) >>> 0 };
 }
 
 /** The outline's distance from its point at an angle, as a share of the reach. */
@@ -239,9 +290,10 @@ const MIN_PIECE = 0.3;
 /**
  * The strokes of a zone's outline round `centre` at `reach` (world units), each a line of points,
  * cut where `keep` says the land is not to be drawn on: there the stroke has a gap that starts CLEAR
- * before it, also where only the band's edge (`halfWidth` to either side) would reach it.
+ * before it, also where only the band's edge (`halfWidth` to either side) would reach it, and where
+ * `beside` says that the curve, running in direction (tx, tz) at a point, runs along a worn way.
  */
-export function zoneStrokes(centre: GroundPoint, reach: number, plan: ZonePlan, keep: (x: number, z: number) => boolean, halfWidth: number): GroundPoint[][] {
+export function zoneStrokes(centre: GroundPoint, reach: number, plan: ZonePlan, keep: (x: number, z: number) => boolean, halfWidth: number, beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null = null): GroundPoint[][] {
   const out: GroundPoint[][] = [];
   const dA = STEP / Math.max(0.05, reach);
   const clearSteps = Math.ceil(CLEAR / STEP);
@@ -258,7 +310,16 @@ export function zoneStrokes(centre: GroundPoint, reach: number, plan: ZonePlan, 
       const x = centre.x + cx * r;
       const z = centre.z + cz * r;
       pts.push({ x, z });
-      ok.push(keep(x, z) && keep(x + cx * side, z + cz * side) && keep(x - cx * side, z - cz * side));
+      // The curve's direction here (d/dθ of the point) and the band's edges across it.
+      const dr = (reach * (zoneWander(plan, ang + 1e-3) - zoneWander(plan, ang - 1e-3))) / 2e-3;
+      const tx = dr * cx - r * cz;
+      const tz = dr * cz + r * cx;
+      const tl = Math.hypot(tx, tz) || 1;
+      const nx = -tz / tl;
+      const nz = tx / tl;
+      let good = keep(x, z) && keep(x + nx * side, z + nz * side) && keep(x - nx * side, z - nz * side);
+      if (good && beside) good = !beside(x, z, tx, tz);
+      ok.push(good);
     }
     // Widen every cut by CLEAR on both sides.
     const clear = ok.map((_, i) => {
@@ -291,25 +352,135 @@ function lengthOf(line: readonly GroundPoint[]): number {
 
 /** How far a stroke's ends taper to nothing, world units (3 m), at most a third of the stroke. */
 const TAPER = 0.15;
-/** Rows across a stroke: the soft edge, the core, the core, the soft edge (shares of the half-width; the core is opaque). */
-const ACROSS = [-1, -0.4, 0.4, 1] as const;
-const ACROSS_ALPHA = [0, 1, 1, 0] as const;
 
 const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
 };
 
-/** A soft band along each stroke, tapering at both ends: positions (x, y, z), colours with alpha (r, g, b, a) and indices. */
-export function strokeRibbons(strokes: readonly (readonly GroundPoint[])[], halfWidth: number, y: (x: number, z: number) => number): { position: Float32Array; color: Float32Array; index: number[] } {
+/** A dab's length and the gap after it, world units (0.9 to 2.2 m, and 0.36 to 0.9 m). */
+export const DAB_MIN = 0.045;
+export const DAB_MAX = 0.11;
+export const DAB_GAP_MIN = 0.018;
+export const DAB_GAP_MAX = 0.045;
+/** Along a dab, the outline is sampled this often (world units: 0.2 m). */
+const DAB_STEP = 0.01;
+
+/** One dab of the pattern: its angles (from the plan's start), its strength and its width, shares. */
+export interface DabSpan {
+  readonly a0: number;
+  readonly a1: number;
+  readonly strength: number;
+  readonly width: number;
+}
+
+/** The outline's point at an angle (from the plan's start). */
+function curveAt(centre: GroundPoint, reach: number, plan: ZonePlan, rel: number): GroundPoint {
+  const ang = plan.start + rel;
+  const r = reach * zoneWander(plan, ang);
+  return { x: centre.x + Math.cos(ang) * r, z: centre.z + Math.sin(ang) * r };
+}
+
+/**
+ * The dabs round the whole turn, as angles from the plan's start, measured along the curve itself:
+ * each DAB_MIN to DAB_MAX long, each gap DAB_GAP_MIN to DAB_GAP_MAX, each with a strength (0.6 to 1)
+ * and a width (0.75 to 1) of its own, all from the plan's dab seed. The strokes and their cuts take
+ * their dabs from this one pattern, so exploring land never moves a dab.
+ */
+export function zoneDabPattern(centre: GroundPoint, reach: number, plan: ZonePlan): DabSpan[] {
+  const rnd = generator(plan.dabSeed);
+  const out: DabSpan[] = [];
+  const dA = 0.001 / Math.max(0.05, reach);
+  let ang = 0;
+  let prev = curveAt(centre, reach, plan, 0);
+  // Walks along the curve by arc length.
+  const walk = (length: number): number => {
+    let s = 0;
+    while (s < length && ang < TAU) {
+      ang += dA;
+      const p = curveAt(centre, reach, plan, ang);
+      s += Math.hypot(p.x - prev.x, p.z - prev.z);
+      prev = p;
+    }
+    return ang;
+  };
+  walk(DAB_GAP_MAX * rnd());
+  while (ang < TAU) {
+    const a0 = ang;
+    const len = DAB_MIN + (DAB_MAX - DAB_MIN) * rnd();
+    const a1 = walk(len);
+    out.push({ a0, a1: Math.min(TAU, a1), strength: 0.6 + 0.4 * rnd(), width: 0.75 + 0.25 * rnd() });
+    walk(DAB_GAP_MIN + (DAB_GAP_MAX - DAB_GAP_MIN) * rnd());
+  }
+  return out;
+}
+
+/** A dab as drawn: its line of points, its strength and width (shares), and how much of it the stroke's end taper leaves (0 to 1). */
+export interface Dab {
+  readonly line: GroundPoint[];
+  readonly strength: number;
+  readonly width: number;
+}
+
+/** Dabs shorter than this after a cut are left out (world units: 0.4 m): no specks. */
+const DAB_LEAST = 0.02;
+
+/**
+ * The dabs of a zone's strokes (zoneStrokes, after the cuts): each piece of a stroke takes the dabs
+ * of the pattern that fall on it, cut at its ends, and fades out over TAPER towards its ends.
+ */
+export function zoneDabs(centre: GroundPoint, reach: number, plan: ZonePlan, pieces: readonly (readonly GroundPoint[])[], pattern: readonly DabSpan[]): Dab[] {
+  const out: Dab[] = [];
+  const rel = (p: GroundPoint): number => {
+    const a = Math.atan2(p.z - centre.z, p.x - centre.x) - plan.start;
+    return ((a % TAU) + TAU) % TAU;
+  };
+  for (const piece of pieces) {
+    if (piece.length < 2) continue;
+    const s0 = rel(piece[0] as GroundPoint);
+    const s1 = rel(piece[piece.length - 1] as GroundPoint);
+    if (s1 <= s0) continue;
+    const pieceLen = lengthOf(piece);
+    const taper = Math.min(TAPER, pieceLen / 3);
+    for (const d of pattern) {
+      if (d.a1 <= s0 || d.a0 >= s1) continue;
+      const a0 = Math.max(s0, d.a0);
+      const a1 = Math.min(s1, d.a1);
+      const p0 = curveAt(centre, reach, plan, a0);
+      const p1 = curveAt(centre, reach, plan, a1);
+      const chord = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+      if (chord < DAB_LEAST) continue;
+      const n = Math.max(2, Math.ceil(chord / DAB_STEP) + 1);
+      const line: GroundPoint[] = [];
+      for (let i = 0; i < n; i++) line.push(curveAt(centre, reach, plan, a0 + ((a1 - a0) * i) / (n - 1)));
+      // The stroke's end taper, at the dab's middle: the dabs fade out towards a stroke's ends.
+      const mid = (a0 + a1) / 2;
+      const along = (pieceLen * (mid - s0)) / (s1 - s0);
+      const end = smoothstep(0, taper, along) * smoothstep(0, taper, pieceLen - along);
+      if (end <= 0.05) continue;
+      out.push({ line, strength: d.strength * end, width: d.width * (0.6 + 0.4 * end) });
+    }
+  }
+  return out;
+}
+
+/** Rows across a dab, as shares of its half-width, and its strength there: soft towards both edges, no hard rim. */
+const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
+const ACROSS_ALPHA = [0, 0.55, 1, 0.55, 0] as const;
+/** A dab fades in and out over this share of its length at each end. */
+const DAB_FADE = 0.35;
+
+/** The ribbons of the dabs: positions (x, y, z), normals, colours with alpha (r, g, b, a) and indices; the same counts for the same dabs at every width. */
+export function dabRibbons(dabs: readonly Dab[], halfWidth: number, y: (x: number, z: number) => number, normal: ((x: number, z: number) => [number, number, number]) | null = null): { position: Float32Array; normal: Float32Array; color: Float32Array; index: number[] } {
   const pos: number[] = [];
+  const nor: number[] = [];
   const col: number[] = [];
   const index: number[] = [];
-  for (const line of strokes) {
+  for (const dab of dabs) {
+    const line = dab.line;
     const n = line.length;
     if (n < 2) continue;
     const len = lengthOf(line);
-    const taper = Math.min(TAPER, len / 3);
     const base = pos.length / 3;
     let s = 0;
     for (let i = 0; i < n; i++) {
@@ -323,13 +494,16 @@ export function strokeRibbons(strokes: readonly (readonly GroundPoint[])[], half
       const tl = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = -(b.z - a.z) / tl;
       const nz = (b.x - a.x) / tl;
-      // Tapered at both ends, and a little fuller and thinner along the way, as a soft hand-drawn stroke.
-      const hw = halfWidth * smoothstep(0, taper, s) * smoothstep(0, taper, len - s) * (0.85 + 0.15 * Math.sin(s * 7 + line.length));
+      const fade = smoothstep(0, DAB_FADE * len, s) * smoothstep(0, DAB_FADE * len, len - s);
+      const hw = halfWidth * dab.width * (0.55 + 0.45 * fade);
+      const alpha = dab.strength * fade;
       ACROSS.forEach((share, k) => {
         const x = p.x + nx * hw * share;
         const z = p.z + nz * hw * share;
         pos.push(x, y(x, z), z);
-        col.push(1, 1, 1, ACROSS_ALPHA[k] as number);
+        const nn = normal ? normal(x, z) : ([0, 1, 0] as [number, number, number]);
+        nor.push(nn[0], nn[1], nn[2]);
+        col.push(1, 1, 1, alpha * (ACROSS_ALPHA[k] as number));
       });
       if (i > 0) {
         const r0 = base + (i - 1) * ACROSS.length;
@@ -338,16 +512,29 @@ export function strokeRibbons(strokes: readonly (readonly GroundPoint[])[], half
       }
     }
   }
-  return { position: new Float32Array(pos), color: new Float32Array(col), index };
+  return { position: new Float32Array(pos), normal: new Float32Array(nor), color: new Float32Array(col), index };
 }
 
-/** The zone's band, half its width, world units: 0.014 (0.28 m; its opaque core 0.11 m); in the planning view at least ZONE_FLAT_PX wide. */
+/** The zone's band, half its width, world units (0.28 m), held on the screen between ZONE_PX.min and ZONE_PX.max wide (CSS pixels). */
 export const ZONE_HALF_WIDTH = 0.014;
-export const ZONE_FLAT_PX = 3;
+export const ZONE_PX = { min: 3, max: 6.5 } as const;
+export const ZONE_FLAT_PX = ZONE_PX.min;
 
-/** The zone's half-width in the planning view at its scale (CSS pixels per world unit): 1.6 times the draped one, and at least ZONE_FLAT_PX wide. */
+/** The zone's half-width at a scale (CSS pixels per world unit): ZONE_HALF_WIDTH, but never wider than ZONE_PX.max nor narrower than ZONE_PX.min on the screen. */
+export function zoneHalfWidth(pxPerUnit: number): number {
+  const ppu = Math.max(1e-6, pxPerUnit);
+  const px = Math.min(ZONE_PX.max, Math.max(ZONE_PX.min, 2 * ZONE_HALF_WIDTH * ppu));
+  return px / 2 / ppu;
+}
+
+/** The zone's half-width in the planning view at its scale: as zoneHalfWidth. */
 export function zoneFlatHalfWidth(planPpu: number): number {
-  return Math.max(ZONE_HALF_WIDTH * 1.6, ZONE_FLAT_PX / 2 / Math.max(1e-6, planPpu));
+  return zoneHalfWidth(planPpu);
+}
+
+/** How strongly the draped outline is drawn at a scale: fainter close up (where it is wide on the screen) than far. */
+export function zoneDrapedStrength(pxPerUnit: number): number {
+  return 0.75 - 0.3 * smoothstep(150, 650, pxPerUnit);
 }
 
 // ----- Where an outline may lie -----
@@ -361,7 +548,72 @@ export function zoneGround(map: GameMap, view: PlayerView | null): (x: number, z
   const shown = shownAtFor(map, view);
   const water = riverWater(map);
   const built = builtGround(map);
-  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z);
+  const ways = wornWays(map);
+  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z) && !ways.on(x, z);
+}
+
+/** Beyond a worn path's edge, how far it counts as the path for an outline that crosses it (world units: 1.2 m). */
+export const WAY_BANK = 0.06;
+/** Within this distance of a worn path's line (world units: 7 m), an outline that runs along it (within WAY_ALONG_DEG) is cut: no second track. */
+export const WAY_BESIDE = 0.35;
+export const WAY_ALONG_DEG = 35;
+
+interface WaySeg {
+  readonly ax: number;
+  readonly az: number;
+  readonly bx: number;
+  readonly bz: number;
+}
+const WAY_CELL = 0.5;
+const wayCache = new WeakMap<GameMap, { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean }>();
+
+/**
+ * The worn paths (art/features.ts) for an outline: `on` where it would cross one (the path's width and
+ * WAY_BANK), `beside` where, running in direction (tx, tz), it would run along one within WAY_BESIDE.
+ */
+export function wornWays(map: GameMap): { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean } {
+  const hit = wayCache.get(map);
+  if (hit) return hit;
+  const cells = new Map<number, WaySeg[]>();
+  const key = (i: number, j: number): number => i * 4096 + j;
+  for (const c of features(map).paths) {
+    for (let i = 0; i + 1 < c.xs.length; i++) {
+      const seg = { ax: c.xs[i] as number, az: c.ys[i] as number, bx: c.xs[i + 1] as number, bz: c.ys[i + 1] as number };
+      const pad = WAY_BESIDE + PATH_WIDTH;
+      for (let ci = Math.floor((Math.min(seg.ax, seg.bx) - pad) / WAY_CELL); ci <= Math.floor((Math.max(seg.ax, seg.bx) + pad) / WAY_CELL); ci++) {
+        for (let cj = Math.floor((Math.min(seg.az, seg.bz) - pad) / WAY_CELL); cj <= Math.floor((Math.max(seg.az, seg.bz) + pad) / WAY_CELL); cj++) {
+          const k = key(ci, cj);
+          const list = cells.get(k);
+          if (list) list.push(seg);
+          else cells.set(k, [seg]);
+        }
+      }
+    }
+  }
+  const near = (x: number, z: number): { d: number; dx: number; dz: number } => {
+    let best = { d: Infinity, dx: 1, dz: 0 };
+    for (const s of cells.get(key(Math.floor(x / WAY_CELL), Math.floor(z / WAY_CELL))) ?? []) {
+      const dx = s.bx - s.ax;
+      const dz = s.bz - s.az;
+      const l2 = dx * dx + dz * dz || 1e-12;
+      const t = Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
+      const d = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t));
+      if (d < best.d) best = { d, dx, dz };
+    }
+    return best;
+  };
+  const cosAlong = Math.cos((WAY_ALONG_DEG * Math.PI) / 180);
+  const ways = {
+    on: (x: number, z: number): boolean => near(x, z).d < PATH_WIDTH / 2 + WAY_BANK,
+    beside: (x: number, z: number, tx: number, tz: number): boolean => {
+      const n = near(x, z);
+      if (n.d >= WAY_BESIDE) return false;
+      const cos = Math.abs(tx * n.dx + tz * n.dz) / ((Math.hypot(tx, tz) || 1) * (Math.hypot(n.dx, n.dz) || 1));
+      return cos > cosAlong;
+    },
+  };
+  wayCache.set(map, ways);
+  return ways;
 }
 
 /** How far round the middle of a place with buildings the ground counts as built (world units: 12 m; it covers the place's hex, with no hex-shaped edge). */
@@ -405,6 +657,92 @@ export function riverWater(map: GameMap): (x: number, z: number) => boolean {
   return test;
 }
 
+// ----- The flat diamonds and the ark's outline -----
+
+/** The ark on the planning view: its footprint (world rectangle) and where its fill ends (world x), as planning.ts draws them. */
+export interface OutlineBox {
+  readonly x0: number;
+  readonly z0: number;
+  readonly x1: number;
+  readonly z1: number;
+  /** Where the fill from the west ends; null when there is no such line (nothing built, or all of it). */
+  readonly fill: number | null;
+}
+
+/** The ark's outline in the planning view: a line this wide inside the footprint (planning.ts), the line where its fill ends this wide, and the clearance kept from both (CSS pixels). */
+export const OUTLINE_PX = { line: 2.5, fill: 1, clear: 1.5 } as const;
+
+/**
+ * Where a flat diamond (its outer corners `extent` from its middle, facing `yaw`) stands clear of the
+ * ark's outline and of the line where its fill ends, at the planning view's scale: the point itself if
+ * it already is (tested on the diamond itself), else the nearest of the points that are, by the
+ * diamond's square bounds, straight out across one of the footprint's sides or into it.
+ */
+export function clearOfOutline(p: GroundPoint, extent: number, yaw: number, planPpu: number, box: OutlineBox | null): GroundPoint {
+  if (!box) return p;
+  const px = 1 / Math.max(1e-6, planPpu);
+  const sup = extent * Math.max(Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw)));
+  const line = OUTLINE_PX.line * px;
+  const clear = OUTLINE_PX.clear * px;
+  const fillHalf = (OUTLINE_PX.fill / 2) * px;
+  const out = { x0: box.x0 - clear - sup, x1: box.x1 + clear + sup, z0: box.z0 - clear - sup, z1: box.z1 + clear + sup };
+  const inner = { x0: box.x0 + line + clear + sup, x1: box.x1 - line - clear - sup, z0: box.z0 + line + clear + sup, z1: box.z1 - line - clear - sup };
+  const fillClear = (q: GroundPoint): boolean => box.fill === null || Math.abs(q.x - box.fill) >= fillHalf + clear + sup;
+  // Whether the diamond itself (not its square bounds) is clear already: wholly outside the footprint
+  // with the clearance (separated along the footprint's sides or the diamond's own), or wholly inside
+  // within the line and clear of the fill's end.
+  const ux = Math.cos(yaw);
+  const uz = Math.sin(yaw);
+  const corners = (q: GroundPoint): GroundPoint[] => [
+    { x: q.x + extent * ux, z: q.z + extent * uz },
+    { x: q.x + extent * uz, z: q.z - extent * ux },
+    { x: q.x - extent * ux, z: q.z - extent * uz },
+    { x: q.x - extent * uz, z: q.z + extent * ux },
+  ];
+  const clearAlready = (q: GroundPoint): boolean => {
+    const cs = corners(q);
+    const bx0 = box.x0 - clear;
+    const bx1 = box.x1 + clear;
+    const bz0 = box.z0 - clear;
+    const bz1 = box.z1 + clear;
+    const boxPts = [
+      { x: bx0, z: bz0 },
+      { x: bx1, z: bz0 },
+      { x: bx1, z: bz1 },
+      { x: bx0, z: bz1 },
+    ];
+    const apart = (nx: number, nz: number): boolean => {
+      const a = cs.map((c) => c.x * nx + c.z * nz);
+      const b = boxPts.map((c) => c.x * nx + c.z * nz);
+      return Math.max(...a) <= Math.min(...b) || Math.min(...a) >= Math.max(...b);
+    };
+    const h = Math.SQRT1_2;
+    if (apart(1, 0) || apart(0, 1) || apart((ux + uz) * h, (uz - ux) * h) || apart((ux - uz) * h, (uz + ux) * h)) return true;
+    const within = cs.every((c) => c.x >= box.x0 + line + clear && c.x <= box.x1 - line - clear && c.z >= box.z0 + line + clear && c.z <= box.z1 - line - clear);
+    if (!within) return false;
+    if (box.fill === null) return true;
+    const f = box.fill;
+    return cs.every((c) => c.x - f >= fillHalf + clear) || cs.every((c) => f - c.x >= fillHalf + clear);
+  };
+  if (clearAlready(p)) return p;
+  const options: GroundPoint[] = [
+    { x: out.x0, z: p.z },
+    { x: out.x1, z: p.z },
+    { x: p.x, z: out.z0 },
+    { x: p.x, z: out.z1 },
+  ];
+  if (inner.x0 <= inner.x1 && inner.z0 <= inner.z1) {
+    const q = { x: Math.min(inner.x1, Math.max(inner.x0, p.x)), z: Math.min(inner.z1, Math.max(inner.z0, p.z)) };
+    if (box.fill !== null && !fillClear(q)) {
+      const off = fillHalf + clear + sup;
+      for (const x of [box.fill - off, box.fill + off]) if (x >= inner.x0 && x <= inner.x1) options.push({ x, z: q.z });
+    } else options.push(q);
+  }
+  let best = options[0] as GroundPoint;
+  for (const o of options) if (Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z)) best = o;
+  return best;
+}
+
 // ----- The meshes -----
 
 interface MarkMeshes {
@@ -433,8 +771,8 @@ export function seeThrough(pxPerUnit: number): number {
 }
 
 const DIAMOND_STRENGTH: Strength = { draped: 0.95, through: 0.32, flat: 0.95 };
-/** The zone's outline is lighter than a diamond: the land shows through it, so that it reads as a mark laid on the land and not as a pale road. */
-const ZONE_STRENGTH: Strength = { draped: 0.62, through: 0.22, flat: 0.9 };
+/** The zone's outline is lighter than a diamond, and its draped form fainter close up (zoneDrapedStrength). */
+const ZONE_STRENGTH: Strength = { draped: 1, through: 0.22, flat: 0.85 };
 
 /** A fade: where it is (0 to 1) and where it goes. */
 class Fade {
@@ -476,8 +814,13 @@ export class GroundMarks {
   private readonly fades = { member: new Fade(), zone: new Fade(), aim: new Fade() };
   private memberAt: GroundPoint | null = null;
   private aimAt: GroundPoint | null = null;
-  private zoneAt: { centre: GroundPoint; reach: number; plan: ZonePlan } | null = null;
+  private zoneAt: { centre: GroundPoint; reach: number; plan: ZonePlan; pattern: DabSpan[] } | null = null;
   private zoneLines: GroundPoint[][] = [];
+  private zoneDabList: Dab[] = [];
+  /** The draped outline's half-width as last built (it follows the scale, zoneHalfWidth). */
+  private zoneHalf = ZONE_HALF_WIDTH;
+  private readonly beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null;
+  private outline: OutlineBox | null = null;
   private zoneKey = '';
   private ground: (x: number, z: number) => boolean;
   private yaw = 0;
@@ -490,10 +833,11 @@ export class GroundMarks {
   /** Geometries made since the marks were built (tests: moving a mark makes none). */
   built = 0;
 
-  constructor(heights: HeightGrid, flatY: number, ground: (x: number, z: number) => boolean) {
+  constructor(heights: HeightGrid, flatY: number, ground: (x: number, z: number) => boolean, beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null = null) {
     this.heights = heights;
     this.flatY = flatY;
     this.ground = ground;
+    this.beside = beside;
     this.zone = this.meshes(tone('paper', 'pale'), 14, false);
     this.aim = this.meshes(tone('paper', 'pale'), 16, true);
     this.member = this.meshes(tone('household', 'base'), 18, true);
@@ -502,8 +846,13 @@ export class GroundMarks {
   }
 
   private meshes(colour: Color, order: number, diamond: boolean): MarkMeshes {
-    const mk = (geometry: BufferGeometry, depthTest: boolean, ro: number): Mesh => {
-      const m = new Mesh(geometry, new MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, toneMapped: false, fog: false, side: DoubleSide }));
+    const mk = (geometry: BufferGeometry, depthTest: boolean, ro: number, lit: boolean): Mesh => {
+      // The zone's outline on the land is lit as the ground is and takes its shadows; the diamonds and every flat form are not.
+      const material = lit
+        ? new MeshStandardMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, roughness: 1, metalness: 0, fog: false, side: DoubleSide })
+        : new MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthTest, depthWrite: false, toneMapped: false, fog: false, side: DoubleSide });
+      const m = new Mesh(geometry, material);
+      m.receiveShadow = lit;
       m.renderOrder = ro;
       m.frustumCulled = false;
       m.visible = false;
@@ -512,7 +861,7 @@ export class GroundMarks {
     const draped = diamond ? diamondGeometry() : new BufferGeometry();
     const flat = diamond ? diamondGeometry() : new BufferGeometry();
     this.built += 2;
-    return { draped: mk(draped, true, order), through: mk(draped, false, order + 1), flat: mk(flat, false, 20 + order) };
+    return { draped: mk(draped, true, order, !diamond), through: mk(draped, false, order + 1, !diamond), flat: mk(flat, false, 20 + order, false) };
   }
 
   /** The member's mark at a point (null: none). Moving it while shown writes into the same buffers and keeps its fade. */
@@ -545,7 +894,8 @@ export class GroundMarks {
     const same = this.zoneAt && this.zoneAt.centre.x === zone.centre.x && this.zoneAt.centre.z === zone.centre.z && this.zoneAt.reach === zone.reach && this.fades.zone.level > 0;
     if (same && this.fades.zone.on) return;
     if (!same) this.fades.zone.level = 0;
-    this.zoneAt = { centre: zone.centre, reach: zone.reach, plan: zonePlan(zone.seed) };
+    const plan = zonePlan(zone.seed);
+    this.zoneAt = { centre: zone.centre, reach: zone.reach, plan, pattern: zoneDabPattern(zone.centre, zone.reach, plan) };
     this.fades.zone.on = true;
     this.zoneKey = '';
     this.buildZone();
@@ -574,11 +924,20 @@ export class GroundMarks {
     if (!turned && !scaled) return;
     this.yaw = yaw;
     this.ppu = pxPerUnit;
-    const through = seeThrough(pxPerUnit);
-    if (through !== this.through) {
-      this.through = through;
-      this.apply();
-    }
+    this.through = seeThrough(pxPerUnit);
+    this.apply();
+    if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
+    if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
+    // The outline's width follows the scale (held in pixels): its places are written again, no new geometry.
+    const half = zoneHalfWidth(pxPerUnit);
+    if (this.zoneAt && Math.abs(half - this.zoneHalf) > this.zoneHalf * 0.05) this.writeDraped(half);
+  }
+
+  /** The ark's outline in the planning view, which the flat diamonds stand clear of (null: none). */
+  setOutline(box: OutlineBox | null): void {
+    const same = box === this.outline || (box && this.outline && box.x0 === this.outline.x0 && box.x1 === this.outline.x1 && box.z0 === this.outline.z0 && box.z1 === this.outline.z1 && box.fill === this.outline.fill);
+    if (same) return;
+    this.outline = box;
     if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
     if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
   }
@@ -618,9 +977,19 @@ export class GroundMarks {
     };
   }
 
-  /** The zone's strokes as drawn now (world units). */
+  /** The zone's strokes as drawn now (world units), after the cuts. */
   get strokes(): readonly (readonly GroundPoint[])[] {
     return this.zoneLines;
+  }
+
+  /** The dabs the strokes are drawn in. */
+  get dabs(): readonly Dab[] {
+    return this.zoneDabList;
+  }
+
+  /** The draped outline's half-width now (world units). */
+  get zoneHalfWidth(): number {
+    return this.zoneHalf;
   }
 
   /** The meshes, for the tests. */
@@ -638,11 +1007,14 @@ export class GroundMarks {
   private placeDiamond(m: MarkMeshes, p: GroundPoint, spec: DiamondSpec): void {
     const near = diamondSize(spec, this.ppu);
     const far = diamondSize(spec, this.planPpu);
+    // In the planning view the diamond stands clear of the ark's outline (clearOfOutline).
+    const flatAt = clearOfOutline(p, far.radius + (far.width / 2) * Math.SQRT2, this.yaw, this.planPpu, this.outline);
     for (const [mesh, size, flat] of [
       [m.draped, near, false],
       [m.flat, far, true],
     ] as const) {
-      diamondTriangles(p.x, p.z, size.radius, size.width, this.yaw, this.scratch);
+      const c = flat ? flatAt : p;
+      diamondTriangles(c.x, c.z, size.radius, size.width, this.yaw, this.scratch);
       const attr = mesh.geometry.getAttribute('position') as BufferAttribute;
       const arr = attr.array as Float32Array;
       for (let i = 0, k = 0; i < DIAMOND_VERTS; i++, k += 3) {
@@ -660,16 +1032,19 @@ export class GroundMarks {
     const z = this.zoneAt;
     if (!z) return;
     const flatHalf = zoneFlatHalfWidth(this.planPpu);
-    const lines = zoneStrokes(z.centre, z.reach, z.plan, this.ground, Math.max(ZONE_HALF_WIDTH, flatHalf));
+    const lines = zoneStrokes(z.centre, z.reach, z.plan, this.ground, Math.max(ZONE_HALF_WIDTH, flatHalf), this.beside);
     const key = lines.map((l) => `${l.length}:${(l[0] as GroundPoint).x.toFixed(4)},${(l[0] as GroundPoint).z.toFixed(4)}`).join('|') + `@${z.centre.x},${z.centre.z},${z.reach},${this.planPpu.toFixed(2)}`;
     this.zoneLines = lines;
     if (key === this.zoneKey) return;
     this.zoneKey = key;
-    const draped = strokeRibbons(lines, ZONE_HALF_WIDTH, (x, zz) => this.heights.at(x, zz) + LIFT);
-    const flat = strokeRibbons(lines, flatHalf, () => this.flatY + 0.002);
-    const make = (r: { position: Float32Array; color: Float32Array; index: number[] }): BufferGeometry => {
+    this.zoneDabList = zoneDabs(z.centre, z.reach, z.plan, lines, z.pattern);
+    this.zoneHalf = zoneHalfWidth(this.ppu);
+    const draped = this.drapedRibbons(this.zoneHalf);
+    const flat = dabRibbons(this.zoneDabList, flatHalf, () => this.flatY + 0.002);
+    const make = (r: { position: Float32Array; normal: Float32Array; color: Float32Array; index: number[] }): BufferGeometry => {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(r.position, 3));
+      g.setAttribute('normal', new BufferAttribute(r.normal, 3));
       g.setAttribute('color', new BufferAttribute(r.color, 4));
       g.setIndex(r.index);
       this.built++;
@@ -681,6 +1056,37 @@ export class GroundMarks {
     this.zone.draped.geometry = g;
     this.zone.through.geometry = g;
     this.zone.flat.geometry = make(flat);
+  }
+
+  /** The draped outline's ribbons at a half-width: on the land, with the land's normals. */
+  private drapedRibbons(half: number): { position: Float32Array; normal: Float32Array; color: Float32Array; index: number[] } {
+    const h = this.heights;
+    const e = 0.02;
+    return dabRibbons(
+      this.zoneDabList,
+      half,
+      (x, zz) => h.at(x, zz) + LIFT,
+      (x, zz) => {
+        const nx = -(h.at(x + e, zz) - h.at(x - e, zz)) / (2 * e);
+        const nz = -(h.at(x, zz + e) - h.at(x, zz - e)) / (2 * e);
+        const l = Math.hypot(nx, 1, nz);
+        return [nx / l, 1 / l, nz / l];
+      },
+    );
+  }
+
+  /** Writes the draped outline again at another half-width, into the same buffers. */
+  private writeDraped(half: number): void {
+    this.zoneHalf = half;
+    const g = this.zone.draped.geometry;
+    const pos = g.getAttribute('position') as BufferAttribute | undefined;
+    const r = this.drapedRibbons(half);
+    if (!pos || pos.array.length !== r.position.length) return;
+    (pos.array as Float32Array).set(r.position);
+    pos.needsUpdate = true;
+    const nor = g.getAttribute('normal') as BufferAttribute;
+    (nor.array as Float32Array).set(r.normal);
+    nor.needsUpdate = true;
   }
 
   private apply(): void {
@@ -697,7 +1103,7 @@ export class GroundMarks {
     };
     show(this.member, this.fades.member.level, DIAMOND_STRENGTH);
     show(this.aim, this.fades.aim.level, DIAMOND_STRENGTH);
-    show(this.zone, this.zoneAt || this.fades.zone.level > 0 ? this.fades.zone.level : 0, ZONE_STRENGTH);
+    show(this.zone, this.zoneAt || this.fades.zone.level > 0 ? this.fades.zone.level : 0, { ...ZONE_STRENGTH, draped: ZONE_STRENGTH.draped * zoneDrapedStrength(this.ppu) });
   }
 
   dispose(): void {
