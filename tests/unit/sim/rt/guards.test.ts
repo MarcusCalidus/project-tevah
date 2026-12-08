@@ -76,7 +76,12 @@ describe('rules sections 7 and 20: no count of worship evenings or warning visit
       expect(visits).toBeLessThanOrEqual(1);
       if (visits === 1) afterVisit.push(snapshot());
       // Unity, the larder and river_bend are held up by the test (the second named event falls on river_bend).
-      s = patchRt(s, { unity: 100, stock: { ...s.stock, larder: 1000 }, regions: s.regions.map((x) => (x.id === 'river_bend' ? { ...x, status: 'safe', changeAt: -1, named: false } : x)) });
+      // Only when one of them has moved: a state the core sealed is taken as it is, one patched is copied
+      // whole on the next tick and its network built anew, which made this test slow; the values are the same.
+      const bend = s.regions.find((x) => x.id === 'river_bend');
+      if (s.unity !== 100 || s.stock.larder !== 1000 || bend?.status !== 'safe' || bend.changeAt !== -1 || bend.named) {
+        s = patchRt(s, { unity: 100, stock: { ...s.stock, larder: 1000 }, regions: s.regions.map((x) => (x.id === 'river_bend' ? { ...x, status: 'safe', changeAt: -1, named: false } : x)) });
+      }
     }
     expect(afterEvening.length).toBeGreaterThanOrEqual(9);
     expect(afterVisit.length).toBe(12);
