@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Vector3 } from 'three';
-import { CameraRig } from '../../../src/render/camera.ts';
+import { CameraRig, yawDelta, yawOf } from '../../../src/render/camera.ts';
 import type { CameraState } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { getMap } from '../../../src/sim/index.ts';
-import { eventTime, Gestures, TAP_TIME } from '../../../src/render/gesture.ts';
+import { eventTime, Gestures, TAP_TIME, TURN_PER_PX, TWIST_DEAD } from '../../../src/render/gesture.ts';
 import type { PointerAt } from '../../../src/render/gesture.ts';
 
 /**
@@ -32,6 +32,8 @@ function setUp(): { g: Gestures; taps: { x: number; y: number }[]; jumps: Camera
     glide: () => {},
     anchor: () => ({ x: 0, y: 0, z: 0 }) as Vector3,
     tap: (x, y) => taps.push({ x, y }),
+    reduced: () => false,
+    spin: () => {},
   });
   return { g, taps, jumps };
 }
@@ -121,8 +123,8 @@ describe('a tap on the map', () => {
 });
 
 /** The real camera over the real map at the tablet's size, with the gestures driving it as the map does (index.ts). */
-function onRealRig(): { g: Gestures; rig: CameraRig; cam: () => CameraState; taps: number[]; anchors: { x: number; y: number }[] } {
-  const rig = new CameraRig(mapRect(getMap()));
+function onRealRig(turn = false): { g: Gestures; rig: CameraRig; cam: () => CameraState; taps: number[]; anchors: { x: number; y: number }[] } {
+  const rig = new CameraRig(mapRect(getMap()), () => 0, { turns: turn });
   rig.resize(1180, 820);
   let cam: CameraState = rig.clamp({ x: 10, z: 7, dist: rig.distOf(0.4) });
   const taps: number[] = [];
@@ -139,6 +141,9 @@ function onRealRig(): { g: Gestures; rig: CameraRig; cam: () => CameraState; tap
       return rig.onPlane(cam, px, py, 0);
     },
     tap: () => taps.push(1),
+    canTurn: turn,
+    reduced: () => false,
+    spin: () => {},
   });
   return { g, rig, cam: () => cam, taps, anchors };
 }
@@ -212,5 +217,160 @@ describe('the gestures move the camera as the fingers do', () => {
     g.up(at(284, 303, 170, 1), false);
     expect(taps).toEqual([]);
     expect(g.count).toBe(0);
+  });
+});
+
+/** Two fingers at `span` px apart round (cx, cy), along the angle `a` (radians, screen y down). */
+function fingers(cx: number, cy: number, span: number, a: number): [{ x: number; y: number }, { x: number; y: number }] {
+  const dx = (Math.cos(a) * span) / 2;
+  const dy = (Math.sin(a) * span) / 2;
+  return [
+    { x: cx - dx, y: cy - dy },
+    { x: cx + dx, y: cy + dy },
+  ];
+}
+
+describe('two fingers where the view may turn (`?turn=1`): pinch, twist and pan apart', () => {
+  it('a pinch zooms by the ratio of the spans after its dead zone, round the point between them', () => {
+    const { g, rig, cam, taps } = onRealRig(true);
+    const before = cam();
+    const between = rig.onPlane(before, 400, 300, 0);
+    g.down(at(300, 300, 100, 1));
+    g.down(at(500, 300, 110, 2));
+    g.move(at(290, 300, 130, 1));
+    g.move(at(590, 300, 140, 2));
+    const after = cam();
+    // The first move (200 to 210 px apart) lies inside the pinch's dead zone and is dropped (gesture.ts PINCH_DEAD); the second zooms.
+    expect(after.dist / before.dist).toBeCloseTo(210 / 300, 5);
+    const p = shown(rig, after, between);
+    expect(p.x).toBeCloseTo(440, 0);
+    expect(p.y).toBeCloseTo(300, 0);
+    expect(taps).toEqual([]);
+  });
+
+  it('a pinch with a little wobble of its angle zooms and does not turn the view', () => {
+    const { g, cam, taps } = onRealRig(true);
+    const before = cam();
+    let t = 100;
+    let [a, b] = fingers(590, 410, 200, 0);
+    g.down(at(a.x, a.y, t, 1));
+    g.down(at(b.x, b.y, (t += 5), 2));
+    for (let i = 1; i <= 20; i++) {
+      // Spread to twice the span, the fingers' line wobbling up to 8 degrees either way.
+      [a, b] = fingers(590, 410, 200 + 10 * i, ((8 * Math.PI) / 180) * Math.sin(i));
+      g.move(at(a.x, a.y, (t += 8), 1));
+      g.move(at(b.x, b.y, (t += 8), 2));
+    }
+    expect(yawOf(cam())).toBe(0);
+    expect(cam().dist).toBeLessThan(before.dist * 0.6);
+    g.up(at(a.x, a.y, (t += 5), 1), false);
+    g.up(at(b.x, b.y, t + 10, 2), false);
+    expect(taps).toEqual([]);
+  });
+
+  it('a twist with a little change of its span turns the view round the point between the fingers and does not zoom', () => {
+    const { g, rig, cam, taps } = onRealRig(true);
+    const before = cam();
+    const between = rig.onPlane(before, 590, 410, 0);
+    let t = 100;
+    let [a, b] = fingers(590, 410, 240, 0);
+    g.down(at(a.x, a.y, t, 1));
+    g.down(at(b.x, b.y, (t += 5), 2));
+    // Twisted clockwise on screen by 60 degrees in steps of 2, the span breathing by up to 5 %.
+    for (let i = 1; i <= 30; i++) {
+      [a, b] = fingers(590, 410, 240 * (1 + 0.05 * Math.sin(i * 0.7)), ((2 * i) * Math.PI) / 180);
+      g.move(at(a.x, a.y, (t += 8), 1));
+      g.move(at(b.x, b.y, (t += 8), 2));
+    }
+    const after = cam();
+    expect(after.dist).toBe(before.dist);
+    // The land turns with the fingers: the view's heading turns the other way, by the twist less its dead zone.
+    const turned = -yawDelta(0, yawOf(after));
+    expect(turned).toBeGreaterThan((60 * Math.PI) / 180 - TWIST_DEAD - (4 * Math.PI) / 180);
+    // (What lay inside the dead zone up to the move before the one that crossed it is dropped: a little less than the dead zone.)
+    expect(turned).toBeLessThanOrEqual((60 * Math.PI) / 180 - TWIST_DEAD + (4 * Math.PI) / 180);
+    // The ground point between the fingers stays between them.
+    const p = shown(rig, after, between);
+    expect(p.x).toBeCloseTo(590, 0);
+    expect(p.y).toBeCloseTo(410, 0);
+    g.up(at(a.x, a.y, (t += 5), 1), false);
+    g.up(at(b.x, b.y, t + 10, 2), false);
+    expect(taps).toEqual([]);
+  });
+
+  it('two fingers moved together pan the map with them, without zoom or turn', () => {
+    const { g, rig, cam, taps } = onRealRig(true);
+    const before = cam();
+    const between = rig.onPlane(before, 590, 410, 0);
+    let t = 100;
+    g.down(at(490, 410, t, 1));
+    g.down(at(690, 410, (t += 5), 2));
+    for (let i = 1; i <= 10; i++) {
+      g.move(at(490 - 6 * i, 410 + 3 * i, (t += 8), 1));
+      g.move(at(690 - 6 * i, 410 + 3 * i, (t += 8), 2));
+    }
+    const after = cam();
+    expect(after.dist).toBe(before.dist);
+    expect(yawOf(after)).toBe(0);
+    const p = shown(rig, after, between);
+    expect(p.x).toBeCloseTo(530, 0);
+    expect(p.y).toBeCloseTo(440, 0);
+    expect(taps).toEqual([]);
+  });
+
+  it('a twist turned the other way after a pinch has started needs more before it turns the view', () => {
+    const { g, cam } = onRealRig(true);
+    let t = 100;
+    let [a, b] = fingers(590, 410, 200, 0);
+    g.down(at(a.x, a.y, t, 1));
+    g.down(at(b.x, b.y, (t += 5), 2));
+    // A pinch starts, then the fingers' line turns by 20 degrees: more than the first dead zone, less than the late one.
+    for (let i = 1; i <= 10; i++) {
+      [a, b] = fingers(590, 410, 200 + 12 * i, ((2 * i) * Math.PI) / 180);
+      g.move(at(a.x, a.y, (t += 8), 1));
+      g.move(at(b.x, b.y, (t += 8), 2));
+    }
+    expect(yawOf(cam())).toBe(0);
+  });
+});
+
+describe('the right mouse button turns the view where it may turn', () => {
+  it('a right-drag sideways turns the view round its ground point and does not move it; its release selects nothing', () => {
+    const { g, cam, taps } = onRealRig(true);
+    const before = cam();
+    const right = (x: number, y: number, t: number): PointerAt => ({ id: 1, type: 'mouse', x, y, t, button: 2 });
+    g.down(right(500, 400, 100));
+    g.move(right(560, 430, 120));
+    g.move(right(600, 380, 140));
+    const after = cam();
+    // A hundred pixels to the right: the heading turns clockwise (towards east) by 40 degrees.
+    expect(yawDelta(0, yawOf(after))).toBeCloseTo(100 * TURN_PER_PX, 9);
+    expect(after.x).toBe(before.x);
+    expect(after.z).toBe(before.z);
+    expect(after.dist).toBe(before.dist);
+    g.move(right(450, 400, 160));
+    expect(yawDelta(0, yawOf(cam()))).toBeCloseTo(-50 * TURN_PER_PX, 9);
+    g.up(right(450, 400, 170), false);
+    expect(taps).toEqual([]);
+    expect(g.count).toBe(0);
+  });
+
+  it('a short right-click without a move selects nothing and moves nothing', () => {
+    const { g, cam, taps } = onRealRig(true);
+    const before = cam();
+    g.down({ id: 1, type: 'mouse', x: 500, y: 400, t: 100, button: 2 });
+    g.up({ id: 1, type: 'mouse', x: 500, y: 400, t: 150, button: 2 }, false);
+    expect(taps).toEqual([]);
+    expect(cam()).toEqual(before);
+  });
+
+  it('a left click still selects after a right-drag', () => {
+    const { g, taps } = onRealRig(true);
+    g.down({ id: 1, type: 'mouse', x: 500, y: 400, t: 100, button: 2 });
+    g.move({ id: 1, type: 'mouse', x: 540, y: 400, t: 120, button: 2 });
+    g.up({ id: 1, type: 'mouse', x: 540, y: 400, t: 130, button: 2 }, false);
+    g.down({ id: 1, type: 'mouse', x: 500, y: 400, t: 200, button: 0 });
+    g.up({ id: 1, type: 'mouse', x: 500, y: 400, t: 250, button: 0 }, false);
+    expect(taps).toEqual([1]);
   });
 });

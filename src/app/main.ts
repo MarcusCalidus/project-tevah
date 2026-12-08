@@ -124,6 +124,7 @@ async function start(app: HTMLElement): Promise<void> {
       const view: MapView = mountMap(container, {
         quality: mapHooks.quality ?? 'auto',
         still: mapHooks.still,
+        turn: mapHooks.turn,
         start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
       });
       // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).

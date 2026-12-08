@@ -1,10 +1,13 @@
 import { expect, test } from './fixtures.ts';
-import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
+import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, signedYaw, touch, twist } from './map-helpers.ts';
 import { openFixture, readAndClose } from './hud-helpers.ts';
 
 test.describe.configure({ timeout: 120_000 });
 
-/** Two fingers on the map, and a finger resting on a round button. Runs only in the projects with a touch screen where the map is shown (playwright.config.ts). */
+/**
+ * Two fingers on the map, and a finger resting on a round button. Runs only in the projects with a touch screen where the map is shown (playwright.config.ts).
+ * Twisting two fingers turns the view only with the page's `?turn=1` (step 23; map-turn.spec.ts has the rest of turning).
+ */
 
 test('two fingers pinching zoom the map and never the page', async ({ page }, testInfo) => {
   await openMapShown(page, testInfo);
@@ -79,4 +82,46 @@ test('a finger that rests on a round button shows its name and does not open its
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.locator('.design-screen')).toBeVisible();
   await session.detach();
+});
+
+test('without ?turn=1 two fingers twisted do not turn the view', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMapShown(page, testInfo, '&zoom=0.3');
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  await twist(page, await centre(page), 70, 75);
+  // Three arrow keys pan at once: once the centre has moved, the twist before them has been handled and drawn.
+  const hex = await data(page, 'centre-hex');
+  await map(page).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  await pageNotZoomedOrScrolled(page);
+});
+
+test('with ?turn=1 two fingers twisted turn the view and keep the zoom, and two fingers pinching zoom and do not turn it', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.4');
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  const c = await centre(page);
+  const zoom = await data(page, 'zoom');
+  // Clockwise on the screen: the land turns with the fingers, so the view's heading turns the other way (west of north).
+  await twist(page, c, 70, 60);
+  await expect.poll(async () => signedYaw(await data(page, 'yaw'))).toBeLessThan(-5);
+  expect(await data(page, 'zoom')).toBe(zoom);
+  expect(await data(page, 'selected')).toBe('');
+  await pageNotZoomedOrScrolled(page);
+  const turned = await data(page, 'yaw');
+  await touch(page, [
+    [
+      { x: c.x - 30, y: c.y },
+      { x: c.x - 120, y: c.y },
+    ],
+    [
+      { x: c.x + 30, y: c.y },
+      { x: c.x + 120, y: c.y },
+    ],
+  ]);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(Number(zoom));
+  expect(await data(page, 'yaw')).toBe(turned);
+  expect(await data(page, 'selected')).toBe('');
+  await pageNotZoomedOrScrolled(page);
 });

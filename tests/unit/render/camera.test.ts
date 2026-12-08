@@ -110,11 +110,12 @@ describe('the map camera', () => {
     expect(screenOf(r, right, mid).x).toBeCloseTo(720 - 0.2 * 1440, -1);
   });
 
-  it('never turns: north stays up at every zoom; the tilt rises to straight down for the planning view', () => {
+  it('facing north (yaw 0, and a state without a yaw) keeps north up at every zoom; the tilt rises to straight down for the planning view', () => {
     const r = rig(1180, 820);
     let last = 0;
     for (let z = 0; z <= 1.0001; z += 0.05) {
       const s = r.clamp({ x: 10, z: 7, dist: r.distOf(z) });
+      expect(s.yaw).toBe(0);
       r.place(s);
       expect(r.camera.rotation.y).toBe(0);
       expect(r.camera.rotation.z).toBe(0);
@@ -137,7 +138,8 @@ describe('the map camera', () => {
     let done = false;
     for (let i = 0; i < 200 && !done; i++) ({ state: s, done } = easeTowards(s, goal, 1 / 60));
     expect(done).toBe(true);
-    expect(s).toEqual(goal);
+    // The place and the distance arrive; the yaw is never eased here (a state without one faces north).
+    expect(s).toEqual({ ...goal, yaw: 0 });
   });
 });
 

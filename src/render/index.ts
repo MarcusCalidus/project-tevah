@@ -19,7 +19,20 @@
  *   view.setPath(hexes)         a path preview through these hexes (dotted, ending in a small hollow
  *                               diamond), or null for none.
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
- *                               a zoom from 0 (closest) to 1 (farthest, the planning view).
+ *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
+ *                               keeps facing the way the player turned it.
+ *   view.canTurn                whether the view may turn at all (MapOptions.turn, the page's
+ *                               `?turn=1`): the interface shows its compass only then. Without it
+ *                               the yaw stays 0 and turnNorth does nothing.
+ *   view.yaw                    which way the view faces now, radians in [0, 2π): 0 north, a quarter
+ *                               turn east (clockwise seen from above). North on screen points
+ *                               `-yaw` from straight up, that is, a compass needle drawn for north is
+ *                               turned by `-yaw` (counterclockwise by the yaw).
+ *   view.facingNorth            whether the view faces north (within half a degree).
+ *   view.turnNorth(opts?)       turns the view back to north the shorter way round, eased over about
+ *                               half a second (camera.ts YawTurn), at once with `instant`, for
+ *                               reduced motion and for a still map. The only turn the renderer makes
+ *                               that is not a gesture or a key: the player asks for it.
  *   view.screenOf(hex)          where a hex's middle is on screen, in CSS pixels of the container, and
  *                               whether it is in view: for the DOM interface to anchor its labels.
  *                               No word is ever drawn in the scene.
@@ -29,7 +42,9 @@
  *   view.setQuality(name)       'low' | 'medium' | 'high'; view.quality is the current one.
  *   view.setPhase(phase)        'day' | 'evening' | 'auto': what the family's figures show (art/family.ts).
  *   view.onHexTapped(fn)        fn(hex) after a short tap or click on the map (never after a drag).
- *   view.onCameraChanged(fn)    fn({ x, z, zoom, planning }) after the camera moved.
+ *   view.onCameraChanged(fn)    fn({ x, z, zoom, planning, yaw, north }) after the camera moved or
+ *                               turned, in the frame that draws it (so a compass follows the view
+ *                               without a frame's delay).
  *   view.stats()                triangles, draw calls, memory: numbers for tuning.
  *   view.dispose()              removes the canvas and frees everything.
  *
@@ -39,7 +54,7 @@
  * For tests the container carries data attributes: `data-map-ready` (first frame drawn),
  * `data-painted` (every sharp picture painted), `data-assets` (the model set, textures and sky loaded,
  * or given up on), `data-selected` (the selected hex index, or empty),
- * `data-zoom` (0 to 1), `data-centre-hex` (the hex under the view's middle), `data-quality`,
+ * `data-zoom` (0 to 1), `data-yaw` (degrees, 0 north, 90 east, one decimal), `data-centre-hex` (the hex under the view's middle), `data-quality`,
  * `data-frames` (frames drawn so far: with nothing moving, it does not change), `data-ark` (the ark's
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
  * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
@@ -50,14 +65,13 @@
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { MIST } from '../art/overlays.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
-import { CameraRig, easeTowards, OpeningView } from './camera.ts';
-import type { CameraState } from './camera.ts';
+import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
 import { hexCentre, mapRect } from './coords.ts';
 import { HeightGrid } from './heights.ts';
 import { MapInput } from './input.ts';
@@ -106,6 +120,12 @@ export interface MapOptions {
   readonly quality?: QualityName | 'auto';
   /** No animation at all and every picture painted before the first frame (for screenshots). */
   readonly still?: boolean;
+  /**
+   * Whether the view may turn round its ground point (the page's `?turn=1`; default false). Until
+   * step 26 has made the models and the art rules right from every side, the camera faces north and
+   * behaves as it did before it could turn, unless this is set.
+   */
+  readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
@@ -117,6 +137,10 @@ export interface CameraInfo {
   readonly z: number;
   readonly zoom: number;
   readonly planning: number;
+  /** Which way the view faces, radians in [0, 2π): 0 north, a quarter turn east. */
+  readonly yaw: number;
+  /** Whether the view faces north (within half a degree). */
+  readonly north: boolean;
 }
 
 export interface RenderStats {
@@ -143,6 +167,14 @@ export interface MapView {
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
+  readonly canTurn: boolean;
+  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). Always 0 where the view may not turn. */
+  readonly yaw: number;
+  /** Whether the view faces north (within half a degree). */
+  readonly facingNorth: boolean;
+  /** Turns the view back to north the shorter way, eased unless `instant`, reduced motion or a still map. */
+  turnNorth(options?: { instant?: boolean }): void;
   screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
   /** What the camera sees now (inview.ts): plain numbers for the controller, which hands them on to the sound. */
   sceneInView(): SceneReport;
@@ -183,15 +215,17 @@ const SHADOW_PROBES: readonly (readonly [number, number])[] = [
 /** How far the sun's shadow camera stands from the point the view looks at, world units. */
 const SUN_DISTANCE = 40;
 /**
- * The sun's shadow camera is turned so that its x axis runs along the land's east-west as seen from
- * the sun: the view's footprint (wide along east-west) then fills its square shadow map with less
- * waste than with the camera's default up, about a sixth more texels on the land at every zoom.
+ * The sun's shadow camera is turned so that its x axis runs along the view's across direction (east
+ * when the view faces north) as seen from the sun: the view's footprint (wide across the view) then
+ * fills its square shadow map with less waste than with the camera's default up, about a sixth more
+ * texels on the land at every zoom. Only the shadow map's own framing turns with the view: the sun
+ * stays where it is, and all shadows fall one way on the land at every yaw.
  */
-const SUN_UP = ((): Vector3 => {
-  const east = new Vector3(1, 0, 0);
-  const across = east.addScaledVector(SUN_DIR, -east.dot(SUN_DIR)).normalize();
-  return new Vector3().crossVectors(SUN_DIR, across).normalize();
-})();
+function sunUp(yaw: number, out: Vector3): Vector3 {
+  const across = new Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+  across.addScaledVector(SUN_DIR, -across.dot(SUN_DIR)).normalize();
+  return out.crossVectors(SUN_DIR, across).normalize();
+}
 /** The zoom the map opens at (home at a middle distance), where every tree and figure is shown in low detail from, and up to which small things cast shadows (camera.ts: the first ZOOM_CLOSE of the range is the people's stretch). */
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
@@ -373,7 +407,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.add(marks.group);
 
   // ----- Camera and input -----
-  const rig = new CameraRig(rect, (x, z) => level.at(x, z));
+  // The camera looks at the smoothed relief and stays clear of the land as drawn (camera.ts CLEARANCE).
+  const turnable = options.turn === true;
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect, turns: turnable });
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
   // Part of the way towards another hex, to frame two places at once (home and the building ground).
@@ -383,8 +419,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     startAt.z += (t.z - startAt.z) * 0.6;
   }
   const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM });
-  let cam: CameraState = { x: startAt.x, z: startAt.z, dist: 10 };
-  let goal: CameraState | null = null;
+  // The camera's state and what is under way (camera.ts): the yaw changes only by the player's input and the turn to north the player asks for.
+  const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: 0 });
   let lastCam = '';
   let width = 1;
   let height = 1;
@@ -397,8 +433,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
     // Until the camera has been moved, the opening view is set again for the new size.
-    cam = opening.afterResize(cam);
-    if (goal) goal = rig.clamp(goal);
+    driver.set(opening.afterResize(driver.state));
     // The zoom and the hex in the middle belong to the size too: report them again on the next frame.
     lastCam = '';
     invalidate();
@@ -406,33 +441,36 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   resize();
 
   const heightAtPoint = (x: number, z: number): number => heights.at(x, z);
-  const planningAmount = (): number => rig.planningOf(cam.dist);
+  const planningAmount = (): number => rig.planningOf(driver.state.dist);
   const pickAt = (px: number, py: number): number => {
     const flat = planningAmount() > 0.5;
-    return pickHex(map, rig.ray(cam, px, py), heightAtPoint, flat ? 0 : null);
+    return pickHex(map, rig.ray(driver.state, px, py), heightAtPoint, flat ? 0 : null);
   };
 
   const tapped = new Set<(hex: number) => void>();
   const moved = new Set<(info: CameraInfo) => void>();
   const input = new MapInput(glCanvas, {
     rig,
-    state: () => cam,
+    state: () => driver.state,
     jump: (s) => {
       opening.release();
-      goal = null;
-      cam = s;
+      driver.jump(s);
       invalidate();
     },
     glide: (s) => {
       opening.release();
-      if (reduced()) {
-        goal = null;
-        cam = rig.clamp(s);
-      } else goal = rig.clamp(s);
+      driver.glide(s, reduced());
+      invalidate();
+    },
+    canTurn: turnable,
+    reduced,
+    spin: (dir, t) => {
+      if (dir !== 0) opening.release();
+      driver.spin(dir, t);
       invalidate();
     },
     // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
-    anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(cam, px, py, 0) : (groundHit(rig.ray(cam, px, py), heightAtPoint) ?? rig.onPlane(cam, px, py, 0))),
+    anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(driver.state, px, py, 0) : (groundHit(rig.ray(driver.state, px, py), heightAtPoint) ?? rig.onPlane(driver.state, px, py, 0))),
     tap: (px, py) => {
       const hex = pickAt(px, py);
       if (hex < 0) return;
@@ -478,8 +516,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
    * map along the sun's direction and draw every tree on it into the shadow map.
    */
   const sunProbe = new OrthographicCamera();
-  sunProbe.up.copy(SUN_UP);
-  sun.shadow.camera.up.copy(SUN_UP);
+  sunUp(0, sunProbe.up);
+  sun.shadow.camera.up.copy(sunProbe.up);
   const corner = new Vector3();
   /** Where the sun's light comes from as drawn (data-sun). */
   const sunSeen = new Vector3();
@@ -489,17 +527,19 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
    * level (no shadow map, so no fitShadow) until step 13b.
    */
   function placeSun(): Vector3 {
-    const tgt = rig.target(cam);
+    const tgt = rig.target(driver.state);
     sun.target.position.copy(tgt);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, SUN_DISTANCE);
     sun.target.updateMatrixWorld();
     return tgt;
   }
   function fitShadow(zoom: number, tgt: Vector3): void {
+    sunUp(driver.yaw, sunProbe.up);
+    sun.shadow.camera.up.copy(sunProbe.up);
     sunProbe.position.copy(sun.position);
     sunProbe.lookAt(tgt);
     sunProbe.updateMatrixWorld(true);
-    const far = cam.dist * 2.2;
+    const far = driver.state.dist * 2.2;
     let x0 = Infinity;
     let x1 = -Infinity;
     let y0 = Infinity;
@@ -507,7 +547,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     let z0 = Infinity;
     let z1 = -Infinity;
     for (const [fx, fy] of SHADOW_PROBES) {
-      const hit = rig.onPlane(cam, fx * width, fy * height, tgt.y);
+      const hit = rig.onPlane(driver.state, fx * width, fy * height, tgt.y);
       if (hit) {
         const dx = hit.x - tgt.x;
         const dz = hit.z - tgt.z;
@@ -550,13 +590,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (disposed) return;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    let moving = false;
-    if (goal) {
-      const step = easeTowards(cam, goal, dt);
-      cam = step.state;
-      if (step.done) goal = null;
-      else moving = true;
-    }
+    let moving = driver.step(dt, now);
+    const cam = driver.state;
     if (marks.step(dt, reduced())) moving = true;
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
@@ -610,15 +645,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     container.dataset['frames'] = String(frames);
     container.dataset['mapReady'] = '1';
     container.dataset['stumps'] = objectsRef.current.stumpsShown;
-    const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)}`;
+    const yaw = driver.yaw;
+    const key = `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)},${yaw.toFixed(5)}`;
     const arkNow = ark.stats();
     container.dataset['ark'] = String(arkNow.triangles);
     container.dataset['arkDetail'] = arkNow.triangles === 0 ? '' : arkNow.far ? 'far' : arkNow.nearBays > 0 ? 'near' : 'low';
     if (key !== lastCam) {
       lastCam = key;
       container.dataset['zoom'] = zoom.toFixed(3);
+      container.dataset['yaw'] = MathUtils.radToDeg(yaw).toFixed(1);
       container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
-      const info = { x: cam.x, z: cam.z, zoom, planning: plan };
+      const info = { x: cam.x, z: cam.z, zoom, planning: plan, yaw, north: facesNorth(yaw) };
       for (const fn of moved) fn(info);
     }
     if (moving) invalidate();
@@ -807,11 +844,22 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (hex < 0 || hex >= map.hexes.length) return;
       opening.release();
       const c = hexCentre(map, hex);
-      const s = rig.clamp({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : cam.dist });
-      if (opts?.instant || reduced()) {
-        goal = null;
-        cam = s;
-      } else goal = s;
+      // The view keeps facing the way the player turned it.
+      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
+      invalidate();
+    },
+    get canTurn(): boolean {
+      return turnable;
+    },
+    get yaw(): number {
+      return driver.yaw;
+    },
+    get facingNorth(): boolean {
+      return facesNorth(driver.yaw);
+    },
+    turnNorth(opts?: { instant?: boolean }): void {
+      opening.release();
+      driver.turnTo(0, opts?.instant === true || reduced());
       invalidate();
     },
     screenOf(hex: number): { x: number; y: number; visible: boolean } | null {
@@ -819,7 +867,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const c = hexCentre(map, hex);
       const plan = planningAmount();
       const y = plan >= 1 ? 0 : heights.at(c.x, c.z);
-      rig.place(cam);
+      rig.place(driver.state);
       const p = rig.project(new Vector3(c.x, y, c.z));
       return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
     },
@@ -829,7 +877,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         map,
         view: lastView,
         rig,
-        cam,
+        cam: driver.state,
         heightAt: heightAtPoint,
         sights: sights.sights,
         drawn: { figures: figures.count > 0, herds: herds.count > 0, smithy: library.fromFile('smithy'), stalls: library.fromFile('stall') },
@@ -881,7 +929,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return () => moved.delete(fn);
     },
     stats(): RenderStats {
-      rig.place(cam);
+      rig.place(driver.state);
       renderer.render(scene, rig.camera);
       const info = renderer.info;
       const ts = terrain.stats();
