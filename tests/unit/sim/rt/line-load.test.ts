@@ -63,8 +63,8 @@ describe('decision 193: nobody carries on a line', () => {
           },
         });
       }
-      // Measured: 9,220 member-ticks on lines in the two campaigns.
-      expect(lineTicks).toBe(9220);
+      // Measured: 8,183 member-ticks on lines in the two campaigns (9,220 before balance pass 4).
+      expect(lineTicks).toBe(8183);
     },
     LONG_PLAY_MS,
   );

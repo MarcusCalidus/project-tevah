@@ -323,13 +323,14 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
     // Rest off from 300 ticks before the first date: its evening is held without its rest, and rest
     // counts as neglected (it counted by the switch before: season 10 already). Rest on again 100 ticks
     // before the date of season 23: the rest alone is called at once and begins when the last member is
-    // home, 50 ticks later; the date comes during it and is called when it is over: its evening 121 ticks
-    // after the date, with its rest. Step 20 set the next date from the rest alone's end, off the
+    // home, 48 ticks later (50 between decision 193 and balance pass 4, 52 before, as the members stood
+    // elsewhere); the date comes during it and is called when it is over: its evening 123 ticks after
+    // the date, with its rest. Step 20 set the next date from the rest alone's end, off the
     // calendar: 23 was skipped, and the evening with it. (Until decision 192 rest was on again 900 ticks
     // before the date, at 6000, and the rest alone began at 6735, when the far feller was home; with a
     // season of 600 ticks he is home earlier, as the date nears, and the rest alone called then ends before it.)
     const { watch, changes } = course(household(SEED), NEXT + 2 * SEASON_TICKS, (s) => (s.tick === DUE - 300 ? acting(s, { type: 'set_rest', on: false }) : s.tick === NEXT - 100 ? acting(s, { type: 'set_rest', on: true }) : s));
-    const begun = NEXT - 50;
+    const begun = NEXT - 48;
     const evening = begun + REST_TICKS + 1;
     expect(changes.filter(([t]) => t > DUE + 200)).toEqual([
       [begun, 'called>rest', 23],

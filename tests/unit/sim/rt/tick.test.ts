@@ -495,7 +495,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // (14a6407a before): a season of 600 ticks, and the actions at the same seasons' ticks. The balance
     // of step 22b (work by task, a load of 45) and decision 193 (straight across the zone) changed it
     // again (ef7ae5e6 before). Decision 194 (the regions' course) leaves it as it is: no region of this
-    // run is held back.
-    expect(fnv1a(JSON.stringify(s))).toBe('3672472c');
+    // run is held back. Balance pass 4 (farming at tier 1's rate, 1.5 for the tar's tasks and storing)
+    // changed it (3672472c before).
+    expect(fnv1a(JSON.stringify(s))).toBe('acd52088');
   });
 });

@@ -529,14 +529,16 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     // 33 to 40 after; the larder's lowest value 28.22, at the end of season 5 (the growing season of
     // year 2, before its harvest). The balance of step 22b (farming 1.5 times as fast) and the lines of
     // decision 193 moved it again: sown 34.1 in year 1 and 44.9 to 56.2 after; the larder's lowest value
-    // 34.92, at the end of season 1 (the growing season of year 1, before its first harvest).
+    // 34.92, at the end of season 1 (the growing season of year 1, before its first harvest). Balance
+    // pass 4 put farming back at tier 1's rate: sown 22.8 in year 1 and 33.0 to 40 after; the larder's
+    // lowest value 27.25, at the end of season 5 (the growing season of year 2, before its harvest).
     const m = sowingAndLarder();
     const { state, events } = play(carefulGame(1), 48 * SEASON_TICKS, {}, m.each);
     expect(state.tick).toBe(48 * SEASON_TICKS);
     expect(m.sown).toHaveLength(12);
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
-    expect(m.lowest.larder).toBeCloseTo(34.92, 2);
-    expect(m.lowest.tick).toBe(2 * SEASON_TICKS);
+    expect(m.lowest.larder).toBeCloseTo(27.25, 2);
+    expect(m.lowest.tick).toBe(6 * SEASON_TICKS);
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick / SEASON_TICKS)).toEqual([0, 11, 23, 35, 47]);
   });
 
@@ -626,9 +628,9 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     expect(state.tick).toBe(48 * SEASON_TICKS);
     expect(m.sown).toHaveLength(12);
     for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
-    // 18.42 before step 22, 14.88 before decision 192, 28.22 before the balance of step 22b; as on
-    // seed 1 (the larder's lowest value comes before the alert).
-    expect(m.lowest.larder).toBeCloseTo(34.92, 2);
+    // 18.42 before step 22, 14.88 before decision 192, 28.22 before the balance of step 22b, 34.92
+    // before balance pass 4; as on seed 1 (the larder's lowest value comes before the alert).
+    expect(m.lowest.larder).toBeCloseTo(27.25, 2);
   });
 });
 
