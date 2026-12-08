@@ -1,5 +1,5 @@
 import { MEMBERS, getMap, rt, rtEngine } from '../../src/sim/index.ts';
-import type { MemberId, RtAction, RtField, RtMember, RtPoint, RtRoleId, RtState, SkillId } from '../../src/sim/index.ts';
+import type { MemberId, RtAction, RtField, RtMember, RtPoint, RtRoleId, RtState, SkillId, StageId } from '../../src/sim/index.ts';
 import { RULES, seasonWork } from './rt-rules.ts';
 import { internals } from './rt-policy.ts';
 
@@ -147,11 +147,22 @@ const fertility = (hex: number): number => map.hexes[hex]?.fertility ?? 0;
 export const cropOf = (f: RtField, care: boolean): number => (f.sown <= 0 ? 0 : f.sown * (1 + f.tended / f.sown) * fertility(f.hex) * (care ? RULES.FIELD_CARE_FACTOR : 1));
 const carried = (s: RtState, cargo: 'logs' | 'raw_tar'): number => s.members.reduce((n, m) => n + (m.load?.cargo === cargo ? m.load.amount : 0), 0);
 const allRawTar = (s: RtState): number => s.stock.rawTar + s.piles.reduce((n, p) => n + p.rawTar, 0) + carried(s, 'raw_tar');
-const builtOf = (s: RtState, material: 'beams' | 'pitch'): number =>
-  rtEngine
-    .view(s)
-    .stages.filter((st) => st.material === material)
-    .reduce((n, st) => n + st.built, 0);
+/**
+ * The stages of each material in build order, by design: what the view lists as `stages` (stageStatus), read
+ * once for a design instead of in a whole view twice a tick (the view also works out every member's outlook).
+ */
+const stagesOf = new Map<string, Record<'beams' | 'pitch', readonly StageId[]>>();
+const builtOf = (s: RtState, material: 'beams' | 'pitch'): number => {
+  const key = JSON.stringify(s.design);
+  let of = stagesOf.get(key);
+  if (!of) {
+    const stages = rtEngine.view(s).stages;
+    of = { beams: stages.filter((st) => st.material === 'beams').map((st) => st.stage), pitch: stages.filter((st) => st.material === 'pitch').map((st) => st.stage) };
+    stagesOf.set(key, of);
+  }
+  // The view's built of a stage is the state's (stageStatus); summed in the same order, from 0.
+  return of[material].reduce((n, stage) => n + s.built[stage], 0);
+};
 
 /** Where a member stands, in words for the table. */
 export function whereOf(m: RtMember): string {

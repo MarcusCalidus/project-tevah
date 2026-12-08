@@ -1,6 +1,6 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
-import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
+import { MEMBERS, REGIONS, ROLES, SKILLS } from '../ids.ts';
 import type { FocusRefusal, MemberId, OrderRefusal, RecallRefusal, RegionId, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
@@ -17,7 +17,7 @@ import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
 import { consentOf, openFor, withoutYes } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
-import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
+import { hexOfMember, isZonePoint, knownZoneLand, zoneKindOf } from './zones.ts';
 
 /**
  * Carries out one action of the player at once, also while the game is paused (rules section 4).
@@ -163,7 +163,7 @@ const sameRegions = (a: readonly RegionId[], b: readonly RegionId[]): boolean =>
  * `threatened` regions not opened for the member in which all the zone's land lies, for which the
  * player's yes is asked (empty when the zone has land elsewhere, or none is threatened).
  */
-type RoleFinding = { readonly ok: false; readonly reason: RoleRefusal } | { readonly ok: true; readonly zone: Point | null; readonly threat: readonly RegionId[] };
+export type RoleFinding = { readonly ok: false; readonly reason: RoleRefusal } | { readonly ok: true; readonly zone: Point | null; readonly threat: readonly RegionId[] };
 
 function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Point | null): RoleFinding {
   const state = w.base;
@@ -181,13 +181,15 @@ function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Poin
   const kind = zoneKindOf(role);
   if (zone === null || kind === null) return { ok: true, zone, threat: [] };
   const land = { timber: state.timber, piles: state.piles, explored: state.explored, regions: state.regions };
+  // Step 22c (rules section 17): the zone's land as the player can know it, from explored land alone,
+  // so that the answer never tells what lies on land not explored (zones.ts `knownZoneLand`).
   // Without the member's yes and order: a new role or zone replaces both, so its land needs a yes of its own.
-  const found = zoneLand(land, kind, zone, openFor(w, withoutYes(m)));
+  const found = knownZoneLand(land, kind, zone, openFor(w, withoutYes(m)));
   if (found.shortfall === null) return { ok: true, zone, threat: [] };
   if (found.shortfall !== 'region_threatened') return { ok: false, reason: found.shortfall };
   // All that is left lies in threatened regions not opened for the member: those are what the yes is for.
   const threatened = state.regions.filter((r) => r.status === 'threatened').map((r) => r.id);
-  const opened = zoneLand(land, kind, zone, threatened).land;
+  const opened = knownZoneLand(land, kind, zone, threatened).land;
   const regions = getMap().hexes;
   const threat = threatened.filter((r) => opened.some((h) => regions[h]?.region === r)).sort();
   return { ok: true, zone, threat };
@@ -196,18 +198,29 @@ function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Poin
 /**
  * Step 21 (rules section 4): whether a role and zone can be given to a member, and what the game says
  * before it is taken: the refusal of `set_role`, or the note `region_threatened` when the zone's land
- * lies only in a `threatened` region the member is not in (`act` takes it only with `confirmed`).
- * Pure, and cheap enough for the interface to ask before it sends the role. For `set_zone`, ask with
- * the member's role.
+ * lies only in a `threatened` region the member is not in (`act` takes it only with `confirmed`),
+ * and the regions that yes would be given for (`consentFor`, step 22c). Pure, and cheap enough for
+ * the interface to ask before it sends the role. For `set_zone`, ask with the member's role.
  */
 export function checkRole(input: RtState, id: MemberId, role: RoleId | null, zone: Point | null): RoleCheck {
+  const found = roleFinding(input, id, role, zone);
+  if (!found.ok) return deepFreeze({ ok: false, reason: found.reason });
+  // Step 22c: the regions the yes would be given for, in the regions' fixed order.
+  const consentFor = REGIONS.filter((r) => found.threat.includes(r));
+  return deepFreeze({ ok: true, notes: found.threat.length > 0 ? ['region_threatened'] : [], consentFor });
+}
+
+/**
+ * Step 22c: what a role and zone come to for a member as `set_role` takes them (`findRole`): refused,
+ * or the zone as it is set and the threatened regions the player's yes opens. `checkRole` and the
+ * outlook of a role (outlook.ts) ask it. Pure.
+ */
+export function roleFinding(input: RtState, id: MemberId, role: RoleId | null, zone: Point | null): RoleFinding {
   const state = owned(input);
   const w = working(state);
   const m = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
-  if (!m) return deepFreeze({ ok: false, reason: 'invalid_value' });
-  const found = findRole(w, m, role, zone);
-  if (!found.ok) return deepFreeze({ ok: false, reason: found.reason });
-  return deepFreeze({ ok: true, notes: found.threat.length > 0 ? ['region_threatened'] : [] });
+  if (!m) return { ok: false, reason: 'invalid_value' };
+  return findRole(w, m, role, zone);
 }
 
 /**

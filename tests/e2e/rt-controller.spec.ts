@@ -5,7 +5,7 @@ import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
 
 /**
- * The controller of the game in real time behind `?rt=1` (step 28): the bare screen carries the controller's state as data
+ * The controller of the game in real time behind `?rt=1` (step 28): the screen's root carries the controller's state as data
  * attributes on `.rt-screen` (`data-rt-tick`, `-running`, `-speed`, `-paused-by`, `-saving`, `-status`, `-ready`), and
  * `window.__tevahRt` drives it. No test waits for a fixed time: each waits on an attribute. Without `?rt=1` the page is the
  * turn-based game as before. Runs on `desktop` only (playwright.config.ts): it tests the controller, not a layout.
@@ -30,13 +30,14 @@ test('without ?rt=1 the page is the turn-based game: its title, and no hooks of 
   await expect(screen(page)).toHaveCount(0);
 });
 
-test('with ?rt=1 the page is ready and paused at tick 0, shows no text, and step moves the tick and stops at the first pause', async ({ page }) => {
+test('with ?rt=1 the page is ready and paused at tick 0 with the play screen of step 29a, and step moves the tick and stops at the first pause', async ({ page }) => {
   await openRt(page);
   await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
   await expect(screen(page)).toHaveAttribute('data-rt-status', 'playing');
-  expect(await page.locator('body').innerText()).toBe('');
+  // Step 29a mounted the play screen into the root (its own tests are rt-play.spec.ts): the root keeps its attributes.
+  await expect(page.locator('.rt-screen .rt-play')).toBeVisible();
   // The first tick tells that the hull's design must be set, which pauses: step(100) runs one tick.
   const first = await page.evaluate(() => (window as Window).__tevahRt?.step(100));
   expect(first).toMatchObject({ ran: 1, tick: 1, stoppedBy: [{ cause: 'event', event: { id: 'design_needed' } }] });

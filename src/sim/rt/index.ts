@@ -35,9 +35,11 @@ import { checkOrder } from './errands.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
 import { newRtGame } from './newgame.ts';
+import { outlook } from './outlook.ts';
 import { tick } from './tick.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import { view } from './view.ts';
+import { workPlaceOf, zoneKindOf, zoneRuleOf } from './zones.ts';
 
 /** The state, its members and regions, the routine, the events, the player's actions and the results. */
 export type {
@@ -64,9 +66,12 @@ export type {
   RoleCheck,
 } from './types.ts';
 export type { RtView, RtViewAlert, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
+export type { RtFoodForecast } from './food.ts';
+export type { RtOutlookAmount, RtOutlookResult, RtRoleOutlook } from './outlook.ts';
 export type { RtCampaign, RtCampaignActResult, RtCampaignTickResult, RtRestorePoint, RtSuggestion } from './campaign.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
+export type { ZoneKind, ZoneRule } from './zones.ts';
 export type {
   RtEventId,
   RoleId,
@@ -102,6 +107,10 @@ export type {
  *   order is taken), STAY_STAGES (where the coming home stands), GATHERING_STAGES (talking,
  *   comforting) and ROUTINE_REFUSALS; step 21: ROLE_NOTES (what is said before a role or zone is
  *   taken) and RECALL_REFUSALS.
+ * - Step 22c, what a role takes (rules sections 4 and 5): zoneRuleOf(role) (whether it works in a zone:
+ *   `needed`, `optional`, `fields` or `none`), zoneKindOf(role) (the land its zone takes in: `wood`,
+ *   `tar`, `fields`, `piles`, or null), workPlaceOf(role) (the hex a role without a zone works at: the
+ *   `ark` hex, or `home` for the storekeeper; null for a role with a zone).
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -135,6 +144,9 @@ export const rt = Object.freeze({
   ROUTINE_REFUSALS,
   ROLE_NOTES,
   RECALL_REFUSALS,
+  zoneRuleOf,
+  zoneKindOf,
+  workPlaceOf,
 });
 
 /**
@@ -149,7 +161,11 @@ export const rt = Object.freeze({
  *   the notes to say before it is taken (decision 64; step 21: `region_threatened`, when it is taken
  *   only with the player's yes, `confirmed`). The controller asks it for the interface.
  * - checkRole(state, member, role, zone): pure; step 21: the same for a role and its zone.
- * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen.
+ * - outlook(state, member, role, zone): pure; step 22c: what the role with that zone would bring the
+ *   member in a season at the present pace (RtRoleOutlook), the answer the view's `brings` gives once
+ *   the role is given; refused as `checkRole` refuses. It reads only what the view shows.
+ * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen. Step
+ *   22c: with the food forecast (`food`) and each member's `brings`.
  * Step 21, the campaign with its restore points (rules section 13) and its saves (section 18):
  * - newRtCampaign(seed): a campaign at tick 0 (RtCampaign); the controller holds it.
  * - tickCampaign(campaign): pure; one tick later, a season's and a year's start kept as restore
@@ -168,6 +184,7 @@ export const rtEngine = Object.freeze({
   act,
   checkOrder,
   checkRole,
+  outlook,
   view,
   newRtCampaign,
   tickCampaign,
