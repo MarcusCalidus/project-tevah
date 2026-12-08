@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCreditLinks, checkCredits, isCcBy } from '../assets/credits.ts';
+import { checkCreditLinks, checkCredits, checkCreditsModule, isCcBy } from '../assets/credits.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
@@ -767,6 +767,7 @@ export function checkAssets(root: string): string[] {
     ...(existsSync(e2e) ? checkBuild(e2e, root) : []),
     ...checkSource(root),
     ...checkCredits(root),
+    ...checkCreditsModule(root),
     ...checkCreditLinks(root),
   ];
 }
