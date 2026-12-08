@@ -1070,6 +1070,9 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o + 3] = s.mat === MAT.bed ? PLANNING_WATER_ALPHA : 255;
 }
 
+/** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
+const PLANNING_SITE_WAVE = 0.5;
+
 /** The planning picture's alpha on the river (255 elsewhere). */
 export const PLANNING_WATER_ALPHA = 128;
 
@@ -1103,17 +1106,16 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
     case 'home':
       if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
       break;
-    case 'ark': {
-      const g = buildingGround(model.map);
-      if (g && outsideGround(g, wx, wy) < 0.03) s.mat = MAT.site;
-      break;
-    }
     case 'tarpit':
       if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
       break;
     default:
       break;
   }
+  // The building ground on whatever hex it reaches, as on the land (sampleGround), with the land's
+  // wandering edge without its finest wander: no straight end and no corner of a hex.
+  const g = buildingGround(model.map);
+  if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && siteEdge(g, wx, wy, PLANNING_SITE_WAVE) < 0) s.mat = MAT.site;
   const river = f.riverNear[own] ?? [];
   if (river.length > 0) {
     nearest(f.river, river, wx, wy, near);

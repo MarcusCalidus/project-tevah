@@ -484,6 +484,11 @@ export function patchWater(material: Material): void {
   };
 }
 
+/** How much further into shown land the planning view's mist edge reaches than the land's (field value, world units): a softer edge. */
+export const PLANNING_MIST_SOFT = 0.18;
+/** Over how much of shown land (field value) the river's band eases into the mist before it reaches it. */
+export const PLANNING_RIVER_EASE = 0.4;
+
 /**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
  * manner, over its picture. `planningFields(p, c, a)` lays them on the colour `c` (linear) at ground
@@ -509,7 +514,14 @@ vec3 planningFields(vec2 p, vec3 c, float a) {
   c = mix(c, uThreat, min(1.0, f.g * ${((THREAT_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
   c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
-  return mix(c, uMist, mistCoverAt(p, f, 0.0));
+  // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown
+  // land; full where the land's is), and the river eased into it over its last stretch, so its band
+  // does not end in a cut at the mist.
+  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p);
+  float cover = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_MIST_SOFT).toFixed(4)}, mv);
+  float river = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0);
+  float eased = (1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_RIVER_EASE).toFixed(4)}, mv)) * river;
+  return mix(c, uMist, max(cover, eased));
 }
 `;
 
