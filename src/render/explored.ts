@@ -9,7 +9,8 @@
  * set of flags, and the renderer draws the very same numbers (overlay.ts).
  */
 
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GroundView } from '../art/ground-view.ts';
+import type { GameMap } from '../sim/index.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { clearOfMist, decodeMist, FIELD_RES, groundFields, MIST_CLEAR, MIST_DRIFT, STAND_MARGIN, TONGUE_SCALE } from './fields.ts';
 import { riverCourse } from '../art/placement.ts';
@@ -17,20 +18,20 @@ import type { GroundFields } from './fields.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 
 /** Whether things on hex `hex` are drawn for this view (no view yet: only home and the building ground). */
-export function shownHex(map: GameMap, view: PlayerView | null, hex: number): boolean {
+export function shownHex(map: GameMap, view: GroundView | null, hex: number): boolean {
   // Home and the ark's whole footprint are explored from the start (tier1-rules section 2).
   if (hex === map.home || hex === map.ark || footprint(map).has(hex)) return true;
   return hex >= 0 && (view?.explored[hex] ?? 0) > 0;
 }
 
 /** A region's state as the map shows it on a hex of this view. */
-function stateOf(map: GameMap, view: PlayerView | null): (hex: number) => 'safe' | 'threatened' | 'unsafe' {
+function stateOf(map: GameMap, view: GroundView | null): (hex: number) => 'safe' | 'threatened' | 'unsafe' {
   const status = new Map<string, 'safe' | 'threatened' | 'unsafe'>((view?.regions ?? []).map((r) => [r.id, r.status]));
   return (hex) => status.get(map.hexes[hex]?.region ?? '') ?? 'safe';
 }
 
 /** The flags the fields are made from, as one key: per hex, hidden, or shown and the region's state. */
-function flagsKey(map: GameMap, view: PlayerView | null): string {
+function flagsKey(map: GameMap, view: GroundView | null): string {
   const state = stateOf(map, view);
   let key = '';
   for (let h = 0; h < map.hexes.length; h++) key += shownHex(map, view, h) ? (state(h) === 'safe' ? 's' : state(h) === 'threatened' ? 't' : 'u') : '.';
@@ -42,10 +43,10 @@ const made = new WeakMap<GameMap, { key: string; fields: GroundFields }[]>();
 const KEEP = 6;
 
 /** The fields last found for a view object (a view is plain data that is not changed once made). */
-const byView = new WeakMap<GameMap, WeakMap<PlayerView, GroundFields>>();
+const byView = new WeakMap<GameMap, WeakMap<GroundView, GroundFields>>();
 
 /** The mist and the washes for a view (fields.ts), made once per set of flags. */
-export function fieldsFor(map: GameMap, view: PlayerView | null): GroundFields {
+export function fieldsFor(map: GameMap, view: GroundView | null): GroundFields {
   let views = byView.get(map);
   if (!views) byView.set(map, (views = new WeakMap()));
   const seen = view ? views.get(view) : undefined;
@@ -55,7 +56,7 @@ export function fieldsFor(map: GameMap, view: PlayerView | null): GroundFields {
   return fields;
 }
 
-function fieldsForFlags(map: GameMap, view: PlayerView | null): GroundFields {
+function fieldsForFlags(map: GameMap, view: GroundView | null): GroundFields {
   const key = flagsKey(map, view);
   let list = made.get(map);
   if (!list) made.set(map, (list = []));
@@ -73,7 +74,7 @@ function fieldsForFlags(map: GameMap, view: PlayerView | null): GroundFields {
  * The same for a ground point (scene x, z): its hex is shown, and the point lies clear of the mist
  * at every phase of its drift, with room for a thing's own footprint (fields.ts `clearOfMist`).
  */
-export function shownAt(map: GameMap, view: PlayerView | null, x: number, z: number): boolean {
+export function shownAt(map: GameMap, view: GroundView | null, x: number, z: number): boolean {
   const hex = hexAtPoint(map, x, z);
   if (!shownHex(map, view, hex)) return false;
   const f = fieldsFor(map, view);
@@ -84,7 +85,7 @@ export function shownAt(map: GameMap, view: PlayerView | null, x: number, z: num
 const clearHexes = new WeakMap<GroundFields, Uint8Array>();
 
 /** Whether every point of shown hex `hex` lies clear of the mist (`shownKey` 'e'), remembered per field picture. */
-function allClear(map: GameMap, view: PlayerView | null, f: GroundFields, hex: number): boolean {
+function allClear(map: GameMap, view: GroundView | null, f: GroundFields, hex: number): boolean {
   let known = clearHexes.get(f);
   if (!known) {
     known = new Uint8Array(map.hexes.length);
@@ -95,7 +96,7 @@ function allClear(map: GameMap, view: PlayerView | null, f: GroundFields, hex: n
 }
 
 /** `shownAt` for one view, as a function: for placing people, who ask about many points. */
-export function shownAtFor(map: GameMap, view: PlayerView | null): (x: number, z: number) => boolean {
+export function shownAtFor(map: GameMap, view: GroundView | null): (x: number, z: number) => boolean {
   const fields = fieldsFor(map, view);
   return (x: number, z: number): boolean => {
     const hex = hexAtPoint(map, x, z);
@@ -110,7 +111,7 @@ export function shownAtFor(map: GameMap, view: PlayerView | null): (x: number, z
  * be placed again when this changes, also when only land nearby changed: going back to an earlier
  * year hides land again, and what stood near it would then stand in its mist; exploring frees it.
  */
-export function shownKey(map: GameMap, view: PlayerView | null, hex: number): string {
+export function shownKey(map: GameMap, view: GroundView | null, hex: number): string {
   if (!shownHex(map, view, hex)) return 'u';
   const f = fieldsFor(map, view);
   const c = hexCentre(map, hex);

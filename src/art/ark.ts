@@ -16,6 +16,7 @@
  * before the player has chosen it.
  */
 
+import type { GroundView } from './ground-view.ts';
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
 import { coverKey, hiddenByTrees } from './sight.ts';
@@ -808,7 +809,7 @@ export interface SiteWork {
  * top, facing the wall (never in front of the staging's rails); the tar boilers on both sides of the
  * pot.
  */
-export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWork(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   // A pure function of the map, what `siteKey` reads of the view and the stations in use: worked out
   // once per key (a new view object each tick of the engine in ticks finds the layout it already has).
   let keys = siteKeys.get(map);
@@ -846,7 +847,7 @@ function withBusy(bare: SiteWork, busy: SiteBusy): SiteWork {
 }
 
 const siteCache = new WeakMap<GameMap, Map<string, Map<string, SiteWork>>>();
-const siteKeys = new WeakMap<GameMap, WeakMap<PlayerView, string>>();
+const siteKeys = new WeakMap<GameMap, WeakMap<GroundView, string>>();
 /** How many layouts (by key) are kept. */
 const SITE_KEYS_KEPT = 8;
 
@@ -862,7 +863,7 @@ const SITE_KEYS_KEPT = 8;
  * and the stages' progress change on every tick; the key changes only when one of them crosses a
  * step the layout shows.
  */
-export function siteKey(map: GameMap, view: PlayerView): string {
+export function siteKey(map: GameMap, view: GroundView): string {
   const plan = arkPlan(map, view);
   const stock = view.stock;
   const door = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
@@ -870,11 +871,11 @@ export function siteKey(map: GameMap, view: PlayerView): string {
 }
 
 /** The layout worked out afresh, without the cache (for the unit tests: the cache gives the same). */
-export function siteWorkFresh(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWorkFresh(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   return withBusy(layOutSite(map, view), busy);
 }
 
-function layOutSite(map: GameMap, view: PlayerView): SiteWork {
+function layOutSite(map: GameMap, view: GroundView): SiteWork {
   const g = buildingGround(map);
   if (!g) return { gear: [], stations: [], logs: [], tar: null, tools: [], spots: [], hull: null };
   const plan = arkPlan(map, view);
