@@ -911,14 +911,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const plan = ark.current;
       planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
       container.dataset['figures'] = String(figures.count);
-      if (marksHook && !demoPlaced) {
-        // The hook's marks, once, at the places of marks-demo.ts (the member's at a figure that stands still).
-        demoPlaced = true;
-        const demo = demoMarks(map, marksHook, familyOf(map, view, phase, lastPlan));
-        viewApi.setZoneMark(demo.zone);
-        viewApi.setAimMark(demo.aim);
-        viewApi.setMemberMark(demo.member);
-      }
+      placeDemo();
       reportMarks();
       if (still) queue.flush();
       invalidate();
@@ -931,6 +924,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       figures.update(lastView, lastPlan);
       ark.update(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
+      placeDemo();
       invalidate();
     },
     setSelection(hex: number | null): void {
@@ -1057,6 +1051,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     setPhase(next: Phase): void {
       phase = next;
       figures.setPhase(next);
+      placeDemo();
       invalidate();
     },
     get quality(): QualityName {
@@ -1129,8 +1124,24 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
   };
   let prevLooks = new Map<number, FieldLook>();
-  /** Whether the hook's marks have been set (on the first view). */
+  /** Whether the hook's zone and aim have been set (on the first view). */
   let demoPlaced = false;
+  /**
+   * The hook's marks (marks-demo.ts): the zone and the aim once, on the first view; the member's
+   * diamond at its figure's feet whenever the view, the plan or the phase moves the family, as the
+   * interface will move it with the member.
+   */
+  function placeDemo(): void {
+    if (!marksHook || !lastView) return;
+    const demo = demoMarks(map, marksHook, familyOf(map, lastView, phase, lastPlan));
+    if (!demoPlaced) {
+      demoPlaced = true;
+      viewApi.setZoneMark(demo.zone);
+      viewApi.setAimMark(demo.aim);
+    }
+    const now = marksGiven.member;
+    if (!now || now.x !== demo.member.x || now.y !== demo.member.y) viewApi.setMemberMark(demo.member);
+  }
 
   invalidate();
   return viewApi;

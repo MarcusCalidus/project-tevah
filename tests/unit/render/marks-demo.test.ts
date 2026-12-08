@@ -20,13 +20,14 @@ describe('the marks hook’s places (fixture early)', () => {
     }
   });
 
-  it('puts the member’s diamond at the feet of a figure of the family that does not walk, the nearest to the zone', () => {
+  it('puts the member’s diamond at the feet of a figure of the family that does not walk and stands in the open, the nearest to the zone', () => {
     const family = familyOf(map, view, 'auto', null);
     const d = demoMarks(map, 'demo', family);
     const at = sceneOfMm(d.member);
     const figure = family.find((f) => Math.hypot(f.x - at.x, f.y - at.z) < 1e-4);
     expect(figure).toBeDefined();
     expect(figure?.route).toBeNull();
+    expect(map.hexes[hexAtPoint(map, at.x, at.z)]?.terrain).not.toBe('forest');
     // Without a figure: home's middle.
     expect(demoMarks(map, 'demo', []).member).toEqual(demoMarks(map, 'water', []).member);
   });
