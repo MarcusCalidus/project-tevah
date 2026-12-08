@@ -12,7 +12,7 @@ import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import type { SeasonPlan } from '../../../../src/sim/types.ts';
 import type { MemberId, ToolSet } from '../../../../src/sim/ids.ts';
-import { acting, allExplored, fedGame, patchRt, withMembers } from './helpers.ts';
+import { acting, allExplored, fedGame, patchRt, run, runUntil, withMembers } from './helpers.ts';
 
 /*
  * Step 22c (rules sections 8 and 17): the food forecast in the view of the game in real time, from the
@@ -145,6 +145,58 @@ describe('step 22c: the food forecast of the view', () => {
     }
     expect(events).toEqual(['tools_repaired']);
     expect(out).toEqual({ tick: 6 * SEASON_TICKS - 1, id: 'food_out' });
+  });
+
+  describe('a visit to the smith that waits counts its price as one under way does (the second look, N4)', () => {
+    /** The reviewer's case of B1, seed 1: the forecast does not say the food lasts; Ham's order to the smith set off. */
+    function b1(): RtState {
+      let s = allExplored(fedGame(1));
+      s = patchRt(s, { tick: 4 * SEASON_TICKS, stock: { ...s.stock, larder: 13.9, stores: 5 }, tools: { ...s.tools, felling: 50 } });
+      const first = map.householdFields[0] as number;
+      s = patchRt(s, { fields: s.fields.map((f) => (map.householdFields.includes(f.hex) ? { ...f, sown: 20, tended: 0, reaped: 0, bundled: f.hex === first ? 0.5 : 0 } : f)) });
+      return acting(s, { type: 'set_role', member: 'shem', role: 'farmer' }, { type: 'order', member: 'ham', order: { kind: 'visit_smith', settlement: map.smiths[0] as number, sets: ['felling'] } });
+    }
+    /** Plays two seasons: the repairs told, and the failure. */
+    function played(s: RtState): { readonly repaired: number; readonly out: { tick: number; id: string } | null } {
+      let at = s;
+      let repaired = 0;
+      while (at.tick < 6 * SEASON_TICKS) {
+        const r = tick(at);
+        if (!r.ok) return { repaired, out: { tick: at.tick, id: r.failure.id } };
+        repaired += r.events.filter((e) => e.id === 'tools_repaired').length;
+        at = r.state;
+      }
+      return { repaired, out: null };
+    }
+    const smithRegion = map.hexes[map.smiths[0] as number]?.region as string;
+
+    it('while the family is called home for a talk (`family_home`): the forecast does not say the food lasts, as it would without the price', () => {
+      let s = run(b1(), 1);
+      expect(s.members.find((m) => m.id === 'ham')?.order?.stage).toBe('going');
+      s = acting(patchRt(s, { disagreement: { a: 'ham', b: 'shem', variant: 0 } }), { type: 'talk' });
+      // At the end of the stretch he is on, the talk calls him home and the visit waits.
+      s = runUntil(s, (x) => x.members.find((m) => m.id === 'ham')?.order?.stage === 'waiting', 200);
+      expect(s.members.find((m) => m.id === 'ham')?.order).toMatchObject({ stage: 'waiting', waits: 'family_home' });
+      expect(view(s).food).toMatchObject({ seasonsToHarvest: 2, foodLastsToHarvest: false });
+      // It is the price that makes the difference: without the visit the forecast says the food lasts.
+      expect(view(withMembers(s, { ham: { order: null } })).food.foodLastsToHarvest).toBe(true);
+      // Here the talk keeps him long enough that he reaches the smith after the season's meal, when the
+      // larder no longer holds the price beyond the next one, and nothing is paid (rules section 6); with
+      // the visit under way the forecast cannot know which, so it counts the price.
+      expect(played(s)).toEqual({ repaired: 0, out: null });
+    });
+
+    it('while no way leads to the smith (`no_way`): the forecast does not say the food lasts, and once a way opens the price is paid and the food runs out', () => {
+      let s = run(b1(), 1);
+      expect(s.members.find((m) => m.id === 'ham')?.order?.stage).toBe('going');
+      const closed = patchRt(s, { regions: s.regions.map((r) => (r.id === smithRegion ? { ...r, status: 'unsafe' as const, changeAt: 99 } : r)) });
+      // At the end of the stretch he is on, no way leads on to the smith and the visit waits.
+      s = runUntil(closed, (x) => x.members.find((m) => m.id === 'ham')?.order?.stage === 'waiting', 200);
+      expect(s.members.find((m) => m.id === 'ham')?.order).toMatchObject({ stage: 'waiting', waits: 'no_way' });
+      expect(view(s).food).toMatchObject({ seasonsToHarvest: 2, foodLastsToHarvest: false });
+      const open = patchRt(s, { regions: s.regions.map((r) => (r.id === smithRegion ? { ...r, status: 'safe' as const, changeAt: -1 } : r)) });
+      expect(played(open)).toEqual({ repaired: 1, out: { tick: 6 * SEASON_TICKS - 1, id: 'food_out' } });
+    });
   });
 
   it('is the same for two states that differ only in hidden values', () => {
