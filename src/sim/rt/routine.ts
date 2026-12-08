@@ -284,7 +284,9 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
         // With both off nobody is called: worship and rest are neglected from the season it would have been due.
         r.worshipKept = false;
         r.restKept = false;
-        while (r.dueSeason * SEASON_TICKS <= t) r.dueSeason += COMING_HOME_SEASONS;
+        // The first date after `t` on the cycle of `dueSeason`, counted, not looped (the review of step 21:
+        // no loop's length depends on a number read from a save).
+        r.dueSeason += (Math.floor((t - r.dueSeason * SEASON_TICKS) / (COMING_HOME_SEASONS * SEASON_TICKS)) + 1) * COMING_HOME_SEASONS;
       }
     }
   }

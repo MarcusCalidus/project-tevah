@@ -428,6 +428,22 @@ describe('rules section 7: arranging later, taking it back, both off', () => {
     expect(s.restNeglect).toBe(2 * COMING_HOME_SEASONS + 1);
   });
 
+  it('moves a date long past to the first date after the tick in one step, counted and not looped (the review of step 21)', () => {
+    const s = acting(spread([]), { type: 'set_rest', on: false });
+    // A date 100 cycles behind the tick, with both off: the next on the same cycle after it, at once.
+    const t = (COMING_HOME_FIRST_SEASON + 100 * COMING_HOME_SEASONS) * SEASON_TICKS + 7;
+    const late = patchRt(s, { tick: t, routine: { ...s.routine, dueSeason: COMING_HOME_FIRST_SEASON } });
+    const r = tick(late);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.routine.dueSeason).toBe(COMING_HOME_FIRST_SEASON + 101 * COMING_HOME_SEASONS);
+    // On the date itself it moves one cycle on; a date ahead stays.
+    const on = tick(patchRt(late, { tick: (COMING_HOME_FIRST_SEASON + 100 * COMING_HOME_SEASONS) * SEASON_TICKS }));
+    expect(on.ok && on.state.routine.dueSeason).toBe(COMING_HOME_FIRST_SEASON + 101 * COMING_HOME_SEASONS);
+    const ahead = tick(patchRt(late, { tick: COMING_HOME_FIRST_SEASON * SEASON_TICKS - 1 }));
+    expect(ahead.ok && ahead.state.routine.dueSeason).toBe(COMING_HOME_FIRST_SEASON);
+  });
+
   it('refuses a rotation that is not one, and a format twice', () => {
     const s = newRtGame(1);
     for (const rotation of [null, [{ format: 'prepare', topic: null }], [{ format: 'account', topic: 'ridicule' }], [ACCOUNT, ACCOUNT], [{ format: 'sing', topic: null }]]) {
