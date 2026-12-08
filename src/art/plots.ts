@@ -63,12 +63,28 @@ export const PIECE_PAST_HEX = 0.35;
 export const OUTER_ROUND = 0.1;
 /** How far the field land's edge towards open land swells out and draws in (world units, at most). */
 export const OUTER_LOBE = 0.03;
-/** How much longer a piece's land is towards open land along its long axis than across it (a share). */
-const PLOT_OVAL = 0.08;
+/**
+ * Towards open land each field's land is a rough four- or five-sided shape, as worked plots are, not
+ * a round one (round ovals before the third round of step 24 summed to discs and beans): its sides
+ * run straight over their middle and its corners are rounded over PLOT_CORNER. A plot is ploughed
+ * long: its long sides' normals stand half-way between two of the hex's side normals (30 degrees
+ * off each, turned by up to PLOT_TURN_JITTER), so where a long side crosses a hex border it crosses
+ * steeply; its ends stand square to them, parallel to a hex border but PLOT_SIDE[1]'s distance out,
+ * clear of the border's band. Each side lies at the weight's distance divided by its share
+ * (PLOT_SIDE: long sides, ends), varied by PLOT_SIDE_VARY; one plot in PLOT_FIFTH has a fifth side
+ * cutting a corner, its normal again half-way between two hex side normals.
+ */
+const PLOT_CORNER = 0.07;
+const PLOT_TURN_JITTER = (3 * Math.PI) / 180;
+const PLOT_SIDE = [1.51, 0.855] as const;
+const PLOT_SIDE_VARY = [0.05, 0.03] as const;
+const PLOT_FIFTH = 0.5;
+/** A plot's shape reaches no further from its middle than this (world units; its rectangle's corners lie at about 0.71). */
+const PLOT_REACH = 0.78;
 /** Its noise's cells per world unit: long enough that the bends never straighten the line (its curve stays below a piece's own). */
 const LOBE_CELLS = 0.9;
-/** How broadly the ovals of neighbouring fields join into one field land (world units: the smooth union's width). */
-const FIELDS_JOIN = 0.3;
+/** How broadly the shapes of neighbouring fields join into one field land (world units: the smooth union's width; 0.3 before the third round, which made a cluster one blob). */
+const FIELDS_JOIN = 0.1;
 /** Between these distances from the middle of the nearest open hex (world units) the field land's edge lifts away, by OPEN_LIFT. */
 const OPEN_NEAR = [0.95, 1.35] as const;
 const OPEN_LIFT = 0.5;
@@ -307,7 +323,7 @@ function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Arra
   // The warp's wander makes some pieces larger and some smaller: measure each and move its line
   // towards open land in or out by the difference, twice.
   const p = newPlotPoint();
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < AREA_PASSES; pass++) {
     const change: [number, number][] = [];
     for (const h of map.hexes) {
       const i = h.row * map.cols + h.col;
@@ -317,13 +333,20 @@ function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Arra
       for (let j = 0; j < 6; j++) if (at(nb[j * 2] as number, nb[j * 2 + 1] as number) === 0) open++;
       if (open === 0) continue;
       const area = pieceArea(map, h.index, p);
-      change.push([i, (0.9 * (HEX_AREA - area)) / (open * HEX_SIDE)]);
+      change.push([i, (AREA_GAIN * (HEX_AREA - area)) / (open * HEX_SIDE)]);
     }
     for (const [i, dw] of change) weight[i] = (weight[i] as number) + dw;
   }
   return model;
 }
 
+/**
+ * The area pass: how often, and how strongly a piece's line towards open land is moved by its
+ * area's difference (a plot's sides move by the weight divided by their share, PLOT_SIDE, so more
+ * than a circle's 0.9; three passes of 0.9 before the third round of step 24).
+ */
+const AREA_PASSES = 4;
+const AREA_GAIN = 1.25;
 const HEX_AREA = Math.sqrt(3) / 2;
 const HEX_SIDE = 1 / Math.sqrt(3);
 
@@ -616,15 +639,28 @@ function cellsAround(m: PlotModel, wx: number, wy: number): void {
  * PLOT_KEEP). The nearest of them, and whether it is a shared line, into `edgeOut`.
  */
 const edgeOut = { edge: 0, shared: false };
-const ovals = new Map<number, Float64Array>();
-/** A field hex's long axis (a unit vector along one of its six side normals), from its place alone. */
-function ovalOf(col: number, row: number): Float64Array {
+const shapes = new Map<number, Float64Array>();
+/** A field hex's shape towards open land (PLOT_SIDE): per side its normal (x, y) and its share, three numbers a side, from its place alone. */
+function shapeOf(col: number, row: number): Float64Array {
   const key = (col + 1024) * 4096 + (row + 1024);
-  let o = ovals.get(key);
+  let o = shapes.get(key);
   if (!o) {
-    const a = (Math.floor((hashInts(col, row, SALT.field, 125) / 4294967296) * 6) * Math.PI) / 3;
-    o = new Float64Array([Math.cos(a), Math.sin(a)]);
-    ovals.set(key, o);
+    const rnd = (k: number): number => hashInts(col, row, SALT.field, 125 + k) / 4294967296;
+    const a0 = (Math.floor(rnd(0) * 6) * Math.PI) / 3 + Math.PI / 6;
+    const sides: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      const a = a0 + (k * Math.PI) / 2 + (k % 2 === 0 ? (rnd(2 + k) * 2 - 1) * PLOT_TURN_JITTER : 0);
+      const share = (PLOT_SIDE[k % 2] as number) * (1 + (rnd(6 + k) * 2 - 1) * (PLOT_SIDE_VARY[k % 2] as number));
+      sides.push(Math.cos(a), Math.sin(a), share);
+    }
+    if (rnd(10) < PLOT_FIFTH) {
+      // A fifth side across one corner: its normal 60 degrees from a long side's, 30 from an end's.
+      const k = Math.floor(rnd(11) * 4);
+      const a = a0 + (k * Math.PI) / 2 + (k % 2 === 0 ? Math.PI / 3 : Math.PI / 6);
+      sides.push(Math.cos(a), Math.sin(a), PLOT_SIDE[1] * (0.98 + 0.04 * rnd(12)));
+    }
+    o = new Float64Array(sides);
+    shapes.set(key, o);
   }
   return o;
 }
@@ -674,12 +710,19 @@ function edgeOf(m: PlotModel, hc: number, hr: number, dh: number): void {
     for (let i = 0; i < around.n; i++) {
       const c = around.fc[i] as number;
       const r = around.fr[i] as number;
-      const ax = ovalOf(c, r);
+      const sh = shapeOf(c, r);
       const lx = around.qx - (c + (r & 1 ? 0.5 : 0));
       const ly = around.qy - r * ROW_STEP;
-      const u = (lx * (ax[0] as number) + ly * (ax[1] as number)) / (1 + PLOT_OVAL);
-      const v = (-lx * (ax[1] as number) + ly * (ax[0] as number)) * (1 + PLOT_OVAL);
-      const b = Math.hypot(u, v) - weightAt(m, c, r);
+      // The rounded polygon's distance: a smooth maximum of the sides' (straight where one side is
+      // nearest, round over PLOT_CORNER where two meet).
+      let mx = -Infinity;
+      for (let k = 0; k < sh.length; k += 3) mx = Math.max(mx, (lx * (sh[k] as number) + ly * (sh[k + 1] as number)) * (sh[k + 2] as number));
+      let ms = 0;
+      for (let k = 0; k < sh.length; k += 3) ms += Math.exp(((lx * (sh[k] as number) + ly * (sh[k + 1] as number)) * (sh[k + 2] as number) - mx) / PLOT_CORNER);
+      // Never further from its middle than PLOT_REACH: a plot's shape does not reach in front of its
+      // neighbour's and take its land, whatever its weight.
+      const w = weightAt(m, c, r);
+      const b = Math.max(mx + PLOT_CORNER * Math.log(ms) - w, Math.hypot(lx, ly) - PLOT_REACH);
       blobs[i] = b;
       if (b < um) um = b;
     }
