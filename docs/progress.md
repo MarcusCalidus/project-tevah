@@ -357,6 +357,18 @@ On the branch `refactor/rtwp`, not on `main`. **No game code changed.** Marco st
 
 **Test status:** lint, the type check, the string check, the content check and 2,629 unit tests locally on this branch; CI runs the whole gate on the pull request into `refactor/rtwp`.
 
+## 2026-12-08 · The figures: the maintainer's seven answers (decisions 213 to 219), and his word on open decisions (220)
+
+**What it is.** The maintainer answered the page on the figures (https://claude.ai/artifact/BFtgmMvJgtZQ9QRCMHPFW3) on 2026-12-08 in the evening; `docs/decisions.md` has his words. Japheth's wife keeps her long open hair (213); no woman wears a band (214, until now the lead's reading, now in CONTRIBUTING section 4 as decided); the second pass goes in after one more review (215), into `refactor/rtwp` and not into `main` (216); one figure may have 3,200 triangles (217, now in CONTRIBUTING section 4); long hair on a bent back is left and cured with the turning camera's rework (218); the title picture is rendered again with the new figures and both are shown to him, and nothing replaces the chosen picture without his yes (219). A few minutes later he said that for all other open decisions of the refactor the lead goes with its own recommendation for now, to be tuned later (220; how far the lead reads that is in the lead's note there).
+
+**Brought onto the refactor branch.** `origin/refactor/rtwp` (aa96bfe) was merged into this branch. Two conflicts: in CONTRIBUTING section 4 the bullet on the ark kept this branch's sentences and took the refactor's two sentences on the entrance (decision 199); `docs/assets.md` was made again by `npm run assets:doc` from the merged manifest. Four model files that the refactor had removed (decision 180) go with the merge. In `docs/decisions.md` the section of decision 202 had been set between the table that ends with decision 155 and that table's closing paragraph; the paragraph stands under its table again.
+
+**Owed after this step:** the joint for long hair on a bent back (decision 218), in the step that opens the turning camera; one render of the title picture with the new figures, shown to the maintainer beside the chosen one (decision 219); and what the second pass's entry below lists as not cured.
+
+**Taken on decision 220 so far** (each open to tuning): step 25b's figures at work go in although the building ground's change of layout still takes 100 to 750 ms in a frame (recorded as owed in that step's entry); in step 29a a game carried over from the turn-based version and saved before its first tick stands, after a reload, at the old engine's last pauses until the carry-over's own step.
+
+**Test status:** on the merged tree, the lead's run: lint, the type check, the string check, the content check, both builds and the asset check clean (models, textures and fonts 23.33 of 32 MiB). The whole gate runs in CI on the pull request.
+
 ## 2026-12-08 · The figures polished, second pass: hair and beards rebuilt (decision 202)
 
 **What it is.** The maintainer asked the lead to judge the other agent's branch (the entry below) and to improve it where possible. The lead's verdict on the first pass: it did what was asked and broke nothing, and its garments are good, but the hair was the weak part: the men's hair sat like caps without a hairline, the women's open hair was one flat sheet (grey on Noah's wife, it still read as a veil in the portrait tile), and the beards were masks without a mouth. The second pass was built by the `art-audio` agent on the lead's contract in three rounds, on branch `step/24-figure-polish-lead` off the first pass's head; the lead judged each round on enlarged pictures and sent it back twice.
