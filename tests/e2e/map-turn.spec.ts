@@ -75,6 +75,14 @@ async function needle(page: Page): Promise<number> {
   return Number(m?.[1]);
 }
 
+/** The map's `data-yaw` as a fresh frame draws it: asks for a frame that moves nothing and waits until `data-frames` has grown. */
+async function drawnYaw(page: Page): Promise<string> {
+  const frames = Number(await data(page, 'frames'));
+  await page.evaluate(() => (window as unknown as { __tevahMap: { setPath(hexes: null): void } }).__tevahMap.setPath(null));
+  await expect.poll(async () => Number(await data(page, 'frames'))).toBeGreaterThan(frames);
+  return data(page, 'yaw');
+}
+
 /** Equal angles, modulo 360, to within `tolerance` degrees. */
 function sameAngle(a: number, b: number, tolerance = 0.15): boolean {
   const d = (((a - b) % 360) + 540) % 360 - 180;
@@ -158,17 +166,19 @@ test('with ?turn=1 holding E turns the view to the right while it is held, and i
   const first = signedYaw(await data(page, 'yaw'));
   await expect.poll(async () => signedYaw(await data(page, 'yaw')) - first).toBeGreaterThan(2);
   await page.keyboard.up('e');
-  // Then it stands still: two readings over an observed while are equal (a wait that observes stillness, as map.spec's frame count does).
+  // Then it stands still: two readings over an observed while are equal, and a frame was drawn between them (data-yaw changes only
+  // when a frame is drawn, so on a slow machine "equal" alone could mean "not drawn yet"). With nothing else moving no frame comes by
+  // itself: one is asked for that moves nothing (an empty path preview), and the reading waits until the frame count has grown.
   await expect
     .poll(async () => {
       const before = await data(page, 'yaw');
       await page.waitForTimeout(400);
-      return (await data(page, 'yaw')) === before;
+      return (await drawnYaw(page)) === before;
     })
     .toBe(true);
   const stopped = await data(page, 'yaw');
   await page.waitForTimeout(1000);
-  expect(await data(page, 'yaw')).toBe(stopped);
+  expect(await drawnYaw(page)).toBe(stopped);
   expect(signedYaw(stopped)).toBeGreaterThan(first);
 });
 
