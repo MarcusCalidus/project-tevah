@@ -203,12 +203,16 @@
   font-size: 1rem;
 }
 
-.rt-side-head .hud-h:focus {
-  outline: none;
+/* The close button keeps its word whole: the name beside it wraps between its words instead (the longest is Japheth's wife). */
+.rt-side-head .rt-close {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
-.rt-side-head .hud-h:focus-visible {
-  outline: 3px solid var(--tevah-ink);
+/* A heading that takes the focus by script when its card opens (so that a screen reader reads it) is not a control: it never shows the
+   outline of one, also when the card was opened from the keyboard. The next Tab reaches the card's first control, which shows its own. */
+.rt-side-head .hud-h[tabindex='-1']:is(:focus, :focus-visible) {
+  outline: none;
 }
 
 .rt-side-body {
@@ -236,12 +240,8 @@
   letter-spacing: 0.05em;
 }
 
-.rt-section-h:focus {
+.rt-section-h[tabindex='-1']:is(:focus, :focus-visible) {
   outline: none;
-}
-
-.rt-section-h:focus-visible {
-  outline: 3px solid var(--tevah-ink);
 }
 
 .rt-sub-h {
@@ -609,11 +609,13 @@
   --tile: 46px;
 }
 
+/* The card is as wide as the time bar's column, so it ends above the time bar: pause and the speeds are never covered. */
 .rt-play[data-layout='mid'] .rt-side {
   left: calc(var(--rt-edge) + var(--rt-roster-w) + 10px);
   width: auto;
   right: var(--rt-edge-right);
   max-width: 420px;
+  max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 30px - var(--rt-bottom));
   z-index: 2;
 }
 
@@ -677,9 +679,10 @@
   overflow-y: hidden;
 }
 
+/* Wide enough for the longest word of a tile's line beside the face, also in a wide font: „Archenbaustelle.“ and „abgeschnitten,“. */
 .rt-play[data-layout='narrow'] .rt-member {
-  flex: 0 0 150px;
-  width: 150px;
+  flex: 0 0 190px;
+  width: 190px;
 }
 
 .rt-play[data-layout='narrow'][data-side='member'] .rt-notices,
