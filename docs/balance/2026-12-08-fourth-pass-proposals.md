@@ -110,7 +110,7 @@ One farmer on the best near field brings home 23.6 food in a plain year, which i
 
 | # | What is seen | Cause | Kind | What would cure it |
 | --- | --- | --- | --- | --- |
-| P1 | Haulers bring small loads. A, all campaigns: 5,967 loads of logs, **20.9 logs on average, 61 % under 20**, against a load of 45 to 91 (practice and sledges). Raw tar comes in loads of 52 | Fellers go to the nearest piece of wood that holds a season's work (`FELL_MIN_LOGS`, 15), and after one felling a piece regrows to at most half of its 40 to 90 logs, so the woods near the site are worked in pieces of 15 to 45. Each piece's pile is fetched in one partial load once the feller moves on (the hauler's rule lets nobody wait for more on a pile nobody adds to). At the end of a season, logs on piles averaged 40 in 2.8 piles, the largest 28; in a quarter of the seasons hewers waited for logs while 45 or more lay on piles | engine and rule (section 5's feller and hauler rules together), not a value | `HAUL_LOAD` 30 did not help (19.5 a load, B: 19.2). A feller who goes for the piece with the most timber, or a threshold of a load rather than a season's work, would make piles of a load; both are sentences of rules section 5 and are under "Needs a rule decision" |
+| P1 (corrected in section 7) | Haulers bring small loads. A, all campaigns: 5,967 loads of logs, **20.9 logs on average, 61 % under 20**, against a load of 45 to 91 (practice and sledges). Raw tar comes in loads of 52 | Fellers go to the nearest piece of wood that holds a season's work (`FELL_MIN_LOGS`, 15), and after one felling a piece regrows to at most half of its 40 to 90 logs, so the woods near the site are worked in pieces of 15 to 45. Each piece's pile is fetched in one partial load once the feller moves on (the hauler's rule lets nobody wait for more on a pile nobody adds to). At the end of a season, logs on piles averaged 40 in 2.8 piles, the largest 28; in a quarter of the seasons hewers waited for logs while 45 or more lay on piles | engine and rule (section 5's feller and hauler rules together), not a value | `HAUL_LOAD` 30 did not help (19.5 a load, B: 19.2). A feller who goes for the piece with the most timber, or a threshold of a load rather than a season's work, would make piles of a load; both are sentences of rules section 5 and are under "Needs a rule decision" |
 | P2 | Hewers wait for logs 28 % of their time, joiners 20 %, while haulers wait for a pile 16 % | The timber line is limited by felling: about one feller (1.0 per season in every stage) against 1.6 to 1.8 hewers and 1.0 to 1.6 joiners who hew between joins. The share-out counts a feller at a season's base felling (15) and a hewer at 15, but the feller walks 21 % of the time and the joiners hew as well | policy | The share-out should count each line at what it measured, as the farming plan does with the crop (`cropShare`), and count joiners' hewing. Two what-ifs that did not help: haulers planned for 20-log loads (seeds 1–12, 40.9 middle against 41.7) and the left-over member made a feller instead of a hewer (41.4): the left-over is almost never there |
 | P3 | At the end, all eight farm for two to three years while the coating stands (A, seed 9: years 36 to 39, 171 pitch in stock and 260 raw tar on piles; the coating took twelve years) | The farming plan aims for the whole of the stores' target (240) in one year. At one farmer's tier 1 crop that is more farmers than the household has | policy | Spread the stores over the years the coating still needs. What-if with the stores spread over three years: seeds 1–12, middle **40.5** (A 41.7), slowest 45.2 (A 46.4). So with this fix the middle of 60 would land at about 40, the low edge of the band: see section 6 |
 | P4 | Pitch workers wait for raw tar (base 37 % in the middle campaign, A 25 % over all) while raw tar lies on piles at the pit (base, middle campaign: 140 to 330 from year 4 to 16) | The hauler's rule fetches raw tar first only when the site lacks it for the current stage and the next; until the coating is next, logs come first and raw tar only when no pile of logs can be reached. The careful player plans pitch workers from year 7 on | policy and engine together | A player can give one hauler a zone at the pit ("a zone may say where from"); the careful player never gives a hauler a zone. Fix for the harness's keeper: while pitch workers are planned, one hauler gets a zone at the chosen pit. Lowering the tar's factor (A) halves the wait because pitch workers boil twice as long for the same pitch |
@@ -190,7 +190,7 @@ All in `src/sim/data/rt.ts`, `RT_WORK_FACTOR` (the lead's lever by decision 192)
 - **R1. The alert target as worded is not met by a careful player.** "An alert that concerns the family comes every few minutes at 1×": the careful player meets one in 12 to 19 minutes with A, because it keeps to protected land except for errands, tar and outlying woods. Doubling the rate of threats got it to 7 to 11 minutes and cost the slowest campaign five years. A wording that can be measured and held: *"A region comes under threat every few minutes at 1× (measured: one every two to four minutes); a household that works or runs errands outside the two protected regions meets an alert that concerns it about every ten to twenty minutes, more often in the campaign's later years."* Both parts are what the harness measures today. The choice is the maintainer's.
 - **R2. A skill learned by doing whose doing can run out.** `hull_coating` is practised only by boiling and coating, and nobody may coat without it, so a player who boils all the pitch first can learn it only by making pitch the ark does not need. With A it no longer happens to the careful player, but a real player can still walk into it. Possible readings for the lead: let gathering tar count as practice too, or say in the skill tree that boiling teaches it.
 - **R3. Comfort across a harvest.** After Lamech's death, comfort keeps everybody home for two seasons; taken when it is offered, it can swallow a sowing or a harvest, and the starvation it causes comes a year later, when both restore points the failure panel offers lie after the choice. The forecast does not foresee the stay. Rule section 13 lets the player return to any earlier year, so the game can go on, but a player is not told that the comfort was the cause.
-- **R4. Fellers work the near woods in small pieces** (P1). Rules section 5 sends a feller to the nearest piece that holds "a season's work"; after one felling the near woods regrow to pieces of 15 to 45 logs, and haulers carry 20 logs on average. A threshold of one load instead of a season's work, or the piece with the most timber within the zone, would make the haul look and work as a player expects. Both change a sentence of section 5.
+- **R4. Fellers work the near woods in small pieces** (P1; measured since in section 7, which finds the threshold the wrong lever: read that section first). Rules section 5 sends a feller to the nearest piece that holds "a season's work"; after one felling the near woods regrow to pieces of 15 to 45 logs, and haulers carry 20 logs on average. A threshold of one load instead of a season's work, or the piece with the most timber within the zone, would make the haul look and work as a player expects. Both change a sentence of section 5.
 
 ## What I am unsure of
 
@@ -200,3 +200,59 @@ All in `src/sim/data/rt.ts`, `RT_WORK_FACTOR` (the lead's lever by decision 192)
 4. **The alerts** are counted from the alerts told (`region_threatened` with `concerns`), as the third pass did. Who is listed depends on where the careful player sends people; a player who works the far eastern woods meets more.
 5. **P5** (raw tar left on a pile) is explained from the rules and the third pass's description; I did not trace that campaign tick by tick.
 6. **The machine was loaded** (25 to 50); the times above are not comparable with a quiet machine's.
+
+## 7. The feller's threshold (R4), measured
+
+Asked by the lead after the proposal was taken: `FELL_MIN_LOGS` in `src/sim/data/rt.ts` (a value, the lead's reading of section 5) sends a feller first to the nearest piece of its zone that holds at least that many logs; today a season's work for one member, 15 with A. Measured on top of A: **A45** (`FELL_MIN_LOGS` 45, a load) and **A30** (30) on seeds 1 to 12, then A30 on all 60; A again on seeds 1 to 12 with the new counters (**A15**). Same probe and commands as above, with counters added for felling, loads under 30, standing timber and the distance of the felled logs; results in `tools/out/22e/p-A15`, `p-A30`, `p-A45`, `A30`. Values restored after each run.
+
+**Who reads the value.** Only the engine's feller loop (`src/sim/rt/loops.ts`). The careful player does not reason with it: its choice of wood keeps a wood "while it holds a season's felling", computed from `seasonWork('fell')`, which equals `FELL_MIN_LOGS` today only by construction. Two unit tests pin the two to each other (`tests/unit/campaign/rt-rules.test.ts`, line 66, and `tests/unit/sim/rt/balance.test.ts`, line 38); they would fail on any other threshold and need the lead's attention if one is taken. Nothing was mirrored for the measurement because nothing in the harness reads the value.
+
+### Seeds 1 to 12
+
+| | A15 (A as proposed) | A30 | A45 |
+| --- | ---: | ---: | ---: |
+| Years, exact: least, middle, most | 40.0, 41.7, 46.4 | 40.4, 41.2, 46.4 | 40.4, **43.8**, 47.3 |
+| Complete | 12 | 12 | 12 |
+| Hauler's load of logs: mean | 20.5 | 18.5 | **17.5** |
+| Loads under 20 / under 30 | 60.8 % / 77.2 % | 65.3 % / 77.3 % | 67.9 % / 80.1 % |
+| Logs felled a feller member-season (at the felling itself) | 15.3 (21.3) | 15.3 (21.5) | 14.8 (21.3) |
+| Fellers: working / walking / waiting | 71.9 / 21.3 / 1.1 | 71.0 / 21.9 / 1.4 | 69.5 / 23.0 / 1.3 |
+| Fellers idle with timber standing in the zone (`idle_no_timber`) | 0 | 0 | 0 |
+| Hewers waiting for logs | 28.2 % | 28.3 % | 29.3 % |
+| Joiners waiting for logs | 21.0 % | 20.1 % | 23.6 % |
+| No logs at the site, by stage: frame, deck 3, compartments | 7.9, 8.7, 16.3 | 8.0, 9.1, 14.9 | 7.8, 10.9, 15.6 |
+| Household: working, walking, at home, errands, waiting | 51.7, 19.3, 5.2, 5.5, 18.3 | 51.7, 19.8, 4.9, 5.6, 17.9 | 50.5, 19.9, 5.1, 5.5, 19.0 |
+| Mean distance of felled logs from the site (m), years 1–10 / 11–20 / 21–30 / 31+ | 72 / 103 / 113 / 121 | 72 / 104 / 112 / 126 | 73 / 107 / 114 / 121 |
+| Standing timber in the home valley at the end of years 10 / 20 / 30 (median) | 99 / 56 / 80 | 88 / 65 / 68 | 95 / 80 / 67 |
+
+### A30 on 60 seeds, beside A
+
+| | A (60) | A30 (60) |
+| --- | ---: | ---: |
+| Complete | 59 (seed 18: P6) | **60** |
+| Year: least, Q1, middle, Q3, most | 39, 41, 42, 44, 47 | 39, 41, 42, 44, 48 |
+| Exact: least, middle, most | 38.4, 41.2, 46.4 | 38.1, 41.7, 47.1 |
+| Inside 40 to 45 (year) | 56 | 51 |
+| Hauler's load: mean, under 20, under 30 | 20.9, 61.3 %, – | 18.8, 64.4 %, 77.0 % |
+| Hewers / joiners waiting for logs | 27.9 / 20.4 % | 28.3 / 20.9 % |
+| Fellers: working / walking, felled a member-season | 72.0 / 20.9 | 71.1 / 22.1, 15.3 |
+| Household: working, walking, at home, errands, waiting | 52.1, 19.4, 5.1, 5.7, 17.6 | 51.7, 19.7, 5.0, 5.6, 17.9 |
+| Stages, median: frame, deck 3, compartments, coating | 14.5, 29.0, 35.3, 42.0 | 14.8, 29.1, 36.1, 42.5 |
+| Lowest larder before the compartments; worst unity word | 4.8; strained | 4.7; strained |
+
+Seed 18 completes with A30 (year 44) because the comfort fell at another time; fault P6 is not cured by it, only moved.
+
+### What the numbers say
+
+- **The threshold is the wrong lever.** A larger one makes loads smaller, not larger (45: 17.5 logs a load and 2.1 years slower on seeds 1 to 12; 30: 18.8 and no change in the year). The second half of the rule works: no feller ever stood idle with timber left in the zone in any run.
+- **Where the small loads come from** (A, seeds 1 to 3, every pickup of logs traced: `/tmp/h22e/haul.ts`): of 303 pickups, 164 were under 20 logs from a pile that was small when it was made, and only 12 were the rest of a pile a full load had just been taken from. The small piles are crumbs: pieces that regrew a few logs after being felled bare (regrowth is 1.5 % of a piece's full amount a season, up to half), felled one by one by the rule's second half once the wood's big pieces are gone. A higher threshold sends the feller to those crumbs sooner, because fewer pieces qualify (with the regrowth cap at half, a piece of under 90 never regrows to 45). That is why A45 made loads smaller.
+- **Why fellers stay among the crumbs: the careful player.** Its choice of wood keeps the fellers' wood while it holds a season's felling for them (15 logs for one feller), so a wood is worked down to crumbs before the fellers move on. What-if (scratch policy, A values, seeds 1 to 12): keep a wood only while it holds a year's felling: loads 24.3 on average, 50 % under 20 (A15: 20.5, 61 %), middle 41.4, most 43.6 (A15: 41.7, 46.4), home valley's standing timber at years 10 / 20 / 30 97 / 93 / 110 (A15: 99 / 56 / 80). This goes to the harness's keeper with P2 to P4 and P6 as **P7**.
+- **Small loads cost little; felling is the limit.** Haulers wait for a pile 15 to 19 % of their time under every threshold, and hewers wait for logs 28 to 29 % under every threshold and in the what-if too. The timber line is limited by about one feller (P2), not by the haul.
+- **The near woods.** The threshold hardly changes how far the logs come from (72 m in the first ten years to 120 m after year 30 in every run) or how much stands in the home valley; the differences are within the spread of twelve seeds. A larger threshold spares regrown pieces a little longer and thins the unfelled ones first; the policy's choice of wood decides far more (the what-if left a third more standing by year 20).
+
+### What I would take
+
+**Neither: keep `FELL_MIN_LOGS` at a season's work** (15 with A), as the lead's reading has it. 30 is neutral in the year and slightly worse in the loads; 45 is worse in both. The cure for the small loads is P7 in the careful player, and the cure for the hewers' wait is P2; neither is a value. With this, R4 no longer needs a rule decision.
+
+**What it does to the middle campaign:** nothing to take, so A's middle stays at 41.2. The fixes of the harness's keeper (P3 above all, and P7) would bring it to about 40.5 on seeds 1 to 12, so the middle of 60 may fall to about 40. **The reserve if it falls below 40:** `HAUL_LOAD` 30 (candidate B, middle 42.6) still works, but not because piles become large: they do not under any threshold, and the logs' loads stay at 19 to 21. It slows the build through the raw tar's haul (loads of 42 instead of 52, pitch workers waiting for raw tar 35 % instead of 25 %), which is a lever on the tar's line, and it widened the spread (most 49.1). If the lead wants a reserve that a player reads more plainly, the next one to measure after the keeper's fixes would be the coating's own factor (`coat` 1.5 → 1, so the coating takes what tier 1 gives), which lengthens the end where the build waits on the tar line anyway; I have not measured it.
+
