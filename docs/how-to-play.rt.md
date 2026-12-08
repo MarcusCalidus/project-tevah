@@ -1,3 +1,5 @@
+<!-- Note to the lead, not to the player: this document is finished in a last pass, once the design, the skills, the notes, the options and the map are on the screen in real time. Until then it is linked from nowhere. -->
+
 # How to play
 
 [Deutsch: So spielst du](how-to-play.rt.de.md)
@@ -7,9 +9,9 @@ For anyone who has never gotten far in a game like this. The advice follows the 
 > **If you read only one thing: your first minute**
 >
 > 1. The game starts paused, after the commission. Nothing happens until you press **Resume**, so take your time.
-> 2. Open **Overview**. Under **Family worship evening**, turn on at least one way to hold the evening; if you turn on several, they take turns. Leave **Rest days** on. The first evening is held right away, while all eight are at home.
+> 2. Open **Overview**. Under **Family worship evening**, choose at least one way to hold the evening; if you choose several, they take turns. Leave **Rest days** on. The first evening is held as soon as you arrange it.
 > 3. Tap two of the family at the bottom and give both the work **Farmer**. They work the household's fields.
-> 4. Give most of the others **Feller**, and choose the nearest woods as their place with **Choose the place**. Give one of them **Hauler**, to bring the logs to the ark site.
+> 4. Give most of the others **Feller**. The list **Woods to fell in** opens at once: choose the nearest woods. Give one of them **Hauler**, to bring the logs to the ark site.
 > 5. Give Noah the errand **Explore**, so that the family finds the settlements and tar pits.
 > 6. Press **Resume**. Change anything later, while the game runs or paused.
 
@@ -24,7 +26,7 @@ You lead Noah's family of eight as they build the ark, part by part, as the comm
 - **The strip at the top.** Your six stocks in this order: Logs, Beams, Raw tar, Prepared tar, Food, Ark stores. Then **Family unity** as a word. If the game can't be saved, a word here says so.
 - **Time.** **Pause** and **Resume**, and the speeds **1×**, **2×** and **4×**. Choosing a speed doesn't start time; **Resume** does. Beside it you see the year, the season and how far the season has run. While the game is paused, it says why.
 - **The family.** Eight portraits along the bottom, each with the name, the work and what that person is doing right now. Small marks show who's carrying something, who's been called home and who's in danger. Tap a portrait to open that person's panel.
-- **A person's panel.** **Now** says what they're doing and, when they wait, why. **Work** lists every kind of work, each with a short line on what it does; a kind that can't be given yet says why. **Where** shows the place of work, with **Choose the place** or **Change the place**. **Errands** has **Explore**, **Warn** and **Visit the smith**.
+- **A person's panel.** **Now** says what they're doing and, when they wait, why. **Work** lists every kind of work, each with a short line on what it does; a kind that can't be given yet says why. **Where** says where they work, for example **Work zone:** and the place, with **Change the place**. A farmer or a hauler who has no place of their own yet works the household's fields or fetches wherever there's something to fetch, and has **Choose the place**. For a feller or a tar gatherer, the list of places opens as soon as you give the work. **Errands** has **Explore**, **Warn** and **Visit the smith**; each opens a list of places to choose from.
 - **Overview.** **Who works where**, for all eight at a glance, and the **Standing routine**: the **Family worship evening** and **Rest days**. **Talk about the disagreement** and **Comfort the grieving** appear here only when they apply.
 - **Notices**, at the edge: an alert with the names of those in danger, tools that are worn, a skill that was learned, the answer to a warning, and more. A notice with a text has **Open to read**.
 - **Panels.** Some things pause the game and stand in the middle until you close them: the commission, a named event, a disagreement, Lamech's death, a part of the ark finished and checked, a failure. Closing a panel doesn't start time. The game stays paused until you resume it.
@@ -55,7 +57,7 @@ Some kinds of work need a skill first: Joiner needs Carpentry, Tar boiler needs 
 
 **Errands.** An errand sets a person's work aside for a while. **Explore** sends them to the edge of known land; **Warn** to a settlement to warn the people there; **Visit the smith** to a settlement that has one, to have worn tools repaired. He takes 6 food per set, paid from Food. When the errand is done, the person walks home and goes back to the usual work. **Call off the errand** ends it early.
 
-**The worship evening and rest days.** You set them once in **Overview**, under **Standing routine**. The first evening is held at the start, as soon as you plan it. After that, the family comes home together every third year, at the start of Fallow: everyone sets off in time, holds the evening, rests at home if rest days are on, and goes back to work by themselves. Turn on several ways for the evening, and they take turns. **Preparing ahead** comes with a topic: **When people mock us** or **When a region grows dangerous**.
+**The worship evening and rest days.** You set them once in **Overview**, under **Standing routine**. The first evening is held as soon as you arrange it. After that, the family comes home together every third year, at the start of Fallow: everyone sets off in time, holds the evening, rests at home if rest days are on, and goes back to work by themselves. Turn on several ways for the evening, and they take turns. **Preparing ahead** comes with a topic: **When people mock us** or **When a region grows dangerous**.
 
 ## When you're stuck
 
@@ -64,13 +66,13 @@ Some kinds of work need a skill first: Joiner needs Carpentry, Tar boiler needs 
 | Someone is **Waiting** | Open their panel: **Now** says why, for example "No logs at the ark site." Give another kind of work, or put someone where the missing material comes from. |
 | Logs in piles, but none at the ark site | Give someone **Hauler**. |
 | "No timber is left there." | **Change the place** to other woods. |
-| "No worship evening is arranged yet." | Open **Overview** and turn on at least one way to hold the evening. The family comes home for it at once. |
+| "No worship evening is arranged yet." | Open **Overview** and choose at least one way to hold the evening. If an evening was due, the family comes home for it as soon as nobody is out on an errand. |
 | "Rest isn't being kept." | Turn **Rest days** on in **Overview**. The family comes home to rest. |
 | An alert: **Violence is growing** in a region | When it names someone, the game pauses. It names who's in danger. Press **Call them home**, or call one person home with **Call … home** in their panel. The region becomes unsafe at the end of the second season after the alert, so there's time. |
 | "That region is under threat. Nobody goes there unless you say yes." | Nobody walks into a threatened region unless you say **Yes**. Say **No** and choose another place. |
 | "Cut off from home, waiting in safety." | Nobody has a safe way home right now. The person waits in safety and comes home by themselves when a way opens. |
 | The unity word keeps sliding | Keep the evenings and the rest days. Use **Talk about the disagreement** and **Comfort the grieving** when they appear, and **Preparing ahead** when people mock the family or danger grows. |
-| **Not yet as commanded** | Read the reason. The game has gone back and is paused: the panel says to which year and season. **Back to the start of this season** and **Back to the start of year …** take you further back. Change something before you resume: the same choices give the same result. |
+| **Not yet as commanded** | Read the reason. The game has gone back and is paused: the panel says to which year and season. **Go on from here** keeps you there; when the design doesn't match the commission, the button is **Correct the design** instead. **Back to the start of this season** and **Back to the start of year …** take you further back. Change something before you resume: the same choices give the same result. |
 
 ## Good habits for the long run
 
