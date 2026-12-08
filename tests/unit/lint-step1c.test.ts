@@ -342,3 +342,29 @@ describe('step 1c follow-up: ordinary accidents', () => {
     expect(await skipped('export const a = (o: { skip: number }) => o.skip;')).toEqual([]);
   });
 });
+
+describe('step 29e: a text shown as written comes from the generated credits data only (tools/eslint-rules/as-written.ts)', () => {
+  const rule = (messages: string[]) => messages.filter((m) => m.startsWith('tevah/as-written:'));
+  const forged = [
+    "import { asWritten } from '../../i18n/index.ts';\nimport type { AsWritten } from '../../i18n/index.ts';\nexport const a = asWritten('Our own sentence.' as unknown as AsWritten);",
+    "import type { AsWritten } from '../../i18n/index.ts';\nexport const a = <AsWritten>'x';",
+    "import type { AsWritten } from '../../i18n/index.ts';\nexport const a = ['x'] as readonly AsWritten[];",
+    "import type { CreditsData } from './types.ts';\nexport const a = JSON.parse('{}') as CreditsData;",
+    "import type { CreditWork } from './types.ts';\nexport const a = {} as CreditWork | null;",
+    "import type { CreditLibrary } from './types.ts';\nexport const a = [] as Array<CreditLibrary>;",
+    "import type * as T from './types.ts';\nexport const a = {} as T.CreditLicence;",
+  ];
+
+  it('refuses a cast to AsWritten or to the credits\' data types, in any shape, outside the generated module', async () => {
+    for (const code of forged) {
+      expect(rule(await lintAs('src/ui/credits/screen-probe.ts', code)), code).not.toEqual([]);
+      expect(rule(await lintAs('tools/assets/probe.ts', code)), code).not.toEqual([]);
+    }
+  });
+
+  it('lets the generated module and the tests cast, and other casts pass', async () => {
+    expect(rule(await lintAs('src/ui/credits/data.ts', "import type { CreditsData } from './types.ts';\nexport const CREDITS = {} as unknown as CreditsData;"))).toEqual([]);
+    expect(rule(await lintAs('tests/unit/ui/probe.test.ts', "import type { CreditsData } from '../../../src/ui/credits/types.ts';\nexport const a = {} as CreditsData;"))).toEqual([]);
+    expect(rule(await lintAs('src/ui/credits/screen-probe.ts', "export const a = 'x' as string;\nexport const b = 1 as unknown as number;"))).toEqual([]);
+  });
+});

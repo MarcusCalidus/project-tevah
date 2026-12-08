@@ -141,7 +141,8 @@ declare const writtenBrand: unique symbol;
  * A name, a title, a licence's name or a version that is shown as it is written, in every language: the name of a third-party
  * work and its maker, as the asset manifest and the package lock record them. Such a text is data of a module that a tool
  * generates from those files (`src/ui/credits/data.ts`, written by `npm run assets:doc`), never a literal in code: only the
- * generated module gives a string this type, as only the translation files give a line its key.
+ * generated module and the tests may cast to this type or to the credits' data types; the lint rule `tevah/as-written`
+ * (tools/eslint-rules/as-written.ts) refuses such a cast everywhere else.
  */
 export type AsWritten = string & { readonly [writtenBrand]: true };
 
