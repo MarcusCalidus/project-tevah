@@ -101,7 +101,7 @@ for (const lang of languages) {
       await expectTargets(page, `${lang}: a member's panel`);
       // A feller needs a place: the list of woods opens, and the first is chosen.
       await side(page).locator('[data-focus="role:feller"]').click();
-      await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.places_for').replace('{role}', text(lang, 'ui.rt.role.feller')));
+      await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.list_feller'));
       await expectLayout(page, `${lang}: the list of places`);
       await side(page).locator('.rt-places .rt-choice').first().click();
       await expect(tile(page, 'japheth')).toHaveAttribute('data-role', 'feller');
@@ -112,17 +112,14 @@ for (const lang of languages) {
       await side(page).locator('[data-focus="order:explore"]').click();
       await side(page).locator('.rt-places .rt-choice:not([aria-disabled="true"])').first().click();
       await expect(side(page).locator('.rt-now-order')).toContainText(text(lang, 'ui.order.explore'));
-      // After the upper river has become unsafe, exploring there is refused, with the reason under the place.
-      const tick = await stepUntil(page, 905, 1000);
-      expect(tick).toBe(905);
-      await closeEvents(page);
+      // Unexplored land is named only as unexplored land and its direction from home, under a heading that says what the list offers.
       await tile(page, 'shem').click();
       await side(page).locator('[data-focus="order:explore"]').click();
-      const upper = side(page).locator('.rt-places .rt-choice', { hasText: text(lang, 'region.upper_river.in') }).first();
-      await expect(upper).toHaveAttribute('aria-disabled', 'true');
-      await expect(upper.locator('.rt-choice-note')).toHaveText(text(lang, 'ui.refusal.region_unsafe'));
-      // (Forced: a control marked as not available is one Playwright waits for; the click itself must change nothing.)
-      await upper.click({ force: true });
+      await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.list_explore'));
+      const prefix = text(lang, 'ui.rt.place.edge_dir').split('{')[0] ?? '';
+      const labels = await side(page).locator('.rt-places .rt-choice .rt-choice-word').allTextContents();
+      expect(labels.length).toBeGreaterThan(0);
+      for (const label of labels) expect(label.startsWith(prefix), label).toBe(true);
       await expect(side(page).locator('[data-focus="list-title"]')).toBeVisible();
     });
 
@@ -151,6 +148,9 @@ for (const lang of languages) {
       await notice.locator('.rt-named-member').click();
       await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.shem'));
       await expect(side(page).locator('.rt-recall')).toBeVisible();
+      // With the card open, the alert that names Shem is still seen: at the edge, or in the card where the card hides the notices.
+      await expect(page.locator('.rt-named-member:visible')).toHaveText([text(lang, 'member.shem')]);
+      await expectLayout(page, `${lang}: an alert with a member's card open`);
       await page.keyboard.press('Escape');
       await expect(side(page)).toBeHidden();
       // The notice's button calls everyone it names home.
@@ -160,6 +160,28 @@ for (const lang of languages) {
       await tile(page, 'shem').click();
       await expect(side(page).locator('.rt-recall')).toBeHidden();
       await expect(side(page).locator('.rt-now-marks')).toContainText(text(lang, 'ui.rt.mark.recalled'));
+    });
+
+    test('an alert that names five stands its names in one column, with no plus-shaped gaps', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      for (const member of ['noah', 'noah_wife', 'shem_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 200, 200);
+      await closeEvents(page);
+      const five = ['shem', 'ham', 'ham_wife', 'japheth', 'japheth_wife'] as const;
+      for (const member of five) expect(await dispatch(page, { type: 'set_role', member, role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+      await stepUntil(page, 'alert', 3000);
+      await closeEvents(page);
+      const names = page.locator('.rt-notice[data-notice="alert:lower_river"] .rt-named-member');
+      await expect(names).toHaveText(five.map((member) => text(lang, `member.${member}`)));
+      const boxes = await names.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map((r) => ({ left: Math.round(r.left), top: Math.round(r.top) })));
+      // One column: every name starts at the same left edge, each below the one before.
+      expect(new Set(boxes.map((box) => box.left)).size, JSON.stringify(boxes)).toBe(1);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i]?.top ?? 0).toBeGreaterThan(boxes[i - 1]?.top ?? 0);
+      await expectLayout(page, `${lang}: an alert with five names`);
+      await expectTargets(page, `${lang}: an alert with five names`);
     });
 
     test('the tight lines fit: a tile on an errand or waiting for logs, the longest reasons, a panel with the longest name, and its call home', async ({ page }) => {
@@ -188,7 +210,7 @@ for (const lang of languages) {
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.season_end'));
     });
 
-    test('a failure holds the game with its message and the ways back, and after the return the player has paused it', async ({ page }) => {
+    test('a failure holds the game with its message and its ways on: staying where the game went back to leaves it paused for the player', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);
       // Nobody works the fields: the food runs out.
@@ -198,14 +220,44 @@ for (const lang of languages) {
       await expect(dialog.locator('.sheet-title')).toHaveText(text(lang, 'failure.headline'));
       const ways = dialog.locator('.sheet-foot .btn');
       const offers = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers.length);
-      await expect(ways).toHaveCount(offers ?? -1);
-      // The ways back, as the controller offers them: the season's start, or the start of a year.
-      const first = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers[0]);
-      const label = first?.kind === 'year' ? text(lang, 'ui.rt.failure.back_year').replace('{year}', String(first.year)) : text(lang, 'ui.rt.failure.back_season');
-      await expect(ways.first()).toHaveText(label);
+      // The first way stays where the game went back to; then the earlier points the controller offers. None is drawn as the main one.
+      await expect(ways).toHaveCount(1 + (offers ?? -1));
+      await expect(ways.first()).toHaveText(text(lang, 'ui.rt.failure.stay'));
+      await expect(dialog.locator('.btn-primary')).toHaveCount(0);
+      await expect(ways.first()).toBeFocused();
       await expectLayout(page, `${lang}: a failure`);
       await expectTargets(page, `${lang}: a failure`);
+      // Escape is not a way on.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      const tick = await page.evaluate(() => (window as Window).__tevahRt?.tick());
       await ways.first().click();
+      await expect(dialog).toHaveCount(0);
+      // Still paused, where it went back to, until the player resumes.
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', String(tick));
+      await expect(page.locator('[data-live="rt"]')).toContainText(text(lang, 'ui.rt.failure.now_at').split('{')[0] ?? '');
+      // (The first tick's panel, never closed in this test, stands again where the game went back to.)
+      await closeEvents(page);
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await page.locator('.rt-pause').click();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
+    });
+
+    test('a failure offers an earlier year, and taking it leaves the game paused by the player there', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 'failure', 2400);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      const first = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers[0]);
+      expect(first, 'seed 12 offers an earlier point on its failure of food').toBeDefined();
+      const label = first?.kind === 'year' ? text(lang, 'ui.rt.failure.back_year').replace('{year}', String(first.year)) : text(lang, 'ui.rt.failure.back_season');
+      const offered = dialog.locator('.sheet-foot .btn').nth(1);
+      await expect(offered).toHaveText(label);
+      await offered.click();
       await expect(dialog).toHaveCount(0);
       await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
       await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'player');

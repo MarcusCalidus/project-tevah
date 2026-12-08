@@ -1,0 +1,104 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { HeldFailure, TickedEvent } from '../../../src/app/rt-interface.ts';
+import { setLanguage } from '../../../src/i18n/index.ts';
+import type { RtEvent, RtView } from '../../../src/sim/index.ts';
+import { installFakeDom } from './fake-dom.ts';
+
+/*
+ * The notices at the edge of the play screen in real time (src/ui/rt/notices.ts), read as models: a notice stays until it is dismissed
+ * or no longer true; beyond a number only the oldest plain ones give way, never one with the focus, never an alert, never one that asks
+ * for something; the notice of worn tools leads to the smith for the set it names; after a design failure the design to be corrected.
+ */
+interface Model {
+  readonly id: string;
+  readonly kind: string;
+  readonly named: readonly string[];
+  readonly actions: readonly { readonly action: { readonly kind: string; readonly set?: string } }[];
+}
+interface NoticesModule {
+  MAX_PLAIN: number;
+  eventNoticeId(e: TickedEvent): string;
+  noticeModels(input: {
+    view: RtView;
+    carried: boolean;
+    carriedPause: boolean;
+    events: readonly TickedEvent[];
+    dismissed: ReadonlySet<string>;
+    failureSeen: HeldFailure | null;
+    focused: string | null;
+  }): readonly Model[];
+}
+const MODULE = '../../../src/ui/rt/notices.ts';
+let notices: NoticesModule;
+beforeAll(async () => {
+  installFakeDom();
+  notices = (await import(/* @vite-ignore */ MODULE)) as NoticesModule;
+});
+beforeEach(() => setLanguage('en'));
+
+const VIEW = {
+  alerts: [],
+  regions: [{ id: 'upper_river', status: 'unsafe', protected: false }],
+  tools: { felling: 'worn', shaping: 'sharp' },
+  designNeeded: null,
+  focus: 'log_sledges',
+  complete: false,
+} as unknown as RtView;
+const ticked = (tick: number, event: RtEvent): TickedEvent => ({ tick, event });
+const learned = (tick: number): TickedEvent => ticked(tick, { id: 'skill_learned', params: { skill: 'log_sledges' } });
+const models = (events: readonly TickedEvent[], over: Partial<Parameters<NoticesModule['noticeModels']>[0]> = {}): readonly Model[] =>
+  notices.noticeModels({ view: VIEW, carried: false, carriedPause: false, events, dismissed: new Set(), failureSeen: null, focused: null, ...over });
+const eventIds = (list: readonly Model[]): string[] => list.filter((m) => m.kind === 'event').map((m) => m.id);
+
+describe('notices of events', () => {
+  it('stay until dismissed, and up to the limit every one stands', () => {
+    const events = Array.from({ length: notices.MAX_PLAIN }, (_, i) => learned(i + 1));
+    expect(eventIds(models(events))).toHaveLength(notices.MAX_PLAIN);
+    const first = notices.eventNoticeId(events[0] as TickedEvent);
+    expect(eventIds(models(events, { dismissed: new Set([first]) }))).not.toContain(first);
+  });
+
+  it('beyond the limit, the oldest plain ones give way, but never the one with the focus nor one that asks for something', () => {
+    const worn = ticked(1, { id: 'tools_worn', params: { set: 'felling', condition: 'worn' } });
+    const plain = Array.from({ length: notices.MAX_PLAIN + 2 }, (_, i) => learned(i + 2));
+    const focused = notices.eventNoticeId(plain[0] as TickedEvent);
+    const ids = eventIds(models([worn, ...plain], { focused }));
+    expect(ids).toContain(notices.eventNoticeId(worn));
+    expect(ids).toContain(focused);
+    // The two that gave way are the oldest plain ones that do not hold the focus.
+    expect(ids).not.toContain(notices.eventNoticeId(plain[1] as TickedEvent));
+    expect(ids).not.toContain(notices.eventNoticeId(plain[2] as TickedEvent));
+    expect(ids.filter((id) => id !== notices.eventNoticeId(worn))).toHaveLength(notices.MAX_PLAIN);
+  });
+
+  it('go when no longer true: a region safe again, tools repaired, unity told in another word', () => {
+    const unsafe = ticked(5, { id: 'region_unsafe', params: { region: 'upper_river' } });
+    const worn = ticked(6, { id: 'tools_worn', params: { set: 'felling', condition: 'worn' } });
+    const word = ticked(7, { id: 'unity_word', params: { word: 'steady' } });
+    expect(eventIds(models([unsafe, worn, word], { view: { ...VIEW, unity: 'steady' } as RtView }))).toHaveLength(3);
+    const later = { ...VIEW, unity: 'strained', regions: [{ id: 'upper_river', status: 'safe', protected: false }], tools: { felling: 'sharp', shaping: 'sharp' } } as unknown as RtView;
+    expect(eventIds(models([unsafe, worn, word], { view: later }))).toEqual([]);
+  });
+
+  it('of worn tools leads to the smith for the set the event names, and no other', () => {
+    const worn = ticked(6, { id: 'tools_worn', params: { set: 'felling', condition: 'worn' } });
+    const notice = models([worn]).find((m) => m.kind === 'event');
+    expect(notice?.actions.map((a) => a.action)).toContainEqual({ kind: 'smith', set: 'felling' });
+  });
+
+  it('an alert never gives way, however many plain notices come', () => {
+    const view = { ...VIEW, alerts: [{ region: 'lower_river', members: ['shem', 'ham', 'japheth', 'ham_wife', 'japheth_wife'] }] } as unknown as RtView;
+    const many = Array.from({ length: notices.MAX_PLAIN * 2 }, (_, i) => learned(i + 1));
+    const list = models(many, { view });
+    expect(list[0]?.id).toBe('alert:lower_river');
+    expect(list[0]?.named).toHaveLength(5);
+  });
+});
+
+describe('after a design that does not match', () => {
+  it('stands the design to be corrected, once the player has stayed where the game went back to', () => {
+    const held: HeldFailure = { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] };
+    expect(models([]).map((m) => m.kind)).not.toContain('design_fix');
+    expect(models([], { failureSeen: held }).map((m) => m.id)).toContain('design_fix:hull');
+  });
+});

@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RtController } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
-import { unityKey } from '../../../src/i18n/keys.ts';
-import { harness, started } from '../app/rt/helpers.ts';
+import { seasonKey, unityKey } from '../../../src/i18n/keys.ts';
+import { DESIGN_PARAMETERS, SEASONS, rt } from '../../../src/sim/index.ts';
+import type { RtPoint, RtView } from '../../../src/sim/index.ts';
+import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
 import { fakeDocument, installFakeDom, pressKey, removeFakeDom } from './fake-dom.ts';
 import type { FakeElement } from './fake-dom.ts';
@@ -14,7 +16,7 @@ import type { FakeElement } from './fake-dom.ts';
  * is loaded from a computed address and typed here by hand.
  */
 interface ScreenModule {
-  mountRtScreen(host: unknown, deps: { controller: RtController; size: () => { width: number; height: number } }): { root: FakeElement; dispose(): void };
+  mountRtScreen(host: unknown, deps: { controller: RtController; size: () => { width: number; height: number }; map?: unknown }): { root: FakeElement; dispose(): void };
 }
 const MODULE = '../../../src/ui/rt/screen.ts';
 let mountRtScreen: ScreenModule['mountRtScreen'];
@@ -27,15 +29,23 @@ let h: Harness;
 let controller: RtController;
 let root: FakeElement;
 let dispose: () => void;
+/** The window's size, changed by a test to see another layout. */
+let windowSize = { width: 1440, height: 900 };
+
+/** Mounts the screen on a controller (and a map's port, if given). */
+function mount(map?: unknown): void {
+  const host = fakeDocument.createElement('div');
+  fakeDocument.body.append(host);
+  ({ root, dispose } = mountRtScreen(host, { controller, size: () => windowSize, ...(map ? { map } : {}) }));
+}
 
 beforeEach(async () => {
   installFakeDom();
   setLanguage('en');
+  windowSize = { width: 1440, height: 900 };
   h = harness();
   controller = await started(h, 12);
-  const host = fakeDocument.createElement('div');
-  fakeDocument.body.append(host);
-  ({ root, dispose } = mountRtScreen(host, { controller, size: () => ({ width: 1440, height: 900 }) }));
+  mount();
 });
 
 afterEach(() => {
@@ -53,10 +63,12 @@ const q = (selector: string): FakeElement => {
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
+/** A panel's own button that closes it (or reads the commission on), beside whatever else it offers. */
+const CLOSE = '.rt-overlay [data-focus="panel-close"], .rt-overlay [data-focus="commission-next"]';
 /** Closes the panel that stands with its own button, until none stands. */
 async function closePanels(): Promise<void> {
   for (let i = 0; i < 10 && root.dataset['panel']; i++) {
-    q('.rt-overlay .sheet-foot .btn-primary').click();
+    q(CLOSE).click();
     await settle();
   }
   expect(root.dataset['panel']).toBe('');
@@ -72,6 +84,13 @@ describe('at tick 0', () => {
     q('.hud-unity').click();
     expect(q('.hud-unity').textContent).not.toMatch(/\d/);
     expect(q('.hud-popover-host').textContent).not.toMatch(/\d/);
+    // Nor in what a screen reader reads of them: no attribute of words holds a number.
+    for (const node of [q('.hud-unity'), ...q('.hud-unity').all(), q('.hud-popover-host'), ...q('.hud-popover-host').all()]) {
+      for (const [name, value] of node.attributes) {
+        if (name.startsWith('aria-') || name === 'title' || name === 'alt' || name.startsWith('data-')) expect(`${name}=${value}`).not.toMatch(/=.*\d/);
+      }
+      expect(node.title).not.toMatch(/\d/);
+    }
     expect(q('.rt-why').textContent).toBe(t('ui.rt.paused.start'));
     expect(controller.clock().running).toBe(false);
   });
@@ -166,7 +185,7 @@ describe('the season in a few lines', () => {
     await settle();
     // The event's panel of the first tick stands first; then the season's.
     for (let i = 0; i < 5 && root.dataset['panel'] === 'event'; i++) {
-      q('.rt-overlay .sheet-foot .btn-primary').click();
+      q(CLOSE).click();
       await settle();
     }
     expect(root.dataset['panel']).toBe('season');
@@ -174,9 +193,348 @@ describe('the season in a few lines', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(new Set(lines).size).toBe(lines.length);
     for (const line of lines) expect(line).not.toMatch(/\d/);
-    q('.rt-overlay .sheet-foot .btn-primary').click();
+    q(CLOSE).click();
     await settle();
     expect(root.dataset['panel']).toBe('');
     expect(controller.clock().running).toBe(false);
+  });
+});
+
+/** Lets the controller run at speed 4 for `ticks` ticks of the harness's time (stops early at a pause). */
+async function run(ticks: number): Promise<void> {
+  await controller.dispatch({ type: 'set_speed', speed: 4 });
+  await controller.dispatch({ type: 'resume' });
+  await settle();
+  const from = controller.view()?.tick ?? 0;
+  for (let frames = 0; (controller.view()?.tick ?? 0) < from + ticks && controller.clock().running && frames < 5000; frames++) h.advance(100);
+  await settle();
+}
+
+/** Past the commission and the first tick's panel, paused. */
+async function ready(): Promise<void> {
+  await closePanels();
+  await controller.step(1);
+  await settle();
+  await closePanels();
+}
+
+/** A map's port that draws nothing (as the screen's own `noMap`, src/ui/rt/ctx.ts, which the unit tests' project cannot load). */
+const noMap = () => ({
+  setView: () => undefined,
+  markMember: () => undefined,
+  markZone: () => undefined,
+  markAim: () => undefined,
+  canPick: false,
+  pickPoint: (): Promise<RtPoint | null> => Promise.resolve(null),
+  cancelPick: () => undefined,
+  moveTo: () => undefined,
+  canTurn: false,
+  yaw: 0,
+  facingNorth: true,
+  turnNorth: () => undefined,
+  onCameraChanged: () => () => undefined,
+  dispose: () => undefined,
+});
+
+const live = (): string => q('[data-live="rt"]').textContent;
+
+/**
+ * Seed 12 to its alert along the lower river (about tick 1800): four work the fields, Ham explores towards the river, and Shem fells in
+ * a wood there (hex 350), so the alert names him.
+ */
+async function toAlert(): Promise<void> {
+  await ready();
+  for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await controller.dispatch({ type: 'set_role', member, role: 'farmer' });
+  const lower = rt.centreOf(254);
+  await controller.dispatch({ type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+  await stepUntil(controller, () => false, 200);
+  await settle();
+  await closePanels();
+  expect((await controller.dispatch({ type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).ok).toBe(true);
+  await stepUntil(controller, (pause) => pause.cause === 'alert', 3000);
+  await settle();
+}
+
+describe('the commission', () => {
+  it('is not closed by Escape: it is read to its end', async () => {
+    expect(root.dataset['panel']).toBe('commission');
+    const first = q('.rt-overlay .sheet-title').textContent;
+    pressKey('Escape');
+    await settle();
+    expect(root.dataset['panel']).toBe('commission');
+    expect(q('.rt-overlay .sheet-title').textContent).toBe(first);
+  });
+});
+
+describe('a failure (rules section 13)', () => {
+  it('can be answered by staying where the game went back to: the panel closes, the game stays paused there, and Space resumes it', async () => {
+    await ready();
+    // Nobody works the fields: the food runs out.
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 2400);
+    await settle();
+    expect(controller.failure()?.failure.id).toBe('food_out');
+    expect(root.dataset['panel']).toBe('failure');
+    // Escape is no way on: the panel stands, the failure is held, the game paused.
+    pressKey('Escape');
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    expect(controller.failure()).not.toBeNull();
+    expect(controller.clock().running).toBe(false);
+    const tick = controller.view()?.tick;
+    expect(q('.rt-overlay .sheet-foot button').dataset['focus']).toBe('restore:stay');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(controller.clock().running).toBe(false);
+    expect(controller.view()?.tick).toBe(tick);
+    const view = controller.view() as RtView;
+    expect(live()).toContain(t('ui.rt.failure.now_at', { year: view.year, season: t(seasonKey(view.season)) }));
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    expect(controller.failure()).toBeNull();
+  });
+});
+
+describe('the live region', () => {
+  it('says a pause by the player each time, that the game runs again once in a word, and never that time passes', async () => {
+    await ready();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    expect(live()).toBe(t('ui.rt.live.resumed'));
+    await controller.dispatch({ type: 'pause' });
+    await settle();
+    expect(live()).toBe(t('ui.rt.paused.player'));
+    // A second pause at the same tick is said again.
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    await controller.dispatch({ type: 'pause' });
+    await settle();
+    expect(live()).toBe(t('ui.rt.paused.player'));
+    // While time runs, nothing of the calendar or of the season's progress is said.
+    await controller.dispatch({ type: 'set_speed', speed: 4 });
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    const said = new Set<string>();
+    const from = controller.view()?.tick ?? 0;
+    for (let frames = 0; (controller.view()?.tick ?? 0) < from + 280 && controller.clock().running && frames < 5000; frames++) {
+      h.advance(100);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      said.add(live());
+    }
+    const seasons = SEASONS.map((season) => t(seasonKey(season)));
+    for (const text of said) {
+      expect(text).not.toMatch(/\d/);
+      for (const season of seasons) expect(text).not.toContain(season);
+    }
+  });
+
+  it('says what came and the pause it caused in one moment, both, the alert first', async () => {
+    await toAlert();
+    const text = live();
+    const alert = t('ui.report.region_threatened', { region_in: t('region.lower_river.in') });
+    const pause = t('ui.rt.paused.alert', { region_in: t('region.lower_river.in') });
+    expect(text).toContain(alert);
+    expect(text).toContain(pause);
+    expect(text.indexOf(alert)).toBeLessThan(text.indexOf(pause));
+    await closePanels();
+    // The call home is offered only to a member the alert names.
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    expect(q('.rt-side .rt-recall').hidden).toBe(true);
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    expect(q('.rt-side .rt-recall').hidden).toBe(false);
+    // An upright tablet: the open card hides the notices, so the alert that names Shem stands in the card.
+    expect(q('.rt-side .rt-side-alerts').hidden).toBe(false);
+    windowSize = { width: 820, height: 1180 };
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['layout']).toBe('mid');
+    const named = root.querySelectorAll('.rt-side .rt-side-alerts .rt-named-member');
+    expect(named.map((node) => node.textContent)).toEqual([t('member.shem')]);
+    named[0]?.click();
+    await settle();
+    expect(q('.rt-side .rt-side-head .hud-h').textContent).toBe(t('member.shem'));
+  });
+});
+
+describe('a list of places', () => {
+  it('offers choosing on the map only where the map can pick, and closing the list or Escape ends a picking under way', async () => {
+    await ready();
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    q('.rt-side [data-focus="role:feller"]').click();
+    await settle();
+    expect(root.querySelector('.rt-side [data-focus="list-pick"]')).toBeNull();
+    dispose();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    const port = {
+      ...noMap(),
+      canPick: true,
+      pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)),
+      cancelPick: () => {
+        cancelled++;
+        picking?.(null);
+      },
+    };
+    mount(port);
+    // (A screen mounted anew shows the panels of the pauses that stand again.)
+    await closePanels();
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    q('.rt-side [data-focus="role:feller"]').click();
+    await settle();
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(picking).not.toBeNull();
+    pressKey('Escape');
+    await settle();
+    expect(cancelled).toBe(1);
+    expect(root.querySelector('.rt-side [data-focus="list-pick"]')).toBeNull();
+  });
+
+  it('asks the controller again on every change but time, not only now and then while time runs', async () => {
+    await ready();
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    q('.rt-side [data-focus="order:explore"]').click();
+    await settle();
+    const list = q('.rt-side .rt-places');
+    let asked = 0;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (member, order) => {
+      asked++;
+      return checkOrder(member, order);
+    };
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    await settle();
+    expect(root.contains(list)).toBe(true);
+    expect(asked).toBeGreaterThanOrEqual(list.querySelectorAll('.rt-choice').length);
+  });
+
+  it('asks before a zone in land under threat, with a heading of its own and Yes and No as equals, and the yes sets it', async () => {
+    await toAlert();
+    // A wood along the threatened lower river, picked on the map (the list's woods there reach into safe land, so they need no yes).
+    dispose();
+    const wood = rt.centreOf(350);
+    mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(wood) });
+    await closePanels();
+    const check = controller.checkRole('japheth', 'feller', wood);
+    expect(check?.ok === true && check.notes).toEqual(['region_threatened']);
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    q('.rt-side [data-focus="role:feller"]').click();
+    await settle();
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(q('.rt-overlay .sheet-title').textContent).toBe(t('ui.rt.confirm.title'));
+    expect(root.querySelectorAll('.rt-overlay .rt-question-line').map((line) => line.textContent)).toEqual([
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
+      t('ui.rt.confirm.only_with_yes'),
+      t('ui.rt.confirm.send_there', { member: t('member.japheth') }),
+    ]);
+    expect(root.querySelectorAll('.rt-overlay .sheet-foot .btn-primary')).toEqual([]);
+    // The question stands while time runs, and is kept in place.
+    const before = new Set(q('.rt-overlay').all());
+    await run(20);
+    expect([...before].filter((node) => !root.contains(node))).toEqual([]);
+    await controller.dispatch({ type: 'pause' });
+    await settle();
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    // The yes went with the action: the controller took it (without it, the zone would be refused).
+    const japheth = controller.view()?.members.find((m) => m.id === 'japheth');
+    expect([japheth?.role, japheth?.zone]).toEqual(['feller', wood]);
+    expect(root.dataset['panel']).toBe('');
+    expect(q('.rt-notices .rt-refusal').hidden).toBe(true);
+  });
+});
+
+describe('notices', () => {
+  it('of an event says its line when it comes, and stays through the next season until it is dismissed', async () => {
+    await ready();
+    // Seed 12: the season's last tick (299) threatens the upper river and tells unity in a word, in one moment; the next season begins.
+    await stepThrough(controller, 300 - (controller.view()?.tick ?? 0));
+    await settle();
+    expect(controller.view()?.season).toBe('growing');
+    const notice = q('.rt-notice.is-event');
+    const line = notice.querySelector('.t')?.textContent ?? '';
+    expect(line).not.toBe('');
+    expect(live()).toContain(line);
+    expect(live()).toContain(t('ui.report.region_threatened', { region_in: t('region.upper_river.in') }));
+    await stepThrough(controller, 20);
+    await settle();
+    expect(root.contains(notice)).toBe(true);
+    notice.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(root.querySelector('.rt-notice.is-event')).toBeNull();
+  });
+
+  it("the carried-over game's switch sets the pause at a season's end, and its button dismisses it", async () => {
+    dispose();
+    controller.dispose();
+    h = harness({ campaignText: SAVE_3 });
+    controller = await started(h);
+    mount();
+    await settle();
+    const notice = q('.rt-notice[data-notice="carried"]');
+    const toggle = notice.querySelector('[aria-pressed]');
+    expect(toggle?.getAttribute('aria-pressed')).toBe(String(controller.options().pause_at_season_end));
+    const was = controller.options().pause_at_season_end;
+    toggle?.click();
+    await settle();
+    expect(controller.options().pause_at_season_end).toBe(!was);
+    expect(q('.rt-notice[data-notice="carried"] [aria-pressed]').getAttribute('aria-pressed')).toBe(String(!was));
+    q('.rt-notice[data-notice="carried"] .btn-primary').click();
+    await settle();
+    expect(controller.rtNotice()).toBeNull();
+    expect(root.querySelector('.rt-notice[data-notice="carried"]')).toBeNull();
+  });
+
+  it('the screen keeps its nodes in place through work and carrying, with the drawer, a list or a card over the strip open', async () => {
+    await ready();
+    // The design as commanded, so that the ark site wants logs; a feller and a hauler in one wood, a hewer at the site.
+    for (const section of new Set(DESIGN_PARAMETERS.map((p) => p.section))) {
+      const values = Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, p.commanded]));
+      expect((await controller.dispatch({ type: 'set_design', section, values })).ok).toBe(true);
+    }
+    for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await controller.dispatch({ type: 'set_role', member, role: 'farmer' });
+    await controller.dispatch({ type: 'set_role', member: 'japheth', role: 'feller', zone: rt.centreOf(249) });
+    await controller.dispatch({ type: 'set_role', member: 'japheth_wife', role: 'hauler', zone: rt.centreOf(249) });
+    await controller.dispatch({ type: 'set_role', member: 'shem', role: 'hewer' });
+    // Seed 12: the first load is fetched at about tick 1170.
+    await stepUntil(controller, () => false, 1150);
+    await settle();
+    await closePanels();
+    const states: (() => void)[] = [
+      () => q('.rt-drawer-toggle').click(),
+      () => {
+        q('.rt-member[data-member="ham"]').click();
+        q('.rt-side [data-focus="order:explore"]').click();
+      },
+      () => q('.hud-unity').click(),
+    ];
+    let carried = false;
+    for (const open of states) {
+      await controller.dispatch({ type: 'pause' });
+      await closePanels();
+      pressKey('Escape');
+      pressKey('Escape');
+      await settle();
+      open();
+      await settle();
+      const before = new Set(root.all());
+      await run(60);
+      carried ||= controller.view()?.members.some((m) => m.load !== null) ?? false;
+      const gone = [...before].filter((node) => !root.contains(node));
+      expect(gone.map((node) => node.className)).toEqual([]);
+      expect(root.querySelectorAll('.rt-member .rt-doing').map((node) => node.textContent).join()).not.toBe('');
+    }
+    // Someone carried in the run, so that the tiles' lines changed while the nodes stayed.
+    expect(carried).toBe(true);
   });
 });

@@ -43,7 +43,7 @@ export async function readCommission(page: Page, lang: Lang): Promise<void> {
   await expect(dialog).toBeVisible();
   const close = text(lang, 'ui.rt.panel.close');
   for (let i = 0; i < 10; i++) {
-    const button = dialog.locator('.sheet-foot .btn-primary');
+    const button = dialog.locator('[data-focus="commission-next"]');
     const label = (await button.textContent()) ?? '';
     await button.click();
     if (label === close) break;
@@ -51,10 +51,10 @@ export async function readCommission(page: Page, lang: Lang): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
-/** Closes every panel of an event that paused the game (with its own button), so that the screen can be used. */
+/** Closes every panel of an event that paused the game (with its own Close, beside what it may offer), so that the screen can be used. */
 export async function closeEvents(page: Page): Promise<void> {
   const open = panel(page, 'event');
-  for (let i = 0; i < 10 && (await open.count()) > 0; i++) await open.locator('.sheet-foot .btn-primary').click();
+  for (let i = 0; i < 10 && (await open.count()) > 0; i++) await open.locator('[data-focus="panel-close"]').click();
   await expect(open).toHaveCount(0);
 }
 
@@ -85,7 +85,7 @@ export async function dispatch(page: Page, action: RtControllerAction): Promise<
 
 /** Closes the panel of a pause with its own button; the game stays paused. */
 export async function closePanel(page: Page, kind: string): Promise<void> {
-  await panel(page, kind).locator('.sheet-foot .btn-primary').click();
+  await panel(page, kind).locator('[data-focus="panel-close"]').click();
   await expect(panel(page, kind)).toHaveCount(0);
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
 }

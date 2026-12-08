@@ -21,11 +21,11 @@ import {
   rtStayKey,
   rtWhyKey,
 } from '../../../src/i18n/rt-keys.ts';
-import { EVENT_IDS, rt } from '../../../src/sim/index.ts';
+import { EVENT_IDS, getMap, rt } from '../../../src/sim/index.ts';
 import type { RtEvent, RtView, RtViewMember } from '../../../src/sim/index.ts';
 import { keysOf, pauseKey, rtControllerRefusalKey, savingLineKey, say } from '../../../src/ui/rt/keys.ts';
 import { eventLine, pauseLine, seasonLines, tileModel, timeModel } from '../../../src/ui/rt/logic.ts';
-import { explorePlaces, settlementPlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { explorePlaces, listHeading, settlementPlaces, workLine, workPlace, zonePlaces } from '../../../src/ui/rt/places.ts';
 import { harness, started } from '../app/rt/helpers.ts';
 
 /*
@@ -214,6 +214,10 @@ describe('the places a list offers', () => {
       // Every place the list offers is one the controller can be asked about; the list itself decides nothing.
       expect(controller.checkRole('japheth', 'feller', place.point)).not.toBeNull();
     }
+    // Only explored land: no unexplored wood is ever offered as a place to work.
+    for (const place of [...woods, ...zonePlaces(view, 'hauler'), ...zonePlaces(view, 'tar_gatherer')]) {
+      if (place.point) expect(view.explored[rt.hexAt(place.point)], place.id).toBe(1);
+    }
     expect(zonePlaces(view, 'hewer')).toEqual([]);
     expect(zonePlaces(view, 'farmer').map((place) => place.point)).toEqual([null]);
     const edge = explorePlaces(view);
@@ -222,5 +226,58 @@ describe('the places a list offers', () => {
     expect(settlementPlaces(view, false).every((place) => view.explored[place.settlement] === 1)).toBe(true);
     // Labels are keys with the region's words: no number, no id.
     for (const place of [...woods, ...edge]) expect(say(place.label)).not.toMatch(/\d|_/);
+  });
+
+  it('names unexplored land only as unexplored land and its direction from home, one place for each direction, water too', async () => {
+    const controller = await started(harness(), 12);
+    const view = controller.view() as RtView;
+    const edge = explorePlaces(view);
+    for (const place of edge) {
+      // Nothing of the land itself: no region, only the direction.
+      expect(place.label.key).toBe('ui.rt.place.edge_dir');
+      expect(Object.keys(place.label.params ?? {})).toEqual(['direction']);
+    }
+    const directions = edge.map((place) => JSON.stringify(place.label.params));
+    expect(new Set(directions).size).toBe(directions.length);
+    // Water is not left out: with everything explored but one piece of water, that piece is the one place to explore.
+    const map = getMap();
+    const water = map.hexes.find((hex) => hex.terrain === 'water');
+    expect(water).toBeDefined();
+    const all = map.hexes.map((hex) => (hex.index === water?.index ? 0 : 1));
+    const only = explorePlaces({ explored: all });
+    expect(only.map((place) => rt.hexAt(place.point!))).toEqual([water?.index]);
+  });
+});
+
+describe('where a member works, and the heading of a list', () => {
+  it('reads as one sentence for each kind of work, in both languages: no "Works at: At …"', () => {
+    const wood = rt.centreOf(getMap().forests[0] ?? 0);
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      const lines = [
+        workLine('hewer', null),
+        workLine('joiner', null),
+        workLine('storekeeper', null),
+        workLine('farmer', null),
+        workLine('hauler', null),
+        workLine('feller', wood),
+        workLine('hauler', wood),
+      ].map(say);
+      for (const line of lines) expect(line, line).not.toMatch(/:\s*(At|Zu|An|Am)\b/);
+      // The hewer and the joiner both work at the ark site; a feller and a hauler in one wood both name it.
+      expect(new Set(lines).size).toBe(lines.length - 2);
+    }
+    // The storekeeper works at home, as the engine has it.
+    expect(workLine('storekeeper', null).key).toBe('ui.rt.member.works_home');
+    expect(workPlace('storekeeper', null).key).toBe('ui.rt.place.home');
+    expect(workLine('hewer', null).key).toBe('ui.rt.member.works_ark');
+  });
+
+  it('names each list by what it offers, never by a role or an order put into a frame', () => {
+    expect(listHeading({ kind: 'role', role: 'feller' }).key).toBe('ui.rt.member.list_feller');
+    expect(listHeading({ kind: 'role', role: 'tar_gatherer' }).key).toBe('ui.rt.member.list_tar_gatherer');
+    expect(listHeading({ kind: 'order', order: 'visit_smith' }).key).toBe('ui.rt.member.list_visit_smith');
+    expect(listHeading({ kind: 'order', order: 'explore' }).key).toBe('ui.rt.member.list_explore');
+    for (const key of ['places_for', 'places_for_order']) expect(has(`ui.rt.member.${key}`)).toBe(false);
   });
 });
