@@ -16,7 +16,7 @@ import type { ProductKey, RoleKey, Stocks, TickUnit, TimeKey } from './types.ts'
  * did that work in it: exact whenever they share a role (felling, joining, gathering, boiling, coating, reaping have
  * one role each), an equal split where hewing is shared by hewers, joiners and farmers. Food stored is read from the
  * stores on every tick but a season's last, where eating and spoilage move the stores in the same tick: at most one
- * tick in 300 of storing goes unrecorded.
+ * tick in a season of storing goes unrecorded.
  */
 
 const WORK: ReadonlySet<RtDoingId> = new Set(['fell', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat', 'sow', 'tend', 'reap', 'store']);
@@ -108,6 +108,8 @@ export class UnitRecorder {
   private readonly tasks = emptyTasks();
   private readonly low = Object.fromEntries(STOCK_KEYS.map((k) => [k, Infinity])) as Stocks;
   private alerts = 0;
+  private alertsListing = 0;
+  private recalled = 0;
   private readonly materialOf: (stage: StageId) => MaterialId;
   private readonly places: { readonly home: number; readonly site: number };
 
@@ -121,13 +123,18 @@ export class UnitRecorder {
   record(before: RtState, after: RtState, events: readonly RtEvent[], ends: boolean): void {
     this.ticks += 1;
     for (const m of after.members) {
+      if (m.recall !== null) this.recalled += 1;
       this.time[timeKeyOf(m)] += 1;
       this.roleTicks[m.role ?? 'none'] += 1;
       this.tasks[taskOf(m)] += 1;
     }
     const stocks = stocksOf(after);
     for (const k of STOCK_KEYS) this.low[k] = Math.min(this.low[k], stocks[k]);
-    for (const e of events) if (e.id === 'region_threatened') this.alerts += 1;
+    for (const e of events) {
+      if (e.id !== 'region_threatened') continue;
+      this.alerts += 1;
+      if (e.params.concerns === true) this.alertsListing += 1;
+    }
     this.production(before, after, ends);
   }
 
@@ -184,6 +191,6 @@ export class UnitRecorder {
     for (const k of STOCK_KEYS) if (low[k] === Infinity) low[k] = 0;
     const tasks = emptyTasks();
     for (const t of Object.keys(tasks) as TaskId[]) tasks[t] = this.tasks[t] / seasonTicks;
-    return { unit: { ticks: this.ticks, time: { ...this.time }, roleTicks: { ...this.roleTicks }, produced: structuredClone(this.produced), low, alerts: this.alerts }, tasks };
+    return { unit: { ticks: this.ticks, time: { ...this.time }, roleTicks: { ...this.roleTicks }, produced: structuredClone(this.produced), low, alerts: this.alerts, alertsListing: this.alertsListing, recalled: this.recalled }, tasks };
   }
 }

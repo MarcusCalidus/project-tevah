@@ -84,9 +84,13 @@ export function tickBand(units: readonly TickUnit[]): TickBand {
   const low = Object.fromEntries(STOCK_KEYS.map((k) => [k, Infinity])) as Stocks;
   let ticks = 0;
   let alerts = 0;
+  let alertsListing = 0;
+  let recalled = 0;
   for (const u of units) {
     ticks += u.ticks;
     alerts += u.alerts;
+    alertsListing += u.alertsListing;
+    recalled += u.recalled;
     for (const k of TIME_KEYS) time[k] += u.time[k];
     for (const r of ROLE_KEYS) {
       roleTicks[r] += u.roleTicks[r];
@@ -95,7 +99,7 @@ export function tickBand(units: readonly TickUnit[]): TickBand {
     for (const k of STOCK_KEYS) low[k] = Math.min(low[k], u.low[k]);
   }
   for (const k of STOCK_KEYS) if (low[k] === Infinity) low[k] = 0;
-  return { ticks, time, roleTicks, produced, low, alerts };
+  return { ticks, time, roleTicks, produced, low, alerts, alertsListing, recalled };
 }
 
 /** Which third (0, 1 or 2) of a campaign of `count` bands a band falls into. */

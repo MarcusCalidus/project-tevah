@@ -10,8 +10,21 @@ export type Stocks = Record<StockKey, number>;
 export interface FailureRecord {
   readonly turn: number;
   readonly kind: FailureId;
-  /** `plan`: the strategy's own plan; `restart`: the reference plan after a restart of the season. */
+  /**
+   * `plan`: the strategy's own plan; `restart`: the reference plan after a restart of the season. The engine in ticks:
+   * `plan` for a failure the policy met in its own play, `restart` for one met again at the same tick after the
+   * campaign was returned to a restore point for it.
+   */
   readonly step: 'plan' | 'restart';
+  /** The engine in ticks only (absent in the season engine's records): the tick of the failure. */
+  readonly tick?: number;
+  /** The engine in ticks only: the tick of the restore point the run went on from. */
+  readonly back?: number;
+  /**
+   * The engine in ticks only: the failure is not the one a careless policy is built to reach (rules section 19), nor
+   * the same failure met again at its tick after it: under the careful player every failure is unexpected.
+   */
+  readonly unexpected?: boolean;
 }
 
 /**
@@ -113,7 +126,7 @@ export interface ActionRefusalRecord {
 
 /** The tick engine's own part of a played season. */
 export interface TickUnit {
-  /** Ticks played in the season: 300, or fewer for the season in which the run ended. */
+  /** Ticks played in the season: a season's ticks (rt.SEASON_TICKS), or fewer for the season in which the run ended. */
   readonly ticks: number;
   readonly time: Record<TimeKey, number>;
   /** Member-ticks with each standing role. */
@@ -124,6 +137,10 @@ export interface TickUnit {
   readonly low: Stocks;
   /** Regions that became threatened in the season (alerts, concerning a member or not). */
   readonly alerts: number;
+  /** Of those, the alerts that listed somebody when they came (the game pauses on them). */
+  readonly alertsListing: number;
+  /** Member-ticks a member spent recalled (hurrying home, or home and waiting with the recall on). */
+  readonly recalled: number;
 }
 
 export interface TickOwnRecord {
@@ -167,6 +184,8 @@ export interface TickBand {
   readonly produced: Record<RoleKey, Record<ProductKey, number>>;
   readonly low: Stocks;
   readonly alerts: number;
+  readonly alertsListing: number;
+  readonly recalled: number;
 }
 
 /** A refusal of the simulation that is not a failure; today only `campaign_complete`. */
