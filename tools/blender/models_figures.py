@@ -2151,9 +2151,9 @@ def _sheets(cfg, spec):
         def rest(a, u):
             b, s_ = fold(a)
             if b <= 100.0:
-                r = 13.0 + 19.0 * (b - 58.0) / 42.0
+                r = 8.0 + 18.0 * (b - 58.0) / 42.0
             elif b <= 126.0:
-                r = 32.0 + 103.0 * smoothstep(100.0, 126.0, b)
+                r = 26.0 + 109.0 * smoothstep(100.0, 126.0, b)
             else:
                 r = 135.0 + 45.0 * (b - 126.0) / 54.0
             r = math.radians(r)
@@ -2163,9 +2163,9 @@ def _sheets(cfg, spec):
             b, _s = fold(a)
             short = smoothstep(94.0, 104.0, b) * (1.0 - smoothstep(120.0, 132.0, b))
             long_ = 0.2 + 0.12 * smoothstep(110.0, 140.0, b)
-            return long_ + (-0.03 - long_) * short
+            return long_ + (-0.055 - long_) * short
 
-        return [dict(a0=58, a1=302, nu=19, rest=rest, drop=0.32, drop_fn=drop, hold=0.07, t=0.022, wave=0.007, waves=1.2, rise=0.0, tip=0.08)]
+        return [dict(a0=58, a1=302, nu=19, rest=rest, drop=0.32, drop_fn=drop, hold=0.06, t=0.018, wave=0.004, waves=1.2, rise=0.0, tip=0.08)]
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
     if style == "wavy":

@@ -932,7 +932,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "4b7f855c881ea07dcc602b49c824d8180b9bb22f7488d580066e097673fdab9d"
+      "sha256": "cbcda792ce10cb61276ac3365c9b6ef376633c66b2156ce83f6111028f1d72ef"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -961,7 +961,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "6cc55e142a2c5cdaaad2898e5b78662a903735373f98f3ebe08b5ee15d2c6ce4"
+      "sha256": "8f0df4d3003816f164d2da78dd7a32d858ccf056f81f0a2c94f3f917d7f10410"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -3113,7 +3113,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "62edea0c1b644f256bf55630f514cdb7d8948dc5806174d4f61e17ee49be5deb"
+      "sha256": "0dd71f8cb8c0d912d94c6fbbf507b5ceeb7e33a30fe95534c3e2baab186a9140"
     },
     {
       "path": "assets/textures/portraits/portrait_noah.webp",
