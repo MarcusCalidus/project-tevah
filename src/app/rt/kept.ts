@@ -1,6 +1,7 @@
-import { SAVE_DATABASE, SAVE_DATABASE_VERSION, SAVE_OBJECT_STORE } from '../controller/idb.ts';
-import type { IdbDatabaseLike, IdbFactoryLike, IdbTransactionLike } from '../controller/idb.ts';
+import { SAVE_OBJECT_STORE } from '../controller/idb.ts';
+import type { IdbFactoryLike, IdbTransactionLike } from '../controller/idb.ts';
 import type { ReplaceResult, SaveStores } from '../controller/store.ts';
+import { SESSION_TIMEOUT_MS, browserFactory, idbSession } from './idb-session.ts';
 
 /*
  * The saved games of the turn-based game, kept (decision 175, docs/rtwp-rules.md section 18,
@@ -146,18 +147,7 @@ export function keepingStores(stores: SaveStores, kept: KeptStore, rtFormat: num
 }
 
 /** How long an open or a transaction of the kept records may take (milliseconds), as the slot's own (IDB_TIMEOUT_MS). */
-export const KEPT_TIMEOUT_MS = 4000;
-
-/** The browser's IndexedDB, or undefined where there is none. */
-function browserFactory(): IdbFactoryLike | undefined {
-  try {
-    return (globalThis as unknown as { indexedDB?: IdbFactoryLike }).indexedDB;
-  } catch {
-    return undefined;
-  }
-}
-
-const failure = (reason: unknown): Error => (reason instanceof Error ? reason : new Error('indexeddb_failed'));
+export const KEPT_TIMEOUT_MS = SESSION_TIMEOUT_MS;
 
 /**
  * The kept records in the save slot's IndexedDB database (the same database, version and object store
@@ -166,96 +156,7 @@ const failure = (reason: unknown): Error => (reason instanceof Error ? reason : 
  * start. A call rejects when IndexedDB is missing, refuses or does not answer in time.
  */
 export function indexedDbKeptStore(factory: IdbFactoryLike | undefined = browserFactory(), timeoutMs: number = KEPT_TIMEOUT_MS): KeptStore {
-  const open = (): Promise<IdbDatabaseLike> =>
-    new Promise<IdbDatabaseLike>((resolve, reject) => {
-      if (!factory) {
-        reject(new Error('indexeddb_missing'));
-        return;
-      }
-      let settled = false;
-      const timer = setTimeout(() => {
-        settled = true;
-        reject(new Error('indexeddb_timeout'));
-      }, timeoutMs);
-      const request = factory.open(SAVE_DATABASE, SAVE_DATABASE_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result as IdbDatabaseLike;
-        if (!db.objectStoreNames.contains(SAVE_OBJECT_STORE)) db.createObjectStore(SAVE_OBJECT_STORE);
-      };
-      request.onsuccess = () => {
-        const db = request.result as IdbDatabaseLike;
-        if (settled) {
-          db.close();
-          return;
-        }
-        settled = true;
-        clearTimeout(timer);
-        db.onversionchange = () => db.close();
-        resolve(db);
-      };
-      request.onerror = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(failure(request.error));
-      };
-      request.onblocked = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(new Error('indexeddb_blocked'));
-      };
-    });
-
-  /** One transaction: `work` makes its requests; the result is given once the transaction has completed. */
-  const run = async <T>(mode: 'readonly' | 'readwrite', work: (tx: IdbTransactionLike, done: (value: T) => void, fail: (error: Error) => void) => void): Promise<T> => {
-    const db = await open();
-    try {
-      return await new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(SAVE_OBJECT_STORE, mode);
-        let result: { value: T } | null = null;
-        let failed: Error | null = null;
-        const timer = setTimeout(() => {
-          reject(new Error('indexeddb_timeout'));
-          try {
-            tx.abort();
-          } catch {
-            // Finished meanwhile.
-          }
-        }, timeoutMs);
-        tx.oncomplete = () => {
-          clearTimeout(timer);
-          if (failed) reject(failed);
-          else if (result) resolve(result.value);
-          else reject(new Error('indexeddb_failed'));
-        };
-        tx.onerror = () => {
-          clearTimeout(timer);
-          reject(failure(tx.error));
-        };
-        tx.onabort = () => {
-          clearTimeout(timer);
-          reject(failed ?? failure(tx.error));
-        };
-        work(
-          tx,
-          (value) => {
-            result = { value };
-          },
-          (error) => {
-            failed = error;
-            try {
-              tx.abort();
-            } catch {
-              // Already finished: `oncomplete` rejects with `failed`.
-            }
-          },
-        );
-      });
-    } finally {
-      db.close();
-    }
-  };
+  const run = idbSession(factory, timeoutMs);
 
   /** Reads the kept records one after the other in one transaction, and calls `each` with the key and its text (null: none). */
   const walk = (tx: IdbTransactionLike, each: (key: string, text: string | null, next: () => void) => void, end: () => void): void => {
