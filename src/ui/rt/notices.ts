@@ -89,7 +89,8 @@ function stillTrue(view: RtView, e: TickedEvent): boolean {
 
 /**
  * Whether an event's notice holds its place whatever comes after it: one that asks the player for something (worn tools), and one that
- * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed.
+ * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed, or until a newer one
+ * of its kind comes (`eventNotices`).
  */
 const holds = (e: TickedEvent, opened: ReadonlySet<string>): boolean => e.event.id === 'tools_worn' || (isTextEvent(e.event) && !opened.has(eventNoticeId(e)));
 
@@ -104,7 +105,16 @@ export function eventNotices(
   focused: string | null = null,
   opened: ReadonlySet<string> = new Set(),
 ): readonly TickedEvent[] {
-  const standing = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  const told = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  // Of each kind of text (the event's id: the yearly reminder, a response to a warning, the smith's offer, ...), only the newest
+  // unopened notice stands: an older unopened one of the same kind gives way to it (the lead's reading, step 29a's fourth round).
+  // Different kinds never push each other out.
+  const newest = new Map<string, string>();
+  for (const e of told) if (isTextEvent(e.event) && !opened.has(eventNoticeId(e))) newest.set(e.event.id, eventNoticeId(e));
+  const standing = told.filter((e) => {
+    const id = eventNoticeId(e);
+    return !isTextEvent(e.event) || opened.has(id) || newest.get(e.event.id) === id || id === focused;
+  });
   let over = standing.filter((e) => !holds(e, opened)).length - MAX_PLAIN;
   return standing.filter((e) => {
     if (over <= 0 || holds(e, opened) || eventNoticeId(e) === focused) return true;
