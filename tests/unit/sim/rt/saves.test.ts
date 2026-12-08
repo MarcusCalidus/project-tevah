@@ -384,6 +384,8 @@ describe('rules section 18: format 6', () => {
     // Step 22c: an `explore` order's point may lie over water (an order to land not explored never depends on its
     // terrain); nobody walks to it: the errand's target, which is walked to, must be land (above).
     expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toBeNull();
+    // Step 22c (the review's N6): but its point lies on the map: a point off it, in whole millimetres, is refused.
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', x: -40000, y: -40000 } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
     // A zone's point may lie over water: only the land it takes in counts.
     expect(refused((d) => (d.current.members[6].zone = centreOf(water)))).toBeNull();
 

@@ -35,6 +35,22 @@ export type {
   StepResult,
   TickedEvent,
 } from './rt/types.ts';
+/**
+ * Step 22c: the shapes of what a role brings in a season (the view's `brings`, the controller's
+ * `outlook`) and of the food forecast in the view, for the interface (re-exported from the simulation).
+ */
+export type { RtFoodForecast, RtOutlookAmount, RtOutlookResult, RtRoleOutlook } from '../sim/index.ts';
 /** Which events pause the game (rules section 15), for the interface to say why it stopped. */
 export { PAUSE_RULES } from './rt/pauses.ts';
 export type { PauseRule } from './rt/pauses.ts';
+
+/**
+ * What the interface of the game in real time may use of the sound (step 30): the player's switch, the situation it reports on every
+ * change (ids only, never words), and the short sounds; and the narration's own switch (decisions 164, 177 and 178).
+ */
+import type { Sound } from './sound/index.ts';
+export type { Happening, HappeningId, RtSoundSituation } from './sound/index.ts';
+export type { ShortSound } from './sound/situation.ts';
+/** The switch is always there; the situation and the short sounds only where the page has a sound (a test may hand in the switch alone). */
+export type RtSoundPort = Pick<Sound, 'enabled' | 'setEnabled'> & Partial<Pick<Sound, 'realTime' | 'sound'>>;
+export type { NarrationSwitch } from './sound/narration.ts';

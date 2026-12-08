@@ -657,6 +657,8 @@
   "ui.rt.options.pause_on_alert": "Pause when danger concerns the family",
   "ui.rt.options.pause_on_alert_line": "The game pauses when a region comes under threat while someone of the family is in it or on the way into it. Otherwise a notice appears at the edge.",
   "ui.rt.options.pause_at_season_end_line": "When a season ends, the game pauses and shows that season in a few lines. Time goes on once you resume.",
+  "ui.rt.options.narration": "Spoken narration",
+  "ui.rt.options.narration_line": "A voice reads the opening and the story scenes aloud. The instructions for the ark are only shown, never read aloud.",
   "ui.rt.menu.delete_saved": "Delete the saved game",
   "ui.rt.menu.delete_heading": "Delete the saved game?",
   "ui.rt.menu.delete_ends": "The game you're playing ends with it.",

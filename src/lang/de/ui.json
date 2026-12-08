@@ -657,6 +657,8 @@
   "ui.rt.options.pause_on_alert": ["Bei Gefahr für die Familie anhalten", "06c33f20"],
   "ui.rt.options.pause_on_alert_line": ["Das Spiel hält an, wenn eine Region bedroht wird, während jemand aus der Familie dort ist oder dorthin unterwegs ist. Sonst erscheint ein Hinweis am Rand.", "7e60f057"],
   "ui.rt.options.pause_at_season_end_line": ["Wenn eine Jahreszeit endet, hält das Spiel an und fasst sie in ein paar Zeilen zusammen. Die Zeit läuft weiter, sobald du das Spiel fortsetzt.", "bdac8820"],
+  "ui.rt.options.narration": ["Erzählstimme", "1aeee6a5"],
+  "ui.rt.options.narration_line": ["Eine Stimme liest die Eröffnung und die Szenen der Geschichte vor. Die Anweisungen für die Arche werden nur gezeigt, nie vorgelesen.", "177e729b"],
   "ui.rt.menu.delete_saved": ["Spielstand löschen", "e67b2554"],
   "ui.rt.menu.delete_heading": ["Spielstand löschen?", "3edbe771"],
   "ui.rt.menu.delete_ends": ["Das Spiel, das du gerade spielst, endet damit.", "7fa5fae6"],

@@ -67,4 +67,5 @@ export const SALT = {
   family: 13,
   people: 14,
   herds: 15,
+  markPlace: 16,
 } as const;

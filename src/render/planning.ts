@@ -1,23 +1,25 @@
 /**
- * The flat planning view at the farthest zoom: the art's planning picture (flat fills, one simple
- * mark per hex, the grid) with the ark's outline (filled as far as it is built) and the fog and
- * region overlays on it, seen from straight above. It fades
+ * The flat planning view at the farthest zoom: the art's planning picture (flat fills, simple marks,
+ * no hex lines) with the ark's outline (filled as far as it is built) and the same fields as on the
+ * land over it (the mist and the region washes, shaders.ts PLANNING_FIELDS), seen from straight
+ * above. It fades
  * in over the 3D map as the camera reaches the farthest zoom; once it is complete, nothing in 3D is
  * drawn at all.
  */
 
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4 } from 'three';
-import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
-import { HEX_RADIUS } from '../art/hex.ts';
+import { HEX_RADIUS, worldToPixel } from '../art/hex.ts';
+import { PIECE_PAST_HEX, pieceBox, pieceVersion } from '../art/plots.ts';
 import { sceneColours } from '../art/palette.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
 import { cellOf } from './coords.ts';
+import { OUTLINE_PX } from './groundmarks.ts';
 import type { Rect } from './coords.ts';
 import { context2d, makeCanvas, PAINTERS, stripJob } from './painting.ts';
 import type { PaintJob, PaintQueue } from './painting.ts';
-import { PLANNING_RIMS, planningRimUniforms } from './shaders.ts';
+import { PLANNING_FIELDS, planningFieldUniforms } from './shaders.ts';
 
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -26,10 +28,13 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
+/** The ark's outline is drawn with the marks' measure of it (groundmarks.ts OUTLINE_PX). */
+const glsl = (v: number): string => v.toFixed(2);
+
 const FRAGMENT = /* glsl */ `
-${PLANNING_RIMS}
+${PLANNING_FIELDS}
 uniform sampler2D uPlan;
-uniform sampler2D uOverlay;
+uniform vec4 uPlanRect;
 uniform float uAlpha;
 uniform vec4 uArk;
 uniform float uArkOn;
@@ -39,7 +44,6 @@ uniform vec3 uArkWood;
 varying vec2 vUv;
 void main() {
   vec4 p = texture2D(uPlan, vUv);
-  vec4 o = texture2D(uOverlay, vUv);
   vec3 c = p.rgb;
   if (uArkOn > 0.5) {
     // The ark's outline on the footprint, filled from the west as far as it is built.
@@ -48,15 +52,13 @@ void main() {
     vec2 b = (uArk.zw - vUv) / px;
     float d = min(min(a.x, a.y), min(b.x, b.y));
     float inside = smoothstep(-0.5, 0.5, d);
-    float edge = inside * (1.0 - smoothstep(1.5, 2.5, d));
-    float filled = inside * smoothstep(0.5, -0.5, (vUv.x - mix(uArk.x, uArk.z, uArkFill)) / px.x);
+    float edge = inside * (1.0 - smoothstep(${glsl(OUTLINE_PX.line - 1)}, ${glsl(OUTLINE_PX.line)}, d));
+    float filled = inside * smoothstep(${glsl(OUTLINE_PX.fill / 2)}, ${glsl(-OUTLINE_PX.fill / 2)}, (vUv.x - mix(uArk.x, uArk.z, uArkFill)) / px.x);
     c = mix(c, uArkWood, filled * 0.9);
     c = mix(c, uArkLine, edge);
   }
-  c = mix(c, o.rgb, o.a);
-  // The region rims again, at a width held in screen pixels, so they read on every screen.
-  vec4 rim = planningRim(vUv);
-  c = mix(c, rim.rgb, rim.a);
+  // The mist and the region washes, as on the land.
+  c = planningFields(uPlanRect.xy + vUv * uPlanRect.zw, c, p.a);
   gl_FragColor = vec4(c, uAlpha);
   #include <colorspace_fragment>
 }`;
@@ -79,7 +81,7 @@ export class Planning {
   private readonly changed: () => void;
   private readonly px: { x: number; y: number; width: number; height: number };
 
-  constructor(map: GameMap, rect: Rect, scale: number, overlay: Texture, queue: PaintQueue, changed: () => void) {
+  constructor(map: GameMap, rect: Rect, scale: number, queue: PaintQueue, changed: () => void) {
     this.map = map;
     this.rect = rect;
     this.scale = scale;
@@ -97,14 +99,14 @@ export class Planning {
     this.material = new ShaderMaterial({
       uniforms: {
         uPlan: { value: this.texture },
-        uOverlay: { value: overlay },
+        uPlanRect: { value: new Vector4(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0) },
         uAlpha: { value: 0 },
         uArk: { value: new Vector4(0, 0, 0, 0) },
         uArkOn: { value: 0 },
         uArkFill: { value: 0 },
         uArkLine: { value: new Vector3(...COLOURS.bark.deep.linear) },
         uArkWood: { value: new Vector3(...COLOURS.wood.shade.linear) },
-        ...planningRimUniforms(),
+        ...planningFieldUniforms(),
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -138,7 +140,15 @@ export class Planning {
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
     this.shown = shown;
     this.repaint(changed);
+    // A field's piece that changed with the land explored beside it (art/plots.ts showPlots): its
+    // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
+    const moved = this.map.fields.filter((f) => (this.pieces.get(f) ?? 0) !== pieceVersion(this.map, f));
+    for (const f of moved) this.pieces.set(f, pieceVersion(this.map, f));
+    this.repaint(moved, PIECE_PAST_HEX);
   }
+
+  /** The version of each field's piece as last painted (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
 
   /** Queues the whole picture, to be painted when the page has time. */
   paint(priority: number): void {
@@ -165,17 +175,31 @@ export class Planning {
     this.repaint(changed);
   }
 
-  private repaint(changed: readonly number[]): void {
+  private repaint(changed: readonly number[], reach = 0.3): void {
     if (!this.painted) return;
     for (const hex of changed) {
       const { col, row } = cellOf(this.map, hex);
       const r = hexPixelRect(col, row, this.scale);
-      // Planning marks of neighbours can reach in: repaint a little more than the hex.
-      const pad = Math.ceil(this.scale * 0.3);
-      const x0 = Math.max(r.x - pad, this.px.x);
-      const y0 = Math.max(r.y - pad, this.px.y);
-      const x1 = Math.min(r.x + r.width + pad, this.px.x + this.px.width);
-      const y1 = Math.min(r.y + r.height + pad, this.px.y + this.px.height);
+      // Planning marks of neighbours can reach in: repaint a little more than the hex; a field's
+      // piece may reach further (art/plots.ts), and its whole box is painted again.
+      const pad = Math.ceil(this.scale * Math.max(0.3, reach));
+      let x0 = r.x - pad;
+      let y0 = r.y - pad;
+      let x1 = r.x + r.width + pad;
+      let y1 = r.y + r.height + pad;
+      if (this.map.hexes[hex]?.terrain === 'field') {
+        const box = pieceBox(this.map, hex);
+        const a = worldToPixel(box.x0, box.y0, this.scale);
+        const b = worldToPixel(box.x1, box.y1, this.scale);
+        x0 = Math.min(x0, Math.floor(a.x) - 1);
+        y0 = Math.min(y0, Math.floor(a.y) - 1);
+        x1 = Math.max(x1, Math.ceil(b.x) + 1);
+        y1 = Math.max(y1, Math.ceil(b.y) + 1);
+      }
+      x0 = Math.max(x0, this.px.x);
+      y0 = Math.max(y0, this.px.y);
+      x1 = Math.min(x1, this.px.x + this.px.width);
+      y1 = Math.min(y1, this.px.y + this.px.height);
       if (x1 <= x0 || y1 <= y0) continue;
       this.queue.add(
         stripJob(PAINTERS.planning, this.base(), { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, this.ctx, x0 - this.px.x, y0 - this.px.y, () => 1, () => {

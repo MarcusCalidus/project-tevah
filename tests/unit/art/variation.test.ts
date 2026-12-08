@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { colourOf, FIELD_EDGE, groundModel, heightAt, hexDistance, MAT, newSample, sampleGround } from '../../../src/art/ground.ts';
+import { colourOf, groundModel, heightAt, MAT, newSample, sampleGround } from '../../../src/art/ground.ts';
+import { newPlotPoint, plotAt } from '../../../src/art/plots.ts';
 import { hashInts, Variation } from '../../../src/art/hash.ts';
-import { hexAtWorld, pixelToWorld, worldCentre } from '../../../src/art/hex.ts';
+import { pixelToWorld, worldCentre } from '../../../src/art/hex.ts';
 import { fbm, hash2, valueNoise } from '../../../src/art/noise.ts';
 import { arkOutline, CUBIT, homeLayout, pileLayout, riverCourse, settlementLayout, siteLayout, standAt, TIMBER_LEVELS, timberLevel } from '../../../src/art/placement.ts';
 import { riverLinks } from '../../../src/art/water.ts';
@@ -52,23 +53,30 @@ describe('ground', () => {
     }
   });
 
-  it('keeps a field’s soil, and so its furrows, inside its own hex edges', () => {
+  it('keeps a field’s soil, and so its furrows, on its own piece, its bound in from the outline', () => {
+    // Pieces join across the hex borders (art/plots.ts): the soil may lie past its hex's edge, never
+    // on another piece and never on the bound.
     const s = newSample();
+    const p = newPlotPoint();
+    let soil = 0;
     for (const field of map.fields) {
       const hex = map.hexes[field];
       if (!hex) continue;
       const c = worldCentre(hex.col, hex.row);
-      for (let k = 0; k < 400; k++) {
-        const a = (k / 400) * Math.PI * 2;
-        const r = (0.5 * ((k * 7919) % 101)) / 100;
+      for (let k = 0; k < 600; k++) {
+        const a = (k / 600) * Math.PI * 2;
+        const r = (0.8 * ((k * 7919) % 101)) / 100;
         const wx = c.x + Math.cos(a) * r;
         const wy = c.y + Math.sin(a) * r;
-        const under = hexAtWorld(wx, wy);
-        if (under.col !== hex.col || under.row !== hex.row) continue;
         sampleGround(model, wx, wy, 88, s);
-        if (s.mat === MAT.soil) expect(hexDistance(wx - c.x, wy - c.y)).toBeLessThan(FIELD_EDGE + 0.06);
+        if (s.mat !== MAT.soil) continue;
+        soil++;
+        expect(plotAt(map, wx, wy, p)).toBe(true);
+        expect(s.field).toBe(p.owner);
+        expect(p.edge).toBeGreaterThanOrEqual(p.bound);
       }
     }
+    expect(soil).toBeGreaterThan(map.fields.length * 100);
   });
 
   it('has a continuous height field: no step between neighbouring points anywhere on the map', () => {

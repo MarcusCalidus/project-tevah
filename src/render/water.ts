@@ -23,6 +23,20 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
 };
 
 export function riverMesh(map: GameMap, heights: HeightGrid, env: Texture | null): Mesh {
+  const mat = new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.1, metalness: 0, envMap: env, envMapIntensity: 0.55, depthWrite: false });
+  patchWater(mat);
+  const mesh = new Mesh(riverGeometry(map, heights), mat);
+  mesh.name = 'river';
+  mesh.renderOrder = 1;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * The river's surface on the land as it is shown (built again when it changes, render/index.ts): it
+ * lies in its channel, which the plain does not lay level on shown land (fields.ts plainOf).
+ */
+export function riverGeometry(map: GameMap, heights: HeightGrid): BufferGeometry {
   const course = riverCourse(map);
   const pos: number[] = [];
   const col: number[] = [];
@@ -32,30 +46,7 @@ export function riverMesh(map: GameMap, heights: HeightGrid, env: Texture | null
   const c = new Color();
   for (const river of course.rivers) {
     if (river.length < 2) continue;
-    // The water level: a little under the banks, a little over the bed, smoothed along the river.
-    const levels = river.map((p, i) => {
-      const a = river[Math.max(0, i - 1)] as typeof p;
-      const b = river[Math.min(river.length - 1, i + 1)] as typeof p;
-      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      const nx = -(b.y - a.y) / len;
-      const nz = (b.x - a.x) / len;
-      const bed = heights.at(p.x, p.y);
-      const half = p.width / 2;
-      const bank = Math.min(heights.at(p.x + nx * half * 1.05, p.y + nz * half * 1.05), heights.at(p.x - nx * half * 1.05, p.y - nz * half * 1.05));
-      return Math.max(bed + 0.035, Math.min(bank - 0.004, bed + 0.07));
-    });
-    const smooth = levels.map((_, i) => {
-      let sum = 0;
-      let n = 0;
-      for (let k = -4; k <= 4; k++) {
-        const v = levels[i + k];
-        if (v !== undefined) {
-          sum += v;
-          n++;
-        }
-      }
-      return sum / n;
-    });
+    const smooth = riverLevels(river, heights);
     const start = pos.length / 3;
     river.forEach((p, i) => {
       const a = river[Math.max(0, i - 1)] as typeof p;
@@ -97,13 +88,35 @@ export function riverMesh(map: GameMap, heights: HeightGrid, env: Texture | null
   const n = geo.getAttribute('normal');
   for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   geo.computeBoundingSphere();
-  const mat = new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.1, metalness: 0, envMap: env, envMapIntensity: 0.55, depthWrite: false });
-  patchWater(mat);
-  const mesh = new Mesh(geo, mat);
-  mesh.name = 'river';
-  mesh.renderOrder = 1;
-  mesh.receiveShadow = true;
-  return mesh;
+  return geo;
+}
+
+/** The water's level along a river (world y per point): a little under the banks, a little over the bed, smoothed along the river. */
+export function riverLevels(river: readonly { x: number; y: number; width: number }[], heights: Pick<HeightGrid, 'at'>): number[] {
+  const levels = river.map((p, i) => {
+    const a = river[Math.max(0, i - 1)] as typeof p;
+    const b = river[Math.min(river.length - 1, i + 1)] as typeof p;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / len;
+    const nz = (b.x - a.x) / len;
+    const bed = heights.at(p.x, p.y);
+    const half = p.width / 2;
+    const bank = Math.min(heights.at(p.x + nx * half * 1.05, p.y + nz * half * 1.05), heights.at(p.x - nx * half * 1.05, p.y - nz * half * 1.05));
+    return Math.max(bed + 0.035, Math.min(bank - 0.004, bed + 0.07));
+  });
+  const smooth = levels.map((_, i) => {
+    let sum = 0;
+    let n = 0;
+    for (let k = -4; k <= 4; k++) {
+      const v = levels[i + k];
+      if (v !== undefined) {
+        sum += v;
+        n++;
+      }
+    }
+    return sum / n;
+  });
+  return smooth;
 }
 
 /** A sky to reflect: a dome in the palette's sky tones, rendered once into an environment map. */

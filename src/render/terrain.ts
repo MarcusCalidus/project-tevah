@@ -6,11 +6,11 @@
  * round the view. A field whose crop changes is repainted, nothing else.
  */
 
-import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RedFormat, RGBAFormat, SRGBColorSpace } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RGBAFormat, SRGBColorSpace } from 'three';
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
-import { HEX_RADIUS } from '../art/hex.ts';
+import { HEX_RADIUS, worldToPixel } from '../art/hex.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
 import { cellOf } from './coords.ts';
@@ -22,13 +22,15 @@ import type { Quality } from './quality.ts';
 import { patchGround, shared } from './shaders.ts';
 
 /** Pixels per hex width of the first, coarse picture; of the sharp picture painted round a close view. */
+import { PIECE_PAST_HEX, pieceBox, pieceVersion } from '../art/plots.ts';
+
 const COARSE_SCALE = 20;
 const DETAIL_SCALE = 384;
 /** World size of the sharp picture round a close view. */
 const DETAIL_SIZE = 3.6;
 /** Tile size in world units (about). */
 const TILE = 6;
-/** Pixels per hex width of the mask that keeps the grid off the river bed and paths. */
+/** Pixels per hex width of the pictures that say which photo detail lies where. */
 const MASK_SCALE = 16;
 /** Hollows: the radius (world units) of the land a vertex is compared with, and how much a hollow darkens. */
 const CAVITY_RADIUS = 0.22;
@@ -135,7 +137,6 @@ export class Terrain {
   private focus: { x: number; z: number } = { x: 0, z: 0 };
   private anisotropy = 4;
   private readonly changed: () => void;
-  private readonly mask: DataTexture;
   private cavity: Float32Array;
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality, queue: PaintQueue, overlayRect: Rect, changed: () => void) {
@@ -145,8 +146,7 @@ export class Terrain {
     this.queue = queue;
     this.changed = changed;
     this.group.name = 'terrain';
-    this.mask = this.gridMask(overlayRect);
-    shared.uGridMask.value = this.mask;
+    this.groundWeights(overlayRect);
     this.cavity = heights.cavity(CAVITY_RADIUS);
   }
 
@@ -155,8 +155,8 @@ export class Terrain {
   }
 
   /** The base for every painter call: the map, the scale, and the crop of each field as it is now. */
-  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; grid: boolean; shown: (index: number) => boolean } {
-    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', grid: false, shown: this.shown };
+  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; shown: (index: number) => boolean } {
+    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', shown: this.shown };
   }
 
   /** Which hexes may be told (explored, home, the building ground): the others are painted in one plain tone. */
@@ -166,7 +166,18 @@ export class Terrain {
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
     this.shown = shown;
     for (const hex of changed) this.repaintHex(hex);
+    // A field's piece that changed with the land explored beside it (art/plots.ts showPlots): its
+    // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
+    for (const f of this.map.fields) {
+      const v = pieceVersion(this.map, f);
+      if ((this.pieces.get(f) ?? 0) === v) continue;
+      this.pieces.set(f, v);
+      this.repaintHex(f, PIECE_PAST_HEX);
+    }
   }
+
+  /** The version of each field's piece as last painted (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
 
   /** Builds the tiles and paints the coarse picture (at once), then queues the sharp ones. */
   build(): void {
@@ -444,13 +455,33 @@ export class Terrain {
     for (const hex of changed) this.repaintHex(hex);
   }
 
-  private repaintHex(index: number): void {
+  /** Paints a field's hex again (its crop changed), with the margin its piece may reach past it. */
+  private repaintHex(index: number, reach = 0): void {
     const { col, row } = cellOf(this.map, index);
     const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
     if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
     for (const t of this.tiles) if (t.colour) targets.push({ ctx: t.colour.ctx, px: t.colour.px, texture: t.colour.texture, scale: this.quality.groundScale });
+    const box = this.map.hexes[index]?.terrain === 'field' ? pieceBox(this.map, index) : null;
     for (const target of targets) {
+      // A field's piece may reach a little past its hex (art/plots.ts): its crop is painted there too.
       const r = hexPixelRect(col, row, target.scale);
+      if (reach > 0) {
+        const pad = Math.ceil(target.scale * reach);
+        r.x -= pad;
+        r.y -= pad;
+        r.width += 2 * pad;
+        r.height += 2 * pad;
+      }
+      if (box) {
+        const a = worldToPixel(box.x0, box.y0, target.scale);
+        const b = worldToPixel(box.x1, box.y1, target.scale);
+        r.width = Math.max(r.x + r.width, Math.ceil(b.x) + 1);
+        r.height = Math.max(r.y + r.height, Math.ceil(b.y) + 1);
+        r.x = Math.min(r.x, Math.floor(a.x) - 1);
+        r.y = Math.min(r.y, Math.floor(a.y) - 1);
+        r.width -= r.x;
+        r.height -= r.y;
+      }
       const x0 = Math.max(r.x, target.px.x);
       const y0 = Math.max(r.y, target.px.y);
       const x1 = Math.min(r.x + r.width, target.px.x + target.px.width);
@@ -473,13 +504,13 @@ export class Terrain {
     }
   }
 
-  /** The mask that keeps the hex grid off the river bed and worn paths (where it would cross them). */
-  private gridMask(rect: Rect): DataTexture {
+  /** The pictures that say which photo detail lies where (assets.ts groundLayers), over `rect`. */
+  private groundWeights(rect: Rect): void {
     const model = groundModel(this.map);
     const s = newSample();
     const w = Math.ceil((rect.x1 - rect.x0) * MASK_SCALE);
     const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
-    const data = new Uint8Array(w * h);
+    shared.uWeightsRect.value.set(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0);
     // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
     // gravel, A rock; in the second picture R dry grass. Lush grass where none of them is.
     const layers = new Uint8Array(w * h * 4);
@@ -493,9 +524,6 @@ export class Terrain {
         const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
         const z = rect.z0 + ((j + 0.5) / h) * (rect.z1 - rect.z0);
         sampleGround(model, x, z, MASK_SCALE * 4, s);
-        // No grid over the river bed, a worn path, or the building ground (one place for orders, where
-        // the ark's outline would cross the hex edges).
-        data[j * w + i] = s.mat === MAT.bed || s.mat === MAT.site || s.wear > 0.35 ? 0 : 255;
         let soil = 0;
         let trodden = 0;
         let sand = 0;
@@ -533,11 +561,6 @@ export class Terrain {
     this.layerWeights.minFilter = LinearFilter;
     this.layerWeights.needsUpdate = true;
     shared.uGWeights.value = this.layerWeights;
-    const tex = new DataTexture(data, w, h, RedFormat);
-    tex.magFilter = LinearFilter;
-    tex.minFilter = LinearFilter;
-    tex.needsUpdate = true;
-    return tex;
   }
 
   private layerWeights: DataTexture | null = null;
@@ -586,7 +609,6 @@ export class Terrain {
     this.detail?.texture.dispose();
     this.casterMesh?.geometry.dispose();
     (this.casterMesh?.material as MeshBasicMaterial | undefined)?.dispose();
-    this.mask.dispose();
     this.layerWeights?.dispose();
     this.moreWeights?.dispose();
   }

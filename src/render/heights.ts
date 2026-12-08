@@ -6,7 +6,8 @@
  */
 
 import { heightAt } from '../art/ground.ts';
-import { hexAtWorld } from '../art/hex.ts';
+import { hexAtWorld, worldCentre } from '../art/hex.ts';
+import { PIECE_PAST_HEX, pieceVersion, showPlots } from '../art/plots.ts';
 import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 import type { Rect } from './coords.ts';
@@ -39,8 +40,11 @@ export class HeightGrid {
   /** The land as the map has it; `data` is what is shown (reveal). */
   private readonly truth: Float32Array;
   private smooth: HeightGrid | null = null;
+  /** The art's height field this grid was sampled from (none for a grid given its data). */
+  private readonly sample: ((x: number, z: number) => number) | null;
 
   constructor(rect: Rect, step: number, data?: Float32Array, sample?: (x: number, z: number) => number) {
+    this.sample = sample ?? null;
     this.rect = rect;
     this.step = step;
     this.nx = Math.ceil((rect.x1 - rect.x0) / step) + 1;
@@ -77,9 +81,27 @@ export class HeightGrid {
  * rim hex.
    * Returns whether anything changed. Nothing of a hidden hex is read but the height on its border
    * with a shown one.
+   *
+   * `plain` (render/fields.ts plainCover at a point, 1 on every hidden point) lays the land toward
+   * the mist's level smoothly as it nears hidden land, so that its relief does not stop along a
+   * hex's border where the plain shows before the mist (decision 156). Where it is 1, nothing at all
+   * is read.
    */
-  reveal(map: Pick<GameMap, 'cols' | 'rows'>, shown: (hex: number) => boolean): boolean {
+  reveal(map: GameMap, shown: (hex: number) => boolean, plain?: (x: number, z: number) => number): boolean {
     let changed = false;
+    // The fields' pieces follow what is shown (art/plots.ts showPlots): where one changed since this
+    // grid last looked (its own record of each piece's version, so no other reader of the plots can
+    // take the change away from it), the land it levels is sampled again, over its hex and as far
+    // round it as a piece reaches.
+    if (this.sample) {
+      showPlots(map, shown);
+      for (const f of map.fields) {
+        const v = pieceVersion(map, f);
+        if ((this.pieces.get(f) ?? 0) === v) continue;
+        this.pieces.set(f, v);
+        this.resample(worldCentre(f % map.cols, Math.floor(f / map.cols)), 0.5 + PIECE_PAST_HEX + 0.05);
+      }
+    }
     for (let j = 0; j < this.nz; j++) {
       const z = this.zAt(j);
       for (let i = 0; i < this.nx; i++) {
@@ -106,13 +128,18 @@ export class HeightGrid {
               bz = z + wz * d;
             }
           }
-          if (best >= MIST_BLEND) v = MIST_LEVEL;
+          if (best >= MIST_BLEND || plain) v = MIST_LEVEL;
           else {
             const t = Math.max(0, best) / MIST_BLEND;
             const e = t * t * (3 - 2 * t);
             const edge = this.truthAt(bx, bz);
             v = edge + (MIST_LEVEL - edge) * e;
           }
+        }
+        if (plain) {
+          const e = plain(x, z);
+          if (e >= 1) v = MIST_LEVEL;
+          else if (e > 0) v += (MIST_LEVEL - v) * e;
         }
         if (this.data[k] !== v) {
           this.data[k] = v;
@@ -122,6 +149,20 @@ export class HeightGrid {
     }
     if (changed && this.smooth) this.smooth.copyFrom(this.smoothedData());
     return changed;
+  }
+
+  /** The version of each field's piece as this grid last sampled it (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
+
+  /** Samples the map's own height again within `r` of a point. */
+  private resample(c: { x: number; y: number }, r: number): void {
+    const sample = this.sample;
+    if (!sample) return;
+    const i0 = Math.max(0, Math.floor((c.x - r - this.rect.x0) / this.step));
+    const i1 = Math.min(this.nx - 1, Math.ceil((c.x + r - this.rect.x0) / this.step));
+    const j0 = Math.max(0, Math.floor((c.y - r - this.rect.z0) / this.step));
+    const j1 = Math.min(this.nz - 1, Math.ceil((c.y + r - this.rect.z0) / this.step));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.truth[j * this.nx + i] = sample(this.xAt(i), this.zAt(j));
   }
 
   private copyFrom(data: Float32Array): void {
