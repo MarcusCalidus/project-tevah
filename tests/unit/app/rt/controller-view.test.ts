@@ -91,6 +91,13 @@ describe('what the interface reads (rules section 17)', () => {
     const c = await started(harness());
     expect(c.checkRole('ham', 'farmer', null)).toEqual({ ok: true, notes: [], consentFor: [] });
     expect(c.checkRole('ham', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
+    // Step 22c: what a role would bring, as the view shows it once given; refused as the check refuses.
+    const asked = c.outlook('ham', 'farmer', null);
+    expect(asked?.ok && asked.outlook?.role).toBe('farmer');
+    expect(c.outlook('ham', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
+    expect(c.outlook('ham', null, null)).toEqual({ ok: true, outlook: null });
+    await c.dispatch({ type: 'set_role', member: 'ham', role: 'farmer' });
+    expect(asked).toEqual({ ok: true, outlook: c.view()?.members.find((m) => m.id === 'ham')?.brings });
     expect(c.checkOrder('noah', { kind: 'explore', x: -1, y: -1 })).toMatchObject({ ok: false });
     expect(c.returnYears()).toEqual([1]);
     await stepThrough(c, 4 * S);

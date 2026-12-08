@@ -3,9 +3,10 @@
  * ways to act. Nothing of the game is kept here: the game is read from the controller, and every order goes back to it as an action.
  */
 import type { RtController, RtControllerAction, TickedEvent } from '../../app/rt-interface.ts';
-import type { MemberId, ResourceId, RtPoint, RtRoleId, RtView, ToolSet } from '../../sim/index.ts';
+import type { MemberId, ResourceId, RtPoint, RtRoleId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import type { Layout } from '../play/logic.ts';
 import type { Said } from './keys.ts';
+import type { RtScreenName } from './shell-logic.ts';
 
 /**
  * The map, as far as the interface of the game in real time needs it (step 29b mounts the map behind this port; until then the screen
@@ -71,8 +72,8 @@ export type Side =
   | { readonly kind: 'drawer' }
   | null;
 
-/** What hangs from the strip: a stock's name and amount, the unity word's hint, the saving state. */
-export type Popover = `stock:${ResourceId}` | 'unity' | 'saving' | null;
+/** What hangs from the strip: a stock's name and amount, the unity word's hint, the saving state, the "more" card of round buttons. */
+export type Popover = `stock:${ResourceId}` | 'unity' | 'saving' | 'more' | null;
 
 /**
  * A question before an action is taken: the player's yes for land under threat (rules section 6), and what the game says when several go
@@ -133,6 +134,8 @@ export interface RtCtx {
   open(change: () => void): void;
   /** Closes it and gives the focus back to what opened it. */
   close(change: () => void): void;
+  /** Opens another screen over the play screen (the shell's, step 29c; the design at a section where one is named). Without a shell, nothing. */
+  openScreen(screen: RtScreenName, section?: SectionId): void;
   /** Says a line to a screen reader, through the screen's live region (left out where there is none, as in a panel's own tests). */
   announce?(text: string): void;
 }

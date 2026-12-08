@@ -4,11 +4,11 @@ import { resolve } from 'node:path';
 import type { RtControllerAction } from '../../src/app/rt-interface.ts';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { rt } from '../../src/sim/index.ts';
-import { expect } from './fixtures.ts';
+import { expect, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
 
-/** Helpers of the browser tests of the play screen of the game in real time (rt-play, rt-play-compact, rt-rotate). */
+/** Helpers of the browser tests of the game in real time (rt-play, rt-play-compact, rt-rotate, rt-screens). */
 
 export type Window = { __tevahRt?: RtHooks };
 /**
@@ -215,6 +215,54 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await expectLayout(page, `${lang}: the call home with the longest name`);
   await expectTargets(page, `${lang}: the call home with the longest name`);
   await expectTimeBarFree(page, `${lang}: the call home with the longest name`);
+}
+
+// ---- Step 29c: the other screens of the game in real time.
+
+/** Problems with the boxes of a screen over the play screen: nothing wider than its box or outside the window, every control 44 px. */
+export async function measureScreen(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
+    if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
+    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen *, .design-screen *')) {
+      if (node.closest('svg')) continue;
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX === 'visible' && node.clientWidth > 0) out.push(`${node.className || node.tagName} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && (r.right > window.innerWidth + 0.5 || r.left < -0.5)) out.push(`${node.className || node.tagName} is outside the window sideways`);
+    }
+    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen button, .aside-screen a, .design-screen button, .design-screen a')) {
+      const r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.width < 43.5 || r.height < 43.5) out.push(`${node.className} "${(node.textContent ?? '').slice(0, 20)}" is ${Math.round(r.width)} x ${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+
+export async function expectScreenFits(page: Page, where: string): Promise<void> {
+  expect(await measureScreen(page), where).toEqual([]);
+  expect(await withWideFont(page, () => measureScreen(page)), `${where}, wide font`).toEqual([]);
+}
+
+/** The strip's round button for a screen, or the row of its "more" card where the window has no room for it. */
+export async function openFromStrip(page: Page, name: 'design' | 'skills' | 'notes' | 'years' | 'menu'): Promise<void> {
+  const round = page.locator(`.rt-strip .hud-buttons [data-focus="${name}"]`);
+  if (await round.isVisible()) {
+    await round.click();
+    return;
+  }
+  const more = page.locator('.rt-strip .hud-buttons [data-focus="more"]');
+  if (await more.isVisible()) {
+    await more.click();
+    await page.locator(`[data-focus="more-${name}"]`).click();
+    return;
+  }
+  // The phone has the earlier years in the menu.
+  expect(name).toBe('years');
+  await openFromStrip(page, 'menu');
+  await page.locator('.aside-screen[data-screen="title"]').locator('[data-role="restore"]').click();
 }
 
 /**
