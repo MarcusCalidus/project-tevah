@@ -278,8 +278,9 @@ function recalledFrom(state: RtState, m: RtState['members'][number]): RegionId[]
 
 /**
  * Step 21, rules sections 6 and 11: the recall. Either the members named (`members`, each once), or
- * everybody in danger from `region` while it has an open alert (`inDangerFrom`, the lead's decision
- * of 2026-12-08: the alert's list, which holds also a member sent in with the yes after it came).
+ * everybody in danger from `region` while it has an open alert (`inDangerFrom`, the lead's decisions
+ * of 2026-12-08: the alert's list, who would be in danger if nothing were done, also a member sent in
+ * with the yes after it came).
  * Each recalled member puts everything down: logs and raw tar on a pile where they stand (on a way:
  * at the end of the stretch they are nearer to), the crop back at the field it came from; ends an
  * errand under way (sets paid for at the smith's stay with them until they are home) and every yes

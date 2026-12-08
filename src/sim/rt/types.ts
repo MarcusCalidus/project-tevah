@@ -164,9 +164,9 @@ export interface RtRecall {
 
 /**
  * Step 21 (rules section 11): an open alert: a region that became `threatened`, and the members it
- * concerns: worked out at the season's end at which it became threatened, and brought up to date after
- * every action and every tick's walk (the lead's decision of 2026-12-08, `inDangerFrom` in `danger.ts`):
- * everybody in danger from the region. It stays open while the region is threatened.
+ * concerns: who would be in danger from it if nothing were done (`inDangerFrom` in `danger.ts`, the
+ * lead's decisions of 2026-12-08), from the tick it comes, brought up to date after every action and at
+ * the end of every tick. It stays open while the region is threatened.
  */
 export interface RtAlert {
   readonly region: RegionId;
