@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepUntil, text, tile, why } from './rt-helpers.ts';
+import { checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepUntil, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -68,6 +68,15 @@ for (const lang of languages) {
       await page.keyboard.press('Enter');
       await expect(side(page)).toBeVisible();
       await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.shem'));
+      // The panel's heading takes the focus to be read, but it is not a control: it shows no outline. The next Tab reaches the panel's
+      // first control, which shows its own.
+      const heading = side(page).locator('[data-focus="side-title"]');
+      await expect(heading).toBeFocused();
+      expect(await heading.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('none');
+      await page.keyboard.press('Tab');
+      const close = side(page).locator('[data-focus="side-close"]');
+      await expect(close).toBeFocused();
+      expect(await close.evaluate((node) => getComputedStyle(node).outlineStyle)).not.toBe('none');
       await page.keyboard.press('Escape');
       await expect(side(page)).toBeHidden();
       await expect(tile(page, 'shem')).toBeFocused();
@@ -151,6 +160,11 @@ for (const lang of languages) {
       await tile(page, 'shem').click();
       await expect(side(page).locator('.rt-recall')).toBeHidden();
       await expect(side(page).locator('.rt-now-marks')).toContainText(text(lang, 'ui.rt.mark.recalled'));
+    });
+
+    test('the tight lines fit: a tile on an errand or waiting for logs, the longest reasons, a panel with the longest name, and its call home', async ({ page }) => {
+      await checkTightLines(page, lang);
+      await expect(side(page).locator('.rt-recall')).toBeVisible();
     });
 
     test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {

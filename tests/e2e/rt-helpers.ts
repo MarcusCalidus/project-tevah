@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { RtControllerAction } from '../../src/app/rt-interface.ts';
 import type { RtHooks } from '../../src/app/rt/page.ts';
+import { rt } from '../../src/sim/index.ts';
 import { expect } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
+import { expectLayout } from './hud-helpers.ts';
 
 /** Helpers of the browser tests of the play screen of the game in real time (rt-play, rt-play-compact, rt-rotate). */
 
@@ -98,4 +100,83 @@ export async function expectTargets(page: Page, where: string): Promise<void> {
       .map(({ label, box }) => `${label} is ${Math.round(box.width)} x ${Math.round(box.height)}`),
   );
   expect(small, where).toEqual([]);
+}
+
+/** The time bar's controls are never covered: at the middle of each, the control itself is what a tap reaches. */
+export async function expectTimeBarFree(page: Page, where: string): Promise<void> {
+  const covered = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.rt-timebar .rt-pause, .rt-timebar .rt-speed')]
+      .filter((node) => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !hit || !node.contains(hit);
+      })
+      .map((node) => `${node.className} "${node.textContent ?? ''}" is covered`),
+  );
+  expect(covered, where).toEqual([]);
+}
+
+/**
+ * The lines the German pass named as tight, each in a state that shows it, measured for overflow, broken words and 44 px targets (in
+ * English too): the time bar's two sentences at the start; a tile on an errand and one waiting for logs at the ark site (seed 12 reaches
+ * both by tick 121); three reasons no seed reaches this early, put into tiles as they would stand there; the panel of the member with
+ * the longest name, with its close button; and, after the alert names her, her call home.
+ */
+export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang);
+  // The time bar's line at the start is two sentences.
+  await readCommission(page, lang);
+  await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.start'));
+  for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+  expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'hewer' })).toEqual({ ok: true });
+  const lower = rt.centreOf(254);
+  await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+  await stepUntil(page, 121, 121);
+  await closeEvents(page);
+  // Ham is on his errand; Shem waits at the ark site for logs (seed 12 reaches both by tick 121).
+  await expect(tile(page, 'ham').locator('.rt-doing')).toHaveText(text(lang, 'ui.rt.doing.walk_to_errand'));
+  await expect(tile(page, 'shem').locator('.rt-why-line')).toHaveText(text(lang, 'ui.rt.why.no_logs'));
+  // Three reasons no seed reaches this early (no prepared tar, called home to talk, cut off from home) are put into three tiles as they
+  // would stand there, to measure them: the game is paused, so nothing writes over them.
+  const longest: readonly [string, string][] = [
+    ['noah', 'ui.rt.why.no_pitch'],
+    ['noah_wife', 'ui.rt.why.talk_called'],
+    ['ham_wife', 'ui.rt.why.cut_off'],
+  ];
+  for (const [member, key] of longest) {
+    await tile(page, member).locator('.rt-why-line').evaluate((node, line) => {
+      (node as HTMLElement).hidden = false;
+      node.textContent = line;
+    }, text(lang, key));
+  }
+  await expectLayout(page, `${lang}: the tight tile lines`);
+  await expectTargets(page, `${lang}: the tight tile lines`);
+  // The panel of the member with the longest name: the name, the close button and the marks in words beside it.
+  await tile(page, 'japheth_wife').click();
+  await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.japheth_wife'));
+  await expect(side(page).locator('.rt-close')).toHaveText(text(lang, 'ui.rt.panel.close'));
+  await side(page).locator('.rt-now-marks').evaluate((node, line) => {
+    (node as HTMLElement).hidden = false;
+    node.textContent = line;
+  }, text(lang, 'ui.rt.mark.cut_off'));
+  await expectLayout(page, `${lang}: the panel with the longest name`);
+  await expectTargets(page, `${lang}: the panel with the longest name`);
+  await expectTimeBarFree(page, `${lang}: the panel with the longest name`);
+  await page.keyboard.press('Escape');
+  // Japheth's wife fells in the wood along the lower river until the alert names her: her call home is the longest button.
+  await stepUntil(page, 200, 200);
+  await closeEvents(page);
+  expect(await dispatch(page, { type: 'set_role', member: 'japheth_wife', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+  await stepUntil(page, 'alert', 3000);
+  await closeEvents(page);
+  const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
+  await expect(notice.locator('.rt-named-member')).toContainText([text(lang, 'member.japheth_wife')]);
+  await expectLayout(page, `${lang}: an alert that names the longest name`);
+  await expectTargets(page, `${lang}: an alert that names the longest name`);
+  await tile(page, 'japheth_wife').click();
+  const recall = side(page).locator('.rt-recall');
+  await expect(recall).toHaveText(text(lang, 'ui.rt.member.recall').replace('{member}', text(lang, 'member.japheth_wife')));
+  await expectLayout(page, `${lang}: the call home with the longest name`);
+  await expectTargets(page, `${lang}: the call home with the longest name`);
+  await expectTimeBarFree(page, `${lang}: the call home with the longest name`);
 }
