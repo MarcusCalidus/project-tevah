@@ -4,7 +4,10 @@
  * after each new view every field's berm (its vertices), its stones, the crop rows and the land's
  * heights are those of a map built fresh from the same view; and nothing of a berm, its stones or the
  * rows is drawn where the mist as drawn may lie (render/explored.ts shownAt). The readers of the
- * plots are run in both orders: whoever asks first takes no change away from the others.
+ * plots are run in both orders: whoever asks first takes no change away from the others. The berms
+ * and stones are also kept as the object layer keeps them, built again only where a hex's key
+ * changed (render/objects.ts hexBuildKey; the third review, S-1): what the layer keeps must equal
+ * the map built fresh too.
  */
 import { describe, expect, it } from 'vitest';
 import { familyLayout } from '../../../src/art/family.ts';
@@ -17,6 +20,7 @@ import { Crops } from '../../../src/render/crops.ts';
 import { fieldsFor, shownAt, shownHex } from '../../../src/render/explored.ts';
 import { plainOf } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
+import { hexBuildKey } from '../../../src/render/objects.ts';
 import { FIXTURES, fixtureState, getMap, newCampaign, playerView, referenceSeason } from '../../../src/sim/index.ts';
 import type { Campaign, GameMap, PlayerView } from '../../../src/sim/index.ts';
 
@@ -29,6 +33,9 @@ class Built {
   readonly heights: HeightGrid;
   readonly crops: Crops;
   readonly berms = new BermCache();
+  /** As the object layer keeps a field's berm and stones: its own cache, asked only when the hex's key changed. */
+  readonly layerBerms = new BermCache();
+  private readonly kept = new Map<number, { key: string; berm: number[]; stones: number[] }>();
   /** With `v`, built fresh for that view: the plots set first, then the land sampled from them. */
   constructor(v?: PlayerView) {
     const r = mapRect(this.map);
@@ -46,23 +53,42 @@ class Built {
     this.crops.set(new Map(this.map.fields.map((f) => [f, 'growing'])), (h) => shownHex(this.map, v, h), 128);
   }
 
-  /** Each shown field's berm vertices (world), its stones, and the rows' vertices. */
-  drawn(v: PlayerView): { berms: Map<number, number[]>; stones: Map<number, number[]>; rows: number[] } {
+  /**
+   * Each shown field's berm vertices (world), its stones, and the rows' vertices; and the berm and the
+   * stones as the object layer would hold them now (`layer`), which builds a field again only when
+   * its key changed since the view before.
+   */
+  drawn(v: PlayerView): { berms: Map<number, number[]>; stones: Map<number, number[]>; layer: Map<number, { berm: number[]; stones: number[] }>; rows: number[] } {
     const berms = new Map<number, number[]>();
     const stones = new Map<number, number[]>();
+    const layer = new Map<number, { berm: number[]; stones: number[] }>();
     const ground = (x: number, z: number): number => this.heights.at(x, z);
     for (const f of this.map.fields) {
-      if (!shownHex(this.map, v, f)) continue;
-      const pieces = clearPieces(fieldEdgeLayout(this.map, f), (x, z) => shownAt(this.map, v, x, z));
+      if (!shownHex(this.map, v, f)) {
+        this.kept.delete(f);
+        continue;
+      }
       const c = worldCentre(f % this.map.cols, Math.floor(f / this.map.cols));
-      const g = this.berms.get(f, pieces, ground, { x: c.x, z: c.y }).geometry;
-      const pos = g?.getAttribute('position');
-      const out: number[] = [];
-      if (pos) for (let i = 0; i < pos.count; i++) out.push(pos.getX(i) + c.x, pos.getY(i), pos.getZ(i) + c.y);
-      berms.set(f, out);
-      stones.set(f, bermStones(pieces, f).flatMap((s) => [s.x, ground(s.x, s.z), s.z, s.r]));
+      const build = (cache: BermCache): { berm: number[]; stones: number[] } => {
+        const pieces = clearPieces(fieldEdgeLayout(this.map, f), (x, z) => shownAt(this.map, v, x, z));
+        const g = cache.get(f, pieces, ground, { x: c.x, z: c.y }).geometry;
+        const pos = g?.getAttribute('position');
+        const out: number[] = [];
+        if (pos) for (let i = 0; i < pos.count; i++) out.push(pos.getX(i) + c.x, pos.getY(i), pos.getZ(i) + c.y);
+        return { berm: out, stones: bermStones(pieces, f).flatMap((s) => [s.x, ground(s.x, s.z), s.z, s.r]) };
+      };
+      const direct = build(this.berms);
+      berms.set(f, direct.berm);
+      stones.set(f, direct.stones);
+      const key = hexBuildKey(this.map, v, f, 0, undefined, undefined);
+      let kept = this.kept.get(f);
+      if (!kept || kept.key !== key) {
+        kept = { key, ...build(this.layerBerms) };
+        this.kept.set(f, kept);
+      }
+      layer.set(f, kept);
     }
-    return { berms, stones, rows: Array.from(this.crops.mesh.geometry.getAttribute('position')?.array ?? []) };
+    return { berms, stones, layer, rows: Array.from(this.crops.mesh.geometry.getAttribute('position')?.array ?? []) };
   }
 }
 
@@ -108,6 +134,9 @@ describe('the map built step by step', () => {
           for (const [f, verts] of b.berms) {
             close(a.berms.get(f) ?? [], verts, `${name} view ${k}: berm of ${f}`);
             close(a.stones.get(f) ?? [], b.stones.get(f) ?? [], `${name} view ${k}: stones of ${f}`);
+            // What the object layer would still hold of it (built again only where its key changed).
+            close(a.layer.get(f)?.berm ?? [], verts, `${name} view ${k}: berm of ${f} as the layer keeps it`);
+            close(a.layer.get(f)?.stones ?? [], b.stones.get(f) ?? [], `${name} view ${k}: stones of ${f} as the layer keeps them`);
             fields++;
             // Nothing of it in the mist (the berm's vertices, its stones).
             const misty: string[] = [];

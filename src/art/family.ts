@@ -828,7 +828,8 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
     if (p && (w.doing === 'stay' || w.doing === 'farm') && out.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < APART)) {
       const all = others();
       const again = placeOne(env, mi, m.id, w, 99, { placed: [...all.placed, ...out.map((q) => ({ x: q.x, y: q.y }))], walked: all.walked, routes: [] });
-      if (again) out.push(again);
+      // Where no clear place is found the member stands where the table had them: nobody is left out of the picture.
+      out.push(again ?? p);
       return;
     }
     if (p) out.push(p);

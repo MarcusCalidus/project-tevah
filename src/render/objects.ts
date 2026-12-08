@@ -155,6 +155,28 @@ const STUMP_BATCHES = ['stump', 'stumpBlock', 'oldStump', 'oldStumpBlock'] as co
 /** A crown's width in a full stand, as a share of the art's planting step: neighbouring crowns just touch. */
 const CROWN_FILL = 1.3;
 
+/**
+ * What the things of one hex are built from: `ObjectLayer.update` builds a hex again only when this
+ * changes, so everything a hex's trees, berm, stones, rows or scatter depend on must be in it. The hex
+ * and the mist over it (with the hidden neighbours: a hex whose neighbour is hidden again, in an
+ * earlier year, is placed anew); a wood's timber level; a field's look; the pieces of the fields on
+ * and round it (their banks, and the scatter that keeps off them); for a field its neighbours' mist
+ * too, because its piece, its berm and its rows reach over them; and a pile's size.
+ */
+export function hexBuildKey(map: GameMap, view: PlayerView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
+  const terrain = map.hexes[index]?.terrain;
+  let key = shownKey(map, view, index);
+  if (terrain === 'forest') key += `:t${level}`;
+  if (terrain === 'field') key += `:f${look ?? 'bare'}`;
+  key += `:v${piecesAround(map, index)}`;
+  if (terrain === 'field') for (let d = 0; d < 6; d++) {
+    const n = neighbourOf(map, index, d);
+    if (n >= 0) key += `:n${shownKey(map, view, n)}`;
+  }
+  if (pile) key += `:p${Math.ceil(pile.logs / 5)},${Math.ceil(pile.rawTar / 5)}`;
+  return key;
+}
+
 /** A tree with a low-detail version: both sets of instances, one of them shown. */
 interface LodTree {
   readonly x: number;
@@ -584,20 +606,9 @@ export class ObjectLayer {
     this.looks = looks;
     for (const hex of this.map.hexes) {
       const explored = shownHex(this.map, view, hex.index);
-      // With the hidden neighbours: a hex whose neighbour is hidden again (an earlier year) is placed anew.
-      let key = shownKey(this.map, view, hex.index);
       const level = hex.terrain === 'forest' ? timberLevel((timber.get(hex.index) ?? hex.fullTimber) / (hex.fullTimber || 1)) : 0;
-      if (hex.terrain === 'forest') key += `:t${level}`;
-      if (hex.terrain === 'field') key += `:f${looks.get(hex.index) ?? 'bare'}`;
-      // The pieces of the fields on and round it (their banks, and the scatter that keeps off them).
-      key += `:v${piecesAround(this.map, hex.index)}`;
-      // A field's piece, its berm and its rows reach over its neighbours: their mist too.
-      if (hex.terrain === 'field') for (let d = 0; d < 6; d++) {
-        const n = neighbourOf(this.map, hex.index, d);
-        if (n >= 0) key += `:n${shownKey(this.map, view, n)}`;
-      }
       const pile = piles.get(hex.index);
-      if (pile) key += `:p${Math.ceil(pile.logs / 5)},${Math.ceil(pile.rawTar / 5)}`;
+      const key = hexBuildKey(this.map, view, hex.index, level, looks.get(hex.index), pile);
       if (this.built.get(hex.index) === key) continue;
       this.built.set(hex.index, key);
       const owner = `hex:${hex.index}`;

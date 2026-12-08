@@ -61,7 +61,7 @@ test('a region is a soft wash with no line along its outline, threatened lighter
         const l = luma(x, z);
         if (l === null) continue;
         // Well inside a region: the unsafe byte at its strength within (WASH_INNER, 0.9) or on its rim
-        // above it; the threatened byte above every look's floor between its patches (at least 0.6).
+        // above it; the threatened byte above 0.55, which lies under every look's floor between its patches.
         // (Once these asked for 0.98 and 0.9, which since the washes' rims and patches only their rims
         // reach: the test then measured a thin band along the edge, not the land within.)
         if (f.unsafe > 0.88) groups.unsafe.push(l);
