@@ -33,9 +33,10 @@ export const usage = (driver: CampaignDriver): string => `Usage: npm run campaig
   --turn-limit <n>     seasons after which a run stops (default ${DEFAULT_TURN_LIMIT})
   --json <file>        JSON file (default ${DEFAULT_JSON})
   --markdown <file>    Markdown file (default ${DEFAULT_MARKDOWN})
-  --quick              the checks of the gate; writes no file
+  --quick              the checks of the gate, of both engines; writes no file
   --engine <name>      season (default) or rt, the engine in ticks; rt writes
-                       ${RT_JSON} and ${RT_MARKDOWN} by default, and has no --quick
+                       ${RT_JSON} and ${RT_MARKDOWN} by default; with --quick,
+                       the checks of the named engine alone
 Strategies: ${driver.strategies.map((s) => s.name).join(', ')}`;
 export const USAGE = usage(SEASON_DRIVER);
 
@@ -103,8 +104,8 @@ export function parseOptions(args: readonly string[], driver: CampaignDriver = S
 
 /**
  * Takes `--engine <name>` (or `--engine=<name>`) out of the command line, before `parseOptions` reads the rest with the
- * chosen engine's strategies. The season engine is the default. Throws OptionsError on an unknown engine, a repeated
- * one, or `--quick` with the engine in ticks (the gate's quick checks are the season engine's).
+ * chosen engine's strategies. The season engine is the default. Throws OptionsError on an unknown engine or a repeated
+ * one.
  */
 export function splitEngine(args: readonly string[]): { readonly engine: EngineId; readonly rest: readonly string[] } {
   let engine: EngineId | null = null;
@@ -121,8 +122,17 @@ export function splitEngine(args: readonly string[]): { readonly engine: EngineI
     if (engine !== null) throw new OptionsError('--engine given twice');
     engine = name as EngineId;
   }
-  if (engine === 'rt' && rest.includes('--quick')) throw new OptionsError('--quick checks the season engine only; leave out --engine rt');
   return { engine: engine ?? 'season', rest };
+}
+
+/**
+ * The engines whose quick checks `--quick` runs: both when no engine is named (the gate's command,
+ * `npm run campaign -- --quick`), the named one alone otherwise. Throws OptionsError as `splitEngine` does.
+ */
+export function quickEngines(args: readonly string[]): readonly EngineId[] {
+  const named = args.some((a) => a === '--engine' || a.startsWith('--engine='));
+  const { engine } = splitEngine(args);
+  return named ? [engine] : ENGINES;
 }
 
 /** The options for an engine: the engine in ticks writes its own files unless the command line names others. */

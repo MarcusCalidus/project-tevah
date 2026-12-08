@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_JSON, DEFAULT_MARKDOWN, OptionsError, RT_JSON, RT_MARKDOWN, optionsFor, splitEngine } from '../../../tools/campaign/options.ts';
+import { DEFAULT_JSON, DEFAULT_MARKDOWN, OptionsError, RT_JSON, RT_MARKDOWN, optionsFor, quickEngines, splitEngine } from '../../../tools/campaign/options.ts';
 import { SEASON_DRIVER } from '../../../tools/campaign/season-driver.ts';
 import { TICK_DRIVER } from '../../../tools/campaign/tick-driver.ts';
 
@@ -14,8 +14,17 @@ describe('the --engine option', () => {
     expect(splitEngine(['--engine=season', '--quick'])).toEqual({ engine: 'season', rest: ['--quick'] });
   });
 
-  it.each([[['--engine']], [['--engine', 'nonsense']], [['--engine', 'rt', '--engine', 'rt']], [['--engine', 'rt', '--quick']], [['--quick', '--engine=rt']]])('refuses %j', (args) => {
+  it.each([[['--engine']], [['--engine', 'nonsense']], [['--engine', 'rt', '--engine', 'rt']]])('refuses %j', (args) => {
     expect(() => splitEngine(args)).toThrow(OptionsError);
+    expect(() => quickEngines(args)).toThrow(OptionsError);
+  });
+
+  it("--quick runs both engines' checks when no engine is named (the gate's command), the named engine's alone otherwise", () => {
+    expect(quickEngines(['--quick'])).toEqual(['season', 'rt']);
+    expect(quickEngines(['--engine', 'rt', '--quick'])).toEqual(['rt']);
+    expect(quickEngines(['--quick', '--engine=rt'])).toEqual(['rt']);
+    expect(quickEngines(['--engine=season', '--quick'])).toEqual(['season']);
+    expect(splitEngine(['--engine', 'rt', '--quick'])).toEqual({ engine: 'rt', rest: ['--quick'] });
   });
 
   it('the engine in ticks writes its own files unless others are named; the season engine keeps its own', () => {
