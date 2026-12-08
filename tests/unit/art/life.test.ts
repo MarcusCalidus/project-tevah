@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
 import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
-import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
+import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceOutline, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import type { EdgePiece } from '../../../src/art/placement.ts';
-import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 import { PITCH_CLOSE } from '../../../src/render/camera.ts';
 
@@ -127,6 +127,45 @@ describe('fields', () => {
   it('keeps the berms lower than a knee: their height and the bound’s rise together under half a metre', () => {
     // One world unit is about 20 m.
     expect((BERM_HEIGHT + BOUND_RISE) * 20).toBeLessThan(0.5);
+  });
+
+  it('breaks the berms: none shorter than BERM_RUN_MIN or longer than BERM_RUN_SHARE of its piece’s outline, and a third of every outline free of berm', () => {
+    const p = newPlotPoint();
+    const all = map.fields.map((f) => ({ f, pieces: fieldEdgeLayout(map, f) }));
+    const shares: number[] = [];
+    let longest = 0;
+    for (const { f, pieces } of all) {
+      const ring = pieceOutline(map, f, 160, p);
+      let outline = 0;
+      for (let i = 0; i < ring.length; i++) outline += Math.hypot((ring[(i + 1) % ring.length] as { x: number }).x - (ring[i] as { x: number }).x, (ring[(i + 1) % ring.length] as { y: number }).y - (ring[i] as { y: number }).y);
+      // Each berm's length: its pieces, one after another.
+      const runs = new Map<number, number>();
+      for (const e of pieces) runs.set(e.run, (runs.get(e.run) ?? 0) + e.length);
+      for (const length of runs.values()) {
+        // A piece's ends lie on the outline's steps: a berm may fall a step short of the least.
+        expect(length, `a berm of ${f}`).toBeGreaterThanOrEqual(BERM_RUN_MIN - 0.03);
+        expect(length / outline, `a berm of ${f}`).toBeLessThanOrEqual(BERM_RUN_SHARE + 0.02);
+        longest = Math.max(longest, length / outline);
+      }
+      // The outline's steps that a berm lies on, its own or its neighbour's on a shared line.
+      let covered = 0;
+      for (const o of ring) {
+        const on = all.some(({ pieces: ps }) =>
+          ps.some((e) => {
+            const ux = Math.cos(-e.rotation);
+            const uy = Math.sin(-e.rotation);
+            const t = (o.x - e.x) * ux + (o.y - e.y) * uy;
+            const across = -(o.x - e.x) * uy + (o.y - e.y) * ux;
+            return Math.abs(t) <= e.length / 2 + 0.004 && Math.abs(across) <= e.width / 2 + 0.03;
+          }),
+        );
+        if (on) covered++;
+      }
+      shares.push(1 - covered / ring.length);
+      expect(1 - covered / ring.length, `free share of ${f}`).toBeGreaterThanOrEqual(1 / 3);
+    }
+    expect(longest).toBeGreaterThan(0.08);
+    expect(Math.max(...shares)).toBeLessThan(0.95);
   });
 
   it('keeps every part of a berm clear of a point where three pieces of land meet (no join, no T there)', () => {

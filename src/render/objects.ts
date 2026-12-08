@@ -22,7 +22,7 @@ import { hashInts, SALT, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
 import { pieceVersion, piecesAround } from '../art/plots.ts';
-import { bermGeometry } from './berms.ts';
+import { BERM_SECTION, bermGeometry } from './berms.ts';
 import { patchObject } from './shaders.ts';
 import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
@@ -40,8 +40,8 @@ import type { ToolKind } from './tools.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
-/** The share of a berm's pieces that have a stone set in them. */
-const BERM_STONES = 0.7;
+/** How far apart along a field's berms the clumps of stones lie (world units). */
+const BERM_STONE_STEP = [0.12, 0.34] as const;
 
 interface Placed {
   readonly mesh: BatchedMesh;
@@ -648,20 +648,34 @@ export class ObjectLayer {
       this.berms.set(index, made);
     }
     if (made.model) this.add(owner, made.model, this.compose(centre.x, 0, centre.y, 0, 1, 1, 1), null);
-    // Stones in the berm: now and then one, at uneven steps, on its flanks or its crest, of three sizes.
+    // Stones in the berm, in clumps of one to three at uneven steps along it, on its flanks or its top,
+    // larger in places; never in a row or two by two (a clump of three is a loose triangle).
     const v = new Variation(hashInts(index, 77, SALT.fieldEdge));
+    let wait = v.range(0, BERM_STONE_STEP[1]);
     for (const e of pieces) {
-      if (v.next() >= BERM_STONES) continue;
-      const stone = this.library.get('stone', v.int(0, 2));
-      if (!stone) break;
-      const t = v.range(-0.45, 0.45) * e.length;
-      const side = v.range(-0.5, 0.5) * e.width;
+      wait -= e.length;
+      if (wait > 0) continue;
+      wait = v.range(BERM_STONE_STEP[0], BERM_STONE_STEP[1]);
       const ux = Math.cos(-e.rotation);
       const uz = Math.sin(-e.rotation);
-      const x = e.x + ux * t - uz * side;
-      const z = e.y + uz * t + ux * side;
-      const r = v.range(0.005, 0.012);
-      this.add(owner, stone, this.compose(x, this.heights.at(x, z) + e.height * BERM_HEIGHT * 0.4 - r * 0.35, z, v.range(0, 6.28), r * v.range(1.1, 1.6), r, r * v.range(0.9, 1.3)), null);
+      const t = v.range(-0.4, 0.4) * e.length;
+      const side = v.range(-0.45, 0.45) * e.width;
+      const cx = e.x + ux * t - uz * side;
+      const cz = e.y + uz * t + ux * side;
+      const count = 1 + Math.floor(v.next() * v.next() * 3);
+      const big = v.next() < 0.25;
+      const turn = v.range(0, 6.28);
+      for (let k = 0; k < count; k++) {
+        const stone = this.library.get('stone', v.int(0, 2));
+        if (!stone) break;
+        const r = big && k === 0 ? v.range(0.013, 0.019) : v.range(0.005, 0.011);
+        // Round the clump's middle at uneven angles and distances, never on a square.
+        const a = turn + k * 2.2 + v.range(-0.35, 0.35);
+        const d = k === 0 ? 0 : v.range(0.014, 0.024);
+        const x = cx + Math.cos(a) * d;
+        const z = cz + Math.sin(a) * d;
+        this.add(owner, stone, this.compose(x, this.heights.at(x, z) + e.height * BERM_HEIGHT * BERM_SECTION.low * 0.4 - r * 0.35, z, v.range(0, 6.28), r * v.range(1.1, 1.6), r, r * v.range(0.9, 1.3)), null);
+      }
     }
     if (look === 'ripe' && this.library.fromFile('sheaves')) for (const t of sheafLayout(this.map, index)) this.thing(owner, 'sheaves', 0, t, 0.001);
   }

@@ -23,7 +23,7 @@ const FIELD_CLEAR = 0.06;
 import { arkExtent } from './ark.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
-import { fbm } from './noise.ts';
+import { fbm, valueNoise } from './noise.ts';
 
 // ----- Trees -----
 
@@ -523,8 +523,23 @@ export const BANK_JUNCTION_CLEAR = 0.05;
 export const BANK_T_CLEAR = 0.04;
 /** A berm keeps this far from the edge of a worn path (world units): where a path comes to a field, it passes between two ends. */
 export const BANK_PATH_CLEAR = 0.035;
-/** A run of berm shorter than this is left out (world units). */
-const BERM_RUN_MIN = 0.14;
+/**
+ * A run of berm shorter than this is left out (world units): with its two ends eased down over
+ * END_EASE each (render/berms.ts) a shorter one stood as a single lump (0.07 before the cure round of
+ * step 24, 0.14 in it; the lump between two plots of the home fields was a run of 0.15 cut short at
+ * both ends by the clearance round a point where three pieces meet).
+ */
+export const BERM_RUN_MIN = 0.22;
+/** No run of berm is longer than this share of its piece's outline: a long one is cut, with a gap of BERM_GAP between (world units). */
+export const BERM_RUN_SHARE = 0.2;
+const BERM_GAP = [0.07, 0.17] as const;
+/**
+ * Where the bound runs free of berm: a still noise over the land, the same from both sides of a shared
+ * line, of BERM_FREE_CELLS per world unit; below BERM_FREE the bound is bare. With the gaps at
+ * junctions and paths, at least a third of every piece's outline stays free (life.test.ts).
+ */
+const BERM_FREE_CELLS = 3.2;
+const BERM_FREE = 0.42;
 /** The outline is followed in this many steps round a piece. */
 const BERM_STEPS = 160;
 /** A bound narrower than this share of its widest gets no berm: the gaps, and where it thins out. */
@@ -576,8 +591,13 @@ export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
       nearest(f.paths, segs, x, y, near);
       if (near.d < pathClear + width) return null;
     }
+    // Bare here and there, by the still noise (the same from both sides of a shared line).
+    if (valueNoise(o.x * BERM_FREE_CELLS, o.y * BERM_FREE_CELLS, SALT.fieldEdge * 97 + 5) < BERM_FREE) return null;
     return { x, y, width: shared ? width * 2 : width, shared };
   });
+  let outline = 0;
+  for (let i = 0; i < ring.length; i++) outline += Math.hypot((ring[(i + 1) % ring.length] as Point).x - (ring[i] as Point).x, (ring[(i + 1) % ring.length] as Point).y - (ring[i] as Point).y);
+  const runMost = BERM_RUN_SHARE * outline;
   // Runs: the steps with a berm, one after another round the outline (never closed into a ring).
   const n = at.length;
   let first = at.findIndex((a) => a === null);
@@ -595,26 +615,43 @@ export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
     let length = 0;
     for (let j = 1; j < steps.length; j++) length += Math.hypot((steps[j] as Point).x - (steps[j - 1] as Point).x, (steps[j] as Point).y - (steps[j - 1] as Point).y);
     if (length < BERM_RUN_MIN) continue;
-    // Pieces of uneven length along the run, each a little higher or lower than the last.
-    let j = 0;
-    while (j < steps.length - 1) {
-      const want = v.range(0.04, 0.1);
-      let k2 = j;
-      let got = 0;
-      while (k2 < steps.length - 1 && got < want) {
-        got += Math.hypot((steps[k2 + 1] as Point).x - (steps[k2] as Point).x, (steps[k2 + 1] as Point).y - (steps[k2] as Point).y);
-        k2++;
-      }
-      // A short rest at the run's end goes with the piece before it.
-      if (steps.length - 1 - k2 < 2) k2 = steps.length - 1;
-      const a = steps[j] as { x: number; y: number; width: number };
-      const b = steps[k2] as { x: number; y: number; width: number };
-      let w = 0;
-      for (let q = j; q <= k2; q++) w += (steps[q] as { width: number }).width;
-      out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rotation: -Math.atan2(b.y - a.y, b.x - a.x), length: Math.hypot(b.x - a.x, b.y - a.y), width: w / (k2 - j + 1), height: v.range(0.55, 1), run });
-      j = k2;
+    // A long run is cut into berms of uneven length, none longer than runMost, with gaps between.
+    const along = [0];
+    for (let j = 1; j < steps.length; j++) along.push((along[j - 1] as number) + Math.hypot((steps[j] as Point).x - (steps[j - 1] as Point).x, (steps[j] as Point).y - (steps[j - 1] as Point).y));
+    const cuts: [number, number][] = [];
+    for (let from = 0; from < steps.length - 1; ) {
+      const left = length - (along[from] as number);
+      if (left < BERM_RUN_MIN) break;
+      const want = left <= runMost ? left : v.range(BERM_RUN_MIN, Math.max(BERM_RUN_MIN, runMost));
+      let to = from;
+      while (to < steps.length - 1 && (along[to] as number) - (along[from] as number) < want) to++;
+      cuts.push([from, to]);
+      const gap = v.range(BERM_GAP[0], BERM_GAP[1]);
+      from = to;
+      while (from < steps.length - 1 && (along[from] as number) - (along[to] as number) < gap) from++;
     }
-    run++;
+    for (const [c0, c1] of cuts) {
+      // Pieces of uneven length along the berm, each a little higher or lower than the last.
+      let j = c0;
+      while (j < c1) {
+        const want = v.range(0.04, 0.1);
+        let k2 = j;
+        let got = 0;
+        while (k2 < c1 && got < want) {
+          got += Math.hypot((steps[k2 + 1] as Point).x - (steps[k2] as Point).x, (steps[k2 + 1] as Point).y - (steps[k2] as Point).y);
+          k2++;
+        }
+        // A short rest at the berm's end goes with the piece before it.
+        if (c1 - k2 < 2) k2 = c1;
+        const a = steps[j] as { x: number; y: number; width: number };
+        const b = steps[k2] as { x: number; y: number; width: number };
+        let w = 0;
+        for (let q = j; q <= k2; q++) w += (steps[q] as { width: number }).width;
+        out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rotation: -Math.atan2(b.y - a.y, b.x - a.x), length: Math.hypot(b.x - a.x, b.y - a.y), width: w / (k2 - j + 1), height: v.range(0.55, 1), run });
+        j = k2;
+      }
+      run++;
+    }
   }
   return out;
 }

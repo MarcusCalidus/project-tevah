@@ -1,10 +1,12 @@
 /**
  * The bound of a field's piece as a low, uneven berm of earth and grass: each run of the bound's
- * pieces (art/placement.ts `fieldEdgeLayout`) becomes one strip that follows the outline, rises from
- * the ground at both flanks to a rounded crest whose height wanders along it, and runs out low and
- * narrow at its two ends, so nothing in it reads as a row of like pieces, a log or a kerb. Its colour
- * goes from bare earth at the foot to rough grass on the crest, broken by noise. The renderer sets a
- * few stones in it (objects.ts). Its height stays below the knee (BERM_HEIGHT).
+ * pieces (art/placement.ts `fieldEdgeLayout`) becomes one strip that follows the outline, low and wide
+ * in section, rising from the ground over soft shoulders to a broad top whose height wanders along it,
+ * and runs out low and narrow at its two ends, so nothing in it reads as a row of like pieces, a log,
+ * a tube or a kerb. Its surface is broken, in the ground's own tones: the meadow's grass, lighter and
+ * darker, with the field's earth showing through in patches along its length and at its foot, and dry
+ * tufts. The renderer sets stones in it in small clumps (objects.ts). Its height stays below the knee
+ * (BERM_HEIGHT). Before the third round of step 24 it was a rounded crest of one olive tone.
  */
 
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
@@ -14,8 +16,10 @@ import type { EdgePiece } from '../art/placement.ts';
 import { tone } from './standins.ts';
 
 /** Across a berm: where each of its vertices lies (−1 to 1 of its half width) and how high (a share of its crest). */
-const ACROSS = [-1, -0.55, -0.2, 0.2, 0.55, 1] as const;
-const RISE = [0, 0.62, 0.97, 0.97, 0.62, 0] as const;
+const ACROSS = [-1, -0.7, -0.38, 0, 0.38, 0.7, 1] as const;
+const RISE = [0, 0.26, 0.74, 1, 0.74, 0.26, 0] as const;
+/** How wide a berm lies, as a share of its bound's width, and how high, as a share of its piece's height. */
+export const BERM_SECTION = { wide: 1.2, low: 0.7 } as const;
 /** Over this length (world units) a run's ends come down to nothing and narrow. */
 const END_EASE = 0.035;
 /** Along a berm its outline is cut every this far (world units), so its crest can wander. */
@@ -62,9 +66,11 @@ export function bermGeometry(pieces: readonly EdgePiece[], ground: (x: number, z
   const pos: number[] = [];
   const col: number[] = [];
   const index: number[] = [];
-  const earth = tone('earth', 'shade');
-  const grass = tone('meadow', 'shade').lerp(tone('hill', 'shade'), 0.35);
+  const earth = tone('soil', 'base').lerp(tone('earth', 'base'), 0.4);
+  const grassDark = tone('meadow', 'base');
+  const grassLight = tone('meadow', 'light');
   const dry = tone('hill', 'base');
+  const g2 = new Color();
   const c = new Color();
   for (const line of bermSpines(pieces)) {
     // Cut the line finely, with its total length, so the ends can be eased.
@@ -100,8 +106,10 @@ export function bermGeometry(pieces: readonly EdgePiece[], ground: (x: number, z
       // The crest wanders in height and a little to either side; lumps of earth and tufts of grass.
       const lump = 0.7 + 0.6 * valueNoise(p.x * 40, p.z * 40, seed);
       const sway = (valueNoise(p.x * 25, p.z * 25, seed + 3) - 0.5) * 0.4;
-      const half = p.half * (0.55 + 0.45 * ease) * (0.85 + 0.3 * valueNoise(p.x * 30, p.z * 30, seed + 5));
-      const h = p.height * ease * lump;
+      const half = BERM_SECTION.wide * p.half * (0.55 + 0.45 * ease) * (0.85 + 0.3 * valueNoise(p.x * 30, p.z * 30, seed + 5));
+      const h = BERM_SECTION.low * p.height * ease * lump;
+      // Along its length the grass is broken: where this is low, the earth shows through.
+      const worn = valueNoise(p.x * 16, p.z * 16, seed + 17) * 0.7 + valueNoise(p.x * 55, p.z * 55, seed + 19) * 0.3;
       ACROSS.forEach((a, j) => {
         const off = (a + (RISE[j] as number) * sway) * half;
         const x = p.x + nx * off;
@@ -109,12 +117,15 @@ export function bermGeometry(pieces: readonly EdgePiece[], ground: (x: number, z
         const r = RISE[j] as number;
         // At the foot the berm sinks a little into the land, so no seam shows on a slope.
         pos.push(x - origin.x, ground(x, z) + h * r - (r === 0 ? 0.002 : 0), z - origin.z);
-        // Bare earth at the foot and in patches, rough grass on the crest, dry tufts here and there.
+        // Earth at the foot and where the grass is worn, the meadow's grass lighter and darker in
+        // tufts over the rest, dry tufts here and there.
         const g = valueNoise(x * 140, z * 140, seed + 7) * 0.6 + valueNoise(x * 35, z * 35, seed + 11) * 0.4;
+        const cover = Math.max(0, Math.min(1, 0.35 + r * 0.5 + (worn - 0.45) * 2.2 + (g - 0.5) * 0.9));
+        g2.copy(grassDark).lerp(grassLight, valueNoise(x * 70, z * 70, seed + 21));
         c.copy(earth)
-          .lerp(grass, Math.max(0, Math.min(1, r * 0.75 + (g - 0.5) * 1.1)))
-          .lerp(dry, Math.max(0, valueNoise(x * 22, z * 22, seed + 9) - 0.45) * 1.2)
-          .multiplyScalar(0.88 + 0.24 * valueNoise(x * 90, z * 90, seed + 13));
+          .lerp(g2, cover)
+          .lerp(dry, Math.max(0, valueNoise(x * 22, z * 22, seed + 9) - 0.5) * 1.1)
+          .multiplyScalar(0.9 + 0.2 * valueNoise(x * 90, z * 90, seed + 13));
         col.push(c.r, c.g, c.b);
       });
       if (i > 0) {
