@@ -53,7 +53,10 @@ describe('the kept texts of the turn-based version in IndexedDB', () => {
     expect(formatOf(String(fake.data.get(SAVE_KEYS.campaign)))).toBe(6);
     c.dispose();
     const again = await createRtController({ ...h.deps, stores: indexedDbSaveStores(fake.factory), kept: indexedDbKeptStore(fake.factory) });
-    expect(causes(again.clock().pausedBy)).toEqual(['loaded']);
+    // Loaded in format 6, not carried over again. Saved before any tick of this engine, its state still holds the events the season
+    // engine told at its start (a disagreement beginning, which always pauses): a load stands at the pauses they call for
+    // (controller-load-pauses.test.ts), the game carried over itself never did.
+    expect(causes(again.clock().pausedBy)).toEqual(['event:disagreement', 'loaded']);
     expect(again.kept()?.length).toBe(1);
     expect(fake.data.get(KEPT_KEYS[0])).toBe(SAVE_3);
   });

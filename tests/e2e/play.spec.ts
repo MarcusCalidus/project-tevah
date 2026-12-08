@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { contentIdShowing, deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import { brokenWordsUnder, dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
-
-import { START_INSTRUCTIONS } from '../../src/ui/play/places.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -308,9 +306,12 @@ test('the start is a sequence of texts: the intro, then the four instruction pan
   const titles: string[] = [];
   for (let step = 0; step < 6; step++) {
     const panel = dialog(page, 'commission');
-    titles.push(await panel.locator('.text-title').innerText());
+    const title = await panel.locator('.text-title').innerText();
+    titles.push(title);
     await expect(panel.locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/\d+$/);
-    await expect(panel.locator('.check-mark')).toHaveCount(markCount(['event.commission', ...START_INSTRUCTIONS]));
+    // The mark stands exactly when the item this text shows (found by its title) is unchecked.
+    const shown = contentIdShowing('en', title, ['event', 'instruction']);
+    await expect(panel.locator('.check-mark'), `the mark on the text of ${shown}`).toHaveCount(markCount([shown]));
     await expectLayout(page, `start text ${step}`);
     const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
     await panel.locator('.btn-primary').click();

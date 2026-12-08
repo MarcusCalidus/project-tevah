@@ -50,13 +50,16 @@ export interface RtEvent {
  * zone, a settlement's edge), named by the hex it lies in; or on a way, on the stretch from the
  * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it; or
  * (decision 193) on a line, straight across their zone from the centre of hex `from` to the centre of
- * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts). A direction is the two
- * hexes, never an angle (rules section 16).
+ * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts); or (step 22e) leaving
+ * such a line after a recall: from the point `at` millimetres along the line from `lineFrom` to `lineTo`
+ * straight to the middle of the land under that point, `gone` whole millimetres of the way there walked
+ * (line.ts `offLength`). A direction is the two hexes, never an angle (rules section 16).
  */
 export type RtWhere =
   | { readonly kind: 'place'; readonly hex: number }
   | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number }
-  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number };
+  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number }
+  | { readonly kind: 'off_line'; readonly lineFrom: number; readonly lineTo: number; readonly at: number; readonly gone: number };
 
 /** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
 export interface RtLoad {
@@ -415,12 +418,17 @@ export type ActResult = { readonly ok: true; readonly state: RtState } | { reado
 
 /**
  * Result of `checkOrder` (rules section 6, decision 64): the refusal, or the notes the game says
- * before it takes the order.
+ * before it takes the order. Step 22c: `consentFor`, the `threatened` regions the player's yes would be
+ * given for (with the note `region_threatened`; empty without it), in the regions' fixed order: for an
+ * order, the region its place lies in (an `explore` order's point, a settlement).
  */
-export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[] } | { readonly ok: false; readonly reason: OrderRefusal };
+export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: OrderRefusal };
 
 /**
  * Result of `checkRole` (step 21, rules section 4): the refusal, or the notes the game says before
- * it takes the role or zone (`region_threatened`: it is taken only with the player's yes).
+ * it takes the role or zone (`region_threatened`: it is taken only with the player's yes). Step 22c:
+ * `consentFor`, the `threatened` regions the yes would be given for (the regions the zone's land lies
+ * in, which need not be the region of the zone's point; empty without the note), in the regions'
+ * fixed order.
  */
-export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[] } | { readonly ok: false; readonly reason: RoleRefusal };
+export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: RoleRefusal };
