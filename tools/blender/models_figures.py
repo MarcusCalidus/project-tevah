@@ -1914,6 +1914,8 @@ def _hair_spec(cfg):
         s["parting"] = cfg.get("parting", None if style == "tail" else 0.0)
         s["fracs"] = (0.1, 0.25, 0.42, 0.6, 0.76, 0.9, 1.0)
         s["noise"] = 0.004 if style == "wavy" else 0.0
+        # long hair hanging down the back from under the cap: the cap's back edge stays plain
+        s["plain_back"] = style in ("wavy", "long")
     return s
 
 
@@ -1962,6 +1964,10 @@ def _rim(spec, a, k=None, jit=1.0):
     if k is None:
         return base
     tip = math.radians(_smooth_table(aa, spec["tips"]))
+    if spec.get("plain_back"):
+        # under long back hair the cap's lower back edge is a plain line: a lock tip there would
+        # stand as a tooth over the hanging sheet, seen from behind and from above
+        tip *= 1.0 - smoothstep(86.0, 108.0, aa)
     return base + (tip * jit if k % 2 == 0 else -0.15 * tip)
 
 
@@ -2062,7 +2068,11 @@ def _hair_cap(p, H, cfg, spec, hcol, seed):
             t = _hair_thick(spec, phi, a)
             dip = _band_dip(spec, phi, a)
             lock = sign[k] * jit[k]
-            t *= 1.0 + spec["relief"] * smoothstep(0.1, 0.42, frac) * lock * (1.0 - dip)
+            relief_k = 1.0
+            if spec.get("plain_back"):
+                # no lock relief along the lower back edge either: the edge over the sheet is a plain line
+                relief_k = 1.0 - smoothstep(0.55, 0.9, frac) * smoothstep(96.0, 118.0, math.degrees(abs(_wrap(a))))
+            t *= 1.0 + spec["relief"] * smoothstep(0.1, 0.42, frac) * lock * (1.0 - dip) * relief_k
             d = _head_dir(phi, a)
             curl = 0.0
             if spec["curl"]:
@@ -2263,6 +2273,9 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
             a = a0 + (a1 - a0) * u
             edge = abs(2 * u - 1)
             lock = 1.0 if ci % 2 == 0 else -1.0
+            # long hair down the back comes out from under the cap's plain edge as one smooth piece;
+            # its locks (relief and shade) grow in below the edge, so no row of teeth shows there
+            top_k = smoothstep(0.02, 0.3, max(0.0, (s - 0.14) / 0.86)) if back else 1.0
             rim = _rim(spec, a)
             t_h = _hair_thick(spec, rim, a)
             drop_c = sd["drop_fn"](a) if sd.get("drop_fn") else sd["drop"]
@@ -2274,7 +2287,10 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
             else:
                 z_end = sh_z - drop_c + sd["rise"] * edge ** 2 + (-sd["tip"] * tip_d * jit[ci] if lock > 0 else 0.5 * sd["tip"] * tip_d)
             phi1 = rim + math.radians(5)
-            q1 = _hair_point(H, phi1, a, _skull_radius(H, phi1, a) + t_h * 0.75 + 0.004)
+            # long hair down the back leaves the head from under the cap's lip, inside its plain
+            # edge, so that the edge overlaps it as one line; other hair leaves it outside the edge
+            out_k = 0.5 * _smooth_table(math.degrees(abs(_wrap(a))), spec["lip"]) if back else 0.75
+            q1 = _hair_point(H, phi1, a, _skull_radius(H, phi1, a) + t_h * out_k + (0.0 if back else 0.004))
             if s == 0.0:
                 phi = rim - math.radians(14)
                 d = _head_dir(phi, a)
@@ -2316,7 +2332,7 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 R = max(math.hypot(x - c[0], y - c[1]), R_body)
                 wave = sd["wave"] * math.sin(2 * math.pi * sd["waves"] * f + 0.9 * ci + seed) * math.sin(math.pi * min(1.0, f * 1.2))
                 R_in = max(R_body - 0.003, R + wave)
-                relief = sd.get("relief", spec["relief"]) * ((1.0 - smoothstep(0.45, 0.95, f)) if back else 1.0)
+                relief = sd.get("relief", spec["relief"]) * ((1.0 - smoothstep(0.45, 0.95, f)) * top_k if back else 1.0)
                 th = sd["t"] * (1.0 + relief * lock * jit[ci]) * (1.0 - 0.5 * smoothstep(0.55, 1.0, f))
                 if ri == len(rows) - 1:
                     th *= 0.35
@@ -2324,7 +2340,7 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 cz = Vector((c[0], c[1], z))
                 q_in = cz + n * R_in
                 q_out = cz + n * (R_in + th + 0.35 * max(0.0, wave))
-            groove = 0.55 * sd.get("groove", 1.0) * lock * jit[ci] - 0.15 * s
+            groove = 0.55 * sd.get("groove", 1.0) * lock * jit[ci] * top_k - 0.15 * s
             orow.append(p.b.v(tuple(q_out), hcol(q_out, groove)))
             irow.append(p.b.v(tuple(q_in), col_scale(hcol(q_in, groove - 0.3), 0.8)))
         outer.append(orow)

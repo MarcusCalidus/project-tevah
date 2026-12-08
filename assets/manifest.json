@@ -816,7 +816,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "4497ee89e28928cecaffc79bd9de32b84a2e4fdc5e7fefe1339f96fec8d080bb"
+      "sha256": "beabdb111b213e08a658a351070c29b88f65304979c0a3992f00828751020760"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -845,7 +845,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "10b440790ba0966f11d5220fd06e48c6750d26acdea1d9ae3b2a4b6660206875"
+      "sha256": "07c2d90601fb52e09c156a8157f771470f2194a253a33264e35f62feccaab15a"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -932,7 +932,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f18371d5e5bd46cd9ac939b9f40dbd1408403e89a60747ef35f80458e8fd6d3d"
+      "sha256": "d4cf6477462da4474771b637e9b7a53dad567f21bb2d43c9b68e238c9b64e6bc"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -961,7 +961,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "90134d4e08f552c4fd64377e222c8763003b0291fdc27eeca62604c8b48b4724"
+      "sha256": "fd0bb85a843a3aa3871894db9d95778db793f49c0bb75181a0d66670216689c4"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -2560,7 +2560,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "61a272c751f84622171f95636cc04b683055f63289538aed71846913f79e0f52"
+      "sha256": "e5623f7cb61da6f91fb53885f8b55ca71134cf50f5a6186ba57edd38377e219d"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -2589,7 +2589,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "f5b6a8255e3ab56565c8d324597f0cf250e97e8c5df9c37ca1b7517609be6263"
+      "sha256": "e0fbcaa2fa83442757e0c2eb7b2f42bcd2bc46b6d5a9dab1b6e221551e87d949"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -3059,7 +3059,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "437d19b1b150091c94d7aabf1cb4a901eca2a273561b6f54a43c647982e0ace5"
+      "sha256": "1dfe06a9784ffd14666cf9cfe75e6b28fb8fc40c2077c4ed45f75641610d1e45"
     },
     {
       "path": "assets/textures/portraits/portrait_japheth.webp",
@@ -3113,7 +3113,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "0b5518a26eb9db985b6196bc3e8b6fa9dd7e355f87656ae63c0baff826940933"
+      "sha256": "b10f7b46f6d2d70e82ca5b1b2e3287831bd003627050909bc8e742ffa883e88b"
     },
     {
       "path": "assets/textures/portraits/portrait_noah.webp",

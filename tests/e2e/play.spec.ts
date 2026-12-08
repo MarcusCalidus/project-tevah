@@ -1400,9 +1400,9 @@ const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: strin
   shem: { y: 0.74, sha256: '5b6bf32856b9378f068c5d0282002eee823170c72da132ca9e1fc05615698279' },
   shem_wife: { y: 0.56, sha256: '176d6278a53e1fed140433219b89bd8de11c388e8ad78f4358700f968b10feba' },
   ham: { y: 0.67, sha256: '1498f52121e35fcbe1010f97333d13236c3d865ba0a03b5814b973b35398eba7' },
-  ham_wife: { y: 0.55, sha256: '437d19b1b150091c94d7aabf1cb4a901eca2a273561b6f54a43c647982e0ace5' },
+  ham_wife: { y: 0.55, sha256: '1dfe06a9784ffd14666cf9cfe75e6b28fb8fc40c2077c4ed45f75641610d1e45' },
   japheth: { y: 0.74, sha256: 'd40aa030ae1a98e1b1dd6bb95fcab3ddfc9c1962bdcd47f6bcb228a376741ad9' },
-  japheth_wife: { y: 0.57, sha256: '0b5518a26eb9db985b6196bc3e8b6fa9dd7e355f87656ae63c0baff826940933' },
+  japheth_wife: { y: 0.57, sha256: 'b10f7b46f6d2d70e82ca5b1b2e3287831bd003627050909bc8e742ffa883e88b' },
 };
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
