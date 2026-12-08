@@ -1,0 +1,724 @@
+import { describe, expect, it } from 'vitest';
+import { COMING_HOME_FIRST_SEASON, COMING_HOME_GAP_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, REST_TICKS, SEASON_TICKS, TALK_TICKS } from '../../../../src/sim/data/rt.ts';
+import type { MemberId } from '../../../../src/sim/ids.ts';
+import { getMap } from '../../../../src/sim/mapgen.ts';
+import { act } from '../../../../src/sim/rt/act.ts';
+import { working } from '../../../../src/sim/rt/draft.ts';
+import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { buildNetwork } from '../../../../src/sim/rt/network.ts';
+import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
+import { nextDue, nextFallow, ticksHome } from '../../../../src/sim/rt/routine.ts';
+import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
+import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
+import { view } from '../../../../src/sim/rt/view.ts';
+import { ACCOUNT, acting, allExplored, allHome, isHome, member, patchRt, play, PRAYER, runUntil, stillRegions, withMembers, withRegions } from './helpers.ts';
+
+const map = getMap();
+/** Seed 2968: no disagreement begins, and river_bend (its settlement has a smith) draws no threat, in seasons 0 to 55. */
+const SEED = 2968;
+const SETTLEMENT = 187;
+const nearWood = map.forests.find((h) => map.hexes[h]?.region === 'home_valley') as number;
+/** The wood of the western woods farthest from home by the network of ways, everything explored. */
+const network = buildNetwork(allExplored(newRtGame(SEED)).explored, newRtGame(SEED).regions);
+const farWood = map.forests.filter((h) => map.hexes[h]?.region === 'western_woods').sort((a, b) => (network.cost[b] as number) - (network.cost[a] as number) || a - b)[0] as number;
+
+/** A household spread from near to far, the map explored, food enough, the regions held still but river_bend; `rotation` arranged before the first tick. */
+function spread(rotation = [ACCOUNT, PRAYER]): RtState {
+  const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend']);
+  return acting(
+    patchRt(base, { stock: { ...base.stock, larder: 5000 } }),
+    { type: 'set_worship', rotation },
+    { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(nearWood) },
+    { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(farWood) },
+    { type: 'set_role', member: 'ham', role: 'hauler' },
+    { type: 'set_role', member: 'japheth', role: 'hewer' },
+    { type: 'set_role', member: 'ham_wife', role: 'farmer' },
+  );
+}
+
+/** The first coming home on the calendar: the start of the `fallow` season of year 3 (season 11). */
+const DUE = COMING_HOME_FIRST_SEASON * SEASON_TICKS;
+/** The one after it: season 23. */
+const NEXT = DUE + COMING_HOME_SEASONS * SEASON_TICKS;
+const STAY = EVENING_TICKS + REST_TICKS;
+
+describe('rules section 7 (the lead’s reading of 2026-12-08): the start of a campaign', () => {
+  it('holds nobody at home with no evening arranged: work begins at the first tick; rest counts as kept, worship as neglected', () => {
+    const start = acting(allExplored(newRtGame(SEED)), { type: 'set_role', member: 'noah', role: 'hewer' });
+    expect(start.routine).toMatchObject({ stay: 'none', dueSeason: COMING_HOME_FIRST_SEASON, worshipKept: false, rest: true });
+    expect(member(start, 'noah').doing).toBe('walk_to_work');
+    const { state, events } = play(start, SEASON_TICKS);
+    expect(events.filter((e) => e.event.id === 'worship')).toEqual([]);
+    // At the building ground by tick 60 (a new game has no logs to hew yet).
+    expect(member(play(start, 60).state, 'noah')).toMatchObject({ where: { kind: 'place', hex: map.ark }, why: 'no_logs' });
+    expect([state.worshipNeglect, state.restNeglect]).toEqual([1, 0]);
+    // Rest days off at the start: neglected from the first season, with no stay either way.
+    const off = play(acting(start, { type: 'set_rest', on: false }), SEASON_TICKS).state;
+    expect([off.worshipNeglect, off.restNeglect]).toEqual([1, 1]);
+  });
+
+  it('holds an evening arranged at tick 0 at once, for EVENING_TICKS, with no rest stay after it, also when the roles were given first', () => {
+    const roles = acting(allExplored(newRtGame(SEED)), { type: 'set_role', member: 'noah', role: 'hewer' }, { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(nearWood) });
+    expect(member(roles, 'noah').where.kind).toBe('way');
+    const start = acting(roles, { type: 'set_worship', rotation: [ACCOUNT] });
+    // The members who had set off and not moved are at home again, waiting for the evening.
+    expect(allHome(start)).toBe(true);
+    expect(start.routine).toMatchObject({ stay: 'called', callDue: 0, evening: ACCOUNT, withRest: false, worshipKept: true });
+    const stays: [number, string][] = [];
+    const { events, state } = play(start, EVENING_TICKS + 40, {}, (before, after) => {
+      if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay]);
+    });
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick, e.event.params])).toEqual([[0, { format: 'account', topic: 'creation' }]]);
+    expect(stays).toEqual([
+      [0, 'evening'],
+      [EVENING_TICKS, 'none'],
+    ]);
+    // Turning rest on during the start's evening makes no stay for rest.
+    expect(acting(play(start, 50).state, { type: 'set_rest', on: true }).routine.withRest).toBe(false);
+    expect(member(play(start, EVENING_TICKS + 60).state, 'noah').where).toEqual({ kind: 'place', hex: map.ark });
+    expect(member(state, 'noah').doing).toBe('walk_to_work');
+    expect(state.routine).toMatchObject({ stay: 'none', dueSeason: COMING_HOME_FIRST_SEASON });
+  });
+
+  it('puts the coming homes on a fixed calendar: the start of `fallow` every third year', () => {
+    expect([nextDue(0, false), nextDue(DUE, false), nextDue(DUE + STAY, false), nextDue(NEXT + STAY, false)]).toEqual([11, 11, 23, 35]);
+    for (const due of [11, 23, 35, 47]) expect(seasonOfTick(due * SEASON_TICKS)).toBe('fallow');
+    // Off the calendar: the next date is skipped when it falls less than four seasons after the stay's end.
+    expect(nextDue(DUE - COMING_HOME_GAP_SEASONS * SEASON_TICKS, true)).toBe(11);
+    expect(nextDue(DUE - COMING_HOME_GAP_SEASONS * SEASON_TICKS + 1, true)).toBe(23);
+  });
+});
+
+describe('rules section 7: due, called, held', () => {
+  const start = spread();
+  const setOff: Partial<Record<MemberId, number>> = {};
+  const stays: string[] = [];
+  const doings = new Map<number, string[]>();
+  const run = play(start, NEXT + STAY + 40, {}, (before, after) => {
+    if (before.tick > 1000 && before.tick < DUE) {
+      for (const m of after.members) {
+        if (setOff[m.id] === undefined && m.why === 'called_home') setOff[m.id] = before.tick;
+      }
+    }
+    stays[after.tick] = after.routine.stay;
+    doings.set(after.tick, after.members.map((m) => m.doing));
+  });
+  const held = run.events.filter((e) => e.event.id === 'worship');
+
+  it('holds the evenings at the start and at seasons 11 and 23, each at its due moment, the members called in time, the farthest first', () => {
+    expect(held.map((e) => [e.tick, e.event.params.format])).toEqual([
+      [0, 'account'],
+      [DUE, 'prayer'],
+      [NEXT, 'account'],
+    ]);
+    const shem = setOff.shem as number;
+    const noah = setOff.noah as number;
+    const japheth = setOff.japheth as number;
+    expect(shem).toBeLessThan(noah);
+    expect(noah).toBeLessThan(japheth);
+    expect(new Set(Object.values(setOff)).size).toBeGreaterThanOrEqual(3);
+    // Each set off when the ticks left were no more than the walk home: the hewer's 50 ticks from the site.
+    expect(DUE - japheth).toBeLessThanOrEqual(52);
+  });
+
+  it('keeps the evening EVENING_TICKS and the rest REST_TICKS, everybody at home, and ends the stay before `sowing` begins', () => {
+    for (const due of [DUE, NEXT]) {
+      const count = (stay: string) => stays.filter((x, t) => x === stay && t > due && t <= due + STAY + 5).length;
+      expect(count('evening')).toBe(EVENING_TICKS);
+      expect(count('rest')).toBe(REST_TICKS);
+      for (let t = due + 1; t <= due + EVENING_TICKS; t++) expect(doings.get(t)?.every((d) => d === 'worship'), `tick ${t}`).toBe(true);
+      for (let t = due + EVENING_TICKS + 1; t <= due + STAY; t++) expect(doings.get(t)?.every((d) => d === 'rest'), `tick ${t}`).toBe(true);
+      // The stay is over before the first tick of `sowing`.
+      const sowing = due + SEASON_TICKS;
+      expect(seasonOfTick(sowing)).toBe('sowing');
+      expect(due + STAY).toBeLessThan(sowing);
+      expect(stays[due + STAY + 1]).toBe('none');
+    }
+  });
+
+  it('sends everybody back to what they did, unasked, and makes the next one the next on the calendar', () => {
+    const s = run.state;
+    expect(s.routine.stay).toBe('none');
+    expect(s.routine.dueSeason).toBe(35);
+    expect(s.members.map((m) => m.role)).toEqual(start.members.map((m) => m.role));
+    for (const id of ['noah', 'shem', 'japheth'] as const) expect(['walk_to_work', 'fell', 'hew'], id).toContain(member(s, id).doing);
+    expect(member(s, 'shem_wife')).toMatchObject({ doing: 'idle', why: 'no_role' });
+  });
+
+  it('counts the walk home exactly: a member who sets off at tick T stands at home in the state of tick T + ticksHome', () => {
+    // Shem fells in the far woods; he is sent home with no role (he lays down what he carries).
+    const s = runUntil(play(start, 1500).state, (x) => member(x, 'shem').where.kind === 'place', 400);
+    const w = working(s);
+    const shem = w.members.find((m) => m.id === 'shem');
+    if (!shem) throw new Error('no shem');
+    shem.load = null;
+    const ticks = ticksHome(w, shem) as number;
+    expect(ticks).toBeGreaterThan(200);
+    let home = -1;
+    play(acting(s, { type: 'set_role', member: 'shem', role: null }), s.tick + ticks + 5, {}, (_, after) => {
+      if (home < 0 && isHome(after, 'shem')) home = after.tick;
+    });
+    expect(home).toBe(s.tick + ticks);
+  });
+});
+
+describe('rules section 7: never without all eight', () => {
+  it('does not call the family while a member is on an errand: everybody works on, and the call comes when that member is home again', () => {
+    // Rest off and no evening: nothing is called, so the warning is begun at once. Then an evening
+    // is arranged while noah is on his way (the lead's decision of 2026-12-08): the call waits.
+    const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend']);
+    const start = acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_rest', on: false }, { type: 'set_role', member: 'japheth', role: 'hewer' });
+    expect(start.routine.stay).toBe('none');
+    const arrangedAt = 400;
+    let called = -1;
+    let evening = -1;
+    let done = -1;
+    let home = -1;
+    play(start, 3000, { 10: [{ type: 'order', member: 'noah', order: { kind: 'warn', settlement: SETTLEMENT } }], [arrangedAt]: [{ type: 'set_worship', rotation: [PRAYER] }] }, (before, after) => {
+      if (before.tick < arrangedAt) return;
+      if (done < 0 && member(after, 'noah').order === null) done = after.tick;
+      if (called < 0 && after.routine.stay === 'called') called = before.tick;
+      if (evening < 0 && after.routine.stay === 'evening') evening = before.tick;
+      if (called >= 0 && home < 0 && allHome(after)) home = after.tick;
+      // While noah's errand is under way nobody is called: japheth hews on.
+      if (done < 0) {
+        expect(after.routine.stay, `tick ${before.tick}`).toBe('none');
+        for (const m of after.members) expect(m.why === 'called_home', `${m.id} at ${before.tick}`).toBe(false);
+      }
+    });
+    expect(done).toBeGreaterThan(arrangedAt + 300);
+    // Called in the tick noah is home and his errand done; the evening as soon as all eight are there
+    // (japheth walks home from the building ground).
+    expect(called).toBe(done);
+    expect(evening).toBe(home);
+    expect(evening - called).toBeLessThan(60);
+  });
+
+  it('sends a member whom a talk broke off on an errand to the evening with the others, and lets the errand go on only after the stay', () => {
+    // The reviewer's case: a disagreement between shem and ham; rest off; shem sent to warn at tick 0;
+    // the talk taken at tick 200; an evening arranged at tick 401.
+    const base = allExplored(newRtGame(SEED));
+    let s = patchRt(base, { stock: { ...base.stock, larder: 5000 }, disagreement: { a: 'shem', b: 'ham', variant: 0 } });
+    s = acting(s, { type: 'set_rest', on: false }, { type: 'order', member: 'shem', order: { kind: 'warn', settlement: SETTLEMENT } });
+    let evenings = 0;
+    const { state } = play(s, 2000, { 200: [{ type: 'talk' }], 401: [{ type: 'set_worship', rotation: [ACCOUNT] }] }, (before, after) => {
+      if (after.routine.stay === 'evening' || after.routine.stay === 'rest') {
+        evenings++;
+        expect(member(after, 'shem'), `tick ${before.tick}`).toMatchObject({ where: { kind: 'place', hex: map.home }, doing: 'worship' });
+        expect(member(after, 'shem').order?.stage, `tick ${before.tick}`).toBe('waiting');
+      }
+    });
+    expect(evenings).toBe(EVENING_TICKS);
+    // After the evening the warning is begun again.
+    expect(member(state, 'shem').order?.stage).not.toBe('waiting');
+  });
+
+  it('keeps everybody at the evening and its rest whatever else waits for them: a talk taken during the evening is held after the stay', () => {
+    const start = spread();
+    const during = play(start, DUE + 20).state;
+    expect(during.routine.stay).toBe('evening');
+    const s = acting(patchRt(during, { disagreement: { a: 'shem', b: 'ham', variant: 0 } }), { type: 'talk' });
+    let together = -1;
+    play(s, DUE + STAY + 400, {}, (before, after) => {
+      const r = after.routine.stay;
+      if (r === 'evening' || r === 'rest') for (const m of after.members) expect(m.doing, `${m.id} at ${before.tick}`).toBe(r === 'evening' ? 'worship' : 'rest');
+      if (together < 0 && after.talk?.stage === 'together') together = before.tick;
+    });
+    expect(together).toBeGreaterThanOrEqual(DUE + STAY);
+  });
+
+  it('keeps an order given during the stay waiting until the stay is over', () => {
+    const start = spread();
+    const order: RtAction = { type: 'order', member: 'noah', order: { kind: 'warn', settlement: SETTLEMENT } };
+    const during = play(start, DUE + 50).state;
+    expect(during.routine.stay).toBe('evening');
+    const given = acting(during, order);
+    expect(member(given, 'noah').order).toMatchObject({ stage: 'waiting', waits: 'family_home' });
+    expect(member(given, 'noah').doing).toBe('worship');
+    const end = DUE + STAY;
+    const before = play(given, end).state;
+    expect(member(before, 'noah').order?.stage).toBe('waiting');
+    expect(member(before, 'noah').doing).toBe('rest');
+    const after = play(before, end + 2).state;
+    expect(member(after, 'noah').order?.stage).toBe('going');
+    expect(member(after, 'noah').doing).toBe('walk_to_errand');
+  });
+
+  it('keeps an order that could not be back before the next coming home is due waiting until after it; the member works on meanwhile', () => {
+    const start = spread();
+    // The family is not called yet (the far feller sets off about 600 ticks before the due moment);
+    // the walk to the settlement and back with the warning takes about 1,000 ticks.
+    const s = play(start, DUE - 1000).state;
+    expect(s.routine.stay).toBe('none');
+    const given = acting(s, { type: 'order', member: 'noah', order: { kind: 'warn', settlement: SETTLEMENT } });
+    expect(member(given, 'noah').order).toMatchObject({ stage: 'waiting', waits: 'back_too_late' });
+    const later = play(given, DUE - 900).state;
+    expect(['fell', 'walk_to_work', 'carry', 'walk_to_pile']).toContain(member(later, 'noah').doing);
+    const { events, state } = play(given, DUE + STAY + 2);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([DUE]);
+    expect(member(state, 'noah').order?.stage).toBe('going');
+  });
+
+  it('puts the evening off while a member has no way home: nobody is held, work goes on, the seasons count as kept; held at the next `fallow` once the way is open', () => {
+    const start = spread();
+    const s = play(start, DUE - 700).state;
+    // japheth_wife is put in river_bend, which becomes unsafe around her before the family is called:
+    // she has no way home. The farmer works on.
+    const inside = map.hexes.findIndex((h) => h.region === 'river_bend' && h.terrain === 'plain');
+    const cut = withRegions(withMembers(s, { japheth_wife: { where: { kind: 'place', hex: inside }, route: [], role: null, zone: null } }), { river_bend: 'unsafe' });
+    const stays = new Set<string>();
+    const late = play(cut, DUE + SEASON_TICKS, {}, (before, after) => {
+      stays.add(after.routine.stay);
+      // Nobody is called or held at home for the evening.
+      if (before.tick > DUE - 600) for (const m of after.members) expect(m.why === 'called_home', `${m.id} at ${before.tick}`).toBe(false);
+    });
+    expect(late.events.filter((e) => e.event.id === 'worship')).toEqual([]);
+    expect([...stays]).not.toContain('called');
+    expect(late.state.routine.stay).toBe('put_off');
+    expect(member(late.state, 'japheth_wife')).toMatchObject({ doing: 'idle', why: 'no_way' });
+    // Work goes on: the fellers and the hewer at their work, not at home.
+    for (const id of ['noah', 'shem', 'japheth'] as const) expect(isHome(late.state, id), id).toBe(false);
+    // The seasons count as kept meanwhile: the evening is called and put off, not neglected.
+    expect(late.state.routine.worshipKept).toBe(true);
+    expect(late.state.worshipNeglect).toBe(0);
+    // The region is open again at the start of season 12 (sowing): the coming home becomes due at the
+    // start of the next `fallow`, season 15, with the evening it was put off with; sowing, tending and
+    // the harvest before it are worked.
+    const open = patchRt(late.state, { regions: late.state.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'safe', changeAt: -1 } : r)) });
+    expect(seasonOfTick(open.tick)).toBe('sowing');
+    const next = play(open, open.tick + 1).state;
+    expect(next.routine).toMatchObject({ stay: 'none', dueSeason: 15, offCalendar: true, evening: PRAYER, worshipKept: true });
+    const fields: Record<string, number> = {};
+    const { events, state } = play(open, 15 * SEASON_TICKS + STAY + 5, {}, (before, after) => {
+      const season = seasonOfTick(before.tick);
+      fields[season] = Math.max(fields[season] ?? 0, after.fields.reduce((a, f) => a + (season === 'harvest' ? f.reaped : f.sown), 0));
+    });
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick, e.event.params.format])).toEqual([[15 * SEASON_TICKS, 'prayer']]);
+    expect(fields.sowing).toBeGreaterThan(10);
+    expect(fields.harvest).toBeGreaterThan(10);
+    // After it, the gap rule as built: season 23 is more than four seasons after the stay's end.
+    expect(state.routine).toMatchObject({ stay: 'none', dueSeason: 23 });
+  });
+
+  it('puts a put-off evening at the start of the next `fallow` that begins at or after the way opens', () => {
+    expect([nextFallow(0), nextFallow(3 * SEASON_TICKS), nextFallow(3 * SEASON_TICKS + 1), nextFallow(12 * SEASON_TICKS), nextFallow(7799), nextFallow(7800)]).toEqual([3, 3, 7, 15, 27, 27]);
+  });
+
+  it('takes the call back when a member loses the way home after it: those at home go back to work at once', () => {
+    const start = spread();
+    const called = play(start, DUE - 60).state;
+    expect(called.routine.stay).toBe('called');
+    const waiting = called.members.filter((m) => m.why === 'called_home' && isHome(called, m.id)).map((m) => m.id);
+    expect(waiting.length).toBeGreaterThan(0);
+    const inside = map.hexes.findIndex((h) => h.region === 'river_bend' && h.terrain === 'plain');
+    const cut = withRegions(withMembers(called, { ham_wife: { where: { kind: 'place', hex: inside }, route: [], role: 'farmer' } }), { river_bend: 'unsafe' });
+    const after = play(cut, cut.tick + 1).state;
+    expect(after.routine.stay).toBe('put_off');
+    // The members who waited at home take their roles up again in the same tick (the farmers' fields
+    // need nothing in fallow, so ham_wife's own loop is the only one that keeps a member at home).
+    for (const id of waiting) expect(member(after, id).why === 'called_home', id).toBe(false);
+    const later = play(after, DUE + 200).state;
+    expect(later.routine.stay).toBe('put_off');
+    expect(later.members.filter((m) => m.doing === 'fell' || m.doing === 'hew').length).toBeGreaterThan(0);
+  });
+});
+
+describe('rules section 7 (decision 173): talking a disagreement through', () => {
+  it('calls the two couples home, sits them together for TALK_TICKS, and ends it; the others work on', () => {
+    const s = patchRt(play(spread(), 1000).state, { disagreement: { a: 'shem', b: 'ham', variant: 1 } });
+    const taken = acting(s, { type: 'talk' });
+    expect(act(taken, { type: 'talk' })).toEqual({ ok: false, reason: 'talk_under_way' });
+    const four = ['shem', 'shem_wife', 'ham', 'ham_wife'] as const;
+    let together = -1;
+    const { events, state } = play(taken, 2500, {}, (before, after) => {
+      if (together < 0 && after.talk?.stage === 'together') {
+        together = before.tick;
+        for (const id of four) expect(isHome(before, id), id).toBe(true);
+      }
+      if (after.talk?.stage === 'together') {
+        for (const id of four) expect(member(after, id).doing, id).toBe('talk');
+        expect(member(after, 'noah').doing === 'talk').toBe(false);
+      }
+    });
+    const resolved = events.filter((e) => e.event.id === 'disagreement_resolved');
+    expect(resolved.map((e) => [e.tick, e.event.params])).toEqual([[together + TALK_TICKS, { couple_a: 'shem', couple_b: 'ham' }]]);
+    expect(state.disagreement).toBeNull();
+    expect(state.talk).toBeNull();
+    // The season's yes or no: the end of that season gives +2 and no loss.
+    expect(play(taken, together + TALK_TICKS + 1).state.talked).toBe(true);
+    // Everybody is back at work afterwards.
+    expect(member(state, 'shem').doing).not.toBe('talk');
+  });
+});
+
+describe('rules section 7: arranging later, taking it back, both off', () => {
+  /** A household at work from the start with no evening arranged and rest on: a feller in the far woods, or near home. */
+  const later = (far: boolean) => {
+    const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend']);
+    return acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(far ? farWood : nearWood) });
+  };
+
+  it('calls the family home at once when an evening is arranged in year 2, holds it with its rest, and keeps the date in year 3 when it is four seasons or more after', () => {
+    // Arranged at the start of season 4 (year 2), the feller near home: held as soon as all eight are
+    // home, then rest; the stay ends four seasons or more before season 11, which holds.
+    const s = play(later(false), 4 * SEASON_TICKS).state;
+    expect(s.routine).toMatchObject({ stay: 'none', worshipKept: false, dueSeason: COMING_HOME_FIRST_SEASON });
+    const called = acting(s, { type: 'set_worship', rotation: [PRAYER] });
+    expect(called.routine).toMatchObject({ stay: 'called', callDue: s.tick, evening: PRAYER, withRest: true, offCalendar: true, worshipKept: true });
+    let home = -1;
+    const stays: [number, string][] = [];
+    const { events, state } = play(called, s.tick + 1500, {}, (before, after) => {
+      if (home < 0 && allHome(after)) home = after.tick;
+      if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay]);
+    });
+    const evening = events.find((e) => e.event.id === 'worship');
+    expect(evening?.event.params).toEqual({ format: 'prayer' });
+    expect(evening?.tick).toBe(home);
+    expect(home - s.tick).toBeLessThanOrEqual(300);
+    expect(stays).toEqual([
+      [home, 'evening'],
+      [home + EVENING_TICKS, 'rest'],
+      [home + STAY, 'none'],
+    ]);
+    expect(DUE - (home + STAY)).toBeGreaterThanOrEqual(COMING_HOME_GAP_SEASONS * SEASON_TICKS);
+    expect(state.routine.dueSeason).toBe(COMING_HOME_FIRST_SEASON);
+  });
+
+  it('skips the date in year 3 when an evening arranged later ends less than four seasons before it', () => {
+    // Arranged at the start of season 7 (year 2's fallow): the stay ends less than four seasons before season 11.
+    const s = play(later(false), 7 * SEASON_TICKS).state;
+    const { events, state } = play(acting(s, { type: 'set_worship', rotation: [PRAYER] }), NEXT + 20);
+    const held = events.filter((e) => e.event.id === 'worship').map((e) => e.tick);
+    expect(held).toHaveLength(2);
+    expect(held[0]).toBeLessThan(8 * SEASON_TICKS);
+    // Season 11 is skipped: the next evening is at season 23.
+    expect(held[1]).toBe(NEXT);
+    expect(events.some((e) => e.tick >= DUE - 600 && e.tick < DUE + SEASON_TICKS && e.event.id === 'worship')).toBe(false);
+    expect(state.routine.dueSeason).toBe(23);
+  });
+
+  it('holds an evening that has been called when the arrangement is taken back; the next coming home is for rest alone', () => {
+    const start = spread();
+    const s = play(start, DUE - 100).state;
+    expect(s.routine.stay).toBe('called');
+    const back = acting(s, { type: 'set_worship', rotation: [] });
+    expect(back.routine.evening).toEqual(PRAYER);
+    const { events, state } = play(back, NEXT + REST_TICKS + 10);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => [e.tick, e.event.params.format])).toEqual([[DUE, 'prayer']]);
+    // The next one is called and held for rest alone, and worship is neglected from its season.
+    expect(state.routine).toMatchObject({ stay: 'none', worshipKept: false, rest: true, dueSeason: 35 });
+    expect(state.restNeglect).toBe(0);
+  });
+
+  it('calls nobody home with no evening arranged and rest days off', () => {
+    let s = acting(spread([]), { type: 'set_rest', on: false });
+    expect(s.routine.stay).toBe('none');
+    // Both neglected cost unity fast; the test holds it up each season (unity.test.ts counts it).
+    for (let season = 0; season < 2 * COMING_HOME_SEASONS + 1; season++) {
+      s = play(patchRt(s, { unity: 100 }), s.tick + SEASON_TICKS, {}, (_, after) => {
+        expect(after.routine.stay).toBe('none');
+        for (const m of after.members) expect(m.why === 'called_home', m.id).toBe(false);
+      }).state;
+    }
+    expect(s.routine).toMatchObject({ worshipKept: false, rest: false, dueSeason: 35 });
+    expect(s.worshipNeglect).toBe(2 * COMING_HOME_SEASONS + 1);
+    expect(s.restNeglect).toBe(2 * COMING_HOME_SEASONS + 1);
+  });
+
+  it('refuses a rotation that is not one, and a format twice', () => {
+    const s = newRtGame(1);
+    for (const rotation of [null, [{ format: 'prepare', topic: null }], [{ format: 'account', topic: 'ridicule' }], [ACCOUNT, ACCOUNT], [{ format: 'sing', topic: null }]]) {
+      expect(act(s, { type: 'set_worship', rotation: rotation as never })).toEqual({ ok: false, reason: 'invalid_value' });
+    }
+    expect(act(s, { type: 'set_rest', on: 'yes' as never })).toEqual({ ok: false, reason: 'invalid_value' });
+    expect(act(s, { type: 'set_worship', rotation: [ACCOUNT, { format: 'prepare', topic: 'ridicule' }, { format: 'prepare', topic: 'violence' }] }).ok).toBe(true);
+  });
+});
+
+describe('rules section 7: an evening arranged later, with a member far away', () => {
+  it('is held when the last one is home, and the date after it skipped when that falls less than four seasons later', () => {
+    // Arranged at the start of season 4 with the feller in the far woods: he is home about 680 ticks
+    // later, so the stay ends less than four seasons before season 11, which is skipped.
+    const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend']);
+    const s = play(acting(patchRt(base, { stock: { ...base.stock, larder: 5000 } }), { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(farWood) }), 4 * SEASON_TICKS).state;
+    let home = -1;
+    const { events, state } = play(acting(s, { type: 'set_worship', rotation: [PRAYER] }), s.tick + 1200, {}, (_, after) => {
+      if (home < 0 && allHome(after)) home = after.tick;
+    });
+    expect(events.find((e) => e.event.id === 'worship')?.tick).toBe(home);
+    expect(DUE - (home + STAY)).toBeLessThan(COMING_HOME_GAP_SEASONS * SEASON_TICKS);
+    expect(state.routine.dueSeason).toBe(23);
+  });
+});
+
+/** A careful new game as it starts (the lead's test of 2026-12-08): nothing held up by the test. */
+function carefulGame(seed: number): RtState {
+  const s = newRtGame(seed);
+  const woods = map.forests.filter((h) => s.explored[h] === 1 && map.hexes[h]?.region === 'home_valley');
+  return acting(
+    s,
+    { type: 'set_worship', rotation: [ACCOUNT, PRAYER] },
+    { type: 'set_role', member: 'ham', role: 'farmer' },
+    { type: 'set_role', member: 'ham_wife', role: 'farmer' },
+    { type: 'set_role', member: 'japheth_wife', role: 'farmer' },
+    { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(woods[0] as number) },
+    { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(woods[woods.length - 1] as number) },
+    { type: 'set_role', member: 'noah_wife', role: 'hauler' },
+    { type: 'set_role', member: 'shem_wife', role: 'hauler' },
+    { type: 'set_role', member: 'japheth', role: 'hewer' },
+  );
+}
+
+/** What was sown at the end of each sowing season, and the larder's lowest value with its tick. */
+function sowingAndLarder(): { sown: number[]; lowest: { larder: number; tick: number }; each: (before: RtState, after: RtState) => void } {
+  const sown: number[] = [];
+  const lowest = { larder: Infinity, tick: -1 };
+  return {
+    sown,
+    lowest,
+    each: (before, after) => {
+      if (seasonOfTick(before.tick) === 'sowing' && before.tick % SEASON_TICKS === SEASON_TICKS - 1) sown.push(after.fields.reduce((a, f) => a + f.sown, 0));
+      if (after.stock.larder < lowest.larder) {
+        lowest.larder = after.stock.larder;
+        lowest.tick = after.tick;
+      }
+    },
+  };
+}
+
+describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful new game does not starve', () => {
+  it('sows every year and is fed for twelve years from newRtGame, nothing held up by the test', () => {
+    // Seed 1, a new game as it starts: before the first tick an evening in two formats is arranged
+    // (held at once, with no rest stay), rest days stay on; three farmers in the household's fields
+    // from tick 0, two fellers in the home valley's woods, two haulers, a hewer. Nothing else.
+    // Measured: no failure; something sown in each of the twelve sowing seasons (15.6 in year 1, the
+    // evening of the start taking the first 120 ticks of it; 20 to 38 after); the larder's lowest
+    // value 10.95, at the end of year 3 (the fallow before the first evening on the calendar, after
+    // the meal and the spoilage).
+    const m = sowingAndLarder();
+    const { state, events } = play(carefulGame(1), 48 * SEASON_TICKS, {}, m.each);
+    expect(state.tick).toBe(48 * SEASON_TICKS);
+    expect(m.sown).toHaveLength(12);
+    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
+    expect(m.lowest.larder).toBeCloseTo(10.95, 2);
+    expect(m.lowest.tick).toBe(12 * SEASON_TICKS);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick / SEASON_TICKS)).toEqual([0, 11, 23, 35, 47]);
+  });
+
+  it.each([2, 3, 5, 12, 37, 2968])('is fed and sows every year on seed %i too', (seed) => {
+    const m = sowingAndLarder();
+    const { state } = play(carefulGame(seed), 48 * SEASON_TICKS, {}, m.each);
+    expect(state.tick).toBe(48 * SEASON_TICKS);
+    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
+    expect(m.lowest.larder).toBeGreaterThan(10);
+  });
+
+  it('seed 7: the evening put off while a feller is cut off holds nobody; held at the next `fallow`, after year 7 is sown and reaped; fed for twelve years', () => {
+    // What happens, and is asserted here (the step-21 safety check and recall are not built yet):
+    // shem's wood zone reaches into the lower river; it becomes threatened at the end of season 19
+    // and unsafe at the end of season 21 with him inside: he has no way home. The coming home due at
+    // season 23 is called at tick 6650 and put off at once: nobody is held, year 7 (season 24) is
+    // sown. The lower river is safe again at the end of season 25 (tick 7799): the coming home becomes
+    // due at the start of year 7's `fallow` (season 27, tick 8100); the harvest of season 26 is reaped;
+    // the family is called in time and the evening is held at 8100, the rest ends at 8390, and the next
+    // is the calendar's season 35. The household is fed for twelve years. (In the full game shem inside
+    // a region when it becomes unsafe fails with `member_in_danger` at the end of season 21, and the
+    // recall answers the alert.)
+    const m = sowingAndLarder();
+    const stays: [number, string, number][] = [];
+    const reaped: Record<number, number> = {};
+    const events: { tick: number; id: string; region: unknown }[] = [];
+    const { state } = play(carefulGame(7), 48 * SEASON_TICKS, {}, (before, after, told) => {
+      m.each(before, after);
+      if (after.routine.stay !== before.routine.stay) stays.push([before.tick, after.routine.stay, after.routine.dueSeason]);
+      const season = Math.floor(before.tick / SEASON_TICKS);
+      if (seasonOfTick(before.tick) === 'harvest') reaped[season] = Math.max(reaped[season] ?? 0, after.fields.reduce((a, f) => a + f.reaped, 0));
+      for (const e of told) if (e.id === 'worship' || (e.id.startsWith('region_') && e.params.region === 'lower_river')) events.push({ tick: before.tick, id: e.id, region: e.params.region });
+      // While the coming home is put off nobody is held at home for it.
+      if (after.routine.stay === 'put_off') for (const x of after.members) expect(x.why === 'called_home', `${x.id} at ${before.tick}`).toBe(false);
+    });
+    expect(events.filter((e) => e.tick < 9000)).toEqual([
+      { tick: 0, id: 'worship', region: undefined },
+      { tick: 3300, id: 'worship', region: undefined },
+      { tick: 5999, id: 'region_threatened', region: 'lower_river' },
+      { tick: 6599, id: 'region_unsafe', region: 'lower_river' },
+      { tick: 7799, id: 'region_safe', region: 'lower_river' },
+      { tick: 8100, id: 'worship', region: undefined },
+    ]);
+    expect(stays.filter(([t]) => t > 6000 && t < 9000)).toEqual([
+      [6650, 'put_off', 23],
+      [7800, 'none', 27],
+      [7841, 'called', 27],
+      [8100, 'evening', 27],
+      [8220, 'rest', 27],
+      [8390, 'none', 35],
+    ]);
+    // Year 7 sown and reaped, and every year after.
+    expect(m.sown[6]).toBeGreaterThan(30);
+    expect(reaped[26]).toBeGreaterThan(20);
+    for (const [k, n] of m.sown.entries()) expect(n, `year ${k + 1}`).toBeGreaterThan(10);
+    expect(state.tick).toBe(48 * SEASON_TICKS);
+    expect(m.lowest.larder).toBeCloseTo(10.95, 2);
+  });
+});
+
+describe('rules section 7 (the lead’s decision of 2026-12-08): rest counted by its switch, season by season', () => {
+  it('counts a season as rest kept when rest days are on at its end, and as neglected by the run when they are off', () => {
+    let s = acting(spread(), { type: 'set_rest', on: false });
+    s = play(s, 2 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(2);
+    // Turned on again: the next season's end counts it kept, long before any coming home.
+    s = acting(s, { type: 'set_rest', on: true });
+    s = play(s, 3 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(0);
+    expect(s.routine.stay).toBe('none');
+    // Off again in the middle of a season: neglected at its end, the run starting anew.
+    s = play(acting(play(s, 3 * SEASON_TICKS + 150).state, { type: 'set_rest', on: false }), 4 * SEASON_TICKS).state;
+    expect(s.restNeglect).toBe(1);
+  });
+});
+
+describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is taken counts', () => {
+  /**
+   * restNeglect after each season's end, restNeglected in the view after each tick, and the stay's
+   * changes (an action's own change recorded at its tick). With `hold`, unity is held up at each
+   * season's start (for a run without an evening, which is about rest).
+   */
+  function restCourse(start: RtState, until: number, actions: Readonly<Record<number, readonly RtAction[]>> = {}, hold = false) {
+    const ends: number[] = [];
+    const neglected: boolean[] = [];
+    const stays: [number, string][] = [];
+    const events: { tick: number; event: RtEvent }[] = [];
+    let s = start;
+    while (s.tick < until) {
+      if (hold && s.tick % SEASON_TICKS === 0) s = patchRt(s, { unity: 100 });
+      const was = s.routine.stay;
+      if (actions[s.tick]) s = acting(s, ...(actions[s.tick] as RtAction[]));
+      if (s.routine.stay !== was) stays.push([s.tick, s.routine.stay]);
+      const before = s;
+      const r = play(s, s.tick + 1);
+      events.push(...r.events);
+      s = r.state;
+      if (before.tick % SEASON_TICKS === SEASON_TICKS - 1) ends.push(s.restNeglect);
+      neglected[s.tick] = view(s).routine.restNeglected;
+      if (s.routine.stay !== before.routine.stay) stays.push([before.tick, s.routine.stay]);
+    }
+    return { state: s, events, ends, neglected, stays };
+  }
+
+  it('closes the toggle: rest switched off during every evening and on again after counts as neglected from the first such stay, and the rest is taken after all', () => {
+    // The reviewer's toggle over 12,000 ticks: rest off during each evening on the calendar (ticks
+    // 3300, 6900, 10500), on again at the start of the next season. Each stay ends without its rest:
+    // rest is neglected from its season (season 11's end counts neglected), and the view says so.
+    // Turned on again while neglected, rest calls the family home at once for the rest alone: the
+    // season of that rest counts as kept. So no rest is skipped without a loss.
+    const actions: Record<number, RtAction[]> = {};
+    for (const due of [DUE, NEXT, NEXT + COMING_HOME_SEASONS * SEASON_TICKS]) {
+      actions[due + 10] = [{ type: 'set_rest', on: false }];
+      actions[due + SEASON_TICKS] = [{ type: 'set_rest', on: true }];
+    }
+    const { ends, neglected, stays, events } = restCourse(spread(), 12000, actions);
+    // Kept until the first such stay (seasons 0 to 10), neglected at the end of its season.
+    expect(ends.slice(0, 11)).toEqual(Array(11).fill(0));
+    expect(ends[11]).toBe(1);
+    expect(neglected[DUE + EVENING_TICKS + 1]).toBe(true);
+    expect(neglected[DUE - 1]).toBe(false);
+    // The stay at 3300 ended after its evening; rest on again at 3600 called the family for the rest alone.
+    expect(stays.filter(([t]) => t >= DUE && t < DUE + 3 * SEASON_TICKS).map(([, x]) => x)).toEqual(['evening', 'none', 'called', 'rest', 'none']);
+    expect(stays.find(([t, x]) => t > DUE && x === 'called')?.[0]).toBe(DUE + SEASON_TICKS);
+    const rested = stays.find(([t, x]) => t > DUE + SEASON_TICKS && x === 'rest')?.[0] as number;
+    expect(Math.floor(rested / SEASON_TICKS)).toBe(12);
+    expect(ends[12]).toBe(0);
+    expect(neglected[rested + 1]).toBe(false);
+    // The rest alone holds no evening.
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, DUE, NEXT, NEXT + COMING_HOME_SEASONS * SEASON_TICKS]);
+    // At each of the three stays the same: neglected at the end of its season, kept at the next.
+    expect([ends[23], ends[24], ends[35], ends[36]]).toEqual([1, 0, 1, 0]);
+  });
+
+  it('counts the stay without its rest as neglected when rest days are off through a calendar date with an evening arranged', () => {
+    // The first stay (3300) had its whole rest: kept, also through season 22 though the switch is off
+    // from tick 6800. The stay at 6900 is held without its rest: neglected from season 23, by the run.
+    const { ends, neglected, events } = restCourse(spread(), 26 * SEASON_TICKS, { 6800: [{ type: 'set_rest', on: false }] });
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, DUE, NEXT]);
+    expect(ends[22]).toBe(0);
+    expect([ends[23], ends[24], ends[25]]).toEqual([1, 2, 3]);
+    expect(neglected[6850]).toBe(false);
+    expect(neglected[NEXT + EVENING_TICKS + 1]).toBe(true);
+  });
+
+  it('counts rest as neglected from the season a coming home would have been due with both off, and calls the family for a rest when it is turned on again', () => {
+    // No evening; rest on: the rest alone at 3300 (kept). Rest off at 6800: nobody is called at 6900,
+    // and rest is neglected from season 23. Turned on at the start of season 25: the family is called
+    // at once for the rest alone, held when the far feller is home (in season 26), and the season in
+    // which it is held counts as kept.
+    const { ends, stays, state } = restCourse(spread([]), 28 * SEASON_TICKS, { 6800: [{ type: 'set_rest', on: false }], [25 * SEASON_TICKS]: [{ type: 'set_rest', on: true }] }, true);
+    expect(ends[22]).toBe(0);
+    expect([ends[23], ends[24]]).toEqual([1, 2]);
+    // The rest alone was called for 6900 already; switching rest off at 6800 took the call back, and no stay was held.
+    expect(stays.filter(([t]) => t >= NEXT - 400 && t < 25 * SEASON_TICKS)).toEqual([[6800, 'none']]);
+    const after = stays.filter(([t]) => t >= 25 * SEASON_TICKS);
+    expect(after.map(([, x]) => x)).toEqual(['called', 'rest', 'none']);
+    expect(after[0]?.[0]).toBe(25 * SEASON_TICKS);
+    const held = Math.floor((after[1]?.[0] as number) / SEASON_TICKS);
+    for (let k = 23; k < held; k++) expect(ends[k], `season ${k}`).toBeGreaterThan(0);
+    expect(ends[held]).toBe(0);
+    // The rest alone was off the calendar: the next date, 35, is far enough off and holds.
+    expect(state.routine.dueSeason).toBe(35);
+  });
+
+  it('counts at the start by the switch, until the first coming home', () => {
+    const { ends } = restCourse(spread(), 4 * SEASON_TICKS, { 300: [{ type: 'set_rest', on: false }], 900: [{ type: 'set_rest', on: true }] });
+    expect(ends).toEqual([0, 1, 2, 0]);
+  });
+
+  it('cannot dodge the evening by taking the arrangement back after the call: it is held, every time', () => {
+    // The evening's own toggle: the rotation emptied as each coming home is called, set again after
+    // the stay. Each evening is held, and the evening counts as kept throughout.
+    const actions: Record<number, RtAction[]> = {};
+    for (const due of [DUE, NEXT]) {
+      actions[due - 100] = [{ type: 'set_worship', rotation: [] }];
+      actions[due + STAY + 10] = [{ type: 'set_worship', rotation: [ACCOUNT, PRAYER] }];
+    }
+    let neglect = 0;
+    const { events } = play(spread(), NEXT + STAY + 100, actions, (_, after) => {
+      neglect = Math.max(neglect, after.worshipNeglect);
+    });
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([0, DUE, NEXT]);
+    expect(neglect).toBe(0);
+  });
+});
+
+describe('rules section 7 (the lead’s decision of 2026-12-08): a coming home held back by an errand', () => {
+  it('is due at the start of the next `fallow` when an errand overruns its due moment, and the harvest before it is worked', () => {
+    // shem_wife (no role) is sent to warn at settlement 309 at tick 1932, so that she would be home
+    // exactly at the due moment (3300). While she warns there, the lower river is closed: her way
+    // home takes 50 ticks more, and she is home after 3300. The family is not called while her errand
+    // is under way; when she is home, the coming home is due at the start of season 15 (fallow).
+    const base = stillRegions(allExplored(newRtGame(SEED)), ['river_bend', 'lower_river', 'far_uplands']);
+    let s = acting(
+      patchRt(base, { stock: { ...base.stock, larder: 5000 } }),
+      { type: 'set_worship', rotation: [ACCOUNT, PRAYER] },
+      { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(nearWood) },
+      { type: 'set_role', member: 'ham_wife', role: 'farmer' },
+    );
+    s = acting(play(s, 1932).state, { type: 'order', member: 'shem_wife', order: { kind: 'warn', settlement: 309 } });
+    expect(member(s, 'shem_wife').order?.stage).toBe('going');
+    s = runUntil(s, (x) => member(x, 'shem_wife').order?.stage === 'there');
+    s = withRegions(s, { lower_river: 'unsafe' });
+    let home = -1;
+    let reaped = 0;
+    const { events, state } = play(s, 15 * SEASON_TICKS + STAY + 5, {}, (before, after) => {
+      if (home < 0 && member(after, 'shem_wife').order === null) home = after.tick;
+      if (seasonOfTick(before.tick) === 'harvest') reaped = Math.max(reaped, after.fields.reduce((a, f) => a + f.reaped, 0));
+      // Nobody is called while her errand is under way, or before the fallow it moved to.
+      if (before.tick < 15 * SEASON_TICKS - 900) expect(after.routine.stay, `tick ${before.tick}`).toBe('none');
+    });
+    expect(home).toBeGreaterThan(DUE);
+    expect(play(s, home + 1).state.routine.dueSeason).toBe(15);
+    expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([15 * SEASON_TICKS]);
+    expect(reaped).toBeGreaterThan(10);
+    // Kept meanwhile.
+    expect(state.worshipNeglect).toBe(0);
+  });
+});

@@ -140,6 +140,24 @@ export function wayBetween(network: Network, a: number, b: number): number[] | n
   return [...up.slice(0, (onUp.get(shared) as number) + 1), ...down.slice(0, k).reverse()];
 }
 
+const farthest = new WeakMap<Network, number>();
+
+/**
+ * The most ticks any way in the network takes from its far end to home, rounded up, without a load:
+ * the costs are from home outwards, so a way home differs from it by one hex's entry at each end,
+ * which the caller's margin covers. A cheap bound, cached for each network.
+ */
+export function farthestTicks(network: Network): number {
+  let ticks = farthest.get(network);
+  if (ticks === undefined) {
+    let most = 0;
+    for (const c of network.cost) if (c > most) most = c;
+    ticks = Math.ceil(most / MILLI);
+    farthest.set(network, ticks);
+  }
+  return ticks;
+}
+
 /**
  * The length of a way in whole ticks, rounded up: the hexes after the first are entered, each at its
  * terrain's pace times `factor` (LOADED_PACE with a load, HURRY_PACE after a recall, 1 otherwise).

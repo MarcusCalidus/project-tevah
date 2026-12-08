@@ -129,9 +129,11 @@ export { skillStatus, stageStatus } from './api.ts';
  * rt: the calendar (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick,
  * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
  * wayHome, wayBetween, wayTicks) and the engine's id lists (RT_EVENT_IDS, ROLES, MEMBER_DOINGS,
- * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS, FOCUS_REFUSALS). Nothing in it holds or advances a state.
- * rtEngine: newRtGame(seed), tick(state), act(state, action), view(state). RtView, the view, holds no
- * hidden value and may be read by every layer.
+ * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS, FOCUS_REFUSALS, ORDER_KINDS, ORDER_STAGES, ORDER_WAITS,
+ * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS). Nothing in it holds
+ * or advances a state.
+ * rtEngine: newRtGame(seed), tick(state), act(state, action), checkOrder(state, member, order),
+ * view(state). RtView, the view, holds no hidden value and may be read by every layer.
  */
 export { rt, rtEngine } from './rt/index.ts';
 export type {
@@ -144,12 +146,20 @@ export type {
   RtField,
   RtView,
   RtViewMember,
+  RtViewOrder,
+  RtViewRoutine,
   RtRegion,
   RtEvent,
   RtAction,
+  RtOrder,
+  RtErrand,
+  RtWorship,
+  RtRoutine,
+  RtGathering,
   ActRefusal as RtActRefusal,
   ActResult as RtActResult,
   TickResult as RtTickResult,
+  OrderCheck as RtOrderCheck,
   Point as RtPoint,
   Network as RtNetwork,
   RegionLike as RtRegionLike,
@@ -160,6 +170,14 @@ export type {
   LoadCargo as RtLoadCargo,
   RoleRefusal as RtRoleRefusal,
   FocusRefusal as RtFocusRefusal,
+  OrderKind as RtOrderKind,
+  OrderStage as RtOrderStage,
+  OrderWait as RtOrderWait,
+  OrderRefusal as RtOrderRefusal,
+  OrderNote as RtOrderNote,
+  StayStage as RtStayStage,
+  GatheringStage as RtGatheringStage,
+  RoutineRefusal as RtRoutineRefusal,
 } from './rt/index.ts';
 
 // Reference strategy and fixtures.
