@@ -22,7 +22,7 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
 | pause / paused; resume | anhalten / angehalten; fortsetzen (in a sentence also: weiterlaufen lassen) | working | The game in real time (`ui.rt.*`), step 29a. The time bar's buttons are infinitives: „Anhalten“, „Fortsetzen“ |
-| commission (God's instructions for the ark) | Auftrag | working | As `event.commission.title` „Der Auftrag“; a line says „passt (noch nicht) zum Auftrag“, as `failure.design_mismatch.body` |
+| commission (the game's word for what its instruction panels tell; `event.commission.*`) | Auftrag | working | As `event.commission.title` „Der Auftrag“; a line says „passt (noch nicht) zum Auftrag“, as `failure.design_mismatch.body` |
 | speed | Tempo | working | |
 | role (a member's standing work) | Arbeit; the roles as activities: Holzfällen, Transport, Behauen, Zimmern, Teersammeln, Teerkochen, Feldarbeit, Einlagern | working | Activity nouns, so that a role reads the same for a man and a wife. „Vorratshaltung“ stays the skill's name |
 | work zone | Arbeitsort (in a list: Ort) | working | |
