@@ -18,6 +18,7 @@ interface Parts {
 }
 interface PanelsModule {
   buildPanel(ctx: unknown, panel: unknown, done: () => void): Parts;
+  pauseId(pause: ClockView['pausedBy'][number]): string;
   panelFor(clock: ClockView, failure: HeldFailure | null, question: unknown, reading: unknown, closed: ReadonlySet<string>, failureSeen?: string | null): { kind: string } | null;
   failureId(held: HeldFailure, clock: ClockView): string;
 }
@@ -133,6 +134,28 @@ describe('a failure always leaves a way on (rules section 13)', () => {
     expect(panels.panelFor(clock, held, null, null, new Set(), seen)).toBeNull();
     const later: ClockView = { ...clock, tick: 3599, pausedBy: [{ cause: 'failure', tick: 3599, event: null }] };
     expect(panels.panelFor(later, held, null, null, new Set(), seen)?.kind).toBe('failure');
+  });
+});
+
+describe('which panel stands', () => {
+  it('a pause with a panel of its own goes before a question and a text; a pause without one leaves them standing', () => {
+    const question = { lines: [], yes: { key: 'ui.rt.confirm.no' }, action: { type: 'talk' } };
+    const reading = { tick: 5, event: { id: 'smith_offer', params: {} } };
+    const at = (pausedBy: ClockView['pausedBy']): ClockView => ({ running: false, speed: 1, tick: 10, pausedBy });
+    const event = { id: 'lamech_death', params: {} } as const;
+    const kinds = (clock: ClockView, closed: ReadonlySet<string> = new Set()) =>
+      [panels.panelFor(clock, null, question, null, closed)?.kind, panels.panelFor(clock, null, null, reading, closed)?.kind];
+    expect(kinds(at([{ cause: 'season_end', tick: 10, event: null }]))).toEqual(['season', 'season']);
+    expect(kinds(at([{ cause: 'event', tick: 10, event }]))).toEqual(['event', 'event']);
+    expect(kinds(at([{ cause: 'start', tick: 0, event: { id: 'commission', params: {} } }]))).toEqual(['commission', 'commission']);
+    // Closed, it gives the question or the text back.
+    const season = { cause: 'season_end', tick: 10, event: null } as const;
+    expect(kinds(at([season]), new Set([panels.pauseId(season)]))).toEqual(['question', 'reading']);
+    for (const cause of ['player', 'hidden', 'alert', 'complete', 'loaded', 'carried_over'] as const) {
+      expect(kinds(at([{ cause, tick: 10, event: null }])), cause).toEqual(['question', 'reading']);
+    }
+    // While time runs nothing stands paused, and a question or a text stands.
+    expect(kinds({ running: true, speed: 1, tick: 10, pausedBy: [] })).toEqual(['question', 'reading']);
   });
 });
 

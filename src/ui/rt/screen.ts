@@ -374,7 +374,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
-    if (panelShown !== '') syncPanelTime(dialog, controller.clock().running);
+    if (panelShown !== '') syncPanelTime(dialog, controller.clock());
     if (full) announceClock();
   }
 
@@ -408,17 +408,19 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       return;
     }
     // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
-    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through.
+    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through. Under
+    // a pause's own panel (a failure, the commission, an event, the season in a few lines) nothing starts time but the panel's buttons.
+    // A key held down toggles once.
     const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
     if (underTime && event.key === ' ') {
       event.preventDefault();
-      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      if (!event.repeat) void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     if (panelShown !== '') return;
     if (event.key === ' ' && !controlTakes(event.target, ' ')) {
       event.preventDefault();
-      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      if (!event.repeat) void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     const speed = { '1': 1, '2': 2, '3': 4 }[event.key] as 1 | 2 | 4 | undefined;

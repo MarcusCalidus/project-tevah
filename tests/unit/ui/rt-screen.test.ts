@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
-import { seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
+import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
 import { zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
@@ -974,5 +974,149 @@ describe('a notice with a text, on the screen', () => {
     // opened or dismissed), and the plain ones still stand as many as the column holds.
     expect(offerNode()).toBeNull();
     expect(plainShown()).toBe(MAX_PLAIN);
+  });
+});
+
+/** A question over the screen, now: the controller's check is made to note several warners, and Ham's explore list's north is chosen. */
+async function askAboutWarners(member = 'ham'): Promise<void> {
+  const checkOrder = controller.checkOrder.bind(controller);
+  (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+    const check = checkOrder(who, order);
+    return check?.ok ? { ...check, notes: [...check.notes, 'several_warners'] } : check;
+  };
+  await openList(member, 'order:explore');
+  q('.rt-side [data-focus="place:edge:n"]').click();
+  await settle();
+  expect(root.dataset['panel']).toBe('question');
+}
+/** Space and Enter with the focus on nothing, and Space held down: under a pause's own panel none starts time. */
+async function keysStartNothing(): Promise<void> {
+  fakeDocument.activeElement = fakeDocument.body;
+  for (const [key, repeat] of [[' ', false], ['Enter', false], [' ', true]] as const) {
+    pressKey(key, repeat);
+    await settle();
+    expect(controller.clock().running, `${key} under the ${root.dataset['panel']} panel`).toBe(false);
+  }
+  // The pause button stands only in a question and in a notice's text.
+  expect(root.querySelector('.rt-overlay [data-focus="panel-time"]')).toBeNull();
+}
+
+describe("a pause's own panel over a question or a text (rules section 15: these pauses always stop the game)", () => {
+  it("a season's end that comes while time runs under a question: its panel shows at once, nothing but its buttons starts time, and the question comes back and asks again", async () => {
+    await toAlert();
+    await closePanels();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    const lines = questionLines();
+    expect(root.dataset['panel']).toBe('question');
+    // Under the question, Space starts time (the alert has no panel of its own).
+    q('.rt-overlay [data-focus="question-no"]').focus();
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => p.cause)).toEqual(['season_end']);
+    expect(root.dataset['panel']).toBe('season');
+    await keysStartNothing();
+    // Its own close: the question stands again, as it was, and Yes asks the simulation again before anything is sent.
+    let asked = 0;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      asked++;
+      return checkOrder(who, order);
+    };
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual(lines);
+    expect(controller.clock().running).toBe(false);
+    // Paused at the season's end: the question says why, in the time bar's words.
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.season_end'));
+    const before = asked;
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(asked).toBeGreaterThan(before);
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+  });
+
+  it('an event that always pauses, coming under a question: its panel shows, Space starts nothing, and the question comes back', async () => {
+    // At the start, past the commission: a question, then time on to the first tick's event (seed 12: a design section to set).
+    await closePanels();
+    await askAboutWarners();
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 100; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => [p.cause, p.event?.id])).toEqual([['event', 'design_needed']]);
+    expect(root.dataset['panel']).toBe('event');
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.event', { title: t('ui.rt.event.design_needed') }));
+  });
+
+  it('an event with a text, coming while a notice\'s text is read: its text shows over it, and the text read comes back', async () => {
+    await ready();
+    // Constructed: Lamech's death pauses the game while the smith's offer is being read (seed 12 brings neither in a short game; the
+    // event comes through the controller's seam and its pause through the clock, as the controller gives them).
+    dispose();
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([offer]);
+    await settle();
+    q(`.rt-notices [data-focus="notice:${eventNoticeId(offer)}:0"]`).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    const lamech = { id: 'lamech_death', params: {} } as const;
+    const real = controller.clock.bind(controller);
+    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: false, pausedBy: [...real().pausedBy, { cause: 'event', tick, event: lamech }] });
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('event');
+    expect(q('.rt-overlay').textContent).toContain(t('event.lamech_death.title'));
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    expect(q('.rt-overlay').textContent).toContain(t('event.smith_offer.title'));
+  });
+
+  it('a failure that comes under a question: its panel shows, Space starts nothing, and staying brings the question back', async () => {
+    await ready();
+    for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await controller.dispatch({ type: 'set_role', member, role: 'farmer' });
+    // Seed 12 with four farmers and no worship: unity is lost at tick 7800.
+    await stepThrough(controller, 7700 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    await askAboutWarners('japheth');
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()).not.toBeNull();
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(controller.clock().running).toBe(false);
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.failure', { headline: t(FAILURE_HEADLINE_KEY) }));
+  });
+
+  it('the commission: neither Space nor Enter starts time under it', async () => {
+    expect(root.dataset['panel']).toBe('commission');
+    await keysStartNothing();
   });
 });
