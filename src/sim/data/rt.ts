@@ -113,7 +113,10 @@ export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
 /**
  * Section 9 (the lead's balance of step 22b): the tick engine's own factor on the work of a task at a
  * place, on top of tier 1 section 5's rate: a member who works a whole season does this many times
- * what tier 1 gives for a season. 1.5 for every task; 3 for the tar's three tasks and for storing.
+ * what tier 1 gives for a season. 1.5 for every task but farming, which stays at tier 1's rate, so
+ * that one farmer brings tier 1's crop and the household needs its farmers (balance pass 4,
+ * `docs/balance/2026-12-08-fourth-pass-proposals.md`: with 3 for the tar's tasks all the pitch was
+ * boiled before the coating's skill could be learned, and with 1.5 for farming the build ran short).
  * Only the tasks worked at a place read it (`fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
  * `farm`, `store`); a hauler's load is HAUL_LOAD, and an errand is no work. Each value is exact in
  * binary, so the work of a season stays exact.
@@ -123,11 +126,11 @@ export const RT_WORK_FACTOR: Readonly<Record<TaskId, number>> = {
   haul: 1.5,
   hew: 1.5,
   join: 1.5,
-  gather_tar: 3,
-  boil_tar: 3,
-  coat: 3,
-  farm: 1.5,
-  store: 3,
+  gather_tar: 1.5,
+  boil_tar: 1.5,
+  coat: 1.5,
+  farm: 1,
+  store: 1.5,
   explore: 1.5,
   warn: 1.5,
   visit_smith: 1.5,
