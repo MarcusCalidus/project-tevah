@@ -932,7 +932,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "ed30b4daed05db205e2d6c3e83a25e91eb57bf72c99a09d3f8663884917c8691"
+      "sha256": "3d6439a907b6925626e3b23955b8236ff4e5947006d6f9c57bf1bf14c0d4f4e3"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -961,7 +961,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "15b3d9d1a10548d1c325a590f5a5ecde04d139b9f366bf3a29b3863c308a81a6"
+      "sha256": "06fd266cd78260255d6dbcc563553144a36119c290f20be3b57d31ee32aaf11f"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -3032,7 +3032,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "fbe850315c8191d72f68ca00690421626ec7f0aca65445fa213d65ba40a93f10"
+      "sha256": "09e670cea84072aab493c208566fe28f960a5c6275a49c926d3af24df34a4ff9"
     },
     {
       "path": "assets/textures/portraits/portrait_ham_wife.webp",
@@ -3059,7 +3059,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "87361e171c873d1fb9d741d1c8ab081f739cb1919ce7a50fba0820c249af2cf9"
+      "sha256": "81270c7a1accb6240650ac3d7358d203df208736e6948e4a990a9483441d8e7b"
     },
     {
       "path": "assets/textures/portraits/portrait_japheth.webp",
@@ -3086,7 +3086,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "c4b936cab1c6e2dbc48dd118bd36d144cfa2c5ba274cbb43ca48188dc35105e0"
+      "sha256": "7ee5655947eb7228425c5fae6836ada1428fb261a85f47e2b115112ee7905a38"
     },
     {
       "path": "assets/textures/portraits/portrait_japheth_wife.webp",
@@ -3113,7 +3113,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "0d3d6b8706dab77afc8ac27bdd02d848a02fee15224c8ef1b96ef59f2a874f76"
+      "sha256": "805be2b095694ceead6791f7ef5186ba5bae1995027830131b4eeac86a9af81f"
     },
     {
       "path": "assets/textures/portraits/portrait_noah.webp",
@@ -3140,7 +3140,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "7613e8d8fa94a0f8630d597be45da960d0e961dc1f6863697aabe3c92506928d"
+      "sha256": "68dd3e30e231362178577e8c5e70e54107dadbc9d0ecb37dbfc4a86af90c544a"
     },
     {
       "path": "assets/textures/portraits/portrait_noah_wife.webp",
@@ -3167,7 +3167,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "ccead3bb9ac7a68cbb0f7efb3cfc192da9c1ee3778222fc2d3d153f0c195128f"
+      "sha256": "c8cfc014941fd910f4c63b26daf10d22f0125e8534f23d967a1864ae86b01378"
     },
     {
       "path": "assets/textures/portraits/portrait_shem.webp",
@@ -3194,7 +3194,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "944610dc88547bee5b0e2a094f124d5e46a1b79eba482ab3dd81cafed39a364e"
+      "sha256": "c6de33ea8e4d2660af09fdde7e4036c5c28c43f1ecfed2d9b46406cce97bd256"
     },
     {
       "path": "assets/textures/portraits/portrait_shem_wife.webp",
@@ -3221,7 +3221,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "6ac1368462315a151e00e5d923d3fee46d0cf91f4803908e6e039cac1bb065a0"
+      "sha256": "7a1a6dc9a3512a7144868e695ac802966d99b9efdff656c8728f0458f671d7a5"
     },
     {
       "path": "assets/textures/rock/rock_color.webp",

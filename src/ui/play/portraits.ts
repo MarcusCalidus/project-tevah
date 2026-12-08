@@ -17,7 +17,7 @@ interface Look {
   readonly garment: string;
   /** Open flowing hair (the wives) or short hair (the men). */
   readonly longHair: boolean;
-  /** A woven headband (clearly visible over the hair) or none. */
+  /** A woven headband (clearly visible over the hair; only some of the men wear one) or none. */
   readonly band: string | null;
   readonly beard: boolean;
 }
@@ -26,23 +26,23 @@ interface Look {
  * Where the head lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face, beard and
  * headband. All eight pictures are rendered with one camera, so one box serves. The numbers are the union of what was measured
  * on the eight pictures (the part of the picture that is not the flat green ground, from the crown down to 0.6 of the height: left
- * 0.254, right 0.746, top 0.094; the lowest beard tip is at 0.72), widened a little. A test in tests/e2e/play.spec.ts measures
+ * 0.242, right 0.809 (the lock over Japheth's wife's far shoulder), top 0.098; the lowest beard tip is at 0.74), widened a little. A test in tests/e2e/play.spec.ts measures
  * the pictures again and fails when a head reaches outside this box. Nothing of the interface may cover it: the order's badge
  * hangs below it, at the tile's corner, and a second test measures the badge against this box.
  */
-export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.77, y1: 0.74 } as const;
+export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.82, y1: 0.76 } as const;
 
 const v = (name: string): string => `var(--tevah-${name})`;
 
 const LOOKS: Readonly<Record<MemberId, Look>> = {
   noah: { skin: v('wall-light'), hair: v('paper'), garment: v('stone'), longHair: false, band: v('soil-shade'), beard: true },
-  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('sand'), longHair: true, band: v('paper'), beard: false },
-  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), longHair: false, band: v('paper'), beard: true },
+  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('sand'), longHair: true, band: null, beard: false },
+  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), longHair: false, band: v('household'), beard: true },
   shem_wife: { skin: v('wall'), hair: v('soil-shade'), garment: v('needle-light'), longHair: true, band: null, beard: false },
   ham: { skin: v('soil-light'), hair: v('dusk'), garment: v('household'), longHair: false, band: null, beard: true },
-  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), longHair: true, band: v('store'), beard: false },
+  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), longHair: true, band: null, beard: false },
   japheth: { skin: v('wall-pale'), hair: v('household-shade'), garment: v('store'), longHair: false, band: null, beard: true },
-  japheth_wife: { skin: v('wall-pale'), hair: v('store'), garment: v('needle-shade'), longHair: true, band: null, beard: false },
+  japheth_wife: { skin: v('wall-pale'), hair: v('store-shade'), garment: v('needle-shade'), longHair: true, band: null, beard: false },
 };
 
 function bust(look: Look): string {

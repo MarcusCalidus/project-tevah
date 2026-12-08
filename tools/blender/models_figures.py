@@ -2136,11 +2136,11 @@ def _sheets(cfg, spec):
         for sgn in (1.0, -1.0):
             a0, a1 = (lo, hi) if sgn > 0 else (-hi, -lo)
             rest = (lambda s_: (lambda a, u: s_ * math.radians(30.0 + 0.3 * (abs(math.degrees(a)) - lo))))(sgn)
-            out.append(dict(a0=a0, a1=a1, nu=6, rest=rest, drop=drop, t=t, wave=wave, waves=1.0, rise=0.0, tip=tip, side=sgn))
+            out.append(dict(a0=a0, a1=a1, nu=5, rows=(0.0, 0.14, 0.36, 0.6, 0.82, 1.0), rest=rest, drop=drop, t=t, wave=wave, waves=1.0, rise=0.0, tip=tip, side=sgn))
         return out
 
     if style == "long" and cfg.get("front_locks", True):
-        return [dict(a0=100, a1=260, nu=13, rest=back_rest(0.4), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.05, tip=0.1)] + front(0.2, 0.03)
+        return [dict(a0=100, a1=260, nu=9, rest=back_rest(0.4), drop=0.32, t=0.024, wave=0.008, waves=1.3, rise=0.05, tip=0.1)] + front(0.2, 0.03)
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
     if style == "wavy":
@@ -2174,7 +2174,7 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
     a0, a1 = math.radians(sd["a0"]), math.radians(sd["a1"])
     rng = rng_for(cfg["name"] + "sheet" + tag)
     jit = [0.6 + 0.4 * rng.random() for _ in range(nu)]
-    rows = (0.0, 0.14, 0.3, 0.47, 0.64, 0.82, 1.0)
+    rows = sd.get("rows", (0.0, 0.14, 0.3, 0.47, 0.64, 0.82, 1.0))
     start = p.mark()
     outer, inner = [], []
     for ri, s in enumerate(rows):
