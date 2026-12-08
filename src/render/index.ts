@@ -89,6 +89,7 @@
 
 import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
+import { warmSiteGround } from '../art/ark.ts';
 import { MIST } from '../art/palette.ts';
 import { HIDDEN_GROUND } from '../art/painter.ts';
 import { plainOf } from './fields.ts';
@@ -119,6 +120,7 @@ import { standInLibrary } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
+import type { PaintTag } from './painting.ts';
 import { groundHit, pickGround, pickHex } from './pick.ts';
 import type { GroundPick } from './pick.ts';
 import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
@@ -261,7 +263,23 @@ export interface RtStats extends RtCounts {
   /** What the last `setRtView` took, and the most any took, milliseconds. */
   readonly lastMs: number;
   readonly mostMs: number;
+  /** Every `setRtView` call since the last restart that took more than `RT_SLOW_MS` (the latest 200): its tick, what was due, its parts. */
+  readonly slow: readonly RtSlow[];
+  /** The ground's painter since the map was mounted: jobs queued and milliseconds painted, by what asked (painting.ts `PaintTag`). */
+  readonly painter: Readonly<Record<PaintTag, { readonly jobs: number; readonly ms: number }>>;
 }
+
+/** A `setRtView` call over `RT_SLOW_MS` (RtStats.slow). */
+export interface RtSlow {
+  readonly tick: number;
+  readonly ms: number;
+  /** The layers that were due (rt-view.ts `RtDue`), and whether the ark's current stage changed. */
+  readonly due: readonly string[];
+  readonly parts: Readonly<Record<RtPart, number>>;
+}
+
+/** A `setRtView` call longer than this is kept in RtStats.slow, milliseconds (the aim of step 25b). */
+export const RT_SLOW_MS = 8;
 
 /** A work zone's outline as the map takes it: the zone's point and its reach, in millimetres. */
 export interface ZoneMark {
@@ -385,6 +403,9 @@ const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
 /** More ticks than one frame of the controller runs (src/app/rt/clock.ts MAX_TICKS_PER_FRAME): a view that far on while the game runs is a loaded game. */
 const MAX_TICKS_AT_ONCE = 8;
+/** The building ground's sampling ahead: milliseconds in one slice, and between slices. */
+const WARM_SLICE_MS = 3;
+const WARM_EVERY_MS = 40;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -700,6 +721,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // stands still. Where the level allows (quality.mistFrames) and mist is in view, a few frames a
   // second keep it drifting; elsewhere it drifts only in frames drawn for something else.
   let mistTimer = 0;
+  /**
+   * The building ground's layout samples ahead, in slices of a few milliseconds between frames, the
+   * ground of the rooms its search may try next (art/ark.ts `warmSiteGround`), so that the layout made
+   * when the trees near the site are felled finds it known (step 25b: up to 60 ms in that tick).
+   */
+  let warmTimer = 0;
+  const warmSite = (): void => {
+    warmTimer = 0;
+    if (!warmSiteGround(map, WARM_SLICE_MS)) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
+  };
   let mistInView = false;
   let mistPoints: Vector3[] = [];
   /** How often the mist's points were laid (rtStats). */
@@ -1032,6 +1063,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let rtArkChanged = 0;
   let rtLastMs = 0;
   let rtMostMs = 0;
+  const rtSlow: RtSlow[] = [];
+  let rtStage: string | null | undefined;
   const rtParts: Record<RtPart, number> = { keys: 0, ground: 0, land: 0, fields: 0, cover: 0, people: 0, ark: 0, eight: 0 };
   const busyNow = { hew: [] as boolean[], boil: [] as boolean[] };
   const busyLast = { hew: [] as boolean[], boil: [] as boolean[] };
@@ -1132,8 +1165,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       rtStandNext = false;
       rtTime = { running: time.running, speed: time.speed };
       let mark = started;
+      const callParts: Record<RtPart, number> = { keys: 0, ground: 0, land: 0, fields: 0, cover: 0, people: 0, ark: 0, eight: 0 };
       const part = (name: RtPart): void => {
         const now = performance.now();
+        callParts[name] = now - mark;
         rtParts[name] = Math.max(rtParts[name], now - mark);
         mark = now;
       };
@@ -1147,6 +1182,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         lastGround = ground;
         // What a figure walks round changed (the hull rose, the gear moved, land opened): the lines there are sought again.
         if (poses.setGround(ground)) motion.reroute((path) => poses.pathChanged(path));
+        // Between views, the rooms the building ground's layout may try next are sampled ahead (art/ark.ts).
+        if (!warmTimer) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       }
       part('ground');
       if (due.fields) fieldsFrom(ground);
@@ -1182,6 +1219,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       part('eight');
       rtLastMs = performance.now() - started;
       rtMostMs = Math.max(rtMostMs, rtLastMs);
+      const stageNow = view.currentStage;
+      if (rtLastMs > RT_SLOW_MS) {
+        const flags: string[] = (Object.keys(due) as (keyof typeof due)[]).filter((k) => due[k] === true);
+        if (stageNow !== rtStage) flags.push('stage');
+        rtSlow.push({ tick: view.tick, ms: rtLastMs, due: flags, parts: callParts });
+        if (rtSlow.length > 200) rtSlow.shift();
+      }
+      rtStage = stageNow;
       if (still) queue.flush();
       invalidate();
     },
@@ -1198,9 +1243,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return out;
     },
     rtStats(restart = false): RtStats {
-      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs };
+      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, slow: [...rtSlow], painter: JSON.parse(JSON.stringify(queue.counts)) as RtStats['painter'], placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs };
       if (restart) {
         rtMostMs = 0;
+        rtSlow.length = 0;
         for (const k of Object.keys(rtParts) as RtPart[]) rtParts[k] = 0;
       }
       return stats;
@@ -1401,6 +1447,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (mistTimer) window.clearTimeout(mistTimer);
+      if (warmTimer) window.clearTimeout(warmTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
       herds.dispose();

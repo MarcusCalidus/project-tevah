@@ -159,7 +159,7 @@ export class Planning {
       this.changed();
     });
     this.pending.push(job);
-    this.queue.add(job);
+    this.queue.add(job, 'planning');
   }
 
   /** Finishes painting at once (when the planning view is about to show). */
@@ -206,6 +206,7 @@ export class Planning {
           this.texture.needsUpdate = true;
           this.changed();
         }),
+        'planning',
       );
     }
   }

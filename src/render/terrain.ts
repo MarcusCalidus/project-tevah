@@ -442,7 +442,7 @@ export class Terrain {
       shared.uDetailOn.value = 1;
       this.changed();
     });
-    this.queue.add({ priority: job.priority, step: () => cancelled || job.step() });
+    this.queue.add({ priority: job.priority, step: () => cancelled || job.step() }, 'detail');
   }
 
   /** Sets the crop of each field; repaints only the fields whose look changed. */
@@ -494,6 +494,7 @@ export class Terrain {
           if (this.coarse && target.texture === this.coarse.texture) for (const t of this.tiles) if (!t.colour && t.material.map) t.material.map.needsUpdate = true;
           this.changed();
         }),
+        'hex',
       );
     }
     // The close picture is simply painted again.
