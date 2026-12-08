@@ -358,12 +358,19 @@ for (const lang of ['en', 'de'] as const) {
       expect(await withWideFont(page, () => brokenWordsUnder(page, '.aside-screen')), 'with a wide font').toEqual([]);
     });
   }
-  // The credits: every short line, in the header, the sections and the foot. The independence notice is a paragraph to read (the
-  // README's sentence), which may break where a line breaks in the README too: after the hyphen of "non-commercial".
+  // The credits: every short line, in the header, the sections and the foot, and the independence notice too. The notice is a
+  // paragraph to read (the README's sentence), which may break after a hyphen its text holds ("non-commercial") and nowhere else.
   test(`no word of a short line is broken on the credits screen, with a wide font too, in ${lang}`, async ({ page }) => {
     await openScreen(page, 'credits', 'late', lang);
     await expect(page.locator('.title-credits')).toBeVisible();
-    const broken = async (): Promise<string[]> => (await Promise.all(['.credits-head', '.credits-section', '.credits-foot'].map((root) => brokenWordsUnder(page, `.title-credits ${root}`)))).flat();
+    await expect(page.locator('.title-credits .credits-notice p')).toHaveCount(1);
+    const broken = async (): Promise<string[]> =>
+      (
+        await Promise.all([
+          ...['.credits-head', '.credits-section', '.credits-foot'].map((root) => brokenWordsUnder(page, `.title-credits ${root}`)),
+          brokenWordsUnder(page, '.title-credits .credits-notice', { afterHyphen: true }),
+        ])
+      ).flat();
     expect(await broken()).toEqual([]);
     expect(await withWideFont(page, broken), 'with a wide font').toEqual([]);
   });
