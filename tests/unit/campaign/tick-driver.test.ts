@@ -107,6 +107,13 @@ describe('a run of the engine in ticks', () => {
     }
   });
 
+  it('records what was produced, by the role of who did it: logs hauled to the site, food carried home', () => {
+    for (const r of runs) {
+      const sum = (role: 'hauler' | 'farmer', product: 'logs_hauled' | 'food_carried') => r.bands.reduce((n, b) => n + (b.rt?.produced[role][product] ?? 0), 0);
+      expect({ seed: r.seed, hauled: sum('hauler', 'logs_hauled') > 0, carried: sum('farmer', 'food_carried') > 0 }).toEqual({ seed: r.seed, hauled: true, carried: true });
+    }
+  });
+
   it('a failure ends the run as stuck, with its kind and season', () => {
     const stuck = runs.find((r) => r.stopReason === 'stuck');
     if (stuck) {

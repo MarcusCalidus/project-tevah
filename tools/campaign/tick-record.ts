@@ -157,9 +157,11 @@ export class UnitRecorder {
     // A load that reached the site or home whole, by the member who carried it.
     after.members.forEach((m, k) => {
       const load = before.members[k]?.load;
-      if (!load || m.load !== null || m.where.kind !== 'place') return;
+      if (!load || m.load !== null) return;
+      // The member stands at the place, or has already set off from it in the same tick (a way from it, not begun).
+      const at = m.where.kind === 'place' ? m.where.hex : m.where.kind === 'way' && m.where.mm === 0 ? m.where.from : null;
       // A load laid down on a pile elsewhere (a new task, an errand) is not brought in.
-      if (m.where.hex !== (load.cargo === 'food' ? this.places.home : this.places.site)) return;
+      if (at !== (load.cargo === 'food' ? this.places.home : this.places.site)) return;
       const product: ProductKey = load.cargo === 'food' ? 'food_carried' : load.cargo === 'logs' ? 'logs_hauled' : 'raw_tar_hauled';
       this.produced[m.role ?? 'none'][product] += load.amount;
     });
