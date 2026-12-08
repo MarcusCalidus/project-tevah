@@ -54,6 +54,37 @@ export function memoryKeptStore(initial: readonly string[] = []): KeptStore & { 
 }
 
 /**
+ * The kept records with a time limit on listing and removing, as the slot has on its records: storage
+ * that never answers costs one time limit and counts as failed, and never blocks the controller (found
+ * by the model of the saves, review of step 28). `keep` runs inside the slot's write, under its limit.
+ */
+export function limitedKeptStore(store: KeptStore, ms: number): KeptStore {
+  const limit = <T,>(operation: () => Promise<T>): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('storage_timeout')), ms);
+      let pending: Promise<T>;
+      try {
+        pending = operation();
+      } catch (error) {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error('storage_failed'));
+        return;
+      }
+      pending.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error instanceof Error ? error : new Error('storage_failed'));
+        },
+      );
+    });
+  return { list: () => limit(() => store.list()), keep: (text) => store.keep(text), remove: (text) => limit(() => store.remove(text)) };
+}
+
+/**
  * The format a stored text says it has, read from its start (`{"formatVersion":6,…` as the simulation
  * writes it) and, where the start does not say, from the whole text; null when it is not a campaign text.
  */

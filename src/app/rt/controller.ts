@@ -8,7 +8,7 @@ import { pausesAtSeasonEnd, pausesOnAlert } from '../options.ts';
 import type { Options } from '../options.ts';
 import { STOPPED, clockFrame, isSpeed } from './clock.ts';
 import type { ClockState, Speed } from './clock.ts';
-import { formatOf, keepingStores, memoryKeptStore } from './kept.ts';
+import { formatOf, keepingStores, limitedKeptStore, memoryKeptStore } from './kept.ts';
 import type { KeptStore } from './kept.ts';
 import { eventPauses, pauseRuleOf } from './pauses.ts';
 import { CONTROLLER_ACTION_TYPES, RT_OPTIONS, SIM_ACTION_TYPES } from './types.ts';
@@ -152,7 +152,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
 
   // ---- The save slot (the turn-based controller's, unchanged), with the copy of an old text in front ----
   const fixtureRun = deps.fixture !== undefined;
-  const keptStore = fixtureRun ? memoryKeptStore() : (deps.kept ?? memoryKeptStore());
+  const keptStore = limitedKeptStore(fixtureRun ? memoryKeptStore() : (deps.kept ?? memoryKeptStore()), deps.storageTimeoutMs ?? STORAGE_TIMEOUT_MS);
   const stores = keepingStores(fixtureRun ? memorySaveStores() : deps.stores, keptStore, rtFormatVersion(), (outcome) => {
     // Any write that gets past the copy (none was needed, or it was made) clears the name: a later failure is storage's own.
     keepFailed = outcome === 'failed';

@@ -108,4 +108,14 @@ describe('the kept texts of the turn-based version', () => {
     await c.flush();
     expect(c.saving()).toBe('ok');
   });
+
+  it('kept records that never answer cost one time limit: the game starts, kept() is null, and delete_kept is refused, not blocked', async () => {
+    const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+    const kept: KeptStore = { list: never, keep: never, remove: never };
+    const h = harness({ campaignText: SAVE_3, kept, storageTimeoutMs: 20 });
+    const c = await createRtController(h.deps);
+    expect(c.view()?.tick).toBe(22 * S);
+    expect(c.kept()).toBeNull();
+    expect(await c.dispatch({ type: 'delete_kept', token: tokenOf(SAVE_3) })).toEqual({ ok: false, reason: 'no_kept' });
+  });
 });
