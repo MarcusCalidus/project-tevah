@@ -252,41 +252,85 @@ export function villagersOf(map: GameMap): PersonPlace[] {
 export function nephilimOf(map: GameMap, view: PlayerView, familyHexes: readonly number[] = []): PersonPlace[] {
   const out: PersonPlace[] = [];
   const family = [...view.members.map((m) => m.position), ...familyHexes];
-  const footprint = new Set(map.arkFootprint ?? []);
   for (const region of view.regions) {
     if (region.status !== 'threatened' && region.status !== 'unsafe') continue;
-    // Candidate hexes of open ground in the region, in an order fixed by the region and the hex.
-    const salt = [...region.id].reduce((a, ch) => hashInts(a, ch.charCodeAt(0)), 7);
-    const candidates = map.hexes
-      .filter((h) => h.region === region.id && (h.terrain === 'plain' || h.terrain === 'hill') && !footprint.has(h.index))
-      // Off a settlement and the hexes round it (its smithy, its market, its yard's edge).
-      .filter((h) => !map.settlements.some((s) => hexSteps(map, s, h.index) <= 1))
-      .sort((a, b) => hashInts(salt, a.index) - hashInts(salt, b.index));
+    const { salt, candidates } = nephilimCandidates(map, region.id);
     const n = 2 + (salt % 2);
     candidates.slice(0, n).forEach((h, i) => {
       // Left out for the season when a member of the family is within two steps.
       if (family.some((p) => hexSteps(map, p, h.index) <= 2)) return;
-      const placed: Point[] = [];
-      const f = spotFinder(map, h.index, 2 + i, [], placed);
-      const p = f.around(f.c.x, f.c.y, 0.08, 0.34);
-      if (!p) return;
-      const body = NEPHILIM[(salt + i) % NEPHILIM.length] as string;
-      const walk = f.v.next() < 0.5;
-      if (walk) {
-        // A slow walk to and fro along a short stretch, across the hex: clear at every point of it
-        // (in the hex, off paths, fields and water).
-        const a = f.v.range(0, Math.PI);
-        const q = { x: p.x + Math.cos(a) * 0.16, y: p.y + Math.sin(a) * 0.16 };
-        const steps = 8;
-        let free = true;
-        for (let k = 1; k <= steps && free; k++) free = f.clear(p.x + ((q.x - p.x) * k) / steps, p.y + ((q.y - p.y) * k) / steps, 0);
-        if (free) {
-          out.push({ key: `neph:${h.index}`, body, hex: h.index, move: 'walk_heavy', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, rotation: Math.atan2(q.x - p.x, q.y - p.y), route: [p, q], phase: f.v.next() });
-          return;
-        }
-      }
-      out.push({ key: `neph:${h.index}`, body, hex: h.index, move: 'stand_heavy', x: p.x, y: p.y, rotation: f.v.range(0, Math.PI * 2), route: null, phase: f.v.next() });
+      const spot = nephilimSpotIn(map, h.index, i, NEPHILIM[(salt + i) % NEPHILIM.length] as string);
+      if (spot) out.push(spot);
     });
   }
   return out;
+}
+
+/** The hexes of open ground in a region where the Nephilim may stand, in an order fixed by the region and the hex, and the region's salt. */
+function nephilimCandidates(map: GameMap, region: string): { salt: number; candidates: GameMap['hexes'][number][] } {
+  const footprint = new Set(map.arkFootprint ?? []);
+  const salt = [...region].reduce((a, ch) => hashInts(a, ch.charCodeAt(0)), 7);
+  const candidates = map.hexes
+    .filter((h) => h.region === region && (h.terrain === 'plain' || h.terrain === 'hill') && !footprint.has(h.index))
+    // Off a settlement and the hexes round it (its smithy, its market, its yard's edge).
+    .filter((h) => !map.settlements.some((s) => hexSteps(map, s, h.index) <= 1))
+    .sort((a, b) => hashInts(salt, a.index) - hashInts(salt, b.index));
+  return { salt, candidates };
+}
+
+/** The place of a figure of the Nephilim on a candidate hex (the `i`-th of its region), standing or walking slowly to and fro; null where the hex has no clear ground. */
+function nephilimSpotIn(map: GameMap, hex: number, i: number, body: string): PersonPlace | null {
+  const placed: Point[] = [];
+  const f = spotFinder(map, hex, 2 + i, [], placed);
+  const p = f.around(f.c.x, f.c.y, 0.08, 0.34);
+  if (!p) return null;
+  const walk = f.v.next() < 0.5;
+  if (walk) {
+    // A slow walk to and fro along a short stretch, across the hex: clear at every point of it
+    // (in the hex, off paths, fields and water).
+    const a = f.v.range(0, Math.PI);
+    const q = { x: p.x + Math.cos(a) * 0.16, y: p.y + Math.sin(a) * 0.16 };
+    const steps = 8;
+    let free = true;
+    for (let k = 1; k <= steps && free; k++) free = f.clear(p.x + ((q.x - p.x) * k) / steps, p.y + ((q.y - p.y) * k) / steps, 0);
+    if (free) return { key: `neph:${hex}`, body, hex, move: 'walk_heavy', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, rotation: Math.atan2(q.x - p.x, q.y - p.y), route: [p, q], phase: f.v.next() };
+  }
+  return { key: `neph:${hex}`, body, hex, move: 'stand_heavy', x: p.x, y: p.y, rotation: f.v.range(0, Math.PI * 2), route: null, phase: f.v.next() };
+}
+
+/** Step 25b: the figures of the Nephilim of one region and every place each may take there. */
+export interface NephilimRegion {
+  /** How many figures the region shows (two or three, by its hash). */
+  readonly count: number;
+  /** The body of each figure, by its number. */
+  readonly bodies: readonly string[];
+  /** Every place in the region, in its fixed order: the first `count` are the places the turn-based map shows. */
+  readonly spots: readonly PersonPlace[];
+}
+
+const nephilimRegions = new WeakMap<GameMap, Map<string, NephilimRegion>>();
+
+/**
+ * Step 25b, the game in real time: the figures of the Nephilim of a region and every place they may
+ * take there, by the rules of `nephilimOf` (open ground in the region, off a settlement and the hexes
+ * round it, off the ark's footprint, paths, fields and water). A function of the map alone, worked
+ * out once per region. Which place a figure takes, away from the family at every tick, is the map's
+ * (src/render/rt-nephilim.ts).
+ */
+export function nephilimRegion(map: GameMap, region: string): NephilimRegion {
+  let byRegion = nephilimRegions.get(map);
+  if (!byRegion) nephilimRegions.set(map, (byRegion = new Map()));
+  const hit = byRegion.get(region);
+  if (hit) return hit;
+  const { salt, candidates } = nephilimCandidates(map, region);
+  const count = 2 + (salt % 2);
+  const bodies = Array.from({ length: count }, (_, k) => NEPHILIM[(salt + k) % NEPHILIM.length] as string);
+  const spots: PersonPlace[] = [];
+  candidates.forEach((h, i) => {
+    const s = nephilimSpotIn(map, h.index, i, bodies[0] as string);
+    if (s) spots.push(s);
+  });
+  const made: NephilimRegion = { count, bodies, spots };
+  byRegion.set(region, made);
+  return made;
 }

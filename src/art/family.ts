@@ -44,6 +44,7 @@ import { bodyRadius } from './herds.ts';
 import { groundThing, roundBehindHead, roundThingsAt } from './rounds.ts';
 import type { RoundThing } from './rounds.ts';
 import type { SiteBusy, SiteWork, WorkSpot } from './ark.ts';
+import type { GroundView } from './ground-view.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
 export const MOVES = ['stand', 'walk', 'carry', 'fell', 'hew', 'stoop', 'sit_a', 'sit_b'] as const;
@@ -142,7 +143,7 @@ export function eveningShown(map: GameMap, view: PlayerView, plan: PlannedOrders
 }
 
 /** Whether the things of a hex are drawn for a view (render/explored.ts `shownHex`: explored, home or the footprint). */
-function hexShown(map: GameMap, view: PlayerView, hex: number): boolean {
+function hexShown(map: GameMap, view: GroundView, hex: number): boolean {
   return hex === map.home || hex === map.ark || (map.arkFootprint ?? []).includes(hex) || (view.explored[hex] ?? 0) > 0;
 }
 
@@ -245,7 +246,9 @@ interface Taken {
 /** What every placing on a view shares. */
 interface Env {
   readonly map: GameMap;
-  readonly view: PlayerView;
+  readonly view: GroundView;
+  /** The members in the household's order: the order in which their places are worked out. */
+  readonly members: readonly MemberId[];
   readonly site: SiteWork;
   readonly siteRounds: readonly RoundThing[];
   readonly shown: ((x: number, y: number) => boolean) | undefined;
@@ -661,7 +664,7 @@ function wantOf(map: GameMap, view: PlayerView, plan: PlannedOrders, m: PlayerVi
 }
 
 /** The kinds of work that can be shown at a hex, each with its key (the same for every plan). */
-function kindsAt(map: GameMap, view: PlayerView, hex: number): Want[] {
+function kindsAt(map: GameMap, view: GroundView, hex: number): Want[] {
   const h = map.hexes[hex];
   if (!h) return [];
   const out: Want[] = [];
@@ -700,12 +703,12 @@ const keyOf = (w: Want): string => `${w.doing}>${w.target}`;
  * view and the hex alone, so the places are the same whoever has which order, and no two members'
  * places (or a carrier's stretch) meet.
  */
-function planTable(env: Env, hex: number): Map<string, FigurePlace>[] {
+function planTable(env: Env, hex: number, only: readonly Doing[] | null = null): Map<string, FigurePlace>[] {
   const taken: Taken = { placed: [], walked: [], routes: [] };
   // Every member's place at the building ground's work is fixed (art/ark.ts): nobody else stands there.
   if (onFootprint(env.map, hex)) for (const p of env.site.spots) if (!p.legacy) taken.placed.push({ x: p.x, y: p.y });
-  const kinds = kindsAt(env.map, env.view, hex);
-  return env.view.members.map((m, mi) => {
+  const kinds = only ? only.map((doing): Want => ({ hex, doing, target: -1 })) : kindsAt(env.map, env.view, hex);
+  return env.members.map((id, mi) => {
     const mine = new Map<string, FigurePlace>();
     const own: Point[] = [];
     const ownWalk: Point[] = [];
@@ -715,7 +718,7 @@ function planTable(env: Env, hex: number): Map<string, FigurePlace>[] {
       // At home, standing is on the middle of one's own stretch, facing along it.
       const store = w.doing === 'stay' && hex === env.map.home ? mine.get(keyOf({ hex, doing: 'store', target: -1 })) : undefined;
       const warn = w.doing === 'stay' && env.map.hexes[hex]?.terrain === 'settlement' ? mine.get(keyOf({ hex, doing: 'warn', target: -1 })) : undefined;
-      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : warn ? { ...warn, doing: 'stay' as const } : placeOne(env, mi, m.id, w, k + 1, taken);
+      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : warn ? { ...warn, doing: 'stay' as const } : placeOne(env, mi, id, w, k + 1, taken);
       if (!p) return;
       mine.set(keyOf(w), p);
       own.push({ x: p.x, y: p.y });
@@ -776,7 +779,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
   // With a plan the places are worked out on the ground as it is with no station in use: every
   // station's room is kept clear anyway, so the places are the same whoever works where.
   const site = siteWork(map, view);
-  const env: Env = { map, view, site, siteRounds: siteRoundThings(map, site, plan !== null), shown: options.shown, planned: plan !== null, model: groundModel(map), sample: newSample() };
+  const env: Env = { map, view, members: view.members.map((m) => m.id), site, siteRounds: siteRoundThings(map, site, plan !== null), shown: options.shown, planned: plan !== null, model: groundModel(map), sample: newSample() };
   const out: FigurePlace[] = [];
   const seat = (m: PlayerView['members'][number], mi: number): FigurePlace | null => {
     if (!evening || m.position !== map.home) return null;
@@ -880,4 +883,43 @@ function length(run: readonly Point[]): number {
   let s = 0;
   for (let i = 1; i < run.length; i++) s += Math.hypot((run[i] as Point).x - (run[i - 1] as Point).x, (run[i] as Point).y - (run[i - 1] as Point).y);
   return s;
+}
+
+// ----- The game in real time (step 25b) -----
+
+/**
+ * The game in real time: each member's own place at `hex` for each kind of work in `kinds`, by the
+ * same rules and with the same spots as `planTable` (member by member in the household's order, each
+ * clear of every place of the members before, the building ground's places from art/ark.ts). It
+ * depends on the map, the ground, the members' order, the kinds asked for and the mist's rule only,
+ * never on who works where, so that one member's change never moves another. Keyed by the kind
+ * (`Doing`); a kind that has no place at this hex is missing.
+ */
+export function placesAt(map: GameMap, ground: GroundView, members: readonly MemberId[], hex: number, kinds: readonly Doing[], shown?: (x: number, y: number) => boolean): Map<Doing, FigurePlace>[] {
+  const site = siteWork(map, ground);
+  const env: Env = { map, view: ground, members, site, siteRounds: siteRoundThings(map, site, true), shown, planned: true, model: groundModel(map), sample: newSample() };
+  return planTable(env, hex, kinds).map((table) => {
+    const out = new Map<Doing, FigurePlace>();
+    for (const d of kinds) {
+      const p = table.get(keyOf({ hex, doing: d, target: -1 }));
+      if (p) out.set(d, p);
+    }
+    return out;
+  });
+}
+
+/**
+ * The seat of a member at home among `n` sitting together in the yard (the evening's ring, south of
+ * the house): `seat` is the member's place among them, in the household's order.
+ */
+export function homeSeat(map: GameMap, member: MemberId, mi: number, seat: number, n: number): FigurePlace {
+  return seatOf(map, member, mi, seat, n);
+}
+
+/**
+ * Everything a figure keeps clear of on a hex (houses, tents, the smithy, the pen, the building
+ * ground's gear, logs and tar), as rounds in world units: what `placeOne` keeps its places clear of.
+ */
+export function figureBlocks(map: GameMap, hex: number, site: SiteWork): readonly { readonly x: number; readonly y: number; readonly r: number }[] {
+  return blocks(map, hex, site);
 }

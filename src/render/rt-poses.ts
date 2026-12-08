@@ -1,0 +1,479 @@
+/**
+ * The game in real time (step 25b): where each of the eight goes for a view of the engine in ticks,
+ * as targets for the motion (rt-motion.ts). Reads the map, the ground (rt-view.ts) and the view's
+ * members only; never the state.
+ *
+ * - **On a way** (`place` null): the game's point, the way's direction (the two hexes of the stretch,
+ *   or from the points where the view gives none, decision 193), walking with the load's carrying
+ *   (art/rt-family.ts `loadMove`). A member held on the way (cut off) stands. A member whose point is
+ *   still the stretch's first hex (a walk that has not begun) is at that place.
+ * - **At a place** (`place` a hex): the layout's own spot of that member for that kind of work there
+ *   (art/family.ts `placesAt`: the turn-based layout's rules and spots, one member's change never
+ *   moving another), or a seat in the yard at home (art/rt-family.ts `DOING_PICTURES`).
+ * - The places at a hex are worked out once per key of what they read (the land and the mist there and
+ *   beside it, the pile, the standing timber, the building ground's layout), not per view (`tables`).
+ * - What a figure walks round (`cost`): the houses at home (their own footprints), the hull, the
+ *   rounds of the settlements' and the building ground's things (art/family.ts `figureBlocks`), tar,
+ *   and a field's rows (a person walks on a field's bound or headland: `onRows`). The line drawn for a
+ *   stretch of a way goes round them (`wayOf`, rt-paths.ts), worked out once per stretch; its ends are
+ *   cut back to open land, so that a figure never walks into a house or the hull at a way's end (the
+ *   ways run from hex centre to hex centre, and the centres at home and at the ark lie inside them).
+ */
+
+import type { GameMap, MemberId, RtView, RtViewMember } from '../sim/index.ts';
+import { neighbours, rt } from '../sim/index.ts';
+import { siteKey, siteWork, STATIONS } from '../art/ark.ts';
+import type { SiteBusy, SiteWork } from '../art/ark.ts';
+import { figureBlocks, hexIndexAt, homeSeat, placesAt } from '../art/family.ts';
+import type { Doing, FigurePlace } from '../art/family.ts';
+import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
+import type { GroundView } from '../art/ground-view.ts';
+import { HEADLAND, homeLayout, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
+import { newPlotPoint, plotAt } from '../art/plots.ts';
+import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
+import type { PlacePicture } from '../art/rt-family.ts';
+import { sceneOfMm } from './coords.ts';
+import { shownAtFor, shownKey } from './explored.ts';
+import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
+import { findPath, openLine, pointAt } from './rt-paths.ts';
+import type { Path } from './rt-paths.ts';
+
+const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
+/** The grid the line round something is sought on, and how far beyond the box of its ends, scene units (30 cm and 8 m). */
+const PATH_CELL = 0.01;
+const PATH_MARGIN = 0.3;
+/** How far from a way's end open land is looked for, and in what steps, scene units (12 m and 20 cm). */
+const OPEN_REACH = 0.6;
+const OPEN_STEP = 0.01;
+/** What a step costs where a person keeps off (rt-paths.ts `Cost`): so high that the line goes round where it can. */
+const COST_BUILT = 400;
+const COST_ROWS = 300;
+const COST_BANK = 6;
+/** How far a figure keeps from a house's wall and from the hull, scene units. */
+const WALL_KEEP = 0.015;
+const HULL_KEEP = 0.02;
+/** How much wider than that a house, the hull and a thing that stands are when a line round them is sought, scene units (25 cm), so that a line between two points of the search grid never clips a corner. */
+const SEARCH_PAD = 0.0125;
+
+interface Table {
+  key: string;
+  ground: GroundView;
+  places: Map<Doing, FigurePlace>[];
+}
+
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly hw: number;
+  readonly hd: number;
+  readonly rotation: number;
+}
+
+export class RtPoses {
+  private ground: GroundView | null = null;
+  private shown: (x: number, y: number) => boolean = () => true;
+  private site: SiteWork | null = null;
+  private siteKeyNow = '';
+  private readonly tables = new Map<number, Table>();
+  private readonly blocks = new Map<number, { site: SiteWork | null; list: readonly { x: number; y: number; r: number }[] }>();
+  private readonly houses: readonly Rect[];
+  private readonly sample = newSample();
+  private members: readonly MemberId[] = [];
+  /** Each member's last point on a way, for a direction where the view gives none. */
+  private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
+  /** For the tests and the numbers: how often the places of a hex were worked out. */
+  readonly counts = { tables: 0, ways: 0 };
+
+  private readonly map: GameMap;
+
+  constructor(map: GameMap) {
+    this.map = map;
+    const site = [map.ark, ...(map.arkFootprint ?? [])].flatMap((h) => [h, ...neighbours(h)]).map((h) => sceneOfMm(rt.centreOf(h)));
+    this.siteBox = { x0: Math.min(...site.map((p) => p.x)) - 0.6, y0: Math.min(...site.map((p) => p.z)) - 0.6, x1: Math.max(...site.map((p) => p.x)) + 0.6, y1: Math.max(...site.map((p) => p.z)) + 0.6 };
+    this.houses = homeLayout(map).buildings.map((b) => ({ x: b.x, y: b.y, hw: b.width / 2 + WALL_KEEP, hd: b.depth / 2 + WALL_KEEP, rotation: b.rotation }));
+  }
+
+  /**
+   * A new ground (only when something on it changed): the places are checked against it when next
+   * asked. Returns whether what a figure walks round changed (the building ground: the hull, the gear),
+   * so that the lines being walked are sought again (FamilyMotion.reroute).
+   */
+  setGround(ground: GroundView): boolean {
+    if (ground === this.ground) return false;
+    const before = this.siteKeyNow;
+    const hullBefore = this.hull;
+    this.ground = ground;
+    this.shown = shownAtFor(this.map, ground);
+    this.site = siteWork(this.map, ground);
+    this.siteKeyNow = siteKey(this.map, ground);
+    const up = ground.stages.some((st) => st.stage === 'frame' && (st.built > 0 || st.finished));
+    const h = up ? this.site.hull : null;
+    this.hull = h ? { x0: h.x0 - HULL_KEEP, x1: h.x1 + HULL_KEEP, y0: h.y0 - HULL_KEEP, y1: h.y1 + HULL_KEEP } : null;
+    const sameHull = (hullBefore === null) === (this.hull === null) && (!hullBefore || !this.hull || (hullBefore.x0 === this.hull.x0 && hullBefore.x1 === this.hull.x1 && hullBefore.y0 === this.hull.y0 && hullBefore.y1 === this.hull.y1));
+    return before !== this.siteKeyNow || !sameHull;
+  }
+
+  /** The building ground's layout for the ground as it is now (the gear's stations are added by `busy`). */
+  get siteWork(): SiteWork | null {
+    return this.site;
+  }
+
+  /** What the map gives the motion: what a step costs, the line between two points, and whether the land is shown. */
+  readonly motionGround: MotionGround = {
+    cost: (x, y) => this.cost(x, y),
+    route: (ax, ay, bx, by) => this.findPath(ax, ay, bx, by),
+    shown: (x, y) => this.shown(x, y),
+  };
+  /**
+   * The search's cost: kept per point of the search grid, those near the building ground only while it
+   * stays as it is (`siteBox`), the rest for good (the houses and the fields do not move).
+   */
+  private readonly costFn = (x: number, y: number): number => {
+    const key = (Math.round(x / PATH_CELL) + 1024) * 16384 + (Math.round(y / PATH_CELL) + 1024);
+    const near = this.nearSite(x, y, x, y);
+    const known = near ? this.knownSite : this.known;
+    let v = known.get(key);
+    if (v === undefined) {
+      v = this.costAt(x, y, SEARCH_PAD);
+      known.set(key, v);
+    }
+    return v;
+  };
+  private readonly known = new Map<number, number>();
+  private readonly knownSite = new Map<number, number>();
+  /** The box round the building ground (its hexes and those beside them) within which what a figure walks round changes with the work. */
+  private readonly siteBox: { x0: number; y0: number; x1: number; y1: number };
+
+  /** Whether a box reaches the building ground's box. */
+  nearSite(x0: number, y0: number, x1: number, y1: number): boolean {
+    const b = this.siteBox;
+    return x1 >= b.x0 && x0 <= b.x1 && y1 >= b.y0 && y0 <= b.y1;
+  }
+
+  /** Whether a path reaches the building ground's box. */
+  pathNearSite(path: Path): boolean {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (let i = 0; i < path.xs.length; i++) {
+      x0 = Math.min(x0, path.xs[i] as number);
+      x1 = Math.max(x1, path.xs[i] as number);
+      y0 = Math.min(y0, path.ys[i] as number);
+      y1 = Math.max(y1, path.ys[i] as number);
+    }
+    return this.nearSite(x0 - PATH_MARGIN, y0 - PATH_MARGIN, x1 + PATH_MARGIN, y1 + PATH_MARGIN);
+  }
+  /** The search's box takes in the whole hull (and a margin round it) where it reaches into it, so that a line can go round it. */
+  private readonly widen = (box: { x0: number; y0: number; x1: number; y1: number }): { x0: number; y0: number; x1: number; y1: number } => {
+    const h = this.hull;
+    if (!h || box.x1 < h.x0 || box.x0 > h.x1 || box.y1 < h.y0 || box.y0 > h.y1) return box;
+    const m = PATH_MARGIN;
+    return { x0: Math.min(box.x0, h.x0 - m), y0: Math.min(box.y0, h.y0 - m), x1: Math.max(box.x1, h.x1 + m), y1: Math.max(box.y1, h.y1 + m) };
+  };
+  /** The hull as a figure walks round it: only once its frame stands (before, the outline lies on open ground). */
+  private hull: { x0: number; x1: number; y0: number; y1: number } | null = null;
+
+  private findPath(ax: number, ay: number, bx: number, by: number): Path {
+    return findPath(this.costFn, ax, ay, bx, by, PATH_CELL, PATH_MARGIN, { widen: this.widen });
+  }
+  /** The line of each stretch walked, by its two hexes and the building ground's key. */
+  private readonly ways = new Map<string, WayLine>();
+  private waysFor = '';
+
+  /** Each member's target for a view. */
+  targets(view: RtView): MemberTarget[] {
+    this.members = view.members.map((m) => m.id);
+    return view.members.map((m, mi) => this.targetOf(view, m, mi));
+  }
+
+  /** Which stations of the building ground someone works at in the view (two places at each, by member, as art/family.ts `siteBusy`). */
+  busy(view: RtView, out: { hew: boolean[]; boil: boolean[] }): SiteBusy {
+    out.hew.length = STATIONS;
+    out.boil.length = STATIONS;
+    out.hew.fill(false);
+    out.boil.fill(false);
+    const joinPlaces = this.site?.spots.some((p) => p.doing === 'join' && p.slot >= 0) ?? false;
+    view.members.forEach((m, mi) => {
+      const at = this.placeOf(m);
+      if (at === null || !(at === this.map.ark || (this.map.arkFootprint ?? []).includes(at))) return;
+      const station = Math.floor(mi / 2);
+      if (station >= STATIONS) return;
+      if (m.doing === 'hew' || (m.doing === 'join' && !joinPlaces)) out.hew[station] = true;
+      if (m.doing === 'boil_tar') out.boil[station] = true;
+    });
+    return out;
+  }
+
+  /** The place a member is at: the view's place, or the first hex of a stretch not yet begun. */
+  private placeOf(m: RtViewMember): number | null {
+    if (m.place !== null) return m.place;
+    if (!m.heading) return null;
+    const c = rt.centreOf(m.heading.from);
+    return c.x === m.point.x && c.y === m.point.y ? m.heading.from : null;
+  }
+
+  private targetOf(view: RtView, m: RtViewMember, mi: number): MemberTarget {
+    const at = this.placeOf(m);
+    const picture = DOING_PICTURES[m.doing];
+    const walkMove = loadMove(m.load);
+    if (at === null) {
+      const p = sceneOfMm(m.point);
+      let dx = 0;
+      let dy = 0;
+      let way: WayLine | null = null;
+      let along = 0;
+      if (m.heading) {
+        const a = sceneOfMm(rt.centreOf(m.heading.from));
+        const b = sceneOfMm(rt.centreOf(m.heading.to));
+        const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        dx = (b.x - a.x) / d;
+        dy = (b.z - a.z) / d;
+        way = this.wayOf(m.heading.from, m.heading.to);
+        // How far along the stretch the game's point is, as a share of the line drawn for it.
+        const share = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dy) / d));
+        along = Math.min(way.s1, Math.max(way.s0, share * way.path.length));
+      } else {
+        // A straight walk inside a zone (decision 193): the direction from the points.
+        const last = this.lastPoint.get(m.id);
+        if (last) {
+          const d = Math.hypot(p.x - last.x, p.z - last.y);
+          if (d > 1e-9) {
+            dx = (p.x - last.x) / d;
+            dy = (p.z - last.y) / d;
+          } else {
+            dx = last.dx;
+            dy = last.dy;
+          }
+        }
+      }
+      this.lastPoint.set(m.id, { x: p.x, y: p.z, dx, dy });
+      const held = !picture.way || m.why === 'cut_off';
+      return { key: m.id, index: mi, onWay: true, x: p.x, y: p.z, dx, dy, way, along, rotation: Math.atan2(dx, dy), move: held ? 'stand' : walkMove, walkMove, route: null, held, phase: (mi * 0.137) % 1 };
+    }
+    this.lastPoint.delete(m.id);
+    const place = this.placeFor(view, m, mi, at, picture.way ? STAND : picture.place);
+    return { key: m.id, index: mi, onWay: false, x: place.x, y: place.y, dx: 0, dy: 0, way: null, along: 0, rotation: place.rotation, move: place.move, walkMove, route: place.route, held: false, phase: place.phase };
+  }
+
+  /** A member's place at hex `at` for a picture. */
+  private placeFor(view: RtView, m: RtViewMember, mi: number, at: number, picture: PlacePicture): { x: number; y: number; rotation: number; move: MotionMove; route: FigurePlace['route']; phase: number } {
+    if (picture.kind === 'seat' && at === this.map.home) {
+      const d = view.disagreement;
+      const couples: MemberId[] | null = d ? [d.a, `${d.a}_wife`, d.b, `${d.b}_wife`] : null;
+      const ring = ringOf(picture.ring, this.members, couples);
+      const k = ring.indexOf(m.id);
+      if (k >= 0) {
+        const s = homeSeat(this.map, m.id, mi, k, ring.length);
+        return { x: s.x, y: s.y, rotation: s.rotation, move: s.move, route: null, phase: s.phase };
+      }
+    }
+    let show: Doing = picture.kind === 'work' ? picture.show : 'stay';
+    // On a field a member who stands stands at its edge, where a farmer works, never on its rows.
+    if (show === 'stay' && this.map.hexes[at]?.terrain === 'field') show = 'farm';
+    const own = this.placesAtHex(at)[mi];
+    const p = own?.get(show) ?? own?.get('stay');
+    if (!p) {
+      const c = sceneOfMm(rt.centreOf(at));
+      return { x: c.x, y: c.z, rotation: 0, move: 'stand', route: null, phase: 0 };
+    }
+    // Resting at home: seated at one's own place in the yard, the two ways of sitting by turns.
+    if (picture.kind === 'rest' || picture.kind === 'seat') return { x: p.x, y: p.y, rotation: p.rotation, move: mi % 2 === 0 ? 'sit_a' : 'sit_b', route: null, phase: p.phase };
+    // The movement of the doing (a member who stands at a farmer's place stands); the carrier's to and fro only while storing.
+    const move = picture.kind === 'work' ? picture.move : p.move;
+    return { x: p.x, y: p.y, rotation: p.rotation, move, route: move === 'carry' ? p.route : null, phase: p.phase };
+  }
+
+  /** The places of every member at a hex, worked out again only when what they read there changed. */
+  private placesAtHex(hex: number): Map<Doing, FigurePlace>[] {
+    const ground = this.ground;
+    if (!ground) return [];
+    let t = this.tables.get(hex);
+    if (t && t.ground === ground) return t.places;
+    const key = this.tableKey(ground, hex);
+    if (t && t.key === key) {
+      t.ground = ground;
+      return t.places;
+    }
+    this.counts.tables++;
+    t = { key, ground, places: placesAt(this.map, ground, this.members, hex, rtKindsAt(this.map, hex), this.shown) };
+    this.tables.set(hex, t);
+    return t.places;
+  }
+
+  /** Everything the places at a hex read of the ground, as one key. */
+  private tableKey(ground: GroundView, hex: number): string {
+    const map = this.map;
+    const parts: string[] = [this.members.join(','), shownKey(map, ground, hex)];
+    for (const n of neighbours(hex)) parts.push(String(ground.explored[n] ?? 0));
+    const pile = ground.piles.find((p) => p.hex === hex);
+    if (pile) {
+      const l = pileLayout(map, hex, pile.logs, pile.rawTar);
+      parts.push(`p${l.logs ? 1 : 0},${l.tar ? l.tar.lumps.length : 0}`);
+    }
+    const h = map.hexes[hex];
+    if (h?.terrain === 'forest') {
+      const logs = ground.timber.find((t) => t.hex === hex)?.logs ?? 0;
+      parts.push(`t${timberLevel(logs / (h.fullTimber || 1))}`);
+    }
+    if (hex === map.ark || (map.arkFootprint ?? []).includes(hex)) parts.push(this.siteKeyNow);
+    return parts.join('|');
+  }
+
+  /** The rounds a figure keeps clear of on a hex (none at home: the houses there are kept clear of by their own footprints). */
+  /** The rounds a figure keeps clear of on a hex and its neighbours, together. */
+  private blocksNear(hex: number): readonly { x: number; y: number; r: number }[] {
+    const hit = this.nearBlocks.get(hex);
+    if (hit && hit.site === this.site) return hit.list;
+    const list = [hex, ...neighbours(hex)].flatMap((n) => this.blocksAt(n));
+    this.nearBlocks.set(hex, { site: this.site, list });
+    return list;
+  }
+  private readonly nearBlocks = new Map<number, { site: SiteWork | null; list: readonly { x: number; y: number; r: number }[] }>();
+
+  /** Whether tar or a field's soil can lie on a hex: a tar pit, a field, or a hex beside a field. */
+  private soilNear(hex: number): boolean {
+    let v = this.soil[hex];
+    if (v === undefined) {
+      const kind = (h: number): string | undefined => this.map.hexes[h]?.terrain;
+      v = kind(hex) === 'tarpit' || kind(hex) === 'field' || neighbours(hex).some((n) => kind(n) === 'field' || kind(n) === 'tarpit');
+      this.soil[hex] = v;
+    }
+    return v;
+  }
+  private readonly soil: boolean[] = [];
+
+  private blocksAt(hex: number): readonly { x: number; y: number; r: number }[] {
+    if (hex === this.map.home || hex < 0) return [];
+    const hit = this.blocks.get(hex);
+    if (hit && hit.site === this.site) return hit.list;
+    const list = this.site ? figureBlocks(this.map, hex, this.site) : [];
+    this.blocks.set(hex, { site: this.site, list });
+    return list;
+  }
+
+  /**
+   * The line drawn for a stretch of a way (from hex centre to hex centre): straight where the land is
+   * open, round what a person keeps off where it is not, and cut back at either end to the last open
+   * point, so that a figure waits there while the game's point is inside a house or the hull.
+   */
+  wayOf(from: number, to: number): WayLine {
+    if (this.waysFor !== `${this.siteKeyNow}|${this.hull ? 1 : 0}`) {
+      // The building ground changed: the lines near it are sought again, the others stay.
+      for (const [k, w] of this.ways) if (this.pathNearSite(w.path)) this.ways.delete(k);
+      this.knownSite.clear();
+      this.waysFor = `${this.siteKeyNow}|${this.hull ? 1 : 0}`;
+    }
+    const key = `${from}>${to}`;
+    const hit = this.ways.get(key);
+    if (hit) return hit;
+    const a = sceneOfMm(rt.centreOf(from));
+    const b = sceneOfMm(rt.centreOf(to));
+    // The ends moved out to the nearest open land (a way's end at home lies in the house, at the ark
+    // in the hull, at a field in its rows): the figure walks between those, the line round what lies
+    // between them.
+    const a1 = this.openNear(a.x, a.z, b.x - a.x, b.z - a.z);
+    const b1 = this.openNear(b.x, b.z, a.x - b.x, a.z - b.z);
+    const path = this.findPath(a1.x, a1.y, b1.x, b1.y);
+    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...this.openEnds(path) };
+    this.counts.ways++;
+    this.ways.set(key, way);
+    return way;
+  }
+
+  /** The nearest open point to a point (itself where it is open), looked for in rings, the side towards `(tx, ty)` first. */
+  private openNear(x: number, y: number, tx: number, ty: number): { x: number; y: number } {
+    if (this.cost(x, y) <= 1) return { x, y };
+    const toward = Math.atan2(ty, tx);
+    for (let r = OPEN_STEP; r <= OPEN_REACH; r += OPEN_STEP) {
+      const n = Math.max(12, Math.ceil((2 * Math.PI * r) / OPEN_STEP));
+      for (let k = 0; k < n; k++) {
+        // Towards the other end first, then alternately to either side of it.
+        const turn = (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n);
+        const px = x + Math.cos(toward + turn) * r;
+        const py = y + Math.sin(toward + turn) * r;
+        if (this.cost(px, py) <= 1) return { x: px, y: py };
+      }
+    }
+    return { x, y };
+  }
+
+  /**
+   * The part of a path a figure walks: the longest run of it that is clear of houses, the hull, tar
+   * and a field's rows (a bank may be crossed), as arc lengths. The ends of a way lie in a house at
+   * home, in the hull at the ark and on a field's rows at a field's centre: they are cut off.
+   */
+  private openEnds(path: Path): { s0: number; s1: number } {
+    const step = PATH_CELL / 2;
+    const at = { x: 0, y: 0, dx: 0, dy: 0 };
+    let best = { s0: path.length / 2, s1: path.length / 2, len: -1 };
+    let start = -1;
+    const n = Math.max(1, Math.ceil(path.length / step));
+    for (let k = 0; k <= n; k++) {
+      const s = (path.length * k) / n;
+      pointAt(path, s, at);
+      const ok = this.cost(at.x, at.y) < COST_ROWS;
+      if (ok && start < 0) start = s;
+      if ((!ok || k === n) && start >= 0) {
+        const end = ok ? s : (path.length * (k - 1)) / n;
+        if (end - start > best.len) best = { s0: start, s1: end, len: end - start };
+        start = -1;
+      }
+    }
+    return { s0: best.s0, s1: best.s1 };
+  }
+
+  /** Whether the straight line between two points is open land. */
+  openLine(ax: number, ay: number, bx: number, by: number): boolean {
+    return openLine(this.costFn, ax, ay, bx, by, PATH_CELL / 2);
+  }
+
+  /**
+   * What a step at a point costs a walking figure (rt-paths.ts `Cost`): 1 on open land; much more in a
+   * house, in the hull or in the round of a thing that stands (settlements, the building ground's gear);
+   * high in tar and on a field's rows; a little more on a bank between two pieces of a field.
+   */
+  cost(x: number, y: number): number {
+    return this.costAt(x, y, 0);
+  }
+
+  /** `cost` with houses, the hull and the rounds of things that stand widened by `pad` (for the search). */
+  private costAt(x: number, y: number, pad: number): number {
+    for (const r of this.houses) if (inRect(x, y, r, pad)) return COST_BUILT;
+    const hull = this.hull;
+    if (hull && x > hull.x0 - pad && x < hull.x1 + pad && y > hull.y0 - pad && y < hull.y1 + pad) return COST_BUILT;
+    const hex = hexIndexAt(this.map, x, y);
+    if (hex < 0) return COST_BUILT;
+    for (const b of this.blocksNear(hex)) if (Math.hypot(x - b.x, y - b.y) < b.r + pad) return COST_BUILT;
+    // Tar lies on a tar pit; a field's pieces on a field and the land beside it (they reach over).
+    const terrain = this.map.hexes[hex]?.terrain;
+    if (terrain === 'tarpit') {
+      sampleGround(groundModel(this.map), x, y, 64, this.sample);
+      if (this.sample.mat === MAT.tar) return COST_ROWS;
+    }
+    if (!this.soilNear(hex)) return 1;
+    const rows = onRows(this.map, x, y);
+    return rows === 'rows' ? COST_ROWS : rows === 'bank' ? COST_BANK : 1;
+  }
+}
+
+/**
+ * Where a point lies on a field: on its rows (`rows`: where a person does not walk), on a bank between
+ * two pieces (`bank`: crossed, not walked along), or on open land, a piece's bound or its headland
+ * (null). As art/placement.ts `onFieldEdge` reads it; the one place this module reads the field's pieces.
+ */
+function onRows(map: GameMap, x: number, y: number): 'rows' | 'bank' | null {
+  if (!plotAt(map, x, y, rowPoint)) return null;
+  if (rowPoint.edge >= rowPoint.bound + HEADLAND) return 'rows';
+  return onFieldEdge(map, x, y) ? null : 'bank';
+}
+const rowPoint = newPlotPoint();
+
+/** Whether a point lies inside a (turned) rectangle. */
+function inRect(x: number, y: number, r: Rect, pad: number): boolean {
+  const c = Math.cos(r.rotation);
+  const s = Math.sin(r.rotation);
+  const lx = (x - r.x) * c + (y - r.y) * s;
+  const ly = -(x - r.x) * s + (y - r.y) * c;
+  return Math.abs(lx) < r.hw + pad && Math.abs(ly) < r.hd + pad;
+}

@@ -1,0 +1,613 @@
+import { directionAt, pointAt } from './rt-paths.ts';
+import type { Path } from './rt-paths.ts';
+
+/**
+ * The game in real time (step 25b): how the eight figures move between the views the engine sends.
+ * Pure: no three.js and no DOM, so that the unit tests run it tick by tick beside the engine. The map
+ * (index.ts) feeds it a target per member with every view (`setTargets`, from rt-poses.ts) and moves it
+ * on with every frame (`advance`); figures.ts draws what `drawn` says.
+ *
+ * Rules kept here (docs/rtwp-plan.md section 5, CONTRIBUTING section 4):
+ * - **Between ticks a figure on a way eases** from the last tick's point to the newest over one tick's
+ *   time at the speed the game runs, and never beyond the newest: nobody runs ahead of the game.
+ * - **Never a jump.** Where a target moves by more than a walk (a member reaches a place and the
+ *   figure goes to its spot there, leaves its spot for the way, or changes its spot), the figure walks
+ *   there at the walking pace of the game's speed; on a way it catches up with the game's point at
+ *   most `CATCH_UP` times the way's own pace. Only `reset` (the first view, a return to a restore
+ *   point, a loaded game), a view while the game is paused and reduced motion place a figure at once.
+ * - **On a way** a figure walks the line drawn for the stretch (rt-poses.ts `wayOf`: round a house,
+ *   the hull, tar and a field's rows), at the share of it the game's point has reached; each member keeps
+ *   to the right of that line by a distance of their own (`laneOf`) where the land beside it is open,
+ *   so that two who walk together walk side by side and two who meet pass each other; and no two figures
+ *   are drawn through each other (`APART`, pushed apart where the land allows).
+ * - **To a spot, and onto a way,** a figure walks the line `MotionGround.route` finds (straight where it
+ *   is open).
+ * - **While paused** nothing that stands for the game's time moves: the figures stand where they are
+ *   and each eases into the calm frame of its movement (`calm`); figures.ts plays the frames.
+ * - The walk's clip follows the ground covered, within `RATE_MIN` and `RATE_MAX` (`clipRate`).
+ * - A figure that stands where the map shows no land fades away over `FADE_S` and comes back the same
+ *   way, never at once.
+ */
+
+/** Scene units per metre: a hex (20 m) is one unit. */
+const M = 1 / 20;
+/** The walking pace of the game at 1×, scene units a real second (4 m a second: rules section 3). */
+export const WALK_PACE = 4 * M;
+/** How much faster than the way's own pace a figure that lags behind the game's point catches up. */
+export const CATCH_UP = 1.6;
+/** Least distance between two figures' middles, scene units (60 cm: two bodies side by side). */
+export const APART = 0.6 * M;
+/** The lane of the first member to the right of a way's line, and the step between two lanes, scene units. */
+export const LANE_FIRST = 0.3 * M;
+export const LANE_STEP = 0.5 * M;
+/** How fast a figure turns, radians a real second (a calm turn). */
+const TURN_RATE = 7;
+/** How long a figure takes to fade in or away, seconds (CONTRIBUTING section 4: at least 0.4 s). */
+export const FADE_S = 0.45;
+/**
+ * The walk's clip is played at the ground covered divided by the clip's own speed, but never slower
+ * than `RATE_MIN` (a figure that creeps still steps) nor faster than `RATE_MAX` (a figure that whirs is
+ * not calm). Beyond it the feet slide: at 1× the game walks 4 m a second, more than six times the
+ * clip's own 0.63 m a second.
+ */
+export const RATE_MIN = 0.6;
+export const RATE_MAX = 2.2;
+/** Below this distance from its goal a figure counts as there, scene units (4 cm). */
+const THERE = 0.04 * M;
+/** How far ahead on a way's line a lane is checked for open land, scene units (5 m: more than the widest lane, so that a lane narrows before it is needed). */
+const LANE_AHEAD = 5 * M;
+/** Over how much of a way's line on either side its direction is smoothed, scene units (2 m). */
+const TURN_HALF = 2 * M;
+/** How long one tick lasts at 1×, real seconds (10 ticks a second). */
+const TICK_S = 0.1;
+
+export type MotionMove = 'stand' | 'walk' | 'carry' | 'fell' | 'hew' | 'stoop' | 'sit_a' | 'sit_b';
+
+/** The line drawn for one stretch of a way (rt-poses.ts `wayOf`): open land between `s0` and `s1`. */
+export interface WayLine {
+  readonly key: string;
+  readonly path: Path;
+  readonly s0: number;
+  readonly s1: number;
+}
+
+/** What the view says of one member, in scene units, as rt-poses.ts makes it. */
+export interface MemberTarget {
+  /** The member's id: the figure's key. */
+  readonly key: string;
+  /** The member's place in the household's order (0 to 7): their lane on a way. */
+  readonly index: number;
+  /** On a way (at the game's point), or at a place (at the layout's spot). */
+  readonly onWay: boolean;
+  /** On a way: the game's point; at a place: the spot. */
+  readonly x: number;
+  readonly y: number;
+  /** On a way: the stretch's direction (a unit vector), or 0, 0 where the view gives none. */
+  readonly dx: number;
+  readonly dy: number;
+  /** On a way: the line drawn for the stretch and how far along it the game's point is (null where the view gives no stretch). */
+  readonly way: WayLine | null;
+  readonly along: number;
+  /** At a place: which way the figure faces at its spot (it looks along (sin, cos) in (x, y)). */
+  readonly rotation: number;
+  /** At a place: the movement of its work there; on a way: the walk with its load. */
+  readonly move: MotionMove;
+  /** The movement while it walks (`walk`, or `carry` with a load the figures can show). */
+  readonly walkMove: 'walk' | 'carry';
+  /** At a place: the stretch it walks to and fro along (the carrier's), or null. */
+  readonly route: readonly { readonly x: number; readonly y: number }[] | null;
+  /** On a way but standing (the view holds the member where they are). */
+  readonly held: boolean;
+  /** 0 to 1: where in its movement the figure starts. */
+  readonly phase: number;
+}
+
+/** Where a figure is drawn and what it plays, for figures.ts. */
+export interface DrawnMember {
+  readonly key: string;
+  /** Where it is drawn, scene units. */
+  x: number;
+  y: number;
+  rotation: number;
+  move: MotionMove;
+  /** The clip's rate (1 for every movement but the walks). */
+  rate: number;
+  /** Whether it holds (or eases into) the calm frame of its movement: the game is paused, or nothing may move. */
+  calm: boolean;
+  /** 0 to 1: how far it is faded in. */
+  alpha: number;
+  phase: number;
+  /** Where it walks to now (its point on the way's line, or its spot), for the tests. */
+  goalX: number;
+  goalY: number;
+}
+
+/** The game's time as the map is told it (MapView.setRtView). */
+export interface MotionTime {
+  readonly running: boolean;
+  readonly speed: 1 | 2 | 4;
+}
+
+/** What the map gives the motion about the land. */
+export interface MotionGround {
+  /** What a step at a point costs (rt-paths.ts `Cost`): 1 on open land. */
+  cost(x: number, y: number): number;
+  /** The line a figure walks between two points (straight where it is open). */
+  route(ax: number, ay: number, bx: number, by: number): Path;
+  /** Whether the map shows the land at a point (render/explored.ts `shownAt`). */
+  shown(x: number, y: number): boolean;
+}
+
+interface Mover {
+  target: MemberTarget;
+  /**
+   * `way`: on the way's line at `s` (chasing the game's share of it); `route`: walking `route` to its
+   * end (onto the way, or to the spot); `spot`: at the place's spot (or its to and fro).
+   */
+  mode: 'way' | 'route' | 'spot';
+  /** The figure's own point (its lane included), scene units. */
+  x: number;
+  y: number;
+  /** On the way's line: where it is, and the tick's stretch of the game's share (from, to) with when the tick began. */
+  s: number;
+  /** Without a stretch: the tick's start and end points. */
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  fromS: number;
+  toS: number;
+  t0: number;
+  /** The way's pace at this tick, scene units a real second. */
+  pace: number;
+  /** The lane it keeps now (eased to the lane the land allows). */
+  lane: number;
+  /** The line it walks to its spot or onto the way, and how far along it is. */
+  route: Path | null;
+  routeS: number;
+  /** Walking onto a way: where on its line (and in which lane) the route ends. */
+  joinS: number;
+  joinLane: number;
+  /** Where along its to-and-fro it is at its spot, scene units walked. */
+  walked: number;
+  /** Whether it walked in the last frame. */
+  walking: boolean;
+  drawn: DrawnMember;
+  alphaGoal: number;
+}
+
+/** The lane of a member on a way: to the right of the way's line, the household's order outwards. */
+export function laneOf(index: number): number {
+  return LANE_FIRST + LANE_STEP * index;
+}
+
+/** The walk's clip rate for a ground speed (metres a real second) and the clip's own speed (metres a second at rate 1). */
+export function clipRate(groundMps: number, clipMps: number): number {
+  if (!(clipMps > 0)) return 1;
+  return Math.min(RATE_MAX, Math.max(RATE_MIN, groundMps / clipMps));
+}
+
+const wrap = (a: number): number => {
+  let r = a % (Math.PI * 2);
+  if (r > Math.PI) r -= Math.PI * 2;
+  if (r < -Math.PI) r += Math.PI * 2;
+  return r;
+};
+
+const scratch = { x: 0, y: 0, dx: 0, dy: 0 };
+
+/** Whether two targets of a member say the same: the same place and spot, or the same point of the same stretch. */
+function sameTarget(a: MemberTarget, b: MemberTarget): boolean {
+  return a.onWay === b.onWay && a.x === b.x && a.y === b.y && a.move === b.move && a.held === b.held && (a.way?.key ?? null) === (b.way?.key ?? null) && a.along === b.along;
+}
+
+/** The eight figures' motion between the views. */
+export class FamilyMotion {
+  private readonly movers = new Map<string, Mover>();
+  /** The motion's own clock, real seconds while the game runs. */
+  private clock = 0;
+  private time: MotionTime = { running: false, speed: 1 };
+  private reduced = false;
+  /** The walk clips' own speeds, metres a second at rate 1 (figure_moves.glb `extras.walkSpeed`). */
+  private clipSpeed: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44 };
+  /** For the tests and the numbers: how often a figure was placed at once, and why. */
+  readonly placed = { reset: 0, paused: 0, reduced: 0 };
+  /** For the tests and the numbers: how often a line onto a way or to a spot was sought. */
+  routes = 0;
+
+  private readonly ground: MotionGround;
+
+  constructor(ground: MotionGround) {
+    this.ground = ground;
+  }
+
+  /** The walk clips' own speeds, once the moves file has told them. */
+  setClipSpeeds(speeds: Readonly<Record<string, number>>): void {
+    this.clipSpeed = { ...this.clipSpeed, ...speeds };
+  }
+
+  /** Reduced motion and a still map: figures change place with each view and play no movement. */
+  setReduced(reduced: boolean): void {
+    this.reduced = reduced;
+  }
+
+  get count(): number {
+    return this.movers.size;
+  }
+
+  /** Every figure as it is drawn now, in the household's order. */
+  drawn(): DrawnMember[] {
+    return [...this.movers.values()].sort((a, b) => a.target.index - b.target.index).map((m) => m.drawn);
+  }
+
+  /**
+   * A new view: each member's target. `reset` places every figure at once (the first view, a return,
+   * a loaded game). While the game is paused, and for reduced motion, a figure is placed at once
+   * where the view says.
+   */
+  setTargets(targets: readonly MemberTarget[], time: MotionTime, reset: boolean): void {
+    this.time = time;
+    const now = !time.running || this.reduced || reset;
+    const seen = new Set<string>();
+    for (const t of targets) {
+      seen.add(t.key);
+      let m = this.movers.get(t.key);
+      if (!m) {
+        m = this.make(t);
+        this.movers.set(t.key, m);
+        this.placed.reset++;
+        continue;
+      }
+      const before = m.target;
+      m.target = t;
+      // Paused, a member the view tells nothing new of stays where it is drawn: pausing moves nobody.
+      if (now && !reset && !this.reduced && sameTarget(before, t)) continue;
+      if (now) {
+        const x = m.x;
+        const y = m.y;
+        this.place(m, t);
+        if (Math.hypot(m.x - x, m.y - y) > THERE || before.onWay !== t.onWay) {
+          if (reset) this.placed.reset++;
+          else if (this.reduced) this.placed.reduced++;
+          else this.placed.paused++;
+        }
+        continue;
+      }
+      if (t.onWay && t.way) {
+        const same = before.onWay && before.way?.key === t.way.key;
+        const sNow = same ? m.fromS + (m.toS - m.fromS) * this.share(m) : t.along;
+        m.fromS = Math.min(sNow, t.along);
+        m.toS = t.along;
+        m.t0 = this.clock;
+        m.pace = Math.max(WALK_PACE * time.speed * 0.25, Math.abs(m.toS - m.fromS) / this.tickSeconds());
+        if (!same) {
+          // Onto a new stretch: the figure walks onto its line where the game's point is now.
+          m.joinS = Math.min(t.way.s1, Math.max(t.way.s0, t.along));
+          m.joinLane = this.laneFor(t.way, m.joinS, t.index);
+          this.routeTo(m, this.wayPoint(t.way, m.joinS, m.joinLane, t.index));
+        }
+      } else if (t.onWay) {
+        // A walk the view gives no stretch for (decision 193: straight across a zone): the game's
+        // point, eased over the tick from where the last one had got to.
+        const k = this.share(m);
+        const fx = before.onWay ? m.fromX + (m.toX - m.fromX) * k : m.x;
+        const fy = before.onWay ? m.fromY + (m.toY - m.fromY) * k : m.y;
+        m.fromX = fx;
+        m.fromY = fy;
+        m.toX = t.x;
+        m.toY = t.y;
+        m.t0 = this.clock;
+        m.pace = Math.max(WALK_PACE * time.speed * 0.25, Math.hypot(t.x - fx, t.y - fy) / this.tickSeconds());
+        if (m.mode === 'spot') this.routeTo(m, { x: fx, y: fy });
+        else if (m.mode !== 'route') m.mode = 'way';
+      } else {
+        const moved = Math.hypot(t.x - before.x, t.y - before.y) > THERE || before.onWay;
+        if (moved || m.mode === 'way') this.routeTo(m, { x: t.x, y: t.y });
+      }
+    }
+    for (const key of [...this.movers.keys()]) if (!seen.has(key)) this.movers.delete(key);
+  }
+
+  /** What a figure walks round changed (the hull rose, the gear moved): every line being walked to a spot or onto a way is sought again from where the figure is. */
+  reroute(affected: (path: Path) => boolean = () => true): void {
+    for (const m of this.movers.values()) {
+      if (m.mode !== 'route' || !m.route || !affected(m.route)) continue;
+      const n = m.route.xs.length;
+      this.routeTo(m, { x: m.route.xs[n - 1] as number, y: m.route.ys[n - 1] as number });
+    }
+  }
+
+  /** Moves every figure on by `dt` real seconds; pushes them apart. Returns whether any figure moved or faded. */
+  advance(dt: number): boolean {
+    const running = this.time.running && !this.reduced;
+    if (running) this.clock += dt;
+    let moving = false;
+    for (const m of this.movers.values()) {
+      const t = m.target;
+      const bx = m.x;
+      const by = m.y;
+      let speedNow = 0;
+      if (running) speedNow = this.step(m, dt);
+      const dx = m.x - bx;
+      const dy = m.y - by;
+      const step = Math.hypot(dx, dy);
+      const d = m.drawn;
+      const atSpot = m.mode === 'spot';
+      const onRoute = atSpot && t.route !== null;
+      // Walking: on a way while the game's point moves (also in a frame between two ticks), or on the way to a spot.
+      const walking = running && (m.mode === 'way' ? !t.held && (Math.abs(m.toS - m.fromS) > 1e-6 || step > 1e-6) : step > 1e-7);
+      m.walking = walking;
+      if (walking && step > 1e-7) {
+        const want = Math.atan2(dx, dy);
+        d.rotation = wrap(d.rotation + Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, wrap(want - d.rotation))));
+      } else if (running && atSpot && !onRoute) {
+        d.rotation = wrap(d.rotation + Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, wrap(t.rotation - d.rotation))));
+      }
+      if (walking) {
+        const move = onRoute ? t.move : t.onWay ? t.walkMove : 'walk';
+        d.move = move;
+        d.rate = onRoute ? 1 : clipRate(Math.max(speedNow, step / Math.max(dt, 1e-6)) / M, this.clipSpeed[move] ?? 0.6);
+      } else if (!running) {
+        // Paused: each figure keeps its movement and eases into its calm frame (figures.ts); nothing changes clip.
+        d.rate = 1;
+      } else {
+        d.move = t.onWay ? 'stand' : atSpot ? t.move : 'stand';
+        d.rate = 1;
+      }
+      d.calm = !running;
+      if (step > 0) moving = true;
+    }
+    this.settle();
+    // The land under each figure: shown, or the figure fades away.
+    for (const m of this.movers.values()) {
+      const d = m.drawn;
+      m.alphaGoal = this.ground.shown(d.x, d.y) ? 1 : 0;
+      if (d.alpha !== m.alphaGoal) {
+        moving = true;
+        if (this.reduced || !this.time.running) d.alpha = this.reduced ? m.alphaGoal : d.alpha;
+        if (!this.reduced) d.alpha = Math.min(1, Math.max(0, d.alpha + Math.sign(m.alphaGoal - d.alpha) * (dt / FADE_S)));
+      }
+    }
+    return moving || [...this.movers.values()].some((m) => m.walking);
+  }
+
+  /** Whether any figure walks or fades (the map then asks for frames). */
+  get busy(): boolean {
+    for (const m of this.movers.values()) if (m.walking || m.mode === 'route' || m.drawn.alpha !== m.alphaGoal) return true;
+    return false;
+  }
+
+  /** One frame of a figure's walk; returns the pace it walked at (scene units a second). */
+  private step(m: Mover, dt: number): number {
+    const t = m.target;
+    const walkPace = WALK_PACE * this.time.speed;
+    if (m.mode === 'route' && m.route) {
+      // Onto a way the figure catches up with the game's point; to a spot it walks.
+      const pace = t.onWay ? Math.max(m.pace, walkPace) * CATCH_UP : walkPace;
+      m.routeS = Math.min(m.route.length, m.routeS + pace * dt);
+      pointAt(m.route, m.routeS, scratch);
+      m.x = scratch.x;
+      m.y = scratch.y;
+      if (m.routeS >= m.route.length - 1e-9) {
+        m.route = null;
+        if (t.onWay && t.way) {
+          m.mode = 'way';
+          m.s = m.joinS;
+          m.lane = m.joinLane;
+        } else m.mode = t.onWay ? 'way' : 'spot';
+      }
+      return pace;
+    }
+    if (m.mode === 'way') {
+      if (!t.way) {
+        // No stretch: the game's point, eased over the tick (never beyond it).
+        const k = this.share(m);
+        const gx = m.fromX + (m.toX - m.fromX) * k;
+        const gy = m.fromY + (m.toY - m.fromY) * k;
+        m.drawn.goalX = gx;
+        m.drawn.goalY = gy;
+        this.stepTo(m, gx, gy, Math.max(m.pace, walkPace) * CATCH_UP * dt);
+        return m.pace;
+      }
+      const goal = m.fromS + (m.toS - m.fromS) * this.share(m);
+      const pace = Math.max(m.pace, walkPace) * CATCH_UP;
+      const most = pace * dt;
+      const was = m.s;
+      m.s = m.s < goal ? Math.min(goal, m.s + most) : Math.max(goal, m.s - most);
+      // The lane the land allows here and a little ahead, eased: never more sideways than forwards.
+      const want = this.laneFor(t.way, m.s, t.index);
+      const laneStep = Math.max(walkPace * dt, Math.abs(m.s - was));
+      m.lane = m.lane < want ? Math.min(want, m.lane + laneStep) : Math.max(want, m.lane - laneStep);
+      const p = this.wayPoint(t.way, m.s, m.lane, t.index);
+      m.x = p.x;
+      m.y = p.y;
+      m.drawn.goalX = p.x;
+      m.drawn.goalY = p.y;
+      return Math.min(pace, Math.abs(goal - m.s) / Math.max(dt, 1e-6) + m.pace);
+    }
+    // At the spot: the carrier's to and fro, or standing.
+    if (t.route && t.route.length >= 2) this.walkRoute(m, t.route, dt);
+    return 0;
+  }
+
+  private tickSeconds(): number {
+    return TICK_S / this.time.speed;
+  }
+
+  /** How far through the tick's stretch the figure's goal is, 0 to 1. */
+  private share(m: Mover): number {
+    return Math.min(1, Math.max(0, (this.clock - m.t0) / this.tickSeconds()));
+  }
+
+  private stepTo(m: Mover, gx: number, gy: number, most: number): void {
+    const dx = gx - m.x;
+    const dy = gy - m.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= most || d < 1e-9) {
+      m.x = gx;
+      m.y = gy;
+    } else {
+      m.x += (dx / d) * most;
+      m.y += (dy / d) * most;
+    }
+  }
+
+  /** The lane a member keeps at a point of a way's line: its own where the land beside the line is open here and a little ahead, else less, else none. */
+  private laneFor(way: WayLine, s: number, index: number): number {
+    const full = laneOf(index);
+    for (const lane of [full, full / 2, LANE_FIRST, 0]) {
+      if (lane === 0) return 0;
+      let open = true;
+      for (let k = 0; k <= 4 && open; k++) {
+        const p = this.wayPoint(way, Math.min(way.s1, s + (LANE_AHEAD * k) / 4), lane, index);
+        open = this.ground.cost(p.x, p.y) <= 1;
+      }
+      if (open) return lane;
+    }
+    return 0;
+  }
+
+  /** A point of a way's line at `s` with a lane to its right. */
+  private wayPoint(way: WayLine, s: number, lane: number, index: number): { x: number; y: number } {
+    void index;
+    directionAt(way.path, Math.min(way.s1, Math.max(way.s0, s)), TURN_HALF, scratch);
+    return { x: scratch.x - scratch.dy * lane, y: scratch.y + scratch.dx * lane };
+  }
+
+  /** Sets a figure walking the line to a point (straight where it is open). */
+  private routeTo(m: Mover, to: { x: number; y: number }): void {
+    if (Math.hypot(to.x - m.x, to.y - m.y) <= THERE) {
+      m.route = null;
+      m.mode = m.target.onWay ? 'way' : 'spot';
+      if (m.target.onWay && m.target.way) {
+        m.s = m.joinS;
+        m.lane = m.joinLane;
+      }
+      return;
+    }
+    this.routes++;
+    m.route = this.ground.route(m.x, m.y, to.x, to.y);
+    m.routeS = 0;
+    m.mode = 'route';
+  }
+
+  /** The carrier's to and fro at its place, at the carrying clip's own pace (a loop that stands for the work). */
+  private walkRoute(m: Mover, route: readonly { readonly x: number; readonly y: number }[], dt: number): void {
+    const lengths: number[] = [];
+    let total = 0;
+    for (let i = 1; i < route.length; i++) {
+      const l = Math.hypot((route[i] as { x: number }).x - (route[i - 1] as { x: number }).x, (route[i] as { y: number }).y - (route[i - 1] as { y: number }).y);
+      lengths.push(l);
+      total += l;
+    }
+    if (total <= 0) return;
+    m.walked += dt * (this.clipSpeed['carry'] ?? 0.44) * M;
+    const t = m.walked % (2 * total);
+    const back = t > total;
+    let s = back ? 2 * total - t : t;
+    let i = 0;
+    while (i < lengths.length - 1 && s > (lengths[i] as number)) s -= lengths[i++] as number;
+    const a = route[i] as { x: number; y: number };
+    const b = route[i + 1] as { x: number; y: number };
+    const k = s / ((lengths[i] as number) || 1);
+    m.x = a.x + (b.x - a.x) * k;
+    m.y = a.y + (b.y - a.y) * k;
+  }
+
+  private make(t: MemberTarget): Mover {
+    const drawn: DrawnMember = { key: t.key, x: t.x, y: t.y, rotation: 0, move: 'stand', rate: 1, calm: !this.time.running || this.reduced, alpha: 1, phase: t.phase, goalX: t.x, goalY: t.y };
+    const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, drawn, alphaGoal: 1 };
+    this.place(m, t);
+    // A figure that comes on land the map does not show is not drawn there (first view: at once).
+    drawn.alpha = this.ground.shown(m.x, m.y) ? 1 : 0;
+    m.alphaGoal = drawn.alpha;
+    drawn.x = m.x;
+    drawn.y = m.y;
+    return m;
+  }
+
+  /** Places a figure at once where the view says, turned as it stands there. */
+  private place(m: Mover, t: MemberTarget): void {
+    m.route = null;
+    m.t0 = this.clock;
+    m.pace = 0;
+    m.walking = false;
+    m.walked = 0;
+    const d = m.drawn;
+    if (t.onWay && t.way) {
+      m.mode = 'way';
+      m.s = m.fromS = m.toS = t.along;
+      m.lane = this.laneFor(t.way, t.along, t.index);
+      const p = this.wayPoint(t.way, t.along, m.lane, t.index);
+      m.x = p.x;
+      m.y = p.y;
+    } else {
+      m.mode = t.onWay ? 'way' : 'spot';
+      m.x = m.fromX = m.toX = t.x;
+      m.y = m.fromY = m.toY = t.y;
+      m.lane = 0;
+    }
+    d.goalX = m.x;
+    d.goalY = m.y;
+    if (t.onWay) {
+      if (t.dx !== 0 || t.dy !== 0) d.rotation = Math.atan2(t.dx, t.dy);
+    } else d.rotation = t.rotation;
+    // Placed while paused or for reduced motion: a walker holds its walk's calm frame, a worker its work's.
+    d.move = t.onWay ? (t.held ? 'stand' : t.walkMove) : t.move;
+    d.rate = 1;
+    d.phase = t.phase;
+  }
+
+  /**
+   * Where each figure is drawn: its own point, pushed apart from the others (a figure at rest gives
+   * way less than one that walks) where the land there is open, across their line or else along it.
+   */
+  private settle(): void {
+    const list = [...this.movers.values()].sort((a, b) => a.target.index - b.target.index);
+    const pts = list.map((m) => ({ x: m.x, y: m.y, w: m.walking ? 1 : 0.35 }));
+    const cost = (x: number, y: number): number => this.ground.cost(x, y);
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const a = pts[i] as { x: number; y: number; w: number };
+          const b = pts[j] as { x: number; y: number; w: number };
+          const dx0 = b.x - a.x;
+          const dy0 = b.y - a.y;
+          const d0 = Math.hypot(dx0, dy0);
+          if (d0 >= APART) continue;
+          const mi = list[i] as Mover;
+          const heading = mi.drawn.rotation;
+          // Apart along the line between them; on one point across the first one's heading.
+          const dirs = d0 > 1e-9 ? [{ x: dx0 / d0, y: dy0 / d0 }] : [{ x: Math.cos(heading), y: -Math.sin(heading) }];
+          // Where the land there is not open: along the first one's heading instead (one behind the other).
+          dirs.push({ x: Math.sin(heading), y: Math.cos(heading) });
+          for (const dir of dirs) {
+            const along = dx0 * dir.x + dy0 * dir.y;
+            const sign = along >= 0 ? 1 : -1;
+            const push = APART - Math.min(Math.abs(along), APART);
+            const wa = a.w / (a.w + b.w);
+            const ax = a.x - dir.x * sign * push * wa;
+            const ay = a.y - dir.y * sign * push * wa;
+            const bx = b.x + dir.x * sign * push * (1 - wa);
+            const by = b.y + dir.y * sign * push * (1 - wa);
+            if (cost(ax, ay) > Math.max(1, cost(a.x, a.y)) || cost(bx, by) > Math.max(1, cost(b.x, b.y))) continue;
+            a.x = ax;
+            a.y = ay;
+            b.x = bx;
+            b.y = by;
+            break;
+          }
+        }
+      }
+    }
+    list.forEach((m, i) => {
+      const p = pts[i] as { x: number; y: number };
+      m.drawn.x = p.x;
+      m.drawn.y = p.y;
+      if (m.mode !== 'way') {
+        m.drawn.goalX = m.target.onWay ? m.drawn.goalX : m.target.x;
+        m.drawn.goalY = m.target.onWay ? m.drawn.goalY : m.target.y;
+      }
+    });
+  }
+}

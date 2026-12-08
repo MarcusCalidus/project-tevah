@@ -32,6 +32,7 @@ import { nephilimOf, villagersOf } from '../art/people.ts';
 import type { PersonPlace } from '../art/people.ts';
 import type { Point } from '../art/hex.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GroundView } from '../art/ground-view.ts';
 import type { Catalog } from './catalog.ts';
 import { BROAD_SPOT, ContactShadows, PERSON_SPOT } from './contact.ts';
 import type { ContactSpot } from './contact.ts';
@@ -90,7 +91,7 @@ export function shownPeople(map: GameMap, view: PlayerView, phase: Phase = 'auto
 type Standing = Pick<PersonPlace, 'hex' | 'x' | 'y' | 'route'>;
 
 /** The rule of `shownPeople` for one person, family or not: on a shown hex, and clear of the mist where it stands and walks. */
-export function personShown(map: GameMap, view: PlayerView, p: Standing): boolean {
+export function personShown(map: GameMap, view: GroundView, p: Standing): boolean {
   return shownHex(map, view, p.hex) && clearOfMist(map, view, p);
 }
 
@@ -98,7 +99,7 @@ export function personShown(map: GameMap, view: PlayerView, p: Standing): boolea
 const ROUTE_CHECK_STEP = 0.03;
 
 /** Whether a person's place and every point of the way it walks lie clear of the mist. */
-function clearOfMist(map: GameMap, view: PlayerView, p: Standing): boolean {
+function clearOfMist(map: GameMap, view: GroundView, p: Standing): boolean {
   if (!shownAt(map, view, p.x, p.y)) return false;
   const route = p.route;
   if (!route) return true;
@@ -313,6 +314,7 @@ export class Figures {
     );
     this.loaded = { figures, clips, props, propOf, walkSpeed, materials: [...materials.values()] };
     if (this.view) this.update(this.view);
+    else if (this.villagerGround) this.setVillagers(this.villagerGround);
   }
 
   /** No animation at all (still pictures, reduced motion): every figure holds its calm frame. */
@@ -336,10 +338,29 @@ export class Figures {
   update(view: PlayerView, plan?: PlannedOrders | null): void {
     this.view = view;
     if (plan !== undefined) this.plan = plan;
-    const loaded = this.loaded;
-    if (!loaded) return;
+    if (!this.loaded) return;
     // The same gate as for everything that stands on the land: nobody is drawn on an unexplored hex.
-    const places = shownPeople(this.map, view, this.phase, this.plan);
+    this.applyPlaces(shownPeople(this.map, view, this.phase, this.plan));
+  }
+
+  /**
+   * The game in real time (step 25b): only the village people, from the ground (the eight and the
+   * Nephilim are placed every frame by `setDriven`). Called when the explored land changed.
+   */
+  setVillagers(ground: GroundView): void {
+    this.villagerGround = ground;
+    this.view = null;
+    if (!this.loaded) return;
+    this.villagerBuilds++;
+    this.applyPlaces(villagersOf(this.map).filter((p) => personShown(this.map, ground, p)));
+  }
+
+  /** The ground the village people were last placed for (the game in real time), and how often they were placed. */
+  private villagerGround: GroundView | null = null;
+  villagerBuilds = 0;
+
+  private applyPlaces(places: readonly PersonPlace[]): void {
+    const loaded = this.loaded as Loaded;
     const seen = new Set<string>();
     for (const place of places) {
       const parts = loaded.figures.get(place.body);
@@ -474,6 +495,7 @@ export class Figures {
   setNear(x: number, z: number, radius: number): void {
     this.nearAt = { x, z, r: radius };
     for (const f of this.figures.values()) this.choose(f);
+    for (const f of this.driven.values()) this.chooseDriven(f);
   }
 
   private choose(f: Figure): void {
@@ -501,6 +523,10 @@ export class Figures {
       f.chosen = false;
       this.choose(f);
     }
+    for (const f of this.driven.values()) {
+      f.chosen = false;
+      this.chooseDriven(f);
+    }
   }
 
   /**
@@ -527,6 +553,181 @@ export class Figures {
     return moving;
   }
 
+  // ----- The game in real time (step 25b): figures placed every frame -----
+
+  private readonly driven = new Map<string, DrivenFigure>();
+  private drivenKeys = '';
+
+  /** The walk clips' own speeds, metres a second at rate 1 (from the moves files), once loaded. */
+  get walkSpeeds(): Readonly<Record<string, number>> | null {
+    return this.loaded?.walkSpeed ?? null;
+  }
+
+  /** How many figures are placed every frame now (the eight and the Nephilim of the game in real time). */
+  get drivenCount(): number {
+    return this.driven.size;
+  }
+
+  /** Where each figure placed every frame is drawn and what it plays (for tests). */
+  drivenState(): { key: string; body: string; x: number; y: number; rotation: number; move: string; alpha: number; time: number }[] {
+    return [...this.driven.values()].map((d) => ({ key: d.key, body: d.body, x: d.group.position.x, y: d.group.position.z, rotation: d.group.rotation.y, move: d.move, alpha: d.alpha, time: d.near.action?.time ?? 0 }));
+  }
+
+  /**
+   * The game in real time: the figures the map places every frame (the eight from rt-motion.ts, the
+   * Nephilim from rt-nephilim.ts), each where it is drawn, with its movement at its rate, or easing
+   * into the calm frame of its movement (`calm`: the game is paused). A figure that fades in or away is
+   * drawn with a material of its own while it does. With `animate` false (out of view, a hidden page,
+   * the planning view) the clips do not run. Returns whether a figure in view moves.
+   */
+  setDriven(list: readonly Driven[], dt: number, camera: Camera | null, animate: boolean): boolean {
+    const loaded = this.loaded;
+    if (!loaded) return false;
+    const keys = list.map((d) => d.key).join(',');
+    let changed = keys !== this.drivenKeys;
+    this.drivenKeys = keys;
+    const seen = new Set<string>();
+    if (camera) {
+      this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.frustum.setFromProjectionMatrix(this.m);
+    }
+    let moving = false;
+    for (const want of list) {
+      const parts = loaded.figures.get(want.body);
+      if (!parts) continue;
+      seen.add(want.key);
+      let f = this.driven.get(want.key);
+      if (!f) {
+        const group = new Group();
+        group.name = `person-${want.key}`;
+        group.scale.setScalar(M);
+        f = { key: want.key, body: want.body, group, near: this.body(parts.near, want.move), far: parts.far ? this.body(parts.far, want.move) : null, move: want.move, alpha: 1, own: null, showing: 'near', chosen: false };
+        group.add(f.near.root);
+        if (f.far) group.add(f.far.root);
+        this.driven.set(want.key, f);
+        this.group.add(group);
+        this.startAt(f, want.phase);
+        changed = true;
+      } else if (f.move !== want.move) {
+        f.move = want.move;
+        this.setMove(f.near, want.move);
+        if (f.far) this.setMove(f.far, want.move);
+        this.startAt(f, want.phase);
+      }
+      f.group.position.set(want.x, this.heights.at(want.x, want.y), want.y);
+      f.group.rotation.set(0, want.rotation, 0);
+      this.chooseDriven(f);
+      this.fade(f, want.alpha);
+      const inView = !camera || this.frustum.containsPoint(this.v.copy(f.group.position));
+      for (const b of [f.near, f.far]) {
+        if (!b?.action) continue;
+        const d = b.action.getClip().duration;
+        if (this.still) b.action.time = (CALM_AT[want.move as Move] ?? 0.25) * d;
+        else if (want.calm) {
+          // Into the calm frame of the movement, the shorter way round its loop, within about half a second.
+          const calm = (CALM_AT[want.move as Move] ?? 0.25) * d;
+          const now = ((b.action.time % d) + d) % d;
+          let delta = calm - now;
+          if (delta > d / 2) delta -= d;
+          if (delta < -d / 2) delta += d;
+          const most = Math.max(1, Math.abs(delta) / 0.5) * dt;
+          if (Math.abs(delta) > 1e-4) {
+            b.action.time = now + Math.sign(delta) * Math.min(Math.abs(delta), most);
+            if (inView && animate) moving = true;
+          }
+        } else if (animate && inView) {
+          b.action.time += dt * want.rate;
+          moving = true;
+        }
+        b.mixer.update(0);
+      }
+    }
+    for (const [key, f] of this.driven) {
+      if (seen.has(key)) continue;
+      this.group.remove(f.group);
+      f.near.mixer.stopAllAction();
+      f.far?.mixer.stopAllAction();
+      f.own?.dispose();
+      this.driven.delete(key);
+      changed = true;
+    }
+    // One contact shadow under each, as strong as the figure is faded in.
+    if (changed) {
+      const spots: ContactSpot[] = [];
+      for (const f of this.driven.values()) {
+        const size = f.body.startsWith('nephilim_') ? BROAD_SPOT : PERSON_SPOT;
+        spots.push({ x: f.group.position.x, z: f.group.position.z, rx: size.rx, rz: size.rz, yaw: f.group.rotation.y, strength: f.alpha });
+      }
+      this.contacts.set('driven', spots);
+    } else {
+      let i = 0;
+      for (const f of this.driven.values()) this.contacts.moveFaded('driven', i++, f.group.position.x, f.group.position.z, f.group.rotation.y, f.alpha);
+    }
+    return moving;
+  }
+
+  /** A figure's clips from where its phase says, so that the family does not move in step. */
+  private startAt(f: DrivenFigure, phase: number): void {
+    for (const b of [f.near, f.far]) {
+      if (!b?.action) continue;
+      b.action.time = (this.still ? (CALM_AT[f.move as Move] ?? 0.25) : phase) * b.action.getClip().duration;
+      b.mixer.update(0);
+    }
+  }
+
+  private chooseDriven(f: DrivenFigure): void {
+    const n = this.nearAt;
+    const near = !f.far || (this.quality.treeDetail !== 'coarse' && n.r > 0 && Math.hypot(f.group.position.x - n.x, f.group.position.z - n.z) < n.r);
+    if (near === (f.showing === 'near') && f.chosen) return;
+    f.chosen = true;
+    f.showing = near ? 'near' : 'far';
+    f.near.root.visible = near;
+    if (f.far) f.far.root.visible = !near;
+    this.castDriven(f);
+  }
+
+  private castDriven(f: DrivenFigure): void {
+    const cast = this.quality.shadowMap > 0 && f.alpha >= 1;
+    f.near.root.traverse((o) => {
+      if (o instanceof SkinnedMesh) o.castShadow = cast && f.showing === 'near';
+      else if (o instanceof Mesh) o.castShadow = false;
+    });
+    f.far?.root.traverse((o) => {
+      if (o instanceof Mesh) o.castShadow = false;
+    });
+  }
+
+  /** Fades a figure: a material of its own while it is not fully in (the shared one again once it is). */
+  private fade(f: DrivenFigure, alpha: number): void {
+    const a = Math.min(1, Math.max(0, alpha));
+    if (a === f.alpha) return;
+    const was = f.alpha;
+    f.alpha = a;
+    f.group.visible = a > 0;
+    const body = this.loaded?.materials.find((m) => m.name === 'figure');
+    if (a < 1 && !f.own && body) {
+      const own = body.clone();
+      patchObject(own, 'figure');
+      own.transparent = true;
+      own.depthWrite = false;
+      f.own = own;
+    }
+    if (f.own) f.own.opacity = a;
+    const use = a < 1 && f.own ? f.own : body;
+    if (use) {
+      for (const root of [f.near.root, f.far?.root]) {
+        root?.traverse((o) => {
+          if (o instanceof Mesh) o.material = use;
+        });
+      }
+    }
+    if (a >= 1 && f.own) {
+      f.own.dispose();
+      f.own = null;
+    }
+    if ((was >= 1) !== (a >= 1)) this.castDriven(f);
+  }
+
   /** The figure files' triangles, for the numbers. */
   stats(): { figures: number } {
     return { figures: this.figures.size };
@@ -537,6 +738,12 @@ export class Figures {
       f.near.mixer.stopAllAction();
       f.far?.mixer.stopAllAction();
     }
+    for (const f of this.driven.values()) {
+      f.near.mixer.stopAllAction();
+      f.far?.mixer.stopAllAction();
+      f.own?.dispose();
+    }
+    this.driven.clear();
     this.figures.clear();
     this.contacts.dispose();
     this.contactIndex.clear();
@@ -548,6 +755,33 @@ export class Figures {
     }
     this.group.clear();
   }
+}
+
+/** A figure the map places every frame (the game in real time). */
+export interface Driven {
+  readonly key: string;
+  readonly body: string;
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  readonly move: string;
+  readonly rate: number;
+  readonly calm: boolean;
+  readonly alpha: number;
+  readonly phase: number;
+}
+
+interface DrivenFigure {
+  readonly key: string;
+  readonly body: string;
+  readonly group: Group;
+  readonly near: Body;
+  readonly far: Body | null;
+  move: string;
+  alpha: number;
+  own: Material | null;
+  showing: 'near' | 'far';
+  chosen: boolean;
 }
 
 /** The movements a figure can play (for tests). */
