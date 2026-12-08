@@ -18,8 +18,8 @@ export const RULES = Object.freeze({
   BOIL_FACTOR: 0.8,
   COAT_FACTOR: 0.6,
   STORE_FACTOR: 1.5,
-  /** data/rt.ts: a load is 30 logs or raw tar (before practice, unity and sledges). */
-  HAUL_LOAD: 30,
+  /** data/rt.ts: a load is 45 logs or raw tar (before practice, unity and sledges). */
+  HAUL_LOAD: 45,
   /** data/rt.ts: the walking pace on open ground, in millimetres a tick. */
   WALK_MM_PER_TICK: 400,
   /** data/rt.ts: the pace with a load, a factor on the terrain's pace. */
@@ -64,6 +64,32 @@ export const RULES = Object.freeze({
   /** data/strategy.ts: the season engine's careful player aims for a harvest of a year's need times this margin. */
   REFERENCE_FOOD_MARGIN: 1.25,
 });
+
+/**
+ * data/rt.ts (decision 192, the lead's balance of step 22b): the tick engine's own factor on the work of a task at a
+ * place, on top of BASE_WORK and the task's factor above: a member who works a whole season at `fell` fells
+ * BASE_WORK × RT_WORK_FACTOR.fell × FELL_FACTOR logs. A hauler's load is HAUL_LOAD and has no such factor.
+ */
+export const RT_WORK_FACTOR: Readonly<Record<TaskId, number>> = Object.freeze({
+  fell: 1.5,
+  haul: 1.5,
+  hew: 1.5,
+  join: 1.5,
+  gather_tar: 3,
+  boil_tar: 3,
+  coat: 3,
+  farm: 1.5,
+  store: 3,
+  explore: 1.5,
+  warn: 1.5,
+  visit_smith: 1.5,
+  stay: 1.5,
+});
+
+/** What one member does in a whole season at `task`, before practice, team, skills and tools: BASE_WORK × RT_WORK_FACTOR. */
+export function seasonWork(task: TaskId): number {
+  return RULES.BASE_WORK * RT_WORK_FACTOR[task];
+}
 
 /** data/skills.ts: the tasks that give a skill its learning points while it is the focus. */
 export const SKILL_PRACTICE: Readonly<Record<SkillId, readonly TaskId[]>> = Object.freeze({

@@ -19,7 +19,7 @@ import type {
   TaskId,
   ToolSet,
 } from '../../src/sim/index.ts';
-import { ROLE_TASKS, RULES, SKILL_PRACTICE } from './rt-rules.ts';
+import { ROLE_TASKS, RULES, SKILL_PRACTICE, seasonWork } from './rt-rules.ts';
 
 /*
  * The reference policy of the engine in ticks: a careful player (docs/rtwp-rules.md section 19: "the design as
@@ -250,7 +250,7 @@ function homeInFallow(sight: Sight, season: number): boolean {
  * `harvest` and lies bundled at the fields; farmers carry a load home only when a field holds a full one, and the rest
  * when nothing is left to reap, so most of it reaches the larder in `fallow`, after the harvest's meal: from `sowing`
  * three meals (sowing, growing, harvest), from `fallow` none. In a year whose `fallow` begins with a coming home, the
- * evening and the rest fill that season (rules section 7: 12 and 17 seconds of its 30), and the crop is carried in
+ * evening and the rest fill half that season (rules section 7: 12 and 17 seconds of its 60), and the crop is carried in
  * after it: one meal more (measured: seed 2, tick 14399, `food_out` with 25 food bundled at a field).
  */
 function seasonsToCrop(sight: Sight, season: number = Math.floor(sight.view.tick / SEASON_TICKS)): number {
@@ -282,8 +282,9 @@ function householdFields(sight: Sight) {
 }
 
 /**
- * What one farmer sows on a field in a `sowing` season, worked out from the rules: BASE_WORK × FARM_FACTOR for a whole
- * season at work. A farmer who is a farmer in `fallow` is at the field when `sowing` begins (rules section 5: never a
+ * What one farmer sows on a field in a `sowing` season, worked out from the rules: a season's work at `farm`
+ * (BASE_WORK × RT_WORK_FACTOR.farm: `seasonWork`) × FARM_FACTOR for a whole season at work. A farmer who is a
+ * farmer in `fallow` is at the field when `sowing` begins (rules section 5: never a
  * walk that could not be back when sowing begins), and so sows the whole season. Only when the family is at home as
  * `sowing` begins (the coming home fills that `fallow`: rules section 7) does the walk from home come off; in the first
  * year the first evening (EVENING_TICKS) as well. Tending is the same work, so a farmer alone on a field tends what it
@@ -291,7 +292,7 @@ function householdFields(sight: Sight) {
  * one farmer on a field brings home what tier 1 gives in a plain year).
  */
 function sowRate(sight: Sight, hex: number, firstYear: boolean, fromHome: boolean): number {
-  const full = RULES.BASE_WORK * RULES.FARM_FACTOR;
+  const full = seasonWork('farm') * RULES.FARM_FACTOR;
   if (!firstYear && !fromHome) return full;
   const walk = sight.ticks(sight.map.home, hex) ?? SEASON_TICKS;
   const left = Math.max(0, SEASON_TICKS - walk - (firstYear ? RULES.EVENING_TICKS : 0));
@@ -301,10 +302,11 @@ function sowRate(sight: Sight, hex: number, firstYear: boolean, fromHome: boolea
 /**
  * The points whose zone takes in one household field and no other (a zone takes in every field within
  * FIELD_ZONE_REACH_MM of its point), sought among the hex centres: one per field that has one. One field to a zone,
- * because the farmers of a zone all go to its nearest field that still needs the season's work, and ways from home
- * never cross (rules section 3), so the walk between two fields of a zone can lead through home and run on into the
- * next season (measured: seed 4, ticks 10075 to 10225, eight farmers of one zone tended one field, walked 150 ticks to
- * the other and arrived in `harvest`).
+ * because the farmers of a zone all go to its nearest field that still needs the season's work, so the field farther
+ * off gets its work last and can run on into the next season (measured with 300-tick seasons and walks by the ways:
+ * seed 4, ticks 10075 to 10225, eight farmers of one zone tended one field, walked 150 ticks to the other and arrived
+ * in `harvest`). Since decision 193 the walk between two fields of a zone is straight and short, but the order of the
+ * work is the same, and one field to a zone lets the plan give each field its own farmers.
  */
 function fieldPoints(sight: Sight): Map<number, RtPoint> {
   const all = householdFields(sight).map((f) => f.hex);
@@ -346,7 +348,7 @@ function cropShare(memory: Memory): number {
 /**
  * The farming year, decided before it: at the start, and then at the start of each `fallow` for the year after it, so
  * that every farmer is at its field when `sowing` begins (rules section 5). One farmer to a field: alone on a field a
- * farmer sows the whole of `sowing` and tends the whole of `growing` (SOWN_MAX is not reached at BASE_WORK a season), so
+ * farmer sows the whole of `sowing` and tends the whole of `growing` (SOWN_MAX is not reached by a season's work at `farm`), so
  * nobody leaves the field before the season turns and walks on into the next (measured on the bench: two farmers on
  * one field sow it full before the season ends, walk off and come back late to tend; one farmer brings home what tier 1
  * gives). The fields are taken by the crop one farmer gets from them (its fertility, and in a year that starts from
@@ -380,8 +382,8 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // field's crop lost). What is reaped lies bundled until after the stay, so it reaches the larder after that
   // `fallow`'s meal (measured: seed 1, ticks 3000 to 3300, two farmers reaped 27 of a field's 46 and carried none; the
   // household failed with `food_out` at the end of that `fallow`). So in that year the crop counts only what the
-  // farmers reap in the ticks they have, 3 × BASE_WORK a season each with the team factor (tier 1 section 9), and it
-  // must feed one meal more.
+  // farmers reap in the ticks they have, HARVEST_FACTOR × a season's work at `farm` each with the team factor (tier 1
+  // section 9), and it must feed one meal more.
   const yearStart = firstYear ? season - (season % SEASONS_PER_YEAR) : season + 1;
   const homeYear = coming(sight, yearStart);
   if (homeYear) aim += needFor(sight, SEASONS_PER_YEAR + 1) - needFor(sight, SEASONS_PER_YEAR);
@@ -395,7 +397,7 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
     // They reap from the start of `harvest` (a farmer whose fields need nothing stays within reach of them until the
     // next season begins: rules section 5) until they must set off home.
     const reapTicks = Math.max(0, SEASON_TICKS - walkOf(hex));
-    return Math.min(crop, (farmers * team * RULES.HARVEST_FACTOR * RULES.BASE_WORK * reapTicks) / SEASON_TICKS);
+    return Math.min(crop, (farmers * team * RULES.HARVEST_FACTOR * seasonWork('farm') * reapTicks) / SEASON_TICKS);
   };
   // In that year two farmers to a field, the nearest fields first: they reap twice as fast and are called home last.
   const fields = [...points.keys()].sort((a, b) => (homeYear ? walkOf(a) - walkOf(b) : 0) || cropOf(b, 1) - cropOf(a, 1) || walkOf(a) - walkOf(b) || a - b);
@@ -441,13 +443,13 @@ function woodZone(sight: Sight, point: RtPoint): { readonly land: readonly numbe
 }
 
 /**
- * The fellers' wood. Kept while it holds at least a season's felling for them (BASE_WORK × FELL_FACTOR each) and none
+ * The fellers' wood. Kept while it holds at least a season's felling for them (a season's work at `fell` × FELL_FACTOR each) and none
  * of its land lies in a region that is not safe; otherwise the nearest wood to the building ground (by the way's
  * ticks: the haul is the long walk) that holds a year's felling for them, all of it in safe land; failing that, the
  * safe wood with the most timber. Null when no wood with timber is known.
  */
 function chooseWood(sight: Sight, current: RtPoint | null, fellers: number): RtPoint | null {
-  const season = Math.max(1, fellers) * RULES.BASE_WORK * RULES.FELL_FACTOR;
+  const season = Math.max(1, fellers) * seasonWork('fell') * RULES.FELL_FACTOR;
   if (current) {
     const zone = woodZone(sight, current);
     if (zone.safe && zone.timber >= season) return current;
@@ -503,8 +505,10 @@ interface Needs {
 }
 
 /**
- * The work still to do for each role that can do it now, in member-seasons at the base rate (BASE_WORK times the
- * task's factor; practice, team, skills and tools left out, which raise every line alike). Downstream from what is
+ * The work still to do for each role that can do it now, in member-seasons at the base rate (a season's work at the
+ * task, BASE_WORK × RT_WORK_FACTOR, times the task's factor; practice, team, skills and tools left out, which raise
+ * every line alike). The tick engine's factor differs by task (3 for the tar's tasks and storing, 1.5 for the rest),
+ * so it is counted per line: left out, the tar's lines would be given twice the members they need. Downstream from what is
  * already at hand: beams still to build in, less beams held, are hewn; less logs at the site, are hauled (loads of
  * HAUL_LOAD, as many a season as the round trip to the wood allows, measured on the ways); less logs on piles, are
  * felled. The same for the coating: pitch still to coat, less pitch, is boiled; less raw tar at the site, is hauled
@@ -529,7 +533,7 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   const logsPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.logs));
   const rawSite = v.stock.rawTar + carried('raw_tar');
   const rawPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.rawTar));
-  const base = RULES.BASE_WORK;
+  const base = seasonWork;
   const work: Partial<Record<RtRoleId, number>> = {};
   const add = (role: RtRoleId, n: number) => {
     if (n > 0) work[role] = (work[role] ?? 0) + n;
@@ -545,24 +549,24 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   };
 
   const timberStage = v.currentStage !== null && v.stages.find((s) => s.stage === v.currentStage)?.material === 'beams';
-  if (timberStage && sight.learned('carpentry')) add('joiner', beamsLeft / (base * RULES.JOIN_FACTOR));
+  if (timberStage && sight.learned('carpentry')) add('joiner', beamsLeft / (base('join') * RULES.JOIN_FACTOR));
   const toHew = Math.max(0, beamsLeft - v.stock.beams);
-  add('hewer', toHew / (base * RULES.HEW_FACTOR));
+  add('hewer', toHew / (base('hew') * RULES.HEW_FACTOR));
   const logHaul = perHaul(chosenWood ? rt.hexAt(chosenWood) : null);
   if (logHaul !== null) add('hauler', Math.max(0, toHew - logsSite) / logHaul);
-  if (wood) add('feller', Math.max(0, toHew - logsSite - logsPiles) / (base * RULES.FELL_FACTOR));
+  if (wood) add('feller', Math.max(0, toHew - logsSite - logsPiles) / (base('fell') * RULES.FELL_FACTOR));
 
   if (pitchLeft > 0) {
     const tarKnown = sight.learned('tar_boiling');
     if (tarKnown) {
       const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
-      add('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base * RULES.COAT_FACTOR) : 0));
+      add('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0));
       const tarHaul = perHaul(chosenPit);
       if (tarHaul !== null) add('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / tarHaul);
     }
-    if (pit !== null) add('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base * RULES.GATHER_FACTOR));
+    if (pit !== null) add('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR));
   }
-  if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base * RULES.STORE_FACTOR));
+  if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
   return { work, wood, pit };
 }
 

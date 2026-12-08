@@ -48,8 +48,9 @@ describe('the driver goes back to the restore point a failure names, and the run
     expect(run.bands.reduce((sum, b) => sum + b.seasons, 0)).toBe(run.finishTurn);
     expect(run.finishTurn).toBe(12);
     expect(run.rt?.ticks).toBe(12 * SEASON);
-    // 2100 ticks to the failure, 300 from its season's start again, then the twelve seasons from tick 0.
-    expect(run.rt?.ticksPlayed).toBe(2100 + 300 + 12 * SEASON);
+    // The ticks to the failure, a season from its start again, then the twelve seasons from tick 0.
+    const failed = (run.failures[0]?.tick ?? NaN) + 1;
+    expect(run.rt?.ticksPlayed).toBe(failed + SEASON + 12 * SEASON);
   });
 
   it('tells the policy of the failure once, at the restore point, with the view of the state returned to', () => {
