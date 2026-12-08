@@ -88,10 +88,20 @@ function materials(view: RtView): (stage: StageId) => MaterialId {
   return (stage) => known.get(stage) ?? (stage === 'coating' ? 'pitch' : 'beams');
 }
 
+/**
+ * Who watches a session from outside, for measuring (rt-audit.ts): every tick with the states before and after, and
+ * every action carried out. It sees the whole state; it never acts and never reaches the policy.
+ */
+export interface TickObserver {
+  tick?(before: RtState, after: RtState, events: readonly RtEvent[]): void;
+  acted?(before: RtState, after: RtState, action: RtAction): void;
+}
+
 /** One campaign of the engine in ticks under one policy. */
 class TickSession implements RunSession {
   private readonly engine: Engine;
   private readonly policy: Policy;
+  private readonly observer: TickObserver | null;
   private readonly tickLimit: number;
   private pending: Trigger[] = ['start'];
   private events: RtEvent[] = [];
@@ -104,8 +114,9 @@ class TickSession implements RunSession {
   private sample: RtView;
   private readonly places = { home: getMap().home, site: getMap().ark };
 
-  constructor(policy: PolicyDef, seed: number, turnLimit: number) {
+  constructor(policy: PolicyDef, seed: number, turnLimit: number, observer: TickObserver | null = null) {
     this.engine = new PlainEngine(seed);
+    this.observer = observer;
     this.policy = policy.make();
     this.tickLimit = turnLimit * SEASON_TICKS;
     this.sample = this.engine.view();
@@ -134,6 +145,7 @@ class TickSession implements RunSession {
       const after = this.engine.state;
       const ends = rt.endsSeason(before.tick);
       recorder.record(before, after, result.events, ends);
+      this.observer?.tick?.(before, after, result.events);
       this.notice(before, after, result.events);
       if (after.complete || ends) return { ...none, unit: this.unit(turn, recorder, atStart) };
     }
@@ -158,7 +170,10 @@ class TickSession implements RunSession {
         const before = this.engine.state;
         const done = this.engine.act(action);
         if (!done.ok) this.refused.push({ tick: before.tick, action, reason: done.reason });
-        else if (this.engine.state !== before) changed = true;
+        else if (this.engine.state !== before) {
+          changed = true;
+          this.observer?.acted?.(before, this.engine.state, action);
+        }
       }
       if (!changed) return;
       events = [];
@@ -232,12 +247,12 @@ class TickSession implements RunSession {
   }
 }
 
-/** A policy as a driver. */
-export function tickRunDriver(policy: PolicyDef): RunDriver {
-  return { name: policy.name, description: policy.description, open: (seed, turnLimit) => new TickSession(policy, seed, turnLimit) };
+/** A policy as a driver; with `observe`, each session is watched by the observer it makes for its seed. */
+export function tickRunDriver(policy: PolicyDef, observe?: (seed: number) => TickObserver): RunDriver {
+  return { name: policy.name, description: policy.description, open: (seed, turnLimit) => new TickSession(policy, seed, turnLimit, observe?.(seed) ?? null) };
 }
 
-const listed: readonly RunDriver[] = POLICIES.map(tickRunDriver);
+const listed: readonly RunDriver[] = POLICIES.map((p) => tickRunDriver(p));
 
 export const TICK_DRIVER: CampaignDriver = {
   engine: 'rt',
