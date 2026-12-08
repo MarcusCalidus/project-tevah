@@ -6,11 +6,14 @@
 import { hexAtWorld, worldCentre } from '../../../src/art/hex.ts';
 import type { Rect } from '../../../src/render/coords.ts';
 
+/** How far from its chord a stretch of line may stray and still count as straight (world units: about two pixels at the middle zoom). */
+export const STRAIGHT_TOL = 0.01;
+
 /**
  * Where `fn` crosses `level` (marching squares, 1/40 apart): the longest run along a hex border,
  * and how far the line lies from an outline (`dist`, a signed distance), where `seen`.
  */
-export function measure(rect: Rect, fn: (x: number, z: number) => number, level: number, dist: (x: number, z: number) => number, seen: (x: number, z: number) => boolean = () => true): { longestRun: number; meanDistance: number; maxDistance: number; runEnd: [number, number] } {
+export function measure(rect: Rect, fn: (x: number, z: number) => number, level: number, dist: (x: number, z: number) => number, seen: (x: number, z: number) => boolean = () => true): { longestRun: number; meanDistance: number; maxDistance: number; runEnd: [number, number]; longestStraight: number; straightAt: [number, number] } {
   const step = 1 / 40;
   const x0 = rect.x0 - 0.5;
   const z0 = rect.z0 - 0.5;
@@ -53,6 +56,8 @@ export function measure(rect: Rect, fn: (x: number, z: number) => number, level:
   let sum = 0;
   let n = 0;
   let maxDistance = 0;
+  let longestStraight = 0;
+  let straightAt: [number, number] = [0, 0];
   for (let s0 = 0; s0 < segs.length; s0++) {
     if (used[s0]) continue;
     used[s0] = 1;
@@ -68,6 +73,52 @@ export function measure(rect: Rect, fn: (x: number, z: number) => number, level:
         const q: [number, number] = key(t[0], t[1]) === key(end[0], end[1]) ? [t[2], t[3]] : [t[0], t[1]];
         if (dir === 1) line.push(q);
         else line.unshift(q);
+      }
+    }
+    // The longest stretch of the line, where it is seen without a break, that keeps within
+    // STRAIGHT_TOL of the chord between its ends: how far it runs as a ruled line.
+    const isSeen = (a: [number, number], b: [number, number]): boolean => {
+      const mx = (a[0] + b[0]) / 2;
+      const mz = (a[1] + b[1]) / 2;
+      return seen(mx, mz) && mx >= rect.x0 && mx <= rect.x1 && mz >= rect.z0 && mz <= rect.z1;
+    };
+    const pieces: [number, number][][] = [];
+    let piece: [number, number][] = [];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i] as [number, number];
+      const b = line[i + 1] as [number, number];
+      if (isSeen(a, b)) {
+        if (piece.length === 0) piece.push(a);
+        piece.push(b);
+      } else if (piece.length > 0) {
+        pieces.push(piece);
+        piece = [];
+      }
+    }
+    if (piece.length > 0) pieces.push(piece);
+    for (const kept of pieces) {
+      for (let i = 0, j = 1; i + 1 < kept.length; i++) {
+        j = Math.max(j, i + 1);
+        for (;;) {
+          if (j + 1 >= kept.length) break;
+          const [ax, az] = kept[i] as [number, number];
+          const [bx, bz] = kept[j + 1] as [number, number];
+          const len = Math.hypot(bx - ax, bz - az);
+          let ok = len > 1e-9;
+          for (let k = i + 1; k <= j && ok; k++) {
+            const [px, pz] = kept[k] as [number, number];
+            if (Math.abs((px - ax) * (bz - az) - (pz - az) * (bx - ax)) / len > STRAIGHT_TOL) ok = false;
+          }
+          if (!ok) break;
+          j++;
+        }
+        const [ax, az] = kept[i] as [number, number];
+        const [bx, bz] = kept[j] as [number, number];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len > longestStraight) {
+          longestStraight = len;
+          straightAt = [(ax + bx) / 2, (az + bz) / 2];
+        }
       }
     }
     let run = 0;
@@ -102,5 +153,5 @@ export function measure(rect: Rect, fn: (x: number, z: number) => number, level:
       maxDistance = Math.max(maxDistance, d);
     }
   }
-  return { longestRun, meanDistance: n > 0 ? sum / n : 0, maxDistance, runEnd };
+  return { longestRun, meanDistance: n > 0 ? sum / n : 0, maxDistance, runEnd, longestStraight, straightAt };
 }

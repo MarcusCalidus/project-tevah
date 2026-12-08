@@ -39,19 +39,22 @@
  *
  * The washes (G threatened, B unsafe): for each state, the signed distance to the outline of the
  * shown hexes of regions in that state (so nothing is told of land under the mist), blurred with
- * WASH_SIGMA, with a still wobble of at most WASH_WOBBLE, through `washEdge`: an edge that can be
- * found, rising from nothing just outside the outline to full within WASH_RISE inside it (a seventh
- * of a hex), soft enough to show no line, and a little stronger just inside it (WASH_RIM). Towards
- * hidden land it runs on softly under the mist's edge (WASH_UNDER_MIST), so no unwashed band lies
- * between the wash and the mist. The threatened wash is then broken into soft patches (THREAT_PATCH),
- * which never fall below THREAT_PATCH.low; the unsafe one stays even. Their colours and strengths are
- * in art/washes.ts.
+ * WASH_SIGMA, read where a still bend puts each point (WASH_BEND), through `washEdge`: an edge that
+ * can be found, rising from nothing just outside the outline to full within WASH_RISE inside it (a
+ * seventh of a hex), soft enough to show no line, and a little stronger just inside it (WASH_RIM).
+ * Where the two states meet, the threatened wash is what the unsafe one leaves, so they meet on one
+ * line with no gap and no wedge. Towards hidden land a wash runs on softly under the mist's edge
+ * (WASH_UNDER_MIST), so no unwashed band lies between the wash and the mist. The threatened wash is
+ * then broken into soft patches by its look (art/washes.ts THREAT_LOOKS, chosen in washstyle.ts),
+ * which never fall below the look's floor; the unsafe one stays even. Their colours and strengths
+ * are in art/washes.ts.
  */
 
 import { HEX_RADIUS, hexAtWorld, worldCentre } from '../art/hex.ts';
-import { valueNoise } from '../art/noise.ts';
+import { hash2, valueNoise } from '../art/noise.ts';
 import type { GameMap } from '../sim/index.ts';
 import { mapRect } from './coords.ts';
+import { threatLook } from './washstyle.ts';
 import type { Rect } from './coords.ts';
 
 /** Grid points per hex width. */
@@ -106,36 +109,55 @@ export const CHANNEL_RAMP = 0.25;
 
 /** Gaussian blur of the washes' distance fields (world units). */
 export const WASH_SIGMA = 0.3;
-/** The washes' still wobble (world units, at most). */
-export const WASH_WOBBLE = 0.07;
+/**
+ * The washes' edges are bent by a slow, still displacement of the points they are read at, the same
+ * for every wash (so where two meet, they meet on one line) and the same in both views: three waves
+ * across the map, their crests 60 degrees apart so that every edge, whichever way it runs, is bent by
+ * at least one of them at nearly its full height; each WASH_BEND_WAVE long (world units, a hex is 1)
+ * and WASH_BEND high, with phases from the map's hash (SEED.bend). Waves, not a noise: a noise has
+ * calm stretches where an edge stays straight. The blurred distance turns a row of hex borders into one
+ * straight line; bent, no run of it stays straight for more than about half a hex (fields.test.ts).
+ * Where the bend stretches the land, the distance read is put back to its own slope
+ * (`bentFields`), so an edge stays as narrow as before. Before the third round of step 24 the edge
+ * had only a fine wobble, 0.07 added to the distance, which also parted two washes where they met.
+ */
+export const WASH_BEND = [0.08, 0.05, 0.025, 0.02] as const;
+export const WASH_BEND_WAVE = [1.8, 1.1, 0.55, 0.4] as const;
+/**
+ * How far a region's wash can lie from its outline either way, towards shown land (world units): the
+ * bend at its most, and 0.12 for the edge's soft spill and for the blur, which rounds a corner of the
+ * outline off by about a tenth of a hex. From this far inside its region a wash is at its floor or
+ * above; from this far outside there is none of it (fields.test.ts; measured: 0.25 and 0.28).
+ */
+export const WASH_REACH = WASH_BEND.reduce((a, b) => a + b, 0) + 0.12;
 /**
  * A wash's edge (world units of the blurred distance to its region's outline): a smoothstep from
  * WASH_SPILL outside the outline to WASH_FULL inside it, so it rises from a twentieth of its
  * strength to nine tenths within WASH_RISE, about a seventh of a hex, its middle on the outline
  * (before the cure round of step 24 it rose over ±0.23, nearly half a hex, and could not be found).
  */
-export const WASH_SPILL = 0.055;
-export const WASH_FULL = 0.055;
 export const WASH_RISE = 0.14;
+export const WASH_FULL = WASH_RISE * 0.4;
+export const WASH_SPILL = WASH_FULL;
+/** Where threatened land meets unsafe land, the threatened wash reaches this far past its outline to meet the unsafe one's edge (world units: the unsafe wash is full WASH_FULL inside its own). */
+export const WASH_SEAM = 0.12;
 /**
  * Where a region meets hidden land, its wash starts this far outside the outline instead, under the
  * mist's thin edge (it is told by the shown land alone: the mist's own field says where hidden land is).
  */
 export const WASH_UNDER_MIST = 0.2;
-/** Just inside its edge a wash is this share stronger than within, fading over WASH_RIM_FADE: the edge is found, with no line. */
+/** Just inside its edge the unsafe wash is this share stronger than within, fading over WASH_RIM_FADE: the edge is found, with no line (the threatened one's own: its look's rim). */
 export const WASH_RIM = 0.1;
 export const WASH_RIM_FADE = 0.2;
-/** A wash's strength well inside its region, as a share of the byte's full (the rim takes the rest). */
+/** The unsafe wash's strength well inside its region, as a share of the byte's full (the rim takes the rest). */
 export const WASH_INNER = 1 - WASH_RIM;
-/**
- * The threatened wash's soft patches: a noise of this many cells per world unit, turned off the
- * grid's axes, giving a strength from `low` (between patches) to 1 (in them). Soft: no outline, no
- * stroke, nothing in rows. The floor is high, so the region has no unwashed hole (it was 0.28).
- */
-export const THREAT_PATCH = { cells: 1.9, low: 0.7 } as const;
+/** The threatened wash's strength well inside its region, as a share of the byte's full: by its look. */
+export function threatInner(): number {
+  return 1 - threatLook().rim;
+}
 
 /** Noise seeds of the fields. */
-const SEED = { mist: 1301, wash: 1307, patch: 1311 } as const;
+const SEED = { mist: 1301, wash: 1307, patch: 1311, bend: 1319 } as const;
 
 export interface GroundFields {
   /** World rectangle of the grid: point (i, j) lies at x0 + (i + 0.5) / FIELD_RES, z0 + (j + 0.5) / FIELD_RES. */
@@ -291,16 +313,92 @@ export function mistWobble(x: number, z: number): number {
   return (turnedNoise(x, z, 2.3, SEED.mist) * 0.7 + turnedNoise(x, z, 5.1, SEED.mist + 1) * 0.3) * MIST_WOBBLE;
 }
 
-/** The washes' still wobble at a point, at most WASH_WOBBLE either way. */
-export function washWobble(x: number, z: number): number {
-  return (turnedNoise(x, z, 2.1, SEED.wash) * 0.7 + turnedNoise(x, z, 4.7, SEED.wash + 1) * 0.3) * WASH_WOBBLE;
+/** The bend's waves: direction of travel, wave number and phase each, made once. */
+const BEND_WAVES = WASH_BEND.map((a, o) => {
+  const turn = hash2(o, 0, SEED.bend) * Math.PI;
+  // The long waves 60 degrees apart; the short ones square to each other, so every edge has a short one too.
+  const angle = turn / 3 + (o < 3 ? (o * Math.PI) / 3 : (2 * Math.PI) / 3 + Math.PI / 2);
+  return { a, kx: Math.cos(angle) * ((2 * Math.PI) / (WASH_BEND_WAVE[o] as number)), kz: Math.sin(angle) * ((2 * Math.PI) / (WASH_BEND_WAVE[o] as number)), phase: hash2(o, 1, SEED.bend) * 2 * Math.PI };
+});
+
+/** Where the washes are read for a point (WASH_BEND): the point moved across each wave's travel, into `out`. */
+export function washBent(x: number, z: number, out: [number, number] = [0, 0]): [number, number] {
+  let dx = 0;
+  let dz = 0;
+  for (const w of BEND_WAVES) {
+    const k = Math.hypot(w.kx, w.kz);
+    const lift = w.a * Math.sin(w.kx * x + w.kz * z + w.phase);
+    dx += (-w.kz / k) * lift;
+    dz += (w.kx / k) * lift;
+  }
+  out[0] = x + dx;
+  out[1] = z + dz;
+  return out;
 }
 
-/** The threatened wash's patches at a point: from THREAT_PATCH.low to 1, soft. */
+/** The bend's greatest height, all its waves at their crests together (world units). */
+const BEND_HEIGHT = WASH_BEND.reduce((a, b) => a + b, 0);
+
+/**
+ * A wash's blurred distances read where the bend puts each grid point (near an edge: elsewhere the
+ * distance itself), then each divided by its slope, taken from its neighbours on the grid, where the bend
+ * has stretched it below 1 (never by less than a third), so the bent edge rises as steeply as the
+ * straight one did; and towards hidden land (`hidden` at a grid point, 0 to 1) moved out by the bend's
+ * full height, so that it never draws a wash back from the mist (no unwashed band opens between the
+ * two; what it moves out lies under the mist).
+ */
+function bentFields(fields: readonly (Float32Array | null)[], rect: Rect, nx: number, nz: number, near: Uint8Array, hidden: Float32Array): (Float32Array | null)[] {
+  const p: [number, number] = [0, 0];
+  const bx = new Float32Array(nx * nz);
+  const bz = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!near[k]) continue;
+      washBent(rect.x0 + (i + 0.5) / FIELD_RES, rect.z0 + (j + 0.5) / FIELD_RES, p);
+      bx[k] = p[0];
+      bz[k] = p[1];
+    }
+  }
+  return fields.map((a) => {
+    if (!a) return null;
+    const read = new Float32Array(a);
+    for (let k = 0; k < read.length; k++) if (near[k]) read[k] = gridAt(a, rect, nx, nz, bx[k] as number, bz[k] as number);
+    const out = new Float32Array(read);
+    const step = 2 / FIELD_RES;
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (!near[k]) continue;
+        const gx = ((read[Math.min(nx - 1, i + 1) + j * nx] as number) - (read[Math.max(0, i - 1) + j * nx] as number)) / step;
+        const gz = ((read[i + Math.min(nz - 1, j + 1) * nx] as number) - (read[i + Math.max(0, j - 1) * nx] as number)) / step;
+        out[k] = (read[k] as number) / Math.min(1, Math.max(1 / 3, Math.hypot(gx, gz))) + (hidden[k] as number) * BEND_HEIGHT;
+      }
+    }
+    return out;
+  });
+}
+
+/** The threatened wash's patches at a point (its look's `patch`): from `low` to 1, soft. */
 export function threatPatch(x: number, z: number): number {
-  const n = turnedNoise(x, z, THREAT_PATCH.cells, SEED.patch) * 0.75 + turnedNoise(x, z, THREAT_PATCH.cells * 2.3, SEED.patch + 1) * 0.25;
-  const t = smoothstep(-0.25, 0.35, n);
-  return THREAT_PATCH.low + (1 - THREAT_PATCH.low) * t;
+  const { cells, low, soft } = threatLook().patch;
+  const n = turnedNoise(x, z, cells, SEED.patch) * 0.75 + turnedNoise(x, z, cells * 2.3, SEED.patch + 1) * 0.25;
+  const t = smoothstep(soft[0], soft[1], n);
+  return low + (1 - low) * t;
+}
+
+/** A grid of values (fieldGrid's points) read between its points at a world point, edges held. */
+function gridAt(a: Float32Array, rect: Rect, nx: number, nz: number, x: number, z: number): number {
+  const fx = Math.min(nx - 1, Math.max(0, (x - rect.x0) * FIELD_RES - 0.5));
+  const fz = Math.min(nz - 1, Math.max(0, (z - rect.z0) * FIELD_RES - 0.5));
+  const i = Math.min(nx - 2, Math.floor(fx));
+  const j = Math.min(nz - 2, Math.floor(fz));
+  const tx = fx - i;
+  const tz = fz - j;
+  const k = j * nx + i;
+  const a0 = (a[k] as number) + ((a[k + 1] as number) - (a[k] as number)) * tx;
+  const a1 = (a[k + nx] as number) + ((a[k + nx + 1] as number) - (a[k + nx] as number)) * tx;
+  return a0 + (a1 - a0) * tz;
 }
 
 export function smoothstep(e0: number, e1: number, v: number): number {
@@ -379,6 +477,22 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
   }
   const threat = anyThreat ? blurredBorder(map, (h) => state(h) === 'threatened', WASH_SIGMA) : null;
   const unsafe = anyUnsafe ? blurredBorder(map, (h) => state(h) === 'unsafe', WASH_SIGMA) : null;
+  // Where both lie, the land of either: where they meet the threatened wash is what the unsafe one
+  // leaves (so the two together cover the land with no seam and no unwashed wedge where they meet safe
+  // land), and towards safe land each has its own edge.
+  const either = threat && unsafe ? blurredBorder(map, (h) => state(h) !== 'safe', WASH_SIGMA) : null;
+  const look = threatLook();
+  // Where a wash may lie (near a region's outline, or within it), and how near hidden land is there.
+  const near = new Uint8Array(n);
+  const towardsHidden = new Float32Array(n);
+  const reachOut = -WASH_UNDER_MIST - WASH_REACH;
+  for (let k = 0; k < n; k++) {
+    if ((threat ? (threat[k] as number) : -MIST_REACH) > reachOut || (unsafe ? (unsafe[k] as number) : -MIST_REACH) > reachOut) {
+      near[k] = 1;
+      towardsHidden[k] = (washSpill(mist[k] as number) - WASH_SPILL) / (WASH_UNDER_MIST - WASH_SPILL);
+    }
+  }
+  const [bt, bu, bw] = bentFields([threat, unsafe, either], rect, nx, nz, near, towardsHidden);
   const data = new Uint8Array(n * 4);
   const crossings = riverCrossings(map, input.shown, input.rivers);
   const T: TongueShape = { ...TONGUE, ...input.tongue };
@@ -391,15 +505,25 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
       const x = rect.x0 + (i + 0.5) / FIELD_RES;
       const k = j * nx + i;
       data[k * 4] = encodeMist((mist[k] as number) + mistWobble(x, z));
-      const t = threat ? (threat[k] as number) : -MIST_REACH;
-      const u = unsafe ? (unsafe[k] as number) : -MIST_REACH;
-      const near = -WASH_UNDER_MIST - WASH_WOBBLE;
-      const ww = t > near || u > near ? washWobble(x, z) : 0;
-      // How far the wash spills: little between shown regions, more where hidden land lies (the
-      // mist's own field, blurred: no step where the two meet).
-      const spill = t > near || u > near ? washSpill(mist[k] as number) : WASH_SPILL;
-      if (t > near) data[k * 4 + 1] = Math.round(washEdge(t + ww, spill) * threatPatch(x, z) * 255);
-      if (u > near) data[k * 4 + 2] = Math.round(washEdge(u + ww, spill) * 255);
+      if (near[k]) {
+        // Read where the bend puts the point (bentFields); how far a wash spills: little between shown
+        // regions, more where hidden land lies (the mist's own field, blurred: no step where they meet).
+        const spill = washSpill(mist[k] as number);
+        const du = bu ? (bu[k] as number) : -MIST_REACH;
+        if (bt) {
+          // The threatened wash's share: the land of either less the unsafe land, both without their
+          // rims (towards safe land it is the threatened land's own edge; where the two meet, what the
+          // unsafe wash leaves; where unsafe land meets safe land, nothing), then its rim along the
+          // edge it shares with safe land, and its patches.
+          const dw = ((bw ?? bt)[k] as number);
+          // Held to the threatened land and a seam's width past it, so that no thin threatened line is
+          // left along an edge where unsafe land meets safe land (the two distances differ a little).
+          const share = Math.min(Math.max(0, washEdge(dw, spill, 0) - (unsafe ? washEdge(du, spill, 0) : 0)), washEdge((bt[k] as number) + WASH_SEAM, spill, 0));
+          data[k * 4 + 1] = Math.round(share * washRim(dw, look.rim, look.rimFade) * threatPatch(x, z) * 255);
+        }
+        const u = bu ? washEdge(du, spill) : 0;
+        data[k * 4 + 2] = Math.round(u * 255);
+      }
       let bump = 0;
       for (const c of crossings) {
         if (Math.abs(x - c.x) > reach || Math.abs(z - c.z) > reach) continue;
@@ -425,9 +549,14 @@ export function hiddenAt(f: GroundFields, x: number, z: number): boolean {
  * region's outline: from nothing at `spill` outside it to full at WASH_FULL inside, where its rim is
  * strongest (1), easing to WASH_INNER over WASH_RIM_FADE.
  */
-export function washEdge(d: number, spill: number = WASH_SPILL): number {
-  const rim = 1 - smoothstep(WASH_FULL, WASH_FULL + WASH_RIM_FADE, d);
-  return smoothstep(-spill, WASH_FULL, d) * (WASH_INNER + WASH_RIM * rim);
+export function washEdge(d: number, spill: number = WASH_SPILL, rim: number = WASH_RIM, rimFade: number = WASH_RIM_FADE): number {
+  const r = 1 - smoothstep(WASH_FULL, WASH_FULL + rimFade, d);
+  return smoothstep(-spill, WASH_FULL, d) * (1 - rim + rim * r);
+}
+
+/** A wash's rim at a blurred distance: 1 just inside its edge, easing to 1 − `rim` over `rimFade` (washEdge without its rise). */
+export function washRim(d: number, rim: number, rimFade: number): number {
+  return 1 - rim + rim * (1 - smoothstep(WASH_FULL, WASH_FULL + rimFade, d));
 }
 
 /** How far a wash spills past its outline at a point, from the mist's blurred field there: WASH_SPILL on shown land, WASH_UNDER_MIST towards hidden land. */
