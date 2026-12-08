@@ -96,8 +96,12 @@ describe('decision 194: the regions’ course never cuts land off', () => {
     let threats = 0;
     let postponed = 0;
     const heldRegions = new Set<RegionId>();
+    let closedIn = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       let named = 0;
+      // The land a member can stand on: land with a way home, and what of it stays not unsafe. From a new
+      // game, all of it; land that turns safe while every way to it is closed is not, until a way opens.
+      let standable = hasWayHome(statusesOf(newRtGame(seed).regions)).slice();
       for (const step of courseOf(seed, YEARS * 4)) {
         const after = statusesOf(step.course.regions);
         const fresh = step.course.regions.filter((r, k) => step.start[k]?.status === 'safe' && r.status === 'threatened').map((r) => r.id);
@@ -114,6 +118,11 @@ describe('decision 194: the regions’ course never cuts land off', () => {
           expect(cutOffBy(after, withStatus(after, { [r]: 'threatened' })).length, `${at}, ${r}`).toBeGreaterThan(0);
           heldRegions.add(r);
         }
+        // Nobody is ever sealed in: land a member can stand on still has a way home after the season's end.
+        const way = hasWayHome(after);
+        standable = standable.map((x, h) => (x && after[REGION_OF[h] as RegionId] !== 'unsafe') || (way[h] as boolean));
+        expect(standable.filter((x, h) => x && !way[h]), at).toEqual([]);
+        if (way.some((x, h) => !x && LAND[h] === true && after[REGION_OF[h] as RegionId] !== 'unsafe')) closedIn++;
         holds += step.course.heldBack.length;
         threats += fresh.length;
         if (step.course.named) named++;
@@ -127,6 +136,8 @@ describe('decision 194: the regions’ course never cuts land off', () => {
     expect(threats).toBeGreaterThan(SEEDS * 90);
     expect([...heldRegions].sort()).toEqual(['eastern_plain', 'far_uplands', 'lower_river', 'river_bend', 'upper_river']);
     expect(postponed).toBeGreaterThan(0);
+    // Land that is not unsafe and has no way home is still seen, where it turned safe while closed in.
+    expect(closedIn).toBeGreaterThan(0);
   });
 
   it('gives the same course for the same seed, twice', () => {
