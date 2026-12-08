@@ -149,6 +149,8 @@ interface PlotModel {
   readonly shown: Uint8Array | null;
   /** Per hex, how often its piece has changed with what is shown (`showPlots`). */
   readonly versions: Uint32Array;
+  /** The weights before each area pass and after the last (AREA_PASSES + 1 of them), so the next model measures again only the pieces whose land changed. */
+  readonly passes: readonly Float64Array[];
 }
 
 const models = new WeakMap<GameMap, PlotModel>();
@@ -181,7 +183,7 @@ export function showPlots(map: GameMap, shown: (hex: number) => boolean): readon
     models.set(map, { ...old, shown: mask });
     return [];
   }
-  const next = buildModel(map, mask, old.versions);
+  const next = buildModel(map, mask, old.versions, old);
   // A piece's outline is made from the kinds of the hexes up to two rings round the point (in the
   // bent plane) and the weights of the fields among them; its weight from its own area. A field
   // whose neighbourhood out to PIECE_REACH rings changed in kind, or whose weight or a near field's
@@ -287,7 +289,7 @@ function plotModel(map: GameMap): PlotModel {
 }
 
 /** The plots of a map for the hexes `shown` (null: all), set as the map's from now on. */
-function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Array): PlotModel {
+function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Array, old: PlotModel | null = null): PlotModel {
   const n = map.cols * map.rows;
   const kind = new Int8Array(n).fill(-1);
   for (const h of map.hexes) {
@@ -318,16 +320,35 @@ function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Arra
     // The radius of its land towards open land: about a hex's, more where it gives land up elsewhere.
     weight[i] = PLOT_RADIUS + (open > 0 ? Math.min(PLOT_SPILL, (given * PLOT_KEEP) / open) : 0);
   }
-  const model = { cols: map.cols, rows: map.rows, kind, weight, near, shown, versions };
+  const passes: Float64Array[] = [];
+  const model = { cols: map.cols, rows: map.rows, kind, weight, near, shown, versions, passes };
   models.set(map, model);
+  // Only a piece whose land within AREA_DEPENDS rings changed (a hex's kind, or a weight before this
+  // pass) measures to another area: the others take the old model's step for the pass as it was, so
+  // the result is the same as measuring every piece again (tests/unit/render/rebuild.test.ts).
+  const reuse = old && old.cols === map.cols && old.rows === map.rows && old.passes.length === AREA_PASSES + 1 ? old : null;
+  const kindMoved = new Uint8Array(n);
+  if (reuse) for (let i = 0; i < n; i++) kindMoved[i] = kind[i] !== reuse.kind[i] ? 1 : 0;
   // The warp's wander makes some pieces larger and some smaller: measure each and move its line
-  // towards open land in or out by the difference, twice.
+  // towards open land in or out by the difference.
   const p = newPlotPoint();
   for (let pass = 0; pass < AREA_PASSES; pass++) {
+    passes.push(weight.slice());
+    let dirty: Uint8Array | null = null;
+    if (reuse) {
+      const before = reuse.passes[pass] as Float64Array;
+      const moved: number[] = [];
+      for (let i = 0; i < n; i++) if (kindMoved[i] || weight[i] !== before[i]) moved.push(i);
+      dirty = ringsAround(map.cols, map.rows, moved, AREA_DEPENDS);
+    }
     const change: [number, number][] = [];
     for (const h of map.hexes) {
       const i = h.row * map.cols + h.col;
       if (kind[i] !== 1) continue;
+      if (reuse && dirty && !dirty[i]) {
+        change.push([i, ((reuse.passes[pass + 1] as Float64Array)[i] as number) - ((reuse.passes[pass] as Float64Array)[i] as number)]);
+        continue;
+      }
       ring(h.col, h.row, nb);
       let open = 0;
       for (let j = 0; j < 6; j++) if (at(nb[j * 2] as number, nb[j * 2 + 1] as number) === 0) open++;
@@ -337,6 +358,7 @@ function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Arra
     }
     for (const [i, dw] of change) weight[i] = (weight[i] as number) + dw;
   }
+  passes.push(weight.slice());
   return model;
 }
 
@@ -346,6 +368,33 @@ function buildModel(map: GameMap, shown: Uint8Array | null, versions: Uint32Arra
  * than a circle's 0.9; three passes of 0.9 before the third round of step 24).
  */
 const AREA_PASSES = 4;
+/** How many rings round a piece's hex the land that its area depends on reaches: its outline lies within about a hex and a quarter of its middle (PLOT_REACH and the bound), and a point of the outline is shaped by the kinds two rings round it and the weights of the fields among them. */
+const AREA_DEPENDS = 4;
+
+/** The hexes within `rings` rings of any of `from` (indices into a cols × rows grid). */
+function ringsAround(cols: number, rows: number, from: readonly number[], rings: number): Uint8Array {
+  const out = new Uint8Array(cols * rows);
+  const nb = new Int32Array(12);
+  let front = [...from];
+  for (const i of front) out[i] = 1;
+  for (let r = 0; r < rings && front.length > 0; r++) {
+    const grown: number[] = [];
+    for (const k of front) {
+      ring(k % cols, Math.floor(k / cols), nb);
+      for (let j = 0; j < 6; j++) {
+        const c = nb[j * 2] as number;
+        const rr = nb[j * 2 + 1] as number;
+        if (c < 0 || rr < 0 || c >= cols || rr >= rows) continue;
+        const m = rr * cols + c;
+        if (out[m]) continue;
+        out[m] = 1;
+        grown.push(m);
+      }
+    }
+    front = grown;
+  }
+  return out;
+}
 const AREA_GAIN = 1.25;
 const HEX_AREA = Math.sqrt(3) / 2;
 const HEX_SIDE = 1 / Math.sqrt(3);
