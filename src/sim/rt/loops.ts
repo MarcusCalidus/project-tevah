@@ -124,7 +124,8 @@ function nearestByWay(w: Working, m: WorkingMember, here: number, candidates: re
   return nearestWithTicks(w, m, here, candidates)?.hex ?? null;
 }
 
-function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
+/** `nearestByWay` with the ticks it counts (the way's, or the line's); also the outlook's choice of the next piece of a zone (outlook.ts). */
+export function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
   const net = networkFor(w, m);
   const land = straightLand(w, m);
   let best: { hex: number; ticks: number } | null = null;
