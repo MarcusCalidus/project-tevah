@@ -85,18 +85,27 @@ function stillTrue(view: RtView, e: TickedEvent): boolean {
   }
 }
 
-/** Whether an event's notice asks the player for something (and so never gives way to newer ones). */
-const asks = (e: TickedEvent): boolean => e.event.id === 'tools_worn';
+/**
+ * Whether an event's notice holds its place whatever comes after it: one that asks the player for something (worn tools), and one that
+ * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed.
+ */
+const holds = (e: TickedEvent, opened: ReadonlySet<string>): boolean => e.event.id === 'tools_worn' || (isTextEvent(e.event) && !opened.has(eventNoticeId(e)));
 
 /**
  * The events whose notices stand, in order: those of the kinds told in a notice that are not dismissed and still true; beyond `MAX_PLAIN`
- * plain ones, the oldest plain ones give way, except the one that holds the focus.
+ * plain ones, the oldest plain ones give way, except the one that holds the focus. `opened` holds the notices whose text was opened.
  */
-export function eventNotices(view: RtView, events: readonly TickedEvent[], dismissed: ReadonlySet<string>, focused: string | null = null): readonly TickedEvent[] {
+export function eventNotices(
+  view: RtView,
+  events: readonly TickedEvent[],
+  dismissed: ReadonlySet<string>,
+  focused: string | null = null,
+  opened: ReadonlySet<string> = new Set(),
+): readonly TickedEvent[] {
   const standing = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
-  let over = standing.filter((e) => !asks(e)).length - MAX_PLAIN;
+  let over = standing.filter((e) => !holds(e, opened)).length - MAX_PLAIN;
   return standing.filter((e) => {
-    if (over <= 0 || asks(e) || eventNoticeId(e) === focused) return true;
+    if (over <= 0 || holds(e, opened) || eventNoticeId(e) === focused) return true;
     over--;
     return false;
   });
@@ -112,6 +121,8 @@ export interface NoticeInputs {
   readonly failureSeen: HeldFailure | null;
   /** The id of the notice that holds the focus, if one does. */
   readonly focused: string | null;
+  /** The notices whose text the player has opened; none when left out. */
+  readonly opened?: ReadonlySet<string>;
 }
 
 export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
@@ -159,14 +170,15 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
     list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [dismiss] });
   }
-  for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused)) {
+  for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused, input.opened)) {
     const found = eventLine(ticked.event);
     if (!found) continue;
     const actions: NoticeModel['actions'][number][] = [];
     if (isTextEvent(ticked.event)) actions.push({ action: { kind: 'read', event: ticked }, label: said('ui.rt.notice.open_text') });
     if (ticked.event.id === 'tools_worn') actions.push({ action: { kind: 'smith', set: ticked.event.params['set'] as ToolSet }, label: said('ui.rt.notice.tools_go') });
     actions.push(dismiss);
-    list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.line, named: [], actions });
+    // An event with no line of its own (the yearly reminder, the smith's offer) shows its heading once, and no second line.
+    list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.titleOnly ? null : found.line, named: [], actions });
   }
   return list;
 }
@@ -241,7 +253,11 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
       if (!entry || entry.key !== key) {
         const node = render(model, prefix);
         const focused = entry && document.activeElement instanceof HTMLElement && entry.node.contains(document.activeElement) ? document.activeElement.dataset['focus'] : undefined;
-        if (entry) entry.node.replaceWith(node);
+        if (entry) {
+          // The node drawn again takes the old one's place, also as the place the next notice goes before.
+          if (before === entry.node) before = node;
+          entry.node.replaceWith(node);
+        }
         entry = { node, key };
         shownHere.set(model.id, entry);
         if (focused) node.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });

@@ -101,6 +101,8 @@ export interface RtUiState {
   question: Question | null;
   /** The last refusal in words, shown at the edge until it is dismissed (kept as keys, so that it follows a change of language). */
   refusal: Said | null;
+  /** The notices of a text the player has opened (`eventNoticeId`): until then such a notice never gives way to newer ones. */
+  opened: Set<string>;
   /** The failure whose panel the player closed by staying where the game went back to (`failureId`); it stays held until time runs again. */
   failureSeen: string | null;
   /** The pause panels that were closed, by the pause they belong to (`pauseId`). */

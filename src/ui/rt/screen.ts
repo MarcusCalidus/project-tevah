@@ -114,6 +114,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     popover: null,
     question: null,
     refusal: null,
+    opened: new Set(),
     failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
@@ -206,6 +207,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         });
         return;
       case 'read':
+        ui.opened.add(notice.id);
         ctx.open(() => (ui.reading = action.event));
         return;
       case 'smith': {
@@ -334,9 +336,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       dismissed: ui.dismissed,
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
+      opened: ui.opened,
     };
     // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
-    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused).map(eventNoticeId));
+    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused, ui.opened).map(eventNoticeId));
     ui.events = ui.events.filter((e) => standing.has(eventNoticeId(e)));
     return { ...inputs, events: ui.events };
   }
