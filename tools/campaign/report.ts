@@ -43,7 +43,8 @@ export function summarize(strategy: string, runs: readonly RunRecord[]): Strateg
     yearMin: minOf(years),
     yearMedian: median(years),
     yearMax: maxOf(years),
-    smithVisits: runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0),
+    // Whole for the season engine; for the engine in ticks member-seasons are member-ticks ÷ 300, so round to two places.
+    smithVisits: Math.round(runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0) * 100) / 100,
     failures,
     thirds: [0, 1, 2].map((t) => summarizeThird(bands, t)),
     bands: summarizeBands(bands),
