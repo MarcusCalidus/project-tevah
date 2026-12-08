@@ -1,0 +1,498 @@
+/*
+ * The title and the menu (src/ui/title/screen.ts): the title's picture behind a plaque of plaster with a fired-clay rim and a reed
+ * crown, the language and sound switches as clay pills over the sky, and the menu's plaque on the calm ground of the other screens.
+ * Colours are the palette's variables and the interface's tokens (src/ui/play/play.css); no colour literal here. Every selector starts
+ * at `.aside-title`, so that it wins over the shared frames (frames.css), whatever order the sheets arrive in.
+ *
+ * Where the plaque stands and where the picture is cut come from `backdropLayout` (backdrop.ts), as custom properties on the root:
+ * `--room-left`, `--room-top`, `--room-width`, `--room-height`, `--band-height` and `--edge`, and `data-layout` (`side`, `band`, `menu`).
+ * The picture comes up over 0.6 s once decoded, or stands at once (`data-picture="ready"`); nothing moves for reduced motion.
+ */
+
+/* ---- The root ---- */
+.aside-screen.aside-title {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+/* A plain ground of the palette while the picture decodes, near its own middle tone, so that it comes up without a jump in lightness. */
+.aside-screen.aside-title[data-mode='start'] {
+  background: var(--tevah-hill-shade);
+}
+
+.aside-screen.aside-title[data-layout='band'] {
+  background-color: var(--tevah-sand);
+}
+
+/* ---- The picture ---- */
+.aside-title .title-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--tevah-hill-shade);
+}
+
+.aside-title[data-layout='band'] .title-backdrop {
+  bottom: auto;
+  height: var(--band-height);
+}
+
+.aside-title .title-backdrop-image,
+.aside-title .title-backdrop .title-picture-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.aside-title .title-backdrop-image {
+  opacity: 0;
+}
+
+.aside-title .title-backdrop[data-picture='ready'] .title-backdrop-image {
+  opacity: 1;
+}
+
+.aside-title .title-backdrop[data-picture='shown'] .title-backdrop-image {
+  opacity: 1;
+  transition: opacity 0.6s ease-out;
+}
+
+/* Over the picture while the credits stand: a calm, darker veil that comes and goes over half a second. */
+.aside-title .title-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--tevah-dusk) 46%, transparent);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.aside-title[data-credits='open'] .title-backdrop::after {
+  opacity: 1;
+}
+
+/* ---- Where the plaque stands ---- */
+.aside-title .title-stage {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.aside-title[data-layout='side'] .title-stage,
+.aside-title[data-layout='band'] .title-stage {
+  left: var(--room-left);
+  top: var(--room-top);
+  width: var(--room-width);
+  height: var(--room-height);
+}
+
+.aside-title[data-layout='band'] .title-stage {
+  justify-content: flex-start;
+}
+
+/* The menu: the plaque at the left as on the title, on the calm ground; a window taller than wide sets it under the switches. */
+.aside-title[data-layout='menu'] .title-stage {
+  left: max(12px, env(safe-area-inset-left));
+  top: max(10px, env(safe-area-inset-top));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: clamp(16rem, 46vw, 30rem);
+}
+
+@media (min-width: 1100px) {
+  .aside-title[data-layout='menu'] .title-stage {
+    left: 0;
+    right: 0;
+    width: min(30rem, calc(100% - 24px));
+    margin: 0 auto;
+  }
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .aside-title[data-layout='menu'] .title-stage {
+    left: 0;
+    right: 0;
+    top: 72px;
+    width: min(30rem, calc(100% - 24px));
+    margin: 0 auto;
+    justify-content: flex-start;
+  }
+}
+
+/* ---- The plaque ---- */
+.aside-title .title-plaque {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--tevah-ink);
+  background: var(--ui-plaster);
+  border: 5px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 3px var(--ui-lip), 0 4px 0 var(--ui-rim-deep), 0 14px 30px var(--ui-shadow);
+}
+
+.aside-title .title-crown {
+  flex: 0 0 auto;
+  height: 12px;
+  background: var(--ui-reed);
+  border-bottom: 3px solid var(--ui-rim);
+}
+
+.aside-title .title-plaque .aside-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.aside-title .title-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aside-title .title-intro h1 {
+  font-family: var(--font-text);
+  font-size: clamp(1.5rem, 1rem + 1.4vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.aside-title .title-intro .menu-heading {
+  font-family: var(--font-text);
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  color: var(--p-terra);
+}
+
+/* A beam with a hollow diamond near its start: one line, no cross. */
+.aside-title .title-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aside-title .title-rule::before,
+.aside-title .title-rule::after {
+  content: '';
+  height: 2px;
+  border-radius: 2px;
+}
+
+.aside-title .title-rule::before {
+  flex: 0 0 24px;
+  background: var(--p-terra);
+}
+
+.aside-title .title-rule::after {
+  flex: 1 1 auto;
+  background: color-mix(in srgb, var(--ui-rim) 55%, transparent);
+}
+
+.aside-title .title-rule-mark {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--p-terra);
+  transform: rotate(45deg);
+}
+
+/* What is so: the prototype notice, the saved game, the saving's state and a refusal, in one note. */
+.aside-title .title-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--tevah-parchment-pale);
+  border-left: 6px solid var(--ui-rim);
+  border-radius: 8px 6px 6px 8px;
+}
+
+.aside-title .title-status .aside-notice {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.aside-title .title-status .prototype-notice {
+  font-weight: 700;
+}
+
+.aside-title .title-status .is-refusal {
+  padding-left: 8px;
+  border-left: 4px solid var(--p-terra);
+}
+
+.aside-title .title-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aside-title .title-choices .aside-actions {
+  gap: 8px;
+}
+
+.aside-title .title-choices .aside-button {
+  min-height: 48px;
+  padding: 6px 16px;
+  text-align: left;
+}
+
+.aside-title .title-choices .aside-button.is-main {
+  min-height: 54px;
+  font-size: 1.08em;
+}
+
+/* The notes and the credits: side by side where both fit, else one under the other. Never a second such row: no four corners meet. */
+.aside-title .aside-actions.is-pair {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.aside-title .aside-actions.is-pair > .aside-button {
+  flex: 1 1 8rem;
+  text-align: center;
+  /* A word is never broken here: where the two do not fit side by side, the row wraps. */
+  overflow-wrap: normal;
+  min-width: min-content;
+}
+
+.aside-title .title-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-top: 4px;
+  border-top: 2px solid color-mix(in srgb, var(--ui-rim) 35%, transparent);
+  font-size: max(12px, 0.86em);
+}
+
+.aside-title .title-foot .aside-link {
+  font-weight: 700;
+}
+
+/* ---- The switches: clay pills at the top right, over the sky ---- */
+.aside-title .title-switches {
+  position: absolute;
+  z-index: 2;
+  top: max(var(--edge, 12px), env(safe-area-inset-top));
+  right: max(var(--edge, 12px), env(safe-area-inset-right));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.aside-title[data-layout='band'] .title-switches {
+  top: calc(var(--band-height) + 8px);
+  left: 0;
+  right: 0;
+  justify-content: center;
+}
+
+.aside-title[data-layout='menu'] .title-switches {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+}
+
+.aside-title .title-switches .language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 3px;
+  background: var(--ui-plaster);
+  border: 3px solid var(--ui-rim);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--ui-lip), 0 3px 0 var(--ui-rim-deep), 0 8px 16px var(--ui-shadow);
+}
+
+.aside-title .title-switches .aside-button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+
+.aside-title .title-switches .language-switch .aside-button {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.aside-title .title-switches .language-switch .aside-button:hover {
+  background: var(--ui-clay-hover);
+}
+
+.aside-title .title-switches .sound-switch {
+  min-height: 50px;
+  background: var(--ui-plaster);
+  border: 3px solid var(--ui-rim);
+  box-shadow: inset 0 0 0 2px var(--ui-lip), 0 3px 0 var(--ui-rim-deep), 0 8px 16px var(--ui-shadow);
+}
+
+.aside-title .title-switches .aside-button[aria-pressed='true'] {
+  color: var(--tevah-paper);
+  background: var(--p-terra);
+  border-color: var(--ui-fired-deep);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tevah-paper) 22%, transparent);
+}
+
+.aside-title .title-switches .sound-switch[aria-pressed='true'] {
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tevah-paper) 22%, transparent), 0 3px 0 var(--ui-fired-deep), 0 8px 16px var(--ui-shadow);
+}
+
+/* ---- Wide and high windows: more room ---- */
+@media (min-width: 960px) and (min-height: 600px) {
+  .aside-title .title-plaque .aside-body {
+    gap: 16px;
+    padding: 20px 24px 14px;
+  }
+
+  .aside-title .title-choices .aside-button {
+    min-height: 52px;
+  }
+
+  .aside-title .title-choices .aside-button.is-main {
+    min-height: 58px;
+  }
+}
+
+/* ---- A narrow plaque (the tablet's, and the phone's): tighter, so that it holds its lines without scrolling where the window is high ---- */
+.aside-title .title-stage {
+  container: plaque / inline-size;
+}
+
+@container plaque (max-width: 340px) {
+  .aside-title .title-plaque .aside-body {
+    gap: 10px;
+    padding: 12px 14px 10px;
+  }
+
+  .aside-title .title-intro h1 {
+    font-size: 1.6rem;
+  }
+
+  .aside-title .title-choices .aside-button,
+  .aside-title .title-choices .aside-button.is-main {
+    min-height: 48px;
+  }
+
+  .aside-title .title-choices .aside-button.is-main {
+    min-height: 52px;
+  }
+
+  .aside-title .aside-actions.is-pair > .aside-button {
+    flex-basis: 6rem;
+    padding: 4px 8px;
+  }
+}
+
+/* ---- Low windows (the phone held sideways): the same plaque, tighter ---- */
+@media (max-height: 500px) {
+  .aside-title .title-plaque {
+    border-width: 4px;
+  }
+
+  .aside-title .title-crown {
+    height: 8px;
+    border-bottom-width: 2px;
+  }
+
+  .aside-title .title-plaque .aside-body {
+    gap: 8px;
+    padding: 8px 10px 6px;
+    font-size: 0.8125rem;
+  }
+
+  .aside-title .title-intro {
+    gap: 4px;
+  }
+
+  .aside-title .title-intro h1 {
+    font-size: 1.25rem;
+  }
+
+  .aside-title .title-status {
+    padding: 5px 8px;
+    gap: 2px;
+    border-left-width: 4px;
+    line-height: 1.25;
+  }
+
+  .aside-title .title-choices,
+  .aside-title .title-choices .aside-actions {
+    gap: 6px;
+  }
+
+  .aside-title .title-choices .aside-button,
+  .aside-title .title-choices .aside-button.is-main {
+    min-height: 44px;
+    padding: 4px 12px;
+    font-size: 1em;
+  }
+
+  .aside-title .title-switches {
+    gap: 6px;
+  }
+
+  .aside-title .title-switches .language-switch {
+    padding: 2px;
+    border-width: 2px;
+  }
+
+  .aside-title .title-switches .aside-button {
+    padding: 0 11px;
+  }
+
+  .aside-title .title-switches .sound-switch {
+    min-height: 44px;
+    border-width: 2px;
+  }
+}
+
+/* A narrow window: the pills keep to one row. */
+@media (max-width: 420px) {
+  .aside-title .title-switches {
+    gap: 4px;
+  }
+
+  .aside-title .title-switches .aside-button {
+    padding: 0 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aside-title .title-backdrop-image,
+  .aside-title .title-backdrop::after {
+    transition: none !important;
+  }
+}
+
+/* A phone held upright shows only the request to turn it. */
+@media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {
+  .aside-screen.aside-title {
+    display: none;
+  }
+}

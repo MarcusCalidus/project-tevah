@@ -1,0 +1,207 @@
+/*
+ * The credits (src/ui/credits/screen.ts), opened in the title's place: a reed header with "Back" and the heading, and one sheet of
+ * plaster that scrolls inside itself, holding one column of rows (each row its own box, the gaps between them only horizontal, so no
+ * four corners meet). Colours are the palette's variables and the interface's tokens; no colour literal, no icon, no logo.
+ */
+.aside-title .title-credits {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.aside-title .credits-head,
+.aside-title .credits-scroll {
+  box-sizing: border-box;
+  width: min(52rem, 100%);
+  margin: 0 auto;
+}
+
+.aside-title .credits-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--ui-reed);
+  border: 5px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 2px var(--ui-lip), 0 4px 0 var(--ui-rim-deep), 0 12px 24px var(--ui-shadow);
+}
+
+.aside-title .credits-head h1 {
+  min-width: 0;
+  font-family: var(--font-text);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.aside-title .credits-back {
+  flex: 0 0 auto;
+}
+
+.aside-title .credits-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 22px 26px 26px;
+  background: var(--ui-plaster-calm);
+  border: 6px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 3px var(--ui-lip), 0 5px 0 var(--ui-rim-deep), 0 16px 32px var(--ui-shadow);
+}
+
+.aside-title .credits-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.aside-title .credits-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  background: var(--tevah-parchment-pale);
+  border: 2px solid color-mix(in srgb, var(--ui-rim) 40%, transparent);
+  border-left: 7px solid var(--p-terra);
+  border-radius: 10px 8px 8px 10px;
+}
+
+.aside-title .credits-notice p {
+  font-family: var(--font-text);
+  line-height: 1.5;
+}
+
+.aside-title .credits-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A heading in small capitals with one line running on to its right. */
+.aside-title .credits-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  color: var(--p-terra);
+}
+
+.aside-title .credits-section > .credits-heading::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ui-rim) 42%, transparent);
+}
+
+.aside-title .credits-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aside-title .credits-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px 4px;
+  background: var(--ui-plaster);
+  border: 2px solid color-mix(in srgb, var(--ui-rim) 45%, transparent);
+  border-radius: var(--ui-r-small);
+}
+
+.aside-title .credits-row.is-own {
+  padding-bottom: 10px;
+  font-family: var(--font-text);
+}
+
+.aside-title .credits-what {
+  font-weight: 700;
+}
+
+.aside-title .credits-what:not(:first-child) {
+  margin-top: 6px;
+}
+
+.aside-title .credits-by,
+.aside-title .credits-used,
+.aside-title .credits-changed {
+  font-family: var(--font-text);
+  color: var(--tevah-soil-deep);
+}
+
+.aside-title .credits-used {
+  font-size: 0.92em;
+}
+
+.aside-title .credits-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+}
+
+.aside-title .credits-links .aside-link {
+  font-weight: 700;
+}
+
+.aside-title .credits-licence {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.aside-title .credits-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding-top: 8px;
+  border-top: 2px solid color-mix(in srgb, var(--ui-rim) 35%, transparent);
+  font-family: var(--font-text);
+}
+
+@media (max-height: 500px) {
+  .aside-title .title-credits {
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .aside-title .credits-head {
+    padding: 4px 10px;
+    border-width: 4px;
+  }
+
+  .aside-title .credits-head h1 {
+    font-size: 1.2rem;
+  }
+
+  .aside-title .credits-scroll {
+    gap: 14px;
+    padding: 12px 14px 16px;
+    border-width: 4px;
+  }
+
+  .aside-title .credits-sheet {
+    gap: 14px;
+  }
+
+  .aside-title .credits-notice {
+    padding: 8px 12px;
+  }
+}
