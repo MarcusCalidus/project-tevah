@@ -558,13 +558,22 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
 
   if (pitchLeft > 0) {
     const tarKnown = sight.learned('tar_boiling');
+    // `hull_coating` is learned only by boiling and coating, and nobody coats before it is learned: once the coating is
+    // the current stage or the next and it is not learned, the tar's line keeps one member each at gathering, hauling
+    // and boiling, though the pitch is all there, so that it is practised (measured: seeds 32, 42 and 57, 2026-12-08,
+    // with the tar's work at three times tier 1's, all 480 pitch boiled by year 30 before the focus could be on it, no
+    // pitch worker after, and the ark waited at the coating until year 70).
+    const open = v.stages.filter((s) => !s.finished);
+    const k = Math.max(0, open.findIndex((s) => s.stage === v.currentStage));
+    const practise = tarKnown && !sight.learned('hull_coating') && open.slice(k, k + 2).some((s) => s.stage === 'coating');
+    const atLeast = (role: RtRoleId, n: number) => add(role, practise ? Math.max(n, 1) : n);
     if (tarKnown) {
       const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
-      add('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0));
+      atLeast('pitch_worker', Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0));
       const tarHaul = perHaul(chosenPit);
-      if (tarHaul !== null) add('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / tarHaul);
+      if (tarHaul !== null) atLeast('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / tarHaul);
     }
-    if (pit !== null) add('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR));
+    if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR));
   }
   if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
   return { work, wood, pit };
@@ -770,6 +779,11 @@ function heldMembers(view: RtView): ReadonlySet<MemberId> {
   return listed;
 }
 
+/** Everybody an alert lists: whom the player of `ignore_threat` leaves as they are. */
+function listedMembers(view: RtView): ReadonlySet<MemberId> {
+  return new Set<MemberId>(view.alerts.flatMap((a) => a.members));
+}
+
 class Player {
   private readonly memory: Memory;
 
@@ -784,9 +798,12 @@ class Player {
     const careless = this.memory.careless;
     const sight = new Sight(view, this.memory.avoid);
     this.measureCrop(sight);
-    // The alerts first (rules section 11); the careless policy `ignore_threat` leaves them unanswered and holds nobody.
+    // The alerts first (rules section 11). The careless policy `ignore_threat` leaves them unanswered: it recalls nobody,
+    // and leaves everybody an alert lists as they are, as the careful player does while a recall brings them home, so
+    // that nobody is moved out by a new role or zone either (`listedMembers`). A member who is inside works on there
+    // (rules section 5).
     const recalls = careless === 'threat' ? [] : planRecall(view);
-    const held = careless === 'threat' ? new Set<MemberId>() : heldMembers(view);
+    const held = careless === 'threat' ? listedMembers(view) : heldMembers(view);
     // Roles before errands: giving a role ends an errand, giving an errand keeps the role (rules section 6).
     const busy = new Set<MemberId>(view.members.filter((m) => m.order !== null).map((m) => m.id));
     const actions: RtAction[] = [
@@ -1162,7 +1179,7 @@ function careless(name: string, rule: Careless, description: string): PolicyDef 
  */
 export const CARELESS: readonly PolicyDef[] = [
   careless('careless_design', 'design', 'The hull with its corners cut (every parameter of the section off the commanded value) until the frame is checked: design_mismatch.'),
-  careless('ignore_threat', 'threat', 'No alert answered: nobody recalled, nobody held: member_in_danger.'),
+  careless('ignore_threat', 'threat', 'No alert answered: nobody recalled, and everybody an alert lists left as they are: member_in_danger.'),
   careless('no_worship', 'worship', 'The worship evening never arranged (rest days on): unity_lost.'),
   careless('few_farmers', 'farmers', 'One farmer on one field, whatever the year needs: food_out.'),
 ];
