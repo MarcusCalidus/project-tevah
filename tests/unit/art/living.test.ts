@@ -147,6 +147,9 @@ function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string)
     // Since step 24 a member on a field's hex may stand on its piece's edge (bound or headland), never on a bank or the rows.
     const bound = map.hexes[p.hex]?.terrain === 'field' && onFieldEdge(map, p.x, p.y);
     if (!bound) expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
+    // Never on the rows, measured from the ground as painted: on a plot's soil only where no furrow is
+    // drawn yet (the headland), whatever onFieldEdge says (fault 5 of the review of step 24).
+    if (s.mat === MAT.soil) expect(Math.abs(s.aux), `${what}: ${p.member} ${p.doing} on a furrow`).toBe(0);
     for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${what}: ${p.member} and ${q.member}`).toBeGreaterThanOrEqual(0.04);
     if (p.hex === map.home) {
       for (const b of home.buildings) {

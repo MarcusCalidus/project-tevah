@@ -27,6 +27,7 @@ import {
   WAY_BESIDE,
   WIDE_MIN,
   wornWays,
+  ZONE_EDGE,
   ZONE_HALF_WIDTH,
   ZONE_PX,
   zoneDabPattern,
@@ -402,15 +403,18 @@ describe('the zone mark', () => {
     expect(DAB_MIN).toBeLessThan(DAB_MAX);
   });
 
-  it(`is slight: at most ${ZONE_PX.max} px wide on the screen close up and ${ZONE_PX.min} px far out, and fainter close up than far`, () => {
+  it('is slight: at most 9 px wide on the screen close up and 4 px far out, and fainter close up than far', () => {
+    // The limits as numbers (decision 176's outline, widened in the cure round of step 24 from 3 to 7 px).
+    expect(ZONE_PX).toEqual({ min: 4, max: 9 });
+    expect(ZONE_HALF_WIDTH).toBe(0.017);
     // CSS pixels per world unit at 1440×900 at zoom 0, 0.53 and 1 (the planning view), and at 844×390.
     for (const [ppu, want] of [
-      [866, ZONE_PX.max],
-      [219, 2 * ZONE_HALF_WIDTH * 219],
-      [57, ZONE_PX.min],
-      [572, ZONE_PX.max],
-      [98, ZONE_PX.min],
-      [26.7, ZONE_PX.min],
+      [866, 9],
+      [219, 2 * 0.017 * 219],
+      [57, 4],
+      [572, 9],
+      [98, 4],
+      [26.7, 4],
     ] as const) {
       const px = 2 * zoneHalfWidth(ppu) * ppu;
       expect(px, `${ppu}`).toBeCloseTo(want, 6);
@@ -647,8 +651,13 @@ describe('the zone mark', () => {
       const a = col.getW(i);
       expect(a).toBeGreaterThanOrEqual(0);
       expect(a).toBeLessThanOrEqual(1);
-      // Five rows across: the two edges are clear.
-      if (i % 5 === 0 || i % 5 === 4) expect(a).toBe(0);
+      // Nine rows across: the two outer ones are clear; the next ones in are the faint darker edge.
+      if (i % 9 === 0 || i % 9 === 8) expect(a).toBe(0);
+      if (i % 9 === 1 || i % 9 === 7) {
+        expect(a).toBeLessThanOrEqual(ZONE_EDGE.alpha + 1e-6);
+        expect(col.getX(i)).toBeCloseTo(ZONE_EDGE.shade, 6);
+      }
+      if (i % 9 >= 2 && i % 9 <= 6) expect(col.getX(i)).toBe(1);
       if (a > 0.05 && a < 0.95) middling++;
     }
     expect(middling).toBeGreaterThan(col.count / 4);
@@ -752,6 +761,25 @@ describe('the flat diamonds and the ark’s outline in the planning view', () =>
 });
 
 describe('the aim’s and the member’s diamonds together', () => {
+  it('cuts the outline again only when the land or the mist changed: a view’s path may refresh many times a second', () => {
+    const view = playerView(fixtureState('early'));
+    const marks = new GroundMarks(heights, 0, zoneGround(map, view));
+    marks.setCamera(0, 219);
+    marks.setZone({ centre: hexCentre(map, map.home), reach: 0.8, seed: 7 });
+    const cuts = marks.cuts;
+    const built = marks.built;
+    for (let i = 0; i < 20; i++) marks.refresh(zoneGround(map, playerView(fixtureState('early'))), false);
+    expect(marks.cuts).toBe(cuts);
+    expect(marks.built).toBe(built);
+    // Land explored: cut again.
+    marks.refresh(zoneGround(map, playerView(fixtureState('midgame'))), false);
+    expect(marks.cuts).toBe(cuts + 1);
+    // The land's shape changed: cut again even with the same flags.
+    marks.refresh(zoneGround(map, playerView(fixtureState('midgame'))), true);
+    expect(marks.cuts).toBe(cuts + 2);
+    marks.dispose();
+  });
+
   it('the aim’s diamond fades out where it would lie on the member’s (their sides would cross at right angles), and comes back when they part', () => {
     const marks = new GroundMarks(heights, 0, everywhere);
     marks.setCamera(0, 219);
@@ -762,6 +790,16 @@ describe('the aim’s and the member’s diamonds together', () => {
     marks.step(1, true);
     const aim = marks.parts.aim;
     expect(aim.draped.visible).toBe(false);
+    // Shown apart, then moved onto the member's: gone at once, not over a fade (their sides would cross meanwhile).
+    marks.setAim({ x: home.x + 0.6, z: home.z });
+    marks.step(1, true);
+    expect(aim.draped.visible).toBe(true);
+    marks.setAim({ x: home.x + 0.05, z: home.z });
+    expect(aim.draped.visible).toBe(false);
+    expect(aim.through.visible).toBe(false);
+    marks.step(0.01, false);
+    expect(aim.draped.visible).toBe(false);
+    marks.setAim({ x: home.x + 0.05, z: home.z });
     // Far enough apart for both forms: the draped one comes back over the fade, not at once.
     marks.setAim({ x: home.x + 0.6, z: home.z });
     marks.step(FADE_TIME / 2, false);

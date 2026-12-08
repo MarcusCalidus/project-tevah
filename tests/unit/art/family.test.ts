@@ -49,6 +49,8 @@ describe('the family on the map (art/family.ts)', () => {
         // Soil only on a field's headland, where no row stands (step 24: the piece fills its hex).
         const headland = map.hexes[p.hex]?.terrain === 'field' && onFieldEdge(map, p.x, p.y);
         expect(headland ? [MAT.bed, MAT.wet, MAT.tar] : [MAT.soil, MAT.bed, MAT.wet, MAT.tar]).not.toContain(s.mat);
+        // On the soil, only where no furrow is painted (the ground as drawn, not onFieldEdge's own answer).
+        if (s.mat === MAT.soil) expect(Math.abs(s.aux)).toBe(0);
         for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThanOrEqual(0.04);
         // Outside every building's footprint (the model set's courtyard house is about 0.38 by 0.41 world units).
         if (p.hex === map.home) {

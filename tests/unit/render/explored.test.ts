@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { hexAtPoint } from '../../../src/render/coords.ts';
-import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
-import { MIST_DRIFT, mistCover, mistValue, signedBorderDistance } from '../../../src/render/fields.ts';
+import { hexAtPoint, hexCentre } from '../../../src/render/coords.ts';
+import { HEX_RADIUS } from '../../../src/art/hex.ts';
+import { fieldsFor, gridPointClear, shownHex, shownKey } from '../../../src/render/explored.ts';
+import { clearOfMist, FIELD_RES, MIST_DRIFT, mistCover, mistValue, signedBorderDistance } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three';
 import { boxOf, standInLibrary } from '../../../src/render/models.ts';
@@ -9,11 +10,70 @@ import type { ModelKind } from '../../../src/render/models.ts';
 import { ObjectLayer } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import { mapRect } from '../../../src/render/coords.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 
 const map = getMap();
 
 describe('nothing of an unexplored hex is drawn', () => {
+  it('answers “this whole hex is clear” only where every point of it is clear of the mist at the worst phase of its drift', () => {
+    let quick = 0;
+    let near = 0;
+    // The fixtures, and explored land round single hexes: its edge then lies at every distance from a hex's points.
+    const start = playerView(fixtureState('start'));
+    const cases = [
+      ...FIXTURES.map((f) => ({ fixture: f as string, view: playerView(fixtureState(f)) })),
+      ...map.hexes
+        .filter((h) => h.index % 23 === 0)
+        .flatMap((h) =>
+          [1, 2].map((r) => {
+            const c = hexCentre(map, h.index);
+            const explored = map.hexes.map((n) => (Math.hypot(hexCentre(map, n.index).x - c.x, hexCentre(map, n.index).z - c.z) < r + 0.1 ? 1 : 0));
+            return { fixture: `round ${h.index} (${r})`, view: { ...start, explored } };
+          }),
+        ),
+    ];
+    for (const { fixture, view } of cases) {
+      const f = fieldsFor(map, view);
+      for (const h of map.hexes) {
+        if (shownKey(map, view, h.index) !== 'e') continue;
+        quick++;
+        const c = hexCentre(map, h.index);
+        // Hexes beside hidden land are the ones that can be wrong.
+        if (map.hexes.some((n) => !shownHex(map, view, n.index) && Math.hypot(hexCentre(map, n.index).x - c.x, hexCentre(map, n.index).z - c.z) < 1.8)) near++;
+        // The answer vouches for every lookup over the hex's box and half a grid step round it (the
+        // grid points it reads reach one further each way): each of them clear at the worst phase.
+        const m = 0.5 / FIELD_RES;
+        for (let x = c.x - 0.5 - m; x <= c.x + 0.5 + m; x += 0.02) {
+          for (let z = c.z - HEX_RADIUS - m; z <= c.z + HEX_RADIUS + m; z += 0.02) {
+            expect(clearOfMist(f, x, z), `${fixture}: hex ${h.index} said clear, ${x.toFixed(3)},${z.toFixed(3)} is not`).toBe(true);
+          }
+        }
+      }
+    }
+    expect(quick).toBeGreaterThan(50);
+    expect(near).toBeGreaterThan(10);
+  });
+
+  it('the quick answer reads each grid point as clearOfMist reads the land there, drift and margin included, for every value the bytes can hold', () => {
+    // On real views a hex is either clear by far or under the mist (its edge follows the hexes'
+    // borders at a coarse step), so the drift's share is checked here on fields of one value.
+    const rect = { x0: 0, z0: 0, x1: 1, z1: 1 };
+    let agree = 0;
+    for (let b = 0; b < 256; b++) {
+      for (const t of [0, 40, 128, 255]) {
+        const data = new Uint8Array(4 * 4 * 4);
+        for (let k = 0; k < 16; k++) {
+          data[k * 4] = b;
+          data[k * 4 + 3] = t;
+        }
+        const f = { rect, nx: 4, nz: 4, data, cols: 1, rows: 1, hidden: new Uint8Array(1), rivers: [] };
+        expect(gridPointClear(f, 5), `byte ${b}, tongue ${t}`).toBe(clearOfMist(f, 0.2, 0.2));
+        agree++;
+      }
+    }
+    expect(agree).toBe(1024);
+  });
+
   it('shows home and the building ground always, other hexes only once explored', () => {
     const view = playerView(fixtureState('start'));
     expect(shownHex(map, view, map.home)).toBe(true);

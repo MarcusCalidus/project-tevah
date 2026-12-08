@@ -18,7 +18,7 @@ import { Color, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, THREAT_STRENGTH, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
-import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, TONGUE_SCALE } from './fields.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, TONGUE_SCALE, WASH_INNER } from './fields.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
@@ -89,6 +89,14 @@ float edgeMist(vec2 p) {
  * fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
  * art/hex.ts hexAtWorld, off the map the nearest rim hex), for the river's cut (fields.ts waterGone).
  */
+/** MIST_DRIFT as the shader writes it (exported for its test: the drift's bound comes from this one constant). */
+export const MIST_DRIFT_GLSL = MIST_DRIFT.toFixed(6);
+
+/** The field chunk's text, for tests. */
+export function fieldChunk(): string {
+  return FIELD;
+}
+
 const FIELD = /* glsl */ `
 uniform sampler2D uFieldA;
 uniform sampler2D uFieldB;
@@ -123,7 +131,9 @@ float mistDrift(vec2 p) {
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
   float t = uMistTime;
   float n = vnoise(q * 1.25 + vec2(t * 0.045, -t * 0.03)) * 0.65 + vnoise(q * 2.7 + vec2(-t * 0.06, t * 0.05) + 7.3) * 0.35;
-  return (n * 2.0 - 1.0) * ${MIST_DRIFT.toFixed(4)};
+  // Bounded here, by the one constant: whatever the noise does, the drift never passes MIST_DRIFT
+  // either way, which every test of the mist's edge and every placement's margin count on.
+  return clamp(n * 2.0 - 1.0, -1.0, 1.0) * ${MIST_DRIFT_GLSL};
 }
 float frontierAt(vec4 f) {
   return (f.r * 255.0 / 127.5 - 1.0) * ${MIST_RANGE.toFixed(4)};
@@ -185,7 +195,7 @@ const VERTEX_STAND = /* glsl */ `
   #endif
   vec4 sf = fieldAt(stand);
   vStandMist = mistCoverAt(stand, sf, 0.0);
-  vStandUnsafe = sf.b;
+  vStandUnsafe = min(1.0, sf.b / ${WASH_INNER.toFixed(4)});
 }`;
 
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
@@ -354,11 +364,12 @@ float gPlain = 0.0;
   gFogA = mistCoverAt(p, fld, 0.0);
   if (gFogA > 0.0) gFogTone = mistTone(p);
   // The region washes (fields.ts): threatened light and in soft patches, unsafe dark and even.
-  diffuseColor.rgb = mix(diffuseColor.rgb, uThreat, fld.g * ${THREAT_STRENGTH.toFixed(3)});
+  // The bytes are WASH_INNER well inside a region and 1 on its rim: the strengths are those within.
+  diffuseColor.rgb = mix(diffuseColor.rgb, uThreat, min(1.0, fld.g * ${(THREAT_STRENGTH / WASH_INNER).toFixed(4)}));
   if (fld.b > 0.0) {
     float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), fld.b * ${UNSAFE_GREY.toFixed(3)});
-    diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, fld.b * ${UNSAFE_STRENGTH.toFixed(3)});
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), min(1.0, fld.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, min(1.0, fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}));
   }
 }`,
       )
@@ -473,6 +484,11 @@ export function patchWater(material: Material): void {
   };
 }
 
+/** How much further into shown land the planning view's mist edge reaches than the land's (field value, world units): a softer edge. */
+export const PLANNING_MIST_SOFT = 0.18;
+/** Over how much of shown land (field value) the river's band eases into the mist before it reaches it. */
+export const PLANNING_RIVER_EASE = 0.4;
+
 /**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
  * manner, over its picture. `planningFields(p, c, a)` lays them on the colour `c` (linear) at ground
@@ -495,10 +511,17 @@ vec3 planningFields(vec2 p, vec3 c, float a) {
   float water = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0) * (1.0 - hiddenAt(p));
   float land = 1.0 - water;
   c = mix(c, uPlain, plainAt(f) * land);
-  c = mix(c, uThreat, min(1.0, f.g * ${(THREAT_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}) * land);
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), f.b * ${UNSAFE_GREY.toFixed(3)} * land);
-  c = mix(c, uUnsafe, min(1.0, f.b * ${(UNSAFE_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}) * land);
-  return mix(c, uMist, mistCoverAt(p, f, 0.0));
+  c = mix(c, uThreat, min(1.0, f.g * ${((THREAT_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
+  // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown
+  // land; full where the land's is), and the river eased into it over its last stretch, so its band
+  // does not end in a cut at the mist.
+  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p);
+  float cover = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_MIST_SOFT).toFixed(4)}, mv);
+  float river = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0);
+  float eased = (1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_RIVER_EASE).toFixed(4)}, mv)) * river;
+  return mix(c, uMist, max(cover, eased));
 }
 `;
 

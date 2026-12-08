@@ -10,7 +10,7 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4 } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { HEX_RADIUS, worldToPixel } from '../art/hex.ts';
-import { pieceBox } from '../art/plots.ts';
+import { PIECE_PAST_HEX, pieceBox, pieceVersion } from '../art/plots.ts';
 import { sceneColours } from '../art/palette.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -140,7 +140,15 @@ export class Planning {
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
     this.shown = shown;
     this.repaint(changed);
+    // A field's piece that changed with the land explored beside it (art/plots.ts showPlots): its
+    // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
+    const moved = this.map.fields.filter((f) => (this.pieces.get(f) ?? 0) !== pieceVersion(this.map, f));
+    for (const f of moved) this.pieces.set(f, pieceVersion(this.map, f));
+    this.repaint(moved, PIECE_PAST_HEX);
   }
+
+  /** The version of each field's piece as last painted (art/plots.ts pieceVersion). */
+  private readonly pieces = new Map<number, number>();
 
   /** Queues the whole picture, to be painted when the page has time. */
   paint(priority: number): void {
@@ -167,14 +175,14 @@ export class Planning {
     this.repaint(changed);
   }
 
-  private repaint(changed: readonly number[]): void {
+  private repaint(changed: readonly number[], reach = 0.3): void {
     if (!this.painted) return;
     for (const hex of changed) {
       const { col, row } = cellOf(this.map, hex);
       const r = hexPixelRect(col, row, this.scale);
       // Planning marks of neighbours can reach in: repaint a little more than the hex; a field's
       // piece may reach further (art/plots.ts), and its whole box is painted again.
-      const pad = Math.ceil(this.scale * 0.3);
+      const pad = Math.ceil(this.scale * Math.max(0.3, reach));
       let x0 = r.x - pad;
       let y0 = r.y - pad;
       let x1 = r.x + r.width + pad;

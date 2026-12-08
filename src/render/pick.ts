@@ -17,7 +17,7 @@ import { Vector3 } from 'three';
 import type { Ray } from 'three';
 import { hexAtPoint, mmOfScene, nearestHex } from './coords.ts';
 import type { MmPoint } from './coords.ts';
-import { newPlotPoint, plotAt } from '../art/plots.ts';
+import { newPlotPoint, plotAt, shownToPlots } from '../art/plots.ts';
 import type { GameMap } from '../sim/index.ts';
 
 /** Where a ray meets the ground given by `height(x, z)`, or null if it never does within `maxDist`. */
@@ -72,7 +72,8 @@ export function groundHit(ray: Ray, height: (x: number, z: number) => number, ma
 export function pickHex(map: Pick<GameMap, 'cols' | 'rows'>, ray: Ray, height: (x: number, z: number) => number, flatY: number | null = null, pieces: GameMap | null = null): number {
   const hit = groundHit(ray, height, 400, flatY);
   if (!hit) return -1;
-  if (pieces && plotAt(pieces, hit.x, hit.z, piece)) return piece.owner;
+  // Only a shown field's piece (a hidden field has none, art/plots.ts showPlots; held here as well).
+  if (pieces && plotAt(pieces, hit.x, hit.z, piece) && shownToPlots(pieces, piece.owner)) return piece.owner;
   return nearestHex(map, hit.x, hit.z);
 }
 

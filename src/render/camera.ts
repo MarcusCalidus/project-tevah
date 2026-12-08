@@ -86,7 +86,7 @@ const CLOSE_SHARE = 0.72;
 const CLOSE_PERSON_SHARE = 0.075;
 const CLOSE_PERSON_MIN = 45;
 const CLOSE_PERSON_MAX = 80;
-const PITCH_CLOSE = MathUtils.degToRad(26);
+export const PITCH_CLOSE = MathUtils.degToRad(26);
 /** The share of the zoom range (from 0) that the stretch below the old closest zoom takes. */
 export const ZOOM_CLOSE = 0.15;
 /** A person's height, world units (1.7 m; a hex is 20 m). */

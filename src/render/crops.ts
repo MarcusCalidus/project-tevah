@@ -20,7 +20,7 @@ import type { Color } from 'three';
 import { features } from '../art/features.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { furrowSpacing } from '../art/ground.ts';
-import { newPlotPoint, plotAt } from '../art/plots.ts';
+import { newPlotPoint, pieceVersion, plotAt, ROWS_FROM } from '../art/plots.ts';
 import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
@@ -40,9 +40,8 @@ const REACH = 0.8;
 const ROWS = 18;
 const STEPS = Math.floor((2 * REACH) / STEP) + 1;
 const piece = newPlotPoint();
-/** How far the rows keep inside the plot's edge, and how much more a row's end may stop short of it. */
-const INSET = 0.03;
-const INSET_VARY = 0.03;
+/** A crop row begins this far past where the furrows reach their depth (art/plots.ts ROWS_FROM): all at one distance from the outline. */
+const ROWS_IN = 0.004;
 /** Standing crop: how far a clump's height and a row's width vary, and the share of the row left as gaps. */
 const CLUMP = 0.55;
 const WIDTH_VARY = 0.3;
@@ -77,7 +76,7 @@ export class Crops {
     // The mist's spill reads only what is explored: the view's other parts are not needed here.
     const view = { explored: this.map.hexes.map((_, i) => (explored(i) ? 1 : 0)) } as Pick<PlayerView, 'explored'> as PlayerView;
     const clear = (x: number, z: number): boolean => shownAt(this.map, view, x, z);
-    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}`).join(',')}`;
+    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}:${pieceVersion(this.map, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };
@@ -176,7 +175,8 @@ export class Crops {
    * once for each field and furrow spacing.
    */
   private soilOf(hex: number, spacing: number): Uint8Array {
-    const key = `${hex}:${spacing}`;
+    // A piece that changed as land beside it was explored (art/plots.ts showPlots) has its rows anew.
+    const key = `${hex}:${spacing}:${pieceVersion(this.map, hex)}`;
     const hit = this.soil.get(key);
     if (hit) return hit;
     const plot = features(this.map).plots[hex];
@@ -192,8 +192,7 @@ export class Crops {
           const t = -REACH + i * STEP;
           const x = centre.x + ca * t - sa * a;
           const z = centre.z + sa * t + ca * a;
-          const inset = INSET + INSET_VARY * valueNoise(x * 9 + k * 1.7, z * 9, 37 + hex);
-          out[(k + ROWS) * STEPS + i] = plotAt(this.map, x, z, piece) && piece.owner === hex && piece.edge >= piece.bound + inset ? 1 : 0;
+          out[(k + ROWS) * STEPS + i] = plotAt(this.map, x, z, piece) && piece.owner === hex && piece.edge >= ROWS_FROM + ROWS_IN ? 1 : 0;
         }
       }
     }

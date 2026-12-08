@@ -200,12 +200,21 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
     const terrain = req.map.hexes[index]?.terrain;
     const pen = new Pen(ctx, h.centre.x, h.centre.y, req.scale);
     const v = new Variation(hashInts(h.col, h.row, SALT.marks));
-    if (terrain === 'forest') woodMark(pen, v);
-    else if (terrain === 'hill') hillMark(pen, v);
+    // A wood's or a hill's mark stands off the hex's middle, each its own way (the map's hash), so the
+    // marks do not line up in the hex grid's rows.
+    const place = new Variation(hashInts(h.col, h.row, SALT.markPlace));
+    const a = place.range(0, Math.PI * 2);
+    const r = place.range(MARK_OFF[0], MARK_OFF[1]) * req.scale;
+    const off = new Pen(ctx, h.centre.x + Math.cos(a) * r, h.centre.y + Math.sin(a) * r, req.scale);
+    if (terrain === 'forest') woodMark(off, v);
+    else if (terrain === 'hill') hillMark(off, v);
     else if (terrain === 'home') blockMark(pen, PALETTE.household.base, 0.36);
     else if (terrain === 'settlement') blockMark(pen, PALETTE.roof.shade, 0.3);
   }
 }
+
+/** How far a wood's or a hill's mark stands off its hex's middle (world units, a hex is 1 across). */
+export const MARK_OFF = [0.06, 0.16] as const;
 
 /** The hexes whose marks may reach into the rectangle. */
 function hexesNear(req: PaintRequest): { col: number; row: number; centre: Point }[] {
