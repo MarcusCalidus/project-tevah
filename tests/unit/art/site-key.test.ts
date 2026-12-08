@@ -14,6 +14,17 @@ import type { PlayerView, StageInfo } from '../../../src/sim/index.ts';
 const map = getMap();
 const base = playerView(fixtureState('complete'));
 const total = base.stages.reduce((a, s) => a + (s.amount ?? 0), 0);
+/** Each wood's place in the order of felling: by its distance from the ark's hex. */
+const ark = map.hexes[map.ark];
+const nearest = new Map(
+  [...base.timber]
+    .map((t) => {
+      const h = map.hexes[t.hex];
+      return { hex: t.hex, d: h && ark ? Math.hypot(h.col - ark.col, h.row - ark.row) : Infinity };
+    })
+    .sort((a, b) => a.d - b.d || a.hex - b.hex)
+    .map((t, i) => [t.hex, i]),
+);
 
 /** The view with `work` built stage after stage, the stocks and the nearest woods at the given amounts. */
 function viewAt(work: number, stock: { logs: number; beams: number; rawTar: number; pitch: number }, felled: number): PlayerView {
@@ -28,8 +39,9 @@ function viewAt(work: number, stock: { logs: number; beams: number; rawTar: numb
     if (isCurrent) current = s.stage;
     return { ...s, built, finished, current: isCurrent };
   });
-  // The woods are felled one after another, each down to nothing (its trees stop hiding anything).
-  const timber = base.timber.map((t, i) => ({ hex: t.hex, logs: Math.max(0, t.logs - Math.max(0, felled - i * 40)) }));
+  // The woods are felled one after another, the nearest to the building ground first, each down to
+  // nothing (its trees stop hiding anything, and the layout may then use a place they hid).
+  const timber = base.timber.map((t) => ({ hex: t.hex, logs: Math.max(0, t.logs - Math.max(0, felled - (nearest.get(t.hex) ?? 0) * 40)) }));
   const explored = map.hexes.map(() => 1);
   return { ...base, stages, currentStage: current, stock: { ...base.stock, ...stock }, timber, explored };
 }
@@ -54,9 +66,21 @@ const BUSY: SiteBusy[] = [
 
 describe('the building ground cached by what its layout reads', () => {
   it('gives at every step of a walk the layout worked out afresh for that view', () => {
+    const layouts = new Set<string>();
+    let woods = 0;
+    let last = '';
     for (const view of walk(250)) {
       for (const busy of BUSY) expect(siteWork(map, view, busy)).toEqual(siteWorkFresh(map, view, busy));
+      // Count the steps where only the woods changed and the layout with them (the cover is read).
+      const standing = view.timber.filter((t) => t.logs > 0).length;
+      const now = JSON.stringify(siteWorkFresh(map, { ...view, timber: view.timber.map((t) => ({ ...t, logs: 1e6 })) }));
+      if (JSON.stringify(siteWorkFresh(map, view)) !== now) layouts.add(`${standing}`);
+      if (`${standing}` !== last) woods++;
+      last = `${standing}`;
     }
+    // Woods were felled on the walk, and some of them changed the layout.
+    expect(woods).toBeGreaterThan(2);
+    expect(layouts.size).toBeGreaterThan(0);
   }, 600_000);
 
   it('keeps its key over most ticks of the engine in ticks, and its layout stays the fresh one', () => {
@@ -75,6 +99,23 @@ describe('the building ground cached by what its layout reads', () => {
       last = key;
     }
     expect(keys).toBeLessThan(2400 / 10);
+  }, 600_000);
+
+  it('lays the ground out again when only a wood near it is felled', () => {
+    // Everything else the same: a wood beside the building ground felled hides nothing any more.
+    let changed = 0;
+    for (const w of [100, 1000, 2000]) {
+      const stock = { logs: 20.01, beams: 20.01, rawTar: 5.01, pitch: 0 };
+      const standing = viewAt(total * (w / 2556), stock, 0);
+      expect(siteWork(map, standing)).toEqual(siteWorkFresh(map, standing));
+      for (const t of standing.timber) {
+        const felled: PlayerView = { ...standing, timber: standing.timber.map((u) => (u.hex === t.hex ? { hex: u.hex, logs: 0 } : u)) };
+        const fresh = siteWorkFresh(map, felled);
+        expect(siteWork(map, felled)).toEqual(fresh);
+        if (JSON.stringify(fresh) !== JSON.stringify(siteWorkFresh(map, standing))) changed++;
+      }
+    }
+    expect(changed).toBeGreaterThan(0);
   }, 600_000);
 
   it('hands a new view with the same key the layout it already has', () => {

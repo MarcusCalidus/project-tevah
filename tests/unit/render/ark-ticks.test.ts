@@ -1,6 +1,8 @@
 import { PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { arkPlan } from '../../../src/art/ark.ts';
+import { HeightGrid } from '../../../src/render/heights.ts';
+import { QUALITIES } from '../../../src/render/quality.ts';
 import { getMap } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 import { ark, arkLayer, bareLayer, finishedView, kitFile, totalWork, viewAt } from './ark-files.ts';
@@ -232,8 +234,11 @@ describe('the ark is the newest given, whoever gave it', () => {
 
 describe('a change of the design with the ark grown stands at once and is a fresh build', () => {
   const designs: Partial<PlayerView['design']>[] = [{ hull_height: 40 }, { door_position: 'end' }, { deck_count: 2 }, { hull_length: 250 }, { hull_width: 60 }];
-  /** Land that is not level: it falls to the east and to the south, so the ark's base moves with its size. */
-  const slope = (x: number, z: number): number => 0.04 * x + 0.02 * z;
+  /**
+   * Land that is not level: it falls to the east and to the south, so the ark's base (the lowest
+   * ground under the hull) moves with its length and width while the pieces of the west bays stay.
+   */
+  const slope = (x: number, z: number): number => -0.04 * x - 0.02 * z;
 
   for (const [name, land] of [
     ['on level land', undefined],
@@ -257,4 +262,30 @@ describe('a change of the design with the ark grown stands at once and is a fres
       }
     }, 900_000);
   }
+});
+
+describe('the land under the ark changes (a hex beside it explored): the ark moves with its base', () => {
+  it('stands on the new lowest ground at once, as a fresh build on that land', async () => {
+    const rect = { x0: -50, z0: -50, x1: 50, z1: 50 };
+    const sample = (x: number, z: number): number => 0.03 * Math.sin(x * 0.7) + 0.02 * z;
+    const grid = new HeightGrid(rect, 0.25, undefined, sample);
+    const layer = new ark.ArkLayer(map, grid, QUALITIES.high);
+    await layer.loadKit(kitFile, async () => undefined);
+    focus(layer);
+    const v = viewAt(base, 1700);
+    layer.grow(arkInputOf(v));
+    // The land under the east end sinks (as when the mist lifts from a hex): the same progress, a lower base.
+    const plan = arkPlan(map, base);
+    if (!plan) throw new Error('no ark');
+    for (let j = 0; j < grid.nz; j++) for (let i = 0; i < grid.nx; i++) if (grid.xAt(i) > plan.shape.east - 0.5) grid.data[j * grid.nx + i] = (grid.data[j * grid.nx + i] as number) - 0.1;
+    layer.grow(arkInputOf(v));
+    layer.step(1 / 60);
+    layer.step(1);
+    const freshGrid = new HeightGrid(rect, 0.25, Float32Array.from(grid.data));
+    const fresh = new ark.ArkLayer(map, freshGrid, QUALITIES.high);
+    await fresh.loadKit(kitFile, async () => undefined);
+    focus(fresh);
+    fresh.grow(arkInputOf(v));
+    expect(lines(layer)).toEqual(lines(fresh));
+  });
 });
