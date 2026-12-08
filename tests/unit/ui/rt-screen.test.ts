@@ -630,6 +630,204 @@ describe('a refused place in a list', () => {
   });
 });
 
+describe('the question on the way through a list', () => {
+  it('an order towards land under threat asks with a line for the region; No gives nothing, Yes gives it with the yes', async () => {
+    await toAlert();
+    await closePanels();
+    const sent = recordActions();
+    // A place that needs no yes is sent at once, without one.
+    await openList('noah_wife', 'order:explore');
+    q('.rt-side [data-focus="place:edge:n"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(sent.filter((a) => a.type === 'order')).toHaveLength(1);
+    expect('confirmed' in (sent[0] ?? {})).toBe(false);
+    sent.length = 0;
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual([
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
+      t('ui.rt.confirm.only_with_yes'),
+      t('ui.rt.confirm.send_there', { member: t('member.japheth') }),
+    ]);
+    q('.rt-overlay [data-focus="question-no"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(sent).toEqual([]);
+    expect(memberOf('japheth')?.order).toBeNull();
+    q(SOUTH_EAST).click();
+    await settle();
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', order: { kind: 'explore' }, confirmed: true });
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+  });
+
+  it('a role\'s list asks too, where the controller gives the yes for a region, and the yes goes with the role', async () => {
+    await toAlert();
+    await closePanels();
+    const view = controller.view() as RtView;
+    const first = zonePlaces(view, 'feller')[0];
+    // The controller's answer, made to ask for the lower river at the list's first wood (seed 12's woods there reach into safe land).
+    const checkRole = controller.checkRole.bind(controller);
+    (controller as { checkRole: RtController['checkRole'] }).checkRole = (member, role, zone) => {
+      const check = checkRole(member, role, zone);
+      return check?.ok && JSON.stringify(zone) === JSON.stringify(first?.point) ? { ...check, consentFor: ['lower_river'] } : check;
+    };
+    const sent = recordActions();
+    await openList('japheth', 'role:feller');
+    root.querySelectorAll('.rt-side .rt-places .rt-choice')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()[0]).toBe(t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }));
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toEqual([{ type: 'set_role', member: 'japheth', role: 'feller', zone: first?.point, confirmed: true }]);
+  });
+
+  it('several warners unprepared, as the controller notes it, are asked about, and the yes is no yes for a region', async () => {
+    await ready();
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (member, order) => {
+      const check = checkOrder(member, order);
+      return check?.ok ? { ...check, notes: [...check.notes, 'several_warners'] } : check;
+    };
+    const sent = recordActions();
+    await openList('ham', 'order:explore');
+    q('.rt-side [data-focus="place:edge:n"]').click();
+    await settle();
+    expect(questionLines()).toEqual([t('ui.forecast.several_warn_unprepared'), t('ui.rt.confirm.send', { member: t('member.ham') })]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.type).toBe('order');
+    expect('confirmed' in (sent[0] ?? {})).toBe(false);
+  });
+
+  it('asks the controller again when Yes is pressed: land that turned unsafe meanwhile is refused in words, and nothing is given', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    // Time runs on under the question: Shem comes home, and the lower river turns unsafe.
+    await controller.dispatch({ type: 'recall', region: 'lower_river' });
+    const unsafe = (): boolean => controller.view()?.regions.find((r) => r.id === 'lower_river')?.status === 'unsafe';
+    for (let i = 0; i < 40 && !unsafe(); i++) await stepThrough(controller, 50);
+    await settle();
+    expect(unsafe()).toBe(true);
+    const sent = recordActions();
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    // No yes for a region the controller no longer asks about: the order goes as it is, and the controller says why it is refused.
+    expect(sent.every((a) => !('confirmed' in a))).toBe(true);
+    expect(memberOf('japheth')?.order).toBeNull();
+    expect(q('.rt-notices .rt-refusal').hidden).toBe(false);
+    expect(q('.rt-notices .rt-refusal').textContent).toContain(t('ui.refusal.region_unsafe'));
+  });
+
+  it('where the regions to say yes to changed meanwhile, the question stands again with its new lines and nothing is sent', async () => {
+    await toAlert();
+    await closePanels();
+    let regions: string[] = ['lower_river'];
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (member, order) => {
+      const check = checkOrder(member, order);
+      return check?.ok && check.consentFor.length > 0 ? { ...check, consentFor: regions as never } : check;
+    };
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(questionLines()).toHaveLength(3);
+    regions = ['lower_river', 'eastern_plain'];
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toEqual([]);
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual([
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.eastern_plain.in') }),
+      t('ui.rt.confirm.only_with_yes'),
+      t('ui.rt.confirm.send_there', { member: t('member.japheth') }),
+    ]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', confirmed: true });
+    expect(root.dataset['panel']).toBe('');
+  });
+
+  it('gives the focus back where it was: the row under the question, then the list\'s button in the card', async () => {
+    await toAlert();
+    await closePanels();
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    const explore = q('.rt-side [data-focus="order:explore"]');
+    explore.focus();
+    explore.click();
+    await settle();
+    const row = q(SOUTH_EAST);
+    row.focus();
+    row.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    q('.rt-overlay [data-focus="question-no"]').click();
+    await settle();
+    expect(fakeDocument.activeElement).toBe(row);
+    q('.rt-side [data-focus="list-back"]').click();
+    await settle();
+    expect(fakeDocument.activeElement?.dataset['focus']).toBe('order:explore');
+  });
+});
+
+describe('time under a question or a text', () => {
+  it('the pause key pauses and resumes there, nothing else gets through, and the panel says when the game stands and offers the toggle', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    const note = q('.rt-overlay .rt-panel-time .rt-paused-note');
+    const toggle = q('.rt-overlay [data-focus="panel-time"]');
+    expect(controller.clock().running).toBe(false);
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(t('ui.rt.panel.paused_note'));
+    expect(toggle.textContent).toBe(t('ui.rt.time.resume'));
+    // Space, with the focus on the question's No: time runs, the question stands.
+    q('.rt-overlay [data-focus="question-no"]').focus();
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    expect(root.dataset['panel']).toBe('question');
+    expect(note.hidden).toBe(true);
+    expect(toggle.textContent).toBe(t('ui.rt.time.pause'));
+    // A speed's key does not get through.
+    const speed = controller.clock().speed;
+    pressKey(speed === 4 ? '1' : '3');
+    await settle();
+    expect(controller.clock().speed).toBe(speed);
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(note.hidden).toBe(false);
+    // The toggle on the panel works by pointer.
+    toggle.click();
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    toggle.click();
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(root.dataset['panel']).toBe('question');
+    expect(memberOf('japheth')?.order).toBeNull();
+  });
+});
+
 describe('a picking on the map', () => {
   it('ends when its list closes by another way (another tile, the drawer), and a late pick gives nothing', async () => {
     await ready();

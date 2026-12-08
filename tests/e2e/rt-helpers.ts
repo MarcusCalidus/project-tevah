@@ -96,6 +96,25 @@ export async function stepUntil(page: Page, until: 'alert' | 'season_end' | 'fai
   );
 }
 
+/** Steps the game through every pause until a region has the status, at most `max` ticks; returns the tick. */
+export async function stepUntilStatus(page: Page, region: string, status: string, max: number): Promise<number> {
+  return page.evaluate(
+    async ({ region: id, status: wanted, max: limit }) => {
+      const hooks = (window as Window).__tevahRt;
+      if (!hooks) return -1;
+      const reached = (): boolean => hooks.view()?.regions.find((r) => r.id === id)?.status === wanted;
+      let left = limit;
+      while (left > 0 && !reached()) {
+        const result = await hooks.step(Math.min(left, 50));
+        left -= result.ran;
+        if (result.ran === 0) break;
+      }
+      return hooks.tick() ?? -1;
+    },
+    { region, status, max },
+  );
+}
+
 export async function dispatch(page: Page, action: RtControllerAction): Promise<unknown> {
   return page.evaluate((a) => (window as Window).__tevahRt?.dispatch(a), action);
 }

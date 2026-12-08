@@ -58,17 +58,25 @@ export function questionFor(member: MemberId, ask: Ask, action: RtControllerActi
   return { lines, yes: said('ui.rt.confirm.yes', { member: who }), action: ask.regions.length > 0 ? ({ ...action, confirmed: true } as RtControllerAction) : action };
 }
 
-/** Asks first where the check says so; otherwise sends the action at once. `after` runs once it was taken. */
-function askOrSend(ctx: RtCtx, member: MemberId, ask: Ask, action: RtControllerAction, after: () => void): void {
-  const question = questionFor(member, ask, action);
+/**
+ * Asks first where the check says so; otherwise sends the action at once, without the yes. `askNow` asks the simulation what is to be
+ * asked: now, and again when Yes is pressed. `after` runs once the action was taken.
+ */
+function askOrSend(ctx: RtCtx, member: MemberId, askNow: () => Ask, action: RtControllerAction, after: () => void): void {
+  const again = (): Question | null => questionFor(member, askNow(), action);
+  const question = again();
   if (question) {
-    ctx.open(() => (ctx.ui.question = { ...question, after }));
+    ctx.open(() => (ctx.ui.question = { ...question, after, again, plain: action }));
     return;
   }
   void ctx.act(action).then((ok) => {
     if (ok) after();
   });
 }
+
+/** What the controller's check asks for, from a check (null or refused: nothing; the refusal comes when the action is sent). */
+const askOf = (check: { readonly ok: true; readonly consentFor: readonly RegionId[]; readonly notes: readonly string[] } | { readonly ok: false } | null): Ask =>
+  check?.ok ? { regions: check.consentFor, warners: check.notes.includes('several_warners') } : NOTHING_TO_ASK;
 
 const NOTHING_TO_ASK: Ask = { regions: [], warners: false };
 
@@ -151,7 +159,7 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
       ctx.open(() => (ctx.ui.side = { kind: 'member', member, list: { kind: 'role', role } }));
       return;
     }
-    askOrSend(ctx, member, NOTHING_TO_ASK, { type: 'set_role', member, role, zone: null }, () => undefined);
+    askOrSend(ctx, member, () => NOTHING_TO_ASK, { type: 'set_role', member, role, zone: null }, () => undefined);
   }
 
   let checkedAt = -Infinity;
@@ -295,26 +303,21 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
     // The regions the player's yes is given for are the controller's to name (`consentFor`); the question names exactly those.
     if (list.kind === 'role') {
       const check = ctx.host.checkRole(member, list.role, place.point);
-      if (!check) return { refused: null, ask: NOTHING_TO_ASK };
-      return check.ok ? { refused: null, ask: { regions: check.consentFor, warners: false } } : { refused: t(rtRoleRefusalKey(check.reason)), ask: NOTHING_TO_ASK };
+      return { refused: check && !check.ok ? t(rtRoleRefusalKey(check.reason)) : null, ask: askOf(check) };
     }
     if (!place.order) return { refused: null, ask: NOTHING_TO_ASK };
     const check = ctx.host.checkOrder(member, place.order);
-    if (!check) return { refused: null, ask: NOTHING_TO_ASK };
-    return check.ok
-      ? { refused: null, ask: { regions: check.consentFor, warners: check.notes.includes('several_warners') } }
-      : { refused: t(rtOrderRefusalKey(check.reason)), ask: NOTHING_TO_ASK };
+    return { refused: check && !check.ok ? t(rtOrderRefusalKey(check.reason)) : null, ask: askOf(check) };
   }
 
   function choosePlace(place: (typeof places)[number]): void {
-    const found = checkOf(place);
     const done = (): void => ctx.close(() => (ctx.ui.side = { kind: 'member', member, list: null }));
     if (list.kind === 'role') {
       const action: RtControllerAction =
         m.role === list.role ? { type: 'set_zone', member, zone: place.point } : { type: 'set_role', member, role: list.role, zone: place.point };
-      askOrSend(ctx, member, found.ask, action, done);
+      askOrSend(ctx, member, () => checkOf(place).ask, action, done);
     } else if (place.order) {
-      askOrSend(ctx, member, found.ask, { type: 'order', member, order: place.order }, done);
+      askOrSend(ctx, member, () => checkOf(place).ask, { type: 'order', member, order: place.order }, done);
     }
   }
 
@@ -343,14 +346,12 @@ async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList): Promise<v
   if (side?.kind !== 'member' || side.member !== member || JSON.stringify(side.list) !== JSON.stringify(list)) return;
   const back = (): void => ctx.close(() => (ctx.ui.side = { kind: 'member', member, list: null }));
   if (list.kind === 'role') {
-    const check = ctx.host.checkRole(member, list.role, point);
     const action: RtControllerAction = m.role === list.role ? { type: 'set_zone', member, zone: point } : { type: 'set_role', member, role: list.role, zone: point };
-    askOrSend(ctx, member, { regions: check?.ok ? check.consentFor : [], warners: false }, action, back);
+    askOrSend(ctx, member, () => askOf(ctx.host.checkRole(member, list.role, point)), action, back);
     return;
   }
   // Only exploring takes a point; a settlement is chosen from the list.
   if (list.order !== 'explore') return;
   const order: RtOrder = { kind: 'explore', x: point.x, y: point.y };
-  const check = ctx.host.checkOrder(member, order);
-  askOrSend(ctx, member, { regions: check?.ok ? check.consentFor : [], warners: check?.ok === true && check.notes.includes('several_warners') }, { type: 'order', member, order }, back);
+  askOrSend(ctx, member, () => askOf(ctx.host.checkOrder(member, order)), { type: 'order', member, order }, back);
 }

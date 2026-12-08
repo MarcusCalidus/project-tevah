@@ -24,7 +24,7 @@ import { eventLine, pauseLine } from './logic.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
-import { buildPanel, failureId, panelFor, panelKey, pauseId } from './panels.ts';
+import { buildPanel, failureId, panelFor, panelKey, pauseId, syncPanelTime } from './panels.ts';
 import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { buildStrip } from './strip.ts';
@@ -371,6 +371,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
+    if (panelShown !== '') syncPanelTime(dialog, controller.clock().running);
     if (full) announceClock();
   }
 
@@ -401,6 +402,14 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ui.refusal = null;
         update(true);
       }
+      return;
+    }
+    // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
+    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through.
+    const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
+    if (underTime && event.key === ' ') {
+      event.preventDefault();
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     if (panelShown !== '') return;

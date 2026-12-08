@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -160,6 +160,67 @@ for (const lang of languages) {
       await tile(page, 'shem').click();
       await expect(side(page).locator('.rt-recall')).toBeHidden();
       await expect(side(page).locator('.rt-now-marks')).toContainText(text(lang, 'ui.rt.mark.recalled'));
+    });
+
+    test('a place in land under threat asks first, and once the land is unsafe the place is refused in words and cannot be chosen', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 200, 200);
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+      await stepToAlert(page);
+      await closeEvents(page);
+      const orderOf = (member: string) => page.evaluate((id) => (window as Window).__tevahRt?.view()?.members.find((m) => m.id === id)?.order?.kind ?? null, member);
+      // Seed 12: the unexplored land south-east of home lies along the lower river, which the alert names.
+      const southEast = side(page).locator('[data-focus="place:edge:se"]');
+      await tile(page, 'japheth').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await southEast.click();
+      const question = panel(page, 'question');
+      await expect(question).toBeVisible();
+      await expect(question.locator('.rt-question-line')).toHaveText([
+        text(lang, 'ui.rt.confirm.region_under_threat').replace('{region_in}', text(lang, 'region.lower_river.in')),
+        text(lang, 'ui.rt.confirm.only_with_yes'),
+        text(lang, 'ui.rt.confirm.send_there').replace('{member}', text(lang, 'member.japheth')),
+      ]);
+      await expect(question.locator('.rt-paused-note')).toBeVisible();
+      await expectLayout(page, `${lang}: the question`);
+      await expectTargets(page, `${lang}: the question`);
+      // The pause key works under the question and answers nothing: time runs, the question stands; and stops again.
+      await page.keyboard.press(' ');
+      await expect(question.locator('.rt-paused-note')).toBeHidden();
+      await expect(question).toBeVisible();
+      await question.locator('[data-focus="panel-time"]').click();
+      await expect(question.locator('.rt-paused-note')).toBeVisible();
+      // No gives nothing.
+      await question.locator('[data-focus="question-no"]').click();
+      await expect(question).toBeHidden();
+      expect(await orderOf('japheth')).toBeNull();
+      // Yes gives the order.
+      await southEast.click();
+      await question.locator('[data-focus="question-yes"]').click();
+      await expect(question).toBeHidden();
+      expect(await orderOf('japheth')).toBe('explore');
+      // Everyone the alert names comes home, and the lower river turns unsafe.
+      await dispatch(page, { type: 'recall', region: 'lower_river' });
+      await stepUntilStatus(page, 'lower_river', 'unsafe', 3 * SEASON);
+      await closeEvents(page);
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.regions.find((r) => r.id === 'lower_river')?.status)).toBe('unsafe');
+      // The same place is refused now: marked, its reason in words under it, and neither a click nor a key gives the order.
+      await tile(page, 'noah_wife').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await expect(southEast).toHaveAttribute('aria-disabled', 'true');
+      await expect(southEast.locator('.rt-choice-note')).toBeVisible();
+      await expect(southEast.locator('.rt-choice-note')).toHaveText(text(lang, 'ui.refusal.region_unsafe'));
+      await expectLayout(page, `${lang}: a refused place in a list`);
+      await southEast.click({ force: true });
+      await southEast.focus();
+      await page.keyboard.press('Enter');
+      await expect(question).toBeHidden();
+      expect(await orderOf('noah_wife')).toBeNull();
+      await expect(southEast).toBeVisible();
     });
 
     test('an alert that names five stands its names in one column, with no plus-shaped gaps', async ({ page }) => {

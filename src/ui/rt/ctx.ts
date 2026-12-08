@@ -85,6 +85,13 @@ export interface Question {
   readonly action: RtControllerAction;
   /** What follows once the action was taken (the list of places closes). */
   readonly after?: () => void;
+  /**
+   * The question as a fresh check of the simulation would ask it now, or null where nothing is to be asked now: asked again when Yes is
+   * pressed, because time may have run on while the question stood.
+   */
+  readonly again?: () => Question | null;
+  /** The action as it is sent where nothing is to be asked (without the yes). */
+  readonly plain?: RtControllerAction;
 }
 
 /** The interface's own state. Nothing of the game. */

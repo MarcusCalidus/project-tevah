@@ -618,6 +618,29 @@
   font-style: italic;
 }
 
+/* Under a question or a text, time may run: the paused note when it stands, and the pause or resume beside it (the time bar is covered). */
+.rt-panel-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+
+.rt-panel-time .rt-paused-note {
+  flex: 1 1 12em;
+  margin: 0;
+}
+
+.rt-panel-time .rt-paused-note[hidden] {
+  display: none;
+}
+
+.rt-panel-toggle {
+  flex: 0 0 auto;
+}
+
 .rt-failure-line,
 .rt-question-line,
 .rt-event-line {

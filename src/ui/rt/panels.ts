@@ -142,6 +142,31 @@ function foot(...nodes: Node[]): HTMLElement {
 
 const pausedNote = (): HTMLElement => h('p', 'rt-paused-note', t('ui.rt.panel.paused_note'));
 
+/**
+ * Under a question or a text, time may run (neither pauses the game): the panel says that the game stands, with the paused note, when
+ * it stands, and offers to pause or resume it, since the time bar lies under the panel. The screen keeps both in step with the clock
+ * (`syncPanelTime`).
+ */
+function panelTime(ctx: RtCtx): HTMLElement {
+  const row = h('div', 'rt-panel-time');
+  const note = pausedNote();
+  const toggle = button('', () => void ctx.act({ type: ctx.host.clock().running ? 'pause' : 'resume' }), { className: 'btn rt-panel-toggle', focus: 'panel-time' });
+  row.append(note, toggle);
+  syncPanelTime(row, ctx.host.clock().running);
+  return row;
+}
+
+/** Shows the paused note when the game stands, and names the toggle by what it does now. */
+export function syncPanelTime(root: { querySelector(selector: string): Element | null }, running: boolean): void {
+  const note = root.querySelector('.rt-panel-time .rt-paused-note');
+  const toggle = root.querySelector('.rt-panel-toggle');
+  if (note instanceof HTMLElement) note.hidden = running;
+  if (toggle instanceof HTMLElement) {
+    const text = t(running ? 'ui.rt.time.pause' : 'ui.rt.time.resume');
+    if (toggle.textContent !== text) toggle.textContent = text;
+  }
+}
+
 /** The way that stays where the game went back to: for a design that does not match, on to the design that must be corrected. */
 export function stayLine(held: HeldFailure): Said {
   return said(held.failure.id === 'design_mismatch' ? 'ui.rt.failure.to_design' : 'ui.rt.failure.stay');
@@ -172,11 +197,21 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
     }
     case 'question': {
       const q = panel.question;
-      const body = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      const body: Node[] = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      body.push(panelTime(ctx));
       // Yes and No stand as equals: the question never tells which is wise.
       const yes = button(say(q.yes), () => {
+        // Time may have run on while the question stood: the simulation is asked again. Where it would now ask something else, the
+        // question stands again with its new lines and nothing is sent; where it would ask nothing, the action goes without the yes.
+        const fresh = q.again ? q.again() : q;
+        if (fresh && JSON.stringify([fresh.lines, fresh.action]) !== JSON.stringify([q.lines, q.action])) {
+          const again = q.again;
+          ctx.ui.question = { ...fresh, ...(q.after ? { after: q.after } : {}), ...(again ? { again } : {}) };
+          ctx.refresh();
+          return;
+        }
         done();
-        void ctx.act(q.action).then((ok) => {
+        void ctx.act(fresh ? fresh.action : (q.plain ?? q.action)).then((ok) => {
           if (ok) q.after?.();
           ctx.refresh();
         });
@@ -188,7 +223,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       const event = panel.event.event;
       const block = isTextEvent(event) ? textPanel(textBlockOf(event)) : h('p', undefined, say(eventLine(event)?.line ?? said(rtEventTitleKey(event.id))));
       const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
-      return { nodes: [head(t(rtEventTitleKey(event.id))), sheet([block]), foot(close)], focus: 'panel-close', escape: done };
+      return { nodes: [head(t(rtEventTitleKey(event.id))), sheet([block, panelTime(ctx)]), foot(close)], focus: 'panel-close', escape: done };
     }
     case 'commission': {
       const steps = commissionSteps();
