@@ -580,13 +580,25 @@ export interface Plot {
 }
 
 const FURROW_ANGLE_MAX = (40 * Math.PI) / 180;
+/** The furrows of two neighbouring plots differ by at least this much, so their rows never line up. */
+export const FURROW_ANGLE_APART = (15 * Math.PI) / 180;
 
 function plots(map: GameMap): (Plot | null)[] {
-  return map.hexes.map((h) => {
-    if (h.terrain !== 'field') return null;
+  const out: (Plot | null)[] = map.hexes.map(() => null);
+  // In the order of the hexes, each plot takes the first of its own draws that keeps apart from the
+  // neighbours already laid; the same map gives the same plots.
+  for (const h of map.hexes) {
+    if (h.terrain !== 'field') continue;
     const v = new Variation(hashInts(h.col, h.row, SALT.field));
-    return { angle: v.range(-FURROW_ANGLE_MAX, FURROW_ANGLE_MAX), phase: v.next() };
-  });
+    const laid = neighbourList(map, h.index)
+      .map((j) => out[j])
+      .filter((p): p is Plot => p !== null);
+    let angle = v.range(-FURROW_ANGLE_MAX, FURROW_ANGLE_MAX);
+    const phase = v.next();
+    for (let k = 0; k < 24 && laid.some((p) => Math.abs(p.angle - angle) < FURROW_ANGLE_APART); k++) angle = v.range(-FURROW_ANGLE_MAX, FURROW_ANGLE_MAX);
+    out[h.index] = { angle, phase };
+  }
+  return out;
 }
 
 // ----- All of it -----

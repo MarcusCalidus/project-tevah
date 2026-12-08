@@ -626,19 +626,16 @@ export class ObjectLayer {
     if (s.pen && this.library.fromFile('pen')) this.real(owner, 'pen', 0, s.pen.x, s.pen.y, -s.pen.rotation, s.pen.scale, 0.002, 'between');
   }
 
-  /** A field's edge (banks and a hedge of the model set) and, on a ripe field, sheaves. */
+  /** A field's bound (low banks of the model set, as wide as the bound and lower than a knee) and, on a ripe field, sheaves. */
   private field(owner: string, index: number, look: FieldLook): void {
     const bank = this.library.get('fieldBank', 0);
-    const hedge = this.library.get('hedge', 0);
     if (bank && this.library.fromFile('fieldBank')) {
       for (const e of fieldEdgeLayout(this.map, index)) {
-        const model = e.kind === 'hedge' && hedge && this.library.fromFile('hedge') ? hedge : bank;
-        const sx = e.length / (model.size.x * M);
+        const sx = e.length / (bank.size.x * M);
+        const sz = e.width / (bank.size.z * M);
         const y = this.heights.lowest(e.x, e.y, e.length * 0.3) - 0.003;
-        const isHedge = model === hedge;
         // The bank a little darker than its file: rough grass in the low sun, not a pale kerb.
-        const k = isHedge ? 1 : 0.68;
-        this.add(owner, model, this.compose(e.x, y, e.y, e.rotation, M * sx, M * (isHedge ? 0.7 : 0.55), M * (isHedge ? 0.7 : 0.9)), this.tint.setRGB(k, k, k));
+        this.add(owner, bank, this.compose(e.x, y, e.y, e.rotation, M * sx, M * 0.55 * e.height, M * sz), this.tint.setRGB(0.68, 0.68, 0.68));
       }
     }
     if (look === 'ripe' && this.library.fromFile('sheaves')) for (const t of sheafLayout(this.map, index)) this.thing(owner, 'sheaves', 0, t, 0.001);

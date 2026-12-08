@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, groundModel, hexDistance, MAT, newSample, onBuildingGround, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { BOUND_OUTER, BOUND_SHARED, onSoil, pieceSigned, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
+import type { EdgePiece } from '../../../src/art/placement.ts';
 import { coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
 
@@ -26,7 +28,8 @@ describe('life on open ground (scatterAt)', () => {
       expect(['forest', 'water', 'ford', 'home', 'ark', 'settlement']).not.toContain(hex.terrain);
       const c = worldCentre(hex.col, hex.row);
       expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeGreaterThanOrEqual(0.11);
-      if (hex.terrain === 'field') expect(plotDistance(p.x - c.x, p.y - c.y, features(map).plots[p.hex])).toBeGreaterThanOrEqual(FIELD_EDGE + 0.1);
+      // Clear of field land, whichever hex it lies in: a piece may reach a little into plain beside it.
+      expect(plotClearance(map, p.x, p.y)).toBeGreaterThanOrEqual(0.06);
     }
   });
 
@@ -60,7 +63,8 @@ describe("the ground's dressing (coverAt)", () => {
       expect(s.wear).toBeLessThanOrEqual(0.02);
       expect([MAT.bed, MAT.soil, MAT.bank, MAT.clay, MAT.site, MAT.tar, MAT.stain, MAT.cut]).not.toContain(s.mat);
       if (site) expect(onBuildingGround(site, p.x, p.y)).toBe(false);
-      if (hex.terrain === 'field') expect(plotDistance(p.x - c.x, p.y - c.y, features(map).plots[p.hex])).toBeGreaterThanOrEqual(FIELD_EDGE + 0.1);
+      // Clear of field land, whichever hex it lies in: a piece may reach a little into plain beside it.
+      expect(plotClearance(map, p.x, p.y)).toBeGreaterThanOrEqual(0.06);
       expect(['home', 'ark', 'settlement', 'ford']).not.toContain(hex.terrain);
     }
   });
@@ -95,21 +99,25 @@ describe("the ground's dressing (coverAt)", () => {
 });
 
 describe('fields', () => {
-  it('lays banks and hedges along each plot, none where a path comes in', () => {
+  it('lays low banks along each piece’s bound, as wide as the bound, never twice and none where a path comes in', () => {
     const s = newSample();
+    const all: EdgePiece[] = [];
     for (const f of map.fields) {
       const pieces = fieldEdgeLayout(map, f);
-      expect(pieces.length).toBeGreaterThan(4);
-      const hex = map.hexes[f] as { col: number; row: number };
-      const c = worldCentre(hex.col, hex.row);
+      expect(pieces.length).toBeGreaterThan(2);
       for (const e of pieces) {
         sampleGround(model, e.x, e.y, 64, s);
         expect(s.wear).toBeLessThanOrEqual(0.05);
-        // On the plot's rim, inside the hex.
-        expect(Math.abs(plotDistance(e.x - c.x, e.y - c.y, features(map).plots[f]) - FIELD_EDGE - 0.028)).toBeLessThan(0.01);
-        expect(hexDistance(e.x - c.x, e.y - c.y)).toBeLessThan(0.5);
+        // On the bound of its own piece: within the bound's width of the outline.
+        expect(Math.abs(pieceSigned(map, f, e.x, e.y))).toBeLessThanOrEqual(BOUND_OUTER[1] + 0.012);
+        expect(e.width).toBeLessThanOrEqual(2 * BOUND_SHARED[1] + 1e-9);
+        // Lower than a knee: the model is 0.55 m high and drawn at 0.55 of that at most.
+        expect(e.height).toBeLessThanOrEqual(1);
+        all.push(e);
       }
     }
+    // A shared line's bank is laid by one of its two pieces only.
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(Math.hypot((all[i] as EdgePiece).x - (all[j] as EdgePiece).x, (all[i] as EdgePiece).y - (all[j] as EdgePiece).y)).toBeGreaterThan(0.02);
   });
 
   it('lays the sheaves of a ripe field on its reaped part, on the plot', () => {
@@ -124,7 +132,7 @@ describe('fields', () => {
         const ly = t.y - c.y;
         const u = Math.cos(plot.angle) * lx + Math.sin(plot.angle) * ly;
         expect(reap >= 0 ? u > reap : u < reap).toBe(true);
-        expect(plotDistance(lx, ly, plot)).toBeLessThan(FIELD_EDGE);
+        expect(onSoil(map, t.x, t.y, 0, f)).toBe(true);
       }
     }
   });

@@ -458,7 +458,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const planningAmount = (): number => rig.planningOf(driver.state.dist);
   const pickAt = (px: number, py: number): number => {
     const flat = planningAmount() > 0.5;
-    return pickHex(map, rig.ray(driver.state, px, py), heightAtPoint, flat ? 0 : null);
+    return pickHex(map, rig.ray(driver.state, px, py), heightAtPoint, flat ? 0 : null, map);
   };
 
   const tapped = new Set<(hex: number) => void>();

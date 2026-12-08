@@ -76,13 +76,31 @@ function fieldsForFlags(map: GameMap, view: PlayerView | null): GroundFields {
 export function shownAt(map: GameMap, view: PlayerView | null, x: number, z: number): boolean {
   const hex = hexAtPoint(map, x, z);
   if (!shownHex(map, view, hex)) return false;
-  return clearOfMist(fieldsFor(map, view), x, z);
+  const f = fieldsFor(map, view);
+  return allClear(map, view, f, hex) || clearOfMist(f, x, z);
+}
+
+/** Per field picture, the hexes known to lie clear of the mist at every point (1), or not (2); 0 not yet asked. */
+const clearHexes = new WeakMap<GroundFields, Uint8Array>();
+
+/** Whether every point of shown hex `hex` lies clear of the mist (`shownKey` 'e'), remembered per field picture. */
+function allClear(map: GameMap, view: PlayerView | null, f: GroundFields, hex: number): boolean {
+  let known = clearHexes.get(f);
+  if (!known) {
+    known = new Uint8Array(map.hexes.length);
+    clearHexes.set(f, known);
+  }
+  if (known[hex] === 0) known[hex] = shownKey(map, view, hex) === 'e' ? 1 : 2;
+  return known[hex] === 1;
 }
 
 /** `shownAt` for one view, as a function: for placing people, who ask about many points. */
 export function shownAtFor(map: GameMap, view: PlayerView | null): (x: number, z: number) => boolean {
   const fields = fieldsFor(map, view);
-  return (x: number, z: number): boolean => shownHex(map, view, hexAtPoint(map, x, z)) && clearOfMist(fields, x, z);
+  return (x: number, z: number): boolean => {
+    const hex = hexAtPoint(map, x, z);
+    return shownHex(map, view, hex) && (allClear(map, view, fields, hex) || clearOfMist(fields, x, z));
+  };
 }
 
 /**

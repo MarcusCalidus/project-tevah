@@ -26,11 +26,15 @@ describe('the crop rows', () => {
         crops.set(looks, explored, 128);
         const pos = crops.mesh.geometry.getAttribute('position');
         rows += pos.count;
+        // Every vertex is asked; the ones in the mist are gathered and must be none (one expect for
+        // the lot: the plots are joined since step 24 and the rows many).
+        const misty: string[] = [];
         for (let i = 0; i < pos.count; i++) {
           const x = pos.getX(i);
           const z = pos.getZ(i);
-          expect(shownAt(map, view, x, z), `${fixture} ${look} at ${x.toFixed(3)}, ${z.toFixed(3)}`).toBe(true);
+          if (!shownAt(map, view, x, z)) misty.push(`${fixture} ${look} at ${x.toFixed(3)}, ${z.toFixed(3)}`);
         }
+        expect(misty).toEqual([]);
       }
     }
     expect(rows).toBeGreaterThan(0);

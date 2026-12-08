@@ -23,12 +23,13 @@
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
-import { HEX_RADIUS, hexAtWorld, worldCentre } from '../../../src/art/hex.ts';
+import { HEX_RADIUS, hexAtWorld } from '../../../src/art/hex.ts';
 import { hexSteps } from '../../../src/art/people.ts';
 import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
 import { THREAT_STRENGTH, THREAT_WASH, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
+import { measure } from './outline-measure.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import {
@@ -305,7 +306,7 @@ describe('no hex shows on the ground', () => {
 
   it('the measure sees a hex: the hex outline itself runs along a border for a whole side', () => {
     const shown = (h: number): boolean => shownHex(map, views[2]?.view ?? null, h);
-    const m = measure((x, z) => signedBorderDistance(map, shown, x, z), 0, (x, z) => signedBorderDistance(map, shown, x, z));
+    const m = measure(rect, (x, z) => signedBorderDistance(map, shown, x, z), 0, (x, z) => signedBorderDistance(map, shown, x, z));
     expect(m.longestRun).toBeGreaterThan(HEX_RADIUS * 0.9);
   });
 
@@ -314,7 +315,7 @@ describe('no hex shows on the ground', () => {
       const shown = (h: number): boolean => shownHex(map, view, h);
       const f = fieldsFor(map, view);
       const half = (MIST_FULL + MIST_CLEAR) / 2;
-      const m = measure((x, z) => mistValue(f, x, z), half, (x, z) => signedBorderDistance(map, shown, x, z));
+      const m = measure(rect, (x, z) => mistValue(f, x, z), half, (x, z) => signedBorderDistance(map, shown, x, z));
       expect(m.longestRun, name).toBeLessThan(HEX_RADIUS / 2);
       expect(m.maxDistance, name).toBeLessThan(MIST_DEEP);
     }
@@ -335,7 +336,7 @@ describe('no hex shows on the ground', () => {
         const strength = channel === 2 ? (x: number, z: number) => sampleField(f, 2, x, z) / 255 : (x: number, z: number) => sampleField(f, 1, x, z) / 255 / threatPatch(x, z);
         // Only where the mist does not cover it fully.
         const seen = (x: number, z: number): boolean => mistCover(mistValue(f, x, z) + MIST_DRIFT) < 1;
-        const m = measure(strength, 0.5, (x, z) => signedBorderDistance(map, inState, x, z), seen);
+        const m = measure(rect, strength, 0.5, (x, z) => signedBorderDistance(map, inState, x, z), seen);
         expect(m.longestRun, `${name} ${state}`).toBeLessThan(HEX_RADIUS / 2);
         expect(m.meanDistance, `${name} ${state}`).toBeLessThan(0.12);
         expect(m.maxDistance, `${name} ${state}`).toBeLessThan(0.3);
@@ -457,101 +458,4 @@ function groundFragment(): string {
   const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} } as unknown as WebGLProgramParametersWithUniforms;
   m.onBeforeCompile(shader, undefined as never);
   return shader.fragmentShader;
-}
-
-/**
- * Where `fn` crosses `level` (marching squares, 1/40 apart): the longest run along a hex border,
- * and how far the line lies from an outline (`dist`, a signed distance), where `seen`.
- */
-function measure(fn: (x: number, z: number) => number, level: number, dist: (x: number, z: number) => number, seen: (x: number, z: number) => boolean = () => true): { longestRun: number; meanDistance: number; maxDistance: number } {
-  const step = 1 / 40;
-  const x0 = rect.x0 - 0.5;
-  const z0 = rect.z0 - 0.5;
-  const nx = Math.ceil((rect.x1 - rect.x0 + 1) / step) + 1;
-  const nz = Math.ceil((rect.z1 - rect.z0 + 1) / step) + 1;
-  const v = new Float64Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = fn(x0 + i * step, z0 + j * step) - level;
-  const segs: [number, number, number, number][] = [];
-  const at = (a: number, b: number): number => a / (a - b);
-  for (let j = 0; j + 1 < nz; j++) {
-    for (let i = 0; i + 1 < nx; i++) {
-      const a = v[j * nx + i] as number;
-      const b = v[j * nx + i + 1] as number;
-      const c = v[(j + 1) * nx + i + 1] as number;
-      const d = v[(j + 1) * nx + i] as number;
-      const X = x0 + i * step;
-      const Z = z0 + j * step;
-      const p: [number, number][] = [];
-      if (a > 0 !== b > 0) p.push([X + at(a, b) * step, Z]);
-      if (b > 0 !== c > 0) p.push([X + step, Z + at(b, c) * step]);
-      if (c > 0 !== d > 0) p.push([X + (1 - at(c, d)) * step, Z + step]);
-      if (d > 0 !== a > 0) p.push([X, Z + (1 - at(d, a)) * step]);
-      for (let k = 0; k + 1 < p.length; k += 2) {
-        const [ax, az] = p[k] as [number, number];
-        const [bx, bz] = p[k + 1] as [number, number];
-        if (Math.hypot(bx - ax, bz - az) > 1e-9) segs.push([ax, az, bx, bz]);
-      }
-    }
-  }
-  // Chain the pieces into lines, in order.
-  const key = (x: number, z: number): string => `${Math.round(x * 1e5)},${Math.round(z * 1e5)}`;
-  const ends = new Map<string, number[]>();
-  segs.forEach((s, i) => {
-    for (const k of [key(s[0], s[1]), key(s[2], s[3])]) ends.set(k, [...(ends.get(k) ?? []), i]);
-  });
-  const used = new Uint8Array(segs.length);
-  const normals = [[1, 0], [0.5, Math.sqrt(3) / 2], [-0.5, Math.sqrt(3) / 2]] as const;
-  let longestRun = 0;
-  let sum = 0;
-  let n = 0;
-  let maxDistance = 0;
-  for (let s0 = 0; s0 < segs.length; s0++) {
-    if (used[s0]) continue;
-    used[s0] = 1;
-    const first = segs[s0] as [number, number, number, number];
-    const line: [number, number][] = [[first[0], first[1]], [first[2], first[3]]];
-    for (const dir of [1, -1]) {
-      for (;;) {
-        const end = (dir === 1 ? line[line.length - 1] : line[0]) as [number, number];
-        const next = (ends.get(key(end[0], end[1])) ?? []).find((k) => !used[k]);
-        if (next === undefined) break;
-        used[next] = 1;
-        const t = segs[next] as [number, number, number, number];
-        const q: [number, number] = key(t[0], t[1]) === key(end[0], end[1]) ? [t[2], t[3]] : [t[0], t[1]];
-        if (dir === 1) line.push(q);
-        else line.unshift(q);
-      }
-    }
-    let run = 0;
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [ax, az] = line[i] as [number, number];
-      const [bx, bz] = line[i + 1] as [number, number];
-      const mx = (ax + bx) / 2;
-      const mz = (az + bz) / 2;
-      if (!seen(mx, mz) || mx < rect.x0 || mx > rect.x1 || mz < rect.z0 || mz > rect.z1) {
-        run = 0;
-        continue;
-      }
-      const len = Math.hypot(bx - ax, bz - az);
-      // The nearest border of the hex the point is in, and whether the line runs along it.
-      const { col, row } = hexAtWorld(mx, mz);
-      const c = worldCentre(col, row);
-      let near = Infinity;
-      let along = 1;
-      for (const [nx2, nz2] of normals) {
-        const d = 0.5 - Math.abs((mx - c.x) * nx2 + (mz - c.y) * nz2);
-        if (d < near) {
-          near = d;
-          along = Math.abs(((bx - ax) * nx2 + (bz - az) * nz2) / len);
-        }
-      }
-      run = near < 0.06 && along < Math.sin((10 * Math.PI) / 180) ? run + len : 0;
-      longestRun = Math.max(longestRun, run);
-      const d = Math.abs(dist(mx, mz));
-      sum += d;
-      n++;
-      maxDistance = Math.max(maxDistance, d);
-    }
-  }
-  return { longestRun, meanDistance: n > 0 ? sum / n : 0, maxDistance };
 }

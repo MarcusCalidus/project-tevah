@@ -10,7 +10,7 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, Da
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
-import { HEX_RADIUS } from '../art/hex.ts';
+import { HEX_RADIUS, worldToPixel } from '../art/hex.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
 import { cellOf } from './coords.ts';
@@ -22,6 +22,8 @@ import type { Quality } from './quality.ts';
 import { patchGround, shared } from './shaders.ts';
 
 /** Pixels per hex width of the first, coarse picture; of the sharp picture painted round a close view. */
+import { pieceBox } from '../art/plots.ts';
+
 const COARSE_SCALE = 20;
 const DETAIL_SCALE = 384;
 /** World size of the sharp picture round a close view. */
@@ -442,13 +444,26 @@ export class Terrain {
     for (const hex of changed) this.repaintHex(hex);
   }
 
+  /** Paints a field's hex again (its crop changed), with the margin its piece may reach past it. */
   private repaintHex(index: number): void {
     const { col, row } = cellOf(this.map, index);
     const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
     if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
     for (const t of this.tiles) if (t.colour) targets.push({ ctx: t.colour.ctx, px: t.colour.px, texture: t.colour.texture, scale: this.quality.groundScale });
+    const box = this.map.hexes[index]?.terrain === 'field' ? pieceBox(this.map, index) : null;
     for (const target of targets) {
+      // A field's piece may reach a little past its hex (art/plots.ts): its crop is painted there too.
       const r = hexPixelRect(col, row, target.scale);
+      if (box) {
+        const a = worldToPixel(box.x0, box.y0, target.scale);
+        const b = worldToPixel(box.x1, box.y1, target.scale);
+        r.width = Math.max(r.x + r.width, Math.ceil(b.x) + 1);
+        r.height = Math.max(r.y + r.height, Math.ceil(b.y) + 1);
+        r.x = Math.min(r.x, Math.floor(a.x) - 1);
+        r.y = Math.min(r.y, Math.floor(a.y) - 1);
+        r.width -= r.x;
+        r.height -= r.y;
+      }
       const x0 = Math.max(r.x, target.px.x);
       const y0 = Math.max(r.y, target.px.y);
       const x1 = Math.min(r.x + r.width, target.px.x + target.px.width);

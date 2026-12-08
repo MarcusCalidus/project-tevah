@@ -15,7 +15,11 @@
 import type { GameMap } from '../sim/index.ts';
 import { features, neighbourAt } from './features.ts';
 import type { Point } from './hex.ts';
-import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { buildingGround, groundModel, heightAt, MAT, newSample, onBuildingGround, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { BOUND_OUTER, BOUND_SHARED, boundWidth, newPlotPoint, onSoil, pieceOutline, plotAt, plotClearance } from './plots.ts';
+
+/** Things on open ground keep this far from field land (its pieces and their bounds), world units. */
+const FIELD_CLEAR = 0.06;
 import { arkExtent } from './ark.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
@@ -503,78 +507,135 @@ export interface EdgePiece {
   readonly rotation: number;
   /** Length in world units (a piece of the model set is 4 m, 0.2). */
   readonly length: number;
-  readonly kind: 'bank' | 'hedge';
+  /** Width in world units: the bound's there, on both sides of a shared line. */
+  readonly width: number;
+  /** Height as a share of the model's (it stays lower than a knee). */
+  readonly height: number;
 }
 
-/** Points along a plot's outline at hex distance measure `level` (FIELD_EDGE on the soil's edge), from its middle outwards. */
-function plotOutline(map: GameMap, index: number, level: number, n: number): Point[] {
-  const hex = map.hexes[index];
-  const plot = features(map).plots[index];
-  if (!hex || !plot) return [];
-  const c = worldCentre(hex.col, hex.row);
-  const out: Point[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
-    let lo = 0;
-    let hi = 0.5;
-    for (let k = 0; k < 24; k++) {
-      const mid = (lo + hi) / 2;
-      if (plotDistance(dx * mid, dy * mid, plot) < level) lo = mid;
-      else hi = mid;
-    }
-    out.push({ x: c.x + dx * lo, y: c.y + dy * lo });
-  }
-  return out;
-}
+/** Pieces of bank keep this far from a point where three pieces of land meet, so banks never join there. */
+const BANK_JUNCTION_CLEAR = 0.05;
+/** A bound narrower than this share of its widest gets no bank: the gaps, and where it thins out. */
+const BANK_MIN_SHARE = 0.45;
 
 /**
- * The edge of a field's plot: low earth banks with grass on top, end to end along the plot's
- * outline, and on one stretch of it a hedge instead. A piece is left out where a path comes in, so
- * no bank or hedge lies across a way.
+ * The bound of a field's piece as low earth banks with grass on top, end to end along the piece's
+ * outline (art/plots.ts): inside the piece at the field land's edge, on the line itself between two
+ * pieces (laid by the piece of the lower hex index, so never twice). A bank is as wide as the bound
+ * there and is left out in its gaps, where a path comes in, and near a point where three pieces of
+ * land meet. No hedge, fence or post.
  */
 export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
   const hex = map.hexes[index];
   if (!hex || hex.terrain !== 'field') return [];
-  const ring = plotOutline(map, index, FIELD_EDGE + 0.028, 96);
+  const p = newPlotPoint();
+  const ring = pieceOutline(map, index, 160, p);
   if (ring.length < 3) return [];
-  const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge));
-  const hedgeFrom = v.next();
-  const hedgeShare = v.next() < 0.55 ? v.range(0.2, 0.38) : 0;
+  const c = worldCentre(hex.col, hex.row);
   const model = groundModel(map);
   const s = newSample();
+  const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge));
   const out: EdgePiece[] = [];
-  // Walk the outline in pieces of about 0.17 world units.
-  const lengths = ring.map((p, i) => {
-    const q = ring[(i + 1) % ring.length] as Point;
-    return Math.hypot(q.x - p.x, q.y - p.y);
+  const lengths = ring.map((a, i) => {
+    const b = ring[(i + 1) % ring.length] as Point;
+    return Math.hypot(b.x - a.x, b.y - a.y);
   });
   const total = lengths.reduce((a, b) => a + b, 0);
-  const count = Math.max(6, Math.round(total / 0.17));
+  const count = Math.max(6, Math.round(total / 0.15));
   const piece = total / count;
   let i = 0;
   let along = 0;
   for (let k = 0; k < count; k++) {
     const want = (k + 0.5) * piece;
     while (i < ring.length - 1 && along + (lengths[i] as number) < want) along += lengths[i++] as number;
-    const p = ring[i] as Point;
-    const q = ring[(i + 1) % ring.length] as Point;
-    const t = ((want - along) / ((lengths[i] as number) || 1)) as number;
-    const x = p.x + (q.x - p.x) * t;
-    const y = p.y + (q.y - p.y) * t;
+    const a = ring[i] as Point;
+    const b = ring[(i + 1) % ring.length] as Point;
+    const t = (want - along) / ((lengths[i] as number) || 1);
+    const ox = a.x + (b.x - a.x) * t;
+    const oy = a.y + (b.y - a.y) * t;
+    // Inwards, towards the hex's middle (near enough the outline's normal on a piece round it).
+    const r = Math.hypot(ox - c.x, oy - c.y) || 1;
+    const nx = (c.x - ox) / r;
+    const ny = (c.y - oy) / r;
+    plotAt(map, ox + nx * 0.006, oy + ny * 0.006, p);
+    const shared = p.owner === index && p.shared;
+    if (shared) {
+      // The piece across the line lays it when its index is the lower.
+      plotAt(map, ox - nx * 0.006, oy - ny * 0.006, p);
+      if (p.owner >= 0 && p.owner < index) continue;
+    }
+    const width = boundWidth(ox, oy, shared);
+    const widest = (shared ? BOUND_SHARED : BOUND_OUTER)[1];
+    if (width < widest * BANK_MIN_SHARE) continue;
+    if (nearJunction(map, ox, oy, p)) continue;
+    const x = shared ? ox : ox + nx * width * 0.5;
+    const y = shared ? oy : oy + ny * width * 0.5;
     sampleGround(model, x, y, 64, s);
     if (s.wear > 0.05) continue;
     // A worn path a little further out counts too: the way comes in there.
-    const ox = x + (x - (worldCentre(hex.col, hex.row).x)) * 0.12;
-    const oy = y + (y - (worldCentre(hex.col, hex.row).y)) * 0.12;
-    sampleGround(model, ox, oy, 64, s);
+    sampleGround(model, x - nx * 0.06, y - ny * 0.06, 64, s);
     if (s.wear > 0.05) continue;
-    const share = ((k / count - hedgeFrom + 1) % 1);
-    const kind = share < hedgeShare ? 'hedge' : 'bank';
-    out.push({ x, y, rotation: -Math.atan2(q.y - p.y, q.x - p.x), length: piece * (kind === 'hedge' ? 1.08 : 1.35), kind });
+    out.push({ x, y, rotation: -Math.atan2(b.y - a.y, b.x - a.x), length: piece * v.range(1.05, 1.3), width: shared ? width * 2 : width, height: v.range(0.75, 1) });
   }
   return out;
+}
+
+const edgeLayouts = new WeakMap<GameMap, Map<number, EdgePiece[]>>();
+
+/**
+ * Whether a point lies on one of the fields' banks (as `fieldEdgeLayout` lays them), or within
+ * `margin` of one: a member at work on a field may stand on its bound, never on a bank.
+ */
+export function onFieldBank(map: GameMap, x: number, y: number, margin = 0): boolean {
+  let all = edgeLayouts.get(map);
+  if (!all) {
+    all = new Map();
+    edgeLayouts.set(map, all);
+  }
+  for (const f of map.fields) {
+    const hex = map.hexes[f];
+    if (!hex) continue;
+    const c = worldCentre(hex.col, hex.row);
+    if (Math.abs(c.x - x) > 1.2 || Math.abs(c.y - y) > 1.2) continue;
+    let pieces = all.get(f);
+    if (!pieces) {
+      pieces = fieldEdgeLayout(map, f);
+      all.set(f, pieces);
+    }
+    for (const e of pieces) {
+      const ux = Math.cos(-e.rotation);
+      const uy = Math.sin(-e.rotation);
+      const dx = x - e.x;
+      const dy = y - e.y;
+      if (Math.abs(dx * ux + dy * uy) <= e.length / 2 + margin && Math.abs(-dx * uy + dy * ux) <= e.width / 2 + margin) return true;
+    }
+  }
+  return false;
+}
+
+/** The headland: the strip of a plot's soil next to its bound where no row stands (crops keep further in), world units. */
+export const HEADLAND = 0.025;
+
+/**
+ * Whether a point is on a field's edge where a person may stand: on a piece's bound or its headland,
+ * off the banks. No crop row stands there (render/crops.ts keeps its rows further in).
+ */
+export function onFieldEdge(map: GameMap, x: number, y: number): boolean {
+  return plotAt(map, x, y, edgePoint) && edgePoint.edge < edgePoint.bound + HEADLAND && !onFieldBank(map, x, y, BANK_CLEAR);
+}
+const edgePoint = newPlotPoint();
+/** A person on a field's edge keeps this far from a bank (world units). */
+const BANK_CLEAR = 0.012;
+
+/** Whether three pieces of land (field pieces, or field land and other land) meet within BANK_JUNCTION_CLEAR of a point. */
+function nearJunction(map: GameMap, x: number, y: number, p: ReturnType<typeof newPlotPoint>): boolean {
+  const seen = new Set<number>();
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    plotAt(map, x + Math.cos(a) * BANK_JUNCTION_CLEAR, y + Math.sin(a) * BANK_JUNCTION_CLEAR, p);
+    seen.add(p.owner);
+  }
+  return seen.size >= 3;
 }
 
 /**
@@ -607,7 +668,7 @@ export function sheafLayout(map: GameMap, index: number): ThingPlace[] {
     const w = v.range(-0.2, 0.2);
     const x = ca * u - sa * w;
     const y = sa * u + ca * w;
-    if (Math.hypot(x, y) < 0.09 || plotDistance(x, y, plot) > FIELD_EDGE - 0.08) continue;
+    if (Math.hypot(x, y) < 0.09 || !onSoil(map, c.x + x, c.y + y, 0.06, index)) continue;
     if (out.some((o) => Math.hypot(o.x - c.x - x, o.y - c.y - y) < 0.12)) continue;
     out.push({ x: c.x + x, y: c.y + y, rotation: -plot.angle + v.range(-0.15, 0.15), scale: v.range(0.55, 0.72), variation: v.next() });
   }
@@ -665,7 +726,7 @@ export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
       if (s.wear > 0.02) continue;
       const open = s.mat === MAT.meadow || s.mat === MAT.hill;
       if (!open) continue;
-      if (hex.terrain === 'field' && plotDistance(lx, ly, features(map).plots[index]) < FIELD_EDGE + 0.1) continue;
+      if (plotClearance(map, x, y) < FIELD_CLEAR) continue;
       // How much life the ground holds here: a little on open meadow, more on hills and at a wood's edge.
       const edge = s.wood > 0.05 ? Math.min(1, s.wood / WOOD_FLOOR) : 0;
       const density = 0.006 + 0.03 * s.mass + 0.07 * edge + (hex.terrain === 'hill' ? 0.012 : 0);
@@ -722,12 +783,7 @@ function freeGround(map: GameMap, index: number, x: number, y: number, s: Return
   if (s.mat === MAT.site || s.mat === MAT.clay || s.mat === MAT.soil || s.mat === MAT.bank || s.mat === MAT.tar || s.mat === MAT.stain || s.mat === MAT.cut) return false;
   const g = buildingGround(map);
   if (g && onBuildingGround(g, x, y)) return false;
-  const hex = map.hexes[index];
-  if (hex?.terrain === 'field') {
-    const c = worldCentre(hex.col, hex.row);
-    if (plotDistance(x - c.x, y - c.y, features(map).plots[index]) < FIELD_EDGE + 0.1) return false;
-  }
-  return true;
+  return plotClearance(map, x, y) >= FIELD_CLEAR;
 }
 
 /** Whether a local point lies inside its hex (apothem 0.5) and outside its middle. */

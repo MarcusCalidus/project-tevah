@@ -6,9 +6,9 @@
  *   growing   low green rows;
  *   ripe      tall golden rows where the grain still stands, short pale stubble where it is reaped
  *             (the objects layer lays the sheaves there).
- * The rows stop short of the plot's rim, so they never meet its bank, a path or a grid line; the rim
- * wanders as the ground painter's does (`plotEdge`), and each row ends a little short of it or a
- * little past its neighbour, so the plot has no drawn outline. Standing crop is not one smooth ridge:
+ * The rows stop short of the plot's bound (art/plots.ts), so they never meet it, a path or a
+ * neighbouring plot's rows, and each row ends a little short of it or a little past its neighbour,
+ * so the plot has no drawn outline. Standing crop is not one smooth ridge:
  * a row rises and falls from clump to clump, and breaks here and there where a few plants failed. The
  * rows all run one way, parallel; nothing crosses them. No row reaches into the mist that spills over
  * from a hidden hex beside its field (explored.ts `shownAt`). All fields are one mesh, rebuilt when a
@@ -19,7 +19,8 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'thr
 import type { Color } from 'three';
 import { features } from '../art/features.ts';
 import type { FieldLook } from '../art/ground.ts';
-import { furrowSpacing, plotDistance, plotEdge } from '../art/ground.ts';
+import { furrowSpacing } from '../art/ground.ts';
+import { newPlotPoint, plotAt } from '../art/plots.ts';
 import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
@@ -34,6 +35,11 @@ import { tone } from './standins.ts';
 const ROW = { bare: { h: 0.008, w: 0.052 }, sown: { h: 0.008, w: 0.052 }, growing: { h: 0.014, w: 0.042 }, ripe: { h: 0.024, w: 0.046 }, stubble: { h: 0.005, w: 0.04 } } as const;
 type RowKind = keyof typeof ROW;
 const STEP = 0.016;
+/** How far a plot reaches from its hex's middle at most (world units), and the rows that cover it. */
+const REACH = 0.8;
+const ROWS = 18;
+const STEPS = Math.floor((2 * REACH) / STEP) + 1;
+const piece = newPlotPoint();
 /** How far the rows keep inside the plot's edge, and how much more a row's end may stop short of it. */
 const INSET = 0.03;
 const INSET_VARY = 0.03;
@@ -99,9 +105,10 @@ export class Crops {
       const across = { x: -Math.sin(plot.angle), z: Math.cos(plot.angle) };
       const reap = look === 'ripe' ? reapedFrom(this.map, hex) : Infinity;
       const reaped = (t: number): boolean => look === 'ripe' && (reap >= 0 ? t > reap : t < reap);
-      for (let k = -14; k <= 14; k++) {
+      const soil = this.soilOf(hex, spacing);
+      for (let k = -ROWS; k <= ROWS; k++) {
         const a = (0.25 + k - plot.phase) * spacing;
-        if (Math.abs(a) > 0.5) continue;
+        if (Math.abs(a) > REACH) continue;
         // The stretch of this row inside the plot, split where the reaping has got to.
         let run: RowPoint[] = [];
         let runKind: RowKind = look;
@@ -116,14 +123,14 @@ export class Crops {
           run = [];
         };
         let i = 0;
-        for (let t = -0.5; t <= 0.5; t += STEP, i++) {
+        for (; i < STEPS; i++) {
+          const t = -REACH + i * STEP;
           const lx = along.x * t + across.x * a;
           const lz = along.z * t + across.z * a;
           const x = centre.x + lx;
           const z = centre.z + lz;
-          // The plot's own wandering rim (as painted), and each row's end a little short of it.
-          const inset = INSET + INSET_VARY * valueNoise(x * 9 + k * 1.7, z * 9, 37 + hex);
-          if (plotDistance(lx, lz, plot) > plotEdge(x, z) - inset) {
+          // The plot's own soil (as painted), and each row's end a little short of its bound.
+          if (!(soil[(k + ROWS) * STEPS + i] as number)) {
             flush();
             continue;
           }
@@ -162,6 +169,39 @@ export class Crops {
     this.mesh.geometry.dispose();
     this.mesh.geometry = geo;
   }
+
+  /**
+   * Which points of a field's rows lie on its own soil, a little short of its bound (each row's end
+   * a little short of it or a little past its neighbour): the same for every crop, so worked out
+   * once for each field and furrow spacing.
+   */
+  private soilOf(hex: number, spacing: number): Uint8Array {
+    const key = `${hex}:${spacing}`;
+    const hit = this.soil.get(key);
+    if (hit) return hit;
+    const plot = features(this.map).plots[hex];
+    const out = new Uint8Array((2 * ROWS + 1) * STEPS);
+    if (plot) {
+      const centre = hexCentre(this.map, hex);
+      const ca = Math.cos(plot.angle);
+      const sa = Math.sin(plot.angle);
+      for (let k = -ROWS; k <= ROWS; k++) {
+        const a = (0.25 + k - plot.phase) * spacing;
+        if (Math.abs(a) > REACH) continue;
+        for (let i = 0; i < STEPS; i++) {
+          const t = -REACH + i * STEP;
+          const x = centre.x + ca * t - sa * a;
+          const z = centre.z + sa * t + ca * a;
+          const inset = INSET + INSET_VARY * valueNoise(x * 9 + k * 1.7, z * 9, 37 + hex);
+          out[(k + ROWS) * STEPS + i] = plotAt(this.map, x, z, piece) && piece.owner === hex && piece.edge >= piece.bound + inset ? 1 : 0;
+        }
+      }
+    }
+    this.soil.set(key, out);
+    return out;
+  }
+
+  private readonly soil = new Map<string, Uint8Array>();
 
   /**
    * One row: a low ridge, two slopes from the soil up to the crest. The normals are set smoothly
