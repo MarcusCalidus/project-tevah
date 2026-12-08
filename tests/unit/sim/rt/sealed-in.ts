@@ -34,7 +34,7 @@ export interface SealedRun {
 /**
  * The share whose player leaves alerts unanswered at random, thirty years each, half of the runs with
  * fellers kept deep in the far east (even seeds). Members in danger measured 2026-12-08 with a season
- * of 600 ticks and the lines of decision 193. Seeds 1 to 8 were the share before; seeds 1 and 2 lose
+ * of 600 ticks and the lines of decision 193, and the same again with balance pass 4. Seeds 1 to 8 were the share before; seeds 1 and 2 lose
  * nobody since, so seeds were probed upwards from 9 (9 to 16: 4, 3, 6, 4, 4, 3, 2 and 5 members in
  * danger) and the first two, 9 and 10, were taken. Played in sealed-in-b and sealed-in-d.test.ts.
  */

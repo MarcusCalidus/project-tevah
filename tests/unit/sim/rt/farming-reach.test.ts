@@ -59,16 +59,18 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
     expect(centreOf(far)).toEqual({ x: 240000, y: 98152 });
     // Year 2's sowing, both at the field. Measured: the sowing of 20 is done at about tick 1474, 26
     // ticks before `growing` (as the harness measured); the walk home is 150 ticks. Since decision 192
-    // and the balance of step 22b two farmers sow 20 in 364 ticks of a season of 600: they begin 200
-    // ticks into it, so that they finish late again (measured: 36 ticks before `growing`).
-    const start = farmersAt(patchRt(onlyField(far), { tick: 4 * SEASON_TICKS + 200 }), far, ['shem', 'ham']);
+    // and the balance of step 22b two farmers sowed 20 in 364 ticks of a season of 600 (they began 200
+    // ticks into it, done 36 ticks before `growing`); since balance pass 4 farming is at tier 1's rate
+    // and they take 546: they begin 20 ticks into it, so that they finish late again (measured: 34
+    // ticks before `growing`).
+    const start = farmersAt(patchRt(onlyField(far), { tick: 4 * SEASON_TICKS + 20 }), far, ['shem', 'ham']);
     let doneAt = -1;
     const atGrowing = runWatching(start, 5 * SEASON_TICKS, (s) => {
       if (doneAt < 0 && field(s, far).sown >= SOWN_MAX - 1e-9) doneAt = s.tick;
       for (const id of ['shem', 'ham'] as const) expect(member(s, id).where, `${id} at tick ${s.tick}`).toEqual(at(far));
     });
     expect(doneAt).toBeGreaterThan(5 * SEASON_TICKS - ticksOf(start, far, map.home));
-    expect(doneAt).toBe(5 * SEASON_TICKS - 36);
+    expect(doneAt).toBe(5 * SEASON_TICKS - 34);
     expect(field(atGrowing, far).sown).toBeCloseTo(SOWN_MAX, 9);
     // From the first tick of growing both tend.
     const next = runWatching(atGrowing, atGrowing.tick + 1, () => undefined);

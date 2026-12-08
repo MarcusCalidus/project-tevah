@@ -124,8 +124,9 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     // Decision 192 (a season of 600 ticks, walking as it was): the walks to the far field cost half as
     // much of a season, and the larder no longer runs out; with no evening arranged and rest days off,
     // unity is lost at the end of season 29 instead (measured), and the panel offers the start of year 8
-    // and of year 7. With the balance of step 22b and the lines of decision 193 too, the larder's lowest
-    // value on the way is 13.55, in season 22 (measured).
+    // and of year 7. The larder's lowest value on the way: 13.55 with the balance of step 22b and the
+    // lines of decision 193; since balance pass 4 (farming at tier 1's rate) 5.00, as it was with
+    // decision 192 alone (measured). It does not run out.
     const { campaign } = load(SAVE_3);
     let c = campaign;
     for (const a of [
@@ -150,7 +151,7 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     }
     expect(c.current.tick).toBe(30 * SEASON_TICKS - 1);
     expect(failed.failure.id).toBe('unity_lost');
-    expect(lowestBefore).toBeGreaterThan(10);
+    expect(lowestBefore).toBeCloseTo(4.998, 3);
     expect(failed.campaign.current.tick).toBe(29 * SEASON_TICKS);
     expect(failed.offers).toEqual([
       { kind: 'year', year: 8 },

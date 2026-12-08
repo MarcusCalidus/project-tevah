@@ -9,17 +9,16 @@ import { fedGame } from './helpers.ts';
 import { ZERO } from './tier1.ts';
 
 /*
- * The lead's balance of step 22b (rules section 9): the tick engine's own factor on work by task, and
- * the hauler's load. crafts.test.ts and loops.test.ts hold a whole season of each task in ticks against
+ * The lead's balance of step 22b and balance pass 4 (rules section 9): the tick engine's own factor on
+ * work by task, and the hauler's load. crafts.test.ts and loops.test.ts hold a whole season of each task in ticks against
  * tier 1's season times its factor.
  */
 
 const PLACE_TASKS = [...new Set(Object.values(TASK_OF))] as TaskId[];
 
 describe('the lead’s balance of step 22b: work by task and the load', () => {
-  it('gives 1.5 for every task, and 3 for the tar’s three tasks and for storing', () => {
-    const three: TaskId[] = ['gather_tar', 'boil_tar', 'coat', 'store'];
-    for (const t of TASKS) expect(RT_WORK_FACTOR[t], t).toBe(three.includes(t) ? 3 : 1.5);
+  it('gives 1.5 for every task but farming, which stays at tier 1’s rate (balance pass 4; until then 1.5 for farming and 3 for the tar’s three tasks and for storing)', () => {
+    for (const t of TASKS) expect(RT_WORK_FACTOR[t], t).toBe(t === 'farm' ? 1 : 1.5);
     expect(PLACE_TASKS.sort()).toEqual(['boil_tar', 'coat', 'farm', 'fell', 'gather_tar', 'hew', 'join', 'store']);
   });
 

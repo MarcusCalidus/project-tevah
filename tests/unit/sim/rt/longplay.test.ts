@@ -98,7 +98,9 @@ describe('step 21: a campaign at random is the same every time, and survives bei
     // now, from the tick it comes. 269efd18 before step 22, whose farmer begins no walk in `sowing` or
     // `growing` that could not be back at the fields when the next season begins. 7e5e935b (seed 12)
     // before decision 192 made a season 600 ticks; 50f8bfda (seed 20) before the balance of step 22b
-    // and decision 193. Decision 194 (the regions' course) leaves it as it is.
-    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('267d7913');
+    // and decision 193. Decision 194 (the regions' course) leaves it as it is. 267d7913 before balance
+    // pass 4 (farming at tier 1's rate, 1.5 for the tar's tasks and storing); the run still covers all
+    // of the above.
+    expect(fnv1a(JSON.stringify({ campaign: p.campaign, failures: p.failures }))).toBe('727a8304');
   }, LONG_PLAY_MS);
 });
