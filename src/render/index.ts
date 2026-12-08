@@ -1140,14 +1140,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const due = sync.next(view);
       const ground = sync.ground as GroundView;
       part('keys');
-      if (due.ground) {
-        lastGround = ground;
-        // What a figure walks round changed (the hull rose, the gear moved): the lines near it are sought again.
-        if (poses.setGround(ground)) motion.reroute((path) => poses.pathNearSite(path));
-      }
-      part('ground');
+      // The land first: it tells the fields' plots which land is shown (art/plots.ts showPlots), which the figures' places and ways read.
       if (due.mist || due.washes) landFrom(ground, due.first);
       part('land');
+      if (due.ground) {
+        lastGround = ground;
+        // What a figure walks round changed (the hull rose, the gear moved, land opened): the lines there are sought again.
+        if (poses.setGround(ground)) motion.reroute((path) => poses.pathChanged(path));
+      }
+      part('ground');
       if (due.fields) fieldsFrom(ground);
       part('fields');
       if (due.cover) objectsRef.current.update(ground, prevLooks);

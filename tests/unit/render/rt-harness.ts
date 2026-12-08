@@ -5,11 +5,12 @@
  * ticks in frames (rt-motion.ts) and the Nephilim's (rt-nephilim.ts). Only modules without the DOM.
  */
 import { getMap, rtEngine } from '../../../src/sim/index.ts';
-import type { RtState, RtView } from '../../../src/sim/index.ts';
+import type { GameMap, RtState, RtView } from '../../../src/sim/index.ts';
+import { showPlots } from '../../../src/art/plots.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { CAREFUL, CARELESS } from '../../../tools/campaign/rt-policy.ts';
 import type { PolicyDef } from '../../../tools/campaign/rt-policy.ts';
-import { shownAtFor } from '../../../src/render/explored.ts';
+import { shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import { FamilyMotion } from '../../../src/render/rt-motion.ts';
 import type { DrawnMember, MotionTime } from '../../../src/render/rt-motion.ts';
 import { NephilimMotion } from '../../../src/render/rt-nephilim.ts';
@@ -44,11 +45,12 @@ export interface Map25b {
  * view, then `frames` frames are run over the tick's time at `speed`, and `onFrame` sees each.
  */
 export function playMap(
-  options: { seed: number; units: number; policy?: string; speed: 1 | 2 | 4; frames: number; running?: (tick: number) => boolean },
+  options: { seed: number; units: number; policy?: string; speed: 1 | 2 | 4; frames: number; running?: (tick: number) => boolean; map?: GameMap },
   onFrame: (frame: Frame, map: Map25b) => void,
   onView?: (view: RtView, map: Map25b) => void,
 ): Map25b {
-  const map = getMap();
+  // The engine plays on the game's map; the map's layers may be given another (a copy with hidden land changed).
+  const map = options.map ?? getMap();
   const sync = new RtSync(map);
   const poses = new RtPoses(map);
   const motion = new FamilyMotion(poses.motionGround);
@@ -64,7 +66,9 @@ export function playMap(
     if (reset) sync.forget();
     const due = sync.next(view);
     const ground = sync.ground;
-    if (due.ground && ground && poses.setGround(ground)) motion.reroute((p) => poses.pathNearSite(p));
+    // As the map's land does first (index.ts landFrom, through heights.reveal): the plots read only the land shown.
+    if (due.mist && ground) showPlots(map, (h) => shownHex(map, ground, h));
+    if (due.ground && ground && poses.setGround(ground)) motion.reroute((p) => poses.pathChanged(p));
     if ((due.mist || due.washes) && ground) nephilim.setRegions({ regions: view.regions, shown: shownAtFor(map, ground) });
     motion.setTargets(poses.targets(view), time, reset);
     nephilim.setTime(time);

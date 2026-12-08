@@ -29,11 +29,11 @@ import type { Doing, FigurePlace } from '../art/family.ts';
 import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
 import type { GroundView } from '../art/ground-view.ts';
 import { HEADLAND, homeLayout, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
-import { newPlotPoint, plotAt } from '../art/plots.ts';
+import { newPlotPoint, pieceVersion, plotAt } from '../art/plots.ts';
 import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
-import { shownAtFor, shownKey } from './explored.ts';
+import { shownAtFor, shownHex, shownKey } from './explored.ts';
 import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
 import { directionAt, findPath, openLine, pointAt } from './rt-paths.ts';
@@ -73,6 +73,16 @@ interface Rect {
 export class RtPoses {
   private ground: GroundView | null = null;
   private shown: (x: number, y: number) => boolean = () => true;
+  /**
+   * Which hexes are shown, and the version of each field's piece (art/plots.ts `pieceVersion`) the
+   * caches were made with. Nothing of a hidden hex is read: its land costs a step as open land does,
+   * nothing on it is kept off, and a field's piece is read only as the plots give it for the shown land
+   * (art/plots.ts `showPlots`, which the map's land calls before the ground reaches here).
+   */
+  private shownMask: Uint8Array | null = null;
+  private readonly pieces: Uint32Array;
+  /** The hexes whose land changed with the last ground (opened, or a field's piece moved), and those beside them. */
+  private touched = new Set<number>();
   private site: SiteWork | null = null;
   private siteKeyNow = '';
   private readonly tables = new Map<number, Table>();
@@ -92,7 +102,67 @@ export class RtPoses {
     const site = [map.ark, ...(map.arkFootprint ?? [])].flatMap((h) => [h, ...neighbours(h)]).map((h) => sceneOfMm(rt.centreOf(h)));
     this.siteBox = { x0: Math.min(...site.map((p) => p.x)) - 0.6, y0: Math.min(...site.map((p) => p.z)) - 0.6, x1: Math.max(...site.map((p) => p.x)) + 0.6, y1: Math.max(...site.map((p) => p.z)) + 0.6 };
     this.houses = homeLayout(map).buildings.map((b) => ({ x: b.x, y: b.y, hw: b.width / 2 + WALL_KEEP, hd: b.depth / 2 + WALL_KEEP, rotation: b.rotation }));
+    this.pieces = new Uint32Array(map.hexes.length);
   }
+
+  /** Whether hex `hex` is shown on the ground as it is now (before any ground: none is). */
+  private isShown(hex: number): boolean {
+    return this.shownMask !== null && this.shownMask[hex] === 1;
+  }
+
+  /**
+   * The land shown changed: what was read of the hexes that opened (or closed, on a step back) and of
+   * the fields whose piece moved, and of the hexes beside them, is read again when next asked.
+   * Returns the hexes touched.
+   */
+  private landFrom(ground: GroundView): Set<number> {
+    const map = this.map;
+    const mask = new Uint8Array(map.hexes.length);
+    for (const h of map.hexes) mask[h.index] = shownHex(map, ground, h.index) ? 1 : 0;
+    const changed: number[] = [];
+    const old = this.shownMask;
+    for (const h of map.hexes) {
+      const i = h.index;
+      const version = pieceVersion(map, i);
+      if ((old ? old[i] : 0) !== mask[i] || version !== this.pieces[i]) changed.push(i);
+      this.pieces[i] = version;
+    }
+    this.shownMask = mask;
+    const touched = new Set<number>();
+    for (const i of changed) for (const n of [i, ...neighbours(i)]) if (n >= 0) touched.add(n);
+    if (touched.size === 0) return touched;
+    for (const k of [...this.known.keys()]) {
+      const x = (Math.floor(k / 16384) - 1024) * PATH_CELL;
+      const y = ((k % 16384) - 1024) * PATH_CELL;
+      if (touched.has(hexIndexAt(map, x, y))) this.known.delete(k);
+    }
+    this.knownSite.clear();
+    for (const h of touched) {
+      this.soil[h] = undefined;
+      this.blocks.delete(h);
+    }
+    this.nearBlocks.clear();
+    for (const [k, w] of this.ways) if (this.pathTouches(w.path, touched)) this.ways.delete(k);
+    return touched;
+  }
+
+  /** Whether a path passes over one of these hexes (sampled every 2 m). */
+  private pathTouches(path: Path, hexes: ReadonlySet<number>): boolean {
+    if (hexes.size === 0) return false;
+    const at = { x: 0, y: 0, dx: 0, dy: 0 };
+    const n = Math.max(1, Math.ceil(path.length / 0.1));
+    for (let k = 0; k <= n; k++) {
+      pointAt(path, (path.length * k) / n, at);
+      if (hexes.has(hexIndexAt(this.map, at.x, at.y))) return true;
+    }
+    return false;
+  }
+
+  /** Whether a line being walked must be sought again for the last ground: it reaches the building ground that changed, or land that opened. */
+  pathChanged(path: Path): boolean {
+    return (this.siteMoved && this.pathNearSite(path)) || this.pathTouches(path, this.touched);
+  }
+  private siteMoved = false;
 
   /**
    * A new ground (only when something on it changed): the places are checked against it when next
@@ -105,15 +175,16 @@ export class RtPoses {
     const hullBefore = this.hull;
     this.ground = ground;
     this.shown = shownAtFor(this.map, ground);
+    this.touched = this.landFrom(ground);
     this.site = siteWork(this.map, ground);
     this.siteKeyNow = siteKey(this.map, ground);
     const up = ground.stages.some((st) => st.stage === 'frame' && (st.built > 0 || st.finished));
     const h = up ? this.site.hull : null;
     this.hull = h ? { x0: h.x0 - HULL_KEEP, x1: h.x1 + HULL_KEEP, y0: h.y0 - HULL_KEEP, y1: h.y1 + HULL_KEEP } : null;
     const sameHull = (hullBefore === null) === (this.hull === null) && (!hullBefore || !this.hull || (hullBefore.x0 === this.hull.x0 && hullBefore.x1 === this.hull.x1 && hullBefore.y0 === this.hull.y0 && hullBefore.y1 === this.hull.y1));
-    const changed = before !== this.siteKeyNow || !sameHull;
-    if (changed) this.siteChanged();
-    return changed;
+    this.siteMoved = before !== this.siteKeyNow || !sameHull;
+    if (this.siteMoved) this.siteChanged();
+    return this.siteMoved || this.touched.size > 0;
   }
 
   /** The building ground's layout for the ground as it is now (the gear's stations are added by `busy`). */
@@ -279,7 +350,7 @@ export class RtPoses {
     }
     let show: Doing = picture.kind === 'work' ? picture.show : 'stay';
     // On a field a member who stands stands at its edge, where a farmer works, never on its rows.
-    if (show === 'stay' && this.map.hexes[at]?.terrain === 'field') show = 'farm';
+    if (show === 'stay' && this.isShown(at) && this.map.hexes[at]?.terrain === 'field') show = 'farm';
     const own = this.placesAtHex(at)[mi];
     const p = own?.get(show) ?? own?.get('stay');
     if (!p) {
@@ -320,6 +391,8 @@ export class RtPoses {
       const l = pileLayout(map, hex, pile.logs, pile.rawTar);
       parts.push(`p${l.logs ? 1 : 0},${l.tar ? l.tar.lumps.length : 0}`);
     }
+    // A field's piece here or beside (it reaches over) as the plots give it for the land shown.
+    for (const n of [hex, ...neighbours(hex)]) if (n >= 0 && map.hexes[n]?.terrain === 'field') parts.push(`f${n}:${pieceVersion(map, n)}`);
     const h = map.hexes[hex];
     if (h?.terrain === 'forest') {
       const logs = ground.timber.find((t) => t.hex === hex)?.logs ?? 0;
@@ -344,16 +417,16 @@ export class RtPoses {
   private soilNear(hex: number): boolean {
     let v = this.soil[hex];
     if (v === undefined) {
-      const kind = (h: number): string | undefined => this.map.hexes[h]?.terrain;
+      const kind = (h: number): string | undefined => (this.isShown(h) ? this.map.hexes[h]?.terrain : undefined);
       v = kind(hex) === 'tarpit' || kind(hex) === 'field' || neighbours(hex).some((n) => kind(n) === 'field' || kind(n) === 'tarpit');
       this.soil[hex] = v;
     }
     return v;
   }
-  private readonly soil: boolean[] = [];
+  private readonly soil: (boolean | undefined)[] = [];
 
   private blocksAt(hex: number): readonly { x: number; y: number; r: number }[] {
-    if (hex === this.map.home || hex < 0) return [];
+    if (hex === this.map.home || hex < 0 || !this.isShown(hex)) return [];
     const hit = this.blocks.get(hex);
     if (hit && hit.site === this.site) return hit.list;
     const list = this.site ? figureBlocks(this.map, hex, this.site) : [];
@@ -471,6 +544,8 @@ export class RtPoses {
     if (hull && x > hull.x0 - pad && x < hull.x1 + pad && y > hull.y0 - pad && y < hull.y1 + pad) return COST_BUILT;
     const hex = hexIndexAt(this.map, x, y);
     if (hex < 0) return COST_BUILT;
+    // Hidden land is open land to a walking figure: nothing on it is read.
+    if (!this.isShown(hex)) return 1;
     for (const b of this.blocksNear(hex)) if (Math.hypot(x - b.x, y - b.y) < b.r + pad) return COST_BUILT;
     // Tar lies on a tar pit; a field's pieces on a field and the land beside it (they reach over).
     const terrain = this.map.hexes[hex]?.terrain;
