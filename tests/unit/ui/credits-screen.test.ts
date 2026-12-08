@@ -4,7 +4,7 @@ import { CREDITS } from '../../../src/ui/credits/data.ts';
 import { CREDIT_KINDS } from '../../../src/ui/credits/types.ts';
 import type { CreditsData } from '../../../src/ui/credits/types.ts';
 import { fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
-import type { FakeElement } from './fake-dom.ts';
+import type { FakeElement, FakeNode } from './fake-dom.ts';
 
 /*
  * The credits screen (src/ui/credits/screen.ts) rendered from the real generated data (`CREDITS`) and from data of the tests' own, on a
@@ -134,6 +134,34 @@ describe('the credits from data of the tests\' own', () => {
     expect(texts(root, '.credits-section[data-kind="font"] .credits-what')).toEqual(['Face']);
     expect(texts(root, '.credits-section[data-kind="library"] .credits-what')).toEqual(['liba', 'libb']);
     expect(texts(root, '.credits-section[data-kind="library"] pre')).toEqual(['MIT License\n\nCopyright A', 'ISC License\n\nCopyright B']);
+  });
+});
+
+describe('the credits in the pseudo-language', () => {
+  /** Every text node under a node, with the text set on an element as a whole (`textContent`) counted as one. */
+  function textsOf(node: FakeNode, out: string[] = []): string[] {
+    if (node.nodeType === 3) {
+      if (node.textContent.trim()) out.push(node.textContent);
+      return out;
+    }
+    for (const child of node.childNodes) textsOf(child, out);
+    return out;
+  }
+
+  it('mark every text, the changed line and the notice of a work too: nothing of ours stands unmarked (B2)', () => {
+    setLanguage('xx');
+    const root = render(
+      own({
+        works: [work({ licences: [CCBY], attribution: true, changed: true, notice: '© 2024 D. Maker' }), ...CREDITS.works],
+        libraries: CREDITS.libraries,
+      }),
+    );
+    expect(texts(root, '.credits-changed')).toHaveLength(1);
+    expect(texts(root, '.credits-legal')).toHaveLength(1);
+    const all = textsOf(root);
+    expect(all.length).toBeGreaterThan(50);
+    // A text is marked as a whole (a name shown as written, a line without a value), or its literal parts are (a template with a name).
+    for (const text of all) expect(text.trim().startsWith('⟦') && text.trim().endsWith('⟧'), text).toBe(true);
   });
 });
 

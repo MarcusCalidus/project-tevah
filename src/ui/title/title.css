@@ -6,7 +6,8 @@
  *
  * Where the plaque stands and where the picture is cut come from `backdropLayout` (backdrop.ts), as custom properties on the root:
  * `--room-left`, `--room-top`, `--room-width`, `--room-height`, `--band-height` and `--edge`, and `data-layout` (`side`, `band`, `menu`).
- * The picture comes up over 0.6 s once decoded, or stands at once (`data-picture="ready"`); nothing moves for reduced motion.
+ * The picture comes up over 0.6 s once decoded, or stands at once where it was already decoded (`data-picture="ready"`); both fades
+ * stay for reduced motion, which asks only that nothing moves.
  */
 
 /* ---- The root ---- */
@@ -483,12 +484,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .aside-title .title-backdrop-image,
-  .aside-title .title-backdrop::after {
-    transition: none !important;
-  }
-}
+/*
+ * Reduced motion keeps both fades: they change brightness, not place, and "nothing flashes" holds for every player (CONTRIBUTING
+ * section 4): the picture comes up over 0.6 s and the veil behind the credits comes and goes over 0.5 s. Nothing here moves.
+ */
 
 /* A phone held upright shows only the request to turn it. */
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-device-width: 599px) {

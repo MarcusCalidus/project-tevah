@@ -3,8 +3,9 @@
  * title's plaque, cut and placed as `layout.ts` works out for the window.
  *
  * It is asked for once, when the interface starts (`startTitleBackdrop`), so that it never has to be fetched after the game has loaded
- * (CONTRIBUTING section 5). While it decodes a plain ground of the palette stands; it then comes up over 0.6 s, or at once where it is
- * already there and for reduced motion (CONTRIBUTING section 4, "Nothing flashes"). If it cannot be loaded, the title shows the picture
+ * (CONTRIBUTING section 5). While it decodes a plain ground of the palette stands; it then comes up over 0.6 s, for reduced motion too
+ * (a change of brightness is no movement: CONTRIBUTING section 4, "Nothing flashes"), or stands from the first picture where it was
+ * already decoded when the title was drawn. If it cannot be loaded, the title shows the picture
  * drawn in code instead (`picture.ts`, decision 107). It carries no text and has no caption.
  */
 import { titlePicture } from './picture.ts';

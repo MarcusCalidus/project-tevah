@@ -1,5 +1,6 @@
 import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
-import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test, text } from './fixtures.ts';
+import { readFileSync } from 'node:fs';
+import { expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, languages, markCount, noticeKey, openGame, pseudoUrl, test, text } from './fixtures.ts';
 
 for (const lang of languages) {
   test(`title and prototype notice are shown in ${lang}`, async ({ page }) => {
@@ -207,6 +208,59 @@ test('the title\'s picture drawn in code: the tree and the logs stand on the ban
   expect(boxes.gap[0]!.right - boxes.gap[0]!.left).toBeGreaterThan((boxes.roof[0]!.right - boxes.roof[0]!.left) * 0.95);
 });
 
+test.describe('under reduced motion nothing brightens at once (CONTRIBUTING section 4)', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  /** Samples an opacity on every frame for `ms` after `start` holds, as [milliseconds since it held, opacity]. */
+  const SAMPLE = `(async ({ start, read, ms }) => {
+    const startFn = new Function('return ' + start);
+    const readFn = new Function('return ' + read);
+    while (!startFn()) await new Promise((r) => requestAnimationFrame(r));
+    const t0 = performance.now();
+    const out = [];
+    while (performance.now() - t0 < ms) {
+      out.push([performance.now() - t0, Number(readFn())]);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return out;
+  })`;
+
+  test('the picture comes up over at least 0.4 s when it arrives after the title is drawn', async ({ page }) => {
+    // The picture arrives a second after the page, so that the title stands on its plain ground first, as on a slow first visit.
+    await page.route(`**${PICTURE}`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    await openGame(page, 'lang=en');
+    const image = page.locator('.title-backdrop-image');
+    await expect(page.locator('.title-backdrop')).toHaveAttribute('data-picture', 'loading');
+    expect(await image.evaluate((node) => parseFloat(getComputedStyle(node).opacity))).toBe(0);
+    const samples = (await page.evaluate(`${SAMPLE}({ start: "document.querySelector('.title-backdrop')?.dataset.picture === 'shown'", read: "getComputedStyle(document.querySelector('.title-backdrop-image')).opacity", ms: 900 })`)) as [number, number][];
+    const duration = await image.evaluate((node) => parseFloat(getComputedStyle(node).transitionDuration));
+    expect(duration).toBeGreaterThanOrEqual(0.4);
+    expect(samples.length).toBeGreaterThan(5);
+    for (const [at, opacity] of samples) if (at < 400) expect(opacity, `full brightness at ${Math.round(at)} ms`).toBeLessThan(0.98);
+    expect(samples.at(-1)?.[1]).toBe(1);
+  });
+
+  test('closing the credits lifts the veil over at least 0.4 s', async ({ page }) => {
+    await openGame(page, 'lang=en');
+    const picture = page.locator('.title-backdrop');
+    await expect(picture).toHaveAttribute('data-picture', /^(ready|shown)$/);
+    await page.locator('[data-role="credits"]').click();
+    const veil = () => picture.evaluate((node) => parseFloat(getComputedStyle(node, '::after').opacity));
+    await expect.poll(veil).toBe(1);
+    expect(await picture.evaluate((node) => parseFloat(getComputedStyle(node, '::after').transitionDuration))).toBeGreaterThanOrEqual(0.4);
+    const sampling = page.evaluate(`${SAMPLE}({ start: "!document.querySelector('.aside-title').hasAttribute('data-credits')", read: "getComputedStyle(document.querySelector('.title-backdrop'), '::after').opacity", ms: 800 })`) as Promise<[number, number][]>;
+    await page.locator('[data-role="credits_back"]').click();
+    const samples = await sampling;
+    expect(samples.length).toBeGreaterThan(5);
+    // The veil darkens the picture: while it is still there, the picture has not come back to its full brightness.
+    for (const [at, opacity] of samples) if (at < 400) expect(opacity, `veil gone at ${Math.round(at)} ms`).toBeGreaterThan(0.02);
+    expect(samples.at(-1)?.[1]).toBe(0);
+  });
+});
+
 test.describe('the credits', () => {
   test('open from the title by pointer and close back to it, with the focus on the button that opened them', async ({ page }) => {
     await openGame(page, 'lang=en');
@@ -293,4 +347,76 @@ test.describe('the credits', () => {
       expect(await check()).toEqual([]);
     });
   }
+
+  test('opened by the page\'s hook (?screen=credits) they hold the focus on "Back", and "Back" gives it to the title\'s credits button (M5)', async ({ page }) => {
+    await openGame(page, 'lang=en&screen=credits&fixture=start');
+    await expect(page.locator('.title-credits')).toBeVisible();
+    await expect(page.locator('[data-role="credits_back"]')).toBeFocused();
+    // The next stop is inside the credits, not behind them.
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.closest('.title-credits') !== null)).toBe(true);
+    await page.locator('[data-role="credits_back"]').click();
+    await expect(page.locator('.title-plaque')).toBeVisible();
+    await expect(page.locator('[data-role="credits"]')).toBeFocused();
+  });
+
+  test('each library\'s licence text stands behind a disclosure: closed at first, reached and opened by keyboard, a 44 px target (F4)', async ({ page }) => {
+    await openGame(page, 'lang=de&screen=credits&fixture=start');
+    const details = page.locator('.title-credits details.credits-licence-text');
+    expect(await details.count()).toBeGreaterThan(0);
+    const first = details.first();
+    await expect(first).not.toHaveAttribute('open', '');
+    await expect(first.locator('pre')).toBeHidden();
+    const summary = first.locator('summary');
+    await expect(summary).toHaveText(text('de', 'ui.credits.licence_text'));
+    const box = await summary.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    // By keyboard: Tab reaches it from "Back", Enter opens and closes it.
+    await page.locator('[data-role="credits_back"]').focus();
+    for (let i = 0; i < 80 && !(await summary.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(summary).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(first).toHaveAttribute('open', '');
+    await expect(first.locator('pre')).toBeVisible();
+    expect(await first.locator('pre').innerText()).toMatch(/Copyright/);
+    await page.keyboard.press('Enter');
+    await expect(first).not.toHaveAttribute('open', '');
+  });
+
+  test('the German credits hold no English line of ours and none of the manifest\'s own descriptions (B2)', async ({ page }) => {
+    await openGame(page, 'lang=de&screen=credits&fixture=start');
+    await expect(page.locator('.title-credits')).toBeVisible();
+    // Every disclosure open, so that the whole screen is read.
+    await page.locator('.title-credits details').evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute('open', '')));
+    const shown = await page.locator('.title-credits').innerText();
+    const english = JSON.parse(readFileSync('src/lang/en/ui.json', 'utf8')) as Record<string, string>;
+    const german = JSON.parse(readFileSync('src/lang/de/ui.json', 'utf8')) as Record<string, [string, string]>;
+    // A line of ours whose German differs: its English must not stand on the German screen (the literal parts of a template too).
+    for (const [key, line] of Object.entries(english)) {
+      if (german[key]?.[0] === line) continue;
+      for (const part of line.split(/\{[a-z_]+\}/)) if (part.trim().length >= 12) expect(shown, `${key}: "${part.trim()}"`).not.toContain(part.trim());
+    }
+    // What the manifest says of a file in our words (its title, what was done to it, a note) stays on docs/assets.md.
+    const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { files: Record<string, unknown>[] };
+    for (const entry of manifest.files) {
+      for (const field of ['title', 'conversion', 'change', 'note', 'usedFor']) {
+        const value = entry[field];
+        if (typeof value === 'string' && value.length >= 12) expect(shown, `${String(entry['path'])}: ${field}`).not.toContain(value);
+      }
+    }
+  });
+});
+
+test.describe('the credits in the pseudo-language', () => {
+  test.use({ baseURL: pseudoUrl });
+  test('every text of the whole screen is translated or shown as written, every licence text and every row included', async ({ page }) => {
+    await openGame(page, 'lang=xx&screen=credits&fixture=start');
+    await expect(page.locator('.title-credits')).toBeVisible();
+    await page.locator('.title-credits details').evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute('open', '')));
+    await expect(page.locator('.title-credits details pre').first()).toBeVisible();
+    // The notice, the lines of our own, every row, the libraries and the foot: all of it is on the page, scrolled or not.
+    await expect(page.locator('.title-credits .credits-notice p')).toHaveCount(1);
+    await expectOnlyTranslatedText(page, 'credits, every disclosure open');
+  });
 });
