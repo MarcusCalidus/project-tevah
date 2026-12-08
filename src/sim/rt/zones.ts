@@ -6,6 +6,7 @@ import { getMap } from '../mapgen.ts';
 import type { Pile } from '../types.ts';
 import { isSealed } from '../world.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
+import { lineHexAt } from './line.ts';
 import type { Point } from './geometry.ts';
 import type { RtMember, RtState } from './types.ts';
 
@@ -17,11 +18,13 @@ import type { RtMember, RtState } from './types.ts';
 
 /**
  * The hex a member is in (rules section 2): the hex of a place, or on a way the end of the stretch the
- * point is nearer to; at the very middle the lower index, as `hexAt` gives it.
+ * point is nearer to; at the very middle the lower index, as `hexAt` gives it. On a line (decision 193)
+ * the hex the point lies in (line.ts).
  */
 export function hexOfMember(m: Pick<RtMember, 'where'>): number {
   const w = m.where;
   if (w.kind === 'place') return w.hex;
+  if (w.kind === 'line') return lineHexAt(w.from, w.to, w.mm);
   const twice = 2 * w.mm;
   const length = stretchLength(w.from, w.to);
   if (twice < length) return w.from;

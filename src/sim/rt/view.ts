@@ -80,11 +80,11 @@ export interface RtViewRoutine {
  */
 export interface RtViewMember {
   readonly id: MemberId;
-  /** Where the member is, in whole millimetres: a place's hex centre (the layout places the figure inside it), or the point on the way. */
+  /** Where the member is, in whole millimetres: a place's hex centre (the layout places the figure inside it), or the point on the way or the line. */
   readonly point: Point;
-  /** The hex of the place the member is at, or null on a way. */
+  /** The hex of the place the member is at, or null on a way or a line. */
   readonly place: number | null;
-  /** On a way, the direction as the two hexes of the stretch; null at a place. */
+  /** On a way, the direction as the two hexes of the stretch; on a line straight across a zone (decision 193), its two end hexes, which need not be neighbours; null at a place. */
   readonly heading: { readonly from: number; readonly to: number } | null;
   readonly role: RoleId | null;
   readonly zone: Point | null;
@@ -206,7 +206,7 @@ function routineView(state: RtState): RtViewRoutine {
 
 /**
  * The point of a member in whole millimetres: at a place its hex's centre; on a way the point `mm`
- * along the stretch, worked out with whole numbers (rules section 16).
+ * along the stretch, on a line the point `mm` along it, worked out with whole numbers (rules section 16).
  */
 export function pointOf(m: Pick<RtMember, 'where'>): Point {
   const w = m.where;
@@ -238,7 +238,7 @@ export function view(state: RtState): RtView {
       id: m.id,
       point: pointOf(m),
       place: m.where.kind === 'place' ? m.where.hex : null,
-      heading: m.where.kind === 'way' ? { from: m.where.from, to: m.where.to } : null,
+      heading: m.where.kind === 'place' ? null : { from: m.where.from, to: m.where.to },
       role: m.role,
       zone: m.zone ? { x: m.zone.x, y: m.zone.y } : null,
       doing: m.doing,

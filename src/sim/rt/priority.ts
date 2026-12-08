@@ -185,7 +185,7 @@ function below(w: Working, m: WorkingMember, here: number): Step {
  * role up again at the end of the stretch.
  */
 export function headHome(w: Working, m: WorkingMember): void {
-  if (m.where.kind !== 'way') return;
+  if (m.where.kind === 'place') return;
   // Step 21: a recalled member hurries home from the end of the stretch they are on (rules section 6).
   if (m.recall) {
     hurryHome(w, m);
@@ -225,7 +225,7 @@ export function headHome(w: Working, m: WorkingMember): void {
  * at its end.
  */
 export function hurryHome(w: Working, m: WorkingMember): void {
-  if (m.where.kind !== 'way' || m.doing === 'hurry_home') return;
+  if (m.where.kind === 'place' || m.doing === 'hurry_home') return;
   m.doing = 'hurry_home';
   m.why = 'recalled';
   planRecalled(w, m);

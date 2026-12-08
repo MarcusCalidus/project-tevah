@@ -48,12 +48,15 @@ export interface RtEvent {
 /**
  * Where a member is (rules section 2): at a place (home, the building ground, a piece of land in a
  * zone, a settlement's edge), named by the hex it lies in; or on a way, on the stretch from the
- * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it. A
- * direction is the two hexes, never an angle (rules section 16).
+ * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it; or
+ * (decision 193) on a line, straight across their zone from the centre of hex `from` to the centre of
+ * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts). A direction is the two
+ * hexes, never an angle (rules section 16).
  */
 export type RtWhere =
   | { readonly kind: 'place'; readonly hex: number }
-  | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number };
+  | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number }
+  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number };
 
 /** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
 export interface RtLoad {
@@ -119,7 +122,7 @@ export interface RtMember {
   /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ SEASON_TICKS a tick, so a value is a whole number of SEASON_TICKS-ths. */
   readonly practice: Readonly<Record<PracticeGroup, number>>;
   readonly where: RtWhere;
-  /** The hexes still to pass after `where.to`, down to the walk's target; empty at a place. */
+  /** The hexes still to pass after `where.to`, down to the walk's target, each a neighbour of the one before; empty at a place. */
   readonly route: readonly number[];
   /** The standing role (rules section 4), or null: the member stays at home. */
   readonly role: RoleId | null;

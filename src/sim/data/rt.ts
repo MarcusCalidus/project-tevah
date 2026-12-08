@@ -79,6 +79,13 @@ export const TAR_ZONE_REACH_MM = 50000;
  */
 export const HAUL_ZONE_REACH_MM = 50000;
 
+/**
+ * Decision 193 (section 3): the longest line a member walks straight across a zone. Both ends lie in
+ * the zone, so no farther apart than twice the largest reach of a zone with land of its own (wood, tar,
+ * fields: a hauler walks the ways); a saved line longer than this is refused.
+ */
+export const LINE_MAX_MM = 2 * Math.max(WOOD_ZONE_REACH_MM, TAR_ZONE_REACH_MM, FIELD_ZONE_REACH_MM);
+
 /** Section 4: whether a role works in a zone: `needed`, `optional` (the hauler), `fields` (the farmer, the household's fields when none is given), or `none`. */
 export const ROLE_ZONE: Readonly<Record<RoleId, 'needed' | 'optional' | 'fields' | 'none'>> = {
   feller: 'needed',
