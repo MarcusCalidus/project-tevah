@@ -122,6 +122,15 @@ function lastsLeast(w: Working, crop: number, cropAt: number, visits: readonly (
   return FORECAST_MAX_SEASONS;
 }
 
+/** Every visit to the smith under way, with a price for each set it names, not paid yet (it is paid on arrival: rules section 6). */
+export function smithPrices(w: Pick<Working, 'members'>): number[][] {
+  return w.members.flatMap((m) => {
+    const e = m.order;
+    if (!e || e.order.kind !== 'visit_smith' || (e.stage !== 'waiting' && e.stage !== 'going')) return [];
+    return [e.order.sets.map(() => SMITH_PRICE)];
+  });
+}
+
 /**
  * Rules section 8: the food forecast of the working copy of a seen state (seen.ts), as tier 1's
  * forecast tells it. Pure.
@@ -138,12 +147,7 @@ export function foodForecast(w: Working): RtFoodForecast {
   const bundled = fields.reduce((sum, f) => sum + f.bundled, 0);
   const carried = w.members.reduce((sum, m) => sum + (m.load?.cargo === 'food' ? m.load.amount : 0), 0);
   const expectedCrop = growing + bundled + carried;
-  // Every visit to the smith under way, with a price for each set it names, not paid yet (it is paid on arrival: rules section 6).
-  const price = w.members.flatMap((m) => {
-    const e = m.order;
-    if (!e || e.order.kind !== 'visit_smith' || (e.stage !== 'waiting' && e.stage !== 'going')) return [];
-    return [e.order.sets.map(() => SMITH_PRICE)];
-  });
+  const price = smithPrices(w);
   const foodSeasons = lastsLeast(w, 0, 0, price);
   const cropAt = season === 'harvest' ? 1 : seasonsToHarvest + 1;
   return {

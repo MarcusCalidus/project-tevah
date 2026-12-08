@@ -37,7 +37,7 @@ import type { Point } from './geometry.ts';
 import { setsAway } from './errands.ts';
 import { foodForecast } from './food.ts';
 import type { RtFoodForecast } from './food.ts';
-import { roleOutlookOf } from './outlook.ts';
+import { householdOutlook } from './outlook.ts';
 import type { RtRoleOutlook } from './outlook.ts';
 import { seenState } from './seen.ts';
 import { comfortPossible } from './routine.ts';
@@ -252,6 +252,7 @@ export function view(state: RtState): RtView {
   const seen = (hex: number): boolean => state.explored[hex] === 1;
   // Step 22c: the food forecast and what each role brings, worked out from what the player sees (seen.ts).
   const sight = working(seenState(state));
+  const brings = householdOutlook(sight);
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -274,7 +275,7 @@ export function view(state: RtState): RtView {
       consent: consentOf(m),
       cutOff: cutOff(w, w.members[k] as WorkingMember),
       recalled: m.recall !== null,
-      brings: roleOutlookOf(sight, sight.members[k] as WorkingMember),
+      brings: brings[k] ?? null,
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     alerts: state.alerts.map((a) => {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FOOD_PER_SEASON, LARDER_SPOILAGE, STORES_TARGET } from '../../../src/sim/data/food.ts';
+import { STORE_RESERVE } from '../../../src/sim/data/rt.ts';
 import { rt, rtEngine } from '../../../src/sim/index.ts';
+import { newGame } from '../../../src/sim/newgame.ts';
+import { atStage } from '../sim/helpers.ts';
 import type { MemberId, RtOutlookAmount, RtState } from '../../../src/sim/index.ts';
 import { benchPlaces, benchState, hold } from '../../../tools/campaign/rt-bench.ts';
 import type { BenchCase } from '../../../tools/campaign/rt-bench.ts';
@@ -35,19 +39,21 @@ function sum(values: readonly number[]): number {
   return values.reduce((a, b) => a + b, 0);
 }
 
-/** What the engine did in one season from `start`, for the resources the outlook names, and the state at its end. */
-function season(start: RtState, member: MemberId): { done: Done; end: RtState; worked: boolean } {
+/** What the engine did in one season from `start`, for the resources the outlook names, and the state at its end; `worked`: every one of `crew` worked in it. */
+function season(start: RtState, crew: readonly MemberId[]): { done: Done; end: RtState; worked: boolean } {
   let s = start;
-  let worked = false;
+  const worked = new Set<MemberId>();
   const arrived = { logs: 0, raw_tar: 0, food: 0 };
   for (let i = 0; i < S; i++) {
     const r = rtEngine.tick(s);
     if (!r.ok) throw new Error(`failed at ${s.tick}: ${r.failure.id}`);
-    const k = s.members.findIndex((m) => m.id === member);
-    const was = s.members[k]?.load;
-    if (was && !r.state.members[k]?.load) arrived[was.cargo] += was.amount;
-    const doing = r.state.members[k]?.doing;
-    if (doing !== undefined && (WORK.includes(doing) || doing === 'carry')) worked = true;
+    for (const member of crew) {
+      const k = s.members.findIndex((m) => m.id === member);
+      const was = s.members[k]?.load;
+      if (was && !r.state.members[k]?.load) arrived[was.cargo] += was.amount;
+      const doing = r.state.members[k]?.doing;
+      if (doing !== undefined && (WORK.includes(doing) || doing === 'carry')) worked.add(member);
+    }
     s = r.state;
   }
   const field = (key: 'sown' | 'tended') => sum(s.fields.map((f) => Math.max(0, f[key] - (start.fields.find((g) => g.hex === f.hex)?.[key] ?? 0))));
@@ -63,7 +69,7 @@ function season(start: RtState, member: MemberId): { done: Done; end: RtState; w
     sown: field('sown'),
     tended: field('tended'),
   };
-  return { done, end: s, worked };
+  return { done, end: s, worked: worked.size === crew.length };
 }
 
 /**
@@ -71,17 +77,29 @@ function season(start: RtState, member: MemberId): { done: Done; end: RtState; w
  * to the work, which the outlook leaves out, can take more than a season to a far wood), the member's
  * outlook at its start and what the season did.
  */
-function measure(c: BenchCase, member: MemberId): { gives: readonly RtOutlookAmount[]; done: Done; season: string }[] {
+function measure(c: BenchCase, member: MemberId | readonly MemberId[]): { gives: readonly RtOutlookAmount[]; done: Done; season: string }[] {
+  const crew: readonly MemberId[] = typeof member === 'string' ? [member] : member;
   let s = benchState(c);
   const practice = new Map(s.members.map((m) => [m.id, m.practice]));
   const out: { gives: readonly RtOutlookAmount[]; done: Done; season: string }[] = [];
   let worked = false;
   for (let k = 0; k < c.seasons; k++) {
     s = hold(s, c, practice);
-    const brings = rtEngine.view(s).members.find((m) => m.id === member)?.brings;
-    if (!brings) throw new Error(`${c.name}: no outlook`);
-    const r = season(s, member);
-    if (worked) out.push({ gives: brings.gives, done: r.done, season: rt.seasonOfTick(s.tick) });
+    const view = rtEngine.view(s);
+    // A crew's outlooks added up, amount by amount (the same resource and stage).
+    const gives: RtOutlookAmount[] = [];
+    for (const id of crew) {
+      const brings = view.members.find((m) => m.id === id)?.brings;
+      if (!brings) throw new Error(`${c.name}: no outlook`);
+      for (const a of brings.gives) {
+        const i = gives.findIndex((g) => g.resource === a.resource && g.stage === a.stage);
+        const was = gives[i];
+        if (was) gives[i] = { ...was, amount: was.amount + a.amount, low: was.low + a.low, high: was.high + a.high, hex: was.hex === a.hex ? a.hex : null };
+        else gives.push(a);
+      }
+    }
+    const r = season(s, crew);
+    if (worked) out.push({ gives, done: r.done, season: rt.seasonOfTick(s.tick) });
     worked ||= r.worked;
     s = r.end;
   }
@@ -177,6 +195,99 @@ describe('step 22c: what a role brings in a season, against the engine on the be
     const rows = measure(c, 'shem');
     expect(rows.some((r) => r.gives.some((a) => a.resource === 'larder' && a.amount > 0))).toBe(true);
     compare(rows, WALKING, WALKING_ABS);
+  });
+
+  /*
+   * Step 22c, the review: a team of two for every role that forms one (the members of a team work side
+   * by side and share what they draw on), against the engine's work of the two together, with the
+   * tolerances above.
+   */
+  it('a team of two at one place: hewers, joiners, pitch workers who boil, tar gatherers at the nearest pit', () => {
+    const two = (role: 'hewer' | 'joiner' | 'pitch_worker' | 'tar_gatherer', extra: Partial<BenchCase>) =>
+      one(`two ${role}s`, 'timber', 'shem', { seasons: 4, ...extra, crew: [{ member: 'shem', role, ...(role === 'tar_gatherer' ? { zone: rt.centreOf(p.pit.hex) } : {}) }, { member: 'ham', role, ...(role === 'tar_gatherer' ? { zone: rt.centreOf(p.pit.hex) } : {}) }] });
+    for (const c of [
+      two('hewer', { stockAtLeast: { logs: 1000 } }),
+      two('joiner', { learned: ['carpentry'], stockAtLeast: { beams: 1000 } }),
+      two('pitch_worker', { learned: ['tar_boiling'], stockAtLeast: { rawTar: 1000 } }),
+      two('tar_gatherer', { learned: ['tar_boiling'] }),
+    ]) {
+      const rows = measure(c, ['shem', 'ham']);
+      expect(rows.length, c.name).toBeGreaterThanOrEqual(c.seasons - 2);
+      compare(rows, AT_PLACE);
+    }
+  });
+
+  it.each(['near', 'far'] as const)('a team of two fellers in the %s wood', (wood) => {
+    const zone = rt.centreOf(p.woods[wood].hex);
+    const rows = measure(one(`two fellers ${wood}`, 'timber', 'shem', { crew: [{ member: 'shem', role: 'feller', zone }, { member: 'ham', role: 'feller', zone }] }), ['shem', 'ham']);
+    expect(rows.length).toBeGreaterThanOrEqual(6);
+    compare(rows, WALKING);
+  });
+
+  it('a team of two haulers from a pile in the near wood: between their loads, and over the run within a load each', () => {
+    const c = one('two haulers', 'timber', 'ham', { seasons: 9, pile: { hex: p.woods.near.hex, logs: 1000, rawTar: 0 }, crew: [{ member: 'ham', role: 'hauler' }, { member: 'japheth', role: 'hauler' }] });
+    const rows = measure(c, ['ham', 'japheth']);
+    let said = 0;
+    let got = 0;
+    let load = 0;
+    for (const row of rows) {
+      const a = row.gives.find((x) => x.resource === 'logs');
+      expect(a, row.season).toBeDefined();
+      if (!a) continue;
+      const done = row.done.logs ?? 0;
+      expect(done, `${row.season}: ${a.low} to ${a.high}`).toBeGreaterThanOrEqual(a.low - 1e-6);
+      expect(done, `${row.season}: ${a.low} to ${a.high}`).toBeLessThanOrEqual(a.high + 1e-6);
+      said += a.amount;
+      got += done;
+      load = Math.max(load, a.high - a.low);
+    }
+    expect(Math.abs(said - got), `${said} against ${got}`).toBeLessThanOrEqual(load + 1e-6);
+  });
+
+  it('a team of two farmers on the near field, two years', () => {
+    const zone = rt.centreOf(p.nearField);
+    const c = one('two farmers', 'farming', 'shem', { seasons: 9, onlyFields: [p.nearField], stockAtLeast: { logs: 1000 }, crew: [{ member: 'shem', role: 'farmer', zone }, { member: 'ham', role: 'farmer', zone }] });
+    const rows = measure(c, ['shem', 'ham']);
+    expect(rows.some((r) => r.gives.some((a) => a.resource === 'larder' && a.amount > 0))).toBe(true);
+    compare(rows, WALKING, WALKING_ABS);
+  });
+
+  /*
+   * A storekeeper over a whole season, alone and with a second one: the compartments finished, at home,
+   * the season measured from its start (storing has no walk). The season's end eats and spoils; the
+   * work of its last tick is read from the larder (eaten from first, then spoiled).
+   */
+  it.each([
+    ['at the larder’s reserve', STORE_RESERVE + 7, 0, 1],
+    ['with room left in the stores', 1e5, 0, 1],
+    ['two, the stores 9 short of their target', 1e5, STORES_TARGET - 9, 2],
+  ] as const)('a storekeeper, %s', (_, larder, stores, n) => {
+    const g = atStage(newGame(1), 'coating');
+    const crew = (['noah', 'noah_wife'] as const).slice(0, n);
+    let s = rtEngine.newRtGame(1);
+    s = { ...s, explored: s.explored.map(() => 1), design: g.design, built: g.built, passed: g.passed, learned: ['carpentry', 'tar_boiling', 'hull_coating', 'food_drying'], routine: { ...s.routine, dueSeason: 1_000_000, worshipKept: true } };
+    for (const member of crew) {
+      const r = rtEngine.act(s, { type: 'set_role', member, role: 'storekeeper' });
+      if (!r.ok) throw new Error(r.reason);
+      s = r.state;
+    }
+    s = { ...s, tick: S, stock: { ...s.stock, larder, stores } };
+    const told = sum(crew.map((id) => rtEngine.view(s).members.find((m) => m.id === id)?.brings?.gives.find((a) => a.resource === 'stores')?.amount ?? 0));
+    let at = s;
+    for (let i = 0; i < S - 1; i++) {
+      const r = rtEngine.tick(at);
+      if (!r.ok) throw new Error(r.failure.id);
+      at = r.state;
+    }
+    const last = rtEngine.tick(at);
+    if (!last.ok) throw new Error(last.failure.id);
+    // The last tick's work: what left the larder in it besides the meal, before the larder spoiled.
+    const lastWork = at.stock.larder - FOOD_PER_SEASON - last.state.stock.larder / (1 - LARDER_SPOILAGE);
+    const done = at.stock.stores - s.stock.stores + lastWork;
+    const there = Math.min(larder - STORE_RESERVE, STORES_TARGET - stores);
+    expect(told).toBeGreaterThan(0);
+    expect(told).toBeLessThanOrEqual(there + 1e-9);
+    expect(Math.abs(done - told), `told ${told}, stored ${done}`).toBeLessThanOrEqual(1e-6);
   });
 
   it('the outlook is the same whatever the hidden values: the bench case of a feller with unity and the tools at other values of the same words', () => {

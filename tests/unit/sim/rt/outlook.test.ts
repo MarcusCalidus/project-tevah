@@ -13,7 +13,10 @@ import { outlook } from '../../../../src/sim/rt/outlook.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
-import { acting, allExplored, fedGame, patchRt, run, withRegions } from './helpers.ts';
+import { fittingLand } from '../../../../src/sim/rt/zones.ts';
+import { acting, allExplored, at, fedGame, member, patchRt, run, withMembers, withRegions } from './helpers.ts';
+
+const sumOf = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 /*
  * Step 22c (rules section 17): what a member's role brings in a season at the present pace
@@ -193,5 +196,112 @@ describe('step 22c: an outlook never promises more than is left to do', () => {
     const s = acting(near('coating', 400, STORE_RESERVE + 5, 0), { type: 'set_role', member: 'noah', role: 'storekeeper' });
     const after = run(s, SEASON_TICKS - 1);
     expect(after.stock.stores - s.stock.stores).toBeCloseTo(5, 6);
+  });
+});
+
+describe('step 22c, the review: one logic with the loop, and shares of what several draw on', () => {
+  const bySite = [...map.forests].sort((a, b) => {
+    const s = centreOf(map.ark);
+    return Math.hypot(centreOf(a).x - s.x, centreOf(a).y - s.y) - Math.hypot(centreOf(b).x - s.x, centreOf(b).y - s.y);
+  });
+  const [near, second] = bySite as [number, number];
+  const far = bySite[bySite.length - 8] as number;
+  const brings = (s: RtState, id: MemberId) => view(s).members.find((m) => m.id === id)?.brings;
+  /** The pile the loop's hauler first sets out for from the building ground, and the one the outlook names. */
+  function choices(piles: RtState['piles'], feller: boolean): { engine: number | undefined; outlook: number | null | undefined } {
+    let s = patchRt(allExplored(fedGame(1, 1e6)), { piles });
+    // Shem fells at the near pile: it is being added to.
+    if (feller) s = withMembers(acting(s, { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(near) }), { shem: { where: at(near), doing: 'fell', route: [] } });
+    s = withMembers(s, { ham: { where: at(map.ark), route: [] } });
+    const given = acting(s, { type: 'set_role', member: 'ham', role: 'hauler' });
+    return { engine: member(given, 'ham').job.claim?.hex, outlook: brings(given, 'ham')?.takes[0]?.hex };
+  }
+
+  it('N3: the hauler’s pile is the loop’s (haulStep): two and three piles, part-filled, one being added to', () => {
+    // A full pile far away; a part-filled one near, being added to, which gives more for the walk but is passed over until it holds a load.
+    const two = choices([{ hex: near, logs: 10, rawTar: 0 }, { hex: far, logs: 200, rawTar: 0 }], true);
+    expect(two).toEqual({ engine: far, outlook: far });
+    // The same part-filled pile with nobody adding to it: its last part is fetched first.
+    expect(choices([{ hex: near, logs: 10, rawTar: 0 }, { hex: far, logs: 200, rawTar: 0 }], false)).toEqual({ engine: near, outlook: near });
+    // Three piles: the part-filled one being added to passed over, of the others the one that gives most for the walk.
+    const three = choices([{ hex: near, logs: 10, rawTar: 0 }, { hex: second, logs: 20, rawTar: 0 }, { hex: far, logs: 200, rawTar: 0 }], true);
+    expect(three.engine).toBe(three.outlook);
+    expect(three.engine).not.toBe(near);
+  });
+
+  it('a hauler and a pile nobody adds to: told what the pile holds, not a season of loads, and the engine brings that much', () => {
+    const s = acting(patchRt(allExplored(fedGame(1, 1e6)), { piles: [{ hex: near, logs: 20, rawTar: 0 }] }), { type: 'set_role', member: 'ham', role: 'hauler' });
+    const said = brings(s, 'ham');
+    expect(said?.tasks).toEqual(['haul']);
+    expect(said?.gives[0]).toMatchObject({ resource: 'logs', amount: 20, low: 20, high: 20 });
+    expect(run(s, SEASON_TICKS).stock.logs - s.stock.logs).toBeCloseTo(20, 9);
+    // With no pile at all and nobody adding to one, the loop finds no work.
+    expect(brings(acting(allExplored(fedGame(1, 1e6)), { type: 'set_role', member: 'ham', role: 'hauler' }), 'ham')).toMatchObject({ tasks: [], gives: [], takes: [] });
+  });
+
+  it('a feller whose wood is bare hauls from its piles, as the loop does', () => {
+    const s0 = allExplored(fedGame(1, 1e6));
+    const land = fittingLand(s0, 'wood', centreOf(near));
+    const bare = patchRt(s0, { timber: s0.timber.map((t, h) => (land.includes(h) ? 0 : t)), piles: [{ hex: near, logs: 60, rawTar: 0 }] });
+    const s = acting(bare, { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(near) });
+    expect(member(s, 'shem').doing).toBe('walk_to_pile');
+    const said = brings(s, 'shem');
+    expect(said?.tasks).toEqual(['haul']);
+    expect(said?.gives[0]?.resource).toBe('logs');
+    expect(said?.gives[0]?.amount).toBeGreaterThan(0);
+    expect(said?.gives[0]?.amount).toBeLessThanOrEqual(60);
+    expect(run(s, SEASON_TICKS).stock.logs - s.stock.logs).toBeGreaterThan(0);
+  });
+
+  it('F2: a storekeeper and a farmer who stores share the larder beyond its reserve: 10 in all, as the engine stores', () => {
+    const late = atStage(newGame(1), 'coating');
+    const s0 = patchRt(allExplored(fedGame(1, STORE_RESERVE + 10)), {
+      tick: 3 * SEASON_TICKS,
+      design: late.design,
+      built: late.built,
+      passed: late.passed,
+      learned: ['carpentry', 'tar_boiling', 'hull_coating', 'field_care', 'food_drying'],
+    });
+    const s = acting(s0, { type: 'set_role', member: 'noah', role: 'storekeeper' }, { type: 'set_role', member: 'shem', role: 'farmer' });
+    const [noah, shem] = (['noah', 'shem'] as const).map((id) => brings(s, id)?.gives.find((a) => a.resource === 'stores')?.amount ?? 0) as [number, number];
+    expect(noah).toBeGreaterThan(0);
+    expect(shem).toBeGreaterThan(0);
+    expect(noah + shem).toBeCloseTo(10, 9);
+    expect(run(s, SEASON_TICKS - 1).stock.stores - s.stock.stores).toBeCloseTo(10, 6);
+  });
+
+  it('F2: two fellers whose zones lie 1 m apart share the same pieces: together never more than the engine fells', () => {
+    const wood = [...map.forests].sort((a, b) => Math.hypot(centreOf(a).x - centreOf(map.home).x, centreOf(a).y - centreOf(map.home).y) - Math.hypot(centreOf(b).x - centreOf(map.home).x, centreOf(b).y - centreOf(map.home).y))[3] as number;
+    const c = centreOf(wood);
+    let s = acting(allExplored(fedGame(3, 1e5)), { type: 'set_role', member: 'shem', role: 'feller', zone: c }, { type: 'set_role', member: 'ham', role: 'feller', zone: { x: c.x + 1000, y: c.y } });
+    s = run(s, 2 * SEASON_TICKS);
+    s = patchRt(s, { timber: s.timber.map((t) => (t > 0 ? Math.min(t, 3) : t)) });
+    const told = sumOf(['shem', 'ham'].map((id) => brings(s, id as MemberId)?.gives.find((a) => a.resource === 'pile_logs')?.amount ?? 0));
+    // Up to the season's end, where the woods grow again.
+    const after = run(s, SEASON_TICKS - 1);
+    const felled = sumOf(s.timber.map((t, h) => t - (after.timber[h] ?? 0)));
+    expect(told).toBeGreaterThan(0);
+    expect(told).toBeLessThanOrEqual(felled + 1e-9);
+  });
+
+  it.each([2, 3])('F3: a team of %i farmers, in every season, within 1 % of the engine', (n) => {
+    const ids = (['shem', 'ham', 'japheth'] as const).slice(0, n);
+    for (const seed of [2, 5]) {
+      let s = acting(patchRt(allExplored(fedGame(seed, 1e5)), { stock: { ...fedGame(seed).stock, larder: 1e5, logs: 5000 } }), ...ids.map((member) => ({ type: 'set_role', member, role: 'farmer' }) as const));
+      // From the first season's end on: the farmers are at the fields when a season begins.
+      s = run(s, SEASON_TICKS - (s.tick % SEASON_TICKS));
+      for (let k = 0; k < 4; k++) {
+        const said = new Map<string, number>();
+        for (const id of ids) for (const a of brings(s, id)?.gives ?? []) said.set(a.resource, (said.get(a.resource) ?? 0) + a.amount);
+        const after = run(s, SEASON_TICKS - 1);
+        const field = (key: 'sown' | 'tended') => sumOf(after.fields.map((f, i) => Math.max(0, f[key] - (s.fields[i]?.[key] ?? 0))));
+        const done: Record<string, number> = { sown: field('sown'), tended: field('tended'), beams: after.stock.beams - s.stock.beams, larder: after.stock.larder - s.stock.larder };
+        for (const [resource, amount] of said) {
+          if (resource === 'crop') continue;
+          expect(Math.abs((done[resource] ?? 0) - amount), `seed ${seed}, ${view(s).season}: ${resource} told ${amount}, done ${done[resource]}`).toBeLessThanOrEqual(Math.max(0.01 * amount, 0.1));
+        }
+        s = run(after, 1);
+      }
+    }
   });
 });
