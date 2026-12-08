@@ -647,5 +647,9 @@
   "ui.rt.kept.delete": ["Löschen", "5797ea6a"],
   "ui.rt.kept.ask_heading": ["Diesen aufbewahrten Spielstand löschen?", "6729cb05"],
   "ui.rt.kept.ask_line": ["Der alte Spielstand wird von diesem Gerät gelöscht und lässt sich nicht zurückholen. Dein Spiel in Echtzeit bleibt erhalten.", "4099587f"],
-  "ui.rt.notice.unsafe_after": ["Dort wird es am Ende der Jahreszeit {season} im Jahr {year} unsicher.", "dd38765d"]
+  "ui.rt.notice.unsafe_after": ["Dort wird es am Ende der Jahreszeit {season} im Jahr {year} unsicher.", "dd38765d"],
+  "ui.rt.restore.intro": ["Wähle, wohin du zurückgehen willst: zum Anfang dieser Jahreszeit oder zum Anfang eines Jahres.", "2195eb82"],
+  "ui.rt.restore.season": ["Anfang dieser Jahreszeit ({season}, Jahr {year})", "662f1f41"],
+  "ui.rt.restore.season_warning": ["Wenn du zum Anfang dieser Jahreszeit ({season}, Jahr {year}) zurückgehst, geht alles verloren, was seitdem passiert ist. Das lässt sich nicht rückgängig machen.", "8f1ac9cd"],
+  "ui.rt.restore.season_confirm": ["Ja, zum Anfang dieser Jahreszeit zurückgehen", "1c653a97"]
 }

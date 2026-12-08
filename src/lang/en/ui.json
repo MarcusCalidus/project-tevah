@@ -647,5 +647,9 @@
   "ui.rt.kept.delete": "Delete",
   "ui.rt.kept.ask_heading": "Delete this kept game?",
   "ui.rt.kept.ask_line": "This kept save is deleted from this device and can't be brought back. Nothing else is deleted.",
-  "ui.rt.notice.unsafe_after": "It turns unsafe there at the end of {season}, year {year}."
+  "ui.rt.notice.unsafe_after": "It turns unsafe there at the end of {season}, year {year}.",
+  "ui.rt.restore.intro": "Choose where to go back to: the start of this season, or the start of a year.",
+  "ui.rt.restore.season": "Start of this season ({season}, year {year})",
+  "ui.rt.restore.season_warning": "Going back to the start of this season ({season}, year {year}) undoes everything since then. This can't be undone.",
+  "ui.rt.restore.season_confirm": "Yes, go back to the start of this season"
 }
