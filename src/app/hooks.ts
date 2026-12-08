@@ -23,6 +23,11 @@ export interface Hooks {
   readonly panel: 'none' | undefined;
   /** `content=unchecked` with a known fixture or `nosave=1`: every content item counts as not yet checked (`forceChecked`), to test the marks and the title's long notice in a browser. A player can turn it on with `nosave=1` (it is ignored with an unknown fixture name and with neither); it only adds marks and never hides one. */
   readonly content: 'unchecked' | undefined;
+  /**
+   * `rt=1`: the game in real time (docs/rtwp-plan.md, steps 28 to 31): the page builds the controller of `src/app/rt/`
+   * and a bare screen instead of the turn-based game. Off by default; it stands until step 32 makes it the game.
+   */
+  readonly rt: boolean;
 }
 
 const isKnownFixture = (name: string | null): boolean => (FIXTURES as readonly string[]).includes(name ?? '');
@@ -42,5 +47,6 @@ export function parseHooks(search: string): Hooks {
     failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
     content: params.get('content') === 'unchecked' && (isKnownFixture(fixtureText) || params.get('nosave') === '1') ? 'unchecked' : undefined,
     refuse: params.get('refuse') === 'save_conflict' ? 'save_conflict' : undefined,
+    rt: params.get('rt') === '1',
   };
 }
