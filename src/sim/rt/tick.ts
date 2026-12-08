@@ -20,9 +20,10 @@ const NO_EVENTS: readonly RtEvent[] = deepFreeze([]);
  *    walk, and an errand that has arrived is carried out (members.ts, errands.ts).
  * 3. Stages closed, design sections checked (`design_mismatch`), completion (ark.ts).
  * 4. Skills learned, tools worn (ark.ts).
- * 5. If this tick ends a season, the season's end (`endSeason`). A tick that completes the ark ends
- *    the campaign there: no season's end follows it.
- * Step 21 adds the alert and the safety check.
+ * 5. If this tick ends a season, the season's end (`endSeason`): there, since step 21, the regions'
+ *    course with the alerts, the end of recalls, and the safety check (`member_in_danger`). A tick that
+ *    completes the ark ends the campaign there: no season's end follows it.
+ * The restore points are kept by the campaign around the tick (campaign.ts, step 21).
  */
 export function tick(input: RtState): TickResult {
   if (input.complete) throw new Error('campaign_complete');

@@ -340,6 +340,37 @@ describe('rules sections 6 and 11: the recall', () => {
     expect(isHome(runUntil(next, (x) => isHome(x, 'japheth'), 3000), 'japheth')).toBe(true);
   });
 
+  it('puts a talk and a comfort off while a member they call is cut off, holding nobody for them, and calls them again when a way opens', () => {
+    const s0 = fedGame(3, 1e6);
+    const net = buildNetwork(s0.explored.map(() => 1), s0.regions);
+    const hex = map.hexes.findIndex((h, k) => h.region === 'far_uplands' && (wayHome(net, k)?.some((x) => regionOf(x) !== 'far_uplands' && !REGION_DEFS[regionOf(x)].protected) ?? false));
+    const way = wayHome(net, hex) as number[];
+    const between = regionOf(way.find((x) => regionOf(x) !== 'far_uplands' && !REGION_DEFS[regionOf(x)].protected) as number);
+    const placed = withMembers(patchRt(s0, { explored: s0.explored.map((e, k) => (way.includes(k) ? 1 : e)) }), { japheth: { where: at(hex), route: [], doing: 'idle', why: 'no_role' } });
+    // In season 2, with Lamech's death in season 1, so that comforting can be taken.
+    const cut = withRegions(patchRt(placed, { tick: 2 * SEASON_TICKS + 10, disagreement: { a: 'shem', b: 'japheth', variant: 0 }, lamechDeathSeason: 1 }), { [between]: 'unsafe' });
+    const taken = acting(cut, { type: 'talk' }, { type: 'comfort' });
+    expect(taken.talk).toEqual({ stage: 'called', ends: -1 });
+    expect(taken.comfort).toEqual({ stage: 'called', ends: -1 });
+    // At the next tick both are put off: Japheth, whom both call, has no way home.
+    const off = run(taken, 1);
+    expect(off.talk).toEqual({ stage: 'put_off', ends: -1 });
+    expect(off.comfort).toEqual({ stage: 'put_off', ends: -1 });
+    // Nobody is called home for them or held at home: the others go on as they were.
+    const later = run(off, 50);
+    expect(later.talk?.stage).toBe('put_off');
+    expect(later.comfort?.stage).toBe('put_off');
+    for (const m of later.members) expect(['talk_called', 'comfort_called']).not.toContain(m.why);
+    expect(member(later, 'japheth')).toMatchObject({ where: at(hex), why: 'cut_off' });
+    // The way opens: both are called again at once, and Japheth walks home for them.
+    const open = patchRt(later, { regions: later.regions.map((x) => (x.id === between ? { ...x, status: 'safe', changeAt: -1 } : x)) });
+    const called = run(open, 1);
+    expect(called.talk).toEqual({ stage: 'called', ends: -1 });
+    expect(called.comfort).toEqual({ stage: 'called', ends: -1 });
+    expect(member(called, 'japheth').doing).toBe('walk_home');
+    expect(member(called, 'shem').why).toBe('comfort_called');
+  });
+
   it('has a recalled member at home take part in the family’s evening', () => {
     const s = haulerOnTheWay();
     const r = runUntil(acting(s, { type: 'recall', members: ['shem'] }), (x) => isHome(x, 'shem'), 2000);

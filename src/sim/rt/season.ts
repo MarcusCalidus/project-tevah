@@ -269,7 +269,8 @@ function end(state: RtState): TickResult {
   // A change of the unity word is told (tier 1 reports it as `unity_word`).
   if (unityWordOf(state.unity) !== unityWordOf(s.unity)) events.push({ id: 'unity_word', params: { word: unityWordOf(s.unity) } });
 
-  // Step 6: the restore point comes with step 21. Completion is checked on every tick (rules section 10).
+  // Step 6: the restore points are kept by the campaign around the tick (campaign.ts, step 21).
+  // Completion is checked on every tick (rules section 10).
   const next: RtState = s;
   return { ok: true, state: next, events };
 }
