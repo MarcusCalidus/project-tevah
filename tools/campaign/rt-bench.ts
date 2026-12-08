@@ -646,7 +646,7 @@ export function bestCase(results: readonly BenchResult[], seed = 1): BestCase {
   const haulTar = rate('tar: a hauler alone', 'raw_tar');
   const boil = rate('pitch worker alone', 'boiled');
   // Coating is not on the bench (it needs every stage before it built): the joiner's share of a season's work at the
-  // site, applied to a season's work at `coat` (each with the tick engine's own factor, 1.5 for joining and 3 for coating).
+  // site, applied to a season's work at `coat` (each with the tick engine's own factor by task, RT_WORK_FACTOR).
   const coat = seasonWork('coat') * RULES.COAT_FACTOR * (join / (seasonWork('join') * RULES.JOIN_FACTOR));
   // The woods nearest the site first, each with its standing timber and one regrowth to half its full amount.
   const forests = map.forests

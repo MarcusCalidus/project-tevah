@@ -400,7 +400,7 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   const cropOf = (hex: number, farmers: number) => {
     const rate = sowRate(sight, hex, firstYear, fromHome);
     // Sowing and tending are the same work, with the team factor, up to SOWN_MAX and up to what is sown (tier 1 section
-    // 9). Measured on the bench of 2026-12-08 (a season's work at `farm` 15): one farmer brings home 1.5 times tier 1's
+    // 9). Measured on the bench of 2026-12-08 (a season's work at `farm` 15): one farmer brought home 1.5 times tier 1's
     // 19.8 food a year, two on one field exactly tier 1's (the field sown and tended full). The bench of step 22 (10 a
     // season) had two farmers tend about three quarters of it, which this estimate took as a factor of 0.75; with 15 a
     // season that factor counted a second farmer as adding nothing.
@@ -521,7 +521,7 @@ interface Needs {
 /**
  * The work still to do for each role that can do it now, in member-seasons at the base rate (a season's work at the
  * task, BASE_WORK × RT_WORK_FACTOR, times the task's factor; practice, team, skills and tools left out, which raise
- * every line alike). The tick engine's factor differs by task (3 for the tar's tasks and storing, 1.5 for the rest),
+ * every line alike). The tick engine's factor may differ by task (on 2026-12-08 it was 3 for the tar's tasks and storing),
  * so it is counted per line: left out, the tar's lines would be given twice the members they need. Downstream from what is
  * already at hand: beams still to build in, less beams held, are hewn; less logs at the site, are hauled (loads of
  * HAUL_LOAD, as many a season as the round trip to the wood allows, measured on the ways); less logs on piles, are
