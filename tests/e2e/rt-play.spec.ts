@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -221,6 +221,25 @@ for (const lang of languages) {
       await expect(question).toBeHidden();
       expect(await orderOf('noah_wife')).toBeNull();
       await expect(southEast).toBeVisible();
+    });
+
+    test('the family, the card and the notices begin below the strip, here and in the mid layout at every window size it takes', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closePanel(page, 'event');
+      await expectBelowStrip(page, `${lang}: the screen as it opens`);
+      await tile(page, 'shem').click();
+      await expectBelowStrip(page, `${lang}: a member's card open`);
+      // The mid layout: an upright tablet and a window 700 to 1099 px wide (the strip wraps to two rows there).
+      const size = page.viewportSize();
+      for (const [width, height] of [[820, 1180], [700, 900], [1000, 800], [1099, 700]] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(play(page)).toHaveAttribute('data-layout', 'mid');
+        await expectBelowStrip(page, `${lang}: ${width} by ${height}, a member's card open`);
+        await expectLayout(page, `${lang}: ${width} by ${height}`);
+      }
+      if (size) await page.setViewportSize(size);
     });
 
     test("under a notice's text the pause key pauses and resumes, and the text says when the game stands", async ({ page }) => {

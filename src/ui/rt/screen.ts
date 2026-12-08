@@ -380,6 +380,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (nextLayout !== layout) {
       layout = nextLayout;
       root.dataset['layout'] = layout;
+      fitUnderStrip();
     }
     map.setView(view);
     if (full && ui.side?.kind === 'member') map.markMember(ui.side.member);
@@ -455,8 +456,26 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
   }
   document.addEventListener('keydown', onKey);
-  const onResize = (): void => update(true);
+  const onResize = (): void => {
+    update(true);
+    fitUnderStrip();
+  };
   window.addEventListener('resize', onResize);
+
+  /**
+   * The family, the card and the notices stand 10 px under `--rt-strip`, which each layout sets for its strip. Where the strip has grown
+   * past it (it wraps to two rows in the mid layout, and its lines are longer in German), they move down with it, so that nothing is
+   * cut under the strip. Measured when the layout or the window changes, and whenever the strip's size changes.
+   */
+  function fitUnderStrip(): void {
+    if (typeof getComputedStyle !== 'function') return;
+    root.style.removeProperty('--rt-strip');
+    const bottom = head.getBoundingClientRect().bottom - root.getBoundingClientRect().top;
+    const strip = parseFloat(getComputedStyle(root).getPropertyValue('--rt-strip'));
+    if (bottom > 0 && Number.isFinite(strip) && bottom > strip + 11) root.style.setProperty('--rt-strip', `${Math.ceil(bottom - 6)}px`);
+  }
+  const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitUnderStrip()) : null;
+  stripWatch?.observe(head);
 
   const stops = [
     controller.subscribe(() => update(true)),
@@ -482,6 +501,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   update(true);
   root.dataset['layout'] = layout;
+  fitUnderStrip();
   root.dataset['ready'] = '1';
 
   return {
@@ -489,6 +509,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     refresh: () => update(true),
     dispose: () => {
       for (const stop of stops) stop();
+      stripWatch?.disconnect();
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
       map.dispose();
