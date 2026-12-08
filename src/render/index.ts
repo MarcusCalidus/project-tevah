@@ -276,6 +276,8 @@ export interface RtSlow {
   /** The layers that were due (rt-view.ts `RtDue`), and whether the ark's current stage changed. */
   readonly due: readonly string[];
   readonly parts: Readonly<Record<RtPart, number>>;
+  /** Where the land was due: its parts (the fields, the reveal, the terrain's reshape, the river, the shown hexes painted, the marks, the overlay). */
+  readonly land?: Readonly<Record<string, number>>;
 }
 
 /** A `setRtView` call longer than this is kept in RtStats.slow, milliseconds (the aim of step 25b). */
@@ -403,9 +405,9 @@ const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
 /** More ticks than one frame of the controller runs (src/app/rt/clock.ts MAX_TICKS_PER_FRAME): a view that far on while the game runs is a loaded game. */
 const MAX_TICKS_AT_ONCE = 8;
-/** The building ground's sampling ahead: milliseconds in one slice, and between slices. */
+/** The work done ahead between frames (the building ground's ground, the lines of the ways): milliseconds in one slice, and between slices. */
 const WARM_SLICE_MS = 3;
-const WARM_EVERY_MS = 40;
+const WARM_EVERY_MS = 20;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -722,14 +724,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // second keep it drifting; elsewhere it drifts only in frames drawn for something else.
   let mistTimer = 0;
   /**
-   * The building ground's layout samples ahead, in slices of a few milliseconds between frames, the
-   * ground of the rooms its search may try next (art/ark.ts `warmSiteGround`), so that the layout made
-   * when the trees near the site are felled finds it known (step 25b: up to 60 ms in that tick).
+   * Work done ahead, in slices of a few milliseconds between frames: the building ground's layout
+   * samples the ground of the rooms its search may try next (art/ark.ts `warmSiteGround`), so that the
+   * layout made when the trees near the site are felled finds it known; and the lines of the stretches
+   * the family is likely to walk next are sought (rt-poses.ts `warm`), so that a view seldom seeks one.
    */
   let warmTimer = 0;
+  /** The last view of the game in real time, for the lines sought ahead. */
+  let rtViewNow: RtView | null = null;
   const warmSite = (): void => {
     warmTimer = 0;
-    if (!warmSiteGround(map, WARM_SLICE_MS)) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
+    const start = performance.now();
+    const siteDone = warmSiteGround(map, WARM_SLICE_MS);
+    const left = WARM_SLICE_MS - (performance.now() - start);
+    const waysDone = rtViewNow === null || (left > 0 && poses.warm(rtViewNow, left));
+    if (!siteDone || !waysDone) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
   };
   let mistInView = false;
   let mistPoints: Vector3[] = [];
@@ -1094,26 +1103,43 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
   };
   /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
+  /** What the last `landFrom` took, by part, milliseconds (RtSlow.land). */
+  const landParts: Record<string, number> = {};
   const landFrom = (view: GroundView, first: boolean): void => {
+    let mark = performance.now();
+    const lap = (name: string): void => {
+      const now = performance.now();
+      landParts[name] = now - mark;
+      mark = now;
+    };
+    for (const k of Object.keys(landParts)) delete landParts[k];
     const before = shownNow;
     const next = (hex: number): boolean => shownHex(map, view, hex);
     const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
     shownNow = next;
     let reshaped = false;
     if (opened.length > 0) {
-      reshaped = heights.reveal(map, next, plainOf(fieldsFor(map, view)));
+      const plain = plainOf(fieldsFor(map, view));
+      lap('fields');
+      reshaped = heights.reveal(map, next, plain);
+      lap('reveal');
       if (reshaped) {
         terrain.reshape();
+        lap('reshape');
         // The water lies in its channel on the land as now shown (water.ts).
         river.geometry.dispose();
         river.geometry = riverGeometry(map, heights);
+        lap('river');
       }
       terrain.setShown(next, opened);
       planning.setShown(next, opened);
+      lap('shown');
     }
     // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
     groundMarks.refresh(zoneGround(map, view), reshaped);
+    lap('marks');
     overlay.set(fieldsFor(map, view), first || reduced());
+    lap('overlay');
     // The mist's points change only where a hex was opened (or hidden again on a return to an earlier year).
     if (first || opened.length > 0) {
       mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
@@ -1182,8 +1208,6 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         lastGround = ground;
         // What a figure walks round changed (the hull rose, the gear moved, land opened): the lines there are sought again.
         if (poses.setGround(ground)) motion.reroute((path) => poses.pathChanged(path));
-        // Between views, the rooms the building ground's layout may try next are sampled ahead (art/ark.ts).
-        if (!warmTimer) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       }
       part('ground');
       if (due.fields) fieldsFrom(ground);
@@ -1209,6 +1233,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         ark.setGear(ground, busy);
       }
       part('ark');
+      // Between views, work is done ahead: the building ground's rooms, the lines of the ways.
+      rtViewNow = view;
+      if (!warmTimer) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       // The eight.
       rtMode = true;
       motion.setReduced(reduced() || !figuresMove);
@@ -1223,7 +1250,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (rtLastMs > RT_SLOW_MS) {
         const flags: string[] = (Object.keys(due) as (keyof typeof due)[]).filter((k) => due[k] === true);
         if (stageNow !== rtStage) flags.push('stage');
-        rtSlow.push({ tick: view.tick, ms: rtLastMs, due: flags, parts: callParts });
+        rtSlow.push({ tick: view.tick, ms: rtLastMs, due: flags, parts: callParts, ...(due.mist || due.washes ? { land: { ...landParts } } : {}) });
         if (rtSlow.length > 200) rtSlow.shift();
       }
       rtStage = stageNow;

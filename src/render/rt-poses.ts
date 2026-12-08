@@ -22,7 +22,7 @@
  *   ways run from hex centre to hex centre, and the centres at home and at the ark lie inside them).
  */
 
-import type { GameMap, MemberId, RtView, RtViewMember } from '../sim/index.ts';
+import type { GameMap, MemberId, RtNetwork, RtView, RtViewMember } from '../sim/index.ts';
 import { neighbours, rt } from '../sim/index.ts';
 import { siteKey, siteWork, STATIONS } from '../art/ark.ts';
 import type { SiteBusy, SiteWork } from '../art/ark.ts';
@@ -41,7 +41,7 @@ import type { Footprint } from './rt-home.ts';
 import { shownAtFor, shownHex, shownKey } from './explored.ts';
 import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
-import { directionAt, findPath, openLine, pointAt } from './rt-paths.ts';
+import { directionAt, drain, findPath, findPathSteps, openLine, pointAt } from './rt-paths.ts';
 import type { Path } from './rt-paths.ts';
 
 const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
@@ -91,7 +91,7 @@ export class RtPoses {
   /** Each member's last point on a way, for a direction where the view gives none. */
   private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
   /** For the tests and the numbers: how often the places of a hex were worked out. */
-  readonly counts = { tables: 0, ways: 0 };
+  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0 };
 
   private readonly map: GameMap;
 
@@ -481,19 +481,175 @@ export class RtPoses {
    * point, so that a figure waits there while the game's point is inside a house or the hull.
    */
   wayOf(from: number, to: number): WayLine {
-    const key = `${from}>${to}`;
-    const hit = this.ways.get(key);
+    const hit = this.ways.get(`${from}>${to}`);
     if (hit) return hit;
+    this.counts.waysNow++;
+    return drain(this.waySteps(from, to));
+  }
+
+  /**
+   * The stretches sought ahead (`warm`): for which ground, the network of ways and the hexes they lead
+   * to, the list of stretches and how far down it the search has come, and the search in hand.
+   */
+  private warming: {
+    ground: GroundView;
+    net: RtNetwork;
+    aims: string;
+    list: (readonly [number, number])[];
+    at: number;
+    search: { key: string; steps: Generator<void, WayLine, void> } | null;
+  } | null = null;
+
+  /**
+   * Between views (step 25b, round 2): the lines of the stretches the family is likely to walk next are
+   * sought ahead, in slices of about `budgetMs`, so that a view seldom has to seek one. First the
+   * stretch each walker takes after the one they are on (towards home, and towards each aim), then
+   * every stretch of the ways (rules section 3: the network from home) from home to each hex a member
+   * is at, works in or walks to, to the ark, the household's fields, the piles and the timber, both
+   * ways, those nearest home first. A line sought ahead is the line `wayOf` would seek in a view (the
+   * same search on the same kept costs, rt-paths.ts `findPathSteps`); a search is dropped, never kept,
+   * when the ground changes before it is whole. Returns whether nothing is left to seek.
+   */
+  warm(view: RtView, budgetMs: number, now: () => number = () => performance.now()): boolean {
+    const ground = this.ground;
+    if (!ground) return true;
+    const aims = this.aimsOf(view);
+    const key = aims.join(',');
+    let w = this.warming;
+    if (!w || w.ground !== ground) {
+      const net = rt.buildNetwork(view.explored, view.regions);
+      w = this.warming = { ground, net, aims: key, list: this.stretchesTo(net, aims), at: 0, search: null };
+    } else if (w.aims !== key) {
+      w.aims = key;
+      w.list = this.stretchesTo(w.net, aims);
+      w.at = 0;
+    }
+    this.clock = now;
+    this.deadline = now() + budgetMs;
+    try {
+      for (;;) {
+        if (!w.search) {
+          const next = this.nextOf(view, w.net, aims).find((k) => !this.ways.has(k)) ?? this.listed(w);
+          if (next === null) return true;
+          const [a, b] = next.split('>').map(Number) as [number, number];
+          w.search = { key: next, steps: this.waySteps(a, b) };
+        }
+        if (!w.search.steps.next().done) return false;
+        w.search = null;
+        this.counts.waysAhead++;
+        if (this.pause()) return false;
+      }
+    } finally {
+      this.deadline = Infinity;
+    }
+  }
+
+  /**
+   * For the tests: every line kept (sought ahead or in a view) sought again, on the same kept costs, as
+   * `wayOf` would seek it now; the stretches whose line differs. A line kept must never differ: it was
+   * sought on the ground as it is (the lines of land or a building ground that changed are dropped).
+   */
+  checkWays(): { checked: number; differ: string[] } {
+    const differ: string[] = [];
+    let checked = 0;
+    for (const [key, kept] of [...this.ways]) {
+      const [a, b] = key.split('>').map(Number) as [number, number];
+      this.ways.delete(key);
+      const fresh = drain(this.waySteps(a, b));
+      this.counts.ways--;
+      this.ways.set(key, kept);
+      checked++;
+      const same = fresh.key === kept.key && fresh.s0 === kept.s0 && fresh.s1 === kept.s1 && fresh.path.xs.length === kept.path.xs.length && fresh.path.xs.every((x, i) => x === kept.path.xs[i] && fresh.path.ys[i] === kept.path.ys[i]) && fresh.room.every((r, i) => r === kept.room[i]) && fresh.room.length === kept.room.length;
+      if (!same) differ.push(key);
+    }
+    return { checked, differ };
+  }
+
+  /** The next stretch down the list of `warm` that has no line yet, or null. */
+  private listed(w: { list: (readonly [number, number])[]; at: number }): string | null {
+    while (w.at < w.list.length) {
+      const [a, b] = w.list[w.at++] as readonly [number, number];
+      const k = `${a}>${b}`;
+      if (!this.ways.has(k)) return k;
+    }
+    return null;
+  }
+
+  /** The hexes the family is likely to walk to next (`warm`), in order. */
+  private aimsOf(view: RtView): number[] {
+    const aims = new Set<number>([this.map.ark]);
+    for (const m of view.members) {
+      if (m.place !== null) aims.add(m.place);
+      if (m.heading) aims.add(m.heading.to);
+      if (m.zone) aims.add(rt.hexAt(m.zone));
+      if (m.order?.settlement != null) aims.add(m.order.settlement);
+    }
+    for (const f of view.fields) if (f.household) aims.add(f.hex);
+    for (const p of view.piles) aims.add(p.hex);
+    for (const t of view.timber) aims.add(t.hex);
+    return [...aims].filter((h) => h >= 0 && h < this.map.hexes.length).sort((a, b) => a - b);
+  }
+
+  /** The stretch each walker may take after the one they are on: towards home, and towards each aim. */
+  private nextOf(view: RtView, net: RtNetwork, aims: readonly number[]): string[] {
+    const out: string[] = [];
+    for (const m of view.members) {
+      if (!m.heading) continue;
+      const to = m.heading.to;
+      const home = net.prev[to] ?? -1;
+      if (home >= 0) out.push(`${to}>${home}`);
+      for (const aim of aims) {
+        const way = rt.wayBetween(net, to, aim);
+        if (way && way.length > 1) out.push(`${to}>${way[1] as number}`);
+      }
+    }
+    return out;
+  }
+
+  /** Every stretch from home to each aim, both ways, nearest home first. */
+  private stretchesTo(net: RtNetwork, aims: readonly number[]): (readonly [number, number])[] {
+    const byDepth: (readonly [number, number])[][] = [];
+    const seen = new Set<string>();
+    for (const aim of aims) {
+      const way = rt.wayHome(net, aim);
+      if (!way) continue;
+      // From home outwards: depth d is the stretch between the d-th and (d+1)-th hex from home.
+      const out = [...way].reverse();
+      for (let d = 0; d + 1 < out.length; d++) {
+        const a = out[d] as number;
+        const b = out[d + 1] as number;
+        for (const [p, q] of [
+          [a, b],
+          [b, a],
+        ] as const) {
+          const k = `${p}>${q}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          (byDepth[d] ??= []).push([p, q]);
+        }
+      }
+    }
+    return byDepth.flatMap((l) => l ?? []);
+  }
+
+  /** `wayOf` in steps (rt-paths.ts `findPathSteps`): the line is kept when the search has run to its end. */
+  private *waySteps(from: number, to: number): Generator<void, WayLine, void> {
+    const key = `${from}>${to}`;
     const a = sceneOfMm(rt.centreOf(from));
     const b = sceneOfMm(rt.centreOf(to));
     // The ends moved out to the nearest open land (a way's end at home lies in the house, at the ark
     // in the hull, at a field in its rows): the figure walks between those, the line round what lies
     // between them.
     const a1 = this.openNear(a.x, a.z, b.x - a.x, b.z - a.z);
+    if (this.pause()) yield;
     const b1 = this.openNear(b.x, b.z, a.x - b.x, a.z - b.z);
-    const path = this.findPath(a1.x, a1.y, b1.x, b1.y);
-    const ends = this.openEnds(path);
-    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...ends, room: this.roomOf(path, ends.s0, ends.s1) };
+    if (this.pause()) yield;
+    const path = yield* findPathSteps(this.costFn, a1.x, a1.y, b1.x, b1.y, PATH_CELL, PATH_MARGIN, { widen: this.widen, pause: this.pause });
+    const ends = yield* this.openEnds(path);
+    const room = yield* this.roomOf(path, ends.s0, ends.s1);
+    const kept = this.ways.get(key);
+    if (kept) return kept;
+    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...ends, room };
     this.counts.ways++;
     this.ways.set(key, way);
     return way;
@@ -513,7 +669,7 @@ export class RtPoses {
    * `WayLine.room`), as the search sees it (its cost per point of its grid, kept: the search has asked
    * most of those points already; what a person keeps off is a little wider there, `SEARCH_PAD`).
    */
-  private roomOf(path: Path, s0: number, s1: number): Float32Array {
+  private *roomOf(path: Path, s0: number, s1: number): Generator<void, Float32Array, void> {
     const n = Math.max(1, Math.ceil((s1 - s0) / ROOM_STEP) + 1);
     const room = new Float32Array(n);
     const at = { x: 0, y: 0, dx: 0, dy: 0 };
@@ -522,9 +678,16 @@ export class RtPoses {
       let r = 0;
       while (r < ROOM_MOST && this.costFn(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
       room[k] = r;
+      if (this.pause()) yield;
     }
     return room;
   }
+
+  /** Until when `warm` may work (Infinity: a view's search, never paused), on its clock. */
+  private deadline = Infinity;
+  private clock: () => number = () => performance.now();
+  /** Whether a search sought ahead pauses: its slice of idle time is used up. */
+  private readonly pause = (): boolean => this.deadline !== Infinity && this.clock() >= this.deadline;
 
   /** The nearest open point to a point (itself where it is open), looked for in rings, the side towards `(tx, ty)` first. */
   private openNear(x: number, y: number, tx: number, ty: number): { x: number; y: number } {
@@ -548,7 +711,7 @@ export class RtPoses {
    * and a field's rows (a bank may be crossed), as arc lengths. The ends of a way lie in a house at
    * home, in the hull at the ark and on a field's rows at a field's centre: they are cut off.
    */
-  private openEnds(path: Path): { s0: number; s1: number } {
+  private *openEnds(path: Path): Generator<void, { s0: number; s1: number }, void> {
     const step = PATH_CELL / 2;
     const at = { x: 0, y: 0, dx: 0, dy: 0 };
     let best = { s0: path.length / 2, s1: path.length / 2, len: -1 };
@@ -558,6 +721,7 @@ export class RtPoses {
       const s = (path.length * k) / n;
       pointAt(path, s, at);
       const ok = this.cost(at.x, at.y) < COST_ROWS;
+      if (this.pause()) yield;
       if (ok && start < 0) start = s;
       if ((!ok || k === n) && start >= 0) {
         const end = ok ? s : (path.length * (k - 1)) / n;

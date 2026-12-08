@@ -103,6 +103,8 @@ export interface PathOptions {
   readonly known?: Map<number, number>;
   /** Widens the box searched (to take in the whole of something large that lies across it). */
   readonly widen?: (box: { x0: number; y0: number; x1: number; y1: number }) => { x0: number; y0: number; x1: number; y1: number };
+  /** Asked at every point looked at and every cell settled: whether `findPathSteps` pauses (yields) there. */
+  readonly pause?: () => boolean;
 }
 
 /** The key of a point of the grid of `cell` (whole multiples of the cell, on land of the map's size). */
@@ -115,10 +117,34 @@ const gridKey = (i: number, j: number): number => (i + 1024) * 16384 + (j + 1024
 const GREED = 1.5;
 
 export function findPath(cost: Cost, ax: number, ay: number, bx: number, by: number, cell: number, margin: number, options: PathOptions = {}): Path {
-  if (openLine(cost, ax, ay, bx, by, cell / 2)) return pathOf([{ x: ax, y: ay }, { x: bx, y: by }]);
+  return drain(findPathSteps(cost, ax, ay, bx, by, cell, margin, options));
+}
+
+/**
+ * `findPath` in steps (step 25b, round 2): it pauses (yields) wherever `options.pause` asks it to, so
+ * that a line can be sought ahead in short slices of idle time; run to its end, it returns the very
+ * line `findPath` returns (which is this, run to its end at once).
+ */
+export function* findPathSteps(cost: Cost, ax: number, ay: number, bx: number, by: number, cell: number, margin: number, options: PathOptions = {}): Generator<void, Path, void> {
+  // `openLine`, pausing.
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (cell / 2)));
+  let open = true;
+  for (let k = 0; k <= n && open; k++) {
+    if (cost(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n) > 1) open = false;
+    if (options.pause?.()) yield;
+  }
+  if (open) return pathOf([{ x: ax, y: ay }, { x: bx, y: by }]);
   // What is walled (a house, the hull) is not walked through at all, in a box widened if need be;
   // only where no line round it is found is it crossed like the rest.
-  return search(cost, ax, ay, bx, by, cell, margin, options, true) ?? search(cost, ax, ay, bx, by, cell, margin * 3, options, true) ?? (search(cost, ax, ay, bx, by, cell, margin, options, false) as Path);
+  return (yield* search(cost, ax, ay, bx, by, cell, margin, options, true)) ?? (yield* search(cost, ax, ay, bx, by, cell, margin * 3, options, true)) ?? ((yield* search(cost, ax, ay, bx, by, cell, margin, options, false)) as Path);
+}
+
+/** A generator run to its end at once. */
+export function drain<T>(steps: Generator<void, T, void>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
 }
 
 /** Cost from which a point counts as walled (a house, the hull, a thing that stands): `findPath` does not cross it. */
@@ -126,7 +152,7 @@ export const WALLED = 200;
 /** Near its end a line may cross walled ground (to reach a point just inside), scene units. */
 const LEAVE = 0.08;
 
-function search(cost: Cost, ax: number, ay: number, bx: number, by: number, cell: number, margin: number, options: PathOptions, walls: boolean): Path | null {
+function* search(cost: Cost, ax: number, ay: number, bx: number, by: number, cell: number, margin: number, options: PathOptions, walls: boolean): Generator<void, Path | null, void> {
   let box = { x0: Math.min(ax, bx) - margin, y0: Math.min(ay, by) - margin, x1: Math.max(ax, bx) + margin, y1: Math.max(ay, by) + margin };
   if (options.widen) box = options.widen(box);
   const i0 = Math.floor(box.x0 / cell);
@@ -205,6 +231,7 @@ function search(cost: Cost, ax: number, ay: number, bx: number, by: number, cell
     if (done[c]) continue;
     done[c] = 1;
     if (c === goal) break;
+    if (options.pause?.()) yield;
     const ci = c % w;
     const cj = Math.floor(c / w);
     for (let dj = -1; dj <= 1; dj++) {
