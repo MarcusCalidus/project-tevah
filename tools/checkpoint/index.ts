@@ -7,11 +7,11 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { arkShots, homeShots, mapShots } from './views.ts';
+import { arkShots, homeShots, mapShots, titleShots } from './views.ts';
 import type { MapShot } from './views.ts';
 
 /**
- * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]... [--map | --home | --ark]
+ * npm run checkpoint -- <step> [--fixture <name>] [--name <label>] [--query "seed=1"]... [--map | --home | --ark | --title]
  * Builds the game (the published build, without the pseudo-language), serves dist/, and shoots every
  * viewport in English and German into docs/checkpoints/<YYYY-MM-DD>-<step>/, plus one shot of a phone held
  * upright (the rotate screen) per language. These PNG files are test output kept in docs/ and never reach
@@ -36,6 +36,10 @@ import type { MapShot } from './views.ts';
  *
  * The ark alone: `--ark` with a fixture (the step `ark` implies it): the building ground at a middle
  * zoom, the closest zoom at the bay under work, and the home scene beside it (views.ts `arkShots`).
+ *
+ * The title and its credits: `--title` (the step `title` implies it), with no fixture and no --query: the title with nothing stored,
+ * with a stored game and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
+ * languages (views.ts `titleShots`).
  */
 
 const PHONE_UPRIGHT = { name: 'phone-portrait', width: 390, height: 844, touch: true } as const;
@@ -59,6 +63,7 @@ let label: string | undefined;
 let mapViews = false;
 let homeView = false;
 let arkView = false;
+let titleView = false;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -77,6 +82,8 @@ for (let i = 0; i < args.length; i++) {
     homeView = true;
   } else if (arg === '--ark') {
     arkView = true;
+  } else if (arg === '--title') {
+    titleView = true;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -91,6 +98,8 @@ if (!step || !/^[a-z0-9][a-z0-9_-]*$/i.test(step)) {
 if (step === 'map') mapViews = true;
 if (step === 'home') homeView = true;
 if (step === 'ark') arkView = true;
+if (step === 'title') titleView = true;
+if (titleView && (fixture !== undefined || queries.length > 0 || mapViews || homeView || arkView)) fail('--title (and the step "title") shoots its own views; leave out --fixture, --query, --map, --home and --ark.');
 if ((mapViews || homeView || arkView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map, --home and --ark (and the steps "map", "home" and "ark") need --fixture with a known fixture.');
 if ((mapViews || homeView || arkView) && queries.length > 0) fail('--map, --home and --ark shoot their own views; leave out --query.');
 const shots: MapShot[] | null = mapViews ? mapShots(fixture as FixtureName) : homeView ? homeShots(fixture as FixtureName) : arkView ? [...arkShots(fixture as FixtureName), ...homeShots(fixture as FixtureName).filter((s) => s.name === 'home').map((s) => ({ ...s, everyViewport: false }))] : null;
@@ -138,7 +147,7 @@ async function waitForMap(page: Page): Promise<void> {
   }
 }
 
-async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[]): Promise<void> {
+async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[], scrolls?: readonly (string | undefined)[]): Promise<void> {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: viewport.touch,
@@ -157,6 +166,8 @@ async function shoot(viewport: { name: string; width: number; height: number; to
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await page.evaluate('document.fonts.ready');
       if (/(^|&)fixture=/.test(query)) await waitForMap(page);
+      const scroll = scrolls?.[qi];
+      if (scroll) await page.locator(`[data-scroll="${scroll}"]`).evaluate((node) => node.scrollTo({ top: (node.scrollHeight - node.clientHeight) / 2 }));
       const name = [prefix, names?.[qi], viewport.name, lang, names ? '' : slug(query)].filter(Boolean).join('-') + '.png';
       await page.screenshot({ path: join(outDir, name) });
       files.push(name);
@@ -167,7 +178,19 @@ async function shoot(viewport: { name: string; width: number; height: number; to
 }
 
 try {
-  if (shots) {
+  if (titleView) {
+    const views = titleShots();
+    for (const viewport of VIEWPORTS) {
+      await shoot(
+        viewport,
+        views.map((s) => s.query),
+        LANGUAGES,
+        views.map((s) => s.name),
+        views.map((s) => s.scroll),
+      );
+    }
+    await shoot(PHONE_UPRIGHT, ['']);
+  } else if (shots) {
     for (const viewport of VIEWPORTS) {
       const mine = shots.filter((s) => s.everyViewport || viewport.name === 'desktop');
       await shoot(
