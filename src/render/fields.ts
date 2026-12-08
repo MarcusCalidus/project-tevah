@@ -22,6 +22,21 @@
  *     from MIST_DEEP into hidden land it covers fully at every phase.
  * Both invariants are tested in tests/unit/render/fields.test.ts.
  *
+ * Where the river crosses the border between shown and hidden land (riverCrossings), it runs into
+ * a tongue of mist, and its end lies under it (CONTRIBUTING section 4: water runs somewhere):
+ *   - the mist comes forward: a soft bump round the crossing (TONGUE: Gaussian, a little longer
+ *     across the river than along it, its middle a little inside hidden land) lowers the mist's
+ *     value (A), so the mist covers fully where the river meets the border and is clear again, with
+ *     its margin, at the nearest ford's stones;
+ *   - the water runs on, at full strength, up to the hex border itself and ends there, under that
+ *     full mist: it is not faded by the plain. The fields carry which hexes are hidden (`hidden`,
+ *     one byte a hex) for that cut (`waterGone`);
+ *   - the plain lays the land level toward hidden land, but not the river's channel on shown land
+ *     (`plainOf`, for heights.ts), so no level ground rises through the water; the plain's tone is
+ *     as before.
+ * Nothing of hidden land is drawn for it: hidden land stays plain and level and has no water, and
+ * no course beyond the border is drawn.
+ *
  * The washes (G threatened, B unsafe): for each state, the signed distance to the outline of the
  * shown hexes of regions in that state (so nothing is told of land under the mist), blurred with
  * WASH_SIGMA, with a still wobble of at most WASH_WOBBLE, through `smoothstep(±WASH_EDGE)`: an edge
@@ -72,6 +87,20 @@ export const STAND_MARGIN = 0.06;
 /** The encoding of the mist in its byte: the value range that 0 to 255 covers. */
 export const MIST_RANGE = 1;
 
+/** The tongue of mist where the river crosses the border (see the head of this file): the bump's spread along the river and across it (Gaussian, world units), how far it lowers the mist's value at its middle, and how far inside hidden land its middle lies. */
+export interface TongueShape {
+  readonly sigma: number;
+  readonly sigmaAcross: number;
+  readonly depth: number;
+  readonly inset: number;
+}
+export const TONGUE: TongueShape = { sigma: 0.45, sigmaAcross: 0.6, depth: 0.37, inset: 0.15 };
+/** A's scale: A times this is how far the bump lowers the mist's value. */
+export const TONGUE_SCALE = 0.5;
+/** The river's channel on shown land, kept from the plain's levelling: full to this far beyond the water's edge, gone by the second; and from the border, eased in over CHANNEL_RAMP, so that it rises to the level of hidden land under the tongue's full mist without a wall (world units). */
+export const CHANNEL_KEPT = [0.02, 0.1] as const;
+export const CHANNEL_RAMP = 0.25;
+
 /** Gaussian blur of the washes' distance fields (world units). */
 export const WASH_SIGMA = 0.3;
 /** The washes' still wobble (world units, at most). */
@@ -93,14 +122,56 @@ export interface GroundFields {
   readonly rect: Rect;
   readonly nx: number;
   readonly nz: number;
-  /** RGBA bytes, row by row: R the mist (MIST_RANGE encoding), G the threatened wash, B the unsafe wash, A 255. */
+  /** RGBA bytes, row by row: R the frontier (MIST_RANGE encoding), G the threatened wash, B the unsafe wash, A the tongue's bump (TONGUE_SCALE). */
   readonly data: Uint8Array;
+  /** The map's size in hexes, and per hex (row by row) 255 if it is hidden, else 0. */
+  readonly cols: number;
+  readonly rows: number;
+  readonly hidden: Uint8Array;
+  /** The river's middle lines with the water's half width, for its channel (`plainOf`). */
+  readonly rivers: readonly (readonly { readonly x: number; readonly y: number; readonly half: number }[])[];
 }
 
 /** What the fields are made from, per hex: shown (explored, home, building ground) or not, and the region's state there. */
 export interface FieldInput {
   readonly shown: (hex: number) => boolean;
   readonly state: (hex: number) => 'safe' | 'threatened' | 'unsafe';
+  /** Another shape of the tongue (for tests). */
+  readonly tongue?: Partial<TongueShape>;
+  /** The river's middle lines (world x, y) and the water's width there, for the tongues of mist where it crosses the border and its channel. */
+  readonly rivers?: readonly (readonly { readonly x: number; readonly y: number; readonly width: number }[])[];
+}
+
+/**
+ * Where the river crosses the border between shown and hidden land: the point, and the direction
+ * along the river into the shown land.
+ */
+export function riverCrossings(map: Pick<GameMap, 'cols' | 'rows'>, shown: (hex: number) => boolean, rivers: FieldInput['rivers']): { x: number; z: number; dx: number; dz: number }[] {
+  const out: { x: number; z: number; dx: number; dz: number }[] = [];
+  const at = (x: number, z: number): boolean => {
+    const { col, row } = hexAtWorld(x, z);
+    return shown(sideIndex(map, col, row));
+  };
+  for (const river of rivers ?? []) {
+    for (let i = 1; i < river.length; i++) {
+      let a = river[i - 1] as { x: number; y: number };
+      let b = river[i] as { x: number; y: number };
+      const sa = at(a.x, a.y);
+      if (sa === at(b.x, b.y)) continue;
+      // The border between the two samples, by halving.
+      const towardsShown = sa ? -1 : 1;
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      for (let k = 0; k < 12; k++) {
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (at(m.x, m.y) === sa) a = m;
+        else b = m;
+      }
+      const ri = river[i] as { x: number; y: number };
+      const rp = river[i - 1] as { x: number; y: number };
+      out.push({ x: (a.x + b.x) / 2, z: (a.y + b.y) / 2, dx: (towardsShown * (ri.x - rp.x)) / len, dz: (towardsShown * (ri.y - rp.y)) / len });
+    }
+  }
+  return out;
 }
 
 /** The grid's rectangle and size for a map. */
@@ -289,6 +360,11 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
   const threat = anyThreat ? blurredBorder(map, (h) => state(h) === 'threatened', WASH_SIGMA) : null;
   const unsafe = anyUnsafe ? blurredBorder(map, (h) => state(h) === 'unsafe', WASH_SIGMA) : null;
   const data = new Uint8Array(n * 4);
+  const crossings = riverCrossings(map, input.shown, input.rivers);
+  const T: TongueShape = { ...TONGUE, ...input.tongue };
+  const reach = 3 * Math.max(T.sigma, T.sigmaAcross) + T.inset;
+  const hidden = new Uint8Array(map.cols * map.rows);
+  for (let h = 0; h < hidden.length; h++) hidden[h] = input.shown(h) ? 0 : 255;
   for (let j = 0; j < nz; j++) {
     const z = rect.z0 + (j + 0.5) / FIELD_RES;
     for (let i = 0; i < nx; i++) {
@@ -300,10 +376,24 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
       const ww = t > -WASH_EDGE - WASH_WOBBLE || u > -WASH_EDGE - WASH_WOBBLE ? washWobble(x, z) : 0;
       if (t > -WASH_EDGE - WASH_WOBBLE) data[k * 4 + 1] = Math.round(washEdge(t + ww) * threatPatch(x, z) * 255);
       if (u > -WASH_EDGE - WASH_WOBBLE) data[k * 4 + 2] = Math.round(washEdge(u + ww) * 255);
-      data[k * 4 + 3] = 255;
+      let bump = 0;
+      for (const c of crossings) {
+        if (Math.abs(x - c.x) > reach || Math.abs(z - c.z) > reach) continue;
+        const a = (x - c.x) * c.dx + (z - c.z) * c.dz;
+        const across = -(x - c.x) * c.dz + (z - c.z) * c.dx;
+        bump = Math.max(bump, Math.exp(-((a + T.inset) ** 2 / (2 * T.sigma * T.sigma) + across ** 2 / (2 * T.sigmaAcross * T.sigmaAcross))));
+      }
+      data[k * 4 + 3] = Math.min(255, Math.round(((bump * T.depth) / TONGUE_SCALE) * 255));
     }
   }
-  return { rect, nx, nz, data };
+  const rivers = (input.rivers ?? []).map((r) => r.map((p) => ({ x: p.x, y: p.y, half: p.width / 2 })));
+  return { rect, nx, nz, data, cols: map.cols, rows: map.rows, hidden, rivers };
+}
+
+/** Whether a world point lies on hidden land (the side rule: off the map, the nearest rim hex). */
+export function hiddenAt(f: GroundFields, x: number, z: number): boolean {
+  const { col, row } = hexAtWorld(x, z);
+  return (f.hidden[sideIndex(f, col, row)] as number) > 0;
 }
 
 /** A wash's strength (before its pattern) at a blurred signed distance to its region's outline. */
@@ -312,7 +402,7 @@ export function washEdge(d: number): number {
 }
 
 /** A channel of the fields at a world point, as the graphics chip reads it (bilinear between grid points, edges held), 0 to 255. */
-export function sampleField(f: GroundFields, channel: 0 | 1 | 2, x: number, z: number): number {
+export function sampleField(f: GroundFields, channel: 0 | 1 | 2 | 3, x: number, z: number): number {
   const fx = Math.min(f.nx - 1, Math.max(0, (x - f.rect.x0) * FIELD_RES - 0.5));
   const fz = Math.min(f.nz - 1, Math.max(0, (z - f.rect.z0) * FIELD_RES - 0.5));
   const i = Math.min(f.nx - 2, Math.floor(fx));
@@ -327,24 +417,66 @@ export function sampleField(f: GroundFields, channel: 0 | 1 | 2, x: number, z: n
   return a + (b - a) * tx + (c - a) * tz + (a - b - c + e) * tx * tz;
 }
 
-/** The mist's field value at a world point (before the drift). */
-export function mistValue(f: GroundFields, x: number, z: number): number {
+/** The frontier's value at a world point: the blurred signed distance to hidden land, with its wobble. */
+export function frontierValue(f: GroundFields, x: number, z: number): number {
   return decodeMist(sampleField(f, 0, x, z));
 }
 
-/** How much the mist covers at a field value (1 full, 0 none), as the shader draws it. */
+/** A at a world point, 0 to 1: the tongue's bump, over TONGUE_SCALE. */
+export function tongueAt(f: GroundFields, x: number, z: number): number {
+  return sampleField(f, 3, x, z) / 255;
+}
+
+/** The mist's value at a world point (before the drift): the frontier, lowered by a tongue. */
+export function mistValue(f: GroundFields, x: number, z: number): number {
+  return frontierValue(f, x, z) - tongueAt(f, x, z) * TONGUE_SCALE;
+}
+
+/** How much the mist covers at a mist value (1 full, 0 none), as the shader draws it. */
 export function mistCover(value: number): number {
   return 1 - smoothstep(MIST_FULL, MIST_CLEAR, value);
 }
 
-/** How plain the ground is at a field value (1 the plain tone of hidden land, 0 the land's own), as the shader draws it. */
+/** How plain the ground is at a frontier value (1 the plain tone of hidden land, 0 the land's own), as the shader draws it. */
 export function plainCover(value: number): number {
   return 1 - smoothstep(PLAIN_FULL, PLAIN_CLEAR, value);
 }
 
-/** The plain of a set of fields at world points (heights.ts `reveal`). */
+/** How plain the ground is at a world point, as the shader draws it (full on every hidden point). */
+export function plainAt(f: GroundFields, x: number, z: number): number {
+  return plainCover(frontierValue(f, x, z));
+}
+
+/** How far a world point lies in the river's channel (1 in the water, 0 beyond CHANNEL_KEPT). */
+export function channelAt(f: GroundFields, x: number, z: number): number {
+  let best = 0;
+  for (const river of f.rivers) {
+    for (const p of river) {
+      if (Math.abs(x - p.x) > p.half + CHANNEL_KEPT[1] || Math.abs(z - p.y) > p.half + CHANNEL_KEPT[1]) continue;
+      best = Math.max(best, 1 - smoothstep(p.half + CHANNEL_KEPT[0], p.half + CHANNEL_KEPT[1], Math.hypot(x - p.x, z - p.y)));
+    }
+  }
+  return best;
+}
+
+/**
+ * How far the land is laid level toward hidden land at world points (heights.ts `reveal`): by the
+ * plain, full on every hidden point, but on shown land not in the river's channel.
+ */
 export function plainOf(f: GroundFields): (x: number, z: number) => number {
-  return (x, z) => plainCover(mistValue(f, x, z));
+  return (x, z) => {
+    const p = plainAt(f, x, z);
+    if (p <= 0 || hiddenAt(f, x, z)) return p;
+    const channel = channelAt(f, x, z);
+    if (channel <= 0) return p;
+    const sd = signedBorderDistance(f, (h) => f.hidden[h] === 0, x, z);
+    return p * (1 - channel * smoothstep(0, CHANNEL_RAMP, sd));
+  };
+}
+
+/** Whether the river's water is gone at a world point, as the shader draws it: on hidden land, cut at the hex border (under the tongue's full mist). */
+export function waterGone(f: GroundFields, x: number, z: number): number {
+  return hiddenAt(f, x, z) ? 1 : 0;
 }
 
 /** Whether a point lies clear of the mist at every phase of its drift, with room for a thing's own footprint. */

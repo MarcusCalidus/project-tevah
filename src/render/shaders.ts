@@ -14,9 +14,11 @@
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector4 } from 'three';
+import { Color, Vector2, Vector4 } from 'three';
+import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, THREAT_STRENGTH, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
-import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL } from './fields.ts';
+import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, TONGUE_SCALE } from './fields.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
@@ -26,6 +28,10 @@ export const shared = {
   uFieldB: { value: null as Texture | null },
   uFieldMix: { value: 1 },
   uFieldRect: { value: new Vector4(0, 0, 1, 1) },
+  /** Which hexes are hidden, as they were and as they are (overlay.ts; one texel a hex, mixed by uFieldMix), and the map's size in hexes. */
+  uHiddenA: { value: null as Texture | null },
+  uHiddenB: { value: null as Texture | null },
+  uMapSize: { value: new Vector2(1, 1) },
   /** The mist's own clock, seconds: it runs only while motion is allowed (index.ts), so the drift stands still for reduced motion. */
   uMistTime: { value: 0 },
   /** Where the ground's photo-detail weights lie (terrain.ts). */
@@ -80,7 +86,8 @@ float edgeMist(vec2 p) {
  * `mistDrift(p)` is the slow drift, never more than MIST_DRIFT either way (value noise lies in
  * [0, 1)); `uMistTime` stands still for reduced motion. `mistCoverAt` draws the mist as fields.ts
  * `mistCover` does; `reach` moves its edge that far further onto explored land. `plainAt` is
- * fields.ts `plainCover`.
+ * fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
+ * art/hex.ts hexAtWorld, off the map the nearest rim hex), for the river's cut (fields.ts waterGone).
  */
 const FIELD = /* glsl */ `
 uniform sampler2D uFieldA;
@@ -88,9 +95,29 @@ uniform sampler2D uFieldB;
 uniform float uFieldMix;
 uniform vec4 uFieldRect;
 uniform float uMistTime;
+uniform sampler2D uHiddenA;
+uniform sampler2D uHiddenB;
+uniform vec2 uMapSize;
 vec4 fieldAt(vec2 p) {
   vec2 uv = (p - uFieldRect.xy) / uFieldRect.zw;
   return mix(texture2D(uFieldA, uv), texture2D(uFieldB, uv), uFieldMix);
+}
+float hiddenAt(vec2 p) {
+  float rf = p.y / ${(1.5 * HEX_RADIUS).toFixed(6)};
+  float qf = p.x - rf * 0.5;
+  float sf = -qf - rf;
+  float q = floor(qf + 0.5);
+  float r = floor(rf + 0.5);
+  float s = floor(sf + 0.5);
+  float dq = abs(q - qf);
+  float dr = abs(r - rf);
+  float ds = abs(s - sf);
+  if (dq > dr && dq > ds) q = -r - s;
+  else if (dr > ds) r = -q - s;
+  int ri = int(r);
+  ivec2 h = ivec2(int(q) + (ri - (ri & 1)) / 2, ri);
+  h = clamp(h, ivec2(0), ivec2(uMapSize) - 1);
+  return mix(texelFetch(uHiddenA, h, 0).r, texelFetch(uHiddenB, h, 0).r, uFieldMix);
 }
 float mistDrift(vec2 p) {
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
@@ -101,12 +128,14 @@ float mistDrift(vec2 p) {
 float frontierAt(vec4 f) {
   return (f.r * 255.0 / 127.5 - 1.0) * ${MIST_RANGE.toFixed(4)};
 }
+// The mist (fields.ts mistValue, mistCover): the frontier, less A (the tongue's bump where the river
+// crosses the border).
 float mistCoverAt(vec2 p, vec4 f, float reach) {
-  return 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) + mistDrift(p) - reach);
+  return 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach);
 }
-// How plain the ground is (fields.ts plainCover): full on every hidden point, still.
-float plainAt(vec4 f, float reach) {
-  return 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach);
+// How plain the ground is (fields.ts plainAt): full on every hidden point, still.
+float plainAt(vec4 f) {
+  return 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f));
 }
 // The mist's lightness at p (a factor on its colour): broad, soft banks of cloud, lighter on their
 // crowns and a little darker between them, never lit from a side; they drift with the edge.
@@ -245,7 +274,7 @@ float gPlain = 0.0;
   vec4 fld = fieldAt(p);
   // Toward hidden land the ground turns to the one plain tone it is painted in there (fields.ts
   // plainCover), smoothly, so the painted seam along the hexes' borders lies where both sides are plain.
-  gPlain = plainAt(fld, 0.0);
+  gPlain = plainAt(fld);
   diffuseColor.rgb = mix(diffuseColor.rgb, uPlain, gPlain);
   // Fine grain below the texture's resolution, faded out before it can shimmer.
   float px = length(fwidth(p));
@@ -417,14 +446,13 @@ export function patchWater(material: Material): void {
     patchVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${FIELD}\nuniform float uTime;`)
-      // Unexplored water is gone before the land's own look (plainAt, a little ahead: before any
-      // hidden point, and before the plain's level land rises through the water) and ahead of the
-      // ground's mist, so it never stands over either with a hard cut.
+      // The water fades with the ground's mist and ends at the border of hidden land (fields.ts
+      // waterGone), under the tongue of mist that comes forward where the river crosses it.
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
   vec4 wf = fieldAt(vWorld.xz);
-  float wMist = max(plainAt(wf, 0.2), mistCoverAt(vWorld.xz, wf, 0.2));
+  float wMist = max(hiddenAt(vWorld.xz), mistCoverAt(vWorld.xz, wf, 0.0));
   if (wMist > 0.98) discard;
   diffuseColor.a *= 1.0 - wMist;`,
       )
@@ -447,7 +475,7 @@ export function patchWater(material: Material): void {
 
 /**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
- * manner, over its picture. `planningFields(p, c)` lays them on the colour `c` (linear) at ground
+ * manner, over its picture. `planningFields(p, c, a)` lays them on the colour `c` (linear) at ground
  * point `p`: the washes a little stronger than on the lit land (art/washes.ts PLANNING_WASH_BOOST),
  * the mist in one flat tone.
  */
@@ -458,12 +486,18 @@ uniform vec3 uThreat;
 uniform vec3 uUnsafe;
 ${NOISE}
 ${FIELD}
-vec3 planningFields(vec2 p, vec3 c) {
+vec3 planningFields(vec2 p, vec3 c, float a) {
   vec4 f = fieldAt(p);
-  c = mix(c, uPlain, plainAt(f, 0.0));
-  c = mix(c, uThreat, min(1.0, f.g * ${(THREAT_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}));
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), f.b * ${UNSAFE_GREY.toFixed(3)});
-  c = mix(c, uUnsafe, min(1.0, f.b * ${(UNSAFE_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}));
+  // The river (marked in the picture's alpha, art/ground.ts planningColourOf) is neither washed out
+  // by the plain on shown land nor tinted by the washes, as on the land, where the washes lie on the
+  // ground under the water: it runs on to the hex border, where it ends under the tongue of mist
+  // (fields.ts).
+  float water = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0) * (1.0 - hiddenAt(p));
+  float land = 1.0 - water;
+  c = mix(c, uPlain, plainAt(f) * land);
+  c = mix(c, uThreat, min(1.0, f.g * ${(THREAT_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}) * land);
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), f.b * ${UNSAFE_GREY.toFixed(3)} * land);
+  c = mix(c, uUnsafe, min(1.0, f.b * ${(UNSAFE_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}) * land);
   return mix(c, uMist, mistCoverAt(p, f, 0.0));
 }
 `;
@@ -475,6 +509,9 @@ export function planningFieldUniforms(): Record<string, { value: unknown }> {
     uFieldB: shared.uFieldB,
     uFieldMix: shared.uFieldMix,
     uFieldRect: shared.uFieldRect,
+    uHiddenA: shared.uHiddenA,
+    uHiddenB: shared.uHiddenB,
+    uMapSize: shared.uMapSize,
     uMistTime: shared.uMistTime,
     uMist: shared.uMist,
     uPlain: shared.uPlain,

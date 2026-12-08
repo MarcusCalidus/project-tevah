@@ -104,7 +104,7 @@ import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import { plannedOrders } from '../art/family.ts';
 import type { Phase, PlannedOrders } from '../art/family.ts';
-import { riverMesh, skyEnvironment } from './water.ts';
+import { riverGeometry, riverMesh, skyEnvironment } from './water.ts';
 import { sceneReport, sightsOf } from './inview.ts';
 import type { SceneReport, Sights } from './inview.ts';
 
@@ -841,7 +841,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
       shownNow = next;
       if (opened.length > 0) {
-        if (heights.reveal(map, next, plainOf(fieldsFor(map, view)))) terrain.reshape();
+        if (heights.reveal(map, next, plainOf(fieldsFor(map, view)))) {
+          terrain.reshape();
+          // The water lies in its channel on the land as now shown (water.ts).
+          river.geometry.dispose();
+          river.geometry = riverGeometry(map, heights);
+        }
         terrain.setShown(next, opened);
         planning.setShown(next, opened);
       }

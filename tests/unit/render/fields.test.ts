@@ -29,6 +29,7 @@ import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
 import { THREAT_STRENGTH, THREAT_WASH, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
+import { riverCourse } from '../../../src/art/placement.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import {
   blurredBorder,
@@ -42,6 +43,11 @@ import {
   MIST_SIGMA,
   mistCover,
   mistValue,
+  frontierValue,
+  waterGone,
+  riverCrossings,
+  clearOfMist,
+  CHANNEL_RAMP,
   PLAIN_FULL,
   plainCover,
   plainOf,
@@ -52,8 +58,9 @@ import {
 } from '../../../src/render/fields.ts';
 import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
+import { riverLevels } from '../../../src/render/water.ts';
 import { FIELD_EASE, fieldEase, Overlay } from '../../../src/render/overlay.ts';
-import { patchGround, PLANNING_FIELDS, shared } from '../../../src/render/shaders.ts';
+import { patchGround, patchWater, PLANNING_FIELDS, shared } from '../../../src/render/shaders.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 
@@ -98,7 +105,8 @@ const cases: { name: string; shown: (hex: number) => boolean }[] = [
   { name: 'only home', shown: (h: number) => h === map.home },
   ...[1, 2, 3, 4, 5].map((seed) => ({ name: `blobs ${seed}`, shown: pattern(seed) })),
 ];
-const fieldsOf = (shown: (hex: number) => boolean): GroundFields => groundFields(map, { shown, state: () => 'safe' });
+const rivers = riverCourse(map).rivers;
+const fieldsOf = (shown: (hex: number) => boolean): GroundFields => groundFields(map, { shown, state: () => 'safe', rivers });
 
 describe('the mist and the plain: nothing of hidden land is shown', () => {
   it('the blur leaves no hidden point above MIST_BIAS, so the plain is full there', () => {
@@ -114,7 +122,7 @@ describe('the mist and the plain: nothing of hidden land is shown', () => {
       let worst = -Infinity;
       for (const [x, z] of points(0.023)) {
         if (c.shown(side(x, z))) continue;
-        worst = Math.max(worst, mistValue(f, x, z));
+        worst = Math.max(worst, frontierValue(f, x, z));
       }
       // With the wobble and the byte's rounding, below PLAIN_FULL: the plain is 1 on every hidden point.
       expect(worst, c.name).toBeLessThan(PLAIN_FULL);
@@ -128,7 +136,8 @@ describe('the mist and the plain: nothing of hidden land is shown', () => {
       for (const [x, z] of points(0.041)) {
         if (c.shown(side(x, z))) continue;
         const v = mistValue(f, x, z);
-        if (plainCover(v) !== 1) expect(plainCover(v), `${c.name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(1);
+        const plain = plainCover(frontierValue(f, x, z));
+        if (plain !== 1) expect(plain, `${c.name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(1);
         // Where the drift may lift the edge enough to leave it less than fully covered, it is near shown land.
         if (mistCover(v + MIST_DRIFT) < 1) expect(signedBorderDistance(map, c.shown, x, z), `${c.name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThan(-MIST_DEEP);
       }
@@ -161,7 +170,129 @@ describe('the mist and the plain: nothing of hidden land is shown', () => {
     expect(fragment).toContain(`smoothstep(${PLAIN_FULL.toFixed(4)}`);
     // The drift's two noises are weighted to sum to one: (n * 2 - 1) stays within ±1.
     expect(fragment).toMatch(/\* 0\.65 \+ vnoise\([^;]*\* 0\.35;/);
-    expect(PLANNING_FIELDS).toContain('plainAt(f, 0.0)');
+    expect(PLANNING_FIELDS).toContain('plainAt(f)');
+  });
+});
+
+describe('the river runs into a tongue of mist where it crosses the border', () => {
+  const crossingViews = views.filter(({ view }) => riverCrossings(map, (h) => shownHex(map, view, h), rivers).length > 0);
+
+  /** Points on the river's water, across it from bank to bank, with the river's direction there. */
+  const waterPoints = (): { x: number; z: number }[] => {
+    const out: { x: number; z: number }[] = [];
+    for (const river of rivers) {
+      river.forEach((p, i) => {
+        const a = river[Math.max(0, i - 1)] as { x: number; y: number };
+        const b = river[Math.min(river.length - 1, i + 1)] as { x: number; y: number };
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        for (let t = -0.95; t <= 0.951; t += 0.19) out.push({ x: p.x - ((b.y - a.y) / len) * t * (p.width / 2), z: p.y + ((b.x - a.x) / len) * t * (p.width / 2) });
+      });
+    }
+    return out;
+  };
+
+  it('ends the water at the border, under full mist even where its drift lifts it most; no water on hidden land', () => {
+    expect(crossingViews.length).toBeGreaterThan(0);
+    let checked = 0;
+    for (const { name, view } of crossingViews) {
+      const shown = (h: number): boolean => shownHex(map, view, h);
+      const f = fieldsFor(map, view);
+      for (const { x, z } of waterPoints()) {
+        expect(waterGone(f, x, z)).toBe(shown(side(x, z)) ? 0 : 1);
+        if (Math.abs(signedBorderDistance(map, shown, x, z)) >= 0.06) continue;
+        checked++;
+        expect(mistCover(mistValue(f, x, z) + MIST_DRIFT), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.98);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+
+  it('keeps the river’s channel from the plain on shown land, eased up to the level of hidden land at the border', () => {
+    for (const { view } of crossingViews) {
+      const shown = (h: number): boolean => shownHex(map, view, h);
+      const f = fieldsFor(map, view);
+      const plain = plainOf(f);
+      for (const { x, z } of waterPoints()) {
+        if (!shown(side(x, z))) expect(plain(x, z)).toBe(1);
+        // Within CHANNEL_RAMP of the border the channel rises to hidden land's level, and the water with
+        // it (tested below).
+        else if (signedBorderDistance(map, shown, x, z) >= CHANNEL_RAMP) expect(plain(x, z)).toBe(0);
+      }
+      for (const [x, z] of points(0.09, 0)) if (!shown(side(x, z))) expect(plain(x, z)).toBe(1);
+    }
+  });
+
+  it('the land laid level never rises through the water where it can be seen (the heights as revealed, the water as built)', () => {
+    let checked = 0;
+    for (const { name, view } of crossingViews.slice(0, 2)) {
+      const shown = (h: number): boolean => shownHex(map, view, h);
+      const f = fieldsFor(map, view);
+      const heights = HeightGrid.forMap(map, rect, 0.04);
+      heights.reveal(map, shown, plainOf(f));
+      for (const river of rivers) {
+        const levels = riverLevels(river, heights);
+        river.forEach((p, i) => {
+          const a = river[Math.max(0, i - 1)] as { x: number; y: number };
+          const b = river[Math.min(river.length - 1, i + 1)] as { x: number; y: number };
+          const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          for (const t of [-0.45, 0, 0.45]) {
+            const x = p.x - ((b.y - a.y) / len) * t * (p.width / 2);
+            const z = p.y + ((b.x - a.x) / len) * t * (p.width / 2);
+            if (!shown(side(x, z)) || heights.at(x, z) < (levels[i] as number) - 0.004) continue;
+            checked++;
+            expect(mistCover(mistValue(f, x, z) + MIST_DRIFT), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.98);
+          }
+        });
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('the shaders cut the water and keep the river from the plain in the planning view by the hex’s own flag', () => {
+    expect(waterFragment()).toContain('max(hiddenAt(vWorld.xz), mistCoverAt(vWorld.xz, wf, 0.0))');
+    expect(PLANNING_FIELDS).toContain('(1.0 - hiddenAt(p))');
+  });
+
+  it('leaves every ford clear: its place stands clear of the mist, and the nearest crossing is at least half a hex from it', () => {
+    const fords = riverCourse(map).fords;
+    for (const { name, view } of crossingViews) {
+      const shown = (h: number): boolean => shownHex(map, view, h);
+      const f = fieldsFor(map, view);
+      const crossings = riverCrossings(map, shown, rivers);
+      for (const ford of fords) {
+        if (!shown(side(ford.x, ford.y))) continue;
+        const near = Math.min(...crossings.map((c) => Math.hypot(c.x - ford.x, c.z - ford.y)));
+        expect(near, name).toBeGreaterThanOrEqual(0.5);
+        // The ford's stones lie across the river at its point nearest the ford's place, in three lanes
+        // a little apart along it (render/objects.ts fordStones); a member crosses there.
+        let best = { x: 0, y: 0, width: 0 };
+        let dir = { x: 1, z: 0 };
+        for (const river of riverCourse(map).rivers) {
+          river.forEach((p, i) => {
+            if (Math.hypot(p.x - ford.x, p.y - ford.y) >= Math.hypot(best.x - ford.x, best.y - ford.y)) return;
+            best = p;
+            const a = river[Math.max(0, i - 2)] as { x: number; y: number };
+            const b = river[Math.min(river.length - 1, i + 2)] as { x: number; y: number };
+            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+            dir = { x: (b.x - a.x) / len, z: (b.y - a.y) / len };
+          });
+        }
+        const half = best.width * 0.62 + 0.02;
+        for (const along of [-0.065, 0, 0.065]) {
+          for (const across of [-half, 0, half]) {
+            const x = best.x + dir.x * along - dir.z * across;
+            const z = best.y + dir.z * along + dir.x * across;
+            expect(clearOfMist(f, x, z), `${name} ford at ${ford.x}, ${ford.y}: ${along}, ${across.toFixed(2)}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('draws no tongue where the river does not cross the border', () => {
+    const f = fieldsFor(map, views[0]?.view ?? null);
+    expect(riverCrossings(map, (h) => shownHex(map, views[0]?.view ?? null, h), rivers)).toEqual([]);
+    for (let i = 3; i < f.data.length; i += 4) expect(f.data[i]).toBe(0);
   });
 });
 
@@ -226,7 +357,8 @@ describe('no hex shows on the ground', () => {
           worst.unsafe = Math.max(worst.unsafe, step((a, b) => sampleField(f, 2, a, b) / 255));
           worst.patches = Math.max(worst.patches, step((a, b) => sampleField(f, 1, a, b) / 255));
           worst.mist = Math.max(worst.mist, step((a, b) => mistCover(mistValue(f, a, b))));
-          worst.plain = Math.max(worst.plain, step((a, b) => plainCover(mistValue(f, a, b))));
+          // The plain where it can be seen: inside a tongue it closes up under full mist.
+          if (mistCover(mistValue(f, x, z) + MIST_DRIFT) < 0.98) worst.plain = Math.max(worst.plain, step((a, b) => plainCover(frontierValue(f, a, b))));
         }
       }
     }
@@ -311,6 +443,14 @@ describe('a change of the fields eases in', () => {
 });
 
 /** The ground's fragment shader as the map compiles it. */
+function waterFragment(): string {
+  const m = new MeshStandardMaterial();
+  patchWater(m);
+  const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} } as unknown as WebGLProgramParametersWithUniforms;
+  m.onBeforeCompile(shader, undefined as never);
+  return shader.fragmentShader;
+}
+
 function groundFragment(): string {
   const m = new MeshStandardMaterial();
   patchGround(m);

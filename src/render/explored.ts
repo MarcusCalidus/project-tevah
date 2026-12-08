@@ -11,7 +11,8 @@
 
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
-import { clearOfMist, decodeMist, FIELD_RES, groundFields, MIST_CLEAR, MIST_DRIFT, STAND_MARGIN } from './fields.ts';
+import { clearOfMist, decodeMist, FIELD_RES, groundFields, MIST_CLEAR, MIST_DRIFT, STAND_MARGIN, TONGUE_SCALE } from './fields.ts';
+import { riverCourse } from '../art/placement.ts';
 import type { GroundFields } from './fields.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 
@@ -61,7 +62,8 @@ function fieldsForFlags(map: GameMap, view: PlayerView | null): GroundFields {
   const hit = list.find((e) => e.key === key);
   if (hit) return hit.fields;
   const state = stateOf(map, view);
-  const fields = groundFields(map, { shown: (h) => shownHex(map, view, h), state });
+  const rivers = riverCourse(map).rivers;
+  const fields = groundFields(map, { shown: (h) => shownHex(map, view, h), state, rivers });
   list.push({ key, fields });
   if (list.length > KEEP) list.shift();
   return fields;
@@ -104,9 +106,10 @@ export function shownKey(map: GameMap, view: PlayerView | null, hex: number): st
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
       const b = f.data[(j * f.nx + i) * 4] as number;
-      bytes += String.fromCharCode(65 + (b >> 4), 65 + (b & 15));
+      const t = f.data[(j * f.nx + i) * 4 + 3] as number;
+      bytes += String.fromCharCode(65 + (b >> 4), 65 + (b & 15), 65 + (t >> 4), 65 + (t & 15));
       // The lookup between grid points never exceeds the points round it: all clear, every point clear.
-      if (decodeMist(b) - MIST_DRIFT < MIST_CLEAR + STAND_MARGIN) clear = false;
+      if (decodeMist(b) - (t / 255) * TONGUE_SCALE - MIST_DRIFT < MIST_CLEAR + STAND_MARGIN) clear = false;
     }
   }
   return clear ? 'e' : `m${bytes}`;

@@ -53,7 +53,7 @@ void main() {
     c = mix(c, uArkLine, edge);
   }
   // The mist and the region washes, as on the land.
-  c = planningFields(uPlanRect.xy + vUv * uPlanRect.zw, c);
+  c = planningFields(uPlanRect.xy + vUv * uPlanRect.zw, c, p.a);
   gl_FragColor = vec4(c, uAlpha);
   #include <colorspace_fragment>
 }`;

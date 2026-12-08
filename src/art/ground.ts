@@ -1104,8 +1104,13 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o] = col[0];
   out[o + 1] = col[1];
   out[o + 2] = col[2];
-  out[o + 3] = 255;
+  // The river is marked in the picture's alpha, which the planning view does not show: there the
+  // plain does not wash it out (render/shaders.ts planningFields), so it runs on to the mist.
+  out[o + 3] = s.mat === MAT.bed ? PLANNING_WATER_ALPHA : 255;
 }
+
+/** The planning picture's alpha on the river (255 elsewhere). */
+export const PLANNING_WATER_ALPHA = 128;
 
 /**
  * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
