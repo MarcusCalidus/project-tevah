@@ -1,7 +1,7 @@
 /**
- * Which of the threatened wash's three looks (art/washes.ts THREAT_LOOKS) is drawn: T1 unless the
- * page is opened with `?wash=t2` or `?wash=t3`, a hook for the maintainer's pictures and the tests
- * (the third round of step 24); the default stays T1 until he chooses. Read once, when the module
+ * Which of the threatened wash's three looks (art/washes.ts THREAT_LOOKS) is drawn: T2, the middle
+ * one, unless the page is opened with `?wash=t1` or `?wash=t3`, a hook for the maintainer's pictures
+ * and the tests (the third round of step 24); he chooses among the three (decision 208). Read once, when the module
  * loads: the fields and the shaders are made with it.
  */
 
@@ -11,7 +11,7 @@ import type { ThreatLook, ThreatStyle } from '../art/washes.ts';
 function fromPage(): ThreatStyle {
   const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
   const asked = new URLSearchParams(search).get('wash');
-  return asked === 't2' || asked === 't3' ? asked : 't1';
+  return asked === 't1' || asked === 't3' ? asked : 't2';
 }
 
 let style: ThreatStyle = fromPage();

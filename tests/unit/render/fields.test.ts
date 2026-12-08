@@ -35,6 +35,7 @@ import { hexSteps } from '../../../src/art/people.ts';
 import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
 import { PLANNING_WASH_BOOST, THREAT_LOOKS, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
+import type { ThreatLook } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { measure } from './outline-measure.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
@@ -66,13 +67,14 @@ import {
   WASH_REACH,
   WASH_INNER,
   WASH_RISE,
+  WASH_RIM,
 } from '../../../src/render/fields.ts';
 import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
 import { riverLevels } from '../../../src/render/water.ts';
 import { FIELD_EASE, fieldEase, Overlay } from '../../../src/render/overlay.ts';
 import { fieldChunk, MIST_DRIFT_GLSL, patchGround, patchWater, PLANNING_FIELDS, shared, threatMix } from '../../../src/render/shaders.ts';
-import { setThreatStyle, threatLook } from '../../../src/render/washstyle.ts';
+import { setThreatStyle, threatLook, threatStyle } from '../../../src/render/washstyle.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 
@@ -83,6 +85,27 @@ const rect = mapRect(map);
 function side(x: number, z: number): number {
   const { col, row } = hexAtWorld(x, z);
   return Math.min(map.rows - 1, Math.max(0, row)) * map.cols + Math.min(map.cols - 1, Math.max(0, col));
+}
+
+/**
+ * The threatened wash's patches as the graphics chip reads them with its byte: the patch at the
+ * field's grid points, read between them as sampleField reads the byte. Dividing the byte by this
+ * takes the patches out of it; dividing by the patch at the point itself (as before decision 208)
+ * left an error that grew with finer, clearer patches.
+ */
+function gridPatch(f: GroundFields, x: number, z: number): number {
+  const fx = Math.min(f.nx - 1, Math.max(0, (x - f.rect.x0) * FIELD_RES - 0.5));
+  const fz = Math.min(f.nz - 1, Math.max(0, (z - f.rect.z0) * FIELD_RES - 0.5));
+  const i = Math.min(f.nx - 2, Math.floor(fx));
+  const j = Math.min(f.nz - 2, Math.floor(fz));
+  const tx = fx - i;
+  const tz = fz - j;
+  const at = (ii: number, jj: number): number => threatPatch(f.rect.x0 + (ii + 0.5) / FIELD_RES, f.rect.z0 + (jj + 0.5) / FIELD_RES);
+  const a = at(i, j);
+  const b = at(i + 1, j);
+  const c = at(i, j + 1);
+  const e = at(i + 1, j + 1);
+  return a + (b - a) * tx + (c - a) * tz + (a - b - c + e) * tx * tz;
 }
 
 /** Points over the map and a margin round it, `step` apart. */
@@ -356,7 +379,7 @@ describe('no hex shows on the ground', () => {
           return shown(h) && region !== undefined && status.get(region) === state;
         };
         if (!map.hexes.some((h) => inState(h.index))) continue;
-        const strength = channel === 2 ? (x: number, z: number) => sampleField(f, 2, x, z) / 255 : (x: number, z: number) => sampleField(f, 1, x, z) / 255 / threatPatch(x, z);
+        const strength = channel === 2 ? (x: number, z: number) => sampleField(f, 2, x, z) / 255 : (x: number, z: number) => sampleField(f, 1, x, z) / 255 / gridPatch(f, x, z);
         // Only where the mist does not cover it fully.
         const seen = (x: number, z: number): boolean => mistCover(mistValue(f, x, z) + MIST_DRIFT) < 1;
         const m = measure(rect, strength, 0.5, (x, z) => signedBorderDistance(map, inState, x, z), seen);
@@ -417,7 +440,7 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
   const STRAIGHT_MOST = 0.62;
   const tones = [PALETTE.meadow, PALETTE.forestFloor, PALETTE.soil, PALETTE.hill, PALETTE.earth, PALETTE.crop, PALETTE.grain] as const;
   const styles = ['t1', 't2', 't3'] as const;
-  afterEach(() => setThreatStyle('t1'));
+  afterEach(() => setThreatStyle('t2'));
 
   for (const style of styles) {
     it(`threatened lies in soft patches, never below its floor; unsafe evenly (${style})`, () => {
@@ -466,25 +489,52 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
     });
   }
 
-  it('T2 and T3 show their pattern in grey: between floor and peak the lightness on meadow differs by a margin', () => {
-    const g = lin(PALETTE.meadow.base);
+  it('each of the three looks is what the maintainer asked (decision 208): paler than the land round it and clearly amber, mottled in grey too, no drawn edge; they differ in amber, mottling and feather; T2 is drawn by default', () => {
+    // Hue (degrees) and saturation of a linear colour, as a picture shows it.
+    const hsv = (c: readonly number[]): [number, number] => {
+      const [r, g, b] = c.map((v) => v ** (1 / 2.2)) as [number, number, number];
+      const mx = Math.max(r, g, b);
+      const d = mx - Math.min(r, g, b);
+      const h = d === 0 ? 0 : mx === r ? (((g - b) / d) % 6) * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+      return [(h + 360) % 360, mx > 0 ? d / mx : 0];
+    };
+    const meadow = lin(PALETTE.meadow.base);
     const out: string[] = [];
     for (const style of styles) {
       const look = THREAT_LOOKS[style];
-      const floor = L(mixc(g, lin(look.colour), look.strength * look.patch.low));
-      const peak = L(mixc(g, lin(look.colour), look.strength));
-      // T3's rim: strongest just inside the edge.
-      const rim = L(mixc(g, lin(look.colour), Math.min(1, look.strength / (1 - look.rim))));
-      out.push(`${style}: floor ${floor.toFixed(1)}, peak ${peak.toFixed(1)}, rim ${rim.toFixed(1)}`);
-      if (style === 't2') expect(peak - floor, out.join('; ')).toBeGreaterThanOrEqual(4);
-      if (style === 't3') expect(rim - floor, out.join('; ')).toBeGreaterThanOrEqual(6);
+      const floor = mixc(meadow, lin(look.colour), look.strength * look.patch.low);
+      const peak = mixc(meadow, lin(look.colour), look.strength);
+      const [hue, sat] = hsv(floor);
+      out.push(`${style}: L ${L(meadow).toFixed(1)} -> ${L(floor).toFixed(1)}..${L(peak).toFixed(1)}, hue ${hue.toFixed(0)}, saturation ${sat.toFixed(2)}`);
+      // Paler than the meadow round it by a clear margin, between its patches too.
+      expect(L(floor) - L(meadow), out.join('; ')).toBeGreaterThanOrEqual(12);
+      // Clearly amber over green grass, between its patches too: orange-yellow (amber itself is 45
+      // degrees), not straw (the cured look's was 49).
+      expect(hue, out.join('; ')).toBeLessThanOrEqual(46.5);
+      expect(sat, out.join('; ')).toBeGreaterThanOrEqual(0.5);
+      // Mottled, so the pattern shows in a grey copy.
+      expect(L(peak) - L(floor), out.join('; ')).toBeGreaterThanOrEqual(3);
+      // No drawn edge: its lift just inside its edge (as the unsafe wash's, WASH_RIM) is slight.
+      expect(look.rim).toBeLessThanOrEqual(WASH_RIM + 1e-9);
+      const rim = mixc(meadow, lin(look.colour), Math.min(1, look.strength / (1 - look.rim)));
+      expect(L(rim) - L(peak), out.join('; ')).toBeLessThanOrEqual(3);
     }
+    const [t1, t2, t3] = styles.map((st) => THREAT_LOOKS[st]) as [ThreatLook, ThreatLook, ThreatLook];
+    // The amber grows from T1 to T3 (saturation of the colour laid on), the mottling coarsens, the feather widens.
+    const sat = (lk: ThreatLook): number => hsv(lin(lk.colour))[1] * lk.strength;
+    expect(sat(t1)).toBeLessThan(sat(t2));
+    expect(sat(t2)).toBeLessThan(sat(t3));
+    expect(t1.patch.cells).toBeGreaterThan(t2.patch.cells);
+    expect(t2.patch.cells).toBeGreaterThan(t3.patch.cells);
+    expect(t1.feather * t1.featherFade).toBeLessThan(t2.feather * t2.featherFade);
+    expect(t2.feather * t2.featherFade).toBeLessThan(t3.feather * t3.featherFade);
+    expect(threatStyle()).toBe('t2');
   });
 
   it('the edge is found: from where a wash starts (a twentieth of its strength) it reaches 0.85 of it within WASH_RISE, a seventh of a hex', () => {
     expect(WASH_RISE).toBeLessThanOrEqual(1 / 7 + 1e-9);
     // Its strength as a share of the strength within (its rim may be a little more), the patches taken out.
-    const strength = (channel: 1 | 2) => (x: number, z: number): number => sampleField(f, channel, x, z) / 255 / (channel === 1 ? threatInner() * threatPatch(x, z) : WASH_INNER);
+    const strength = (channel: 1 | 2) => (x: number, z: number): number => sampleField(f, channel, x, z) / 255 / (channel === 1 ? threatInner() * gridPatch(f, x, z) : WASH_INNER);
     let starts = 0;
     for (const channel of [1, 2] as const) {
       const s = strength(channel);
@@ -552,7 +602,7 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
       // grid points: they are measured off here at the point itself).
       if (dW >= WASH_REACH) {
         seam++;
-        const both = t / threatInner() / threatPatch(x, z) + u / WASH_INNER;
+        const both = t / threatInner() / gridPatch(f, x, z) + u / WASH_INNER;
         expect(both, `both at ${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.93);
       }
     }
@@ -566,7 +616,7 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
     const rect = mapRect(map);
     const isT = (k: number): boolean => map.hexes[k]?.region === regions[0];
     const isU = (k: number): boolean => map.hexes[k]?.region === regions[1];
-    const t = measure(rect, (x, z) => sampleField(f, 1, x, z) / 255 / threatInner() / threatPatch(x, z), 0.5, (x, z) => signedBorderDistance(map, isT, x, z));
+    const t = measure(rect, (x, z) => sampleField(f, 1, x, z) / 255 / threatInner() / gridPatch(f, x, z), 0.5, (x, z) => signedBorderDistance(map, isT, x, z));
     const u = measure(rect, (x, z) => sampleField(f, 2, x, z) / 255 / WASH_INNER, 0.5, (x, z) => signedBorderDistance(map, isU, x, z));
     expect(t.longestStraight, `threatened at ${t.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
     expect(u.longestStraight, `unsafe at ${u.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
@@ -576,7 +626,7 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
       const fv = fieldsFor(map, view);
       const seen = (x: number, z: number): boolean => mistCover(mistValue(fv, x, z) + MIST_DRIFT) < 0.05;
       for (const channel of [1, 2] as const) {
-        const m = measure(rect, (x, z) => sampleField(fv, channel, x, z) / 255 / (channel === 1 ? threatInner() * threatPatch(x, z) : WASH_INNER), 0.5, () => 0, seen);
+        const m = measure(rect, (x, z) => sampleField(fv, channel, x, z) / 255 / (channel === 1 ? threatInner() * gridPatch(fv, x, z) : WASH_INNER), 0.5, () => 0, seen);
         expect(m.longestStraight, `${name} ${channel} at ${m.straightAt.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(STRAIGHT_MOST);
       }
     }

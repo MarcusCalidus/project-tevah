@@ -519,7 +519,9 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
           // Held to the threatened land and a seam's width past it, so that no thin threatened line is
           // left along an edge where unsafe land meets safe land (the two distances differ a little).
           const share = Math.min(Math.max(0, washEdge(dw, spill, 0) - (unsafe ? washEdge(du, spill, 0) : 0)), washEdge((bt[k] as number) + WASH_SEAM, spill, 0));
-          data[k * 4 + 1] = Math.round(share * washRim(dw, look.rim, look.rimFade) * threatPatch(x, z) * 255);
+          // Feathered: weaker where it comes in from safe land, full past featherFade (its look).
+          const feather = 1 - look.feather * (1 - smoothstep(WASH_FULL, WASH_FULL + look.featherFade, dw));
+          data[k * 4 + 1] = Math.round(share * feather * washRim(dw, look.rim, look.rimFade) * threatPatch(x, z) * 255);
         }
         const u = bu ? washEdge(du, spill) : 0;
         data[k * 4 + 2] = Math.round(u * 255);
