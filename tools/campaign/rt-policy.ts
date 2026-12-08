@@ -721,18 +721,32 @@ function planTalk(sight: Sight, atOnce = false): RtAction[] {
 }
 
 /**
- * Comforting one another after Lamech's death (rules section 7): everybody comes home and stays two seasons. Taken
- * when it is offered and the food lasts through it: the larder and the stores must feed the household until a crop
- * sown after the stay is in (`seasonsToCrop` after the next `sowing` that begins once the stay is over), so that the
- * stay never starves the household. If that never holds in the two seasons it is offered, it is not taken: the
- * household is not put in danger of `food_out` for it.
+ * Comforting one another after Lamech's death (rules section 7): everybody comes home and stays two seasons, counted
+ * from when the last one is home. Taken when it is offered and the food lasts through it: the larder and the stores
+ * must feed the household until a crop sown after the stay is in, so that the stay never starves the household. The
+ * stay ends two seasons after the farthest member is home (each walks home from where they are or are heading, at the
+ * loaded pace if they carry something, as the player sees on the map); the first `sowing` that begins after that is
+ * the first the farmers can sow whole, and the crop is in `seasonsToCrop` after it. Counted from the season's start
+ * instead, a stay taken at the start of `harvest` while a tar gatherer was a season's walk away seemed to end as
+ * `sowing` began; it ran a third of the way into it, nothing was sown that year, and the household failed with
+ * `food_out` two years later (measured: seed 18 with the factors of candidate A, ticks 82800 to 84627, `food_out` at
+ * tick 87599). If that never holds in the two seasons it is offered, it is not taken: the household is not put in
+ * danger of `food_out` for it.
  */
 function planComfort(sight: Sight): RtAction[] {
   const v = sight.view;
   if (!v.comfortPossible) return [];
   const season = Math.floor(v.tick / SEASON_TICKS);
-  const stayEnds = season + 2 + (v.seasonTicks > 0 ? 1 : 0);
-  const sowing = stayEnds + ((4 - (stayEnds % SEASONS_PER_YEAR)) % SEASONS_PER_YEAR);
+  const home = sight.map.home;
+  const walkHome = (m: RtViewMember) => {
+    const from = m.place !== null ? [m.place] : m.heading ? [m.heading.from, m.heading.to] : [home];
+    const ticks = Math.max(...from.map((h) => sight.ticks(h, home) ?? Infinity));
+    return m.load ? ticks / RULES.LOADED_PACE : ticks;
+  };
+  const together = v.tick + Math.max(0, ...v.members.map(walkHome));
+  if (!Number.isFinite(together)) return [];
+  const stayEnds = Math.ceil((together + 2 * SEASON_TICKS) / SEASON_TICKS);
+  const sowing = stayEnds + ((SEASONS_PER_YEAR - (stayEnds % SEASONS_PER_YEAR)) % SEASONS_PER_YEAR);
   const meals = sowing + seasonsToCrop(sight, sowing) - season;
   return foodAfter(sight, meals) >= RULES.FOOD_PER_SEASON ? [{ type: 'comfort' }] : [];
 }
@@ -1201,4 +1215,4 @@ export const CARELESS: readonly PolicyDef[] = [
 export const POLICIES: readonly PolicyDef[] = [CAREFUL, ...CARELESS];
 
 /** The policy's parts, for the unit tests and the harness's own checks. */
-export const internals = { Sight, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };
+export const internals = { Sight, planComfort, workLeft, apportion, planFarming, fieldPoints, chooseWood, choosePit, foodAfter, yearNeed, planDesign, planRecall, heldMembers, cutValues };

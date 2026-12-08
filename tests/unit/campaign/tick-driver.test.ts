@@ -4,7 +4,7 @@ import { MEMBERS, rt, rtSaves } from '../../../src/sim/index.ts';
 import { playBatch } from '../../../tools/campaign/batch.ts';
 import { playRun } from '../../../tools/campaign/run.ts';
 import { summarize } from '../../../tools/campaign/report.ts';
-import { tickRunDriver, TICK_DRIVER } from '../../../tools/campaign/tick-driver.ts';
+import { earlierYear, tickRunDriver, TICK_DRIVER } from '../../../tools/campaign/tick-driver.ts';
 import { CAREFUL } from '../../../tools/campaign/rt-policy.ts';
 import type { RunDriver } from '../../../tools/campaign/driver.ts';
 import type { RunRecord } from '../../../tools/campaign/types.ts';
@@ -210,5 +210,25 @@ describe('the policy cannot reach a state', () => {
     }
     // No other way in: no dynamic import, no require, no namespace import.
     expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(|import\s+\*\s+as/);
+  });
+});
+
+describe('a failure that comes back from every point the panel offers is met from an earlier year', () => {
+  const offers = [{ kind: 'year', year: 37 }, { kind: 'year', year: 36 }] as const;
+  const kept = [1, 2, 33, 34, 35, 36, 37];
+
+  it('is the latest kept year before the earliest year the panel offers (the driver asks only once those are all taken)', () => {
+    expect(earlierYear(offers, new Set(), kept, 37)).toEqual({ kind: 'year', year: 35 });
+  });
+
+  it('goes back one more year each time, and none past the first kept year', () => {
+    expect(earlierYear(offers, new Set(['season', 'year:37', 'year:36']), kept, 37)).toEqual({ kind: 'year', year: 35 });
+    expect(earlierYear(offers, new Set(['season', 'year:37', 'year:36', 'year:35']), kept, 37)).toEqual({ kind: 'year', year: 34 });
+    expect(earlierYear(offers, new Set(['year:35', 'year:34', 'year:33', 'year:2', 'year:1']), kept, 37)).toBeUndefined();
+  });
+
+  it('with no year offered (a failure in the first year), the years before the point returned to', () => {
+    expect(earlierYear([], new Set(['season']), [1], 1)).toBeUndefined();
+    expect(earlierYear([], new Set(['season']), [1, 2, 3], 3)).toEqual({ kind: 'year', year: 2 });
   });
 });
