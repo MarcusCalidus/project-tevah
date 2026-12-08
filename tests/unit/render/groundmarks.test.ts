@@ -12,6 +12,8 @@ import {
   GroundMarks,
   HEAVIER,
   MEMBER_DIAMOND,
+  SEE_THROUGH_PX,
+  seeThrough,
   STROKE_MIN,
   WANDER_MAX,
   WANDER_MIN,
@@ -146,6 +148,33 @@ describe('the member mark and the aim mark', () => {
     for (let i = 0; i < pos.count; i++) expect(pos.getY(i)).toBeCloseTo(heights.at(pos.getX(i), pos.getZ(i)) + 0.012, 6);
     const flat = marks.parts.member.flat.geometry.getAttribute('position') as BufferAttribute;
     for (let i = 0; i < flat.count; i++) expect(flat.getY(i)).toBeCloseTo(0.002, 9);
+    marks.dispose();
+  });
+});
+
+describe('the seen-through forms', () => {
+  it('are drawn from the middle zoom out and fade away towards the people’s scale, where a faint line across a standing figure could read as a cross', () => {
+    expect(seeThrough(100)).toBe(1);
+    expect(seeThrough(SEE_THROUGH_PX.full)).toBe(1);
+    expect(seeThrough(350)).toBeGreaterThan(0);
+    expect(seeThrough(350)).toBeLessThan(1);
+    expect(seeThrough(SEE_THROUGH_PX.gone)).toBe(0);
+    expect(seeThrough(866)).toBe(0);
+    const marks = new GroundMarks(heights, 0, everywhere);
+    const c = hexCentre(map, map.home);
+    marks.setMember(c);
+    marks.setZone({ centre: c, reach: 2.5, seed: 3 });
+    marks.step(1, true);
+    marks.setCamera(0, 150);
+    expect(marks.parts.member.through.visible).toBe(true);
+    expect(marks.parts.zone.through.visible).toBe(true);
+    expect((marks.parts.member.through.material as MeshBasicMaterial).opacity).toBeGreaterThan(0.3);
+    marks.setCamera(0, 700);
+    expect(marks.parts.member.through.visible).toBe(false);
+    expect(marks.parts.zone.through.visible).toBe(false);
+    // The draped forms stay.
+    expect(marks.parts.member.draped.visible).toBe(true);
+    expect(marks.parts.zone.draped.visible).toBe(true);
     marks.dispose();
   });
 });
@@ -321,11 +350,14 @@ describe('the zone mark', () => {
     expect(found).toEqual([]);
   });
 
-  /** The land an outline may not lie on, checked apart from the module's own test: off the map, hidden or in the mist's edge, or the river's water. */
+  /** The land an outline may not lie on, checked apart from the module's own test: off the map, hidden or in the mist's edge, the river's water, or built ground. */
   function forbidden(view: PlayerView): (x: number, z: number) => boolean {
     const rivers = riverCourse(map).rivers;
+    const built = [map.home, map.ark, ...map.arkFootprint, ...map.settlements].map((h) => hexCentre(map, h));
     return (x, z) => {
       if (hexAtPoint(map, x, z) < 0 || !shownAt(map, view, x, z)) return true;
+      // Within the hex of home, of the ark's ground or of a settlement (half a unit from its middle).
+      if (built.some((c) => Math.hypot(c.x - x, c.z - z) < 0.5)) return true;
       for (const river of rivers) {
         for (let i = 1; i < river.length; i++) {
           const a = river[i - 1] as { x: number; y: number; width: number };
@@ -340,7 +372,7 @@ describe('the zone mark', () => {
     };
   }
 
-  it('is never drawn over water, hidden land, the mist’s edge or off the map, on the game’s map for zones at many places; there it simply has a gap', () => {
+  it('is never drawn over water, hidden land, the mist’s edge, built ground (home, the ark’s ground, a settlement) or off the map, on the game’s map for zones at many places; there it simply has a gap', () => {
     for (const fixture of FIXTURES) {
       const view = playerView(fixtureState(fixture));
       const ground = zoneGround(map, view);
@@ -398,8 +430,10 @@ describe('the zone mark', () => {
     const water = share('water');
     expect(water.hidden).toBeGreaterThan(0.03);
     expect(water.drawn).toBeGreaterThan(0.5);
+    // The wood south-west of home: its outline meets the ark's ground and the mist, and keeps a good part.
     const wood = share('demo');
-    expect(wood.drawn).toBeGreaterThan(0.5);
+    expect(wood.hidden).toBeGreaterThan(0.2);
+    expect(wood.drawn).toBeGreaterThan(0.3);
   });
 
   it('as the marks draw it: the outline’s strokes are those of zoneStrokes for its ground, made anew only when they change', () => {

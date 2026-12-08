@@ -15,13 +15,17 @@
  *   the point whose distance never falls to zero, so no two cross or meet. The curve's form comes from
  *   the zone's point alone (seeded from it, never from `Math.random`) and is the same every time;
  *   where it would lie over water, over land that is not shown or off the map, it simply has a gap,
- *   so its shape tells nothing about hidden land.
+ *   so its shape tells nothing about hidden land. It has a gap over built ground too (home, the ark's
+ *   ground, a settlement), so that it never runs through a house or under the ark, where its faint
+ *   seen-through form would lie across a wall or the hull.
  *
  * Both diamonds lie with a corner towards the view whichever way the view faces, so that they read
  * as diamonds at every yaw and none of their sides runs level behind a figure's legs; they keep a
  * least size on the screen (a few pixels drawn as a speck could read as a plus sign, CONTRIBUTING
  * section 3). Each mark exists three times, as the old ones: draped on the land, seen faintly
- * through what stands in front of it, and flat for the planning view. Each comes up and goes over
+ * through what stands in front of it, and flat for the planning view. The seen-through form is drawn
+ * over everything, figures too, so it fades out towards the people's scale (SEE_THROUGH_PX): close up
+ * a stroke or a diamond's far side behind a standing figure would be drawn across its body. Each comes up and goes over
  * FADE_TIME (never faster than 0.4 s; at once for reduced motion and a still map); nothing pulses
  * or spins. Moving a shown mark (a member walks, the aim follows the pointer) writes the new place
  * into the same buffers: no new geometry, no new fade.
@@ -31,7 +35,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMate
 import type { Color } from 'three';
 import { riverCourse } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
-import { hexAtPoint } from './coords.ts';
+import { hexAtPoint, hexCentre } from './coords.ts';
 import { shownAtFor } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { tone } from './standins.ts';
@@ -186,13 +190,18 @@ export const GAP_MAX = 0.047;
 export const WIDE_MIN = 0.05;
 export const WIDE_MAX = 0.08;
 /** The outline's distance from its point stays within these shares of the reach (the waves' amplitudes summed). */
-export const WANDER_MIN = 0.86;
-export const WANDER_MAX = 1.14;
+export const WANDER_MIN = 0.8;
+export const WANDER_MAX = 1.2;
 
 export function zonePlan(seed: number): ZonePlan {
   const rnd = generator(seed);
   // Four slow waves (two to five per turn) and two small ripples: a soft, uneven line, never a circle.
-  const waves: Wave[] = [2, 3, 4, 5].map((k) => ({ k, a: 0.012 + 0.016 * rnd(), phase: rnd() * TAU }));
+  const waves: Wave[] = [
+    { k: 2, a: 0.04 + 0.03 * rnd(), phase: rnd() * TAU },
+    { k: 3, a: 0.02 + 0.025 * rnd(), phase: rnd() * TAU },
+    { k: 4, a: 0.01 + 0.015 * rnd(), phase: rnd() * TAU },
+    { k: 5, a: 0.01 + 0.015 * rnd(), phase: rnd() * TAU },
+  ];
   for (const k of [7, 11]) waves.push({ k, a: 0.003 + 0.005 * rnd(), phase: rnd() * TAU });
   const start = rnd() * TAU;
   const end = (1 - (WIDE_MIN + (WIDE_MAX - WIDE_MIN) * rnd())) * TAU;
@@ -345,13 +354,23 @@ export function zoneFlatHalfWidth(planPpu: number): number {
 
 /**
  * Where a zone's outline may be drawn for a view: on the map, on land that is shown and clear of the
- * mist's edge (explored.ts `shownAtFor`), and off the river's water as drawn (art/placement.ts
- * riverCourse, with a margin beyond its width), fords included.
+ * mist's edge (explored.ts `shownAtFor`), off the river's water as drawn (art/placement.ts
+ * riverCourse, with a margin beyond its width), fords included, and off built ground (`builtGround`).
  */
 export function zoneGround(map: GameMap, view: PlayerView | null): (x: number, z: number) => boolean {
   const shown = shownAtFor(map, view);
   const water = riverWater(map);
-  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z);
+  const built = builtGround(map);
+  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z);
+}
+
+/** How far round the middle of a place with buildings the ground counts as built (world units: 12 m; it covers the place's hex, with no hex-shaped edge). */
+export const BUILT_REACH = 0.6;
+
+/** Whether a ground point lies on built ground: within BUILT_REACH of home, of a hex of the ark's ground or of a settlement. */
+export function builtGround(map: GameMap): (x: number, z: number) => boolean {
+  const centres = [...new Set([map.home, map.ark, ...(map.arkFootprint ?? []), ...map.settlements])].map((h) => hexCentre(map, h));
+  return (x, z) => centres.some((c) => Math.abs(c.x - x) < BUILT_REACH && Math.abs(c.z - z) < BUILT_REACH && Math.hypot(c.x - x, c.z - z) < BUILT_REACH);
 }
 
 /** Beyond the river's water, how far its bank counts as water for an outline (world units: 1 m). */
@@ -401,8 +420,21 @@ interface Strength {
   readonly flat: number;
 }
 
+/**
+ * The scale (CSS pixels per world unit, at the view's middle) from which the seen-through form fades
+ * out, and the one at which it is gone: from about the middle zoom down to the people's scale, where a
+ * figure is some 20 to 40 pixels tall and a faint line across it could read as a cross.
+ */
+export const SEE_THROUGH_PX = { full: 250, gone: 450 } as const;
+
+/** How strongly the seen-through form is drawn at a scale (1 far out, 0 close up). */
+export function seeThrough(pxPerUnit: number): number {
+  return 1 - smoothstep(SEE_THROUGH_PX.full, SEE_THROUGH_PX.gone, pxPerUnit);
+}
+
 const DIAMOND_STRENGTH: Strength = { draped: 0.95, through: 0.32, flat: 0.95 };
-const ZONE_STRENGTH: Strength = { draped: 0.8, through: 0.26, flat: 0.9 };
+/** The zone's outline is lighter than a diamond: the land shows through it, so that it reads as a mark laid on the land and not as a pale road. */
+const ZONE_STRENGTH: Strength = { draped: 0.62, through: 0.22, flat: 0.9 };
 
 /** A fade: where it is (0 to 1) and where it goes. */
 class Fade {
@@ -452,6 +484,8 @@ export class GroundMarks {
   private ppu = 100;
   private planPpu = 60;
   private planning = 0;
+  /** How strongly the seen-through forms are drawn at the present scale (seeThrough). */
+  private through = 1;
   private readonly scratch = new Float32Array(DIAMOND_VERTS * 2);
   /** Geometries made since the marks were built (tests: moving a mark makes none). */
   built = 0;
@@ -540,6 +574,11 @@ export class GroundMarks {
     if (!turned && !scaled) return;
     this.yaw = yaw;
     this.ppu = pxPerUnit;
+    const through = seeThrough(pxPerUnit);
+    if (through !== this.through) {
+      this.through = through;
+      this.apply();
+    }
     if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
     if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
   }
@@ -646,13 +685,14 @@ export class GroundMarks {
 
   private apply(): void {
     const p = this.planning;
+    const t = this.through;
     const show = (m: MarkMeshes, k: number, s: Strength): void => {
       const on = k > 0;
       m.draped.visible = on && p < 1;
-      m.through.visible = on && p < 1;
+      m.through.visible = on && p < 1 && t > 0;
       m.flat.visible = on && p > 0;
       (m.draped.material as MeshBasicMaterial).opacity = s.draped * k * (1 - p);
-      (m.through.material as MeshBasicMaterial).opacity = s.through * k * (1 - p);
+      (m.through.material as MeshBasicMaterial).opacity = s.through * k * (1 - p) * t;
       (m.flat.material as MeshBasicMaterial).opacity = s.flat * k * p;
     };
     show(this.member, this.fades.member.level, DIAMOND_STRENGTH);
