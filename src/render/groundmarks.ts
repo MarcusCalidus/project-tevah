@@ -192,6 +192,8 @@ export interface ZonePlan {
   readonly strokes: readonly (readonly [number, number])[];
   /** The seed of the dabs inside the strokes (zoneDabPattern). */
   readonly dabSeed: number;
+  /** Where the outline is moved off a worn path it would run along (zoneOffWays): shares of the reach, at angles evenly round a turn from angle 0. */
+  readonly push?: readonly number[];
 }
 
 export const STROKE_MIN = 0.07;
@@ -273,10 +275,162 @@ export function zonePlan(seed: number): ZonePlan {
   return { waves, start, strokes, dabSeed: Math.floor(rnd() * 4294967296) >>> 0 };
 }
 
+/** How far an outline that would run along a worn path is moved off it, beyond WAY_BESIDE (world units: 0.6 m), and over how much of its length the move comes and goes (world units: 12 m). */
+export const OFF_WAY_MARGIN = 0.03;
+export const OFF_WAY_EASE = 0.6;
+
+/**
+ * The plan with its curve moved off every worn path it would run along (within WAY_BESIDE, at less
+ * than WAY_ALONG_DEG): each such stretch is moved out or in from the point, whichever side of the
+ * path most of it lies on, until it is WAY_BESIDE and OFF_WAY_MARGIN from the path, and the move
+ * comes and goes over OFF_WAY_EASE on either side, so the curve stays smooth. Without it such a
+ * stretch is cut (zoneStrokes' `beside`: no second track beside a path) and a long one (16 m of
+ * the outline on the path itself, and more beside it, in the water demo of the midgame fixture)
+ * leaves a third of the turn bare. Where the outline crosses a path it is still cut. From the map
+ * alone (the paths are the map's), so exploring never moves it.
+ */
+export function zoneOffWays(centre: GroundPoint, reach: number, plan: ZonePlan, ways: { near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } }): ZonePlan {
+  const n = 720;
+  const cosAlong = Math.cos((WAY_ALONG_DEG * Math.PI) / 180);
+  const want = WAY_BESIDE + OFF_WAY_MARGIN;
+  const base: ZonePlan = { waves: plan.waves, start: plan.start, strokes: plan.strokes, dabSeed: plan.dabSeed };
+  // Which samples run along a path, and on which side of it (+1: the path lies inside, move out).
+  const along: number[] = [];
+  const side: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * TAU;
+    const r = reach * zoneWander(base, ang);
+    const ux = Math.cos(ang);
+    const uz = Math.sin(ang);
+    const x = centre.x + ux * r;
+    const z = centre.z + uz * r;
+    const w = ways.near(x, z);
+    const tx = -uz;
+    const tz = ux;
+    const cos = Math.abs(tx * w.dx + tz * w.dz) / (Math.hypot(w.dx, w.dz) || 1);
+    along.push(w.d < want && cos > cosAlong ? 1 : 0);
+    side.push((x - w.px) * ux + (z - w.pz) * uz);
+  }
+  const move = new Array<number>(n).fill(0);
+  let any = false;
+  for (let i0 = 0; i0 < n; i0++) {
+    if (!along[i0] || along[(i0 + n - 1) % n]) continue;
+    let i1 = i0;
+    let lean = 0;
+    while (along[i1 % n] && i1 < i0 + n) lean += side[i1++ % n] as number;
+    const sign = lean < 0 ? -1 : 1;
+    for (let k = i0; k < i1; k++) {
+      const i = k % n;
+      const ang = (i / n) * TAU;
+      const r = reach * zoneWander(base, ang);
+      let d = 0;
+      for (; d < 0.8; d += 0.01) {
+        const w = ways.near(centre.x + Math.cos(ang) * (r + sign * d), centre.z + Math.sin(ang) * (r + sign * d));
+        if (w.d >= want) break;
+      }
+      move[i] = sign * d;
+      any = true;
+    }
+  }
+  if (!any) return plan.push ? base : plan;
+  // The move comes and goes smoothly: the largest move out and the largest move in near each
+  // sample, each weighed down by its distance along the curve.
+  const ease = Math.max(2, Math.round((OFF_WAY_EASE / (reach * TAU)) * n));
+  const push: number[] = [];
+  for (let i = 0; i < n; i++) {
+    let out = 0;
+    let inn = 0;
+    for (let k = -ease; k <= ease; k++) {
+      const m = move[(((i + k) % n) + n) % n] as number;
+      if (m === 0) continue;
+      const t = 1 - Math.abs(k) / (ease + 1);
+      const w = t * t * (3 - 2 * t);
+      if (m > 0) out = Math.max(out, m * w);
+      else inn = Math.max(inn, -m * w);
+    }
+    push.push((out - inn) / reach);
+  }
+  return { ...plan, push };
+}
+
+/** How many turns of its start an outline tries (zoneTurned), a whole turn round. */
+export const TURN_TRIES = 48;
+
+/**
+ * The plan turned so that its gaps fall where the land would cut it anyway (water, built ground, a
+ * worn path it crosses or runs along: `keep` and `beside`, the map's own and never the mist's, so
+ * exploring never turns it). Only the strokes and the dabs turn with the start; the curve's form is
+ * the waves' and stays. Of TURN_TRIES turns the one that keeps the most of its strokes is taken; on
+ * a tie the plan's own. Without it a long cut (the outline lying on a worn path for 16 m, the water
+ * demo of the midgame fixture) could meet the wide gap and leave a third of the turn with no stroke.
+ */
+export function zoneTurned(centre: GroundPoint, reach: number, plan: ZonePlan, keep: (x: number, z: number) => boolean, beside: ((x: number, z: number, tx: number, tz: number) => boolean) | null = null): ZonePlan {
+  const n = 720;
+  const ok: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * TAU;
+    const r = reach * zoneWander(plan, ang);
+    const x = centre.x + Math.cos(ang) * r;
+    const z = centre.z + Math.sin(ang) * r;
+    ok.push(keep(x, z) && !(beside && beside(x, z, -Math.sin(ang), Math.cos(ang))) ? 1 : 0);
+  }
+  // A cut is widened by CLEAR to each side, as zoneStrokes does.
+  const widen = Math.ceil((CLEAR / Math.max(0.05, reach) / TAU) * n);
+  const clear = ok.map((_, i) => {
+    for (let k = -widen; k <= widen; k++) if (!ok[(((i + k) % n) + n) % n]) return 0;
+    return 1;
+  });
+  const sum = [0];
+  for (let i = 0; i < 2 * n; i++) sum.push((sum[i] as number) + (clear[i % n] as number));
+  const kept = (start: number): number => {
+    let t = 0;
+    const s0 = (((start / TAU) * n) % n + n) % n;
+    for (const [a0, a1] of plan.strokes) {
+      const i0 = Math.floor(s0 + (a0 / TAU) * n);
+      const i1 = Math.floor(s0 + (a1 / TAU) * n);
+      t += (sum[Math.min(2 * n, i1)] as number) - (sum[Math.min(2 * n, i0)] as number);
+    }
+    return t;
+  };
+  let best = plan.start;
+  let most = kept(plan.start);
+  for (let k = 1; k < TURN_TRIES; k++) {
+    const start = plan.start + (k / TURN_TRIES) * TAU;
+    const v = kept(start);
+    if (v > most) {
+      most = v;
+      best = start;
+    }
+  }
+  return best === plan.start ? plan : { ...plan, start: best % TAU };
+}
+
+/** A plan as the marks draw it on a map: moved off the worn paths it would run along (zoneOffWays), then turned so that its gaps fall on the land's own cuts (zoneTurned). From the map alone: exploring never changes it. */
+export function zoneSettled(centre: GroundPoint, reach: number, plan: ZonePlan, map: GameMap): ZonePlan {
+  const ways = wornWays(map);
+  return zoneTurned(centre, reach, zoneOffWays(centre, reach, plan, ways), zoneFixedGround(map), ways.beside);
+}
+
+/** Where an outline may lie whatever the mist covers: on the map, off the river, off built ground and off worn paths. */
+export function zoneFixedGround(map: GameMap): (x: number, z: number) => boolean {
+  const water = riverWater(map);
+  const built = builtGround(map);
+  const ways = wornWays(map);
+  return (x, z) => hexAtPoint(map, x, z) >= 0 && !water(x, z) && !built(x, z) && !ways.on(x, z);
+}
+
 /** The outline's distance from its point at an angle, as a share of the reach. */
 export function zoneWander(plan: ZonePlan, angle: number): number {
   let r = 1;
   for (const w of plan.waves) r += w.a * Math.sin(w.k * angle + w.phase);
+  const p = plan.push;
+  if (p) {
+    const n = p.length;
+    const f = ((((angle / TAU) % 1) + 1) % 1) * n;
+    const i = Math.floor(f) % n;
+    const t = f - Math.floor(f);
+    r += (p[i] as number) * (1 - t) + (p[(i + 1) % n] as number) * t;
+  }
   return r;
 }
 
@@ -598,13 +752,13 @@ interface WaySeg {
   readonly bz: number;
 }
 const WAY_CELL = 0.5;
-const wayCache = new WeakMap<GameMap, { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean }>();
+const wayCache = new WeakMap<GameMap, { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean; near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } }>();
 
 /**
  * The worn paths (art/features.ts) for an outline: `on` where it would cross one (the path's width and
  * WAY_BANK), `beside` where, running in direction (tx, tz), it would run along one within WAY_BESIDE.
  */
-export function wornWays(map: GameMap): { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean } {
+export function wornWays(map: GameMap): { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean; near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } } {
   const hit = wayCache.get(map);
   if (hit) return hit;
   const cells = new Map<number, WaySeg[]>();
@@ -623,20 +777,23 @@ export function wornWays(map: GameMap): { on(x: number, z: number): boolean; bes
       }
     }
   }
-  const near = (x: number, z: number): { d: number; dx: number; dz: number } => {
-    let best = { d: Infinity, dx: 1, dz: 0 };
+  const near = (x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } => {
+    let best = { d: Infinity, dx: 1, dz: 0, px: x, pz: z };
     for (const s of cells.get(key(Math.floor(x / WAY_CELL), Math.floor(z / WAY_CELL))) ?? []) {
       const dx = s.bx - s.ax;
       const dz = s.bz - s.az;
       const l2 = dx * dx + dz * dz || 1e-12;
       const t = Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
-      const d = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t));
-      if (d < best.d) best = { d, dx, dz };
+      const px = s.ax + dx * t;
+      const pz = s.az + dz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best.d) best = { d, dx, dz, px, pz };
     }
     return best;
   };
   const cosAlong = Math.cos((WAY_ALONG_DEG * Math.PI) / 180);
   const ways = {
+    near,
     on: (x: number, z: number): boolean => near(x, z).d < PATH_WIDTH / 2 + WAY_BANK,
     beside: (x: number, z: number, tx: number, tz: number): boolean => {
       const n = near(x, z);
@@ -856,6 +1013,30 @@ function diamondGeometry(): BufferGeometry {
   return g;
 }
 
+/**
+ * The aim's diamond in the planning view has a thin dark rim outside and inside its pale line
+ * (FLAT_RIM: CSS pixels, its tone and strength), so it stands out from the palest painted land too
+ * (ripe grain under the threatened wash: L* 79.5 against the line's 97). The rim is part of its one
+ * mesh: the pale line's band, then the outer rim, then the inner.
+ */
+export const FLAT_RIM = { px: 1.2, alpha: 0.7 } as const;
+
+function rimmedDiamondGeometry(colour: Color): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(DIAMOND_VERTS * 3 * 3), 3));
+  const c = new Float32Array(DIAMOND_VERTS * 3 * 4).fill(1);
+  // The material's colour multiplies the vertices': the rim's vertices carry the rim's tone over it.
+  const rim = tone('tar', 'base');
+  for (let i = DIAMOND_VERTS; i < DIAMOND_VERTS * 3; i++) {
+    c[i * 4] = rim.r / Math.max(1e-4, colour.r);
+    c[i * 4 + 1] = rim.g / Math.max(1e-4, colour.g);
+    c[i * 4 + 2] = rim.b / Math.max(1e-4, colour.b);
+    c[i * 4 + 3] = FLAT_RIM.alpha;
+  }
+  g.setAttribute('color', new BufferAttribute(c, 4));
+  return g;
+}
+
 /** Where a diamond is drawn: its middle and its outer corners' reach, draped and flat. */
 interface DiamondPlace {
   readonly near: GroundPoint;
@@ -921,13 +1102,13 @@ export class GroundMarks {
     this.ground = ground;
     this.beside = beside;
     this.zone = this.meshes(tone('paper', 'pale'), 14, false);
-    this.aim = this.meshes(tone('paper', 'pale'), 16, true);
+    this.aim = this.meshes(tone('paper', 'pale'), 16, true, true);
     this.member = this.meshes(tone('household', 'base'), 18, true);
     for (const m of [this.zone, this.aim, this.member]) this.group.add(m.draped, m.through, m.flat);
     this.group.name = 'ground-marks';
   }
 
-  private meshes(colour: Color, order: number, diamond: boolean): MarkMeshes {
+  private meshes(colour: Color, order: number, diamond: boolean, rimmed = false): MarkMeshes {
     const mk = (geometry: BufferGeometry, depthTest: boolean, ro: number, lit: boolean): Mesh => {
       // The zone's outline on the land is lit as the ground is and takes its shadows, so a tree's
       // shadow passes over it; the diamonds and every flat form are drawn as they are.
@@ -940,7 +1121,7 @@ export class GroundMarks {
       return m;
     };
     const draped = diamond ? diamondGeometry() : new BufferGeometry();
-    const flat = diamond ? diamondGeometry() : new BufferGeometry();
+    const flat = diamond ? (rimmed ? rimmedDiamondGeometry(colour) : diamondGeometry()) : new BufferGeometry();
     this.built += 2;
     return { draped: mk(draped, true, order, !diamond), through: mk(draped, false, order + 1, !diamond), flat: mk(flat, false, 20 + order, false) };
   }
@@ -977,7 +1158,8 @@ export class GroundMarks {
     const same = this.zoneAt && this.zoneAt.centre.x === zone.centre.x && this.zoneAt.centre.z === zone.centre.z && this.zoneAt.reach === zone.reach && this.fades.zone.level > 0;
     if (same && this.fades.zone.on) return;
     if (!same) this.fades.zone.level = 0;
-    const plan = zonePlan(zone.seed);
+    const map = (this.ground as ZoneGround).source?.map;
+    const plan = map ? zoneSettled(zone.centre, zone.reach, zonePlan(zone.seed), map) : zonePlan(zone.seed);
     this.zoneAt = { centre: zone.centre, reach: zone.reach, plan, pattern: zoneDabPattern(zone.centre, zone.reach, plan) };
     this.fades.zone.on = true;
     this.zoneKey = '';
@@ -1097,8 +1279,9 @@ export class GroundMarks {
   private placeDiamond(m: MarkMeshes, p: GroundPoint, spec: DiamondSpec): void {
     const near = diamondSize(spec, this.ppu);
     const far = diamondSize(spec, this.planPpu);
-    // In the planning view the diamond stands clear of the ark's outline (clearOfOutline).
-    const flatExtent = far.radius + (far.width / 2) * Math.SQRT2;
+    // In the planning view the diamond stands clear of the ark's outline (clearOfOutline), its rim too.
+    const rim = m === this.aim ? FLAT_RIM.px / Math.max(1e-6, this.planPpu) : 0;
+    const flatExtent = far.radius + (far.width / 2 + rim) * Math.SQRT2;
     const flatAt = clearOfOutline(p, flatExtent, this.yaw, this.planPpu, this.outline);
     this.placed[m === this.member ? 'member' : 'aim'] = { near: p, nearExtent: near.radius + (near.width / 2) * Math.SQRT2, flat: flatAt, flatExtent };
     for (const [mesh, size, flat] of [
@@ -1115,6 +1298,21 @@ export class GroundMarks {
         arr[k] = x;
         arr[k + 1] = flat ? this.flatY + 0.002 : this.heights.at(x, z) + LIFT;
         arr[k + 2] = z;
+      }
+      if (flat && rim > 0) {
+        // The rim: a band just outside the line and one just inside it, after the line's vertices.
+        for (const [band, r] of [
+          // A side's offset of d moves a corner by d · √2 (diamondTriangles).
+          [1, size.radius + (size.width / 2 + rim / 2) * Math.SQRT2],
+          [2, Math.max(rim, size.radius - (size.width / 2 + rim / 2) * Math.SQRT2)],
+        ] as const) {
+          diamondTriangles(c.x, c.z, r, rim, this.yaw, this.scratch);
+          for (let i = 0, k = band * DIAMOND_VERTS * 3; i < DIAMOND_VERTS; i++, k += 3) {
+            arr[k] = this.scratch[i * 2] as number;
+            arr[k + 1] = this.flatY + 0.002;
+            arr[k + 2] = this.scratch[i * 2 + 1] as number;
+          }
+        }
       }
       attr.needsUpdate = true;
     }

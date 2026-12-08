@@ -1,7 +1,9 @@
+import { Color, SRGBColorSpace } from 'three';
 import type { BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { PATH_WIDTH } from '../../../src/art/ground.ts';
+import { MAT, newSample, PATH_WIDTH, planningColourOf } from '../../../src/art/ground.ts';
+import { PLANNING_WASH_BOOST, THREAT_LOOKS, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE_WASH } from '../../../src/art/washes.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
 import { hexAtPoint, hexCentre, mapRect, sceneOfMm, unitsOfMm } from '../../../src/render/coords.ts';
 import { shownAt } from '../../../src/render/explored.ts';
@@ -36,12 +38,13 @@ import {
   zoneGround,
   zoneHalfWidth,
   zonePlan,
+  zoneSettled,
   zoneSeed,
   zoneStrokes,
   zoneWander,
 } from '../../../src/render/groundmarks.ts';
 import type { GroundPoint, OutlineBox } from '../../../src/render/groundmarks.ts';
-import { OUTLINE_PX, SHADOW_LIFT } from '../../../src/render/groundmarks.ts';
+import { FLAT_RIM, OUTLINE_PX, SHADOW_LIFT } from '../../../src/render/groundmarks.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { demoMarks } from '../../../src/render/marks-demo.ts';
 import { pathShape } from '../../../src/render/marks.ts';
@@ -587,8 +590,10 @@ describe('the zone mark', () => {
     const cosAlong = Math.cos((WAY_ALONG_DEG * Math.PI) / 180);
     let cutAtWays = 0;
     const centres = map.hexes.filter((h) => (view.explored[h.index] ?? 0) > 0 && (h.terrain === 'forest' || h.terrain === 'field')).map((h) => hexCentre(map, h.index));
-    for (const c of centres) {
-      const plan = zonePlan(zoneSeed(c.x * 20000, c.z * 20000));
+    for (const [c, settle] of centres.flatMap((c) => [[c, false], [c, true]] as const)) {
+      const raw = zonePlan(zoneSeed(c.x * 20000, c.z * 20000));
+      // As cut, and as the marks draw it (moved off the paths it would run along, turned).
+      const plan = settle ? zoneSettled(c, 2.5, raw, map) : raw;
       const lines = zoneStrokes(c, 2.5, plan, ground, ZONE_HALF_WIDTH, ways.beside);
       const without = zoneStrokes(c, 2.5, plan, zoneGround(map, view), ZONE_HALF_WIDTH);
       if (lines.flat().length < without.flat().length) cutAtWays++;
@@ -611,6 +616,61 @@ describe('the zone mark', () => {
     }
     // Some outlines met a path, so the check meant something.
     expect(cutAtWays).toBeGreaterThan(3);
+  });
+
+  it('as the marks draw it, moved off the paths it would run along and turned so that its gaps fall on the land’s own cuts: no third of the turn bare where the land is open and shown', () => {
+    const ways = wornWays(map);
+    const bareOf = (c: GroundPoint, lines: readonly (readonly GroundPoint[])[], open: (x: number, z: number) => boolean, reach: number, plan: ReturnType<typeof zonePlan>): number => {
+      // The largest stretch of the turn (degrees) with no drawn point, counting only angles where the
+      // curve lies on open land.
+      const on = new Array<boolean>(360).fill(false);
+      for (const l of lines) for (const p of l) on[Math.floor((((Math.atan2(p.z - c.z, p.x - c.x) / (Math.PI * 2)) % 1) + 1) % 1 * 360)] = true;
+      let most = 0;
+      let run = 0;
+      for (let i = 0; i < 720; i++) {
+        const a = ((i % 360) + 0.5) * (Math.PI / 180);
+        const r = reach * zoneWander(plan, a);
+        if (on[i % 360] || !open(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r)) run = 0;
+        else most = Math.max(most, ++run);
+      }
+      return most;
+    };
+    let raw = 0;
+    let settled = 0;
+    for (const name of ['early', 'midgame'] as const) {
+      const view = playerView(fixtureState(name));
+      const ground = zoneGround(map, view);
+      for (const which of ['demo', 'water', 'mist'] as const) {
+        const d = demoMarks(map, which, []);
+        const c = sceneOfMm(d.zone.centre);
+        const reach = unitsOfMm(d.zone.reachMm);
+        const plan = zonePlan(zoneSeed(d.zone.centre.x, d.zone.centre.y));
+        const done = zoneSettled(c, reach, plan, map);
+        const a = zoneStrokes(c, reach, plan, ground, ZONE_HALF_WIDTH, ways.beside);
+        const b = zoneStrokes(c, reach, done, ground, ZONE_HALF_WIDTH, ways.beside);
+        // Open: shown land off the water and built ground (a worn path counts: running along it is what leaves an outline bare).
+        const open = (x: number, z: number): boolean => ground(x, z) || ways.on(x, z);
+        raw = Math.max(raw, bareOf(c, a, open, reach, plan));
+        settled = Math.max(settled, bareOf(c, b, open, reach, done));
+        // The marks draw the settled plan: every point of theirs on its curve, their strokes as its.
+        const marks = new GroundMarks(heights, 0, ground, ways.beside);
+        marks.setZone({ centre: c, reach, seed: zoneSeed(d.zone.centre.x, d.zone.centre.y) });
+        for (const p of marks.strokes.flat()) expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeCloseTo(reach * zoneWander(done, Math.atan2(p.z - c.z, p.x - c.x)), 6);
+        expect(Math.abs(marks.strokes.flat().length - b.flat().length)).toBeLessThan(b.flat().length * 0.05);
+        marks.dispose();
+      }
+    }
+    // The water demo on the midgame fixture left a long stretch bare as cut from the raw plan: the outline ran on a worn path and beside it.
+    // (79 degrees as cut from the raw plan, 16 as settled; the wide gap alone is up to 29 degrees, WIDE_MAX.)
+    expect(raw).toBeGreaterThan(70);
+    expect(settled).toBeLessThan(40);
+    // Moved off the paths, the curve stays within WAY_BESIDE and its margin of where the waves put it.
+    for (let s = 1; s < 40; s++) {
+      const c = { x: 3 + (s % 17), z: 3 + (s % 11) * 0.9 };
+      const plan = zonePlan(zoneSeed(c.x * 20000, c.z * 20000));
+      const done = zoneSettled(c, 2.5, plan, map);
+      for (let a = 0; a < Math.PI * 2; a += 0.05) expect(Math.abs(zoneWander(done, a) - zoneWander(plan, a)) * 2.5).toBeLessThan(0.8 + 1e-9);
+    }
   });
 
   it('as the marks draw it: the outline’s strokes are those of zoneStrokes for its ground, made anew only when they change', () => {
@@ -816,6 +876,70 @@ describe('the aim’s and the member’s diamonds together', () => {
     marks.setAim({ x: home.x + 0.8, z: home.z });
     marks.step(1, true);
     expect(aim.flat.visible).toBe(true);
+    marks.dispose();
+  });
+});
+
+describe('the aim’s diamond in the planning view', () => {
+  const Lstar = (c: { r: number; g: number; b: number }): number => {
+    const y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+  };
+  it('stands out from every painted tone of the planning picture, bare and under each wash: its pale line lighter by 15 L* at least, its dark rim darker by 25 at least where the line is weakest', () => {
+    const out = new Uint8ClampedArray(4);
+    const s = newSample();
+    const line = tone('paper', 'pale');
+    const rim = tone('tar', 'base');
+    let weakest = Infinity;
+    let rimWeakest = Infinity;
+    for (const mat of Object.values(MAT)) {
+      for (const look of ['bare', 'sown', 'growing', 'ripe'] as const) {
+        if (look !== 'bare' && mat !== MAT.soil) continue;
+        s.mat = mat;
+        planningColourOf(s, () => look, out, 0);
+        const c = new Color().setRGB((out[0] as number) / 255, (out[1] as number) / 255, (out[2] as number) / 255, SRGBColorSpace);
+        const under = [c.clone()];
+        for (const l of Object.values(THREAT_LOOKS)) under.push(c.clone().lerp(new Color(l.colour), Math.min(1, l.strength * PLANNING_WASH_BOOST)));
+        const grey = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        under.push(c.clone().lerp(new Color(grey, grey, grey), Math.min(1, UNSAFE_GREY)).lerp(new Color(UNSAFE_WASH), Math.min(1, UNSAFE_STRENGTH * PLANNING_WASH_BOOST)));
+        for (const g of under) {
+          const d = Lstar(line) - Lstar(g);
+          weakest = Math.min(weakest, d);
+          // Where the line is weak (the land is pale), the rim's dark tone sets it off: drawn at its strength over the land.
+          if (d < 25) rimWeakest = Math.min(rimWeakest, Lstar(g) - Lstar(g.clone().lerp(rim, FLAT_RIM.alpha)));
+        }
+      }
+    }
+    expect(weakest).toBeGreaterThan(15);
+    expect(rimWeakest).toBeGreaterThan(25);
+  });
+
+  it('draws its rim as bands just outside and just inside its line, in the same mesh, and keeps them clear of the ark’s outline with it', () => {
+    const marks = new GroundMarks(heights, 0, zoneGround(map, null));
+    marks.setPlanning(1);
+    marks.setAim({ x: 10, z: 8 });
+    const g = marks.parts.aim.flat.geometry;
+    const pos = g.getAttribute('position') as BufferAttribute;
+    const col = g.getAttribute('color') as BufferAttribute;
+    const n = pos.count / 3;
+    const reach = (from: number): { lo: number; hi: number } => {
+      let lo = Infinity;
+      let hi = 0;
+      for (let i = from; i < from + n; i++) {
+        // The diamond's corner reach (its sides at 45° to the axes after the turn: the larger of |dx|+|dz| over √2 suffices as a measure).
+        const r = Math.hypot(pos.getX(i) - 10, pos.getZ(i) - 8);
+        lo = Math.min(lo, r);
+        hi = Math.max(hi, r);
+      }
+      return { lo, hi };
+    };
+    const lineR = reach(0);
+    const outer = reach(n);
+    const inner = reach(2 * n);
+    expect(outer.hi).toBeGreaterThan(lineR.hi);
+    expect(inner.lo).toBeLessThan(lineR.lo);
+    for (let i = 0; i < n; i++) expect(col.getW(i)).toBe(1);
+    for (let i = n; i < 3 * n; i++) expect(col.getW(i)).toBeCloseTo(FLAT_RIM.alpha, 6);
     marks.dispose();
   });
 });
