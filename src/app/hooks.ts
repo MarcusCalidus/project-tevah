@@ -25,9 +25,9 @@ export interface Hooks {
   readonly content: 'unchecked' | undefined;
   /**
    * `rt=1`: the game in real time (docs/rtwp-plan.md, steps 28 to 31): the page builds the controller of `src/app/rt/`
-   * and a bare screen instead of the turn-based game. Off by default; it stands until step 32 makes it the game.
+   * and a bare screen instead of the turn-based game. Undefined (off) by default, as the other hooks that are not given; it stands until step 32 makes it the game.
    */
-  readonly rt: boolean;
+  readonly rt: true | undefined;
 }
 
 const isKnownFixture = (name: string | null): boolean => (FIXTURES as readonly string[]).includes(name ?? '');
@@ -47,6 +47,6 @@ export function parseHooks(search: string): Hooks {
     failure: params.get('failure') === 'design_mismatch' ? 'design_mismatch' : undefined,
     content: params.get('content') === 'unchecked' && (isKnownFixture(fixtureText) || params.get('nosave') === '1') ? 'unchecked' : undefined,
     refuse: params.get('refuse') === 'save_conflict' ? 'save_conflict' : undefined,
-    rt: params.get('rt') === '1',
+    rt: params.get('rt') === '1' ? true : undefined,
   };
 }

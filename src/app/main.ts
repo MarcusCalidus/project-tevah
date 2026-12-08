@@ -22,6 +22,7 @@ import { mountShell } from '../ui/shell.ts';
 import { withDesignMismatch, withRefusals } from './forced-failure.ts';
 import { settleFonts } from './fonts.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
+import { startRt } from './rt/page.ts';
 import './style.css';
 
 /**
@@ -50,9 +51,9 @@ function optionsStorage(): OptionsStorage | undefined {
  * opens the design screen first; `still=1`, `quality=`, `hex=` and `zoom=` go to the map.
  */
 async function start(app: HTMLElement): Promise<void> {
-  // `?rt=1`: the game in real time on a bare screen (src/app/rt/page.ts), loaded only then; without it nothing below changes.
+  // `?rt=1`: the game in real time on a bare screen (src/app/rt/page.ts), started only then; without it nothing below changes.
+  // Imported statically: a chunk of its own would make the published and the test build differ in two scripts (two-builds.test.ts).
   if (hooks.rt) {
-    const { startRt } = await import('./rt/page.ts');
     await startRt(app, hooks, optionsStorage);
     return;
   }
