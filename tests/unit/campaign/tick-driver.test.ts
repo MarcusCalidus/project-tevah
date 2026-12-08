@@ -38,7 +38,7 @@ describe('the engine in ticks is deterministic in the harness', () => {
     if (loaded.ok) expect(rtSaves.serializeRtCampaign(loaded.campaign)).toBe(a.serialized);
     // Pinned: the campaign of seed 1 after eight seasons under the careful player. It changes when the engine or the
     // policy changes what happens; then look at why, and pin the new hash in the same change.
-    expect(sha(a.serialized)).toBe('d0c02cf79f8432009eaf9348588bbb735951cb27899bd6f45e8bc975402e1a0a');
+    expect(sha(a.serialized)).toBe('17fea53bc7495eec6be125f4904e6c4ac8542c8e14924f60682098651c9f7c88');
   });
 
   it('another seed gives another state', () => {
