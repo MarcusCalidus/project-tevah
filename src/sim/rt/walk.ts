@@ -1,4 +1,4 @@
-import { HEX_MM, LOADED_PACE, PACE, SIGHT_MM, WALK_MM_PER_TICK } from '../data/rt.ts';
+import { HEX_MM, HURRY_PACE, LOADED_PACE, PACE, SIGHT_MM, WALK_MM_PER_TICK } from '../data/rt.ts';
 import { axialQ, axialR, HEX_COUNT } from '../hex.ts';
 import type { RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
@@ -15,16 +15,19 @@ import { hexOfMember, stretchLength } from './zones.ts';
  * walk comes out the same on every machine (rules section 16).
  */
 
-/** Whole millimetres walked in one tick on a stretch into `hex`, at its terrain's pace and, with a load, the loaded pace. */
+/**
+ * Whole millimetres walked in one tick on a stretch into `hex`, at its terrain's pace and, with a load,
+ * the loaded pace; hurrying after a recall (step 21), HURRY_PACE on top of the land's pace.
+ */
 const speeds = new Map<string, number>();
-export function speedInto(hex: number, loaded: boolean): number {
+export function speedInto(hex: number, loaded: boolean, hurry = false): number {
   const terrain = getMap().hexes[hex]?.terrain ?? 'water';
-  const key = `${terrain}:${loaded ? 1 : 0}`;
+  const key = `${terrain}:${loaded ? 1 : 0}:${hurry ? 1 : 0}`;
   let speed = speeds.get(key);
   if (speed === undefined) {
     const pace = PACE[terrain];
     if (pace === null) throw new Error('walk_into_water');
-    speed = Math.round(WALK_MM_PER_TICK * pace * (loaded ? LOADED_PACE : 1));
+    speed = Math.round(WALK_MM_PER_TICK * pace * (loaded ? LOADED_PACE : 1) * (hurry ? HURRY_PACE : 1));
     speeds.set(key, speed);
   }
   return speed;
@@ -127,10 +130,11 @@ export function setOff(w: Working, m: WorkingMember, target: number): 'here' | '
  * of the hex it enters (with a load, the loaded pace), and what is left of a tick at a stretch's end
  * carried into the next one. A member who sets off at tick T with this many ticks stands at the end in
  * the state of tick T + ticks, if the network does not change on the way. 0 for a walk of one hex.
+ * `hurry`: at the pace of a recalled member.
  */
-export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean): number {
+export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean, hurry = false): number {
   if (hexes.length < 2) return 0;
-  let speed = speedInto(hexes[1] as number, loaded);
+  let speed = speedInto(hexes[1] as number, loaded, hurry);
   let avail = speed;
   let ticks = 1;
   let gone = mm;
@@ -146,7 +150,7 @@ export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean
       avail -= left;
     }
     if (k === hexes.length - 1) return ticks;
-    const nextSpeed = speedInto(hexes[k + 1] as number, loaded);
+    const nextSpeed = speedInto(hexes[k + 1] as number, loaded, hurry);
     avail = Math.floor((avail * nextSpeed) / speed);
     speed = nextSpeed;
     gone = 0;
@@ -156,20 +160,22 @@ export function ticksAlong(hexes: readonly number[], mm: number, loaded: boolean
 /**
  * The ticks a member takes from where they are to `target` along their network (`ticksAlong`): from
  * a place, the way from it; on a way, the rest of the stretch and the way on from its end, as a
- * member who is sent elsewhere walks it. `loaded`: at the loaded pace. Null where no way leads there.
+ * member who is sent elsewhere walks it. `loaded`: at the loaded pace; a recalled member hurries.
+ * Null where no way leads there.
  */
 export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: boolean): number | null {
   const net = networkFor(w, m);
+  const hurry = m.recall !== null;
   if (m.where.kind === 'place') {
     if (m.where.hex === target) return 0;
     const way = wayBetween(net, m.where.hex, target);
-    return way ? ticksAlong(way, 0, loaded) : null;
+    return way ? ticksAlong(way, 0, loaded, hurry) : null;
   }
   let { from, to, mm } = m.where;
   // Where the stretch ahead is closed to them they turn round on it (`walkTick`), and walk from `from`.
   if (closedFor(w, m, to) && !closedFor(w, m, from)) [from, to, mm] = [to, from, stretchLength(from, to) - mm];
   const way = wayBetween(net, to, target);
-  return way ? ticksAlong([from, ...way], mm, loaded) : null;
+  return way ? ticksAlong([from, ...way], mm, loaded, hurry) : null;
 }
 
 /**
@@ -177,7 +183,8 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
  * - Where the stretch ahead leads into land that is closed to them (a region that has just become
  *   `unsafe`, or `threatened` and not theirs), they turn round at once, on the stretch, and take the
  *   way to their target from the hex they came from.
- * - They advance by the pace of the hex being entered (with a load, the loaded pace). At a stretch's
+ * - They advance by the pace of the hex being entered (with a load, the loaded pace; recalled, the
+ *   hurrying pace on top of the land's, step 21). At a stretch's
  *   end they explore what is in sight and take the way on from there in the network as it is now, so
  *   that a network made anew is followed from the next point; what is left of the tick carries into
  *   the next stretch, as time (the millimetres scaled by the two paces).
@@ -188,6 +195,7 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
 export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 'stopped' | 'held' {
   if (m.where.kind !== 'way') throw new Error('walk_at_a_place');
   const loaded = m.load !== null;
+  const hurry = m.recall !== null;
   let { from, to, mm } = m.where;
   // Both ends closed: a member who was inside a region when it became threatened and is still inside
   // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
@@ -204,7 +212,7 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
     const way = wayBetween(networkFor(w, m), to, target);
     m.route = way ? way.slice(1) : [];
   }
-  let speed = speedInto(to, loaded);
+  let speed = speedInto(to, loaded, hurry);
   let avail = speed;
   for (;;) {
     const left = stretchLength(from, to) - mm;
@@ -227,7 +235,7 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
     }
     const next = way[1] as number;
     m.route = way.slice(2);
-    const nextSpeed = speedInto(next, loaded);
+    const nextSpeed = speedInto(next, loaded, hurry);
     avail = Math.floor((avail * nextSpeed) / speed);
     speed = nextSpeed;
     from = to;

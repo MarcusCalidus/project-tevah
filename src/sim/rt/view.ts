@@ -99,6 +99,11 @@ export interface RtViewMember {
   readonly consent: readonly RegionId[];
   /** Step 21: whether the member cannot come home without crossing land that is threatened or unsafe, and waits where they are (rules section 11). */
   readonly cutOff: boolean;
+  /**
+   * Step 21: whether the member is recalled (rules section 6): they hurry home and stay there until
+   * the regions they left are safe again or the player gives a role, a zone or an order.
+   */
+  readonly recalled: boolean;
 }
 
 /** Step 21 (rules sections 11 and 17): an open alert, with the members it concerns (none: it concerns nobody). */
@@ -239,6 +244,7 @@ export function view(state: RtState): RtView {
       order: orderView(m),
       consent: [...m.consent],
       cutOff: cutOff(w, w.members[k] as WorkingMember),
+      recalled: m.recall !== null,
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     alerts: state.alerts.map((a) => ({ region: a.region, members: [...a.members] })),

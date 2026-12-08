@@ -24,8 +24,8 @@ import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 
 /** The work done at a place in a tick. */
 export type WorkDoing = 'fell' | 'hew' | 'join' | 'gather_tar' | 'boil_tar' | 'coat' | 'sow' | 'tend' | 'reap' | 'store';
-/** What a member walks for. */
-export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand';
+/** What a member walks for (step 21: `hurry_home`, recalled). */
+export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand' | 'hurry_home';
 /** What a member does at a place that is no work (step 20): warning at a settlement, the family's time together at home. */
 export type StayDoing = 'warn' | 'worship' | 'rest' | 'talk' | 'comfort';
 

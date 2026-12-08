@@ -78,6 +78,7 @@ export function newRtGame(seed: number): RtState {
       repairs: [],
       lastWarnSeason: g.lastWarnTurn,
       consent: [],
+      recall: null,
     })),
     stock: g.stock,
     tools: g.tools,

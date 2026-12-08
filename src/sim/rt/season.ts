@@ -242,9 +242,14 @@ function end(state: RtState): TickResult {
   const danger = inDanger(state, state.regions, s.regions);
   const first = danger[0];
   if (first) return fail('member_in_danger', { member: first.member, region: first.region, count: danger.length });
-  // A yes for a threatened region ends when it stops being threatened (rules section 5).
+  // A yes for a threatened region ends when it stops being threatened (rules section 5). A recall
+  // from regions that are all safe again ends: the member takes the role up again (rules section 6).
   const threatened = new Set(s.regions.filter((r) => r.status === 'threatened').map((r) => r.id));
-  for (const m of s.members) if (m.consent.some((r) => !threatened.has(r))) m.consent = m.consent.filter((r) => threatened.has(r));
+  const safe = new Set(s.regions.filter((r) => r.status === 'safe').map((r) => r.id));
+  for (const m of s.members) {
+    if (m.consent.some((r) => !threatened.has(r))) m.consent = m.consent.filter((r) => threatened.has(r));
+    if (m.recall && m.recall.from.length > 0 && m.recall.from.every((r) => safe.has(r))) m.recall = null;
+  }
   s.violence = Math.round(Math.min(VIOLENCE_MAX, VIOLENCE_START + VIOLENCE_RISE * (turn + 1)) * 100) / 100;
 
   // Step 5: forests grow (tier 1 section 10, decision 54: up to half of the full amount; above it, none).

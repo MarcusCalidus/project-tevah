@@ -12,7 +12,7 @@ import { hexOfMember } from './zones.ts';
 /*
  * Rules section 5, "What comes first": the one place where a member's next step is chosen when two
  * things call them at once. In this order:
- *   1. the recall (step 21; its place is marked below);
+ *   1. the recall (step 21): hurry home and stay there;
  *   2. turning round at an `unsafe` border: done on the way, in `walkTick` (walk.ts), before anything
  *      here is asked;
  *   3. comforting one another (everybody);
@@ -27,6 +27,8 @@ import { hexOfMember } from './zones.ts';
  * talking breaks off goes back to waiting, to begin again when all of that is over (errands.ts).
  * A member at a place asks `nextStep`; a member on a way asks `headHome` on every tick, which turns
  * them home at the end of the stretch they are on when something above the role calls them there.
+ * Step 21 adds the one rule for a member cut off from home (rules section 11): they wait where they
+ * are, whatever calls them, and come home unasked when a way is open.
  */
 
 /** Home: walk there with the reason; at home, the time together (`together`) or waiting for the others. */
@@ -106,10 +108,26 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
   }
 }
 
+/**
+ * 1. The recall (step 21, rules sections 6 and 11): a recalled member hurries home and stays there,
+ * idle, until the recall ends; at home they take part in the family's evening and its rest, and sit
+ * with the others when a talk or a comfort that calls them has them together. A member cut off waits
+ * where they are and hurries home unasked when a way is open.
+ */
+function recallStep(w: Working, m: WorkingMember, here: number): Step {
+  const home = getMap().home;
+  if (here !== home) return cutOff(w, m) ? idle('cut_off') : go(home, 'hurry_home', 'recalled');
+  const r = w.base.routine;
+  if (r.stay === 'evening' || r.stay === 'rest') return stay(r.stay === 'evening' ? 'worship' : 'rest');
+  const gathering = gatheringFor(w.base, m.id);
+  return gathering?.together ? stay(gathering.kind) : idle('recalled', true);
+}
+
 /** Rules section 5: the next step of a member who stands at a place, by what comes first. */
 export function nextStep(w: Working, m: WorkingMember): Step {
   const here = hexOfMember(m);
-  // 1. Step 21: the recall comes first of all, here.
+  // 1. The recall comes first of all.
+  if (m.recall) return recallStep(w, m, here);
   // The family's evening and its rest: everybody at home takes part (all eight are home then).
   const r = w.base.routine;
   if ((r.stay === 'evening' || r.stay === 'rest') && here === getMap().home) {
@@ -161,8 +179,15 @@ function below(w: Working, m: WorkingMember, here: number): Step {
  */
 export function headHome(w: Working, m: WorkingMember): void {
   if (m.where.kind !== 'way') return;
-  // A coming home put off holds nobody: a member walking home for it turns back to work at the end of the stretch.
-  if (w.base.routine.stay === 'put_off' && m.doing === 'walk_home' && m.why === 'called_home' && m.route.length > 0) {
+  // Step 21: a recalled member hurries home from the end of the stretch they are on (rules section 6).
+  if (m.recall) {
+    hurryHome(w, m);
+    return;
+  }
+  // A coming home, a talk or a comfort put off holds nobody: a member walking home for it turns back to
+  // work at the end of the stretch.
+  const putOff = (m.why === 'called_home' && w.base.routine.stay === 'put_off') || ((m.why === 'talk_called' || m.why === 'comfort_called') && !gatheringFor(w.base, m.id));
+  if (putOff && m.doing === 'walk_home' && m.route.length > 0) {
     m.route = [];
     return;
   }
@@ -184,4 +209,16 @@ export function headHome(w: Working, m: WorkingMember): void {
   m.route = [];
   m.doing = 'walk_home';
   m.why = why;
+}
+
+/**
+ * Step 21 (rules section 6): a recalled member on a way hurries home: they finish the stretch they are
+ * on and take the way home from its end, as any walker whose target changes does (rules section 3).
+ */
+export function hurryHome(w: Working, m: WorkingMember): void {
+  if (m.where.kind !== 'way') return;
+  m.doing = 'hurry_home';
+  m.why = 'recalled';
+  if (targetOf(m) === getMap().home) return;
+  m.route = [];
 }

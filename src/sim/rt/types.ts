@@ -13,6 +13,7 @@ import type {
   OrderWait,
   PracticeGroup,
   PrepareTopic,
+  RecallRefusal,
   RegionId,
   RegionStatus,
   RoleId,
@@ -140,6 +141,17 @@ export interface RtMember {
    * being threatened, when the member is given another role or zone, and on a recall.
    */
   readonly consent: readonly RegionId[];
+  /**
+   * Step 21 (rules sections 6 and 11): the recall, or null. A recalled member has put everything down,
+   * hurries home and stays there, and takes the role up again unasked when every region in `from` is
+   * `safe` again, or at once when the player gives a role, a zone or an order.
+   */
+  readonly recall: RtRecall | null;
+}
+
+/** Step 21: a member's recall: the regions they were recalled from (empty: from no region; then only a role or an order ends it). */
+export interface RtRecall {
+  readonly from: readonly RegionId[];
 }
 
 /**
@@ -368,6 +380,8 @@ export type TickResult =
  * - `set_rest`: rest days on or off.
  * - `talk`: takes the offer to talk the open disagreement through; `comfort`: takes the offer to
  *   comfort one another after Lamech's death (rules section 7, decision 173).
+ * - `recall` (step 21, rules sections 6 and 11): recalls the members named, or everybody the open
+ *   alert for `region` concerns; exactly one of the two is given.
  */
 export type RtAction =
   | { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues }
@@ -378,10 +392,11 @@ export type RtAction =
   | { readonly type: 'set_worship'; readonly rotation: readonly RtWorship[] }
   | { readonly type: 'set_rest'; readonly on: boolean }
   | { readonly type: 'talk' }
-  | { readonly type: 'comfort' };
+  | { readonly type: 'comfort' }
+  | { readonly type: 'recall'; readonly members?: readonly MemberId[]; readonly region?: RegionId };
 
 /** Why an action is refused. */
-export type ActRefusal = DesignRefusal | RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal;
+export type ActRefusal = DesignRefusal | RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal | RecallRefusal;
 
 /** Result of `act`: the state with the action carried out, or the reason it was refused (and no state). */
 export type ActResult = { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: ActRefusal };

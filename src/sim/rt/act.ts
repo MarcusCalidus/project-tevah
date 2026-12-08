@@ -1,22 +1,22 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
 import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
-import type { FocusRefusal, MemberId, OrderRefusal, RegionId, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
+import type { FocusRefusal, MemberId, OrderRefusal, RecallRefusal, RegionId, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
-import { layDown, stateOf, working } from './draft.ts';
+import { changeField, fieldAt, layDown, stateOf, working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { checkOrderIn, errandOf, orderOf, orderThreat } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { carryOut } from './members.ts';
-import { headHome, nextStep } from './priority.ts';
+import { headHome, hurryHome, nextStep } from './priority.ts';
 import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
 import { openFor } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
-import { isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
+import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
 
 /**
  * Carries out one action of the player at once, also while the game is paused (rules section 4).
@@ -29,6 +29,7 @@ import { isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
  * - `set_focus`: the skill in focus (rules section 7, tier 1 section 6), refused as `canFocus` refuses.
  * - `order`: a direct order (rules section 6), refused as `checkOrder` refuses; `null` ends one.
  * - `set_worship`, `set_rest`, `talk`, `comfort`: the standing routine (rules section 7).
+ * - `recall` (step 21): members, or everybody an open alert concerns, put everything down and hurry home.
  * After a change to the routine, to talking or comforting, everybody's next step is decided at once,
  * so that the view shows who sets off home while the game is paused; no time passes.
  */
@@ -63,12 +64,14 @@ export function act(input: RtState, action: RtAction): ActResult {
       return deepFreeze(settled(state, takeTalk(state)));
     case 'comfort':
       return deepFreeze(settled(state, takeComfort(state)));
+    case 'recall':
+      return deepFreeze(recall(state, action.members, action.region));
   }
   // An action of a kind the core does not know is a programming error, never a refusal.
   throw new Error('unknown_action');
 }
 
-function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal): ActResult {
+function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal | RecallRefusal): ActResult {
   return { ok: false, reason };
 }
 
@@ -119,6 +122,8 @@ function giveOrder(state: RtState, id: MemberId, given: unknown, confirmed: bool
   const m = w.members[index];
   if (!m) return refuse('invalid_value');
   if (order === null && m.order === null) return { ok: true, state };
+  // Step 21: an order ends a recall (rules section 6).
+  if (order !== null) m.recall = null;
   const threat = order === null ? null : orderThreat(w, m, order);
   if (threat !== null) m.consent = withRegion(m.consent, threat);
   m.order = order === null ? null : errandOf(order);
@@ -223,9 +228,11 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
   const zone = found.zone;
   // Rules section 6: giving a role ends a direct order under way, also the role the member has.
   const errand = m.order !== null;
-  if (m.role === role && sameZone(m.zone, zone) && !errand && sameRegions(m.consent, found.threat)) return { ok: true, state };
+  if (m.role === role && sameZone(m.zone, zone) && !errand && sameRegions(m.consent, found.threat) && m.recall === null) return { ok: true, state };
   m.consent = [...found.threat];
   m.order = null;
+  // Step 21: a role or a zone given ends a recall at once (rules section 6).
+  m.recall = null;
   const sameTask = m.role === role;
   if (sameTask && m.load !== null) {
     // Rules section 6: a new zone for the same role is not another task. A member who carries keeps
@@ -251,5 +258,83 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
     // The next step is decided at once, so that the view shows it while the game is paused; no time passes.
     carryOut(w, m, nextStep(w, m), false, new Set());
   }
+  return { ok: true, state: stateOf(w) };
+}
+
+/**
+ * Step 21, rules sections 6 and 11: the threatened or unsafe regions a member is recalled from: the
+ * regions of the open alerts that concern them, the regions they may enter by the player's yes, and
+ * the region they are in when it is not safe. Empty when none: then only a role or an order ends it.
+ */
+function recalledFrom(state: RtState, m: RtState['members'][number]): RegionId[] {
+  const region = getMap().hexes[hexOfMember(m)]?.region;
+  const status = state.regions.find((r) => r.id === region)?.status;
+  const out = new Set<RegionId>(state.alerts.filter((a) => a.members.includes(m.id)).map((a) => a.region));
+  for (const r of m.consent) out.add(r);
+  if (region !== undefined && status !== undefined && status !== 'safe') out.add(region);
+  return [...out].sort();
+}
+
+/**
+ * Step 21, rules sections 6 and 11: the recall. Either the members named (`members`, each once), or
+ * everybody the open alert for `region` concerns. Each recalled member puts everything down: logs and
+ * raw tar on a pile where they stand (on a way: at the end of the stretch they are nearer to), the
+ * crop back at the field it came from; ends an errand under way (sets paid for at the smith's stay
+ * with them until they are home) and every yes for a threatened region; and hurries home, where they
+ * stay. On a way they finish the stretch they are on first. A member who has no way home waits where
+ * they are (cut off) and hurries home unasked when a way is open. The recall ends when every region
+ * it was from is `safe` again (season.ts), or at once when the player gives a role, a zone or an
+ * order. Refused: a member or region that does not exist (`invalid_value`), a region with no open
+ * alert (`no_alert`), and when everybody named is at home already with no yes for a threatened region
+ * (`at_home`): recalling them would change nothing. Members of the list that are so are left as they
+ * are.
+ */
+function recall(state: RtState, members: unknown, region: unknown): ActResult {
+  let ids: MemberId[];
+  let fromRegion: RegionId | null = null;
+  if ((members === undefined) === (region === undefined)) return refuse('invalid_value');
+  if (members !== undefined) {
+    if (!Array.isArray(members) || members.length === 0) return refuse('invalid_value');
+    if (!members.every((x): x is MemberId => typeof x === 'string' && (MEMBERS as readonly string[]).includes(x))) return refuse('invalid_value');
+    if (new Set(members).size !== members.length) return refuse('invalid_value');
+    ids = [...members];
+  } else {
+    const known = state.regions.find((r) => r.id === region);
+    if (!known) return refuse('invalid_value');
+    const alert = state.alerts.find((a) => a.region === known.id);
+    if (!alert) return refuse('no_alert');
+    ids = [...alert.members];
+    fromRegion = known.id;
+  }
+  const home = getMap().home;
+  const w = working(state);
+  let any = false;
+  for (const m of w.members) {
+    if (!ids.includes(m.id)) continue;
+    const atHome = m.where.kind === 'place' && m.where.hex === home;
+    if (atHome && m.consent.length === 0 && m.order === null) continue;
+    any = true;
+    const from = new Set(recalledFrom(state, m));
+    if (fromRegion !== null) from.add(fromRegion);
+    for (const r of m.recall?.from ?? []) from.add(r);
+    m.recall = { from: [...from].sort() };
+    m.consent = [];
+    m.order = null;
+    // Rules section 6: a load is never lost.
+    const load = m.load;
+    if (load?.cargo === 'food') {
+      const field = fieldAt(w, m.job.field);
+      if (field) {
+        changeField(w, field.hex, { bundled: field.bundled + load.amount });
+        m.load = null;
+      }
+    } else {
+      layDown(w, m);
+    }
+    m.job = { claim: null, walkTicks: 0, field: m.load ? m.job.field : -1 };
+    if (m.where.kind === 'way') hurryHome(w, m);
+    else carryOut(w, m, nextStep(w, m), false, new Set());
+  }
+  if (!any) return refuse('at_home');
   return { ok: true, state: stateOf(w) };
 }
