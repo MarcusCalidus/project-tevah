@@ -289,13 +289,16 @@ export function holdsOnLine(w: Working, m: WorkingMember, start = atTick(w.base.
   const loaded = m.load !== null;
   const { from, to, mm } = m.where;
   const source = lineSource(w, from, to, mm, loaded, start, due, 'on');
-  return walkable(w, to) && timed(w, [to, ...m.route], source, loaded, due) !== null;
+  return walkable(w, to) && timed(w, [to, ...m.route], source, loaded, due, true) !== null;
 }
 
-/** Whether a recalled member can walk a hex: explored land that is not water, in a region that is not `unsafe`. */
-function walkable(w: Working, hex: number): boolean {
+/**
+ * Whether a recalled member can walk a hex: land that is not water (a ford is land), in a region that
+ * is not `unsafe`, and explored, or (decision 206, `anyLand`) explored or not.
+ */
+function walkable(w: Working, hex: number, anyLand = false): boolean {
   const h = getMap().hexes[hex];
-  return h !== undefined && w.explored[hex] === 1 && entryCost(hex) !== null && w.status[h.region] !== 'unsafe';
+  return h !== undefined && (anyLand || w.explored[hex] === 1) && entryCost(hex) !== null && w.status[h.region] !== 'unsafe';
 }
 
 /**
@@ -303,7 +306,7 @@ function walkable(w: Working, hex: number): boolean {
  * moment it is last counted out of a `threatened` region; null where it is not out of every one in time
  * (also where the walk to the source was not) or crosses land that cannot be walked.
  */
-function timed(w: Working, way: readonly number[], source: Pick<Source, 'time' | 'ok' | 'out'>, loaded: boolean, due: Readonly<Partial<Record<RegionId, number>>>): { readonly arrives: number; readonly out: number } | null {
+function timed(w: Working, way: readonly number[], source: Pick<Source, 'time' | 'ok' | 'out'>, loaded: boolean, due: Readonly<Partial<Record<RegionId, number>>>, anyLand = false): { readonly arrives: number; readonly out: number } | null {
   const hexes = getMap().hexes;
   if (!source.ok) return null;
   let t = source.time;
@@ -311,7 +314,7 @@ function timed(w: Working, way: readonly number[], source: Pick<Source, 'time' |
   for (let k = 1; k < way.length; k++) {
     const h = way[k - 1] as number;
     const n = way[k] as number;
-    if (!walkable(w, n)) return null;
+    if (!walkable(w, n, anyLand)) return null;
     const speed = speedInto(n, loaded, true);
     const deadline = due[hexes[h]?.region as RegionId];
     if (deadline !== undefined) {
@@ -331,7 +334,7 @@ function timed(w: Working, way: readonly number[], source: Pick<Source, 'time' |
  * a slower one on the way.
  */
 export function holds(w: Working, m: WorkingMember, way: readonly number[], start: number): boolean {
-  return walkable(w, way[0] as number) && timed(w, way, { time: start, ok: true, out: start }, m.load !== null, deadlines(w)) !== null;
+  return walkable(w, way[0] as number, true) && timed(w, way, { time: start, ok: true, out: start }, m.load !== null, deadlines(w), true) !== null;
 }
 
 /** A small binary heap of [time, hex], the least time first and, on equal times, the lower hex. */
@@ -383,7 +386,7 @@ const before = (a: readonly [number, number], b: readonly [number, number]): boo
  * `sources`, so that the walk is the same on every machine. Earlier is never worse (the walk's clock
  * never lets a later start arrive sooner), so the quickest arrival is the one to keep.
  */
-function search(w: Working, sources: readonly Source[], loaded: boolean, due: Readonly<Partial<Record<RegionId, number>>>): { readonly at: number[]; readonly prev: number[]; readonly from: number[] } {
+function search(w: Working, sources: readonly Source[], loaded: boolean, due: Readonly<Partial<Record<RegionId, number>>>, anyLand = false): { readonly at: number[]; readonly prev: number[]; readonly from: number[] } {
   const hexes = getMap().hexes;
   const at = new Array<number>(HEX_COUNT).fill(Infinity);
   const prev = new Array<number>(HEX_COUNT).fill(-1);
@@ -391,7 +394,7 @@ function search(w: Working, sources: readonly Source[], loaded: boolean, due: Re
   const done = new Array<boolean>(HEX_COUNT).fill(false);
   const queue = new Queue();
   for (const [k, s] of sources.entries()) {
-    if (!walkable(w, s.hex) || !s.ok || s.time >= (at[s.hex] as number)) continue;
+    if (!walkable(w, s.hex, anyLand) || !s.ok || s.time >= (at[s.hex] as number)) continue;
     at[s.hex] = s.time;
     from[s.hex] = k;
     queue.push([s.time, s.hex]);
@@ -402,7 +405,7 @@ function search(w: Working, sources: readonly Source[], loaded: boolean, due: Re
     done[h] = true;
     const deadline = due[hexes[h]?.region as RegionId] ?? Infinity;
     for (const n of neighbours(h)) {
-      if (done[n] || !walkable(w, n)) continue;
+      if (done[n] || !walkable(w, n, anyLand)) continue;
       const speed = speedInto(n, loaded, true);
       // Out of `h`'s region once counted in `n`, past the stretch's middle.
       if (deadline < Infinity && walkOn(t, speed, firstCounted(h, n)) > deadline) continue;
@@ -434,9 +437,11 @@ function wayTo(prev: readonly number[], target: number): number[] {
  * member's load). First the way of the member's own network (as for anybody: from a place, or from the
  * end of the stretch or line they are on), if it is out of every threatened region in time; otherwise the
  * quickest over explored land that is not `unsafe`, on along the stretch or line or turned round, and on
- * a line (step 22e) also leaving it for the middle of the land under a point of it. On a line (decision
- * 193, the review of step 22b) the land under the member's point counts as a place's does: with no way
- * home, the nearest `safe` land may be where they stand or a point of the line (`stop`).
+ * a line (step 22e) also leaving it for the middle of the land under a point of it; otherwise (decision
+ * 206) the quickest such way over all land, explored or not. On a line (decision 193, the review of step
+ * 22b) the land under the member's point counts as a place's does: with no way home, the nearest `safe`
+ * land may be where they stand or a point of the line (`stop`). The nearest `safe` land is sought over
+ * explored land first, and over all land only where none is reached in time.
  */
 export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick), loaded = m.load !== null): Escape | null {
   const home = getMap().home;
@@ -450,15 +455,15 @@ export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick)
     if (way && times) return { way, home: true, turn: false, off: false, ...times, stop: null };
   }
   type Found = ReturnType<typeof search>;
-  const result = (found: Found, target: number): Escape => {
+  const result = (found: Found, target: number, anyLand: boolean): Escape => {
     const way = wayTo(found.prev, target);
     const source = sources[found.from[way[0] as number] as number] as Source;
-    const times = timed(w, way, source, loaded, due) as { readonly arrives: number; readonly out: number };
+    const times = timed(w, way, source, loaded, due, anyLand) as { readonly arrives: number; readonly out: number };
     const off = source.origin === 'off';
     return { way, home: target === home, turn: source.origin === 'back' || (off && source.turned === true), off, ...times, stop: off ? (source.at ?? null) : null };
   };
   let found = search(w, sources, loaded, due);
-  if ((found.at[home] as number) < Infinity) return result(found, home);
+  if ((found.at[home] as number) < Infinity) return result(found, home, false);
   // Step 22e (the second review of step 22b, points 2 and 3): where the line leads home in time through
   // neither end, a member on a line is as anybody at a place on the land under their point: they may
   // walk straight to its middle and take the ways from there, home where a way is in time, otherwise to
@@ -469,8 +474,13 @@ export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick)
     // Or further along the line, in either direction, from the first point of any land it enters.
     sources.push(...offSources(w, from, to, mm, loaded, start, due, false), ...offSources(w, to, from, lineLength(from, to) - mm, loaded, start, due, true));
     found = search(w, sources, loaded, due);
-    if ((found.at[home] as number) < Infinity) return result(found, home);
+    if ((found.at[home] as number) < Infinity) return result(found, home, false);
   }
+  // Decision 206: where no way over explored land leads home in time, the quickest way home over all the
+  // map's land, explored or not, on the same terms (never `unsafe`, water only at a ford, out of every
+  // threatened region in time). They explore it as they walk.
+  const all = search(w, sources, loaded, due, true);
+  if ((all.at[home] as number) < Infinity) return result(all, home, true);
   const best = nearestSafe(w, found);
   // Decision 193 (the review of step 22b): on a line the land under the member's point counts, and so
   // does every point of the line. The nearest `safe` land is where they stand when it is `safe`, or the
@@ -487,7 +497,12 @@ export function escape(w: Working, m: WorkingMember, start = atTick(w.base.tick)
       return { way: [lineHexAt(pick.a, pick.b, pick.stop.mm)], home: false, turn: pick.turn, off: false, arrives: pick.stop.time, out: pick.stop.out, stop: pick.stop.mm };
     }
   }
-  return best === -1 ? null : result(found, best);
+  if (best !== -1) return result(found, best, false);
+  // Decision 206: the nearest `safe` land over explored land first; where none is reached in time, the
+  // nearest over all land, explored or not, so that nobody waits where they are while safe land lies
+  // within reach.
+  const anyBest = nearestSafe(w, all);
+  return anyBest === -1 ? null : result(all, anyBest, true);
 }
 
 /** The `safe` hex a search reaches first (on equal times the lower hex), or −1. */

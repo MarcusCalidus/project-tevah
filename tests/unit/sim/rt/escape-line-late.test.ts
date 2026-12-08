@@ -112,12 +112,13 @@ describe('the review of step 22b, the blocker: a member recalled late on a line'
 
   it('makes for the nearest safe point of the line when the land under him is under threat, and waits there', () => {
     // The line from 18 to 43 runs through 18 (upper_river), 19 (eastern_plain), 42 (upper_river) and 43
-    // (eastern_plain). With upper_river threatened, 20 ticks left and nothing explored but the line's own
-    // land, Shem in 42 at 20,000 mm has no way home; the nearest safe land is a point of the line in
-    // eastern_plain, a few metres off (2,679 mm back, 3,094 mm on).
+    // (eastern_plain). With upper_river threatened, 20 ticks left, and the other land beside eastern_plain
+    // unsafe (river_bend and far_uplands), Shem in 42 at 20,000 mm has no way home in time, over any land
+    // (decision 206: until it, nothing was explored here but the line's own land); the nearest safe land
+    // is a point of the line in eastern_plain, a few metres off (2,679 mm back, 3,094 mm on).
     expect([18, 19, 42, 43].map(regionOf)).toEqual(['upper_river', 'eastern_plain', 'upper_river', 'eastern_plain']);
-    const only = (s: RtState): RtState => patchRt(s, { explored: s.explored.map((_, h) => ([18, 19, 42, 43].includes(h) ? 1 : 0)) });
-    const s = acting(only(onLine(18, 43, 20000, 'upper_river', 20)), { type: 'recall', members: ['shem'] });
+    const closed = (s: RtState): RtState => patchRt(s, { regions: s.regions.map((r) => (r.id === 'river_bend' || r.id === 'far_uplands' ? { ...r, status: 'unsafe' as const, changeAt: 12 } : r)) });
+    const s = acting(closed(onLine(18, 43, 20000, 'upper_river', 20)), { type: 'recall', members: ['shem'] });
     expect(hexOfMember(member(s, 'shem'))).toBe(42);
     const w = working(s);
     const plan = escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember);

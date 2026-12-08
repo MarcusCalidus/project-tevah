@@ -34,7 +34,9 @@ import { cutOffBy, statusesOf } from './way-home.ts';
  * - nobody steps from `safe` land into land under threat except on a way home (and then out in time:
  *   the case is not lost);
  * - whoever is lost had no land outside the threat within reach at the recall, by the tests' own search
- *   (`reachTime`), apart from the planner and on the engine's own arithmetic; and whoever had such land
+ *   (`reachTime`) over all land, explored or not (decision 206: a recalled member with no explored way
+ *   home walks over land nobody has explored), apart from the planner and on the engine's own
+ *   arithmetic; and whoever had such land
  *   within reach in the ticks left is not lost (the second review of step 22b, point 1: until then the
  *   planner was a few thousandths of a tick stricter than the safety check, and the sweeps allowed it a
  *   margin of 0.02 ticks);
@@ -275,14 +277,13 @@ export function playLate(c: LateCase): Played {
   // A load is never lost: the recall laid it down (logs, raw tar) or back at its field (the crop).
   if (member(s, 'shem').load !== null) expect(member(s, 'shem').load, name).toBeNull();
   let steppedIn = false;
-  // The tests' own search over the land explored at the recall, and over all land: a member who stood in
-  // the threatened region is never out of it sooner than the second allows (a walk explores on its way).
-  const reach = fromSafe ? 0 : reachTime(before, c.where);
+  // The tests' own search over all land, explored or not (decision 206: a recalled member with no
+  // explored way home walks over land nobody has explored): nobody is out of the threatened region sooner.
   const reachAny = fromSafe ? 0 : reachTime(before, c.where, true);
   const w = working(s);
   const planned = escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember) !== null;
   // The planner and the tests' own search agree exactly: a way out exactly where land outside is within reach.
-  if (!fromSafe && planned !== reach <= c.left) expect({ planned, reach }, name).toEqual({ planned: reach <= c.left, reach });
+  if (!fromSafe && planned !== reachAny <= c.left) expect({ planned, reachAny }, name).toEqual({ planned: reachAny <= c.left, reachAny });
   while (s.tick < END) {
     const was = member(s, 'shem');
     const r = tick(s);
@@ -291,7 +292,7 @@ export function playLate(c: LateCase): Played {
       expect(s.tick, name).toBe(END - 1);
       // Lost: they stood in the threatened region, no land outside it was within reach, and the planner found no way out.
       expect(fromSafe, name).toBe(false);
-      if (reach <= c.left) expect(reach, `${name}: lost though land outside was within reach`).toBeGreaterThan(c.left);
+      if (reachAny <= c.left) expect(reachAny, `${name}: lost though land outside was within reach`).toBeGreaterThan(c.left);
       expect(planned, `${name}: lost on a way the planner found`).toBe(false);
       return { outcome: 'lost', fromSafe, steppedIn };
     }
@@ -487,7 +488,10 @@ export function unsafeBeside(threatened: RegionId): RegionId | null {
  * review: 37 fewer lost at places and on ways, none fewer on lines; two more steps into the threatened
  * land on a way home that is out in time), and again when a recalled member could leave a line for the
  * land under it (points 2 and 3: on lines 2,247 lost became 2,222, every one of the 25 saved played to
- * home); late-recall.test.ts checks that the parts add up to the whole.
+ * home), and again with decision 206 (a recalled member with no explored way home walks over land nobody
+ * has explored: at places and on ways 7,176 lost became 7,116; every fifth of the 97 saved since step
+ * 22b played to home; 27 more steps from safe land into the threatened land, each on a way home that is out in time);
+ * late-recall.test.ts checks that the parts add up to the whole.
  */
 
 export const LINE_PARTS = 4;
