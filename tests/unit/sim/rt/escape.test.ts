@@ -77,6 +77,9 @@ describe('the lead’s decision of 2026-12-08 (review of step 21, 1d i) and deci
   });
 });
 
+// Decision 194 keeps the regions' course out of the state these two tests stand in (the far east cut
+// off by the three river regions while a member is in it), and a campaign carried over starts with
+// everybody at home; they keep what the engine does there all the same.
 describe('the lead’s decision of 2026-12-08 (review of step 21, 1d iii): the reviewer’s short form', () => {
   /** `fedGame(7)`, all explored, tick 2100, Japheth at hex 20 in eastern_plain, the three river regions unsafe until 27, eastern_plain threatened (`changeAt` 8), the alert on him. */
   function shortForm(extra: Partial<Record<RegionId, RegionStatus>> = {}): RtState {
