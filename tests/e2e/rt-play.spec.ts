@@ -424,6 +424,10 @@ for (const lang of languages) {
       await page.reload();
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await expect(screen(page)).toHaveAttribute('data-rt-tick', '1');
+      // Under the shell (step 29c) a game loaded from the record opens on the title, and the play screen with its panel is hidden
+      // under it: Continue leads back, and the panel that holds the game shows again.
+      await expect(dialog).toBeHidden();
+      await page.locator('.aside-screen[data-screen="title"] [data-role="continue"]').click();
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
       await closePanel(page, 'event');

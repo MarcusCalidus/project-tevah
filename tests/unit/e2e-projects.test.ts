@@ -67,6 +67,8 @@ describe('which browser spec runs in which project', () => {
   it('runs the play screen of the game in real time (step 29a) in the gate\'s three sizes, on an upright tablet and in the narrow windows, its compact window on the desktop, and its rotate request on the upright phone', () => {
     expect(projectsOf('rt-play.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over']);
     expect(projectsOf('rt-play-compact.spec.ts')).toEqual(['desktop']);
+    // The other screens of the game in real time (step 29c) run where its play screen runs.
+    expect(projectsOf('rt-screens.spec.ts')).toEqual(projectsOf('rt-play.spec.ts'));
     expect(projectsOf('rt-rotate.spec.ts')).toEqual(['phone-portrait']);
   });
 

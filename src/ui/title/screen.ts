@@ -50,6 +50,12 @@ export interface TitleDeps {
   /** In `menu` mode: open the return to an earlier year. */
   onRestore?(): void;
   onNotes(): void;
+  /**
+   * A part of the menu that the caller keeps and updates itself (the game in real time: its options, deleting the saved game, the kept
+   * games of the turn-based version), set under the choices. Its controls carry `data-role`, so that the focus stays on them when the
+   * screen draws again. The turn-based shell gives none.
+   */
+  readonly extra?: HTMLElement;
 }
 
 const spotParams = (spot: Spot): Params => ({ year: spot.year, season: t(seasonKey(spot.season)) });
@@ -214,6 +220,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     notes.dataset['role'] = 'notes';
     actions.append(notes);
     box.append(actions);
+    if (deps.extra) box.append(deps.extra);
     return box;
   }
 

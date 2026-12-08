@@ -51,6 +51,7 @@ export type NoticeAction =
   | { readonly kind: 'read'; readonly event: TickedEvent }
   | { readonly kind: 'smith'; readonly set: ToolSet }
   | { readonly kind: 'carried_pause' }
+  | { readonly kind: 'open'; readonly screen: 'design' | 'skills'; readonly section?: SectionId }
   | { readonly kind: 'dismiss' };
 
 export interface NoticeModel {
@@ -155,6 +156,8 @@ export interface NoticeInputs {
   readonly focused: string | null;
   /** The notices whose text the player has opened; none when left out. */
   readonly opened?: ReadonlySet<string>;
+  /** Whether the shell would show a screen now (step 29c): a button that opens one stands only while it would. All, when left out. */
+  readonly opens?: (screen: 'design' | 'skills') => boolean;
 }
 
 export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
@@ -175,7 +178,7 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   }
   const fix = input.failureSeen?.failure.id === 'design_mismatch' ? (input.failureSeen.failure.params['section'] as SectionId | undefined) : undefined;
   if (fix) {
-    list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [] });
+    list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [{ action: { kind: 'open', screen: 'design', section: fix }, label: said('ui.rt.failure.to_design') }] });
   }
   if (input.carried) {
     list.push({
@@ -197,11 +200,11 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       title: said('ui.rt.notice.design_title'),
       line: said('ui.plan.design_needed', { section: said(sectionKey(view.designNeeded)) }),
       named: [],
-      actions: [dismiss],
+      actions: [{ action: { kind: 'open', screen: 'design', section: view.designNeeded }, label: said('ui.plan.open_design') }, dismiss],
     });
   }
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
-    list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [dismiss] });
+    list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [{ action: { kind: 'open', screen: 'skills' }, label: said('ui.rt.notice.open_skills') }, dismiss] });
   }
   for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused, input.opened)) {
     const found = eventLine(ticked.event);
@@ -213,7 +216,8 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
     // An event with no line of its own (the yearly reminder, the smith's offer) shows its heading once, and no second line.
     list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.titleOnly ? null : found.line, named: [], actions });
   }
-  return list;
+  const opens = input.opens;
+  return opens ? list.map((notice) => ({ ...notice, actions: notice.actions.filter(({ action }) => action.kind !== 'open' || opens(action.screen)) })) : list;
 }
 
 export interface Notices {

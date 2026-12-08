@@ -1,10 +1,10 @@
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
-import { checkTightLines, closeEvents, expectTargets, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
- * The play screen of the game in real time (step 29a) in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
+ * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
  * a laptop's browser leaves it. The family's column, a member's panel, the notices and the time bar fit, in English and German. The spec
  * sets the window's size itself, so one project (`desktop`) runs it (playwright.config.ts).
  */
@@ -42,3 +42,35 @@ for (const size of SIZES) {
     });
   }
 }
+
+// The other screens of the game in real time (step 29c) in the compact wide window: the menu, the options, the design, the skills and the
+// earlier years fit, nothing is cut and every control is 44 px, in English and German.
+for (const size of SIZES) {
+  for (const lang of LANGS) {
+    const where = `${size.width} x ${size.height}, ${lang}`;
+    test(`the menu, the options, the design, the skills and the earlier years fit at ${where}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closeEvents(page);
+      await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+      const screens: readonly [Parameters<typeof openFromStrip>[1], string][] = [['menu', '.aside-title'], ['design', '.design-screen'], ['skills', '.aside-skills'], ['years', '.aside-restore']];
+      for (const [name, selector] of screens) {
+        await openFromStrip(page, name);
+        await expect(page.locator(selector)).toBeVisible();
+        await expectScreenFits(page, `compact, ${name}, ${where}`);
+        if (name === 'menu') {
+          await page.locator('.aside-title [data-role="options"]').click();
+          await expect(page.locator('.aside-options')).toBeVisible();
+          await expectScreenFits(page, `compact, the options, ${where}`);
+          await page.keyboard.press('Escape');
+          await expect(page.locator('.aside-title')).toBeVisible();
+        }
+        await page.keyboard.press('Escape');
+        await expect(play(page)).toBeVisible();
+      }
+    });
+  }
+}
+
