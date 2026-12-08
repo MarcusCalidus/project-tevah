@@ -35,6 +35,7 @@ import { shownAt, shownHex, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
+import { fittedScale } from './rt-home.ts';
 import { doorVariant } from './standins.ts';
 import { posedTool } from './tools.ts';
 import type { ToolKind } from './tools.ts';
@@ -410,9 +411,8 @@ export class ObjectLayer {
     const base = this.heights.lowest(b.x, b.y, Math.max(b.width, b.depth) * 0.55) - 0.012;
     if (model.metric) {
       // Uniform scale: the house keeps its shape; it fits the layout's footprint, within reason.
-      const fit = Math.min(b.width / (model.size.x * M), b.depth / (model.size.z * M));
-      const k = kind === 'house' ? clamp(fit, 0.5, 1.15) : clamp(fit, 0.85, 1.15);
-      const s = M * k;
+      // (rt-home.ts keeps the eight off the house as this draws it.)
+      const s = M * fittedScale(b, model.size.x, model.size.z, kind === 'house' ? 'house' : 'dwelling');
       this.add(owner, model, this.compose(b.x, base + 0.012 * 0.6, b.y, -b.rotation, s, s, s), null);
       return;
     }

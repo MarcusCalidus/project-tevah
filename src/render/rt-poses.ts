@@ -9,7 +9,9 @@
  *   still the stretch's first hex (a walk that has not begun) is at that place.
  * - **At a place** (`place` a hex): the layout's own spot of that member for that kind of work there
  *   (art/family.ts `placesAt`: the turn-based layout's rules and spots, one member's change never
- *   moving another), or a seat in the yard at home (art/rt-family.ts `DOING_PICTURES`).
+ *   moving another); a hewer beside the trestle's log and a tar gatherer at the tar's edge, facing the
+ *   work (rt-spots.ts); at home, a place on open ground of the yard (rt-home.ts): at ease along the
+ *   walls, the ring only for the family come together, the storer to and fro along the store.
  * - The places at a hex are worked out once per key of what they read (the land and the mist there and
  *   beside it, the pile, the standing timber, the building ground's layout), not per view (`tables`).
  * - What a figure walks round (`cost`): the houses at home (their own footprints), the hull, the
@@ -24,15 +26,18 @@ import type { GameMap, MemberId, RtView, RtViewMember } from '../sim/index.ts';
 import { neighbours, rt } from '../sim/index.ts';
 import { siteKey, siteWork, STATIONS } from '../art/ark.ts';
 import type { SiteBusy, SiteWork } from '../art/ark.ts';
-import { figureBlocks, hexIndexAt, homeSeat, placesAt } from '../art/family.ts';
+import { figureBlocks, hexIndexAt, placesAt } from '../art/family.ts';
 import type { Doing, FigurePlace } from '../art/family.ts';
 import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
 import type { GroundView } from '../art/ground-view.ts';
-import { HEADLAND, homeLayout, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
+import { HEADLAND, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
 import { newPlotPoint, pieceVersion, plotAt } from '../art/plots.ts';
 import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
+import { hewSpot, tarSpot, trestleBlocks } from './rt-spots.ts';
+import { homeFootprints, homeYard, inFootprint, ringSeat, storeRoute, WALL_KEEP } from './rt-home.ts';
+import type { Footprint } from './rt-home.ts';
 import { shownAtFor, shownHex, shownKey } from './explored.ts';
 import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
@@ -50,8 +55,7 @@ const OPEN_STEP = 0.01;
 const COST_BUILT = 400;
 const COST_ROWS = 300;
 const COST_BANK = 6;
-/** How far a figure keeps from a house's wall and from the hull, scene units. */
-const WALL_KEEP = 0.015;
+/** How far a figure keeps from the hull, scene units. */
 const HULL_KEEP = 0.02;
 /** How much wider than that a house, the hull and a thing that stands are when a line round them is sought, scene units (25 cm), so that a line between two points of the search grid never clips a corner. */
 const SEARCH_PAD = 0.0125;
@@ -62,13 +66,6 @@ interface Table {
   places: Map<Doing, FigurePlace>[];
 }
 
-interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly hw: number;
-  readonly hd: number;
-  readonly rotation: number;
-}
 
 export class RtPoses {
   private ground: GroundView | null = null;
@@ -87,7 +84,8 @@ export class RtPoses {
   private siteKeyNow = '';
   private readonly tables = new Map<number, Table>();
   private readonly blocks = new Map<number, { site: SiteWork | null; list: readonly { x: number; y: number; r: number }[] }>();
-  private readonly houses: readonly Rect[];
+  /** The houses at home as drawn (rt-home.ts: the larger of the layout's and the model set's footprints). */
+  private readonly houses: readonly Footprint[];
   private readonly sample = newSample();
   private members: readonly MemberId[] = [];
   /** Each member's last point on a way, for a direction where the view gives none. */
@@ -101,7 +99,7 @@ export class RtPoses {
     this.map = map;
     const site = [map.ark, ...(map.arkFootprint ?? [])].flatMap((h) => [h, ...neighbours(h)]).map((h) => sceneOfMm(rt.centreOf(h)));
     this.siteBox = { x0: Math.min(...site.map((p) => p.x)) - 0.6, y0: Math.min(...site.map((p) => p.z)) - 0.6, x1: Math.max(...site.map((p) => p.x)) + 0.6, y1: Math.max(...site.map((p) => p.z)) + 0.6 };
-    this.houses = homeLayout(map).buildings.map((b) => ({ x: b.x, y: b.y, hw: b.width / 2 + WALL_KEEP, hd: b.depth / 2 + WALL_KEEP, rotation: b.rotation }));
+    this.houses = homeFootprints(map);
     this.pieces = new Uint32Array(map.hexes.length);
   }
 
@@ -332,21 +330,10 @@ export class RtPoses {
 
   /** A member's place at hex `at` for a picture. */
   private placeFor(view: RtView, m: RtViewMember, mi: number, at: number, picture: PlacePicture): { x: number; y: number; rotation: number; move: MotionMove; route: FigurePlace['route']; phase: number } {
-    // Resting at home: seated in the yard on the seats of the evening (they lie clear of the houses of the
-    // model set, which stand on more ground than the layout's own stay places keep clear of).
-    if (picture.kind === 'rest' && at === this.map.home) {
-      const s = homeSeat(this.map, m.id, mi, mi, this.members.length);
-      return { x: s.x, y: s.y, rotation: s.rotation, move: mi % 2 === 0 ? 'sit_a' : 'sit_b', route: null, phase: s.phase };
-    }
-    if (picture.kind === 'seat' && at === this.map.home) {
-      const d = view.disagreement;
-      const couples: MemberId[] | null = d ? [d.a, `${d.a}_wife`, d.b, `${d.b}_wife`] : null;
-      const ring = ringOf(picture.ring, this.members, couples);
-      const k = ring.indexOf(m.id);
-      if (k >= 0) {
-        const s = homeSeat(this.map, m.id, mi, k, ring.length);
-        return { x: s.x, y: s.y, rotation: s.rotation, move: s.move, route: null, phase: s.phase };
-      }
+    // At home every place is on open ground of the yard, clear of the houses as drawn (rt-home.ts).
+    if (at === this.map.home) {
+      const home = this.homePlace(view, m, mi, picture);
+      if (home) return home;
     }
     let show: Doing = picture.kind === 'work' ? picture.show : 'stay';
     // On a field a member who stands stands at its edge, where a farmer works, never on its rows.
@@ -357,11 +344,64 @@ export class RtPoses {
       const c = sceneOfMm(rt.centreOf(at));
       return { x: c.x, y: c.z, rotation: 0, move: 'stand', route: null, phase: 0 };
     }
+    // Hewing beside the log and gathering at the tar's edge (rt-spots.ts), facing the work.
+    if (picture.kind === 'work' && (show === 'hew' || show === 'join') && this.site && this.onSite(at)) {
+      const h = hewSpot(this.site, p.x, p.y);
+      if (h) return { x: h.x, y: h.y, rotation: h.rotation, move: picture.move, route: null, phase: p.phase };
+    }
+    if (picture.kind === 'work' && show === 'gather_tar' && this.isShown(at)) {
+      const gatherers = view.members.filter((o) => o.doing === 'gather_tar' && o.place === at).map((o) => o.id);
+      const t = tarSpot(this.map, at, Math.max(0, gatherers.indexOf(m.id)));
+      if (t) return { x: t.x, y: t.y, rotation: t.rotation, move: picture.move, route: null, phase: p.phase };
+    }
     // Resting at home: seated at one's own place in the yard, the two ways of sitting by turns.
     if (picture.kind === 'rest' || picture.kind === 'seat') return { x: p.x, y: p.y, rotation: p.rotation, move: mi % 2 === 0 ? 'sit_a' : 'sit_b', route: null, phase: p.phase };
     // The movement of the doing (a member who stands at a farmer's place stands); the carrier's to and fro only while storing.
     const move = picture.kind === 'work' ? picture.move : p.move;
     return { x: p.x, y: p.y, rotation: p.rotation, move, route: move === 'carry' ? p.route : null, phase: p.phase };
+  }
+
+  /**
+   * A member's place at home (rt-home.ts): at ease in twos and threes along the house's walls (standing
+   * when staying, seated when resting), in the ring when the family has come together (the talk's ring
+   * of four: the two couples of the disagreement), to and fro along the store's front when storing.
+   */
+  private homePlace(view: RtView, m: RtViewMember, mi: number, picture: PlacePicture): { x: number; y: number; rotation: number; move: MotionMove; route: FigurePlace['route']; phase: number } | null {
+    const phase = (mi * 0.137) % 1;
+    if (picture.kind === 'seat') {
+      const d = view.disagreement;
+      const couples: MemberId[] | null = d ? [d.a, `${d.a}_wife`, d.b, `${d.b}_wife`] : null;
+      const ring = ringOf(picture.ring, this.members, couples);
+      const k = ring.indexOf(m.id);
+      if (k >= 0) {
+        const s = ringSeat(this.map, m.id, mi, k, ring.length);
+        return { x: s.x, y: s.y, rotation: s.rotation, move: s.move, route: null, phase: s.phase };
+      }
+      // Not one of the ring: at ease in the yard.
+      const s = homeYard(this.map, mi);
+      return { x: s.x, y: s.y, rotation: s.rotation, move: 'stand', route: null, phase };
+    }
+    if (picture.kind === 'rest') {
+      const s = homeYard(this.map, mi);
+      return { x: s.x, y: s.y, rotation: s.rotation, move: mi % 2 === 0 ? 'sit_a' : 'sit_b', route: null, phase };
+    }
+    if (picture.show === 'store') {
+      const storers = view.members.filter((o) => o.doing === 'store' && o.place === this.map.home).map((o) => o.id);
+      const route = storeRoute(this.map, Math.max(0, storers.indexOf(m.id)));
+      const a = route[0];
+      const b = route[1];
+      if (a && b) return { x: a.x, y: a.y, rotation: Math.atan2(b.x - a.x, b.y - a.y), move: 'carry', route, phase };
+    }
+    if (picture.show === 'stay') {
+      const s = homeYard(this.map, mi);
+      return { x: s.x, y: s.y, rotation: s.rotation, move: 'stand', route: null, phase };
+    }
+    return null;
+  }
+
+  /** Whether a hex is the building ground (the ark's hex or its footprint). */
+  private onSite(hex: number): boolean {
+    return hex === this.map.ark || (this.map.arkFootprint ?? []).includes(hex);
   }
 
   /** The places of every member at a hex, worked out again only when what they read there changed. */
@@ -429,7 +469,8 @@ export class RtPoses {
     if (hex === this.map.home || hex < 0 || !this.isShown(hex)) return [];
     const hit = this.blocks.get(hex);
     if (hit && hit.site === this.site) return hit.list;
-    const list = this.site ? figureBlocks(this.map, hex, this.site) : [];
+    // A hewing trestle as rounds along its log (rt-spots.ts): its hewers stand beside it.
+    const list = this.site ? (this.onSite(hex) ? trestleBlocks(this.site, figureBlocks(this.map, hex, this.site)) : figureBlocks(this.map, hex, this.site)) : [];
     this.blocks.set(hex, { site: this.site, list });
     return list;
   }
@@ -467,7 +508,11 @@ export class RtPoses {
     this.waysFor = `${this.siteKeyNow}|${this.hull ? 1 : 0}`;
   }
 
-  /** How far to the right of a path the land is open, at every ROOM_STEP from `s0` to `s1` (rt-motion.ts `WayLine.room`). */
+  /**
+   * How far to the right of a path the land is open, at every ROOM_STEP from `s0` to `s1` (rt-motion.ts
+   * `WayLine.room`), as the search sees it (its cost per point of its grid, kept: the search has asked
+   * most of those points already; what a person keeps off is a little wider there, `SEARCH_PAD`).
+   */
   private roomOf(path: Path, s0: number, s1: number): Float32Array {
     const n = Math.max(1, Math.ceil((s1 - s0) / ROOM_STEP) + 1);
     const room = new Float32Array(n);
@@ -475,7 +520,7 @@ export class RtPoses {
     for (let k = 0; k < n; k++) {
       directionAt(path, Math.min(s1, s0 + k * ROOM_STEP), TURN_HALF, at);
       let r = 0;
-      while (r < ROOM_MOST && this.cost(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
+      while (r < ROOM_MOST && this.costFn(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
       room[k] = r;
     }
     return room;
@@ -539,7 +584,7 @@ export class RtPoses {
 
   /** `cost` with houses, the hull and the rounds of things that stand widened by `pad` (for the search). */
   private costAt(x: number, y: number, pad: number): number {
-    for (const r of this.houses) if (inRect(x, y, r, pad)) return COST_BUILT;
+    for (const f of this.houses) if (inFootprint(f, x, y, WALL_KEEP + pad)) return COST_BUILT;
     const hull = this.hull;
     if (hull && x > hull.x0 - pad && x < hull.x1 + pad && y > hull.y0 - pad && y < hull.y1 + pad) return COST_BUILT;
     const hex = hexIndexAt(this.map, x, y);
@@ -571,11 +616,3 @@ function onRows(map: GameMap, x: number, y: number, pad = 0): 'rows' | 'bank' | 
 }
 const rowPoint = newPlotPoint();
 
-/** Whether a point lies inside a (turned) rectangle. */
-function inRect(x: number, y: number, r: Rect, pad: number): boolean {
-  const c = Math.cos(r.rotation);
-  const s = Math.sin(r.rotation);
-  const lx = (x - r.x) * c + (y - r.y) * s;
-  const ly = -(x - r.x) * s + (y - r.y) * c;
-  return Math.abs(lx) < r.hw + pad && Math.abs(ly) < r.hd + pad;
-}
