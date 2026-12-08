@@ -130,10 +130,11 @@ export { skillStatus, stageStatus } from './api.ts';
  * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
  * wayHome, wayBetween, wayTicks) and the engine's id lists (RT_EVENT_IDS, ROLES, MEMBER_DOINGS,
  * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS, FOCUS_REFUSALS, ORDER_KINDS, ORDER_STAGES, ORDER_WAITS,
- * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS). Nothing in it holds
- * or advances a state.
+ * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS, ROLE_NOTES). Nothing
+ * in it holds or advances a state.
  * rtEngine: newRtGame(seed), tick(state), act(state, action), checkOrder(state, member, order),
- * view(state). RtView, the view, holds no hidden value and may be read by every layer.
+ * checkRole(state, member, role, zone), view(state). RtView, the view, holds no hidden value and may
+ * be read by every layer; it has the open alerts (RtViewAlert).
  */
 export { rt, rtEngine } from './rt/index.ts';
 export type {
@@ -148,7 +149,9 @@ export type {
   RtViewMember,
   RtViewOrder,
   RtViewRoutine,
+  RtViewAlert,
   RtRegion,
+  RtAlert,
   RtEvent,
   RtAction,
   RtOrder,
@@ -160,6 +163,7 @@ export type {
   ActResult as RtActResult,
   TickResult as RtTickResult,
   OrderCheck as RtOrderCheck,
+  RoleCheck as RtRoleCheck,
   Point as RtPoint,
   Network as RtNetwork,
   RegionLike as RtRegionLike,
@@ -175,6 +179,7 @@ export type {
   OrderWait as RtOrderWait,
   OrderRefusal as RtOrderRefusal,
   OrderNote as RtOrderNote,
+  RoleNote as RtRoleNote,
   StayStage as RtStayStage,
   GatheringStage as RtGatheringStage,
   RoutineRefusal as RtRoutineRefusal,

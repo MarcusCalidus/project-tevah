@@ -30,12 +30,15 @@ import type { SkillInfo, StageInfo } from '../status.ts';
 import type { DesignValues, Pile } from '../types.ts';
 import { practiceLevel, toolWordOf, unityWordOf } from '../work.ts';
 import { deepFreeze, isProtected } from '../world.ts';
+import { working } from './draft.ts';
+import type { WorkingMember } from './draft.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { setsAway } from './errands.ts';
 import { comfortPossible } from './routine.ts';
 import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
+import { cutOff } from './walk.ts';
 import { stretchLength } from './zones.ts';
 
 /** A member's direct order as the player may see it (rules section 6): what it is and how far it has come. */
@@ -92,6 +95,16 @@ export interface RtViewMember {
   readonly practice: Readonly<Record<PracticeGroup, number>>;
   /** The direct order and how far it has come, or null. */
   readonly order: RtViewOrder | null;
+  /** Step 21: the `threatened` regions the member may enter by the player's yes (rules sections 4 to 6). */
+  readonly consent: readonly RegionId[];
+  /** Step 21: whether the member cannot come home without crossing land that is threatened or unsafe, and waits where they are (rules section 11). */
+  readonly cutOff: boolean;
+}
+
+/** Step 21 (rules sections 11 and 17): an open alert, with the members it concerns (none: it concerns nobody). */
+export interface RtViewAlert {
+  readonly region: RegionId;
+  readonly members: readonly MemberId[];
 }
 
 /**
@@ -110,6 +123,8 @@ export interface RtView {
   readonly complete: boolean;
   readonly members: readonly RtViewMember[];
   readonly regions: readonly { readonly id: RegionId; readonly status: RegionStatus; readonly protected: boolean }[];
+  /** Step 21: the open alerts, in the order of the regions. How long is left of a window is never told here: the calendar tells it (rules section 11). */
+  readonly alerts: readonly RtViewAlert[];
   /** 1 where the hex is explored, by hex index. */
   readonly explored: readonly number[];
   readonly piles: readonly Pile[];
@@ -141,11 +156,11 @@ export interface RtView {
   readonly routine: RtViewRoutine;
   /** Whether talking the open disagreement through can be taken now (decision 173). */
   readonly talkPossible: boolean;
-  /** Where talking it through stands once taken (`called`, `together`), or null. */
+  /** Where talking it through stands once taken (`called`, `together`, `put_off` while a member it calls is cut off), or null. */
   readonly talk: GatheringStage | null;
   /** Whether comforting one another can be taken now: the two seasons after Lamech's death, once. */
   readonly comfortPossible: boolean;
-  /** Where comforting one another stands once taken (`called`, `together`, `done`), or null. */
+  /** Where comforting one another stands once taken (`called`, `together`, `done`, `put_off` while a member is cut off), or null. */
   readonly comfort: GatheringStage | null;
   /** Whether the household is prepared for each topic in this season (yes or no); until when stays hidden. */
   readonly prepared: Readonly<Record<PrepareTopic, boolean>>;
@@ -202,6 +217,7 @@ export function view(state: RtState): RtView {
   const stage = currentStage(state);
   const missing = stage ? designMissingFor(state.design, stage) : [];
   const season = seasonIndexOf(state.tick);
+  const w = working(state);
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -209,7 +225,7 @@ export function view(state: RtState): RtView {
     seasonTicks: ticksIntoSeason(state.tick),
     seasonLength: SEASON_TICKS,
     complete: state.complete,
-    members: state.members.map((m) => ({
+    members: state.members.map((m, k) => ({
       id: m.id,
       point: pointOf(m),
       place: m.where.kind === 'place' ? m.where.hex : null,
@@ -221,8 +237,11 @@ export function view(state: RtState): RtView {
       load: m.load ? { cargo: m.load.cargo, amount: m.load.amount } : null,
       practice: Object.fromEntries(PRACTICE_GROUPS.map((g) => [g, practiceLevel(m.practice[g])])) as Record<PracticeGroup, number>,
       order: orderView(m),
+      consent: [...m.consent],
+      cutOff: cutOff(w, w.members[k] as WorkingMember),
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
+    alerts: state.alerts.map((a) => ({ region: a.region, members: [...a.members] })),
     explored: [...state.explored],
     piles: state.piles.map((p) => ({ hex: p.hex, logs: p.logs, rawTar: p.rawTar })),
     fields: state.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: f.reaped, bundled: f.bundled, household: !map.settlementFields.includes(f.hex) })),

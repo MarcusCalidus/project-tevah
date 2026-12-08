@@ -1,22 +1,22 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
 import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
-import type { FocusRefusal, MemberId, OrderRefusal, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
+import type { FocusRefusal, MemberId, OrderRefusal, RegionId, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
 import { layDown, stateOf, working } from './draft.ts';
-import type { Working } from './draft.ts';
-import { checkOrderIn, errandOf, orderOf } from './errands.ts';
+import type { Working, WorkingMember } from './draft.ts';
+import { checkOrderIn, errandOf, orderOf, orderThreat } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { carryOut } from './members.ts';
 import { headHome, nextStep } from './priority.ts';
 import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
-import type { ActResult, RtAction, RtState } from './types.ts';
-import { openAt } from './walk.ts';
+import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
+import { openFor } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
-import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
+import { isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
 
 /**
  * Carries out one action of the player at once, also while the game is paused (rules section 4).
@@ -44,17 +44,17 @@ export function act(input: RtState, action: RtAction): ActResult {
       return deepFreeze({ ok: true, state: untold.length > 0 ? { ...result.state, finishedUntold: [...state.finishedUntold, ...untold] } : result.state });
     }
     case 'set_role':
-      return deepFreeze(setRole(state, action.member, action.role, action.zone ?? null));
+      return deepFreeze(setRole(state, action.member, action.role, action.zone ?? null, action.confirmed === true));
     case 'set_zone': {
       const member = state.members.find((m) => m.id === action.member);
       if (!member) return deepFreeze(refuse('invalid_value'));
       if (member.role === null) return deepFreeze(refuse('no_role'));
-      return deepFreeze(setRole(state, action.member, member.role, action.zone));
+      return deepFreeze(setRole(state, action.member, member.role, action.zone, action.confirmed === true));
     }
     case 'set_focus':
       return deepFreeze(setFocus(state, action.skill));
     case 'order':
-      return deepFreeze(giveOrder(state, action.member, action.order));
+      return deepFreeze(giveOrder(state, action.member, action.order, action.confirmed === true));
     case 'set_worship':
       return deepFreeze(settled(state, setWorship(state, action.rotation)));
     case 'set_rest':
@@ -102,19 +102,25 @@ function settled(before: RtState, result: { readonly ok: true; readonly state: R
  * the order under way (the member takes the role up again from where they are). A new order replaces
  * the one under way. It waits or begins as `nextStep` finds; a member on a way finishes the stretch
  * first. Sets already paid for at the smith's stay with the member until they are home.
+ * Step 21: an order whose place lies in a `threatened` region not opened for the member (the note
+ * `region_threatened`) is taken only with the player's yes (`confirmed`), which opens that region for
+ * the member (`consent`) while it stays threatened.
  */
-function giveOrder(state: RtState, id: MemberId, given: unknown): ActResult {
+function giveOrder(state: RtState, id: MemberId, given: unknown, confirmed: boolean): ActResult {
   const index = MEMBERS.includes(id) ? state.members.findIndex((m) => m.id === id) : -1;
   if (index < 0) return refuse('invalid_value');
   if (given !== null) {
     const check = checkOrderIn(working(state), id, given);
     if (!check.ok) return refuse(check.reason);
+    if (check.notes.includes('region_threatened') && !confirmed) return refuse('region_threatened');
   }
   const order = given === null ? null : orderOf(given);
   const w = working(state);
   const m = w.members[index];
   if (!m) return refuse('invalid_value');
   if (order === null && m.order === null) return { ok: true, state };
+  const threat = order === null ? null : orderThreat(w, m, order);
+  if (threat !== null) m.consent = withRegion(m.consent, threat);
   m.order = order === null ? null : errandOf(order);
   if (m.where.kind === 'way') m.route = [];
   else carryOut(w, m, nextStep(w, m), false, new Set());
@@ -134,43 +140,91 @@ function setFocus(state: RtState, skill: SkillId | null): ActResult {
 
 const sameZone = (a: Point | null, b: Point | null): boolean => (a === null || b === null ? a === b : a.x === b.x && a.y === b.y);
 
+/** A list of regions with one more, in the order of their ids, each once. */
+function withRegion(list: readonly RegionId[], region: RegionId): RegionId[] {
+  return list.includes(region) ? [...list] : [...list, region].sort();
+}
+
+const sameRegions = (a: readonly RegionId[], b: readonly RegionId[]): boolean => a.length === b.length && a.every((r, k) => r === b[k]);
+
+/**
+ * What a role and its zone come to for a member (rules section 4, step 21): refused, or the zone as it
+ * is set (a farmer without one gets the household's fields: a zone at home's centre) and the
+ * `threatened` regions not opened for the member in which all the zone's land lies, for which the
+ * player's yes is asked (empty when the zone has land elsewhere, or none is threatened).
+ */
+type RoleFinding = { readonly ok: false; readonly reason: RoleRefusal } | { readonly ok: true; readonly zone: Point | null; readonly threat: readonly RegionId[] };
+
+function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Point | null): RoleFinding {
+  const state = w.base;
+  if (role !== null && !ROLES.includes(role)) return { ok: false, reason: 'invalid_value' };
+  if (given !== null && !isZonePoint(given)) return { ok: false, reason: 'invalid_value' };
+  let zone: Point | null = given === null ? null : { x: given.x, y: given.y };
+  if (role === null) return zone === null ? { ok: true, zone, threat: [] } : { ok: false, reason: 'zone_not_used' };
+  const skill = ROLE_SKILL[role];
+  if (skill !== null && !state.learned.includes(skill)) return { ok: false, reason: 'skill_missing' };
+  if (role === 'storekeeper' && !(state.passed.includes('compartments') && stageFinished(state, 'compartments'))) return { ok: false, reason: 'compartments_not_built' };
+  const rule = ROLE_ZONE[role];
+  if (rule === 'none' && zone !== null) return { ok: false, reason: 'zone_not_used' };
+  if (rule === 'needed' && zone === null) return { ok: false, reason: 'zone_needed' };
+  if (rule === 'fields' && zone === null) zone = centreOf(getMap().home);
+  const kind = zoneKindOf(role);
+  if (zone === null || kind === null) return { ok: true, zone, threat: [] };
+  const land = { timber: state.timber, piles: state.piles, explored: state.explored, regions: state.regions };
+  const found = zoneLand(land, kind, zone, openFor(w, m));
+  if (found.shortfall === null) return { ok: true, zone, threat: [] };
+  if (found.shortfall !== 'region_threatened') return { ok: false, reason: found.shortfall };
+  // All that is left lies in threatened regions not opened for the member: those are what the yes is for.
+  const threatened = state.regions.filter((r) => r.status === 'threatened').map((r) => r.id);
+  const opened = zoneLand(land, kind, zone, threatened).land;
+  const regions = getMap().hexes;
+  const threat = threatened.filter((r) => opened.some((h) => regions[h]?.region === r)).sort();
+  return { ok: true, zone, threat };
+}
+
+/**
+ * Step 21 (rules section 4): whether a role and zone can be given to a member, and what the game says
+ * before it is taken: the refusal of `set_role`, or the note `region_threatened` when the zone's land
+ * lies only in a `threatened` region the member is not in (`act` takes it only with `confirmed`).
+ * Pure, and cheap enough for the interface to ask before it sends the role. For `set_zone`, ask with
+ * the member's role.
+ */
+export function checkRole(input: RtState, id: MemberId, role: RoleId | null, zone: Point | null): RoleCheck {
+  const state = owned(input);
+  const w = working(state);
+  const m = MEMBERS.includes(id) ? w.members.find((x) => x.id === id) : undefined;
+  if (!m) return deepFreeze({ ok: false, reason: 'invalid_value' });
+  const found = findRole(w, m, role, zone);
+  if (!found.ok) return deepFreeze({ ok: false, reason: found.reason });
+  return deepFreeze({ ok: true, notes: found.threat.length > 0 ? ['region_threatened'] : [] });
+}
+
 /**
  * Rules section 4: gives a member a role, with its zone, or none (`role: null`, home). Refused when
  * the role's skill is missing (the storekeeper also needs the compartments finished and checked, as
  * tier 1's `store` does), when a role that works in a zone has none (a farmer without one gets the
  * household's fields: a zone at home's centre), when a role that works at the building ground or at
- * home is given one, and when the zone takes in no land of the fitting kind that is explored and
- * neither in an `unsafe` region nor in a `threatened` one the member is not in. A threatened one is
- * refused until step 21 lets the interface ask first.
+ * home is given one, and when the zone takes in no land of the fitting kind that is explored and not
+ * in an `unsafe` region. Step 21: a zone whose land lies only in a `threatened` region the member is
+ * not in is taken only with the player's yes (`confirmed`); otherwise it is refused as
+ * `region_threatened`, and the interface asks first (`checkRole`). The yes opens those regions for
+ * the member (`consent`) while they stay threatened. A new role or zone replaces the yes the member
+ * had: it covered the role or zone it was given for.
  */
-function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point | null): ActResult {
+function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point | null, confirmed: boolean): ActResult {
   const index = MEMBERS.includes(id) ? state.members.findIndex((m) => m.id === id) : -1;
   if (index < 0) return refuse('invalid_value');
-  if (role !== null && !ROLES.includes(role)) return refuse('invalid_value');
-  if (given !== null && !isZonePoint(given)) return refuse('invalid_value');
   const w = working(state);
   const m = w.members[index];
   if (!m) return refuse('invalid_value');
-  let zone: Point | null = given === null ? null : { x: given.x, y: given.y };
-  if (role === null) {
-    if (zone !== null) return refuse('zone_not_used');
-  } else {
-    const skill = ROLE_SKILL[role];
-    if (skill !== null && !state.learned.includes(skill)) return refuse('skill_missing');
-    if (role === 'storekeeper' && !(state.passed.includes('compartments') && stageFinished(state, 'compartments'))) return refuse('compartments_not_built');
-    const rule = ROLE_ZONE[role];
-    if (rule === 'none' && zone !== null) return refuse('zone_not_used');
-    if (rule === 'needed' && zone === null) return refuse('zone_needed');
-    if (rule === 'fields' && zone === null) zone = centreOf(getMap().home);
-    const kind = zoneKindOf(role);
-    if (zone !== null && kind !== null) {
-      const land = zoneLand({ timber: state.timber, piles: state.piles, explored: state.explored, regions: state.regions }, kind, zone, openAt(w, hexOfMember(m)));
-      if (land.shortfall) return refuse(land.shortfall);
-    }
-  }
+  const found = findRole(w, m, role, given);
+  if (!found.ok) return refuse(found.reason);
+  if (found.threat.length > 0 && !confirmed) return refuse('region_threatened');
+  const zone = found.zone;
   // Rules section 6: giving a role ends a direct order under way, also the role the member has.
   const errand = m.order !== null;
-  if (m.role === role && sameZone(m.zone, zone) && !errand) return { ok: true, state };
+  if (m.role === role && sameZone(m.zone, zone) && !errand && sameRegions(m.consent, found.threat)) return { ok: true, state };
+  m.consent = [...found.threat];
   m.order = null;
   const sameTask = m.role === role;
   if (sameTask && m.load !== null) {

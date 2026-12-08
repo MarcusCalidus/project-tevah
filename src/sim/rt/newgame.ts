@@ -77,6 +77,7 @@ export function newRtGame(seed: number): RtState {
       order: null,
       repairs: [],
       lastWarnSeason: g.lastWarnTurn,
+      consent: [],
     })),
     stock: g.stock,
     tools: g.tools,
@@ -85,6 +86,8 @@ export function newRtGame(seed: number): RtState {
     fields: g.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: 0, bundled: 0 })),
     explored: g.explored,
     regions: g.regions.map((r) => regionOf(r, season)),
+    // Tier 1's new game has no region threatened, so no alert is open.
+    alerts: [],
     violence: g.violence,
     namedEvents: g.namedEvents,
     unity: g.unity,

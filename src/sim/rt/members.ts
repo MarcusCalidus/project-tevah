@@ -117,13 +117,13 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
 /** One tick of walking for a member on a way, and what happens when they arrive. */
 function moveOn(w: Working, m: WorkingMember): void {
   const result = walkTick(w, m);
-  // Held on a stretch closed at both ends: `doing` keeps what they walk for, so that the walk goes on
-  // when a way opens; `why` says that they stand.
+  // Held on a stretch closed at both ends (cut off, rules section 11): `doing` keeps what they walk
+  // for, so that the walk goes on when a way opens; `why` says that they stand.
   if (result === 'held') {
-    m.why = 'no_way_out';
+    m.why = 'cut_off';
     return;
   }
-  if (m.why === 'no_way_out') m.why = null;
+  if (m.why === 'cut_off') m.why = null;
   if (m.doing === 'walk_to_pile' || m.doing === 'carry') m.job = { ...m.job, walkTicks: m.job.walkTicks + 1 };
   if (result === 'walking') return;
   if (result === 'stopped') {

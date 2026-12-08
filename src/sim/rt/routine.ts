@@ -20,7 +20,7 @@ import type { Mutable, Working, WorkingMember } from './draft.ts';
 import { farthestTicks } from './network.ts';
 import { seasonIndexOf } from './time.ts';
 import type { RtEvent, RtGathering, RtMember, RtRoutine, RtState, RtWorship } from './types.ts';
-import { networkFor, ticksTo } from './walk.ts';
+import { cutOff, networkFor, ticksTo } from './walk.ts';
 
 /*
  * Rules section 7, with the lead's reading of 2026-12-08: the household's standing routine. At the
@@ -54,14 +54,18 @@ export function couplesOf(d: Pick<Disagreement, 'a' | 'b'>): MemberId[] {
   return [d.a, `${d.a}_wife`, d.b, `${d.b}_wife`] as MemberId[];
 }
 
+/** Whether a talk or a comfort, once taken, calls the members it concerns now: not when done, nor while put off (a member it calls is cut off). */
+const calling = (g: RtGathering | null): g is RtGathering => g !== null && (g.stage === 'called' || g.stage === 'together');
+
 /**
  * Whether comforting (everybody) or talking (the two couples) calls a member home, and whether they
  * sit together already. Comforting comes first (rules section 5). This is the one place that tells
  * the members a talk calls from everybody: `gatheringUnderWay` asks for any talk or comfort at all.
+ * One that is put off calls nobody (step 21, rules section 11).
  */
 export function gatheringFor(state: Pick<RtState, 'comfort' | 'talk' | 'disagreement'>, id: MemberId): { readonly kind: 'comfort' | 'talk'; readonly together: boolean } | null {
-  if (state.comfort && state.comfort.stage !== 'done') return { kind: 'comfort', together: state.comfort.stage === 'together' };
-  if (state.talk && state.disagreement && couplesOf(state.disagreement).includes(id)) return { kind: 'talk', together: state.talk.stage === 'together' };
+  if (calling(state.comfort)) return { kind: 'comfort', together: state.comfort.stage === 'together' };
+  if (calling(state.talk) && state.disagreement && couplesOf(state.disagreement).includes(id)) return { kind: 'talk', together: state.talk.stage === 'together' };
   return null;
 }
 
@@ -70,9 +74,9 @@ export function onErrand(m: Pick<RtMember, 'order'>): boolean {
   return m.order !== null && m.order.stage !== 'waiting';
 }
 
-/** Whether a talk or a comfort is under way (taken and not over). */
+/** Whether a talk or a comfort is under way (taken, not over, and not put off: one put off holds nobody). */
 export function gatheringUnderWay(state: Pick<RtState, 'talk' | 'comfort'>): boolean {
-  return state.talk !== null || (state.comfort !== null && state.comfort.stage !== 'done');
+  return calling(state.talk) || calling(state.comfort);
 }
 
 /** The ticks a member takes to walk home from where they are, at their pace (loaded if they carry); null where no way leads home. */
@@ -114,10 +118,14 @@ export function nextFallow(t: number): number {
   return season + ((fallow - (season % SEASONS_PER_YEAR) + SEASONS_PER_YEAR) % SEASONS_PER_YEAR);
 }
 
-/** Whether some member has no way home now (rules sections 7 and 11: cut off from home). */
-function someoneCutOff(state: RtState): boolean {
+/** Whether one of the members `ids` (everybody when null) has no way home now (rules sections 7 and 11: cut off). */
+function someoneCutOff(state: RtState, ids: readonly MemberId[] | null = null): boolean {
+  const home = getMap().home;
+  // A member at home is never cut off: the network is made from home.
+  const away = state.members.filter((m) => (ids === null || ids.includes(m.id)) && !(m.where.kind === 'place' && m.where.hex === home));
+  if (away.length === 0) return false;
   const w = working(state);
-  return w.members.some((m) => ticksHome(w, m) === null);
+  return w.members.some((m) => away.some((a) => a.id === m.id) && cutOff(w, m));
 }
 
 /** The entry of the rotation the next evening takes, and the rotation's place moved on; null when none is arranged. */
@@ -214,6 +222,18 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
   let { talk, comfort, disagreement, talked } = state;
   const allHome = state.members.every(isHome);
 
+  // Step 21 (rules section 11, one rule for every walk with no way home): a talk or a comfort that
+  // calls a member who is cut off is put off: nobody is called or held for it, and it is called again
+  // as soon as every member it calls has a way home.
+  if (comfort?.stage === 'called' || comfort?.stage === 'put_off') {
+    const stage = someoneCutOff(state) ? 'put_off' : 'called';
+    if (stage !== comfort.stage) comfort = { stage, ends: -1 };
+  }
+  if ((talk?.stage === 'called' || talk?.stage === 'put_off') && disagreement) {
+    const stage = someoneCutOff(state, couplesOf(disagreement)) ? 'put_off' : 'called';
+    if (stage !== talk.stage) talk = { stage, ends: -1 };
+  }
+
   // Comforting one another (decision 173): two seasons together, counted from when the last one is home.
   // Neither it nor a talk begins during an evening or its rest: all eight are at the evening then.
   const atEvening = r.stay === 'evening' || r.stay === 'rest';
@@ -231,7 +251,7 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
       talked = true;
     }
   }
-  const busy = (comfort !== null && comfort.stage !== 'done') || talk !== null;
+  const busy = calling(comfort) || calling(talk);
 
   // The coming home (the lead's decision of 2026-12-08, third review of step 20). The calendar is fixed
   // and always there: a coming home on it (or at the `fallow` a put-off one was moved to) is called on

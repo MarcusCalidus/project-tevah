@@ -43,6 +43,7 @@ import type { Params } from '../types.ts';
 import { unityWordOf } from '../work.ts';
 import { clone, deepFreeze, owned } from '../world.ts';
 import type { Draft } from '../world.ts';
+import { alertsAfter, inDanger } from './danger.ts';
 import { currentOf } from './stages.ts';
 import { seasonIndexOf, seasonOfTick } from './time.ts';
 import type { RtEvent, RtRegion, RtState, TickResult } from './types.ts';
@@ -196,6 +197,7 @@ function end(state: RtState): TickResult {
       const chance = (state.violence / 100) * def.weight * THREAT_FACTOR;
       const threatened = draw(seed, turn, 'region_threat', k) < chance;
       if (!named && !threatened) return { ...r };
+      // Whether the alert concerns anybody is filled in below, once every region has changed.
       events.push({ id: 'region_threatened', params: { region: r.id } });
       return { id: r.id, status: 'threatened', changeAt: turn + THREAT_WINDOW_SEASONS, named };
     }
@@ -225,7 +227,24 @@ function end(state: RtState): TickResult {
     s.unity = Math.max(0, s.unity - neighbourLoss);
     if (s.unity <= UNITY_LOST_AT) return fail('unity_lost');
   }
-  // Step 21 adds here: the safety check (`member_in_danger`).
+  // Step 21: the alerts (rules section 11): one for each region that has just become threatened, with
+  // the members it concerns, worked out once, now; open while the region stays threatened. The event
+  // says whether it concerns anybody (the game pauses on it only then, rules section 15).
+  const alerts = alertsAfter(state, s.regions);
+  s.alerts = alerts.map((a) => ({ region: a.region, members: [...a.members] }));
+  for (const [k, e] of events.entries()) {
+    if (e.id !== 'region_threatened') continue;
+    const alert = alerts.find((a) => a.region === e.params.region);
+    events[k] = { id: e.id, params: { region: e.params.region as RegionId, concerns: (alert?.members.length ?? 0) > 0 } };
+  }
+  // The safety check (rules section 11): a member inside a region at the moment it becomes unsafe.
+  // As tier 1: the first such member in the household's order, the region they are in, and how many.
+  const danger = inDanger(state, state.regions, s.regions);
+  const first = danger[0];
+  if (first) return fail('member_in_danger', { member: first.member, region: first.region, count: danger.length });
+  // A yes for a threatened region ends when it stops being threatened (rules section 5).
+  const threatened = new Set(s.regions.filter((r) => r.status === 'threatened').map((r) => r.id));
+  for (const m of s.members) if (m.consent.some((r) => !threatened.has(r))) m.consent = m.consent.filter((r) => threatened.has(r));
   s.violence = Math.round(Math.min(VIOLENCE_MAX, VIOLENCE_START + VIOLENCE_RISE * (turn + 1)) * 100) / 100;
 
   // Step 5: forests grow (tier 1 section 10, decision 54: up to half of the full amount; above it, none).

@@ -6,6 +6,7 @@ import { markExplored, networkOf } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import { wayBetween } from './network.ts';
 import type { Network } from './network.ts';
+import type { RtMember } from './types.ts';
 import { hexOfMember, stretchLength } from './zones.ts';
 
 /*
@@ -60,18 +61,21 @@ export function exploreFrom(w: Working, hex: number): void {
 }
 
 /**
- * Rules sections 3 and 5: the `threatened` regions opened for a member standing in `hex`: their own
- * region while it is threatened, so that they can come out. Step 21 adds a region the player sent
- * the member into after being asked.
+ * Rules sections 3 and 5: the `threatened` regions opened for a member: their own region (the one of
+ * the hex they are in) while it is threatened, so that they can come out, and every threatened region
+ * the player sent them into after being asked (`consent`, step 21). In the order of the regions' ids.
  */
-export function openAt(w: Working, hex: number): RegionId[] {
-  const region = getMap().hexes[hex]?.region;
-  return region !== undefined && w.status[region] === 'threatened' ? [region] : [];
+export function openFor(w: Pick<Working, 'status'>, m: Pick<RtMember, 'where' | 'consent'>): RegionId[] {
+  const out: RegionId[] = [];
+  const own = getMap().hexes[hexOfMember(m)]?.region;
+  if (own !== undefined && w.status[own] === 'threatened') out.push(own);
+  for (const r of m.consent) if (w.status[r] === 'threatened' && !out.includes(r)) out.push(r);
+  return out.sort();
 }
 
 /** Rules sections 3 and 5: the network of ways a member uses from where they stand. */
 export function networkFor(w: Working, m: WorkingMember): Network {
-  return networkOf(w, openAt(w, hexOfMember(m)));
+  return networkOf(w, openFor(w, m));
 }
 
 /** Whether the land of a hex is closed to a member: an `unsafe` region, or a `threatened` one not opened for them. */
@@ -80,7 +84,19 @@ export function closedFor(w: Working, m: WorkingMember, hex: number): boolean {
   if (region === undefined) return true;
   const status = w.status[region];
   if (status === 'unsafe') return true;
-  return status === 'threatened' && !openAt(w, hexOfMember(m)).includes(region);
+  return status === 'threatened' && !openFor(w, m).includes(region);
+}
+
+/**
+ * Rules section 11, "Cut off": whether a member cannot come home without crossing land that is
+ * `threatened` (and not opened for them) or `unsafe`: no way of their network reaches where they are;
+ * on a way, neither end of the stretch (a member turns round where the stretch ahead is closed). The
+ * one test for every walk that has no way home (priority.ts, routine.ts).
+ */
+export function cutOff(w: Working, m: WorkingMember): boolean {
+  const net = networkFor(w, m);
+  if (m.where.kind === 'place') return (net.cost[m.where.hex] as number) < 0;
+  return (net.cost[m.where.to] as number) < 0 && (net.cost[m.where.from] as number) < 0;
 }
 
 /** The hex a walk leads to: the end of the route, or the end of the stretch when the route is empty. */
@@ -149,8 +165,11 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
     const way = wayBetween(net, m.where.hex, target);
     return way ? ticksAlong(way, 0, loaded) : null;
   }
-  const way = wayBetween(net, m.where.to, target);
-  return way ? ticksAlong([m.where.from, ...way], m.where.mm, loaded) : null;
+  let { from, to, mm } = m.where;
+  // Where the stretch ahead is closed to them they turn round on it (`walkTick`), and walk from `from`.
+  if (closedFor(w, m, to) && !closedFor(w, m, from)) [from, to, mm] = [to, from, stretchLength(from, to) - mm];
+  const way = wayBetween(net, to, target);
+  return way ? ticksAlong([from, ...way], mm, loaded) : null;
 }
 
 /**
@@ -172,8 +191,9 @@ export function walkTick(w: Working, m: WorkingMember): 'walking' | 'arrived' | 
   let { from, to, mm } = m.where;
   // Both ends closed: a member who was inside a region when it became threatened and is still inside
   // now that it is unsafe. Turning round would only turn them back again on the next tick, so they
-  // stand where they are until a way opens. Step 21's safety check (member_in_danger) fails the
-  // season when the region becomes unsafe, so this is not seen in play once that check exists.
+  // stand where they are until a way opens (cut off). Step 21's safety check (member_in_danger)
+  // fails the season at which the region becomes unsafe with a member inside, so only a state built
+  // by a test reaches this.
   if (closedFor(w, m, to) && closedFor(w, m, from)) return 'held';
   if (closedFor(w, m, to)) {
     const target = targetOf(m);

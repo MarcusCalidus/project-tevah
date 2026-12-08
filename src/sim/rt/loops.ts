@@ -12,7 +12,7 @@ import { loadSize } from './labour.ts';
 import { wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
-import { networkFor, openAt, targetOf } from './walk.ts';
+import { networkFor, openFor, targetOf } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
 import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 
@@ -55,15 +55,16 @@ function zoneState(w: Working) {
 
 /**
  * Whether a member's own hex is land of the zone, without working the whole zone out: within the
- * reach, explored, and in a region that is neither `unsafe` nor `threatened` unless it is theirs. A
- * quick test for the member who goes on working where they stand.
+ * reach, explored, and in a region that is neither `unsafe` nor `threatened` unless it is opened for
+ * them (theirs, or one they were sent into). A quick test for the member who goes on working where
+ * they stand.
  */
-function standsInZone(w: Working, hex: number, kind: 'wood' | 'tar', point: Point): boolean {
+function standsInZone(w: Working, m: WorkingMember, hex: number, kind: 'wood' | 'tar', point: Point): boolean {
   const map = getMap();
   const h = map.hexes[hex];
   if (!h || w.explored[hex] !== 1) return false;
   const status = w.status[h.region];
-  if (status === 'unsafe' || (status === 'threatened' && !openAt(w, hex).includes(h.region))) return false;
+  if (status === 'unsafe' || (status === 'threatened' && !openFor(w, m).includes(h.region))) return false;
   if (kind === 'wood') return h.terrain === 'forest' && withinReach(hex, point, WOOD_ZONE_REACH_MM);
   const group = tarGroups().find((g) => g.includes(hex));
   return group !== undefined && group.some((p) => withinReach(p, point, TAR_ZONE_REACH_MM));
@@ -262,8 +263,8 @@ export function decide(w: Working, m: WorkingMember): Step {
 function feller(w: Working, m: WorkingMember, here: number): Step {
   const point = m.zone;
   if (!point) return idle('no_timber');
-  if (standsInZone(w, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
-  const zone = zoneLand(zoneState(w), 'wood', point, openAt(w, here));
+  if (standsInZone(w, m, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
+  const zone = zoneLand(zoneState(w), 'wood', point, openFor(w, m));
   if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_timber');
   if (zone.shortfall) return lastLine(m, 'no_timber');
   const timber = zone.land.filter((h) => (w.timber[h] ?? 0) > PRODUCED_MIN);
@@ -279,7 +280,7 @@ function feller(w: Working, m: WorkingMember, here: number): Step {
 function hauler(w: Working, m: WorkingMember, here: number): Step {
   let within: readonly number[] | null = null;
   if (m.zone) {
-    const zone = zoneLand(zoneState(w), 'piles', m.zone, openAt(w, here));
+    const zone = zoneLand(zoneState(w), 'piles', m.zone, openFor(w, m));
     if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_pile');
     within = zone.land;
   }
@@ -290,8 +291,8 @@ function hauler(w: Working, m: WorkingMember, here: number): Step {
 function tarGatherer(w: Working, m: WorkingMember, here: number): Step {
   const point = m.zone;
   if (!point) return idle('no_way');
-  if (standsInZone(w, here, 'tar', point)) return work('gather_tar');
-  const zone = zoneLand(zoneState(w), 'tar', point, openAt(w, here));
+  if (standsInZone(w, m, here, 'tar', point)) return work('gather_tar');
+  const zone = zoneLand(zoneState(w), 'tar', point, openFor(w, m));
   if (zone.shortfall) return shortfallStep(zone.shortfall, 'no_way');
   const nearest = nearestByWay(w, m, here, zone.land);
   return nearest === null ? idle('no_way') : go(nearest, 'walk_to_work');
@@ -372,7 +373,7 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
   const point = m.zone;
   if (!point) return idle('fields_need_nothing');
-  const zone = zoneLand(zoneState(w), 'fields', point, openAt(w, here));
+  const zone = zoneLand(zoneState(w), 'fields', point, openFor(w, m));
   if (zone.shortfall) return shortfallStep(zone.shortfall, 'fields_need_nothing');
   const fields = zone.land.map((h) => fieldAt(w, h)).filter((f): f is RtField => f !== undefined);
   const nearestOf = (list: readonly RtField[]) => nearestByWay(w, m, here, list.map((f) => f.hex));

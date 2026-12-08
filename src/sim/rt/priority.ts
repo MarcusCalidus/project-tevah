@@ -6,7 +6,7 @@ import { errandStep } from './errands.ts';
 import { decide, go, idle, stay } from './loops.ts';
 import type { Step, StayDoing } from './loops.ts';
 import { gatheringFor, homeReach, onErrand, ticksHome } from './routine.ts';
-import { targetOf, ticksTo } from './walk.ts';
+import { cutOff, targetOf, ticksTo } from './walk.ts';
 import { hexOfMember } from './zones.ts';
 
 /*
@@ -87,7 +87,7 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
         return idle('called_home', true);
       }
       const ticks = ticksHome(w, m);
-      // With no way home they wait where they are (`carryOut` finds no way), and the evening is put off.
+      // With no way home they are cut off: they wait where they are (`nextStep`), and the evening is put off.
       if (ticks === null || t + ticks >= r.callDue) return go(home, 'walk_home', 'called_home');
       const step = decideBy(w, m, r.callDue);
       return step.kind === 'go' && step.target !== home && !backBy(w, m, step, r.callDue) ? go(home, 'walk_home', 'called_home') : step;
@@ -96,7 +96,8 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
       // Rules section 7: while a member has no way home the evening is put off, and nobody is held.
       return null;
     case 'none': {
-      if (r.rotation.length === 0 && !r.rest) return null;
+      // As routine.ts calls a date: an evening arranged, rest days on, or an evening put off still waiting.
+      if (r.rotation.length === 0 && !r.rest && r.evening === null) return null;
       const due = r.dueSeason * SEASON_TICKS;
       if (due - w.base.tick > 2 * homeReach(w, m)) return null;
       const step = decideBy(w, m, due);
@@ -115,6 +116,19 @@ export function nextStep(w: Working, m: WorkingMember): Step {
     if (m.order?.stage === 'waiting' && m.order.waits !== 'family_home') m.order = { ...m.order, waits: 'family_home' };
     return stay(r.stay === 'evening' ? 'worship' : 'rest');
   }
+  // Rules section 11, "Cut off" (step 21): a member who cannot come home without crossing land that is
+  // threatened or unsafe waits where they are, in safety. What comes first is decided as for anybody;
+  // work at this place (a feller whose zone is here) or time at it (a warning) goes on, and anything
+  // that would walk them away waits, with the load kept. They come home unasked when a way is open: the
+  // step below is a walk home then. A coming home, a talk or a comfort that calls them is put off
+  // meanwhile, and nobody is held for it (routine.ts).
+  const off = cutOff(w, m);
+  const step = below(w, m, here);
+  return off && step.kind !== 'work' && step.kind !== 'stay' ? idle('cut_off') : step;
+}
+
+/** `nextStep` from comforting down: what calls a member who is not at the evening or the rest. */
+function below(w: Working, m: WorkingMember, here: number): Step {
   // 3 and 4. Comforting, then talking, for the members they call (comfort: everybody; a talk: the
   // two couples). They end an errand's time there (the warning is cut short); an errand still on its
   // way goes back to waiting. A member a talk does not call goes on with an errand under way during

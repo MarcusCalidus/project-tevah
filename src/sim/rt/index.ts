@@ -21,13 +21,14 @@ import {
   ORDER_REFUSALS,
   ORDER_STAGES,
   ORDER_WAITS,
+  ROLE_NOTES,
   ROLE_REFUSALS,
   ROLES,
   ROUTINE_REFUSALS,
   RT_EVENT_IDS,
   STAY_STAGES,
 } from '../ids.ts';
-import { act } from './act.ts';
+import { act, checkRole } from './act.ts';
 import { checkOrder } from './errands.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
@@ -53,12 +54,14 @@ export type {
   RtWorship,
   RtRoutine,
   RtGathering,
+  RtAlert,
   ActRefusal,
   ActResult,
   TickResult,
   OrderCheck,
+  RoleCheck,
 } from './types.ts';
-export type { RtView, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
+export type { RtView, RtViewAlert, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
 export type {
@@ -74,6 +77,7 @@ export type {
   OrderWait,
   OrderRefusal,
   OrderNote,
+  RoleNote,
   StayStage,
   GatheringStage,
   RoutineRefusal,
@@ -92,7 +96,8 @@ export type {
  *   FOCUS_REFUSALS (why a skill cannot be the focus); step 20: ORDER_KINDS, ORDER_STAGES (how far an
  *   order has come), ORDER_WAITS (why it waits), ORDER_REFUSALS, ORDER_NOTES (what is said before an
  *   order is taken), STAY_STAGES (where the coming home stands), GATHERING_STAGES (talking,
- *   comforting) and ROUTINE_REFUSALS.
+ *   comforting) and ROUTINE_REFUSALS; step 21: ROLE_NOTES (what is said before a role or zone is
+ *   taken).
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -124,6 +129,7 @@ export const rt = Object.freeze({
   STAY_STAGES,
   GATHERING_STAGES,
   ROUTINE_REFUSALS,
+  ROLE_NOTES,
 });
 
 /**
@@ -135,7 +141,9 @@ export const rt = Object.freeze({
  *   a design change, a member's role and zone, the skill in focus, a direct order, the routine
  *   (the worship evening's rotation, rest days, talking a disagreement through, comforting).
  * - checkOrder(state, member, order): pure; whether a direct order can be given (or its refusal) and
- *   the notes to say before it is taken (decision 64). The controller asks it for the interface.
+ *   the notes to say before it is taken (decision 64; step 21: `region_threatened`, when it is taken
+ *   only with the player's yes, `confirmed`). The controller asks it for the interface.
+ * - checkRole(state, member, role, zone): pure; step 21: the same for a role and its zone.
  * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen.
  */
-export const rtEngine = Object.freeze({ newRtGame, tick, act, checkOrder, view });
+export const rtEngine = Object.freeze({ newRtGame, tick, act, checkOrder, checkRole, view });

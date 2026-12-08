@@ -16,6 +16,7 @@ import type {
   RegionId,
   RegionStatus,
   RoleId,
+  RoleNote,
   RoleRefusal,
   RoutineRefusal,
   RtEventId,
@@ -132,6 +133,24 @@ export interface RtMember {
    * same season").
    */
   readonly lastWarnSeason: number;
+  /**
+   * Step 21 (rules sections 4 to 6): the `threatened` regions the player sent this member into after
+   * being asked (a role, a zone or an order given with `confirmed`). The member has ways into and out
+   * of them while they stay threatened; the yes covers that one threat and ends when the region stops
+   * being threatened, when the member is given another role or zone, and on a recall.
+   */
+  readonly consent: readonly RegionId[];
+}
+
+/**
+ * Step 21 (rules section 11): an open alert: a region that became `threatened`, and the members it
+ * concerns, worked out once, at the season's end at which it became threatened (`danger.ts`). It stays
+ * open while the region is threatened.
+ */
+export interface RtAlert {
+  readonly region: RegionId;
+  /** In the household's order; empty when the alert concerns nobody. */
+  readonly members: readonly MemberId[];
 }
 
 /** One entry of the worship evening's rotation (rules section 7): a format, and for `prepare` its topic. */
@@ -239,8 +258,8 @@ export interface RtRegion {
  * load, fields with their reaped and bundled crop, the two seasons named by their index in place of
  * the two turns, and no report.
  *
- * Step 20 adds the standing routine and what unity counts at a season's end. Left out until step 21
- * adds them: the alert, the recall and the consent to a threatened region.
+ * Step 20 adds the standing routine and what unity counts at a season's end; step 21 the alerts, each
+ * member's yes for a threatened region (`consent`) and the recall.
  */
 export interface RtState {
   /** Campaign seed: drives every random draw (rules section 16). */
@@ -268,6 +287,8 @@ export interface RtState {
   /** 1 where the hex is explored, by hex index. */
   readonly explored: readonly number[];
   readonly regions: readonly RtRegion[];
+  /** Step 21: the open alerts, one for each `threatened` region, in the order of the regions. */
+  readonly alerts: readonly RtAlert[];
   /** The world's violence level (tier 1 section 11). Hidden. */
   readonly violence: number;
   /** How many of the named events have happened (0 to 4). */
@@ -335,10 +356,14 @@ export type TickResult =
  * - `set_design`: a design change (tier 1 section 8).
  * - `set_role`: gives a member a role, with its zone where the role works in one (`zone` may be left
  *   out for a hauler, and for a farmer, who then gets the household's fields); `role: null` sends the
- *   member home.
- * - `set_zone`: moves the zone of the member's role; `null` takes it away where the role allows that.
+ *   member home. `confirmed`: the player's yes for a zone whose land lies in a `threatened` region
+ *   (step 21; the interface asks when `checkRole` gives the note `region_threatened`).
+ * - `set_zone`: moves the zone of the member's role; `null` takes it away where the role allows that;
+ *   `confirmed` as for `set_role`.
  * - `set_focus`: the skill in focus, or none (rules section 7, tier 1 section 6).
- * - `order`: a direct order for a member (rules section 6), or `null` to end the one under way.
+ * - `order`: a direct order for a member (rules section 6), or `null` to end the one under way;
+ *   `confirmed`: the player's yes for a place in a `threatened` region (step 21; the interface asks
+ *   when `checkOrder` gives the note `region_threatened`).
  * - `set_worship`: the worship evening's rotation; an empty list: not arranged (rules section 7).
  * - `set_rest`: rest days on or off.
  * - `talk`: takes the offer to talk the open disagreement through; `comfort`: takes the offer to
@@ -346,10 +371,10 @@ export type TickResult =
  */
 export type RtAction =
   | { readonly type: 'set_design'; readonly section: SectionId; readonly values: SectionValues }
-  | { readonly type: 'set_role'; readonly member: MemberId; readonly role: RoleId | null; readonly zone?: Point | null }
-  | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null }
+  | { readonly type: 'set_role'; readonly member: MemberId; readonly role: RoleId | null; readonly zone?: Point | null; readonly confirmed?: boolean }
+  | { readonly type: 'set_zone'; readonly member: MemberId; readonly zone: Point | null; readonly confirmed?: boolean }
   | { readonly type: 'set_focus'; readonly skill: SkillId | null }
-  | { readonly type: 'order'; readonly member: MemberId; readonly order: RtOrder | null }
+  | { readonly type: 'order'; readonly member: MemberId; readonly order: RtOrder | null; readonly confirmed?: boolean }
   | { readonly type: 'set_worship'; readonly rotation: readonly RtWorship[] }
   | { readonly type: 'set_rest'; readonly on: boolean }
   | { readonly type: 'talk' }
@@ -366,3 +391,9 @@ export type ActResult = { readonly ok: true; readonly state: RtState } | { reado
  * before it takes the order.
  */
 export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[] } | { readonly ok: false; readonly reason: OrderRefusal };
+
+/**
+ * Result of `checkRole` (step 21, rules section 4): the refusal, or the notes the game says before
+ * it takes the role or zone (`region_threatened`: it is taken only with the player's yes).
+ */
+export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[] } | { readonly ok: false; readonly reason: RoleRefusal };
