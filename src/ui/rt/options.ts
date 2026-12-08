@@ -18,7 +18,7 @@ export interface OptionsDeps {
   /** Whether the sound is on (the title's switch, handed through: the sound itself is step 30's). */
   readonly sound: boolean;
   onSound(on: boolean): void;
-  /** Whether narration is on, and its switch (decisions 164 and 177): shown only where the page hands it in. */
+  /** Whether narration is on, and its switch (decisions 164 and 177): shown only where the shell hands it in (something can be spoken). */
   readonly narration?: boolean;
   onNarration?(on: boolean): void;
   /** Sets the language (and stores the option); the shell draws again afterwards. */
@@ -98,18 +98,24 @@ export function mountOptions(host: HTMLElement, deps: OptionsDeps): Mounted {
     if (onNarration) {
       const panel = el('div', 'aside-panel rt-option');
       panel.dataset['option'] = 'narration';
+      const line = el('p', 'rt-option-line', 'ui.rt.options.narration_line');
+      line.id = 'option-line-narration';
       const toggle = el('button', 'aside-button rt-switch');
       toggle.type = 'button';
       toggle.setAttribute('role', 'switch');
       toggle.setAttribute('aria-checked', String(narration));
+      toggle.setAttribute('aria-describedby', line.id);
       toggle.dataset['role'] = 'option-narration';
-      toggle.append(el('span', 'rt-switch-name', 'ui.rt.options.narration'), el('span', 'rt-switch-state', narration ? 'ui.plan.on' : 'ui.plan.off'));
+      // The state word is seen; a screen reader hears the state from `aria-checked`, not the word as well.
+      const state = el('span', 'rt-switch-state', narration ? 'ui.plan.on' : 'ui.plan.off');
+      state.setAttribute('aria-hidden', 'true');
+      toggle.append(el('span', 'rt-switch-name', 'ui.rt.options.narration'), state);
       toggle.addEventListener('click', () => {
         narration = !narration;
         onNarration(narration);
         render();
       });
-      panel.append(toggle);
+      panel.append(toggle, line);
       body.append(panel);
     }
     root.replaceChildren(head, body);

@@ -61,6 +61,11 @@ export interface NarrationVoice {
 
 /** The narration's own switch, as the options screen uses it (decision 164: "a dedicated Narration On/Off switch"). */
 export interface NarrationSwitch {
+  /**
+   * Whether anything can be spoken: the engine's voice for narration was handed in and at least one scene has a clip in one language.
+   * While nothing can, the switch is not offered (a switch for a voice the game does not have would say "On" for nothing).
+   */
+  available(): boolean;
   enabled(): boolean;
   setEnabled(on: boolean): void;
 }
@@ -71,6 +76,8 @@ export interface NarrationOptions {
   readonly store: (on: boolean) => void;
   /** The language in use now. */
   readonly language: () => NarrationLanguage;
+  /** Whether the sound's own switch is on: with the sound off, narration neither speaks nor fetches, whatever its own switch says. */
+  readonly soundOn: () => boolean;
   /** Fetches a file from the game's own address (`loadBytes`). */
   readonly load: Load;
   /** The engine's voice for narration; none yet (see above). Without it nothing is fetched. */
@@ -104,7 +111,9 @@ export function createNarration(options: NarrationOptions): Narration {
   /** The scenes spoken while they stood: one is spoken once while it stands. */
   const spoken = new Set<string>();
 
-  const addressOf = (scene: string): string | undefined => (on && options.voice ? clipFor(scene, options.language(), clips) : undefined);
+  const available = options.voice !== undefined && Object.keys(clips).some((scene) => (['en', 'de'] as const).some((language) => clipFor(scene, language, clips) !== undefined));
+  const heard = (): boolean => on && options.soundOn();
+  const addressOf = (scene: string): string | undefined => (heard() && options.voice ? clipFor(scene, options.language(), clips) : undefined);
   const fetchOf = (address: string): Promise<ArrayBuffer | null> => {
     const known = arriving.get(address);
     if (known) return known;
@@ -118,7 +127,7 @@ export function createNarration(options: NarrationOptions): Narration {
   };
   const speak = (scene: string, address: string): void => {
     const bytes = arrived.get(address);
-    if (!bytes || !options.voice || !on || !standing.includes(scene) || spoken.has(scene)) return;
+    if (!bytes || !options.voice || !heard() || !standing.includes(scene) || spoken.has(scene)) return;
     spoken.add(scene);
     speaking = scene;
     void options.voice.play(bytes.slice(0)).finally(() => {
@@ -127,6 +136,7 @@ export function createNarration(options: NarrationOptions): Narration {
   };
 
   return {
+    available: () => available,
     enabled: () => on,
     setEnabled(next) {
       if (next === on) return;
@@ -146,7 +156,8 @@ export function createNarration(options: NarrationOptions): Narration {
     show(texts) {
       standing = texts;
       for (const scene of [...spoken]) if (!texts.includes(scene)) spoken.delete(scene);
-      if (speaking !== null && !texts.includes(speaking)) {
+      // Its text has gone, or the sound was turned off: what speaks stops.
+      if (speaking !== null && (!texts.includes(speaking) || !heard())) {
         speaking = null;
         options.voice?.stop();
       }

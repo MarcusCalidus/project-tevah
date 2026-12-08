@@ -120,6 +120,7 @@ function rtSound(storage: () => OptionsStorage | undefined): { readonly sound: S
     enabled: narrationIsOn(options),
     store: (on) => writeOptions(storage(), { narration: on }),
     language: () => (getLanguage() === 'de' ? 'de' : 'en'),
+    soundOn: () => sound.enabled(),
     load: (address) => (fetched.push(address), loadBytes(address)),
   });
   let said: RtSoundSituation | undefined;
@@ -131,6 +132,11 @@ function rtSound(storage: () => OptionsStorage | undefined): { readonly sound: S
       // The narration: the commission's opening text is next while the title stands; the texts that stand are spoken where a clip exists.
       narration.ahead(situation.screen === 'title' ? [COMMISSION_TEXT] : []);
       narration.show(situation.texts);
+    },
+    // The sound's own switch: turned off, what the narration speaks stops at once.
+    setEnabled: (on) => {
+      sound.setEnabled(on);
+      narration.show(said?.texts ?? []);
     },
     sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
   };

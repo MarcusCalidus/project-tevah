@@ -45,7 +45,7 @@ export interface RtShellDeps {
    * happened (`realTime`), and the short sounds. Without it the switch reads off and nothing is told.
    */
   readonly sound?: RtSoundPort;
-  /** The narration's own switch, shown in the options (decisions 164 and 177). Without it the options show none. */
+  /** The narration's own switch, shown in the options (decisions 164 and 177) only while something can be spoken (`available`). */
   readonly narration?: NarrationSwitch;
   /** Changes the language and stores it as an option; the shell draws again afterwards. */
   readonly setLanguage: (language: 'en' | 'de') => void;
@@ -205,7 +205,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             controller,
             sound: deps.sound?.enabled() ?? false,
             onSound: (on) => deps.sound?.setEnabled(on),
-            ...(deps.narration ? { narration: deps.narration.enabled(), onNarration: (on: boolean) => deps.narration?.setEnabled(on) } : {}),
+            ...(deps.narration?.available() ? { narration: deps.narration.enabled(), onNarration: (on: boolean) => deps.narration?.setEnabled(on) } : {}),
             onLanguage: (language) => {
               deps.setLanguage(language);
               refresh();

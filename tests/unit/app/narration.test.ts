@@ -27,6 +27,7 @@ function make(overrides: Partial<NarrationOptions> = {}) {
     enabled: true,
     store: (on) => void stored.push(on),
     language: () => 'en',
+    soundOn: () => true,
     load: (address) => (fetched.push(address), Promise.resolve(new ArrayBuffer(8))),
     ...overrides,
   });
@@ -143,6 +144,46 @@ describe('never an instruction panel (CONTRIBUTING section 4)', () => {
     await flush();
     expect(t.fetched).toEqual([]);
     expect(v.said).toEqual([]);
+  });
+});
+
+describe('with the sound\'s own switch off', () => {
+  const clips: ClipTable = { [scene]: { en: 'en/intro.m4a' } };
+
+  it('narration neither fetches nor speaks, whatever its own switch says; turned off while it speaks, it stops', async () => {
+    const v = voice();
+    let soundOn = false;
+    const t = make({ voice: v, clips, soundOn: () => soundOn });
+    t.narration.ahead([scene]);
+    t.narration.show([scene]);
+    await flush();
+    expect(t.fetched).toEqual([]);
+    expect(v.said).toEqual([]);
+    soundOn = true;
+    t.narration.show([]);
+    t.narration.show([scene]);
+    await flush();
+    expect(v.said).toEqual(['play 8']);
+    soundOn = false;
+    t.narration.show([scene]);
+    expect(v.said).toEqual(['play 8', 'stop']);
+    expect(t.narration.speaking()).toBeNull();
+  });
+});
+
+describe('the switch is offered only while something can be spoken', () => {
+  it('is not available without the engine\'s voice, or without a clip named for any scene (today: neither)', () => {
+    expect(make().narration.available()).toBe(false);
+    expect(make({ voice: voice() }).narration.available()).toBe(false);
+    expect(make({ clips: { [scene]: { en: 'en/intro.m4a' } } }).narration.available()).toBe(false);
+    // A table that names only what can never be a clip (an instruction panel, a file outside its folder) is no clip.
+    expect(make({ voice: voice(), clips: { [instructions[0] ?? '']: { en: 'en/x.m4a' }, [scene]: { en: '../x.m4a' } } }).narration.available()).toBe(false);
+    expect(make({ voice: voice(), clips: { [scene]: { de: 'de/intro.m4a' } } }).narration.available()).toBe(true);
+  });
+
+  it('the shell hands the switch to the options only when it is available', () => {
+    const shell = readFileSync('src/ui/rt/shell.ts', 'utf8');
+    expect(shell).toContain('deps.narration?.available() ? { narration: deps.narration.enabled()');
   });
 });
 

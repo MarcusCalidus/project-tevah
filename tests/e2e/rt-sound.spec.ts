@@ -147,6 +147,15 @@ test('the menu over the game opens and closes with the two panel sounds', async 
   await expect.poll(async () => (await sounds(page)).asked).toEqual(['sound.panel_open', 'sound.panel_close']);
 });
 
+test('the options offer no narration switch while nothing can be spoken', async ({ page }) => {
+  await openRt(page, 'en');
+  await readCommission(page, 'en');
+  await page.evaluate(() => (window.location.hash = '#options'));
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
+  await expect(page.locator('.aside-screen[data-screen="options"] [data-option="pause_on_alert"]')).toBeVisible();
+  await expect(page.locator('[data-option="narration"]')).toHaveCount(0);
+});
+
 test('nothing at a season\'s end: no short sound, and the music is not asked again', async ({ page }) => {
   await openRt(page, 'en');
   await readCommission(page, 'en');
