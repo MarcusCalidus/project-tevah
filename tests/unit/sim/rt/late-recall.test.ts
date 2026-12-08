@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { lineHexes } from '../../../../src/sim/rt/line.ts';
 import { BORDER_LINES, CHANGEABLE, LEFTS, LINE_PARTS, LINE_SEEDS, linePart, map, reachTime, unsafeBeside, WAY_PARTS, wayPart } from './late-recall.ts';
-import { allExplored, fedGame } from './helpers.ts';
+import type { RegionId } from '../../../../src/sim/ids.ts';
+import type { RtState } from '../../../../src/sim/rt/types.ts';
+import { allExplored, fedGame, patchRt } from './helpers.ts';
 
 /*
  * The review of step 22b, points 1 and 2: the sweeps of late recalls (late-recall.ts) are cut into parts,
@@ -37,11 +39,12 @@ describe('the review of step 22b: the sweeps of late recalls', () => {
     }
   });
 
-  it('bounds the time to land outside the region from below: nothing at a place outside it, and half a stretch at least from a place inside it', () => {
+  it('counts the time to land outside the threat in whole ticks: none at a place outside it, and the ticks to past the middle of a stretch at least from a place inside it', () => {
     const s = allExplored(fedGame(7));
+    const threatenedOnly = (x: RtState, region: RegionId): RtState['regions'] => x.regions.map((r) => (r.id === region ? { ...r, status: 'threatened' as const, changeAt: 8 } : { ...r, status: 'safe' as const, changeAt: -1 }));
     const inside = map.hexes.find((h) => h.region === 'eastern_plain' && h.terrain === 'plain') as (typeof map.hexes)[number];
-    expect(reachTime(s, { kind: 'place', hex: inside.index }, 'upper_river')).toBe(0);
-    // Hurrying on open ground, 600 mm a tick: a stretch of 20 m is half crossed in 10,000 ÷ 600 ticks at best.
-    expect(reachTime(s, { kind: 'place', hex: inside.index }, 'eastern_plain')).toBeGreaterThanOrEqual(10000 / 600);
+    expect(reachTime(patchRt(s, { regions: threatenedOnly(s, 'upper_river') }), { kind: 'place', hex: inside.index })).toBe(0);
+    // Hurrying on open ground, 600 mm a tick: past the middle of a stretch of 20 m, 10,001 mm, in 17 ticks at best.
+    expect(reachTime(patchRt(s, { regions: threatenedOnly(s, 'eastern_plain') }), { kind: 'place', hex: inside.index })).toBeGreaterThanOrEqual(17);
   });
 });

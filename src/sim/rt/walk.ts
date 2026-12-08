@@ -1,5 +1,6 @@
-import { HEX_MM, HURRY_PACE, LOADED_PACE, PACE, SIGHT_MM, WALK_MM_PER_TICK } from '../data/rt.ts';
+import { HEX_MM, SIGHT_MM } from '../data/rt.ts';
 import { axialQ, axialR, HEX_COUNT } from '../hex.ts';
+import { momentLeft, paceMm, stateAt } from './clock.ts';
 import type { RegionId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { markExplored, networkOf } from './draft.ts';
@@ -28,9 +29,9 @@ export function speedInto(hex: number, loaded: boolean, hurry = false): number {
   const key = `${terrain}:${loaded ? 1 : 0}:${hurry ? 1 : 0}`;
   let speed = speeds.get(key);
   if (speed === undefined) {
-    const pace = PACE[terrain];
+    const pace = paceMm(terrain, loaded, hurry);
     if (pace === null) throw new Error('walk_into_water');
-    speed = Math.round(WALK_MM_PER_TICK * pace * (loaded ? LOADED_PACE : 1) * (hurry ? HURRY_PACE : 1));
+    speed = pace;
     speeds.set(key, speed);
   }
   return speed;
@@ -347,9 +348,8 @@ export function ticksTo(w: Working, m: WorkingMember, target: number, loaded: bo
   if (hurry && target === getMap().home && !(m.where.kind === 'place' && m.where.hex === target)) {
     const out = escape(w, m, undefined, loaded);
     if (!out?.home) return null;
-    if (m.where.kind === 'place') return ticksAlong(out.way, 0, loaded, true);
-    const { from, to, mm } = m.where;
-    return out.turn ? ticksAlong([to, ...out.way], stretchLength(from, to) - mm, loaded, true) : ticksAlong([from, ...out.way], mm, loaded, true);
+    // The way out is counted on the walk's own clock (clock.ts), so its arrival is the walk's.
+    return stateAt(out.arrives) - w.base.tick;
   }
   if (m.where.kind === 'place') {
     if (m.where.hex === target) return 0;
@@ -520,8 +520,8 @@ function walkWays(w: Working, m: WorkingMember, startFrom: number, startTo: numb
     if (m.recall !== null) {
       // Step 21: at every stretch's end a recalled member keeps the way out they set out on while it
       // holds, and otherwise takes it anew (escape.ts), from the moment they reach the stretch's end
-      // within this tick (what is left of the tick, rounded to the later side).
-      const start = (w.base.tick + 1) * 1000 - Math.floor((avail * 1000) / speed);
+      // within this tick, on the walk's clock (clock.ts).
+      const start = momentLeft(w.base.tick, avail, speed);
       const ahead = [to, ...m.route];
       const keep = holds(w, m, ahead, start);
       const out = keep ? null : escape(w, m, start);

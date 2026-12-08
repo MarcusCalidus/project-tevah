@@ -6,6 +6,7 @@ import { REGIONS } from '../../../../src/sim/ids.ts';
 import type { RegionId, RoleId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
+import { escape } from '../../../../src/sim/rt/escape.ts';
 import { inDangerFrom } from '../../../../src/sim/rt/danger.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
@@ -32,11 +33,13 @@ import { cutOffBy, statusesOf } from './way-home.ts';
  * - nobody who stood on `safe` land at the recall is lost;
  * - nobody steps from `safe` land into land under threat except on a way home (and then out in time:
  *   the case is not lost);
- * - whoever is lost had no `safe` land within reach at the recall, by the tests' own search
- *   (`reachTime`), apart from the planner: a lower bound of the time to any point of land outside the
- *   threatened region, at the hurrying pace, over every stretch between neighbouring hexes of explored
- *   land that is not water nor `unsafe`, and along the member's own line or stretch; every case also
- *   checks that the member is never out sooner than this bound.
+ * - whoever is lost had no land outside the threat within reach at the recall, by the tests' own search
+ *   (`reachTime`), apart from the planner and on the engine's own arithmetic; and whoever had such land
+ *   within reach in the ticks left is not lost (the second review of step 22b, point 1: until then the
+ *   planner was a few thousandths of a tick stricter than the safety check, and the sweeps allowed it a
+ *   margin of 0.02 ticks);
+ * - wherever the planner finds a way out at the recall, playing it loses nobody; and nobody is out of the
+ *   threatened land sooner than the search over all land allows.
  */
 
 export const map = getMap();
@@ -110,70 +113,94 @@ function open(s: RtState, h: number, anyLand: boolean): boolean {
   return entryCost(h) !== null && (anyLand || s.explored[h] === 1) && status !== 'unsafe';
 }
 
+/** A point of a walk on the engine's arithmetic: `ticks` whole ticks walked since the recall, `left` millimetres of the last of them not yet used, at `speed` millimetres a tick. */
+interface Mark {
+  readonly ticks: number;
+  readonly left: number;
+  readonly speed: number;
+}
+/** Whether a mark is earlier than another: fewer ticks less what is left of the last, compared in whole numbers. */
+const earlier = (a: Mark, b: Mark): boolean => (a.ticks * a.speed - a.left) * b.speed < (b.ticks * b.speed - b.left) * a.speed;
+/** The mark after `mm` more millimetres at `speed` (the carry of the tick in progress scaled and rounded down, as `walkWays` does), and the tick in which `first` of them is reached. */
+function onward(m: Mark, speed: number, mm: number, first: number): { readonly mark: Mark; readonly reached: number } {
+  const left = Math.floor((m.left * speed) / m.speed);
+  const reached = left >= first ? m.ticks : m.ticks + Math.ceil((first - left) / speed);
+  if (left >= mm) return { mark: { ticks: m.ticks, left: left - mm, speed }, reached };
+  const more = Math.ceil((mm - left) / speed);
+  return { mark: { ticks: m.ticks + more, left: more * speed - (mm - left), speed }, reached };
+}
+
 /**
- * The tests' own search: a lower bound of the time, in ticks from the recall, a recalled member at
- * `where` needs to stand on land outside `region`. Along their line, tick by tick at the pace of the hex
- * the point is in, to its first point outside the region in either direction (counted at the end of the
- * tick in which they cross into it); on a way, to the middle of their stretch where its other end lies
- * outside; and from each end of the line or the stretch, over every stretch between neighbouring hexes
- * that can be walked (each at the pace of the hex it enters), to the middle of a stretch into land
- * outside the region (where a member on the way is first counted there). Every part at the hurrying
- * pace, in fractions of a tick, with nothing lost between stretches or at a line's end, so no walk of the
- * engine is quicker. Not rounded: a member is out in time when this is at most the ticks left. Over the
- * land explored at the recall (members walk on explored land only), or with `anyLand` over all land, as
- * a walk may explore more on its way: that one bounds every walk of the engine, and each case checks it.
+ * The tests' own search, written apart from the planner: the fewest whole ticks after the recall in
+ * which a recalled member at `where` can stand on land that is under no threat, leaving every
+ * `threatened` region's land before its window ends (counted in the next piece of land by the tick at
+ * whose end the window ends), never on `unsafe` land; Infinity where they cannot. With the engine's own
+ * arithmetic (rules section 3 as walk.ts walks it): along a line tick by tick at the pace of the hex the
+ * point is in at the tick's start, to its first point in land under no threat or to an end; on a way on
+ * along the stretch or back; from a place or an end on over every stretch between neighbouring hexes
+ * that can be walked, at the pace of the hex entered, what is left of a tick carried on and rounded
+ * down; a member counted in a stretch's far hex once past its middle. Over the land explored at the
+ * recall, or with `anyLand` over all land. A member stands outside in time exactly when this is at most
+ * the ticks left.
  */
-export function reachTime(s: RtState, where: RtWhere, region: RegionId, anyLand = false): number {
-  const outside = (h: number): boolean => regionOf(h) !== region;
-  const time = new Array<number>(HEX_COUNT).fill(Infinity);
-  let best = Infinity;
-  const seed = (h: number, t: number): void => {
-    if (open(s, h, anyLand) && t < (time[h] as number)) time[h] = t;
+export function reachTime(s: RtState, where: RtWhere, anyLand = false): number {
+  const status = (h: number) => s.regions.find((r) => r.id === regionOf(h))?.status;
+  const due = (h: number): number => {
+    const r = s.regions.find((x) => x.id === regionOf(h));
+    return r?.status === 'threatened' ? (r.changeAt + 1) * SEASON_TICKS - s.tick : Infinity;
+  };
+  const outside = (h: number): boolean => status(h) !== 'threatened';
+  const first = (a: number, b: number): number => {
+    const length = stretchLength(a, b);
+    return length % 2 === 0 && hexOfMember({ where: { kind: 'way', from: a, to: b, mm: length / 2 } }) === b ? length / 2 : Math.floor(length / 2) + 1;
   };
   if (outside(hexOfMember({ where }))) return 0;
-  if (where.kind === 'place') {
-    seed(where.hex, 0);
-  } else {
+  let best = Infinity;
+  const marks: (Mark | null)[] = new Array<Mark | null>(HEX_COUNT).fill(null);
+  const seed = (h: number, m: Mark): void => {
+    const known = marks[h];
+    if (open(s, h, anyLand) && (!known || earlier(m, known))) marks[h] = m;
+  };
+  if (where.kind === 'place') seed(where.hex, { ticks: 0, left: 0, speed: 1 });
+  else if (where.kind === 'line' || where.kind === 'way') {
     const length = stretchLength(where.from, where.to);
     for (const [a, b, mm] of [
       [where.from, where.to, where.mm],
       [where.to, where.from, length - where.mm],
     ] as const) {
       if (where.kind === 'line') {
-        // Tick by tick along the line, to the first point outside the region or to the end.
         let x = mm;
         let ticks = 0;
-        let found = false;
-        let lastPart = 0;
-        while (x < length && !found) {
+        let ok = true;
+        while (x < length && ok) {
           const speed = hurried(lineHexAt(a, b, x));
           ticks++;
           const end = Math.min(length, x + speed);
-          lastPart = (end - x) / speed;
           for (let y = x; y < end; ) {
             const cross = nextCrossing(a, b, y);
             if (cross > end || cross >= length) break;
             const h = lineHexAt(a, b, cross);
-            if (!open(s, h, anyLand)) {
-              ticks = Infinity;
+            if (ticks > due(lineHexAt(a, b, y)) || !open(s, h, anyLand)) {
+              ok = false;
               break;
             }
             if (outside(h)) {
               best = Math.min(best, ticks);
-              found = true;
+              ok = false;
               break;
             }
             y = cross;
           }
-          if (ticks === Infinity) break;
+          if (ok && end === length) seed(b, { ticks, left: speed - (length - x), speed });
           x = end;
         }
-        // Not out along the line: its end, within the last tick (what is left of it carries on).
-        if (!found && ticks < Infinity) seed(b, ticks - 1 + lastPart);
-      } else {
-        const speed = hurried(b);
-        if (outside(b) && open(s, b, anyLand)) best = Math.min(best, Math.max(0, length / 2 - mm) / speed);
-        seed(b, (length - mm) / speed);
+      } else if (open(s, b, anyLand)) {
+        const counted = mm >= first(a, b);
+        const step = onward({ ticks: 0, left: 0, speed: 1 }, hurried(b), length - mm, counted ? 0 : first(a, b) - mm);
+        if (counted || step.reached <= due(a)) {
+          if (outside(b)) best = Math.min(best, counted ? 0 : step.reached);
+          seed(b, step.mark);
+        }
       }
     }
   }
@@ -181,27 +208,24 @@ export function reachTime(s: RtState, where: RtWhere, region: RegionId, anyLand 
   const done = new Array<boolean>(HEX_COUNT).fill(false);
   for (;;) {
     let h = -1;
-    for (let k = 0; k < HEX_COUNT; k++) if (!done[k] && (time[k] as number) < Infinity && (h < 0 || (time[k] as number) < (time[h] as number))) h = k;
+    for (let k = 0; k < HEX_COUNT; k++) {
+      const m = marks[k];
+      if (!done[k] && m && (h < 0 || earlier(m, marks[h] as Mark))) h = k;
+    }
     if (h < 0) break;
     done[h] = true;
+    const at = marks[h] as Mark;
+    if (at.ticks >= best) continue;
     for (const n of neighbours(h)) {
       if (!open(s, n, anyLand)) continue;
-      const len = stretchLength(h, n);
-      const speed = hurried(n);
-      if (outside(n)) best = Math.min(best, (time[h] as number) + len / 2 / speed);
-      else if ((time[h] as number) + len / speed < (time[n] as number)) time[n] = (time[h] as number) + len / speed;
+      const step = onward(at, hurried(n), stretchLength(h, n), first(h, n));
+      if (step.reached > due(h)) continue;
+      if (outside(n)) best = Math.min(best, step.reached);
+      else seed(n, step.mark);
     }
   }
   return best;
 }
-
-/**
- * The planner counts every walk a little long, so that the walk itself is never later than its count
- * (escape.ts: each stretch rounded up to a thousandth of a tick, and one millimetre's time more for what
- * a tick's carry loses); so a member whose way out would end within this much of the window's end may
- * be lost though the tests' bound reaches outside in time.
- */
-export const PLANNER_MARGIN = 0.02;
 
 /** The hexes a member's walk still leads through: their own, the line or stretch ahead, the route. */
 function ahead(m: RtMember): number[] {
@@ -234,19 +258,24 @@ export function playLate(c: LateCase): Played {
   // A load is never lost: the recall laid it down (logs, raw tar) or back at its field (the crop).
   if (member(s, 'shem').load !== null) expect(member(s, 'shem').load, name).toBeNull();
   let steppedIn = false;
-  // The tests' bound is a lower bound: a member who stood in the threatened region is never out of it
-  // sooner than over all land (a walk explores on its way).
-  const reach = fromSafe ? 0 : reachTime(before, c.where, region);
-  const reachAny = fromSafe ? 0 : reachTime(before, c.where, region, true);
+  // The tests' own search over the land explored at the recall, and over all land: a member who stood in
+  // the threatened region is never out of it sooner than the second allows (a walk explores on its way).
+  const reach = fromSafe ? 0 : reachTime(before, c.where);
+  const reachAny = fromSafe ? 0 : reachTime(before, c.where, true);
+  const w = working(s);
+  const planned = escape(w, w.members.find((x) => x.id === 'shem') as WorkingMember) !== null;
+  // The planner and the tests' own search agree exactly: a way out exactly where land outside is within reach.
+  if (!fromSafe && planned !== reach <= c.left) expect({ planned, reach }, name).toEqual({ planned: reach <= c.left, reach });
   while (s.tick < END) {
     const was = member(s, 'shem');
     const r = tick(s);
     if (!r.ok) {
       expect(r.failure, name).toMatchObject({ id: 'member_in_danger', params: { member: 'shem', region } });
       expect(s.tick, name).toBe(END - 1);
-      // Lost: they stood in the threatened region, and no land outside it was within reach.
+      // Lost: they stood in the threatened region, no land outside it was within reach, and the planner found no way out.
       expect(fromSafe, name).toBe(false);
-      if (reach <= c.left - PLANNER_MARGIN) expect(reach, name).toBeGreaterThan(c.left - PLANNER_MARGIN);
+      if (reach <= c.left) expect(reach, `${name}: lost though land outside was within reach`).toBeGreaterThan(c.left);
+      expect(planned, `${name}: lost on a way the planner found`).toBe(false);
       return { outcome: 'lost', fromSafe, steppedIn };
     }
     const now = member(r.state, 'shem');
@@ -257,7 +286,7 @@ export function playLate(c: LateCase): Played {
       steppedIn = true;
       if (targetOf(now as WorkingMember) !== map.home) expect(targetOf(now as WorkingMember), name).toBe(map.home);
     }
-    if (wasIn && !isIn && r.state.tick - before.tick < reachAny - 1e-9) expect(r.state.tick - before.tick, `${name}: out sooner than the bound`).toBeGreaterThanOrEqual(reachAny);
+    if (wasIn && !isIn && r.state.tick - before.tick < reachAny) expect(r.state.tick - before.tick, `${name}: out sooner than the bound`).toBeGreaterThanOrEqual(reachAny);
     s = r.state;
     if (isIn) continue;
     if ((now.where.kind === 'place' && now.where.hex === map.home) || !ahead(now).some((h) => regionOf(h) === region) || JSON.stringify(now.where) === JSON.stringify(was.where)) return { outcome: 'out', fromSafe, steppedIn };
@@ -437,7 +466,9 @@ export function unsafeBeside(threatened: RegionId): RegionId | null {
  * The test files: point 1 in LINE_PARTS files (late-lines-a to late-lines-d.test.ts), the lines dealt out
  * in turn, each part on a seed of its own; point 2 in three (late-ways-a to late-ways-c.test.ts). Each
  * checks every case and its own counts, pinned when the cures of the review of step 22b were built
- * (2026-12-08); late-recall.test.ts checks that the parts add up to the whole.
+ * (2026-12-08) and pinned again in step 22e when the planner was made exact (point 1 of the second
+ * review: 37 fewer lost at places and on ways, none fewer on lines; two more steps into the threatened
+ * land on a way home that is out in time); late-recall.test.ts checks that the parts add up to the whole.
  */
 
 export const LINE_PARTS = 4;
