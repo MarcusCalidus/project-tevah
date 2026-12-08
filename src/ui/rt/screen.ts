@@ -158,6 +158,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       update(true);
       return result.ok;
     },
+    announce: (text) => announce(text, 'state'),
     open: (change) => {
       const sideBefore = JSON.stringify(ui.side);
       openers.push(focusOf() ?? '');
@@ -346,10 +347,34 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   /** The last tick shown: when the game goes back (a failure, a return to an earlier point), the notices of what came later are gone. */
   let lastTick = -1;
+  /** The loaded or carried-over game last seen (its pause's name): another one is another game. */
+  let loadedAs: string | null = null;
+  /**
+   * What the interface keeps by a notice's or a pause's name (the texts opened, the notices dismissed, the pauses whose panels were
+   * closed) is dropped for the state's future when the game goes back, and wholly when another game is loaded: a notice or a pause that
+   * comes again at the same tick has the same name, and must not stay hidden. (After a reload the running season's notices come back
+   * unopened; the interface keeps nothing across a reload.)
+   */
+  function forgetTheFuture(tick: number): void {
+    const loaded = controller.clock().pausedBy.find((pause) => pause.cause === 'loaded' || pause.cause === 'carried_over');
+    const load = loaded ? pauseId(loaded) : null;
+    // A load is another game when its pause was not standing at the last update (the first update of the screen excepted).
+    const another = load !== null && load !== loadedAs && lastTick >= 0;
+    loadedAs = load;
+    if (tick >= lastTick && !another) return;
+    ui.events = [];
+    // A name holds its tick second: `event:<tick>:...` for a notice, `<cause>:<tick>:...` for a pause.
+    const later = (name: string): boolean => {
+      const at = Number(name.split(':')[1]);
+      return another || (Number.isFinite(at) && at > tick);
+    };
+    for (const set of [ui.opened, ui.closed]) for (const name of [...set]) if (later(name)) set.delete(name);
+    for (const name of [...ui.dismissed]) if (name.startsWith('event:') && later(name)) ui.dismissed.delete(name);
+  }
   function update(full: boolean): void {
     const view = controller.view();
     if (!view) return;
-    if (view.tick < lastTick) ui.events = [];
+    forgetTheFuture(view.tick);
     lastTick = view.tick;
     const nextLayout = layoutFor(size().width, size().height);
     if (nextLayout !== layout) {

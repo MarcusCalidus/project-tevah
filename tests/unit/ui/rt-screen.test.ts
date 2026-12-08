@@ -758,6 +758,8 @@ describe('the question on the way through a list', () => {
     await settle();
     expect(sent).toEqual([]);
     expect(root.dataset['panel']).toBe('question');
+    // A screen reader hears that the question changed.
+    expect(live()).toContain(t('ui.rt.confirm.changed'));
     expect(questionLines()).toEqual([
       t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
       t('ui.rt.confirm.region_under_threat', { region_in: t('region.eastern_plain.in') }),
@@ -1216,5 +1218,60 @@ describe('more of the way through a question', () => {
     pressKey(' ', true);
     await settle();
     expect(controller.clock().running).toBe(true);
+  });
+});
+
+describe('between the check at Yes and the order', () => {
+  it('no tick comes: with time running, the order is taken before the next frame, at the tick the check was made', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    await controller.dispatch({ type: 'resume' });
+    for (let i = 0; i < 5; i++) h.advance(100);
+    expect(controller.clock().running).toBe(true);
+    let checkedAt = -1;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      checkedAt = controller.view()?.tick ?? -1;
+      return checkOrder(who, order);
+    };
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    // Only microtasks: the controller's queue takes the action at once (a frame is a task of its own and comes after).
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(controller.view()?.tick).toBe(checkedAt);
+  });
+});
+
+describe("the interface's memory of notices", () => {
+  it('after a return to an earlier year, a notice that comes again at the same tick stands again, though it was dismissed', async () => {
+    await ready();
+    // Seed 12 with nobody at work: unity is told in a word at the end of the first season, and food runs out in year 2.
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const threatened = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const first = threatened();
+    expect(first).toBeDefined();
+    const name = first?.dataset['notice'];
+    first?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(threatened()).toBeUndefined();
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year1 = offers.findIndex((point) => point.kind === 'year' && point.year === 1);
+    expect(year1).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year1}"]`).click();
+    await settle();
+    await closePanels();
+    expect(controller.view()?.tick).toBeLessThan(rt.SEASON_TICKS);
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    expect(threatened()?.dataset['notice']).toBe(name);
   });
 });

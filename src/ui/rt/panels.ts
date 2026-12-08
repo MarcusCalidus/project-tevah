@@ -222,6 +222,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
           const again = q.again;
           ctx.ui.question = { ...fresh, ...(q.after ? { after: q.after } : {}), ...(again ? { again } : {}) };
           ctx.refresh();
+          ctx.announce?.(t('ui.rt.confirm.changed'));
           return;
         }
         done();

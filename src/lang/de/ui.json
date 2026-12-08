@@ -625,5 +625,6 @@
   "ui.rt.place.edge_dir": ["Unerkundetes Land {direction}", "1afdd3a9"],
   "ui.rt.live.resumed": ["Läuft.", "a1c67066"],
   "ui.rt.member.works_home": ["Arbeitet zu Hause.", "744d6c51"],
-  "ui.rt.notice.unsafe_after": ["Dort wird es am Ende der Jahreszeit {season} im Jahr {year} unsicher.", "dd38765d"]
+  "ui.rt.notice.unsafe_after": ["Dort wird es am Ende der Jahreszeit {season} im Jahr {year} unsicher.", "dd38765d"],
+  "ui.rt.confirm.changed": ["Diese Frage hat sich geändert.", "7927b5eb"]
 }

@@ -133,4 +133,6 @@ export interface RtCtx {
   open(change: () => void): void;
   /** Closes it and gives the focus back to what opened it. */
   close(change: () => void): void;
+  /** Says a line to a screen reader, through the screen's live region (left out where there is none, as in a panel's own tests). */
+  announce?(text: string): void;
 }
