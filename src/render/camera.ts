@@ -2,14 +2,20 @@
  * The map camera's mathematics, written for this game (no camera library). No DOM: the input
  * module (input.ts) turns pointer, wheel and key events into calls of these functions.
  *
- * - A fixed tilted view with north up and no rotation, ever. Only the tilt changes with the zoom:
- *   lower close up, where the relief shows, steeper further out, and straight down at the farthest
- *   zoom, where the flat planning view takes over.
- * - The state is the ground point the camera looks at (x, z) and its distance from it.
+ * - A tilted view that turns all the way round its ground point (decision 162). The tilt changes
+ *   with the zoom only: lower close up, where the relief shows, steeper further out, and straight
+ *   down at the farthest zoom, where the flat planning view takes over (and turns with the camera).
+ * - The state is the ground point the camera looks at (x, z), its distance from it, and the way the
+ *   view faces (`yaw`). The camera stands on a circle round the ground point; turning moves it round
+ *   that circle and leaves the ground point where it is.
  * - Zooming keeps the ground point under the cursor (or under the middle of two fingers) where it
- *   is on screen; dragging keeps the grabbed ground point under the pointer.
- * - Limits: at the farthest zoom the whole map fits the view; at the closest one hex fills most of
- *   the view's shorter side, close enough to see single build steps on the ark hex.
+ *   is on screen; dragging keeps the grabbed ground point under the pointer, whichever way the view faces.
+ * - The camera stands clear of the land under and round it, so the view never shows the land's
+ *   underside or looks through a hill.
+ * - Limits: at the farthest zoom the whole map fits the view, at every yaw; at the closest one hex
+ *   fills most of the view's shorter side, close enough to see single build steps on the ark hex.
+ * - Nothing here turns the camera by itself (decision 127): the yaw changes only by `turn`, called for
+ *   the player's own input, and by a `YawTurn` the player asked for (the compass's turn back to north).
  */
 
 import { MathUtils, PerspectiveCamera, Plane, Ray, Vector2, Vector3 } from 'three';
@@ -19,6 +25,41 @@ export interface CameraState {
   readonly x: number;
   readonly z: number;
   readonly dist: number;
+  /**
+   * Which way the view faces, radians: 0 north, growing clockwise seen from above (a quarter turn
+   * faces east). Read as 0 where it is missing (a state made before the camera could turn).
+   */
+  readonly yaw?: number;
+}
+
+/** A whole turn, radians. */
+export const TURN = Math.PI * 2;
+
+/** A yaw brought into [0, TURN). */
+export function wrapYaw(a: number): number {
+  if (!Number.isFinite(a)) return 0;
+  const r = a % TURN;
+  const w = r < 0 ? r + TURN : r + 0;
+  return w >= TURN ? 0 : w;
+}
+
+/** The yaw of a state, in [0, TURN). */
+export function yawOf(state: CameraState): number {
+  return wrapYaw(state.yaw ?? 0);
+}
+
+/** The shorter way round from one yaw to another, radians in (-π, π]. */
+export function yawDelta(from: number, to: number): number {
+  const d = wrapYaw(to - from);
+  return d > Math.PI ? d - TURN : d;
+}
+
+/** Within this of north, the view counts as facing north (radians; half a degree). */
+export const NORTH_TOLERANCE = MathUtils.degToRad(0.5);
+
+/** Whether a yaw faces north (within NORTH_TOLERANCE). */
+export function facesNorth(yaw: number): boolean {
+  return Math.abs(yawDelta(0, yaw)) <= NORTH_TOLERANCE;
 }
 
 /** Vertical field of view, degrees. */
@@ -52,6 +93,15 @@ export const ZOOM_CLOSE = 0.15;
 const PERSON = 1.7 / 20;
 /** At the farthest zoom the map fills this share of the view. */
 const FAR_ROOM = 0.97;
+/**
+ * The camera stands at least this high over the land (world units: 2 m), and the land round it within
+ * CLEAR_ROUND is read as well, so that the near edge of the view never cuts into a slope.
+ */
+export const CLEARANCE = 0.1;
+const CLEAR_ROUND = 0.15;
+/** The grid of rays over the view that measures how much of it shows no land (voidShare): columns and rows of gaps. */
+const FOOT_COLS = 12;
+const FOOT_ROWS = 8;
 
 const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
@@ -65,19 +115,70 @@ export class CameraRig {
   private dMin = 1.5;
   /** The old closest distance (one hex filling CLOSE_SHARE of the view): where the people's stretch begins. */
   private dRef = 3;
+  /** The farthest zoom's distance, the same at every yaw: the least of maxAt over a whole turn. The zoom (0 to 1) is measured up to it. */
   private dMax = 40;
+  /** The map's corners from its middle, for the farthest distance at a yaw. */
+  private readonly corners: readonly { readonly x: number; readonly z: number }[];
   private readonly bounds: Rect;
   /** Height of the point the camera looks at, at a ground position: a smoothed relief, so that the camera rides over hills. */
   private readonly groundLevel: (x: number, z: number) => number;
+  /** The land's own height (as drawn), which the camera stays clear of. */
+  private readonly landLevel: (x: number, z: number) => number;
   private readonly probe = new PerspectiveCamera(FOV, 1, 0.02, 200);
 
-  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0) {
+  /** The land as drawn (the map and the margin round it): what lies beyond it is the void the pan's bounds keep small. */
+  private readonly landRect: Rect;
+  /** The last footprint worked out (footprint): a drag or a turn asks for the same distance many times. */
+  private foot: { dist: number; width: number; height: number; offsets: readonly ({ x: number; z: number } | null)[]; north: number } | null = null;
+
+  /**
+   * `groundLevel` gives the height of the point the camera looks at (a smoothed relief). Options:
+   * `land`, the land as drawn, which the camera keeps clear of (the smoothed relief when not given);
+   * `landRect`, how far the land goes on beyond the map (the map's bounds when not given).
+   */
+  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0, options: { readonly land?: (x: number, z: number) => number; readonly landRect?: Rect } = {}) {
     this.bounds = bounds;
     this.groundLevel = groundLevel;
+    this.landLevel = options.land ?? groundLevel;
+    this.landRect = options.landRect ?? bounds;
+    const cx = (bounds.x0 + bounds.x1) / 2;
+    const cz = (bounds.z0 + bounds.z1) / 2;
+    this.corners = [
+      { x: bounds.x0 - cx, z: bounds.z0 - cz },
+      { x: bounds.x1 - cx, z: bounds.z0 - cz },
+      { x: bounds.x0 - cx, z: bounds.z1 - cz },
+      { x: bounds.x1 - cx, z: bounds.z1 - cz },
+    ];
   }
 
+  /** The closest distance, and the farthest at a yaw (north by default): limitsAt. */
   get limits(): { readonly min: number; readonly max: number } {
-    return { min: this.dMin, max: this.dMax };
+    return this.limitsAt(0);
+  }
+
+  /** The closest distance and the farthest one at a yaw, where the whole map just fits the view. */
+  limitsAt(yaw: number): { readonly min: number; readonly max: number } {
+    return { min: this.dMin, max: this.maxAt(yaw) };
+  }
+
+  /**
+   * The distance straight down from the map's middle at which the whole map fits FAR_ROOM of the
+   * view with the view turned to `yaw`. Straight down, a point on the ground shows at its offset
+   * along the view's right and up directions over the view's half size at that distance.
+   */
+  maxAt(yaw: number): number {
+    const t = Math.tan(MathUtils.degToRad(FOV / 2)) * FAR_ROOM;
+    const aspect = this.width / this.height;
+    const sx = Math.sin(yaw);
+    const cz = Math.cos(yaw);
+    let d = 0;
+    for (const c of this.corners) {
+      // Across the view (right: east at yaw 0) and up it (forward: north at yaw 0).
+      const across = c.x * cz + c.z * sx;
+      const up = c.x * sx - c.z * cz;
+      d = Math.max(d, Math.abs(across) / (t * aspect), Math.abs(up) / t);
+    }
+    return Math.max(d, 1e-3);
   }
 
   get size(): { readonly width: number; readonly height: number } {
@@ -121,13 +222,45 @@ export class CameraRig {
     return smoothstep(PLAN_START + (PLAN_FULL - PLAN_START) * 0.45, PLAN_FULL, this.upper(dist));
   }
 
+  /**
+   * Where the camera stands for a state: on the circle round the ground point at the state's
+   * distance and tilt, on the side away from where the view faces, lifted where the land under or
+   * round it would come within CLEARANCE. Also the tilt it then looks down at.
+   */
+  eye(state: CameraState): { x: number; y: number; z: number; pitch: number; target: number } {
+    const p = this.pitchOf(state.dist);
+    const yaw = yawOf(state);
+    const flat = 1 - this.planningOf(state.dist);
+    const target = this.groundLevel(state.x, state.z) * flat;
+    const back = state.dist * Math.cos(p);
+    // The way the view faces on the ground: north (-z) at yaw 0, east (+x) at a quarter turn.
+    const fx = Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const x = state.x - fx * back;
+    const z = state.z - fz * back;
+    const y = target + state.dist * Math.sin(p);
+    const floor = this.floorAt(x, z, flat);
+    if (y >= floor) return { x, y, z, pitch: p, target };
+    return { x, y: floor, z, pitch: Math.atan2(floor - target, back), target };
+  }
+
+  /** The least height of the camera at a ground position: CLEARANCE over the highest land under it and round it. */
+  floorAt(x: number, z: number, flat = 1): number {
+    let top = this.landLevel(x, z);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TURN;
+      top = Math.max(top, this.landLevel(x + Math.cos(a) * CLEAR_ROUND, z + Math.sin(a) * CLEAR_ROUND));
+    }
+    return top * flat + CLEARANCE;
+  }
+
   /** Puts a camera where the state says. */
   place(state: CameraState, cam: PerspectiveCamera = this.camera): void {
-    const p = this.pitchOf(state.dist);
-    const y = this.groundLevel(state.x, state.z) * (1 - this.planningOf(state.dist));
-    cam.position.set(state.x, y + state.dist * Math.sin(p), state.z + state.dist * Math.cos(p));
-    // North stays up: only a turn about the east-west axis, never about the vertical.
-    cam.rotation.set(-p, 0, 0, 'YXZ');
+    const e = this.eye(state);
+    cam.position.set(e.x, e.y, e.z);
+    // A turn about the vertical (the yaw), then the tilt down about the view's own across axis; never a roll.
+    const yaw = yawOf(state);
+    cam.rotation.set(-e.pitch, yaw === 0 ? 0 : -yaw, 0, 'YXZ');
     cam.updateMatrixWorld(true);
   }
 
@@ -147,9 +280,13 @@ export class CameraRig {
     const b = this.bounds;
     const cx = (b.x0 + b.x1) / 2;
     const cz = (b.z0 + b.z1) / 2;
-    // Farthest: straight down, the whole map in view.
-    const corners = [new Vector3(b.x0, 0, b.z0), new Vector3(b.x1, 0, b.z0), new Vector3(b.x0, 0, b.z1), new Vector3(b.x1, 0, b.z1)];
-    this.dMax = this.search(corners, cx, cz, PITCH_FAR, FAR_ROOM);
+    // Farthest: straight down, the whole map in view. The zoom is measured up to the least such
+    // distance over a whole turn, so that the planning view is complete at every yaw; where the map
+    // needs more room at a yaw (a wide map turned across a wide view), the camera may go out further
+    // there (maxAt), still in the planning view.
+    let far = Infinity;
+    for (let i = 0; i < 360; i++) far = Math.min(far, this.maxAt((i / 360) * TURN));
+    this.dMax = far;
     // Closest: one hex at the middle fills CLOSE_SHARE of the shorter side.
     const short = Math.min(this.width, this.height);
     const room = CLOSE_SHARE * (short / this.width);
@@ -207,14 +344,115 @@ export class CameraRig {
 
   /** Keeps a state within the limits: the distance, and the ground point within the map (tighter the further out). */
   clamp(state: CameraState): CameraState {
-    const dist = Math.min(this.dMax, Math.max(this.dMin, state.dist));
+    const yaw = yawOf(state);
+    const dist = Math.min(this.maxAt(yaw), Math.max(this.dMin, state.dist));
     const b = this.bounds;
     const cx = (b.x0 + b.x1) / 2;
     const cz = (b.z0 + b.z1) / 2;
     const free = Math.min(1, Math.max(0, (1 - this.zoomOf(dist)) * 1.9));
-    const hx = ((b.x1 - b.x0) / 2) * free;
-    const hz = ((b.z1 - b.z0) / 2) * free;
-    return { x: Math.min(cx + hx, Math.max(cx - hx, state.x)), z: Math.min(cz + hz, Math.max(cz - hz, state.z)), dist };
+    const k = this.boxShare(dist, yaw, free);
+    const hx = ((b.x1 - b.x0) / 2) * free * k;
+    const hz = ((b.z1 - b.z0) / 2) * free * k;
+    return { x: Math.min(cx + hx, Math.max(cx - hx, state.x)), z: Math.min(cz + hz, Math.max(cz - hz, state.z)), dist, yaw };
+  }
+
+  /**
+   * The share of the view that shows no land (beyond `landRect`), with the camera at a distance and
+   * yaw looking at the ground point (x, z), measured on a grid of rays over the view as if the land
+   * were level.
+   */
+  voidShare(x: number, z: number, dist: number, yaw: number): number {
+    const f = this.footprint(dist);
+    const c = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const r = this.landRect;
+    let off = 0;
+    for (const o of f.offsets) {
+      if (!o) {
+        off++;
+        continue;
+      }
+      // The footprint at yaw 0, turned clockwise seen from above by the yaw.
+      const px = x + o.x * c - o.z * sn;
+      const pz = z + o.x * sn + o.z * c;
+      if (px < r.x0 || px > r.x1 || pz < r.z0 || pz > r.z1) off++;
+    }
+    return off / f.offsets.length;
+  }
+
+  /** Where rays through a grid over the view meet level ground, from the point the camera looks at, at yaw 0 (null: above the horizon). */
+  private footprint(dist: number): { offsets: readonly ({ x: number; z: number } | null)[]; north: number } {
+    const f = this.foot;
+    if (f && f.dist === dist && f.width === this.width && f.height === this.height) return f;
+    const p = this.pitchOf(dist);
+    this.probe.position.set(0, dist * Math.sin(p), dist * Math.cos(p));
+    this.probe.rotation.set(-p, 0, 0, 'YXZ');
+    this.probe.updateMatrixWorld(true);
+    const origin = this.probe.position;
+    const dir = new Vector3();
+    const offsets: ({ x: number; z: number } | null)[] = [];
+    for (let j = 0; j <= FOOT_ROWS; j++) {
+      for (let i = 0; i <= FOOT_COLS; i++) {
+        dir.set((2 * i) / FOOT_COLS - 1, 1 - (2 * j) / FOOT_ROWS, 0.5).unproject(this.probe).sub(origin);
+        if (dir.y >= -1e-9) {
+          offsets.push(null);
+          continue;
+        }
+        const t = -origin.y / dir.y;
+        offsets.push({ x: origin.x + dir.x * t, z: origin.z + dir.z * t });
+      }
+    }
+    // The most of the void the view shows today's way, facing north, anywhere within the bounds of the pan at this distance.
+    const fresh = { dist, width: this.width, height: this.height, offsets, north: 0 };
+    this.foot = fresh;
+    const free = Math.min(1, Math.max(0, (1 - this.zoomOf(dist)) * 1.9));
+    fresh.north = this.worstVoid(dist, 0, free, 1);
+    return fresh;
+  }
+
+  /** The most of the void shown at the corners, the middles of the sides and the middle of the pan's box (scaled by `k`) at a distance and yaw. */
+  private worstVoid(dist: number, yaw: number, free: number, k: number): number {
+    const b = this.bounds;
+    const cx = (b.x0 + b.x1) / 2;
+    const cz = (b.z0 + b.z1) / 2;
+    const hx = ((b.x1 - b.x0) / 2) * free * k;
+    const hz = ((b.z1 - b.z0) / 2) * free * k;
+    let worst = 0;
+    for (const fx of [-1, 0, 1]) for (const fz of [-1, 0, 1]) worst = Math.max(worst, this.voidShare(cx + fx * hx, cz + fz * hz, dist, yaw));
+    return worst;
+  }
+
+  /**
+   * How much of the pan's box (as it is facing north) is left at a yaw: the largest share of it within
+   * which the view shows no more of the void than it can facing north at the same distance, or than
+   * it shows from the map's middle at this yaw, where a wide map turned across a wide view leaves the
+   * void at the sides whatever the pan (the farther zooms). 1 facing north.
+   */
+  private boxShare(dist: number, yaw: number, free: number): number {
+    if (free <= 0 || yaw === 0) return 1;
+    const north = this.footprint(dist).north;
+    const limit = Math.max(north, this.worstVoid(dist, yaw, free, 0)) + 1e-9;
+    if (this.worstVoid(dist, yaw, free, 1) <= limit) return 1;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      if (this.worstVoid(dist, yaw, free, mid) <= limit) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * Turns the view by `delta` radians round its ground point (positive: clockwise seen from above,
+   * the view's heading going from north to east), within the limits. A view at the farthest zoom
+   * stays at the farthest zoom of the new yaw, so that the whole map stays in view as it turns.
+   */
+  turn(state: CameraState, delta: number): CameraState {
+    const yaw = yawOf(state);
+    const next = wrapYaw(yaw + delta);
+    const atFar = state.dist >= this.maxAt(yaw) * (1 - 1e-9);
+    return this.clamp({ x: state.x, z: state.z, dist: atFar ? this.maxAt(next) : state.dist, yaw: next });
   }
 
   /** NDC of a point in CSS pixels of the view. */
@@ -248,7 +486,7 @@ export class CameraRig {
       if (!now) return s;
       const dx = anchor.x - now.x;
       const dz = anchor.z - now.z;
-      s = { x: s.x + dx, z: s.z + dz, dist: s.dist };
+      s = { x: s.x + dx, z: s.z + dz, dist: s.dist, yaw: yawOf(s) };
       if (Math.abs(dx) + Math.abs(dz) < 1e-7) break;
     }
     return s;
@@ -261,19 +499,28 @@ export class CameraRig {
    */
   zoomAt(state: CameraState, factor: number, px: number, py: number, anchor?: Vector3 | null): CameraState {
     const a = anchor ?? this.onPlane(state, px, py, this.target(state).y);
-    const dist = Math.min(this.dMax, Math.max(this.dMin, state.dist * factor));
-    const next = { x: state.x, z: state.z, dist };
+    const dist = Math.min(this.maxAt(yawOf(state)), Math.max(this.dMin, state.dist * factor));
+    const next = { x: state.x, z: state.z, dist, yaw: yawOf(state) };
     if (!a) return this.clamp(next);
     return this.clamp(this.holding(next, a, px, py));
   }
 
-  /** Moves the view by a share of its size (arrow keys): 1 is the whole width or height. */
+  /**
+   * Moves the view by a share of its size (arrow keys), in the screen's directions whichever way the
+   * view faces: 1 is the whole width or height; positive `sx` to the right, positive `sy` down.
+   */
   panBy(state: CameraState, sx: number, sy: number): CameraState {
     const p = this.pitchOf(state.dist);
+    const yaw = yawOf(state);
     const span = 2 * state.dist * Math.tan(MathUtils.degToRad(FOV / 2));
-    const dx = sx * span * (this.width / this.height);
-    const dz = (sy * span) / Math.max(0.3, Math.sin(p));
-    return this.clamp({ x: state.x + dx, z: state.z + dz, dist: state.dist });
+    const across = sx * span * (this.width / this.height);
+    const back = (sy * span) / Math.max(0.3, Math.sin(p));
+    // Right on screen is east at yaw 0, south at a quarter turn; down on screen is the way back from where the view faces.
+    const rx = Math.cos(yaw);
+    const rz = Math.sin(yaw);
+    const fx = Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    return this.clamp({ x: state.x + across * rx - back * fx, z: state.z + across * rz - back * fz, dist: state.dist, yaw });
   }
 
   /** The view pixel of a scene point for the current camera, and whether it lies in front of it. */
@@ -294,16 +541,56 @@ export function pitchAtZoom(zoom: number): number {
   return PITCH_MID + (PITCH_FAR - PITCH_MID) * smoothstep(PLAN_START, PLAN_FULL, zoom);
 }
 
-/** One step of easing from `from` towards `goal` over `dt` seconds; returns the new state and whether it arrived. */
+/**
+ * One step of easing from `from` towards `goal` over `dt` seconds; returns the new state and whether
+ * it arrived. Only the place and the distance ease here: the yaw stays `from`'s, as the player's own
+ * turning and a YawTurn set it (a glide of the arrow keys never turns the view back).
+ */
 export function easeTowards(from: CameraState, goal: CameraState, dt: number, time = 0.1): { state: CameraState; done: boolean } {
   const k = 1 - Math.exp(-dt / time);
+  const yaw = yawOf(from);
   const state = {
     x: from.x + (goal.x - from.x) * k,
     z: from.z + (goal.z - from.z) * k,
     dist: from.dist * Math.pow(goal.dist / from.dist, k),
+    yaw,
   };
   const done = Math.abs(goal.x - state.x) < 1e-3 && Math.abs(goal.z - state.z) < 1e-3 && Math.abs(goal.dist / state.dist - 1) < 1e-3;
-  return { state: done ? { ...goal } : state, done };
+  return { state: done ? { x: goal.x, z: goal.z, dist: goal.dist, yaw } : state, done };
+}
+
+/** The least time of an eased turn (seconds), and what a half turn adds to it: nothing flashes or jumps (CONTRIBUTING section 4). */
+export const TURN_TIME = 0.45;
+export const TURN_TIME_HALF = 0.35;
+
+/**
+ * An eased turn of the view to a yaw the player asked for (the compass's turn back to north): the
+ * shorter way round, smooth at both ends, over TURN_TIME and up to TURN_TIME_HALF more for a half
+ * turn, ending exactly at the goal. With `instant` (reduced motion, `?still=1`) it is there at once.
+ */
+export class YawTurn {
+  readonly from: number;
+  readonly to: number;
+  /** The way round, radians: never more than half a turn either way. */
+  readonly delta: number;
+  readonly time: number;
+  private elapsed = 0;
+
+  constructor(from: number, to: number, instant = false) {
+    this.from = wrapYaw(from);
+    this.to = wrapYaw(to);
+    this.delta = yawDelta(this.from, this.to);
+    this.time = instant ? 0 : TURN_TIME + TURN_TIME_HALF * (Math.abs(this.delta) / Math.PI);
+  }
+
+  /** Moves on by `dt` seconds; the yaw now, and whether the turn is done. */
+  step(dt: number): { yaw: number; done: boolean } {
+    this.elapsed += Math.max(0, dt);
+    if (this.time <= 0 || this.elapsed >= this.time) return { yaw: this.to, done: true };
+    const t = this.elapsed / this.time;
+    const s = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    return { yaw: wrapYaw(this.from + this.delta * s), done: false };
+  }
 }
 
 /**
@@ -324,7 +611,7 @@ export class OpeningView {
 
   /** The opening camera at the rig's current size. */
   opening(): CameraState {
-    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom) });
+    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom), yaw: 0 });
   }
 
   /** The camera after the rig was resized: the opening view again while it is held, else the same state within the new limits. */
@@ -339,5 +626,106 @@ export class OpeningView {
 
   get holding(): boolean {
     return this.held;
+  }
+}
+
+/** How fast the view turns while Q or E is held (radians a second: a quarter turn). */
+export const SPIN_RATE = Math.PI / 2;
+
+/**
+ * The camera as it moves from frame to frame: the state, the eased goal of a glide (the arrow and
+ * zoom keys, `moveTo`), an eased turn the player asked for (YawTurn), and a steady turn while a key
+ * is held. The yaw changes here only by `jump` (the player's gestures), `turnTo` and `spin`: no step
+ * of a glide, no resize and nothing the renderer does by itself turns the view (decision 127).
+ */
+export class CameraDriver {
+  private readonly rig: CameraRig;
+  private cam: CameraState;
+  private goal: CameraState | null = null;
+  private turning: YawTurn | null = null;
+  private spinDir: -1 | 0 | 1 = 0;
+  /** The time the steady turn was last moved on (ms, the clock of events and frames). */
+  private spinAt = 0;
+
+  constructor(rig: CameraRig, start: CameraState) {
+    this.rig = rig;
+    this.cam = { ...start, yaw: yawOf(start) };
+  }
+
+  get state(): CameraState {
+    return this.cam;
+  }
+
+  get yaw(): number {
+    return yawOf(this.cam);
+  }
+
+  /** Whether anything is still under way (an easing, an eased turn, a held key). */
+  get busy(): boolean {
+    return this.goal !== null || this.turning !== null || this.spinDir !== 0;
+  }
+
+  /** Sets the camera at once (a gesture follows the finger without easing): a glide or an eased turn under way stops. */
+  jump(s: CameraState): void {
+    this.goal = null;
+    this.turning = null;
+    this.cam = { ...s, yaw: yawOf(s) };
+  }
+
+  /** Sets the state without stopping anything under way (a resize brings it within the new limits). */
+  set(s: CameraState): void {
+    this.cam = { ...s, yaw: yawOf(s) };
+    if (this.goal) this.goal = this.rig.clamp({ ...this.goal, yaw: this.yaw });
+  }
+
+  /** Moves the camera's place and distance to `s`, eased unless `instant`; never its yaw. */
+  glide(s: CameraState, instant: boolean): void {
+    const to = this.rig.clamp({ ...s, yaw: this.yaw });
+    if (instant) {
+      this.goal = null;
+      this.cam = to;
+    } else this.goal = to;
+  }
+
+  /** Turns the view to `yaw` the shorter way round, eased unless `instant`. */
+  turnTo(yaw: number, instant: boolean): void {
+    const turn = new YawTurn(this.yaw, yaw, instant);
+    if (instant || turn.delta === 0) {
+      this.turning = null;
+      this.cam = this.rig.turn(this.cam, yawDelta(this.yaw, turn.to));
+      // Exactly the goal, not the goal reached by adding the way round to the yaw.
+      this.cam = { ...this.cam, yaw: turn.to };
+      return;
+    }
+    this.turning = turn;
+  }
+
+  /** A steady turn while a key is held (SPIN_RATE): -1 to the left, 1 to the right, 0 stops; `t` the key's time (ms). */
+  spin(dir: -1 | 0 | 1, t: number): void {
+    if (dir !== 0 && this.spinDir === 0) this.spinAt = t;
+    this.spinDir = dir;
+  }
+
+  /** Moves everything under way on by `dt` seconds; `now` is the frame's time (ms). Returns whether anything is still under way. */
+  step(dt: number, now: number): boolean {
+    if (this.spinDir !== 0) {
+      const t = Math.min(0.1, Math.max(0, (now - this.spinAt) / 1000));
+      this.spinAt = now;
+      this.cam = this.rig.turn(this.cam, this.spinDir * SPIN_RATE * t);
+    }
+    if (this.turning) {
+      const turn = this.turning.step(dt);
+      this.cam = this.rig.turn(this.cam, yawDelta(this.yaw, turn.yaw));
+      if (turn.done) {
+        this.cam = { ...this.cam, yaw: this.turning.to };
+        this.turning = null;
+      }
+    }
+    if (this.goal) {
+      const step = easeTowards(this.cam, this.goal, dt);
+      this.cam = step.state;
+      if (step.done) this.goal = null;
+    }
+    return this.busy;
   }
 }
