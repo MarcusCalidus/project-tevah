@@ -41,10 +41,10 @@ describe('rules section 8: the farming year in real time', () => {
       s = next;
       if (endsSeason(s.tick - 1)) after[s.tick] = s;
     }
-    const at300 = after[300] as RtState;
-    const at600 = after[600] as RtState;
-    const at900 = after[900] as RtState;
-    const at1200 = after[1200] as RtState;
+    const at300 = after[SEASON_TICKS] as RtState;
+    const at600 = after[2 * SEASON_TICKS] as RtState;
+    const at900 = after[3 * SEASON_TICKS] as RtState;
+    const at1200 = after[4 * SEASON_TICKS] as RtState;
     // Sowing, tending and reaping, each in its season.
     expect(sum(at300, 'sown')).toBeGreaterThan(5);
     expect(sum(at300, 'tended')).toBe(0);

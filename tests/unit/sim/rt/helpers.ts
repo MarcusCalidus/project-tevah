@@ -12,6 +12,14 @@ import type { RtAction, RtEvent, RtMember, RtState, RtWhere, RtWorship } from '.
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import { toolWordOf } from '../../../../src/sim/work.ts';
 
+/**
+ * The time a test that plays a campaign of many years may take (vitest's default is 60 seconds). Since
+ * decision 192 a season is 600 ticks, so these plays take about twice as long as when they were written:
+ * 15 to 35 seconds each when run alone, and past 60 seconds when the machine is loaded by other work
+ * (two of fareast-*.test.ts timed out so on 2026-12-08). Every seed, year and case stays.
+ */
+export const LONG_PLAY_MS = 180_000;
+
 /** A copy of a state with some fields replaced (not frozen: the core makes its own sealed copy). */
 export function patchRt(state: RtState, changes: Partial<RtState>): RtState {
   return { ...state, ...changes };

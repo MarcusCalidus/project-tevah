@@ -5,6 +5,7 @@ import { working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import type { RtRegion, RtState } from './types.ts';
 import { consentOf, cutOff } from './walk.ts';
+import { lineAhead } from './line.ts';
 import { hexOfMember } from './zones.ts';
 
 /*
@@ -14,13 +15,17 @@ import { hexOfMember } from './zones.ts';
 
 /**
  * Whether a member is in a region now, or on a way into or through it: the stretch they are on touches
- * it, or the route ahead (the way to where they are going now) leads through it.
+ * it, or the route ahead (the way to where they are going now) leads through it. On a line (decision
+ * 193; rules section 3, "the alert's list counts the land still ahead"): a hex of the line from the
+ * point on lies in it, the land under the point and ahead; the land behind does not count (the review
+ * of step 22b: the whole line was counted).
  */
 function inOrTowards(m: RtState['members'][number], region: RegionId): boolean {
   const hexes = getMap().hexes;
   const inRegion = (h: number): boolean => hexes[h]?.region === region;
   if (inRegion(hexOfMember(m))) return true;
   if (m.where.kind === 'way' && (inRegion(m.where.from) || inRegion(m.where.to))) return true;
+  if (m.where.kind === 'line' && lineAhead(m.where.from, m.where.to, m.where.mm).some(inRegion)) return true;
   return m.route.some(inRegion);
 }
 
