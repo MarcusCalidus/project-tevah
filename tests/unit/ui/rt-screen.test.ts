@@ -1312,3 +1312,52 @@ describe('the member last opened', () => {
     expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
   });
 });
+
+describe("the interface's memory of notices, when another game is loaded", () => {
+  it('keeps nothing of the earlier game: a dismissed notice, an opened text and a closed pause of the same names stand again', async () => {
+    await ready();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season (a save moment): the season's panel, closed; unity told in a word, dismissed.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    const seasonEnd = controller.clock().pausedBy.find((pause) => pause.cause === 'season_end');
+    expect(seasonEnd).toBeDefined();
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const word = unity();
+    expect(word).toBeDefined();
+    const wordName = word?.dataset['notice'];
+    word?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(unity()).toBeUndefined();
+    // A text, opened and closed (constructed through the seam: the smith's offer, at this tick).
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q(CLOSE).click();
+    await settle();
+    // The game saved at the season's end is loaded: another game, at the same tick (so only the load can make the screen forget).
+    expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+    await settle();
+    expect(controller.view()?.tick).toBe(tick);
+    expect(controller.clock().pausedBy.map((pause) => pause.cause)).toEqual(['loaded']);
+    // The same notices come again (as the engine would send them in the loaded game): the dismissed one stands, and the text, unopened,
+    // holds its place among more plain notices than the column holds.
+    const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
+    await deliver([{ tick: Number(wordName?.split(':')[1]), event: { id: 'unity_word', params: { word: controller.view()!.unity } } }]);
+    expect(unity()?.dataset['notice']).toBe(wordName);
+    await deliver([offer, ...Array.from({ length: MAX_PLAIN + 2 }, (_, i) => learned(i))]);
+    expect(root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`)).not.toBeNull();
+    // The closed pause, if it stood again with the same name, shows its panel again.
+    const real = controller.clock.bind(controller);
+    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), pausedBy: [...real().pausedBy, seasonEnd!] });
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('season');
+  });
+});
