@@ -156,8 +156,10 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
  * Rules sections 5 and 7: why an order that waits cannot begin now, or null when it can: the family is
  * called home or together (the evening, rest, or a talk or comfort under way), no way
  * leads to its place, or the walk there, the time there and the walk home could not be done before
- * the next coming home is due (when one will be called: an evening arranged or rest days on; a coming
- * home put off is due already).
+ * the next date on the calendar of comings home. The calendar is always there (the lead's decision of
+ * 2026-12-08, third review of step 20): the check holds whether or not an evening is arranged or rest
+ * days are on at that moment, so that switching both off for a pause lets no errand overrun a date.
+ * A coming home put off, or a call at once waiting for an errand, is due already.
  */
 function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | null {
   const s = w.base;
@@ -177,11 +179,8 @@ function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | nul
   // now could not be back before it.
   if (r.atOnce) return 'back_too_late';
   const due = r.stay === 'put_off' ? r.callDue : r.dueSeason * SEASON_TICKS;
-  if (r.stay === 'put_off' || r.rotation.length > 0 || r.rest) {
-    const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;
-    if (s.tick + time > due) return 'back_too_late';
-  }
-  return null;
+  const time = there + (order.kind === 'warn' ? WARN_TICKS : 0) + back;
+  return s.tick + time > due ? 'back_too_late' : null;
 }
 
 /**

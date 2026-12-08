@@ -187,11 +187,13 @@ export interface RtRoutine {
   /** Whether the seasons count as a worship evening kept (rules section 7): from the season an evening is called until a coming home is due without one. */
   readonly worshipKept: boolean;
   /**
-   * How rest is counted (the lead's decision of 2026-12-08: rest that is taken counts): null at the
-   * start, while it counts by the switch (kept in a season at whose end rest days are on) until the
-   * first coming home; true from the season of a stay that had its whole rest; false from the season
-   * of a stay held without its rest or whose rest the switch cut short, and from the season a coming
-   * home would have been due when none is.
+   * How rest is counted (the lead's decisions of 2026-12-08: rest that is taken counts; third review
+   * of step 20): null at the start, while it counts by the switch (kept in a season at whose end rest
+   * days are on) until the first coming home; true from the end of a stay's whole rest; false from the
+   * season of a stay held without its rest or whose rest the switch cut short, from the season a coming
+   * home would have been due when none is, from the moment rest days are switched off at or after the
+   * due moment of a coming home called without an evening, and from the first date on while its stay
+   * waits (unless it is put off).
    */
   readonly restKept: boolean | null;
   /** Whether the coming home under way, or waiting to be called, is for the rest alone: rest days turned on again while rest counts as neglected. */

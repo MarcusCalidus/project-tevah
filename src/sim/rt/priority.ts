@@ -126,8 +126,9 @@ export function nextStep(w: Working, m: WorkingMember): Step {
     else if (e && e.stage === 'going') m.order = { ...e, stage: 'waiting', waits: 'family_home', target: -1 };
     return toHome(here, gathering.together ? gathering.kind : null, gathering.kind === 'comfort' ? 'comfort_called' : 'talk_called');
   }
-  // 5. An errand under way; an order that waits lets the member go on below. The family is never
-  // called while an errand is under way, so coming home never waits for one (routine.ts).
+  // 5. An errand under way; an order that waits lets the member go on below. No errand begins that
+  // could not be back before the next date; one that overran it (its way grew longer) is finished
+  // first, and the family waits at home for it (routine.ts).
   const errand = errandStep(w, m, here);
   if (errand) return errand;
   // 6. Coming home.
