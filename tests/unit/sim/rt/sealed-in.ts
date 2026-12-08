@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { LONG_PLAY_MS } from './helpers.ts';
 import { playRandom } from './random-play.ts';
 
 /*
@@ -19,6 +20,14 @@ export interface SealedRun {
   readonly farEast?: boolean;
   readonly unanswered?: boolean;
   readonly reckless?: boolean;
+  /**
+   * With `unanswered` or `reckless`: how many times a member was in danger (`member_in_danger`), as
+   * measured. Pinned per run since decision 192 (a season of 600 ticks) and decision 193 (straight across
+   * the zone): seeds 1 and 2 of the unanswered share lose nobody any more in thirty years (each run lost
+   * somebody with a season of 300 ticks, and the test asked for more than none), so each run's count is
+   * pinned, none for those two; the share covers members lost on its other six seeds.
+   */
+  readonly lost?: number;
 }
 
 /** The tests of some runs: every alert answered, or not. */
@@ -40,9 +49,9 @@ export function describeSealedIn(name: string, runs: readonly SealedRun[]): void
         expect(play.alerts.filter((a) => a.concerns).length).toBeGreaterThan(0);
         expect(play.recalledTicks).toBeGreaterThan(0);
       } else {
-        // What the runs cover: members lost after an alert left unanswered, or with the yes.
-        expect(play.failures.filter((f) => f.failure.id === 'member_in_danger').length).toBeGreaterThan(0);
+        // What the runs cover: members lost after an alert left unanswered, or with the yes (`lost`).
+        expect(play.failures.filter((f) => f.failure.id === 'member_in_danger').length).toBe(run.lost);
       }
-    });
+    }, LONG_PLAY_MS);
   });
 }
