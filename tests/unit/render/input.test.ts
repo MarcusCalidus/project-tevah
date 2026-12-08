@@ -53,15 +53,18 @@ let clock = 0;
 class FakeKey extends Event {
   readonly key: string;
   readonly repeat: boolean;
-  readonly ctrlKey = false;
-  readonly metaKey = false;
-  readonly altKey = false;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
   private readonly stamp: number;
-  constructor(type: string, key: string, t: number, repeat = false) {
+  constructor(type: string, key: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}) {
     super(type, { cancelable: true });
     this.key = key;
     this.repeat = repeat;
     this.stamp = t;
+    this.ctrlKey = mods.ctrl === true;
+    this.metaKey = mods.meta === true;
+    this.altKey = mods.alt === true;
   }
   override get timeStamp(): number {
     return this.stamp;
@@ -104,9 +107,15 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
   return { el, taps, jumps, spins };
 }
 
+/** The page's document, as far as the map's input reads it: whether it is shown, and its visibilitychange. */
+class FakeDocument extends EventTarget {
+  visibilityState: 'visible' | 'hidden' = 'visible';
+}
+
 beforeEach(() => {
   clock = 0;
   vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('document', new FakeDocument());
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
 });
 
@@ -191,14 +200,18 @@ describe('turning the view from the mouse and the keyboard, where it may turn (`
     expect(spins.map((s) => s.dir)).toEqual([-1, 0, 1, 0]);
   });
 
-  it('where motion is reduced each press turns the view by a step at once, and nothing turns steadily', async () => {
+  it('where motion is reduced each press turns the view by a step at once; a held key’s repeats do nothing, and nothing turns steadily', async () => {
     const { jumps, spins } = await mount(true);
     key('keydown', 'e', 100);
-    key('keydown', 'e', 130, true);
-    key('keyup', 'e', 200);
-    key('keydown', 'q', 300);
+    // A key held down: the system repeats it about thirty times a second. One step for the press, none for the repeats.
+    for (let i = 1; i <= 30; i++) expect(key('keydown', 'e', 100 + 33 * i, true).defaultPrevented).toBe(true);
+    key('keyup', 'e', 1200);
+    key('keydown', 'q', 1300);
+    key('keydown', 'q', 1340, true);
+    key('keyup', 'q', 1400);
+    key('keydown', 'e', 1500);
     expect(spins).toEqual([]);
-    expect(jumps.map((s) => Math.round(((s.yaw ?? 0) * 180) / Math.PI))).toEqual([15, 15, -15]);
+    expect(jumps.map((s) => Math.round(((s.yaw ?? 0) * 180) / Math.PI))).toEqual([15, -15, 15]);
   });
 
   it('the right mouse button turns the view by a drag and opens no context menu over the map', async () => {
@@ -253,5 +266,91 @@ describe('where the view may not turn (no `?turn=1`)', () => {
     el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 330, t: 130, kind: 'mouse', button: 2 }));
     expect(jumps).toEqual([]);
     expect(taps).toEqual([]);
+  });
+});
+
+describe('a steady turn never outlives its key (decision 127)', () => {
+  const win = (): EventTarget => (globalThis as unknown as { window: EventTarget }).window;
+  const key = (type: string, k: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}): FakeKey => {
+    const e = new FakeKey(type, k, t, repeat, mods);
+    win().dispatchEvent(e);
+    return e;
+  };
+  /** Whether the view is turning after the events so far: the last turn asked for. */
+  const turning = (spins: { dir: number }[]): number => spins.at(-1)?.dir ?? 0;
+
+  it('a key held on its own turns steadily for as long as it is held, through its repeats and other keys', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    for (let i = 1; i <= 20; i++) key('keydown', 'e', 100 + 33 * i, true);
+    key('keydown', 'Shift', 900);
+    key('keyup', 'Shift', 950);
+    expect(spins).toEqual([{ dir: 1, t: 100 }]);
+    expect(turning(spins)).toBe(1);
+    key('keyup', 'e', 1000);
+    expect(turning(spins)).toBe(0);
+  });
+
+  it('E down, Cmd down, E let go without a keyup (as macOS does), Cmd up: the turn has stopped', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    expect(turning(spins)).toBe(1);
+    key('keydown', 'Meta', 300, false, { meta: true });
+    expect(turning(spins)).toBe(0);
+    // No keyup for E comes; Cmd is let go.
+    key('keyup', 'Meta', 600);
+    expect(turning(spins)).toBe(0);
+    // Pressed again, E turns again, and its keyup stops it.
+    key('keydown', 'e', 800);
+    expect(turning(spins)).toBe(1);
+    key('keyup', 'e', 900);
+    expect(turning(spins)).toBe(0);
+  });
+
+  it('E down, then Cmd + E, Ctrl or Alt: each stops the turn', async () => {
+    for (const mods of [{ meta: true }, { ctrl: true }, { alt: true }]) {
+      const { spins } = await mount();
+      key('keydown', 'e', 100);
+      key('keydown', 'e', 200, true, mods);
+      expect(turning(spins)).toBe(0);
+    }
+    for (const k of ['Control', 'Alt']) {
+      const { spins } = await mount();
+      key('keydown', 'q', 100);
+      key('keydown', k, 200);
+      expect(turning(spins)).toBe(0);
+    }
+  });
+
+  it('E down, Cmd down and E up while Cmd is down: a keyup with a modifier also stops it', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    key('keyup', 'e', 300, false, { meta: true });
+    expect(turning(spins)).toBe(0);
+  });
+
+  it('E down, the page hidden: the turn has stopped', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    const doc = (globalThis as unknown as { document: FakeDocument }).document;
+    doc.visibilityState = 'hidden';
+    clock = 400;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(spins.at(-1)).toEqual({ dir: 0, t: 400 });
+  });
+
+  it('E down, a pointer down anywhere on the page: the turn has stopped', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    win().dispatchEvent(new FakePointer('pointerdown', { x: 10, y: 10, t: 350, kind: 'mouse' }));
+    expect(spins.at(-1)).toEqual({ dir: 0, t: 350 });
+  });
+
+  it('E down, the window loses the focus: the turn has stopped', async () => {
+    const { spins } = await mount();
+    key('keydown', 'e', 100);
+    clock = 500;
+    win().dispatchEvent(new Event('blur'));
+    expect(spins.at(-1)).toEqual({ dir: 0, t: 500 });
   });
 });

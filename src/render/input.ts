@@ -8,9 +8,15 @@
  * - arrow keys pan and + / - zoom, eased unless the device asks for reduced motion;
  * - the right mouse button dragged sideways, two fingers twisted, and Q and E turn the view round its
  *   ground point (gesture.ts): Q to the left (the heading from north towards west), E to the right
- *   (from north towards east), steadily while the key is held; for reduced motion each press (and
- *   each repeat of a held key) turns it by KEY_TURN_STEP at once. All of it only where the view may
- *   turn (`InputTarget.canTurn`, the page's `?turn=1`): otherwise those buttons and keys do nothing.
+ *   (from north towards east), steadily while the key is held; for reduced motion each press turns
+ *   it by KEY_TURN_STEP at once, and a held key's repeats do nothing. All of it only where the view
+ *   may turn (`InputTarget.canTurn`, the page's `?turn=1`): otherwise those buttons and keys do nothing.
+ * A steady turn never outlives its key (decision 127: the map never moves by itself). Browsers send
+ * no keyup for a letter let go while Cmd is down, nor while the page is hidden or has lost the focus,
+ * so the turn also stops on any key event that carries a modifier or is one (Meta, Control, Alt), on
+ * the page being hidden, on the loss of focus, and on any pointer going down anywhere on the page.
+ * There is no guard by time: a key held without repeats (repeat switched off in the system, or a
+ * test's key) sends nothing while it is held, and a time limit would stop an honest hold.
  * Every gesture on the map is kept from the page: pinching never zooms the page, and nothing
  * scrolls it (the canvas has `touch-action: none`; wheel and gesture events are cancelled), and a
  * right-drag opens no context menu.
@@ -22,6 +28,14 @@ import type { InputTarget, PointerAt } from './gesture.ts';
 
 /** How far a press of Q or E turns the view where motion is reduced (radians: 15 degrees). */
 export const KEY_TURN_STEP = (15 * Math.PI) / 180;
+
+/** Keys that are modifiers themselves: while one is down, a letter's keyup may never come. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(['Meta', 'Control', 'Alt', 'AltGraph', 'OS']);
+
+/** Whether a key event carries a modifier (Cmd, Ctrl, Alt) or is one; Shift is not counted. */
+function modified(e: KeyboardEvent): boolean {
+  return e.ctrlKey || e.metaKey || e.altKey || MODIFIER_KEYS.has(e.key);
+}
 
 /** The turning keys, by the letter they carry (either case: Shift does not change them). */
 const TURN_KEYS: Readonly<Record<string, -1 | 1>> = { q: -1, e: 1 };
@@ -57,9 +71,20 @@ export class MapInput {
     on(el, 'gestureend', (e) => this.gesture(e, 'end'), { passive: false });
     on(window, 'keydown', (e) => this.key(e as KeyboardEvent));
     on(window, 'keyup', (e) => this.keyUp(e as KeyboardEvent));
-    // A key let go while the page had no focus sends no keyup: the steady turn stops with the focus.
+    // A key let go while the page had no focus sends no keyup: the steady turn stops with the focus,
+    // when the page is hidden, and when any pointer goes down anywhere (a click on the compass too).
     on(window, 'blur', () => this.stopSpin(performance.now()));
+    on(window, 'pointerdown', (e) => this.stopSpin(eventTime(e.timeStamp, performance.now())), { capture: true });
+    if (typeof document !== 'undefined') {
+      const doc = document;
+      doc.addEventListener('visibilitychange', this.onVisibility);
+      this.off.push(() => doc.removeEventListener('visibilitychange', this.onVisibility));
+    }
   }
+
+  private readonly onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') this.stopSpin(performance.now());
+  };
 
   private local(clientX: number, clientY: number): { x: number; y: number } {
     const r = this.el.getBoundingClientRect();
@@ -117,7 +142,11 @@ export class MapInput {
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (modified(e)) {
+      // With Cmd, Ctrl or Alt down the letter's keyup may never come: no steady turn goes on past it.
+      this.stopSpin(eventTime(e.timeStamp, performance.now()));
+      return;
+    }
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName))) return;
     if (!this.el.isConnected) return;
@@ -128,8 +157,8 @@ export class MapInput {
     if (turn !== undefined) {
       e.preventDefault();
       if (this.target.reduced()) {
-        // No steady movement: each press, and each repeat of a held key, turns the view by a step at once.
-        this.target.jump(rig.turn(s, turn * KEY_TURN_STEP));
+        // No steady movement: each press turns the view by a step at once; a held key's repeats do nothing.
+        if (!e.repeat) this.target.jump(rig.turn(s, turn * KEY_TURN_STEP));
         return;
       }
       if (e.repeat && this.held.has(e.key.toLowerCase())) return;
@@ -174,6 +203,10 @@ export class MapInput {
   }
 
   private keyUp(e: KeyboardEvent): void {
+    if (modified(e)) {
+      this.stopSpin(eventTime(e.timeStamp, performance.now()));
+      return;
+    }
     const k = e.key.toLowerCase();
     if (!this.held.delete(k)) return;
     this.target.spin(this.spinDir(), eventTime(e.timeStamp, performance.now()));
