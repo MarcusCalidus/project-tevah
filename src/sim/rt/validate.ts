@@ -1,7 +1,7 @@
 import { DESIGN_PARAMETERS } from '../data/design.ts';
 import { STORES_TARGET } from '../data/food.ts';
 import { REGION_DEFS } from '../data/map.ts';
-import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, LINE_MAX_MM, REST_TICKS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS, WARN_TICKS } from '../data/rt.ts';
+import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, LINE_MAX_MM, REST_TICKS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS, WARN_TICKS, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { TOOL_FULL } from '../data/tools.ts';
 import { STAGE_EPSILON } from '../data/stages.ts';
 import { NAMED_UNSAFE_MAX_SEASONS, UNSAFE_MAX_SEASONS } from '../data/violence.ts';
@@ -121,6 +121,21 @@ const nullable =
   (v, path) =>
     v === null ? null : check(v, path);
 
+/**
+ * Decision 193 (the review of step 22b, point 5): the two ends of a line are pieces of land one zone can
+ * take in, as the line's walker (loops.ts `straightLand`, `straightTicks`) has them: two pieces of wood no
+ * farther apart than a wood's zone reaches across, two tar pits, or two of the household's fields; never
+ * home or the building ground. Whether the walker's present role or zone still takes them in, and
+ * whether the land under the line is `unsafe` now, cannot be told from the state: a role or zone given on
+ * a line waits for its end, and a region may turn `unsafe` while a member stands on a line beside it.
+ */
+function oneZone(from: number, to: number): boolean {
+  const map = getMap();
+  if (from === map.home || to === map.home || from === map.ark || to === map.ark) return false;
+  const both = (list: readonly number[]): boolean => list.includes(from) && list.includes(to);
+  return (both(map.forests) && lineLength(from, to) <= 2 * WOOD_ZONE_REACH_MM) || both(map.tarpits) || both(map.householdFields);
+}
+
 const where: Check = (v, path) => {
   if (!isRec(v)) return path;
   if (v.kind === 'place') return record({ kind: value(() => true), hex: value(isLand) })(v, path);
@@ -131,7 +146,7 @@ const where: Check = (v, path) => {
   const to = v.to as number;
   if (v.kind === 'way' && !neighbours(from).includes(to)) return `${path}.to`;
   // Decision 193: a line joins two hexes of a zone, no farther apart than a zone reaches, over land.
-  if (v.kind === 'line' && (from === to || lineLength(from, to) > LINE_MAX_MM || !lineHexes(from, to).every(isLand))) return `${path}.to`;
+  if (v.kind === 'line' && (from === to || lineLength(from, to) > LINE_MAX_MM || !lineHexes(from, to).every(isLand) || !oneZone(from, to))) return `${path}.to`;
   return (v.mm as number) >= 0 && (v.mm as number) < stretchLength(from, to) ? null : `${path}.mm`;
 };
 

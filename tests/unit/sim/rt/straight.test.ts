@@ -221,7 +221,7 @@ describe('decision 193: a state with a member on a line', () => {
     expect(member(played.current, 'shem').where.kind).toBe('place');
   });
 
-  it('refuses a line that is malformed: one hex, too long, over water, past its end, or over unexplored land, and a member who carries on it', () => {
+  it('refuses a line that is malformed: one hex, too long, over water, past its end, over unexplored land, or between ends no zone takes in together, and a member who carries on it', () => {
     const s = onALine();
     const where = member(s, 'shem').where;
     if (where.kind !== 'line') throw new Error('not on a line');
@@ -238,6 +238,24 @@ describe('decision 193: a state with a member on a line', () => {
     expect(check({ ...where, kind: 'lines' })).toBe('state.members[2].where.kind');
     const between = lineHexes(where.from, where.to)[0] as number;
     expect(check(where, patchRt(s, { explored: s.explored.map((x, h) => (h === between ? 0 : x)) }))).toBe('state.members[2].where');
+    // The review of step 22b (point 5): a line joins two pieces of land of one zone's kind (wood, tar
+    // pits, the household's fields), never home or the building ground, and in a wood no farther apart
+    // than a zone reaches across.
+    const overLand = (a: number, b: number): boolean => a !== b && lineLength(a, b) <= LINE_MAX_MM && lineHexes(a, b).every((h) => !water(h));
+    const nearHome = map.hexes.find((h) => overLand(map.home, h.index) && forest(h.index)) as (typeof map.hexes)[number];
+    expect(check({ kind: 'line', from: nearHome.index, to: map.home, mm: 0 })).toBe('state.members[2].where.to');
+    expect(check({ kind: 'line', from: map.home, to: nearHome.index, mm: 0 })).toBe('state.members[2].where.to');
+    const nearArk = map.hexes.find((h) => overLand(map.ark, h.index) && forest(h.index)) as (typeof map.hexes)[number];
+    expect(check({ kind: 'line', from: nearArk.index, to: map.ark, mm: 0 })).toBe('state.members[2].where.to');
+    const [g, plain] = forestPairs((x, y) => overLand(x, y) && map.hexes[y]?.terrain === 'plain', true).find(([x]) => forest(x)) as [number, number];
+    expect(check({ kind: 'line', from: g, to: plain, mm: 0 })).toBe('state.members[2].where.to');
+    const wide = map.forests.flatMap((x) => map.forests.filter((y) => overLand(x, y) && lineLength(x, y) > 2 * WOOD_ZONE_REACH_MM).map((y) => [x, y] as const))[0] as readonly [number, number];
+    expect(check({ kind: 'line', from: wide[0], to: wide[1], mm: 0 })).toBe('state.members[2].where.to');
+    // Two pieces of one wood within a zone's reach across, two tar pits, two of the household's fields: a line.
+    const pits = map.tarpits.flatMap((x) => map.tarpits.filter((y) => overLand(x, y)).map((y) => [x, y] as const))[0] as readonly [number, number];
+    expect(check({ kind: 'line', from: pits[0], to: pits[1], mm: 0 })).toBeNull();
+    const fields = map.householdFields.flatMap((x) => map.householdFields.filter((y) => overLand(x, y)).map((y) => [x, y] as const))[0] as readonly [number, number];
+    expect(check({ kind: 'line', from: fields[0], to: fields[1], mm: 0 })).toBeNull();
   });
 
   it('gives the same states for the same start, also through a JSON round trip midway', () => {
