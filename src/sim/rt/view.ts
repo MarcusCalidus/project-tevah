@@ -35,6 +35,11 @@ import type { WorkingMember } from './draft.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { setsAway } from './errands.ts';
+import { foodForecast } from './food.ts';
+import type { RtFoodForecast } from './food.ts';
+import { roleOutlookOf } from './outlook.ts';
+import type { RtRoleOutlook } from './outlook.ts';
+import { seenState } from './seen.ts';
 import { comfortPossible } from './routine.ts';
 import { seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import type { RtEvent, RtField, RtLoad, RtMember, RtState, RtWorship } from './types.ts';
@@ -74,10 +79,7 @@ export interface RtViewRoutine {
   readonly restNeglected: boolean;
 }
 
-/**
- * A member as the player may see them (rules section 17). What the member's role brings in a season
- * at the present pace (rules section 17) comes with the step that builds the controller's seam.
- */
+/** A member as the player may see them (rules section 17). */
 export interface RtViewMember {
   readonly id: MemberId;
   /** Where the member is, in whole millimetres: a place's hex centre (the layout places the figure inside it), or the point on the way or the line. */
@@ -104,6 +106,12 @@ export interface RtViewMember {
    * the regions they left are safe again or the player gives a role, a zone or an order.
    */
   readonly recalled: boolean;
+  /**
+   * Step 22c (rules section 17): what the member's role brings in a season at the present pace, worked
+   * out from this view alone (outlook.ts), which is also where unity's work factor shows, as an effect on
+   * the amounts and never as a number of its own; null with no role.
+   */
+  readonly brings: RtRoleOutlook | null;
 }
 
 /**
@@ -184,6 +192,8 @@ export interface RtView {
   readonly prepared: Readonly<Record<PrepareTopic, boolean>>;
   /** The sets of tools on their way to a smith with a member, or brought home from one (rules section 6). */
   readonly toolsAway: readonly ToolSet[];
+  /** Step 22c (rules section 8): whether the food lasts until the next harvest, from the stocks and the fields as they stand (food.ts). */
+  readonly food: RtFoodForecast;
   readonly lastEvents: readonly RtEvent[];
 }
 
@@ -239,6 +249,8 @@ export function view(state: RtState): RtView {
   // Rules section 17: what lies on land that is not explored is not shown (the map's terrain and the
   // regions are known; what stands, grows or lies on the land is seen only once it is explored).
   const seen = (hex: number): boolean => state.explored[hex] === 1;
+  // Step 22c: the food forecast and what each role brings, worked out from what the player sees (seen.ts).
+  const sight = working(seenState(state));
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -261,6 +273,7 @@ export function view(state: RtState): RtView {
       consent: consentOf(m),
       cutOff: cutOff(w, w.members[k] as WorkingMember),
       recalled: m.recall !== null,
+      brings: roleOutlookOf(sight, sight.members[k] as WorkingMember),
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     alerts: state.alerts.map((a) => {
@@ -291,6 +304,7 @@ export function view(state: RtState): RtView {
     comfort: state.comfort ? state.comfort.stage : null,
     prepared: { ridicule: state.preparedUntil.ridicule >= season, violence: state.preparedUntil.violence >= season },
     toolsAway: TOOL_SETS.filter((set) => state.members.some((m) => setsAway(m).includes(set))),
+    food: foodForecast(sight),
     lastEvents: state.lastEvents.map((e) => ({ id: e.id, params: { ...e.params } })),
   });
 }
