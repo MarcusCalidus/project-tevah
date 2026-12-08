@@ -304,12 +304,15 @@ export class Terrain {
   /**
    * The land's shape again from the height grid (after `HeightGrid.reveal`: hexes explored since,
    * or hidden ones laid level under the mist): every tile's positions, normals and hollows, and the
-   * shadow caster. The pictures are not painted again here.
+   * shadow caster. The pictures are not painted again here. With `rect` (heights.ts `lastWindow`: where
+   * the land changed), only the tiles within reach of it (the hollows' blur and the normals) are.
    */
-  reshape(): void {
+  reshape(rect: Rect | null = null): void {
     const g = this.heights;
     this.cavity = g.cavity(CAVITY_RADIUS);
+    const reach = (4 * Math.max(1, Math.round(CAVITY_RADIUS / g.step)) + 2) * g.step;
     for (const t of this.tiles) {
+      if (rect && (t.rect.x1 < rect.x0 - reach || t.rect.x0 > rect.x1 + reach || t.rect.z1 < rect.z0 - reach || t.rect.z0 > rect.z1 + reach)) continue;
       const geo = t.mesh.geometry;
       const pos = geo.getAttribute('position') as BufferAttribute;
       const nor = geo.getAttribute('normal') as BufferAttribute;

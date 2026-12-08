@@ -93,6 +93,7 @@ import { warmSiteGround } from '../art/ark.ts';
 import { MIST } from '../art/palette.ts';
 import { HIDDEN_GROUND } from '../art/painter.ts';
 import { plainOf } from './fields.ts';
+import type { GroundFields } from './fields.ts';
 import { THREAT_WASH, UNSAFE_WASH } from '../art/washes.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
@@ -1103,6 +1104,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
   };
   /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
+  /** The mist's picture the land was last revealed with (heights.ts `reveal`: what changed since). */
+  let landFields: GroundFields | null = fieldsFor(map, null);
   /** What the last `landFrom` took, by part, milliseconds (RtSlow.land). */
   const landParts: Record<string, number> = {};
   const landFrom = (view: GroundView, first: boolean): void => {
@@ -1119,12 +1122,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shownNow = next;
     let reshaped = false;
     if (opened.length > 0) {
-      const plain = plainOf(fieldsFor(map, view));
+      const fieldsNow = fieldsFor(map, view);
+      const plain = plainOf(fieldsNow);
       lap('fields');
-      reshaped = heights.reveal(map, next, plain);
+      // Only within reach of the hexes that changed and of where the mist's picture changed (heights.ts).
+      reshaped = heights.reveal(map, next, plain, first ? undefined : { hexes: opened, before: landFields, now: fieldsNow });
+      landFields = fieldsNow;
       lap('reveal');
       if (reshaped) {
-        terrain.reshape();
+        terrain.reshape(first ? null : heights.lastWindow);
         lap('reshape');
         // The water lies in its channel on the land as now shown (water.ts).
         river.geometry.dispose();
