@@ -658,7 +658,14 @@ export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
   return out;
 }
 
-const edgeLayouts = new WeakMap<GameMap, Map<number, { version: number; pieces: EdgePiece[] }>>();
+const edgeLayouts = new WeakMap<GameMap, Map<number, { version: string; pieces: EdgePiece[] }>>();
+
+/** Which hexes within two of (col, row) are shown to the plots, as a key. */
+function shownRound(map: GameMap, col: number, row: number): string {
+  let key = '';
+  for (let r = row - 2; r <= row + 2; r++) for (let c = col - 2; c <= col + 2; c++) key += c < 0 || r < 0 || c >= map.cols || r >= map.rows ? '-' : shownToPlots(map, r * map.cols + c) ? '1' : '0';
+  return key;
+}
 
 /**
  * Whether a point lies on one of the fields' banks (as `fieldEdgeLayout` lays them), or within
@@ -675,7 +682,9 @@ export function onFieldBank(map: GameMap, x: number, y: number, margin = 0): boo
     if (!hex) continue;
     const c = worldCentre(hex.col, hex.row);
     if (Math.abs(c.x - x) > 1.2 || Math.abs(c.y - y) > 1.2) continue;
-    const version = piecesAround(map, f);
+    // The layout drops its pieces on hexes not shown (fieldEdgeLayout), which a piece's version does not
+    // count (hidden land is open land to the plots): what is shown round the field is in the key too.
+    const version = `${piecesAround(map, f)}:${shownRound(map, hex.col, hex.row)}`;
     let laid = all.get(f);
     if (!laid || laid.version !== version) {
       laid = { version, pieces: fieldEdgeLayout(map, f) };

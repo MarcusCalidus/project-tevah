@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { familyLayout } from '../../../src/art/family.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
-import { fieldEdgeLayout } from '../../../src/art/placement.ts';
+import { fieldEdgeLayout, onFieldBank } from '../../../src/art/placement.ts';
 import { showPlots } from '../../../src/art/plots.ts';
 import { BermCache, bermStones, clearPieces } from '../../../src/render/berms.ts';
 import { mapRect } from '../../../src/render/coords.ts';
@@ -122,4 +122,27 @@ describe('the map built step by step', () => {
       });
     }
   }
+});
+
+describe('the family’s check for a field’s bank (art/placement.ts onFieldBank), step by step', () => {
+  it('answers as on a map built fresh for each fixture in turn: exploring open land beside a field shows its berm there', () => {
+    const map = freshMap();
+    let checked = 0;
+    for (const name of FIXTURES) {
+      const v = playerView(fixtureState(name));
+      showPlots(map, (h) => shownHex(map, v, h));
+      const fresh = freshMap();
+      showPlots(fresh, (h) => shownHex(fresh, v, h));
+      for (const f of map.fields) {
+        const c = worldCentre(f % map.cols, Math.floor(f / map.cols));
+        for (let y = c.y - 0.9; y <= c.y + 0.9; y += 0.03) {
+          for (let x = c.x - 0.9; x <= c.x + 0.9; x += 0.03) {
+            expect(onFieldBank(map, x, y), `${name} field ${f} at ${x.toFixed(2)}, ${y.toFixed(2)}`).toBe(onFieldBank(fresh, x, y));
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10000);
+  }, 300000);
 });
