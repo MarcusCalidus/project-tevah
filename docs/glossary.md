@@ -43,6 +43,9 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | options (the screen of settings) | Einstellungen | working | `ui.rt.options.title`, step 29c |
 | saved game; kept game (an old save of the turn-based version, kept unchanged) | Spielstand (as a label: gespeicherter Spielstand); aufbewahrter Spielstand | working | As the title has it: „Gespeicherter Spielstand: Jahr {year}, {season}.“ (`ui.title.stored_game`), „Spielstand“ in a sentence and on a button. `ui.rt.menu.*`, `ui.rt.kept.*`, step 29c |
 | Home valley, Western woods, Northern hills, Southern hills, Upper river, Lower river, River bend, Eastern plain, Far uplands | Heimattal, Westwald, Nordhügel, Südhügel, Oberlauf, Unterlauf, Flussbogen, Ostebene, Fernes Hochland | working | The nine regions (`region.*.name`). Invented descriptions of the land, not places from scripture or from anywhere real (`note.assumption.map`). In a sentence the game uses `region.*.in` ("in the western woods" / „im Westwald“) |
+| time lapse | Zeitraffer (title: „Im Zeitraffer“) | working | `note.assumption.time_lapse` (step 31a) |
+| place of work (in the notes, for a work zone) | Arbeitsort | working | `note.assumption.work_zones`, `.standing_roles`, `.walking`; as the play screen's „Arbeitsort“ |
+| title picture | Titelbild | working | `note.assumption.title_picture_sheep` (decision 186) |
 
 ## Terms from the account
 
