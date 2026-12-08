@@ -1,6 +1,6 @@
 import { SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, FELL_MIN_LOGS, SEASON_TICKS } from '../data/rt.ts';
+import { CROP_LOAD, FELL_MIN_LOGS, SEASON_TICKS, STORE_RESERVE } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import type { Cargo, MemberId, OutlookResource, RoleId, RoleRefusal, StageId, TaskId } from '../ids.ts';
 import { MEMBERS } from '../ids.ts';
@@ -16,7 +16,7 @@ import { cargoOrder, coatBlocked, cropLeft, joinBlocked, nearestWithTicks, store
 import type { WorkDoing } from './loops.ts';
 import { wayBetween } from './network.ts';
 import { seenState } from './seen.ts';
-import { currentOf } from './stages.ts';
+import { currentOf, factsOf } from './stages.ts';
 import { seasonOfTick } from './time.ts';
 import type { RtState } from './types.ts';
 import { networkFor, openFor, ticksAlong } from './walk.ts';
@@ -173,7 +173,30 @@ function joiner(c: Ctx): Part {
   const blocked = joinBlocked(c.w);
   const stage = currentOf(c.w.base);
   if ((blocked !== null && blocked !== 'no_beams') || stage === null) return hewing(c);
-  return atPlace(c, 'join', 'join', (n) => [amountOf('stage', n, null, stage)], (n) => [amountOf('beams', n)]);
+  return building(c, 'join', stage, 'beams');
+}
+
+/**
+ * Building into the current stage (`join`, `coat`): a season's work, but never more than is left of the
+ * stage (each member of the team a share of it, as members.ts's `room` caps a tick): the work ends there,
+ * which is not waiting. What comes after the stage is not counted.
+ */
+function building(c: Ctx, doing: 'join' | 'coat', stage: StageId, material: 'beams' | 'pitch'): Part {
+  const amount = factsOf(c.w.base.design).amount[stage] ?? null;
+  const left = amount === null ? 0 : Math.max(0, amount - c.w.built[stage]) / c.team;
+  const n = Math.min(perTick(c, doing, doing) * S, left);
+  return { tasks: [doing], gives: [amountOf('stage', n, null, stage)], takes: [amountOf(material, n)] };
+}
+
+/**
+ * What storing may move in a season (members.ts's `store`): never more than the larder holds beyond the
+ * reserve kept for the meal and the smith (STORE_RESERVE), nor than the stores lack of their target; a
+ * team of storekeepers shares both.
+ */
+function storable(c: Ctx, n: number, team: number): number {
+  const beyond = Math.max(0, c.w.stock.larder - STORE_RESERVE) / team;
+  const room = Math.max(0, STORES_TARGET - c.w.stock.stores) / team;
+  return Math.min(n, beyond, room);
 }
 
 /** `pitch_worker`: pitch onto the coating while it can be coated; otherwise boiling raw tar into pitch. */
@@ -181,13 +204,12 @@ function pitchWorker(c: Ctx): Part {
   const blocked = coatBlocked(c.w);
   const stage = currentOf(c.w.base);
   if ((blocked !== null && blocked !== 'no_pitch') || stage === null) return atPlace(c, 'boil_tar', 'boil_tar', (n) => [amountOf('pitch', n)], (n) => [amountOf('raw_tar', n)]);
-  return atPlace(c, 'coat', 'coat', (n) => [amountOf('stage', n, null, stage)], (n) => [amountOf('pitch', n)]);
+  return building(c, 'coat', stage, 'pitch');
 }
 
-/** `storekeeper`: food from the larder into the ark's stores, up to their target as they stand. */
+/** `storekeeper`: food from the larder into the ark's stores, as much as the larder holds beyond its reserve and the stores lack of their target (`storable`). */
 function storekeeper(c: Ctx): Part {
-  const room = Math.max(0, STORES_TARGET - c.w.stock.stores);
-  const n = Math.min(perTick(c, 'store', 'store') * S, room);
+  const n = storable(c, perTick(c, 'store', 'store') * S, c.team);
   return { tasks: ['store'], gives: [amountOf('stores', n)], takes: [amountOf('larder', n)] };
 }
 
@@ -480,7 +502,7 @@ function secondLine(c: Ctx, part: Part, here: number, left: number, back: ((from
   if (there === null || after === null || there + after >= left) return;
   const ticks = left - there - after;
   if (store) {
-    const n = Math.min(perTick(c, 'store', 'store', 1) * ticks, Math.max(0, STORES_TARGET - c.w.stock.stores));
+    const n = storable(c, perTick(c, 'store', 'store', 1) * ticks, 1);
     part.tasks.push('store');
     part.gives.push(amountOf('stores', n));
     part.takes.push(amountOf('larder', n));

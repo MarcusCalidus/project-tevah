@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { STORES_TARGET } from '../../../../src/sim/data/food.ts';
+import { SEASON_TICKS, STORE_RESERVE } from '../../../../src/sim/data/rt.ts';
+import { stageAmount } from '../../../../src/sim/design.ts';
 import { ROLES } from '../../../../src/sim/ids.ts';
-import type { MemberId, RoleId } from '../../../../src/sim/ids.ts';
+import type { MemberId, RoleId, StageId } from '../../../../src/sim/ids.ts';
+import { newGame } from '../../../../src/sim/newgame.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { act, checkRole } from '../../../../src/sim/rt/act.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
@@ -8,6 +12,7 @@ import { rtEngine } from '../../../../src/sim/rt/index.ts';
 import { outlook } from '../../../../src/sim/rt/outlook.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
+import { atStage } from '../helpers.ts';
 import { acting, allExplored, fedGame, patchRt, run, withRegions } from './helpers.ts';
 
 /*
@@ -141,5 +146,52 @@ describe('step 22c: what a member’s role brings in a season', () => {
     expect(Object.isFrozen(first[0])).toBe(true);
     expect(ids.map((id) => outlook(JSON.parse(text) as RtState, id, 'feller', centreOf(nearWood)))).toEqual(first);
     expect(rtEngine.outlook(s, 'noah', 'feller', centreOf(nearWood))).toEqual(first[0]);
+  });
+});
+
+describe('step 22c: an outlook never promises more than is left to do', () => {
+  /** A state at `stage` with `left` of it still to build, every skill of it learned, beams, pitch and food at hand. */
+  function near(stage: StageId, left: number, larder = 1e6, stores = 0): RtState {
+    const late = atStage(newGame(1), stage);
+    const s0 = fedGame(1, larder);
+    const amount = stageAmount(late.design, stage) ?? 0;
+    return patchRt(allExplored(s0), {
+      design: late.design,
+      built: { ...late.built, [stage]: amount - left },
+      passed: late.passed,
+      learned: ['carpentry', 'tar_boiling', 'hull_coating', 'field_care', 'food_drying'],
+      stock: { ...s0.stock, larder, stores, beams: 500, pitch: 500, logs: 500 },
+    });
+  }
+  const brings = (s: RtState, id: MemberId) => view(s).members.find((m) => m.id === id)?.brings;
+
+  it.each([
+    ['frame', 'joiner', 'beams'],
+    ['coating', 'pitch_worker', 'pitch'],
+  ] as const)('a %s stage nearly built: the %s brings what is left of it, shared in a team, and the engine builds that much', (stage, role, material) => {
+    const s = acting(near(stage, 3), { type: 'set_role', member: 'japheth', role });
+    expect(brings(s, 'japheth')).toMatchObject({ gives: [{ resource: 'stage', stage, amount: 3 }], takes: [{ resource: material, amount: 3 }] });
+    const two = acting(s, { type: 'set_role', member: 'ham', role });
+    expect(brings(two, 'japheth')?.gives[0]?.amount).toBeCloseTo(1.5, 9);
+    // With far more left, a season's work at the present pace.
+    const open = brings(acting(near(stage, 400), { type: 'set_role', member: 'japheth', role }), 'japheth')?.gives[0]?.amount ?? 0;
+    expect(open).toBeGreaterThan(3);
+    expect(open).toBeLessThan(400);
+    // The engine, a season on: the stage built to its end, no more.
+    const after = run(s, SEASON_TICKS);
+    expect(after.built[stage] - s.built[stage]).toBeCloseTo(3, 9);
+  });
+
+  it('a storekeeper stores no more than the larder holds beyond its reserve, nor than the stores lack', () => {
+    const at = (larder: number, stores: number) => brings(acting(near('coating', 400, larder, stores), { type: 'set_role', member: 'noah', role: 'storekeeper' }), 'noah');
+    // The compartments come before the coating: storing is allowed.
+    expect(at(1e6, 0)?.gives[0]?.amount).toBeGreaterThan(5);
+    expect(at(STORE_RESERVE + 5, 0)).toMatchObject({ gives: [{ resource: 'stores', amount: 5 }], takes: [{ resource: 'larder', amount: 5 }] });
+    expect(at(STORE_RESERVE - 1, 0)?.gives[0]?.amount).toBe(0);
+    expect(at(1e6, STORES_TARGET - 4)?.gives[0]?.amount).toBeCloseTo(4, 9);
+    // The engine, a season on: the larder down to its reserve, no further.
+    const s = acting(near('coating', 400, STORE_RESERVE + 5, 0), { type: 'set_role', member: 'noah', role: 'storekeeper' });
+    const after = run(s, SEASON_TICKS - 1);
+    expect(after.stock.stores - s.stock.stores).toBeCloseTo(5, 6);
   });
 });
