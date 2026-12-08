@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectTargets, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -223,6 +223,51 @@ for (const lang of languages) {
       await expect(southEast).toBeVisible();
     });
 
+    test('the family, the card and the notices begin below the strip, here and in the mid layout at every window size it takes', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closePanel(page, 'event');
+      await expectBelowStrip(page, `${lang}: the screen as it opens`);
+      await tile(page, 'shem').click();
+      await expectBelowStrip(page, `${lang}: a member's card open`);
+      // The mid layout: an upright tablet and a window 700 to 1099 px wide (the strip wraps to two rows there).
+      const size = page.viewportSize();
+      for (const [width, height] of [[820, 1180], [700, 900], [1000, 800], [1099, 700]] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(play(page)).toHaveAttribute('data-layout', 'mid');
+        await expectBelowStrip(page, `${lang}: ${width} by ${height}, a member's card open`);
+        await expectLayout(page, `${lang}: ${width} by ${height}`);
+      }
+      if (size) await page.setViewportSize(size);
+    });
+
+    test("under a notice's text the pause key pauses and resumes, and the text says when the game stands", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Seed 12: by the end of the first year the yearly reminder stands among the notices, with its text to open.
+      await stepUntil(page, 4 * SEASON, 4 * SEASON);
+      await closeEvents(page);
+      const reminder = page.locator('.rt-notices .rt-notice[data-notice*=":warn_reminder:"]');
+      await expect(reminder).toHaveCount(1);
+      await reminder.locator('button').first().click();
+      const reading = panel(page, 'reading');
+      await expect(reading).toBeVisible();
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.resume'));
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeHidden();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.pause'));
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(true);
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // Space answered nothing: the text still stands.
+      await expect(reading).toBeVisible();
+      await expectLayout(page, `${lang}: a notice's text`);
+      await expectTargets(page, `${lang}: a notice's text`);
+    });
+
     test('an alert that names five stands its names in one column, with no plus-shaped gaps', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);
@@ -307,6 +352,31 @@ for (const lang of languages) {
       expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
     });
 
+    test("a held Enter presses a pause's panel button once, and its repeats never start time on the button the focus returns to", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closeEvents(page);
+      // The focus on the pause button, as a player leaves it; then the food runs out.
+      await page.locator('[data-focus="time-toggle"]').focus();
+      await stepUntil(page, 'failure', 8 * SEASON);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-foot .btn').first()).toBeFocused();
+      // Held down: the first keydown presses the panel's first way (staying), the focus goes back to the pause button, and the
+      // repeats press nothing there.
+      await page.keyboard.down('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('[data-focus="time-toggle"]')).toBeFocused();
+      for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // A new press is a press: the pause button resumes.
+      await page.keyboard.press('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+    });
+
     test('a failure offers an earlier year, and taking it leaves the game paused by the player there', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);
@@ -341,6 +411,24 @@ for (const lang of languages) {
       await expect(page.locator('.rt-ring')).toHaveAttribute('data-season', 'growing');
       await expect(page.locator('.rt-calendar-words b')).toHaveText(text(lang, 'ui.hud.year').replace('{year}', '1'));
       await expect(page.locator('.rt-member')).toHaveCount(8);
+    });
+
+    test('a reload at a pause with a panel of its own shows that panel again: the design section to set', async ({ page }) => {
+      await openRt(page, lang, '');
+      await readCommission(page, lang);
+      expect(await stepUntil(page, 1, 1)).toBe(1);
+      const dialog = panel(page, 'event');
+      await expect(dialog).toBeVisible();
+      const title = await dialog.locator('.sheet-title').textContent();
+      await page.evaluate(() => (window as Window).__tevahRt?.flush());
+      await page.reload();
+      await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', '1');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
+      await closePanel(page, 'event');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
     });
   });
 }

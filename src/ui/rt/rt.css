@@ -640,12 +640,21 @@
   margin-top: 8px;
 }
 
-.rt-panel-time .rt-paused-note {
+.rt-panel-time-words {
   flex: 1 1 12em;
+  min-width: 0;
+}
+
+.rt-panel-time :is(.rt-paused-note, .rt-panel-why) {
   margin: 0;
 }
 
-.rt-panel-time .rt-paused-note[hidden] {
+.rt-panel-why {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rt-panel-time :is(.rt-paused-note, .rt-panel-why)[hidden] {
   display: none;
 }
 

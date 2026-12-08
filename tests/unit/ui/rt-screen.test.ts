@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
-import { seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
+import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
-import { zonePlaces } from '../../../src/ui/rt/places.ts';
+import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -758,6 +758,8 @@ describe('the question on the way through a list', () => {
     await settle();
     expect(sent).toEqual([]);
     expect(root.dataset['panel']).toBe('question');
+    // A screen reader hears that the question changed.
+    expect(live()).toContain(t('ui.rt.confirm.changed'));
     expect(questionLines()).toEqual([
       t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
       t('ui.rt.confirm.region_under_threat', { region_in: t('region.eastern_plain.in') }),
@@ -769,6 +771,10 @@ describe('the question on the way through a list', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', confirmed: true });
     expect(root.dataset['panel']).toBe('');
+    // The order given, the list closes as it does after a question asked once: Japheth's card stands without it.
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(root.querySelector('.rt-side [data-focus="list-title"]')).toBeNull();
+    expect(q('.rt-side [data-focus="order:explore"]').hidden).toBe(false);
   });
 
   it('gives the focus back where it was: the row under the question, then the list\'s button in the card', async () => {
@@ -803,9 +809,13 @@ describe('time under a question or a text', () => {
     await settle();
     expect(root.dataset['panel']).toBe('question');
     const note = q('.rt-overlay .rt-panel-time .rt-paused-note');
+    const why = q('.rt-overlay .rt-panel-why');
     const toggle = q('.rt-overlay [data-focus="panel-time"]');
     expect(controller.clock().running).toBe(false);
     expect(note.hidden).toBe(false);
+    // Why it stands is shown, in the time bar's words (the time bar lies under the panel).
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(q('.rt-why').textContent);
     expect(note.textContent).toBe(t('ui.rt.panel.paused_note'));
     expect(toggle.textContent).toBe(t('ui.rt.time.resume'));
     // Space, with the focus on the question's No: time runs, the question stands.
@@ -815,6 +825,7 @@ describe('time under a question or a text', () => {
     expect(controller.clock().running).toBe(true);
     expect(root.dataset['panel']).toBe('question');
     expect(note.hidden).toBe(true);
+    expect(why.hidden).toBe(true);
     expect(toggle.textContent).toBe(t('ui.rt.time.pause'));
     // A speed's key does not get through.
     const speed = controller.clock().speed;
@@ -825,6 +836,8 @@ describe('time under a question or a text', () => {
     await settle();
     expect(controller.clock().running).toBe(false);
     expect(note.hidden).toBe(false);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(t('ui.rt.paused.player'));
     // The toggle on the panel works by pointer.
     toggle.click();
     await settle();
@@ -974,5 +987,580 @@ describe('a notice with a text, on the screen', () => {
     // opened or dismissed), and the plain ones still stand as many as the column holds.
     expect(offerNode()).toBeNull();
     expect(plainShown()).toBe(MAX_PLAIN);
+  });
+});
+
+/** A question over the screen, now: the controller's check is made to note several warners, and Ham's explore list's north is chosen. */
+async function askAboutWarners(member = 'ham'): Promise<void> {
+  const checkOrder = controller.checkOrder.bind(controller);
+  (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+    const check = checkOrder(who, order);
+    return check?.ok ? { ...check, notes: [...check.notes, 'several_warners'] } : check;
+  };
+  await openList(member, 'order:explore');
+  q('.rt-side [data-focus="place:edge:n"]').click();
+  await settle();
+  expect(root.dataset['panel']).toBe('question');
+}
+/** Space and Enter with the focus on nothing, and Space held down: under a pause's own panel none starts time. */
+async function keysStartNothing(): Promise<void> {
+  fakeDocument.activeElement = fakeDocument.body;
+  for (const [key, repeat] of [[' ', false], ['Enter', false], [' ', true]] as const) {
+    pressKey(key, repeat);
+    await settle();
+    expect(controller.clock().running, `${key} under the ${root.dataset['panel']} panel`).toBe(false);
+  }
+  // The pause button stands only in a question and in a notice's text.
+  expect(root.querySelector('.rt-overlay [data-focus="panel-time"]')).toBeNull();
+}
+
+describe("a pause's own panel over a question or a text (rules section 15: these pauses always stop the game)", () => {
+  it("a season's end that comes while time runs under a question: its panel shows at once, nothing but its buttons starts time, and the question comes back and asks again", async () => {
+    await toAlert();
+    await closePanels();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    const lines = questionLines();
+    expect(root.dataset['panel']).toBe('question');
+    // Under the question, Space starts time (the alert has no panel of its own).
+    q('.rt-overlay [data-focus="question-no"]').focus();
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => p.cause)).toEqual(['season_end']);
+    expect(root.dataset['panel']).toBe('season');
+    await keysStartNothing();
+    // Its own close: the question stands again, as it was, and Yes asks the simulation again before anything is sent.
+    let asked = 0;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      asked++;
+      return checkOrder(who, order);
+    };
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual(lines);
+    expect(controller.clock().running).toBe(false);
+    // Paused at the season's end: the question says why, in the time bar's words.
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.season_end'));
+    const before = asked;
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(asked).toBeGreaterThan(before);
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+  });
+
+  it('an event that always pauses, coming under a question: its panel shows, Space starts nothing, and the question comes back', async () => {
+    // At the start, past the commission: a question, then time on to the first tick's event (seed 12: a design section to set).
+    await closePanels();
+    await askAboutWarners();
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 100; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => [p.cause, p.event?.id])).toEqual([['event', 'design_needed']]);
+    expect(root.dataset['panel']).toBe('event');
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.event', { title: t('ui.rt.event.design_needed') }));
+  });
+
+  it('an event with a text, coming while a notice\'s text is read: its text shows over it, and the text read comes back', async () => {
+    await ready();
+    // Constructed: Lamech's death pauses the game while the smith's offer is being read (seed 12 brings neither in a short game; the
+    // event comes through the controller's seam and its pause through the clock, as the controller gives them).
+    dispose();
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([offer]);
+    await settle();
+    q(`.rt-notices [data-focus="notice:${eventNoticeId(offer)}:0"]`).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    const lamech = { id: 'lamech_death', params: {} } as const;
+    const real = controller.clock.bind(controller);
+    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: false, pausedBy: [...real().pausedBy, { cause: 'event', tick, event: lamech }] });
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('event');
+    expect(q('.rt-overlay').textContent).toContain(t('event.lamech_death.title'));
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    expect(q('.rt-overlay').textContent).toContain(t('event.smith_offer.title'));
+  });
+
+  it('a failure that comes under a question: its panel shows, Space starts nothing, and staying brings the question back', async () => {
+    await ready();
+    for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await controller.dispatch({ type: 'set_role', member, role: 'farmer' });
+    // Seed 12 with four farmers and no worship: unity is lost at tick 7800.
+    await stepThrough(controller, 7700 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    await askAboutWarners('japheth');
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()).not.toBeNull();
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(controller.clock().running).toBe(false);
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.failure', { headline: t(FAILURE_HEADLINE_KEY) }));
+  });
+
+  it('a failure that comes again at the same tick, after staying and letting time run, shows its panel again, and Space starts nothing', async () => {
+    await ready();
+    // Seed 12 with nobody at work: the food runs out at tick 3000, and with the same actions again at the same tick (rules section 13).
+    const failAgain = async (): Promise<void> => {
+      for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+      await settle();
+    };
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    const first = controller.failure();
+    const tick = controller.view()?.tick;
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    await failAgain();
+    expect(controller.failure()?.failure).toEqual(first?.failure);
+    expect(controller.view()?.tick).toBe(tick);
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    expect(root.dataset['panel']).toBe('failure');
+  });
+
+  it('a design that does not match, failing again at the same tick with the same name, shows its panel again', async () => {
+    await ready();
+    // Constructed as above: the held failure is read as one of the design (seed 12 reaches none in a short run).
+    const real = controller.failure.bind(controller);
+    (controller as { failure: RtController['failure'] }).failure = () => (real() ? { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] } : null);
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(root.querySelector('.rt-notice[data-notice="design_fix:hull"]')).not.toBeNull();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()?.failure.id).toBe('design_mismatch');
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+  });
+
+  it('the commission: neither Space nor Enter starts time under it', async () => {
+    expect(root.dataset['panel']).toBe('commission');
+    await keysStartNothing();
+  });
+});
+
+/** The notice at the edge whose id passes `which` (ids hold JSON, which a selector cannot name). */
+const noticeOf = (which: (id: string) => boolean): FakeElement => {
+  const node = root.querySelectorAll('.rt-notices .rt-notice').find((n) => which(n.dataset['notice'] ?? ''));
+  if (!node) throw new Error('no such notice');
+  return node;
+};
+
+describe('more of the way through a question', () => {
+  it('a pick of land to explore on the map asks before land under threat', async () => {
+    await toAlert();
+    const place = explorePlaces(controller.view() as RtView).find((p) => p.id === 'edge:se');
+    dispose();
+    mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(place?.point ?? null) });
+    await closePanels();
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()[0]).toBe(t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }));
+    expect(sent).toEqual([]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', order: { kind: 'explore' }, confirmed: true });
+  });
+
+  it("when the same member's list changes during a pick (the worn tools' notice opens the smith's list), the pick ends and a late one gives nothing", async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    dispose();
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount({ ...noMap(), canPick: true, pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)), cancelPick: () => cancelled++ });
+    await closePanels();
+    const sent = recordActions();
+    // Noah's list of woods, choosing on the map; the notice of worn tools then opens the smith's list for Noah (the member it falls to).
+    await openList('noah', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(picking).not.toBeNull();
+    const view = controller.view() as RtView;
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (seed 12 wears none so soon).
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([worn]);
+    await settle();
+    const go = noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0];
+    expect(go?.textContent).toBe(t('ui.rt.notice.tools_go'));
+    go?.click();
+    await settle();
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+    expect(cancelled).toBe(1);
+    (picking as unknown as (point: RtPoint | null) => void)(rt.centreOf(249));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+
+  it('Space under a notice\'s text pauses and resumes, and is the panel\'s alone; a key held down toggles once', async () => {
+    await toAlert();
+    await closePanels();
+    const reminder = noticeOf((id) => id.includes(':warn_reminder:'));
+    reminder.querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q('.rt-overlay [data-focus="panel-close"]').focus();
+    const first = pressKey(' ');
+    await settle();
+    expect(first.defaultPrevented).toBe(true);
+    expect(controller.clock().running).toBe(true);
+    expect(root.dataset['panel']).toBe('reading');
+    pressKey(' ', true);
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(root.dataset['panel']).toBe('reading');
+    // Outside every panel too, a key held down toggles once.
+    q(CLOSE).click();
+    await settle();
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey(' ', true).defaultPrevented).toBe(true);
+      await settle();
+      expect(controller.clock().running, `repeat ${i + 1}`).toBe(true);
+    }
+  });
+
+  it('a held Enter presses once: its repeats press nothing, on a panel\'s button or on the button the focus returns to', async () => {
+    await ready();
+    // The focus on the pause button (as a player leaves it), then a season's end with its panel.
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    q('[data-focus="time-toggle"]').focus();
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    expect(root.dataset['panel']).toBe('season');
+    const close = q('.rt-overlay [data-focus="panel-close"]');
+    expect(fakeDocument.activeElement).toBe(close);
+    // The first keydown is the button's (the browser presses it): nothing takes it from the button.
+    const first = pressKey('Enter');
+    expect(first.defaultPrevented).toBe(false);
+    close.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(fakeDocument.activeElement?.dataset['focus']).toBe('time-toggle');
+    // The repeats are taken before the button the focus returned to sees them: the browser presses nothing, and time stands.
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey('Enter', true).defaultPrevented, `repeat ${i + 1}`).toBe(true);
+      await settle();
+    }
+    expect(controller.clock().running).toBe(false);
+    // Under a question or a text too, and on a list's row.
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    q('.rt-side [data-focus="order:explore"]').focus();
+    expect(pressKey('Enter', true).defaultPrevented).toBe(true);
+    expect(pressKey('Enter').defaultPrevented).toBe(false);
+  });
+});
+
+describe('between the check at Yes and the order', () => {
+  it('no tick comes: with time running, the order is taken before the next frame, at the tick the check was made', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    await controller.dispatch({ type: 'resume' });
+    for (let i = 0; i < 5; i++) h.advance(100);
+    expect(controller.clock().running).toBe(true);
+    let checkedAt = -1;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      checkedAt = controller.view()?.tick ?? -1;
+      return checkOrder(who, order);
+    };
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    // Only microtasks: the controller's queue takes the action at once (a frame is a task of its own and comes after).
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(controller.view()?.tick).toBe(checkedAt);
+  });
+});
+
+describe("the interface's memory of notices", () => {
+  it('after a return to an earlier year, a notice that comes again at the same tick stands again, though it was dismissed', async () => {
+    await ready();
+    // Seed 12 with nobody at work: unity is told in a word at the end of the first season, and food runs out in year 2.
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const threatened = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const first = threatened();
+    expect(first).toBeDefined();
+    const name = first?.dataset['notice'];
+    first?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(threatened()).toBeUndefined();
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year1 = offers.findIndex((point) => point.kind === 'year' && point.year === 1);
+    expect(year1).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year1}"]`).click();
+    await settle();
+    await closePanels();
+    expect(controller.view()?.tick).toBeLessThan(rt.SEASON_TICKS);
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    expect(threatened()?.dataset['notice']).toBe(name);
+  });
+});
+
+/** Mounts the screen anew with the controller's event seam caught, so that a test can send events as the engine sends them. */
+async function mountWithSeam(map?: unknown): Promise<(events: readonly TickedEvent[]) => Promise<void>> {
+  dispose();
+  let send: ((events: readonly TickedEvent[]) => void) | null = null;
+  const subscribe = controller.subscribeEvents.bind(controller);
+  (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+    send = listener;
+    return subscribe(listener);
+  };
+  mount(map);
+  await closePanels();
+  return async (events) => {
+    (send as unknown as (events: readonly TickedEvent[]) => void)(events);
+    await settle();
+  };
+}
+
+describe('the member last opened', () => {
+  it("is whoever's panel was opened last, by a tile too: the worn tools' notice opens the smith's errand for Ham", async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    pressKey('Escape');
+    await settle();
+    expect(root.dataset['side']).toBe('');
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (the event names no member).
+    const view = controller.view() as RtView;
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    await deliver([worn]);
+    noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(q('.rt-side .rt-side-head .hud-h').textContent).toBe(t('member.ham'));
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+});
+
+describe("the interface's memory of notices, when another game is loaded", () => {
+  it('keeps nothing of the earlier game: a dismissed notice, an opened text and a closed pause of the same names stand again', async () => {
+    await ready();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season (a save moment): the season's panel, closed; unity told in a word, dismissed.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    const seasonEnd = controller.clock().pausedBy.find((pause) => pause.cause === 'season_end');
+    expect(seasonEnd).toBeDefined();
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const word = unity();
+    expect(word).toBeDefined();
+    const wordName = word?.dataset['notice'];
+    word?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(unity()).toBeUndefined();
+    // A text, opened and closed (constructed through the seam: the smith's offer, at this tick).
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q(CLOSE).click();
+    await settle();
+    // The game saved at the season's end is loaded: another game, at the same tick (so only the load can make the screen forget). It
+    // stands at the season's end again (the controller makes the pause again from the state as saved), and the closed pause of the same
+    // name shows its panel again.
+    expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+    await settle();
+    expect(controller.view()?.tick).toBe(tick);
+    expect(controller.clock().pausedBy).toEqual([seasonEnd, { cause: 'loaded', tick, event: null }]);
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
+    // The same notices come again (as the engine would send them in the loaded game): the dismissed one stands, and the text, unopened,
+    // holds its place among more plain notices than the column holds.
+    const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
+    await deliver([{ tick: Number(wordName?.split(':')[1]), event: { id: 'unity_word', params: { word: controller.view()!.unity } } }]);
+    expect(unity()?.dataset['notice']).toBe(wordName);
+    await deliver([offer, ...Array.from({ length: MAX_PLAIN + 2 }, (_, i) => learned(i))]);
+    expect(root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`)).not.toBeNull();
+  });
+});
+
+describe("the interface's memory, when another game begins in the same screen", () => {
+  it('a new game shows its commission from its first step, though the last game\'s commission was read to its end or half way', async () => {
+    const firstStep = q('.rt-overlay').textContent;
+    expect(root.dataset['panel']).toBe('commission');
+    // Read to the end: the start's pause is closed, by the name a new game's start has too.
+    await closePanels();
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(root.dataset['panel']).toBe('commission');
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // Read one step on, and another new game while this one's start still stands.
+    q('.rt-overlay [data-focus="commission-next"]').click();
+    await settle();
+    expect(q('.rt-overlay').textContent).not.toBe(firstStep);
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // A question asked and a refusal told in this game: neither stands in the next one.
+    await ready();
+    const dispatch = controller.dispatch.bind(controller);
+    (controller as { dispatch: RtController['dispatch'] }).dispatch = () => {
+      (controller as { dispatch: RtController['dispatch'] }).dispatch = dispatch;
+      return Promise.resolve({ ok: false, reason: 'campaign_complete' });
+    };
+    q('[data-focus="time-toggle"]').click();
+    await settle();
+    expect(q('.rt-refusal').hidden).toBe(false);
+    await askAboutWarners('japheth');
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(q('.rt-refusal').hidden).toBe(true);
+  });
+
+  it('a second load of the same save, at the same tick and while the first load still stands, keeps nothing of the first', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season, a save moment.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const word: TickedEvent = { tick: tick - 1, event: { id: 'unity_word', params: { word: controller.view()!.unity } } };
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => n.dataset['notice'] === eventNoticeId(word));
+    const loadAndDismiss = async (): Promise<void> => {
+      expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+      await settle();
+      // Nothing of the game before stands over the screen, and the load is said.
+      expect(root.dataset['panel']).toBe('');
+      expect(live()).toContain(t('ui.rt.paused.loaded'));
+      expect(controller.view()?.tick).toBe(tick);
+      expect(controller.clock().pausedBy.some((pause) => pause.cause === 'loaded')).toBe(true);
+      await deliver([word]);
+      expect(unity()).toBeDefined();
+      unity()?.querySelectorAll('button').at(-1)?.click();
+      await settle();
+      expect(unity()).toBeUndefined();
+    };
+    await loadAndDismiss();
+    // A notice of the first load's game, left standing.
+    const learned: TickedEvent = { tick: tick - 1, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    await deliver([learned]);
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(true);
+    // The second load: the first one's pause still stood (nothing resumed), with the same name as the second's. Nothing of the first
+    // game's notices stands, and what was dismissed in it stands again when told.
+    // And a text of the first game being read.
+    const offer: TickedEvent = { tick: tick - 1, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    await loadAndDismiss();
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(false);
+  });
+});
+
+describe("the interface's memory after a return to the start of a year", () => {
+  it('keeps the unopened notices from before it, drops those after it, and a notice told at that very tick stands again though dismissed', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    const YEAR_2 = 4 * rt.SEASON_TICKS;
+    await stepThrough(controller, YEAR_2 + 100 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    // Constructed through the seam, at ticks the state has passed: an offer told before the year's start (unopened), a skill learned at
+    // its first tick (dismissed), and one after it.
+    const offer: TickedEvent = { tick: YEAR_2 - 1, event: { id: 'smith_offer', params: {} } };
+    const atStart: TickedEvent = { tick: YEAR_2, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    const after: TickedEvent = { tick: YEAR_2 + 50, event: { id: 'skill_learned', params: { skill: 'tar_boiling' } } };
+    await deliver([offer, atStart, after]);
+    const standing = (e: TickedEvent): boolean => root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(e));
+    expect([offer, atStart, after].map(standing)).toEqual([true, true, true]);
+    noticeOf((id) => id === eventNoticeId(atStart)).querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(standing(atStart)).toBe(false);
+    // Seed 12 with nobody at work: the food runs out, and the failure offers the start of year 2.
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year2 = offers.findIndex((point) => point.kind === 'year' && point.year === 2);
+    expect(year2).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year2}"]`).click();
+    await settle();
+    expect(controller.view()?.tick).toBe(YEAR_2);
+    // Before the point: still there, unopened. After it: gone.
+    expect(standing(offer)).toBe(true);
+    expect(standing(after)).toBe(false);
+    // Told again by the tick from the point on, with the same name: it stands.
+    await deliver([atStart]);
+    expect(standing(atStart)).toBe(true);
   });
 });

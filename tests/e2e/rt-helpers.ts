@@ -265,3 +265,22 @@ export async function openFromStrip(page: Page, name: 'design' | 'skills' | 'not
   await page.locator('.aside-screen[data-screen="title"]').locator('[data-role="restore"]').click();
 }
 
+/**
+ * Nothing under the strip is cut by it: the family, the side card and the notices (and the family's heading) begin below the strip's
+ * lower edge (a pixel of its rim allowed), in the layouts where they stand apart from it (in the narrow layout they follow it in one
+ * column).
+ */
+export async function expectBelowStrip(page: Page, where: string): Promise<void> {
+  const cut = await page.evaluate(() => {
+    const strip = document.querySelector('.rt-head')?.getBoundingClientRect().bottom ?? 0;
+    const found: string[] = [];
+    for (const selector of ['.rt-roster', '.rt-roster .hud-h', '.rt-side', '.rt-notices']) {
+      const node = document.querySelector<HTMLElement>(selector);
+      if (!node || node.closest('[hidden]') || getComputedStyle(node).display === 'none') continue;
+      const top = node.getBoundingClientRect().top;
+      if (top < strip - 1) found.push(`${selector} at ${top} under the strip's edge at ${strip}`);
+    }
+    return found;
+  });
+  expect(cut, where).toEqual([]);
+}

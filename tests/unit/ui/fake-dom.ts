@@ -16,9 +16,12 @@ export class FakeEvent {
   readonly altKey = false;
   readonly ctrlKey = false;
   readonly metaKey = false;
-  constructor(type: string, init: { key?: string } = {}) {
+  /** A key held down sends its keydown again with `repeat` set. */
+  readonly repeat: boolean;
+  constructor(type: string, init: { key?: string; repeat?: boolean } = {}) {
     this.type = type;
     this.key = init.key ?? '';
+    this.repeat = init.repeat ?? false;
   }
   preventDefault(): void {
     this.defaultPrevented = true;
@@ -407,8 +410,8 @@ export function removeFakeDom(): void {
 }
 
 /** A key pressed with the focus where it is. */
-export function pressKey(key: string): FakeEvent {
-  const event = new FakeEvent('keydown', { key });
+export function pressKey(key: string, repeat = false): FakeEvent {
+  const event = new FakeEvent('keydown', { key, repeat });
   event.target = fakeDocument.activeElement;
   fakeDocument.dispatchEvent(event);
   return event;

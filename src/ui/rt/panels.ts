@@ -22,7 +22,7 @@ import { textPanel } from '../play/report.ts';
 import type { Question, RtCtx } from './ctx.ts';
 import { said, say } from './keys.ts';
 import type { Said } from './keys.ts';
-import { eventLine, isTextEvent, seasonLines } from './logic.ts';
+import { eventLine, isTextEvent, latestPause, pauseLine, seasonLines } from './logic.ts';
 
 export type Panel =
   | { readonly kind: 'failure'; readonly held: HeldFailure }
@@ -42,8 +42,12 @@ export function failureId(held: HeldFailure, clock: ClockView): string {
 }
 
 /**
- * The panel that stands now, or null: a failure first (until the player closes it by staying where the game went back to), then a
- * question, a text being read, then the first pause not yet closed.
+ * The panel that stands now, or null: a failure first (until the player closes it by staying where the game went back to), then the
+ * first pause not yet closed that has a panel of its own (the commission, an event that always pauses, the season in a few lines), then
+ * a question, then a text being read. It goes by what stands paused (`pausedBy`, empty while time runs), never by whether the clock runs:
+ * a pause that comes while a question or a text stands is shown over it at once, and the question or the text stands again once the
+ * pause's panel is closed. The other pauses have no panel (the player's own, a hidden page, an alert, a loaded or carried-over game, the
+ * ark complete): the time bar says why, and a question or a text over it says why too (`panelTime`).
  */
 export function panelFor(
   clock: ClockView,
@@ -54,15 +58,14 @@ export function panelFor(
   failureSeen: string | null = null,
 ): Panel | null {
   if (failure && failureId(failure, clock) !== failureSeen) return { kind: 'failure', held: failure };
-  if (question) return { kind: 'question', question };
-  if (reading) return { kind: 'reading', event: reading };
-  if (clock.running) return null;
   for (const pause of clock.pausedBy) {
     if (closed.has(pauseId(pause))) continue;
     if (pause.cause === 'start' && pause.event?.id === 'commission') return { kind: 'commission', pause };
     if (pause.cause === 'event' && pause.event) return { kind: 'event', pause, event: pause.event };
     if (pause.cause === 'season_end') return { kind: 'season', pause };
   }
+  if (question) return { kind: 'question', question };
+  if (reading) return { kind: 'reading', event: reading };
   return null;
 }
 
@@ -143,26 +146,37 @@ function foot(...nodes: Node[]): HTMLElement {
 const pausedNote = (): HTMLElement => h('p', 'rt-paused-note', t('ui.rt.panel.paused_note'));
 
 /**
- * Under a question or a text, time may run (neither pauses the game): the panel says that the game stands, with the paused note, when
- * it stands, and offers to pause or resume it, since the time bar lies under the panel. The screen keeps both in step with the clock
- * (`syncPanelTime`).
+ * Under a question or a text, time may run (neither pauses the game, and only these two panels can stand while it runs): the panel
+ * says why the game stands (the time bar's line, which the panel covers) and that it stays paused, while it stands, and offers to pause
+ * or resume it, since the time bar lies under the panel. A pause that has a panel of its own is shown over the question or the text at
+ * once (`panelFor`), so this toggle never starts time past a pause the player has not seen. The screen keeps it in step (`syncPanelTime`).
  */
 function panelTime(ctx: RtCtx): HTMLElement {
   const row = h('div', 'rt-panel-time');
+  const why = h('p', 'rt-panel-why');
   const note = pausedNote();
   const toggle = button('', () => void ctx.act({ type: ctx.host.clock().running ? 'pause' : 'resume' }), { className: 'btn rt-panel-toggle', focus: 'panel-time' });
-  row.append(note, toggle);
-  syncPanelTime(row, ctx.host.clock().running);
+  const words = h('div', 'rt-panel-time-words');
+  words.append(why, note);
+  row.append(words, toggle);
+  syncPanelTime(row, ctx.host.clock());
   return row;
 }
 
-/** Shows the paused note when the game stands, and names the toggle by what it does now. */
-export function syncPanelTime(root: { querySelector(selector: string): Element | null }, running: boolean): void {
+/** Says why the game stands and that it stays paused, while it stands, and names the toggle by what it does now. */
+export function syncPanelTime(root: { querySelector(selector: string): Element | null }, clock: ClockView): void {
+  const why = root.querySelector('.rt-panel-why');
   const note = root.querySelector('.rt-panel-time .rt-paused-note');
   const toggle = root.querySelector('.rt-panel-toggle');
-  if (note instanceof HTMLElement) note.hidden = running;
+  const pause = latestPause(clock);
+  if (why instanceof HTMLElement) {
+    why.hidden = pause === null;
+    const text = pause ? say(pauseLine(pause)) : '';
+    if (why.textContent !== text) why.textContent = text;
+  }
+  if (note instanceof HTMLElement) note.hidden = clock.running;
   if (toggle instanceof HTMLElement) {
-    const text = t(running ? 'ui.rt.time.pause' : 'ui.rt.time.resume');
+    const text = t(clock.running ? 'ui.rt.time.pause' : 'ui.rt.time.resume');
     if (toggle.textContent !== text) toggle.textContent = text;
   }
 }
@@ -208,6 +222,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
           const again = q.again;
           ctx.ui.question = { ...fresh, ...(q.after ? { after: q.after } : {}), ...(again ? { again } : {}) };
           ctx.refresh();
+          ctx.announce?.(t('ui.rt.confirm.changed'));
           return;
         }
         done();

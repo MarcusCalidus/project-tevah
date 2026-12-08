@@ -89,8 +89,27 @@ function stillTrue(view: RtView, e: TickedEvent): boolean {
 }
 
 /**
+ * The kind of a text, for "only the newest unopened one of its kind stands": two texts are of one kind when the newer tells what the older
+ * told, so that nothing is lost when the older gives way. A response to a warning is its settlement's (`hex`): another settlement's
+ * response does not tell how this one answered. A peace made is its two couples' (`couple_a`, `couple_b`): another pair's does not tell
+ * it. The yearly reminder, the ridicule of a season, the smith's offer (told once) and a worship evening's text are kinds of their own
+ * (an evening's text replaced by the next evening's years later is the lead's reading, step 29a's fifth round).
+ */
+export function textKind(event: { readonly id: string; readonly params: Readonly<Record<string, unknown>> }): string {
+  switch (event.id) {
+    case 'warn_response':
+      return `warn_response:${String(event.params['hex'])}`;
+    case 'disagreement_resolved':
+      return `disagreement_resolved:${String(event.params['couple_a'])}:${String(event.params['couple_b'])}`;
+    default:
+      return event.id;
+  }
+}
+
+/**
  * Whether an event's notice holds its place whatever comes after it: one that asks the player for something (worn tools), and one that
- * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed.
+ * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed, or until a newer one
+ * of its kind comes (`eventNotices`).
  */
 const holds = (e: TickedEvent, opened: ReadonlySet<string>): boolean => e.event.id === 'tools_worn' || (isTextEvent(e.event) && !opened.has(eventNoticeId(e)));
 
@@ -105,7 +124,18 @@ export function eventNotices(
   focused: string | null = null,
   opened: ReadonlySet<string> = new Set(),
 ): readonly TickedEvent[] {
-  const standing = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  const told = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  // Of each kind of text (`textKind`: the yearly reminder, a settlement's response to a warning, the smith's offer, ...), only the newest
+  // unopened notice stands: an older unopened one of the same kind gives way to it (the lead's reading, step 29a's fourth round).
+  // Different kinds never push each other out. So the column holds at most `MAX_PLAIN` plain notices, one unopened text of each kind
+  // (a response for each settlement warned, a peace for each pair of couples), up to two of worn tools (one for each set) and the one
+  // with the focus.
+  const newest = new Map<string, string>();
+  for (const e of told) if (isTextEvent(e.event) && !opened.has(eventNoticeId(e))) newest.set(textKind(e.event), eventNoticeId(e));
+  const standing = told.filter((e) => {
+    const id = eventNoticeId(e);
+    return !isTextEvent(e.event) || opened.has(id) || newest.get(textKind(e.event)) === id || id === focused;
+  });
   let over = standing.filter((e) => !holds(e, opened)).length - MAX_PLAIN;
   return standing.filter((e) => {
     if (over <= 0 || holds(e, opened) || eventNoticeId(e) === focused) return true;

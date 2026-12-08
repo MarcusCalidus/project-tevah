@@ -651,5 +651,6 @@
   "ui.rt.restore.intro": "Choose where to go back to: the start of this season, or the start of a year.",
   "ui.rt.restore.season": "Start of this season ({season}, year {year})",
   "ui.rt.restore.season_warning": "Going back to the start of this season ({season}, year {year}) undoes everything since then. This can't be undone.",
-  "ui.rt.restore.season_confirm": "Yes, go back to the start of this season"
+  "ui.rt.restore.season_confirm": "Yes, go back to the start of this season",
+  "ui.rt.confirm.changed": "This question has changed."
 }

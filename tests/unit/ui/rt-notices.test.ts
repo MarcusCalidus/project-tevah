@@ -3,6 +3,7 @@ import type { HeldFailure, TickedEvent } from '../../../src/app/rt-interface.ts'
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { seasonKey } from '../../../src/i18n/keys.ts';
 import { say } from '../../../src/ui/rt/keys.ts';
+import { isTextEvent } from '../../../src/ui/rt/logic.ts';
 import type { Said } from '../../../src/ui/rt/keys.ts';
 import type { RtEvent, RtView } from '../../../src/sim/index.ts';
 import { installFakeDom } from './fake-dom.ts';
@@ -23,6 +24,7 @@ interface Model {
 }
 interface NoticesModule {
   MAX_PLAIN: number;
+  EVENT_NOTICES: ReadonlySet<string>;
   eventNoticeId(e: TickedEvent): string;
   noticeModels(input: {
     view: RtView;
@@ -92,6 +94,57 @@ describe('notices of events', () => {
     const after = eventIds(models([offer, reminder, ...plain], { opened }));
     expect(after).not.toContain(notices.eventNoticeId(offer));
     expect(after).toContain(notices.eventNoticeId(reminder));
+  });
+
+  it('of each kind of text only the newest unopened one stands: forty years of reminders and twelve plain notices give nine', () => {
+    const YEAR = 4 * 600;
+    const reminders = Array.from({ length: 40 }, (_, i) => ticked((i + 1) * YEAR, { id: 'warn_reminder', params: { ever_warned: true } }));
+    const plain = Array.from({ length: 12 }, (_, i) => learned(41 * YEAR + i));
+    const ids = eventIds(models([...reminders, ...plain]));
+    expect(ids).toHaveLength(notices.MAX_PLAIN + 1);
+    expect(ids).toContain(notices.eventNoticeId(reminders[39] as TickedEvent));
+    expect(ids.filter((id) => id.includes('warn_reminder'))).toHaveLength(1);
+    // An opened older one is a plain notice: it gives way as the oldest; the newest unopened one still stands.
+    const opened = new Set([notices.eventNoticeId(reminders[0] as TickedEvent)]);
+    expect(eventIds(models([...reminders, ...plain], { opened })).filter((id) => id.includes('warn_reminder'))).toEqual([notices.eventNoticeId(reminders[39] as TickedEvent)]);
+  });
+
+  it('different kinds of text never push each other out, and so at most one of each kind stands beside the plain ones', () => {
+    const kinds = [...notices.EVENT_NOTICES].filter((id) => isTextEvent({ id, params: {} } as RtEvent));
+    // The kinds of text a notice tells: the bound is the limit of plain notices and one of each kind of these (a response for each
+    // settlement, a peace for each pair of couples), up to two of worn tools (one for each set) and the one with the focus.
+    expect(kinds.sort()).toEqual(['disagreement_resolved', 'settlement_ridicule', 'smith_offer', 'warn_reminder', 'warn_response', 'worship'].sort());
+    const texts = kinds.flatMap((id, k) => [1, 2, 3].map((n) => ticked(k * 10 + n, { id, params: {} } as RtEvent)));
+    const plain = Array.from({ length: 20 }, (_, i) => learned(100 + i));
+    const ids = eventIds(models([...texts, ...plain]));
+    expect(ids).toHaveLength(notices.MAX_PLAIN + kinds.length);
+    for (const [k, id] of kinds.entries()) expect(ids, id).toContain(notices.eventNoticeId(texts[k * 3 + 2] as TickedEvent));
+  });
+
+  it("a response to a warning is its settlement's: two settlements' unopened responses both stand, and a second from one replaces its first", () => {
+    const response = (tick: number, hex: number, member: string): TickedEvent =>
+      ticked(tick, { id: 'warn_response', params: { kind: 'ridicule', variant: 0, hex, member } } as RtEvent);
+    const north = response(10, 120, 'noah');
+    const south = response(12, 340, 'shem');
+    const plain = Array.from({ length: notices.MAX_PLAIN + 3 }, (_, i) => learned(20 + i));
+    const both = eventIds(models([north, south, ...plain]));
+    expect(both).toContain(notices.eventNoticeId(north));
+    expect(both).toContain(notices.eventNoticeId(south));
+    // The same settlement answers again: its newer response tells how it answered, and the older one gives way; the other stands.
+    const northAgain = response(30, 120, 'ham');
+    const after = eventIds(models([north, south, northAgain, ...plain]));
+    expect(after).not.toContain(notices.eventNoticeId(north));
+    expect(after).toContain(notices.eventNoticeId(northAgain));
+    expect(after).toContain(notices.eventNoticeId(south));
+  });
+
+  it('a peace made is its two couples\': another pair\'s does not push it out, the same pair\'s newer one does', () => {
+    const peace = (tick: number, a: string, b: string): TickedEvent => ticked(tick, { id: 'disagreement_resolved', params: { couple_a: a, couple_b: b } } as RtEvent);
+    const first = peace(10, 'shem', 'ham');
+    const other = peace(12, 'ham', 'japheth');
+    const again = peace(14, 'shem', 'ham');
+    expect(eventIds(models([first, other]))).toEqual([notices.eventNoticeId(first), notices.eventNoticeId(other)]);
+    expect(eventIds(models([first, other, again]))).toEqual([notices.eventNoticeId(other), notices.eventNoticeId(again)]);
   });
 
   it('of an event with no line of its own shows its heading once, with no second line', () => {

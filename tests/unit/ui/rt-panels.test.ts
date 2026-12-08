@@ -18,6 +18,7 @@ interface Parts {
 }
 interface PanelsModule {
   buildPanel(ctx: unknown, panel: unknown, done: () => void): Parts;
+  pauseId(pause: ClockView['pausedBy'][number]): string;
   panelFor(clock: ClockView, failure: HeldFailure | null, question: unknown, reading: unknown, closed: ReadonlySet<string>, failureSeen?: string | null): { kind: string } | null;
   failureId(held: HeldFailure, clock: ClockView): string;
 }
@@ -136,6 +137,28 @@ describe('a failure always leaves a way on (rules section 13)', () => {
   });
 });
 
+describe('which panel stands', () => {
+  it('a pause with a panel of its own goes before a question and a text; a pause without one leaves them standing', () => {
+    const question = { lines: [], yes: { key: 'ui.rt.confirm.no' }, action: { type: 'talk' } };
+    const reading = { tick: 5, event: { id: 'smith_offer', params: {} } };
+    const at = (pausedBy: ClockView['pausedBy']): ClockView => ({ running: false, speed: 1, tick: 10, pausedBy });
+    const event = { id: 'lamech_death', params: {} } as const;
+    const kinds = (clock: ClockView, closed: ReadonlySet<string> = new Set()) =>
+      [panels.panelFor(clock, null, question, null, closed)?.kind, panels.panelFor(clock, null, null, reading, closed)?.kind];
+    expect(kinds(at([{ cause: 'season_end', tick: 10, event: null }]))).toEqual(['season', 'season']);
+    expect(kinds(at([{ cause: 'event', tick: 10, event }]))).toEqual(['event', 'event']);
+    expect(kinds(at([{ cause: 'start', tick: 0, event: { id: 'commission', params: {} } }]))).toEqual(['commission', 'commission']);
+    // Closed, it gives the question or the text back.
+    const season = { cause: 'season_end', tick: 10, event: null } as const;
+    expect(kinds(at([season]), new Set([panels.pauseId(season)]))).toEqual(['question', 'reading']);
+    for (const cause of ['player', 'hidden', 'alert', 'complete', 'loaded', 'carried_over'] as const) {
+      expect(kinds(at([{ cause, tick: 10, event: null }])), cause).toEqual(['question', 'reading']);
+    }
+    // While time runs nothing stands paused, and a question or a text stands.
+    expect(kinds({ running: true, speed: 1, tick: 10, pausedBy: [] })).toEqual(['question', 'reading']);
+  });
+});
+
 describe('the question', () => {
   it('has a heading of its own, Yes and No as equals, and Yes sends the action with what follows it', async () => {
     const s = stub();
@@ -179,6 +202,24 @@ describe('the question, when Yes is pressed', () => {
     expect(s.acts).toEqual([]);
     expect(s.done).toBe(0);
     expect((ui.question as { lines: unknown[] }).lines).toEqual([line('lower_river'), line('eastern_plain')]);
+  });
+
+  it('the regions change twice: the question stands again each time, and the second Yes asks a third time and sends nothing', async () => {
+    const s = stub();
+    const ui = (s.ctx as { ui: { question: unknown } }).ui;
+    const answers = [asked(['lower_river', 'eastern_plain']), asked(['eastern_plain'])];
+    let calls = 0;
+    const again = () => answers[Math.min(calls++, answers.length - 1)] ?? null;
+    let parts = build(s, { kind: 'question', question: { ...asked(['lower_river']), again, plain } });
+    footButtons(parts)[0]?.click();
+    await settle();
+    expect((ui.question as { lines: unknown[] }).lines).toEqual([line('lower_river'), line('eastern_plain')]);
+    parts = build(s, { kind: 'question', question: ui.question });
+    footButtons(parts)[0]?.click();
+    await settle();
+    expect(calls).toBe(2);
+    expect(s.acts).toEqual([]);
+    expect((ui.question as { lines: unknown[] }).lines).toEqual([line('eastern_plain')]);
   });
 
   it('nothing to ask now: the action goes as it is, without the yes', async () => {
