@@ -1,0 +1,234 @@
+import { commandedDesign } from '../../../../src/sim/design.ts';
+import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { DESIGN_SECTIONS, MEMBERS, ROLES, TOOL_SETS } from '../../../../src/sim/ids.ts';
+import type { MemberId, RegionId, RoleId } from '../../../../src/sim/ids.ts';
+import { DESIGN_PARAMETERS } from '../../../../src/sim/data/design.ts';
+import { neighbours } from '../../../../src/sim/hex.ts';
+import { getMap } from '../../../../src/sim/mapgen.ts';
+import { drawInt } from '../../../../src/sim/random.ts';
+import { act } from '../../../../src/sim/rt/act.ts';
+import { actCampaign, newRtCampaign, returnTo, tickCampaign } from '../../../../src/sim/rt/campaign.ts';
+import type { RtCampaign, RtRestorePoint } from '../../../../src/sim/rt/campaign.ts';
+import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { comfortPossible } from '../../../../src/sim/rt/routine.ts';
+import type { RtAction, RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
+import type { Failure } from '../../../../src/sim/types.ts';
+import { careful, patchRt } from './helpers.ts';
+
+/*
+ * Step 21: a player who plays at random and answers every alert as a careful player does, for the
+ * long campaigns of longplay.test.ts and the balance measures. Deterministic: every choice is drawn
+ * from the campaign's seed with the core's own draw (src/sim/random.ts), by tick, by a tag and by how
+ * often the campaign has been returned to a restore point (`retry`), so that a player who failed plays
+ * on differently from there.
+ *
+ * Two players: the careful one never says yes to a threatened region; the reckless one (`reckless`)
+ * sends members into threatened regions with the player's yes and leaves them there, until a member
+ * is in danger; from the restore point of that failure it recalls everybody who has a yes at once and
+ * says no further yes until it is past the tick it failed at.
+ */
+
+const map = getMap();
+
+/** What a random campaign saw, for the assertions and the measures. */
+export interface RandomPlay {
+  /** The campaign at its end. */
+  readonly campaign: RtCampaign;
+  /** Every failure, with the tick it came at and the tick the campaign was returned to. */
+  readonly failures: { readonly failure: Failure; readonly at: number; readonly back: number; readonly offers: readonly RtRestorePoint[] }[];
+  /** Every step into a region that was not open to the member at that tick: should stay empty. */
+  readonly trespasses: { readonly tick: number; readonly member: MemberId; readonly region: RegionId; readonly status: string }[];
+  /** Every alert told, with the tick and whether it concerned anybody. */
+  readonly alerts: { readonly tick: number; readonly region: RegionId; readonly concerns: boolean }[];
+  /** The ticks in which a member was recalled (summed over members), and the ticks a member was cut off. */
+  readonly recalledTicks: number;
+  readonly cutOffTicks: number;
+  /** For each region, the seasons it was unsafe (summed), and how often it turned unsafe and safe again. */
+  readonly unsafeSeasons: Partial<Record<RegionId, number>>;
+  readonly turnedUnsafe: number;
+  readonly turnedSafe: number;
+  /** The ticks in which a member had the player's yes for a threatened region (summed over members). */
+  readonly consentTicks: number;
+  /** Members standing next to a region (outside it, in a neighbouring hex) at the tick it turned unsafe, summed. */
+  readonly nearAtUnsafe: number;
+  /** Ticks played in all (with the ones replayed after a failure). */
+  readonly ticksPlayed: number;
+}
+
+const draw = (s: RtState, tag: string, k: number, retry: number, min: number, max: number): number => drawInt(s.seed, s.tick, `${tag}:${retry}`, k, min, max);
+
+const pick = <T>(list: readonly T[], s: RtState, tag: string, k: number, retry: number): T | undefined => (list.length === 0 ? undefined : list[draw(s, tag, k, retry, 0, list.length - 1)]);
+
+/** A zone for a role, drawn among the places of its kind that are explored; null for a role with no zone. */
+function zoneFor(s: RtState, role: RoleId, k: number, retry: number) {
+  const explored = (list: readonly number[]) => list.filter((h) => s.explored[h] === 1);
+  const list = role === 'feller' ? explored(map.forests) : role === 'tar_gatherer' ? explored(map.tarpits) : role === 'farmer' ? explored(map.fields) : null;
+  if (list === null) return null;
+  const hex = pick(list, s, 'zone', k, retry);
+  return hex === undefined ? null : centreOf(hex);
+}
+
+/** A role and zone, or an order, that sends a member into a threatened region with the player's yes; null if none is threatened. */
+function intoThreat(s: RtState, retry: number): RtAction | null {
+  const threatened = s.regions.filter((r) => r.status === 'threatened').map((r) => r.id);
+  const region = pick(threatened, s, 'threat', 0, retry);
+  if (region === undefined) return null;
+  const m = pick(MEMBERS, s, 'sent', 0, retry) as MemberId;
+  const wood = pick(map.forests.filter((h) => s.explored[h] === 1 && map.hexes[h]?.region === region), s, 'wood', 0, retry);
+  if (wood !== undefined) return { type: 'set_role', member: m, role: 'feller', zone: centreOf(wood), confirmed: true };
+  const hex = pick(map.hexes.filter((h) => h.region === region).map((h) => h.index), s, 'into', 0, retry) as number;
+  return { type: 'order', member: m, order: { kind: 'explore', ...centreOf(hex) }, confirmed: true };
+}
+
+/** The random player's actions before a tick; with `yes`, now and then the player says yes to a threatened region. */
+function randomActions(s: RtState, retry: number, withYes: boolean): RtAction[] {
+  const out: RtAction[] = [];
+  if (s.disagreement && s.talk === null) out.push({ type: 'talk' });
+  if (comfortPossible(s)) out.push({ type: 'comfort' });
+  if (s.tick % 100 !== 0) return out;
+  // Three times a season: one member is given a role (and zone) drawn at random; the reckless player now and then sends one into a threatened region.
+  const m = pick(MEMBERS, s, 'member', 0, retry) as MemberId;
+  const role = pick(ROLES, s, 'role', 0, retry) as RoleId;
+  const yes = withYes && draw(s, 'yes', 0, retry, 0, 1) === 0;
+  const sent = yes ? intoThreat(s, retry) : null;
+  out.push(sent ?? { type: 'set_role', member: m, role, zone: zoneFor(s, role, 0, retry), confirmed: yes });
+  // Once a season, an order: to explore, to warn or to visit the smith.
+  if (s.tick % SEASON_TICKS === 0) {
+    const who = pick(MEMBERS, s, 'orderer', 0, retry) as MemberId;
+    const kind = draw(s, 'order', 0, retry, 0, 3);
+    const hex = draw(s, 'hex', 0, retry, 0, map.hexes.length - 1);
+    const settlement = pick(map.settlements, s, 'settlement', 0, retry) as number;
+    const smith = pick(map.smiths, s, 'smith', 0, retry) as number;
+    if (kind === 0) out.push({ type: 'order', member: who, order: { kind: 'explore', ...centreOf(hex) }, confirmed: yes });
+    if (kind === 1) out.push({ type: 'order', member: who, order: { kind: 'warn', settlement }, confirmed: yes });
+    if (kind === 2) out.push({ type: 'order', member: who, order: { kind: 'visit_smith', settlement: smith, sets: [...TOOL_SETS] }, confirmed: yes });
+  }
+  return out;
+}
+
+/**
+ * The household's start: the commanded design set, the worship evening arranged, rest days on, and a
+ * full larder, which `playRandom` fills again at every season's start: whether a household feeds
+ * itself is step 22's balance, and these campaigns are about danger.
+ */
+function start(seed: number): RtCampaign {
+  let c = newRtCampaign(seed);
+  const design = commandedDesign();
+  for (const section of DESIGN_SECTIONS) {
+    const values = Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, design[p.id]]));
+    const r = actCampaign(c, { type: 'set_design', section, values } as RtAction);
+    if (r.ok) c = r.campaign;
+  }
+  const w = actCampaign(c, { type: 'set_worship', rotation: [{ format: 'account', topic: null }, { format: 'prayer', topic: null }, { format: 'prepare', topic: 'ridicule' }] });
+  if (w.ok) c = w.campaign;
+  const current = patchRt(c.current, { stock: { ...c.current.stock, larder: 1e6 } });
+  return { ...c, current, seasonStarts: [current], yearStarts: [current] };
+}
+
+/**
+ * Plays a campaign of `years` at random (`randomActions`), answering every alert as a careful player
+ * does (`careful`). On a failure the campaign is where the failure returned it to, and the player plays
+ * on from there with the next `retry`; after `maxRetries` failures in a row at the same tick, the
+ * player takes the earliest restore point the panel offers, and where it offers none, it throws (a
+ * dead end).
+ */
+export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
+  const reckless = options.reckless ?? false;
+  // After a member was in danger: until this tick, no yes, and everybody with a yes recalled.
+  let wary = -1;
+  const maxRetries = options.maxRetries ?? 6;
+  let c = start(seed);
+  const end = years * 4 * SEASON_TICKS;
+  const failures: RandomPlay['failures'][number][] = [];
+  const trespasses: RandomPlay['trespasses'][number][] = [];
+  const alerts: RandomPlay['alerts'][number][] = [];
+  const unsafeSeasons: Partial<Record<RegionId, number>> = {};
+  let recalledTicks = 0;
+  let cutOffTicks = 0;
+  let consentTicks = 0;
+  let turnedUnsafe = 0;
+  let turnedSafe = 0;
+  let nearAtUnsafe = 0;
+  let ticksPlayed = 0;
+  let retry = 0;
+  let lastFailureAt = -1;
+  let inARow = 0;
+  while (c.current.tick < end && !c.current.complete) {
+    let s = c.current;
+    if (s.tick % SEASON_TICKS === 0 && s.stock.larder < 1e5) s = patchRt(s, { stock: { ...s.stock, larder: 1e6 } });
+    s = careful(s);
+    for (const a of randomActions(s, retry, reckless && s.tick > wary)) {
+      const r = act(s, a);
+      if (r.ok) s = r.state;
+    }
+    s = careful(s);
+    if (s.tick <= wary) {
+      const withYes = s.members.filter((m) => m.consent.length > 0).map((m) => m.id);
+      const r = withYes.length > 0 ? act(s, { type: 'recall', members: withYes }) : null;
+      if (r?.ok) s = r.state;
+    }
+    const before = s;
+    const r = tickCampaign({ ...c, current: s });
+    ticksPlayed++;
+    if (!r.ok) {
+      if (!('failure' in r)) break;
+      failures.push({ failure: r.failure, at: before.tick, back: r.campaign.current.tick, offers: r.offers });
+      if (r.failure.id === 'member_in_danger') wary = before.tick;
+      inARow = before.tick === lastFailureAt ? inARow + 1 : 1;
+      lastFailureAt = before.tick;
+      retry++;
+      c = r.campaign;
+      if (inARow > maxRetries) {
+        const earliest = r.offers[r.offers.length - 1];
+        const back = earliest ? returnTo(r.campaign, earliest) : null;
+        if (!back) throw new Error(`dead end at ${before.tick}: ${JSON.stringify(r.failure)}`);
+        c = back;
+        inARow = 0;
+      }
+      continue;
+    }
+    const after = r.campaign.current;
+    trespasses.push(...trespassesOf(before, after));
+    for (const e of r.events as readonly RtEvent[]) {
+      if (e.id === 'region_threatened') alerts.push({ tick: before.tick, region: e.params.region as RegionId, concerns: e.params.concerns === true });
+    }
+    for (const m of after.members) {
+      if (m.recall !== null) recalledTicks++;
+      if (m.why === 'cut_off') cutOffTicks++;
+      if (m.consent.length > 0) consentTicks++;
+    }
+    for (const reg of after.regions) {
+      const was = before.regions.find((x) => x.id === reg.id)?.status;
+      if (was !== 'unsafe' && reg.status === 'unsafe') {
+        turnedUnsafe++;
+        nearAtUnsafe += after.members.filter((m) => {
+          const h = hexOfMember(m);
+          return map.hexes[h]?.region !== reg.id && neighbours(h).some((k) => map.hexes[k]?.region === reg.id);
+        }).length;
+      }
+      if (was === 'unsafe' && reg.status === 'safe') turnedSafe++;
+    }
+    if (after.tick % SEASON_TICKS === 0) for (const reg of after.regions) if (reg.status === 'unsafe') unsafeSeasons[reg.id] = (unsafeSeasons[reg.id] ?? 0) + 1;
+    c = r.campaign;
+  }
+  return { campaign: c, failures, trespasses, alerts, recalledTicks, cutOffTicks, unsafeSeasons, turnedUnsafe, turnedSafe, consentTicks, nearAtUnsafe, ticksPlayed };
+}
+
+/**
+ * Members who stepped, in this tick, into a region that was not open to them at its start: an `unsafe`
+ * one, or a `threatened` one they had no yes for (rules sections 4 to 6 and 11).
+ */
+function trespassesOf(before: RtState, after: RtState): RandomPlay['trespasses'] {
+  const out: RandomPlay['trespasses'][number][] = [];
+  for (const m of after.members) {
+    const was = before.members.find((x) => x.id === m.id);
+    if (!was) continue;
+    const from = map.hexes[hexOfMember(was)]?.region;
+    const to = map.hexes[hexOfMember(m)]?.region;
+    if (!from || !to || from === to) continue;
+    const status = before.regions.find((x) => x.id === to)?.status ?? 'safe';
+    if (status === 'unsafe' || (status === 'threatened' && !was.consent.includes(to))) out.push({ tick: before.tick, member: m.id, region: to, status });
+  }
+  return out;
+}
