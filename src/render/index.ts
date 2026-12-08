@@ -126,6 +126,7 @@ import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
 import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
+import type { ArkInput } from './ark.ts';
 import { fieldsFor, shownAt, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
@@ -145,6 +146,8 @@ export type { MmPoint } from './coords.ts';
 export type { GroundPick } from './pick.ts';
 export type { MarksDemo } from './marks-demo.ts';
 export { MARKS_DEMOS, isMarksDemo } from './marks-demo.ts';
+export type { ArkInput } from './ark.ts';
+export { arkInputOf } from './ark.ts';
 export { WORK_KINDS } from './inview.ts';
 export { MODEL_KINDS } from './models.ts';
 
@@ -208,10 +211,22 @@ export interface ZoneMark {
 }
 
 export interface MapView {
-  /** The view, and the plan's orders if given (otherwise the last ones given stay). */
+  /**
+   * The view, and the plan's orders if given (otherwise the last ones given stay). The view is the
+   * whole state: its ark wins over an earlier `setArk`, also when its stages are older.
+   */
   setView(view: PlayerView, plan?: PlannedOrders | null): void;
+  /**
+   * Only the ark, from what is built (the design and the stages' progress: `arkInputOf` makes it of
+   * either engine's view); the gear and everything else stay as the last view set them. Only the
+   * pieces that changed are placed, and a piece set while the player watches comes up in place. It
+   * wins over the last view's ark until the next `setView`: `setPlan` and the kit's arrival keep it.
+   */
+  setArk(input: ArkInput): void;
   /** The orders given so far this season (the plan's `orders`), or null: the family is drawn at the work they name. */
   setPlan(plan: PlannedOrders | null): void;
+  /** The ark's next change stands at once, however small: call before the view of a loaded game, a new campaign or a return to an earlier year. */
+  arkStandsNext(): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   /** A selected member's diamond at a point in millimetres, or none. Cheap to set again as the member moves. */
@@ -763,6 +778,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     figures.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     // The ark: full detail for the bays round the view, low beyond, the far stand-ins far out.
     ark.setFocus(cam.x, cam.z, zoom, quality.name === 'high' ? Math.max(0.8, cam.dist * 1.2) : Math.max(0.5, cam.dist * 0.35));
+    // A piece of the ark set while the player watches comes up in place (at once for reduced motion).
+    ark.setStill(reduced());
+    if (ark.step(dt)) moving = true;
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
     const figuresMoving = figures.tick(dt, rig.camera, allowMotion);
     herds.setStill(reduced() || !figuresMove);
@@ -857,7 +875,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
-      if (lastView) ark.update(lastView, lastPlan);
+      // The kit built the newest ark it was given (a setArk after the last view included); the gear follows the last view.
+      if (lastView) ark.updateGear(lastView, lastPlan);
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
@@ -920,6 +939,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     return out;
   };
 
+  /** The planning view's ark: its outline and how much of it is built. */
+  const arkToPlanning = (): void => {
+    const plan = ark.current;
+    const arkBox = plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null;
+    planning.setArk(arkBox);
+    // The flat diamonds stand clear of that outline and of the line where its fill ends.
+    groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
+  };
   const viewApi: MapView = {
     setView(view: PlayerView, orders?: PlannedOrders | null): void {
       // The first view is drawn as it is; later changes of the mist and the washes ease in.
@@ -961,16 +988,21 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       herds.update(view);
       container.dataset['herds'] = String(herds.count);
       ark.update(view, lastPlan);
-      const plan = ark.current;
-      const arkBox = plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null;
-      planning.setArk(arkBox);
-      // The flat diamonds stand clear of that outline and of the line where its fill ends.
-      groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
+      arkToPlanning();
       container.dataset['figures'] = String(figures.count);
       placeDemo();
       reportMarks();
       if (still) queue.flush();
       invalidate();
+    },
+    setArk(input: ArkInput): void {
+      // A frame only when a piece changed, or the planning view shows how much is built.
+      const changed = ark.grow(input);
+      arkToPlanning();
+      if (changed || planningAmount() > 0) invalidate();
+    },
+    arkStandsNext(): void {
+      ark.standNext();
     },
     setPlan(orders: PlannedOrders | null): void {
       lastPlan = orders ? plannedOrders(orders) : null;
@@ -978,7 +1010,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // Only the family and the work's stations follow the plan: the figures whose place changed are
       // moved, a station is set up or cleared away; nothing else is rebuilt.
       figures.update(lastView, lastPlan);
-      ark.update(lastView, lastPlan);
+      ark.updateGear(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
       placeDemo();
       invalidate();
