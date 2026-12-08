@@ -81,7 +81,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Readings** are in U62; the rules say them in sections 5, 6, 8 and 17.
 
-**Test status:** see the pull request of the step; the unit tests of the simulation, the controller and the harness (134 files, 1,315 tests) and the quick campaign in real time were green on the builder's last commit.
+**Test status** (run by the lead on the branch after the documents): lint, the type check, the string check and the content check clean; the whole unit suite green (239 files, 3,444 tests); both quick campaigns ok (the game in real time and the turn-based one); the build. The browser tests run in CI on the pull request; this step changes nothing a browser test sees except through the play screen's branch.
 
 **Open for the maintainer:** U62, the storekeeper first: there the engine and the approved rules differ.
 
