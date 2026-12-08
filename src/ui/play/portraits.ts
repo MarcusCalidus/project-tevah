@@ -53,14 +53,15 @@ const LOOKS: Readonly<Record<MemberId, Look>> = {
 
 // The bust is seen from the front: the member's right is the picture's left. Hair that falls behind the shoulders is drawn
 // before the body, so the shoulders hide its ends; a lock or a tail brought forward is drawn over the body. No shape frames the
-// face: the back hair shows only beside the neck, in uneven locks, never as one outline round the head.
+// face: the back hair shows only beside the neck, below the jaw, never beside the cheeks and never as one outline round the head.
 const BACK: Readonly<Record<Hair, string>> = {
   short: '',
   knot: 'M39.5 31 C43.5 30 46.5 33 45.6 36.6 C44.8 39.6 41.4 40.6 39 38.6 Z',
   tail: '',
+  // it starts behind the head, below the jaw, and goes down beside the neck behind the shoulders
   wavy:
-    'M22 25 C18.6 30 17.6 37 18.8 43 C19.4 46 18.6 49 20.2 51.5 C21.8 49.6 23 50.6 24.6 48.4 C25.2 42 24.8 35 24 29 Z ' +
-    'M42 25 C45.4 30 46.4 37 45.2 43 C44.6 46 45.4 49 43.8 51.5 C42.2 49.6 41 50.6 39.4 48.4 C38.8 42 39.2 35 40 29 Z',
+    'M27.4 40 C25 42.5 21.6 44.6 20.2 47.2 C19.6 49 19.8 51 20.6 53 C22.4 51.6 24.2 52.2 26 50.6 C26.8 47.6 27.2 44.4 27.6 41.4 Z ' +
+    'M36.6 40 C39 42.5 42.4 44.6 43.8 47.2 C44.4 49 44.2 51 43.4 53 C41.6 51.6 39.8 52.2 38 50.6 C37.2 47.6 36.8 44.4 36.4 41.4 Z',
   lock: 'M42 25 C45 31 45.6 38 45 44 C44.8 47 45.6 50 44.4 53 C42.8 51 41.6 52 40.2 49.6 C39.6 43 39.8 36 40.4 29 Z',
 };
 const FRONT: Readonly<Record<Hair, string>> = {
