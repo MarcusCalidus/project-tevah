@@ -271,7 +271,7 @@ FIGURES = {
                  sleeve_s=0.66, garment="cloth_flax", trim="cloth_earth", sash="cloth_earth", head="band", head_col="cloth_brown",
                  age=1.0, vest="cloth_walnut", vest_belted=True),
     "shem": dict(sex="male", height=1.73, wide=1.0, deep=1.0, skin="skin_olive", hair="hair_dark", hair_style="full", beard="full",
-                 sleeve_s=0.66, garment="cloth_olive", trim="cloth_dark", sash="cloth_walnut", head="band", head_col="cloth_madder",
+                 sleeve_s=0.66, garment="cloth_olive", trim="cloth_dark", sash="cloth_walnut", head="band", head_col="cloth_undyed",
                  age=0.0, shawl="cloth_wheat", shawl_side="l"),
     "ham": dict(sex="male", height=1.70, wide=1.10, deep=1.08, skin="skin_deep", hair="hair_black", hair_style="curly", beard="curly",
                 sleeve_s=0.62, garment="cloth_madder", trim="cloth_dark", sash="cloth_dark", head="none", head_col="cloth_earth",
@@ -290,7 +290,7 @@ FIGURES = {
                      age=0.0, vest="cloth_walnut", vest_belted=True),
     "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_light", hair="hair_blonde", hair_style="long", parting=12.0,
                          sleeve_s=0.64, garment="cloth_teal_dull", trim="cloth_dark", sash="cloth_earth", head="none", head_col="cloth_olive",
-                         age=0.0, shawl="cloth_wheat", shawl_side="r"),
+                         age=0.0, shawl="cloth_madder_light", shawl_side="r"),
 }
 # The people of the settlements (decision 77): the same body, head and garment scripts with other
 # parameters; plainer and a little duller than the family; some men in a short tunic for work, some
@@ -2027,6 +2027,8 @@ def _hair_cap(p, H, cfg, spec, hcol, seed):
             curl = 0.0
             if spec["curl"]:
                 curl = max(0.0, n3(d * 4.2, 1.0, seed)) * 2.4 - 0.25
+                # the curls lie close over the crown: no tuft stands up at the top
+                curl *= smoothstep(0.1, 0.45, frac)
                 t += spec["curl"] * curl * (1.0 - dip)
             if spec["noise"]:
                 t += spec["noise"] * n3(d * 3.2, 1.0, seed + 3.0) * smoothstep(0.15, 0.5, frac)
@@ -2140,7 +2142,30 @@ def _sheets(cfg, spec):
         return out
 
     if style == "long" and cfg.get("front_locks", True):
-        return [dict(a0=100, a1=260, nu=9, rest=back_rest(0.4), drop=0.32, t=0.024, wave=0.008, waves=1.3, rise=0.05, tip=0.1)] + front(0.2, 0.03)
+        # one mass: broad locks beside the face come forward over the front of the shoulders onto
+        # the chest, the hair over the top of the shoulders is short, and the rest falls down the back
+        def fold(a):
+            b = math.degrees(a) % 360.0
+            return (b, 1.0) if b <= 180.0 else (360.0 - b, -1.0)
+
+        def rest(a, u):
+            b, s_ = fold(a)
+            if b <= 100.0:
+                r = 13.0 + 19.0 * (b - 58.0) / 42.0
+            elif b <= 126.0:
+                r = 32.0 + 103.0 * smoothstep(100.0, 126.0, b)
+            else:
+                r = 135.0 + 45.0 * (b - 126.0) / 54.0
+            r = math.radians(r)
+            return r if s_ > 0 else 2 * math.pi - r
+
+        def drop(a):
+            b, _s = fold(a)
+            short = smoothstep(94.0, 104.0, b) * (1.0 - smoothstep(120.0, 132.0, b))
+            long_ = 0.2 + 0.12 * smoothstep(110.0, 140.0, b)
+            return long_ + (-0.03 - long_) * short
+
+        return [dict(a0=58, a1=302, nu=19, rest=rest, drop=0.32, drop_fn=drop, hold=0.07, t=0.022, wave=0.007, waves=1.2, rise=0.0, tip=0.08)]
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
     if style == "wavy":
@@ -2152,7 +2177,7 @@ def _sheets(cfg, spec):
         sgn = -1.0 if cfg.get("tail_side", "r") == "r" else 1.0
         lo, hi = (96, 162) if sgn > 0 else (-162, -96)
         rest = (lambda s_: (lambda a, u: s_ * math.radians(56.0 - 24.0 * (u if s_ < 0 else 1.0 - u))))(sgn)
-        return [dict(a0=lo, a1=hi, nu=7, rest=rest, drop=0.24, t=0.026, wave=0.005, waves=1.0, rise=0.07, tip=0.08, gather=True)]
+        return [dict(a0=lo, a1=hi, nu=7, rest=rest, drop=0.24, hold=0.06, t=0.026, wave=0.005, waves=1.0, rise=0.07, tip=0.08)]
     return []
 
 
@@ -2186,7 +2211,9 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
             lock = 1.0 if ci % 2 == 0 else -1.0
             rim = _rim(spec, a)
             t_h = _hair_thick(spec, rim, a)
-            z_end = z_end0 + sd["rise"] * edge ** 2 + (-sd["tip"] * sd["drop"] * jit[ci] if lock > 0 else 0.5 * sd["tip"] * sd["drop"])
+            drop_c = sd["drop_fn"](a) if sd.get("drop_fn") else sd["drop"]
+            tip_d = max(drop_c, 0.1) if sd.get("drop_fn") else drop_c
+            z_end = sh_z - drop_c + sd["rise"] * edge ** 2 + (-sd["tip"] * tip_d * jit[ci] if lock > 0 else 0.5 * sd["tip"] * tip_d)
             phi1 = rim + math.radians(5)
             q1 = _hair_point(H, phi1, a, _skull_radius(H, phi1, a) + t_h * 0.75 + 0.004)
             if s == 0.0:
@@ -2205,6 +2232,9 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 ang_t = sd["rest"](a, u) - math.pi / 2
                 rz = max(rest_z, q1.z - sd["early"]) if sd.get("early") else rest_z
                 h = 1.0 if q1.z <= rz else smoothstep(q1.z, rz, z)
+                if sd.get("hold") and q1.z - sd["hold"] > rz:
+                    # it falls past the cheek first, then tucks in under the jaw against the neck
+                    h = smoothstep(q1.z - sd["hold"], rz, z)
                 # it falls straight from where it leaves the head and is drawn across to its place
                 # (never swung round the neck at the head's width); the body pushes it out
                 R_t, _c = _body_radius(sm, zc, ang_t, pad)

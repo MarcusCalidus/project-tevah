@@ -758,7 +758,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "b3e2aec10362036f580ff21e8facb8ae00b7f3c672aed87645981d1b63285359"
+      "sha256": "f4ece51fdcff3f9556e6bdaa5f2f0658bb463a5c532c0539060f52ff1bc54e31"
     },
     {
       "path": "assets/models/figure_ham_lod1.glb",
@@ -787,7 +787,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "195c73129fb91a93a2df36e6c94da87f0c30fbecdf9035ba82832a9e2067e8a4"
+      "sha256": "9425d022d5f5dc00a8c9bc42b20c84b037f183583303578479a0f8302fab8da5"
     },
     {
       "path": "assets/models/figure_ham_wife.glb",
@@ -932,7 +932,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "3d6439a907b6925626e3b23955b8236ff4e5947006d6f9c57bf1bf14c0d4f4e3"
+      "sha256": "4b7f855c881ea07dcc602b49c824d8180b9bb22f7488d580066e097673fdab9d"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -961,7 +961,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "06fd266cd78260255d6dbcc563553144a36119c290f20be3b57d31ee32aaf11f"
+      "sha256": "6cc55e142a2c5cdaaad2898e5b78662a903735373f98f3ebe08b5ee15d2c6ce4"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -1126,7 +1126,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "941c8ae163faa1832a169133d36f69dfe8318e9a7b7bf33cad7aa9b0f3108554"
+      "sha256": "4c304bccafb6d8622059e05fd8c5a4d69d967941ad2827485ec22e5e4aa42f1b"
     },
     {
       "path": "assets/models/figure_shem_lod1.glb",
@@ -1155,7 +1155,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "816e4ab242af91de5524f1049db2883c9bafb33984d75e8c9751334dc13c1b9e"
+      "sha256": "36726e6e0007b88bd97d171d885c7061984345429858a1718f52c3c0b8a749f8"
     },
     {
       "path": "assets/models/figure_shem_wife.glb",
@@ -1184,7 +1184,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "426273dad3dd9e36082be9d2c0f3ad39c3fecd6903d28c12d1a7f5877e20144e"
+      "sha256": "555bb1309881080a2bc5543c4b3181bfeca4961c24c4337e391cf7a7cf56ee5f"
     },
     {
       "path": "assets/models/figure_shem_wife_lod1.glb",
@@ -1213,7 +1213,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a7a298148b96d7a8cc138713d93fff329a3f664c8e5e6c480f4889c79b139a85"
+      "sha256": "62dcb34703020c5613d6404b77022af2eacced5244f9ccb59db19a980bf22ecb"
     },
     {
       "path": "assets/models/grass_patch_a.glb",
@@ -2260,7 +2260,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a23d2752261b981b4602a15e954aed21bb2071986dcd2933214d7404efffadc7"
+      "sha256": "d3776c33285b3b594ede0cce76b6ce764595e81a7dfbf9624d963320c7f262be"
     },
     {
       "path": "assets/models/villager_man_b_lod1.glb",
@@ -2289,7 +2289,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "8cc2b17e1bacdf64da58581eae06145cba22d5d5bec253e8660f85fe92f652e2"
+      "sha256": "9f9fdc664fe5853e12ac813d837f1bdf433ee0d3b2a86e8092f92fb58e9ba520"
     },
     {
       "path": "assets/models/villager_man_c.glb",
@@ -2618,7 +2618,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "fc58159a13ba3d4a7cde98bf18509ef61601b79928ea1476a783cbf604c45555"
+      "sha256": "0304d203324d6ba3deef0f7bd391175bafc442d2d42ff0a9fcfe353320434640"
     },
     {
       "path": "assets/models/villager_woman_c_lod1.glb",
@@ -2647,7 +2647,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "3ef748bc76f80d46a9b8c6f0334712489ceb10800e5903631a24597fdcdfea55"
+      "sha256": "c74c33757717817ca9febb73f851697c5cd65cfb0a1154a7bfd0d48fde0969a6"
     },
     {
       "path": "assets/models/villager_woman_d.glb",
@@ -3032,7 +3032,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "09e670cea84072aab493c208566fe28f960a5c6275a49c926d3af24df34a4ff9"
+      "sha256": "631d4f20af42a00a78a75063da0a560878d34487991da5c956ce6fac766c5fda"
     },
     {
       "path": "assets/textures/portraits/portrait_ham_wife.webp",
@@ -3113,7 +3113,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "805be2b095694ceead6791f7ef5186ba5bae1995027830131b4eeac86a9af81f"
+      "sha256": "62edea0c1b644f256bf55630f514cdb7d8948dc5806174d4f61e17ee49be5deb"
     },
     {
       "path": "assets/textures/portraits/portrait_noah.webp",
@@ -3194,7 +3194,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "c6de33ea8e4d2660af09fdde7e4036c5c28c43f1ecfed2d9b46406cce97bd256"
+      "sha256": "60e5d08e465309811957883ebedacce1484caf5190bd5aef80f2bebaddc593bd"
     },
     {
       "path": "assets/textures/portraits/portrait_shem_wife.webp",
@@ -3221,7 +3221,7 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "sha256": "7a1a6dc9a3512a7144868e695ac802966d99b9efdff656c8728f0458f671d7a5"
+      "sha256": "aec1c4c91b0f301746f3535ea8750e1b726bf2b0dfa814c52ec15b6849cb10c1"
     },
     {
       "path": "assets/textures/rock/rock_color.webp",

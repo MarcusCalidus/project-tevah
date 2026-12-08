@@ -1397,12 +1397,12 @@ test('the round button of the season card has a picture of its own, not the year
 const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: string }>> = {
   noah: { y: 0.74, sha256: '68dd3e30e231362178577e8c5e70e54107dadbc9d0ecb37dbfc4a86af90c544a' },
   noah_wife: { y: 0.55, sha256: 'c8cfc014941fd910f4c63b26daf10d22f0125e8534f23d967a1864ae86b01378' },
-  shem: { y: 0.74, sha256: 'c6de33ea8e4d2660af09fdde7e4036c5c28c43f1ecfed2d9b46406cce97bd256' },
-  shem_wife: { y: 0.56, sha256: '7a1a6dc9a3512a7144868e695ac802966d99b9efdff656c8728f0458f671d7a5' },
-  ham: { y: 0.67, sha256: '09e670cea84072aab493c208566fe28f960a5c6275a49c926d3af24df34a4ff9' },
+  shem: { y: 0.74, sha256: '60e5d08e465309811957883ebedacce1484caf5190bd5aef80f2bebaddc593bd' },
+  shem_wife: { y: 0.56, sha256: 'aec1c4c91b0f301746f3535ea8750e1b726bf2b0dfa814c52ec15b6849cb10c1' },
+  ham: { y: 0.67, sha256: '631d4f20af42a00a78a75063da0a560878d34487991da5c956ce6fac766c5fda' },
   ham_wife: { y: 0.55, sha256: '81270c7a1accb6240650ac3d7358d203df208736e6948e4a990a9483441d8e7b' },
   japheth: { y: 0.74, sha256: '7ee5655947eb7228425c5fae6836ada1428fb261a85f47e2b115112ee7905a38' },
-  japheth_wife: { y: 0.57, sha256: '805be2b095694ceead6791f7ef5186ba5bae1995027830131b4eeac86a9af81f' },
+  japheth_wife: { y: 0.57, sha256: '62edea0c1b644f256bf55630f514cdb7d8948dc5806174d4f61e17ee49be5deb' },
 };
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
