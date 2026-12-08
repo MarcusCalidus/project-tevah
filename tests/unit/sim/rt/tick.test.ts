@@ -75,6 +75,9 @@ describe('a new campaign in real time', () => {
       lastSeason: -1,
       different: false,
       worshipKept: false,
+      restKept: null,
+      restAlone: false,
+      atOnce: false,
     });
     expect([rt.ridiculed, rt.nearSettlement, rt.talked, rt.talk, rt.comfort]).toEqual([false, false, false, null, null]);
     // The fields of tier 1, with nothing reaped or bundled (rules section 8).
@@ -461,6 +464,6 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(isPlainJson(s)).toBe(true);
     // This guards the engine across machines (CI runs it on another processor). Change the constant
     // only together with a rule or a rule value, and say so in the commit.
-    expect(fnv1a(JSON.stringify(s))).toBe('f63e291b');
+    expect(fnv1a(JSON.stringify(s))).toBe('55b63406');
   });
 });

@@ -142,7 +142,7 @@ describe('rules section 17: what the player may see', () => {
     const w = rtEngine.view(s);
     const japheth = w.members.find((m) => m.id === 'japheth');
     // Arranging an evening with the routine set aside (kept) does not call the family at once.
-    expect(w.routine).toEqual({ rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }], next: { format: 'prepare', topic: 'violence' }, arranged: true, rest: true, dueSeason: 1_000_000, stay: 'none' });
+    expect(w.routine).toEqual({ rotation: [{ format: 'prepare', topic: 'violence' }, { format: 'prayer', topic: null }], next: { format: 'prepare', topic: 'violence' }, arranged: true, rest: true, dueSeason: 1_000_000, stay: 'none', restNeglected: false });
     expect(japheth?.order).toEqual({ kind: 'visit_smith', settlement: smith, point: null, sets: ['felling'], stage: 'going', waits: null });
     expect(w.members.find((m) => m.id === 'noah')?.order).toMatchObject({ kind: 'explore', settlement: null, point: centreOf(map.home), sets: [] });
     expect(w.toolsAway).toEqual(['felling']);
@@ -152,7 +152,7 @@ describe('rules section 17: what the player may see', () => {
     expect([talking.talkPossible, talking.talk]).toEqual([false, 'called']);
     expect(talking.members.find((m) => m.id === 'shem')?.why).toBe('talk_called');
     // A new game: nobody held at home, no evening arranged, the first coming home due at season 11.
-    expect(rtEngine.view(rtEngine.newRtGame(3)).routine).toEqual({ rotation: [], next: null, arranged: false, rest: true, dueSeason: 11, stay: 'none' });
+    expect(rtEngine.view(rtEngine.newRtGame(3)).routine).toEqual({ rotation: [], next: null, arranged: false, rest: true, dueSeason: 11, stay: 'none', restNeglected: false });
   });
 
   it('is frozen, plain data, and leaves the state as it was', () => {

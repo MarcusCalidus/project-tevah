@@ -121,7 +121,8 @@ function busyHousehold(seed: number, seasons: number, each: (before: RtState, af
       // The routine changed at random can lose unity; these runs are about who is at home, so the test holds it up.
       if (s.tick % SEASON_TICKS === 0) s = patchRt(s, { unity: 100 });
       if (rand() < 0.002) actions.push({ type: 'set_worship', rotation: rotations[Math.floor(rand() * rotations.length)] as RtWorship[] });
-      if (rand() < 0.001) actions.push({ type: 'set_rest', on: rand() < 0.7 });
+      // Rest days switched at random, also during evenings and rests (rest that is taken counts).
+      if (rand() < 0.004) actions.push({ type: 'set_rest', on: rand() < 0.6 });
       if (s.disagreement === null && rand() < 0.002) {
         const pair = pairs[Math.floor(rand() * pairs.length)] ?? pairs[0];
         s = patchRt(s, { disagreement: { a: pair[0], b: pair[1], variant: 0 } });
