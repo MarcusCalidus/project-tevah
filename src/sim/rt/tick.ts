@@ -31,8 +31,7 @@ export function tick(input: RtState): TickResult {
   const state = owned(input);
   const routed = routineStep(state);
   const worked = membersStep(routed.state);
-  // Step 21: the alerts' lists follow where everybody stands now (danger.ts).
-  const closed = closeTick(state, alertsNow(worked.state));
+  const closed = closeTick(state, worked.state);
   if (!closed.ok) return closed;
   let next = closed.state;
   const told = [...routed.events, ...worked.events, ...closed.events];
@@ -43,6 +42,7 @@ export function tick(input: RtState): TickResult {
     next = result.state;
     events = [...events, ...result.events];
   }
+  // Step 21: the alerts' lists are who is in danger now (danger.ts), at the end of every tick.
   // Only what changes is new; every other part is shared with the state handed in, which the core froze.
-  return deepFreeze({ ok: true, state: { ...next, tick: state.tick + 1, lastEvents: events }, events });
+  return deepFreeze({ ok: true, state: alertsNow({ ...next, tick: state.tick + 1, lastEvents: events }), events });
 }

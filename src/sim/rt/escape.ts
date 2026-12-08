@@ -6,7 +6,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { entryCost, wayBetween } from './network.ts';
 import type { RtRegion } from './types.ts';
 import { networkFor, speedInto } from './walk.ts';
-import { stretchLength } from './zones.ts';
+import { hexOfMember, stretchLength } from './zones.ts';
 
 /*
  * Step 21, the lead's decision of 2026-12-08 after the review of step 21 (rules section 5: a member
@@ -24,7 +24,9 @@ import { stretchLength } from './zones.ts';
  * costs its length at the hurrying pace of the hex it enters, rounded up, and one millimetre's time more
  * for what `walkTick` loses when it carries what is left of a tick into the next stretch; so the walk
  * itself is never later than its count. A member is taken to be in a hex until they reach the centre of
- * the next one (a little longer than `hexOfMember` counts them in it).
+ * the next one (a little longer than `hexOfMember` counts them in it), but for the stretch they stand on
+ * when the way is planned: there the safety check's own test holds (the review of step 21, second pass),
+ * and a member is out of the region of the end they walk away from once they are nearer the other end.
  */
 
 const MILLI = 1000;
@@ -61,14 +63,33 @@ function deadlines(w: Working): Readonly<Partial<Record<RegionId, number>>> {
   return out;
 }
 
-/** A start of the search: a hex reached at a time, and the latest time allowed for it (leaving the region of the stretch's other end). */
+/** A start of the search: a hex reached at a time, and the latest time allowed for it (−Infinity: the member cannot be out of the region of the stretch's other end in time). */
 interface Source {
   readonly hex: number;
   readonly milli: number;
   readonly latest: number;
 }
 
-/** The sources of a member's walk: the place they stand at; on a way, both ends of the stretch (on along it, or turned round). */
+/**
+ * The time a member walking from `from` towards `to`, `mm` along, is first counted in `to` by
+ * `hexOfMember` (the safety check's own test), in thousandths of a tick from `start`: they walk
+ * `speedInto(to)` a tick on the stretch. `start` itself where they are counted there already.
+ */
+function counted(from: number, to: number, mm: number, loaded: boolean, start: number): number {
+  const length = stretchLength(from, to);
+  const at = (x: number): number => hexOfMember({ where: { kind: 'way', from, to, mm: x } });
+  if (at(mm) === to) return start;
+  // The first millimetre counted in `to`: past the middle, or the middle itself where it falls to `to`.
+  const first = length % 2 === 0 && at(length / 2) === to ? length / 2 : Math.floor(length / 2) + 1;
+  return start + Math.ceil((first - mm) / speedInto(to, loaded, true)) * MILLI;
+}
+
+/**
+ * The sources of a member's walk: the place they stand at; on a way, both ends of the stretch (on along
+ * it, or turned round). On a way, an end is a source only where the member is counted in it before the
+ * window of the other end's region ends (the safety check's own test); from then on they are out of that
+ * region.
+ */
 function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Partial<Record<RegionId, number>>>): Source[] {
   const hexes = getMap().hexes;
   const loaded = m.load !== null;
@@ -76,9 +97,10 @@ function sourcesOf(w: Working, m: WorkingMember, start: number, due: Readonly<Pa
   if (m.where.kind === 'place') return [{ hex: m.where.hex, milli: start, latest: Infinity }];
   const { from, to, mm } = m.where;
   const length = stretchLength(from, to);
+  const inTime = (a: number, b: number, along: number): number => (counted(a, b, along, loaded, start) <= leave(a) ? Infinity : -Infinity);
   return [
-    { hex: to, milli: start + stretchMilli(from, to, loaded, length - mm), latest: leave(from) },
-    { hex: from, milli: start + stretchMilli(to, from, loaded, mm), latest: leave(to) },
+    { hex: to, milli: start + stretchMilli(from, to, loaded, length - mm), latest: inTime(from, to, mm) },
+    { hex: from, milli: start + stretchMilli(to, from, loaded, mm), latest: inTime(to, from, length - mm) },
   ];
 }
 

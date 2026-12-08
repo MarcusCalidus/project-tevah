@@ -134,3 +134,74 @@ describe('the lead’s decision of 2026-12-08 (review of step 21, 1d iii): the r
     expect(played.current.tick).toBe(600);
   });
 });
+
+describe('the second review of step 21 (point 1): a recalled member on a stretch never walks on into land under threat', () => {
+  /**
+   * The reviewer's case: `fedGame(7)`, all explored, violence 0, northern_hills threatened (`changeAt` 8:
+   * its window ends at tick 2700) with its alert; Japheth on the stretch from hex 25 (western_woods) to
+   * hex 26 (northern_hills), `mm` along, with the yes for northern_hills, `left` ticks before the
+   * window ends; then recalled.
+   */
+  function onTheStretch(mm: number, left: number): RtState {
+    const g = allExplored(fedGame(7, 1e6));
+    const s = patchRt(withMembers(g, { japheth: { where: { kind: 'way', from: 25, to: 26, mm }, route: [], consent: ['northern_hills'], doing: 'walk_to_work', why: null } }), {
+      tick: 2700 - left,
+      violence: 0,
+      regions: g.regions.map((r) => (r.id === 'northern_hills' ? { ...r, status: 'threatened', changeAt: 8 } : r)),
+      alerts: [{ region: 'northern_hills', members: ['japheth'] }],
+    });
+    return acting(s, { type: 'recall', members: ['japheth'] });
+  }
+  const regionAt = (s: RtState): RegionId => map.hexes[hexOfMember(member(s, 'japheth'))]?.region as RegionId;
+  /** Plays to the window's end (the safety check at its last tick): the failure, or null. */
+  function toTheEnd(s: RtState, each: (x: RtState) => void = () => {}): string | null {
+    let x = s;
+    while (x.tick < 2700) {
+      const r = tick(x);
+      if (!r.ok) return `${r.failure.id}@${x.tick}`;
+      x = r.state;
+      each(x);
+    }
+    return null;
+  }
+
+  it('turns round at once and is out in time: the reproduction (mm 6000, 8 ticks left), and mm 8000 and 9000 with 4 to 14 ticks left', () => {
+    expect(map.hexes[25]?.region).toBe('western_woods');
+    expect(map.hexes[26]?.region).toBe('northern_hills');
+    for (const mm of [6000, 8000, 9000]) {
+      for (let left = 4; left <= 14; left++) {
+        const s = onTheStretch(mm, left);
+        const at = `mm ${mm}, ${left} left`;
+        expect(member(s, 'japheth').where, at).toMatchObject({ kind: 'way', from: 26, to: 25 });
+        expect(member(s, 'japheth').doing, at).toBe('hurry_home');
+        expect(toTheEnd(s, (x) => expect(regionAt(x), `${at}, tick ${x.tick}`).not.toBe('northern_hills')), at).toBeNull();
+      }
+    }
+  });
+
+  it('turns round from inside the region where he can be nearer the safe end when the window ends, by the safety check’s own measure', () => {
+    // At mm 11000 he is in northern_hills; 1001 mm back he is nearer hex 25: two ticks at the hurrying pace into western_woods.
+    for (const left of [2, 3, 6]) {
+      const s = onTheStretch(11000, left);
+      expect(member(s, 'japheth').where).toMatchObject({ kind: 'way', from: 26, to: 25 });
+      expect(toTheEnd(s), `${left} left`).toBeNull();
+    }
+  });
+
+  it('with no way out in time, still turns towards the safe end and never walks on into the region', () => {
+    // At mm 15000 the way back to hex 25's side takes ten ticks: with four left he is lost wherever he goes.
+    const s = onTheStretch(15000, 4);
+    expect(member(s, 'japheth')).toMatchObject({ where: { kind: 'way', from: 26, to: 25, mm: 5000 }, route: [], doing: 'hurry_home' });
+    let last = 5000;
+    expect(
+      toTheEnd(s, (x) => {
+        const where = member(x, 'japheth').where;
+        expect(where).toMatchObject({ kind: 'way', from: 26, to: 25 });
+        expect(where.kind === 'way' && where.mm > last).toBe(true);
+        last = where.kind === 'way' ? where.mm : last;
+      }),
+    ).toBe('member_in_danger@2699');
+    // With ten ticks left he is out in time.
+    expect(toTheEnd(onTheStretch(15000, 10))).toBeNull();
+  });
+});

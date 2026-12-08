@@ -18,8 +18,9 @@ describe('a recall is the way out, in play (review of step 21, 1d ii): the other
     expect(play.failures).toEqual([]);
     expect(play.trespasses).toEqual([]);
     expect(play.campaign.current.tick).toBe(END);
-    // What the runs cover: members away with no way home over safe land, and alerts that concern them.
+    // What the runs cover: members away with no way home over safe land, and alerts that concern them
+    // (24 to 42 a run since the alert's list is who is in danger now: the second review of step 21).
     expect(play.sealedTicks).toBeGreaterThan(1000);
-    expect(play.alerts.filter((a) => a.concerns).length).toBeGreaterThan(30);
+    expect(play.alerts.filter((a) => a.concerns).length).toBeGreaterThan(20);
   });
 });

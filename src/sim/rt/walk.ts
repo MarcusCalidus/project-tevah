@@ -104,6 +104,15 @@ export function withoutOrder<T extends Pick<RtMember, 'order'>>(m: T): T {
   return m.order === null ? m : { ...m, order: null };
 }
 
+/**
+ * Step 21: a member as a new role or zone for them is checked (act.ts `findRole`): without the yes they
+ * have and without their order (a role or zone given ends the order, and the yes covered what it was
+ * given with: the review of step 21, second pass). A copy.
+ */
+export function withoutYes<T extends Pick<RtMember, 'consent' | 'order'>>(m: T): T {
+  return m.consent.length === 0 && m.order === null ? m : { ...m, consent: [], order: null };
+}
+
 /** Rules sections 3 and 5: the network of ways a member uses from where they stand. */
 export function networkFor(w: Working, m: WorkingMember): Network {
   return networkOf(w, openFor(w, m));
@@ -138,20 +147,40 @@ export function cutOff(w: Working, m: WorkingMember): boolean {
 
 /**
  * Step 21: sets a recalled member on a way onto their way out (escape.ts), setting off at `start`: on
- * along the stretch or turned round on it, the route to its end. False where there is none (the route
- * is then emptied: they finish the stretch, or stand where both its ends are closed).
+ * along the stretch or turned round on it, the route to its end. Where there is none in time (false),
+ * they never walk on into land under threat (the review of step 21, second pass): they turn towards the
+ * end of the stretch that is `safe`; where neither is, towards the one whose region's window ends later
+ * (they can be nearer it when the other's ends), never towards `unsafe` land; on equal terms towards the
+ * end they are nearer to. The route is emptied: they wait at that end.
  */
 export function planRecalled(w: Working, m: WorkingMember, start?: number): boolean {
   if (m.where.kind !== 'way') return false;
   const out = escape(w, m, start);
+  const { from, to, mm } = m.where;
+  const length = stretchLength(from, to);
   if (!out) {
+    if (towardsSafer(w, m) === from) m.where = { kind: 'way', from: to, to: from, mm: length - mm };
     m.route = [];
     return false;
   }
-  const { from, to, mm } = m.where;
-  if (out.turn) m.where = { kind: 'way', from: to, to: from, mm: stretchLength(from, to) - mm };
+  if (out.turn) m.where = { kind: 'way', from: to, to: from, mm: length - mm };
   m.route = out.way.slice(1);
   return true;
+}
+
+/** Of the two ends of a member's stretch, the one a recalled member with no way out turns towards (`planRecalled`). */
+function towardsSafer(w: Working, m: WorkingMember): number {
+  if (m.where.kind !== 'way') throw new Error('towards_on_a_place');
+  const { from, to } = m.where;
+  const regions = getMap().hexes;
+  const status = (h: number) => w.status[regions[h]?.region as RegionId];
+  const rank = (h: number): number => (status(h) === 'safe' ? 0 : status(h) === 'threatened' ? 1 : 2);
+  if (rank(from) !== rank(to)) return rank(from) < rank(to) ? from : to;
+  if (rank(from) === 1) {
+    const ends = (h: number): number => w.base.regions.find((r) => r.id === regions[h]?.region)?.changeAt ?? -1;
+    if (ends(from) !== ends(to)) return ends(from) > ends(to) ? from : to;
+  }
+  return hexOfMember(m);
 }
 
 /** The hex a walk leads to: the end of the route, or the end of the stretch when the route is empty. */

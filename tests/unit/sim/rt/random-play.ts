@@ -207,7 +207,7 @@ function start(seed: number, farEast = false): RtCampaign {
 export function playRandom(
   seed: number,
   years: number,
-  options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number; readonly each?: (campaign: RtCampaign) => void } = {},
+  options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number; readonly each?: (campaign: RtCampaign, events: readonly RtEvent[]) => void } = {},
 ): RandomPlay {
   const reckless = options.reckless ?? false;
   const farEast = options.farEast ?? false;
@@ -270,7 +270,7 @@ export function playRandom(
       continue;
     }
     const after = r.campaign.current;
-    options.each?.(r.campaign);
+    options.each?.(r.campaign, r.events as readonly RtEvent[]);
     trespasses.push(...trespassesOf(before, after));
     for (const e of r.events as readonly RtEvent[]) {
       if (e.id === 'region_threatened') alerts.push({ tick: before.tick, region: e.params.region as RegionId, concerns: e.params.concerns === true });

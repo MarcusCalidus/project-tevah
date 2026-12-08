@@ -43,7 +43,7 @@ import type { Params } from '../types.ts';
 import { unityWordOf } from '../work.ts';
 import { clone, deepFreeze, owned } from '../world.ts';
 import type { Draft } from '../world.ts';
-import { alertsAfter, inDanger } from './danger.ts';
+import { alertsNow, inDanger } from './danger.ts';
 import { currentOf } from './stages.ts';
 import { seasonIndexOf, seasonOfTick } from './time.ts';
 import type { RtEvent, RtRegion, RtState, TickResult } from './types.ts';
@@ -227,16 +227,6 @@ function end(state: RtState): TickResult {
     s.unity = Math.max(0, s.unity - neighbourLoss);
     if (s.unity <= UNITY_LOST_AT) return fail('unity_lost');
   }
-  // Step 21: the alerts (rules section 11): one for each region that has just become threatened, with
-  // the members it concerns, worked out once, now; open while the region stays threatened. The event
-  // says whether it concerns anybody (the game pauses on it only then, rules section 15).
-  const alerts = alertsAfter(state, s.regions);
-  s.alerts = alerts.map((a) => ({ region: a.region, members: [...a.members] }));
-  for (const [k, e] of events.entries()) {
-    if (e.id !== 'region_threatened') continue;
-    const alert = alerts.find((a) => a.region === e.params.region);
-    events[k] = { id: e.id, params: { region: e.params.region as RegionId, concerns: (alert?.members.length ?? 0) > 0 } };
-  }
   // The safety check (rules section 11): a member inside a region at the moment it becomes unsafe.
   // As tier 1: the first such member in the household's order, the region they are in, and how many.
   const danger = inDanger(state, state.regions, s.regions);
@@ -269,6 +259,20 @@ function end(state: RtState): TickResult {
 
   // A change of the unity word is told (tier 1 reports it as `unity_word`).
   if (unityWordOf(state.unity) !== unityWordOf(s.unity)) events.push({ id: 'unity_word', params: { word: unityWordOf(s.unity) } });
+
+  // Step 21: the alerts (rules section 11): one open for each threatened region, in the order of the
+  // regions, while it stays threatened. Each lists who is in danger from it (`inDangerFrom`, danger.ts)
+  // as the state stands after the season's end, at the next tick, as every tick's end lists them
+  // (tick.ts); the event of a new one says whether it concerns anybody (the game pauses on it only
+  // then, rules section 15).
+  s.alerts = s.regions.filter((r) => r.status === 'threatened').map((r) => ({ region: r.id, members: [] }));
+  const listed = alertsNow({ ...(s as RtState), tick: state.tick + 1 }).alerts;
+  s.alerts = listed.map((a) => ({ region: a.region, members: [...a.members] }));
+  for (const [k, e] of events.entries()) {
+    if (e.id !== 'region_threatened') continue;
+    const alert = listed.find((a) => a.region === e.params.region);
+    events[k] = { id: e.id, params: { region: e.params.region as RegionId, concerns: (alert?.members.length ?? 0) > 0 } };
+  }
 
   // Step 6: the restore points are kept by the campaign around the tick (campaign.ts, step 21).
   // Completion is checked on every tick (rules section 10).

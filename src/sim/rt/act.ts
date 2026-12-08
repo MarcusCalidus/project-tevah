@@ -15,7 +15,7 @@ import { carryOut, decideAgain } from './members.ts';
 import { headHome, hurryHome, nextStep } from './priority.ts';
 import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RoleCheck, RtAction, RtState } from './types.ts';
-import { consentOf, openFor } from './walk.ts';
+import { consentOf, openFor, withoutYes } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
 import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
 
@@ -181,7 +181,8 @@ function findRole(w: Working, m: WorkingMember, role: RoleId | null, given: Poin
   const kind = zoneKindOf(role);
   if (zone === null || kind === null) return { ok: true, zone, threat: [] };
   const land = { timber: state.timber, piles: state.piles, explored: state.explored, regions: state.regions };
-  const found = zoneLand(land, kind, zone, openFor(w, m));
+  // Without the member's yes and order: a new role or zone replaces both, so its land needs a yes of its own.
+  const found = zoneLand(land, kind, zone, openFor(w, withoutYes(m)));
   if (found.shortfall === null) return { ok: true, zone, threat: [] };
   if (found.shortfall !== 'region_threatened') return { ok: false, reason: found.shortfall };
   // All that is left lies in threatened regions not opened for the member: those are what the yes is for.
