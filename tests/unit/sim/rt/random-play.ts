@@ -204,7 +204,11 @@ function start(seed: number, farEast = false): RtCampaign {
  * player takes the earliest restore point the panel offers, and where it offers none, it throws (a
  * dead end).
  */
-export function playRandom(seed: number, years: number, options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number } = {}): RandomPlay {
+export function playRandom(
+  seed: number,
+  years: number,
+  options: { readonly reckless?: boolean; readonly atOnce?: boolean; readonly farEast?: boolean; readonly maxRetries?: number; readonly each?: (campaign: RtCampaign) => void } = {},
+): RandomPlay {
   const reckless = options.reckless ?? false;
   const farEast = options.farEast ?? false;
   const answer = reckless && options.atOnce !== true ? carefulButTheSent : (x: RtState) => careful(x);
@@ -266,6 +270,7 @@ export function playRandom(seed: number, years: number, options: { readonly reck
       continue;
     }
     const after = r.campaign.current;
+    options.each?.(r.campaign);
     trespasses.push(...trespassesOf(before, after));
     for (const e of r.events as readonly RtEvent[]) {
       if (e.id === 'region_threatened') alerts.push({ tick: before.tick, region: e.params.region as RegionId, concerns: e.params.concerns === true });

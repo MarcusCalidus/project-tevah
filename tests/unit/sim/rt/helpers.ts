@@ -1,5 +1,6 @@
 import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
-import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { COMING_HOME_SEASONS, SEASON_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
+import { NAMED_UNSAFE_MAX_SEASONS } from '../../../../src/sim/data/violence.ts';
 import { TOOL_SETS } from '../../../../src/sim/ids.ts';
 import type { MemberId, RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
@@ -83,6 +84,21 @@ export const at = (hex: number): RtWhere => ({ kind: 'place', hex });
 /** Every hex explored. */
 export function allExplored(state: RtState): RtState {
   return patchRt(state, { explored: state.explored.map(() => 1) });
+}
+
+/**
+ * A test's state with its far dates brought as near as play has them, so that a save of it loads
+ * (validate.ts refuses a state that cannot come about in play, since the review of step 21): the
+ * coming home of `withoutRoutine` two cycles of the calendar ahead, a threatened region's window
+ * whole, an unsafe region's time the longest.
+ */
+export function asInPlay(state: RtState): RtState {
+  const season = Math.floor(state.tick / SEASON_TICKS);
+  const longest = (status: RegionStatus): number => (status === 'threatened' ? THREAT_WINDOW_SEASONS : NAMED_UNSAFE_MAX_SEASONS);
+  return patchRt(state, {
+    routine: { ...state.routine, dueSeason: Math.min(state.routine.dueSeason, season + 2 * COMING_HOME_SEASONS) },
+    regions: state.regions.map((r) => (r.status === 'safe' ? r : { ...r, changeAt: Math.min(r.changeAt, season - 1 + longest(r.status)) })),
+  });
 }
 
 /** Regions set to the given states (the others as they are). */

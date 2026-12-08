@@ -174,6 +174,15 @@ export const SETTLEMENT_NEAR_MM = 40000;
 export const RESTORE_SEASONS = 4;
 /**
  * Section 13: after `food_out` or `unity_lost` the panel offers, beside the start of that season, the
- * start of this year and of the year before: this many years' starts, counted back from this one.
+ * start of this year and of the year before: this many years' starts, counted back from this one
+ * (since the review of step 21 also after `member_in_danger`, from the year returned into).
  */
 export const OFFERED_YEARS = 2;
+
+/**
+ * Section 18 (the review of step 21, the lead's decision of 2026-12-08): the latest tick a saved state
+ * may stand at: a thousand years of four seasons. No campaign comes near it (the building took perhaps
+ * 40 to 50 years); it keeps every count of ticks, and of thousandths of a tick, exact, and refuses a
+ * save whose tick no campaign can reach. A game assumption.
+ */
+export const RT_TICK_LIMIT = 1000 * 4 * SEASON_TICKS;

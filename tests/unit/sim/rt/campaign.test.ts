@@ -14,7 +14,7 @@ import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
 import { fittingLand } from '../../../../src/sim/rt/zones.ts';
 import type { DesignValues } from '../../../../src/sim/types.ts';
 import { atStage } from '../helpers.ts';
-import { allExplored, at, fedGame, lastTickOf, patchRt, withMembers } from './helpers.ts';
+import { allExplored, asInPlay, at, fedGame, lastTickOf, patchRt, withMembers } from './helpers.ts';
 
 const map = getMap();
 const homeWood = map.forests.find((h) => newRtCampaign(1).current.explored[h] === 1 && map.hexes[h]?.region === 'home_valley') as number;
@@ -102,8 +102,8 @@ describe('rules section 13: restore points', () => {
   it('gives the same campaign, byte for byte, for the same seed and the same actions; and a campaign survives a JSON round trip', () => {
     const wood = homeWood;
     const actions = { 10: [{ type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(wood) } as RtAction, { type: 'set_role', member: 'ham', role: 'hauler' } as RtAction] };
-    const a = ticks(rtCampaignFromState(fedGame(4, 1e6)), 6 * SEASON_TICKS, actions);
-    const b = ticks(rtCampaignFromState(fedGame(4, 1e6)), 6 * SEASON_TICKS, actions);
+    const a = ticks(rtCampaignFromState(asInPlay(fedGame(4, 1e6))), 6 * SEASON_TICKS, actions);
+    const b = ticks(rtCampaignFromState(asInPlay(fedGame(4, 1e6))), 6 * SEASON_TICKS, actions);
     expect(serializeRtCampaign(a)).toBe(serializeRtCampaign(b));
     expect(JSON.parse(JSON.stringify(a))).toEqual(a);
     const read = loadRtCampaign(serializeRtCampaign(a));

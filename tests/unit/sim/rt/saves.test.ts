@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deserializeCampaign, serializeCampaign } from '../../../../src/sim/campaign.ts';
 import type { Campaign } from '../../../../src/sim/campaign.ts';
-import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
-import { distance } from '../../../../src/sim/hex.ts';
+import { COMING_HOME_SEASONS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS } from '../../../../src/sim/data/rt.ts';
+import { distance, neighbours } from '../../../../src/sim/hex.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { checkRole } from '../../../../src/sim/rt/act.ts';
 import { actCampaign, returnTo, returnYears, rtCampaignFromState, tickCampaign } from '../../../../src/sim/rt/campaign.ts';
@@ -16,7 +16,7 @@ import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { fittingLand } from '../../../../src/sim/rt/zones.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import type { GameState } from '../../../../src/sim/types.ts';
-import { allExplored, careful, fedGame, patchRt, withRegions } from './helpers.ts';
+import { allExplored, asInPlay, careful, fedGame, patchRt, withRegions } from './helpers.ts';
 
 /*
  * Step 21, rules section 18 (decision 175): saved campaigns in real time (format 6), and the saves of
@@ -196,6 +196,9 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     expectCarried(campaign.current, old.current);
     expect(campaign.yearStarts).toHaveLength(36);
     expect(tickCampaign(campaign)).toMatchObject({ ok: false, refusal: 'campaign_complete' });
+    // Written in format 6, it reads back: complete, as a campaign can be.
+    const again = loadRtCampaign(serializeRtCampaign(campaign));
+    expect(again.ok && again.campaign).toEqual(campaign);
     const back = returnTo(campaign, { kind: 'year', year: 30 });
     expect(back?.current.complete).toBe(false);
     expect(back?.current.tick).toBe(29 * 4 * SEASON_TICKS);
@@ -258,7 +261,7 @@ describe('rules section 18: format 6', () => {
   /** A campaign in the middle of things: an alert up, a member given a yes, a member recalled, an errand, loads carried. */
   function midGame(): RtCampaign {
     const s0 = allExplored(fedGame(3, 1e6));
-    let c = rtCampaignFromState(patchAlerts(withRegions(s0, { river_bend: 'threatened' })));
+    let c = rtCampaignFromState(asInPlay(patchAlerts(withRegions(s0, { river_bend: 'threatened' }))));
     const wood = map.forests.find((h) => map.hexes[h]?.region === 'river_bend') as number;
     const home = map.forests.find((h) => map.hexes[h]?.region === 'home_valley') as number;
     const actions: RtAction[] = [
@@ -331,5 +334,68 @@ describe('rules section 18: format 6', () => {
     expect(loadRtCampaign(JSON.stringify(broken))).toEqual(old);
     // Unchanged, it reads.
     expect(edit(() => {}).ok).toBe(true);
+  });
+
+  it('refuses what cannot be (the review of step 21, points 3 and 4): water where someone stands or walks to, a tick no campaign reaches, and states well formed but impossible', () => {
+    const c = midGame();
+    const text = serializeRtCampaign(c);
+    const refused = (change: (d: Json) => void): (string | null)[] | null => {
+      const d = JSON.parse(text) as Json;
+      change(d);
+      const r = loadRtCampaign(JSON.stringify(d));
+      return r.ok ? null : [r.reason, r.field];
+    };
+    const land = (h: number): boolean => map.hexes[h]?.terrain !== 'water';
+    const water = map.hexes.findIndex((h) => h.terrain === 'water');
+    const shore = neighbours(water).find(land) as number;
+    const [a, b] = [map.forests[0] as number, neighbours(map.forests[0] as number).find(land) as number];
+    const far = map.forests.find((h) => distance(h, b) > 3) as number;
+    expect(map.fields.includes(a)).toBe(false);
+    const errand = { order: { kind: 'explore', ...centreOf(map.home) }, stage: 'going', waits: null, target: map.home, until: -1, consent: [] };
+    const season = Math.floor(c.current.tick / SEASON_TICKS);
+    const bend = c.current.regions.findIndex((r) => r.id === 'river_bend');
+    expect(c.current.regions[bend]?.status).toBe('threatened');
+    expect(c.current.routine.stay).toBe('none');
+    expect(c.current.talk).toBeNull();
+
+    // Point 3: every hex someone stands on or walks to is land.
+    expect(refused((d) => (d.current.members[2].where = { kind: 'place', hex: water }))).toEqual(['invalid_state', 'current.members[2].where.hex']);
+    expect(refused((d) => (d.current.members[2].where = { kind: 'way', from: water, to: shore, mm: 0 }))).toEqual(['invalid_state', 'current.members[2].where.from']);
+    expect(refused((d) => (d.current.members[2].where = { kind: 'way', from: shore, to: water, mm: 0 }))).toEqual(['invalid_state', 'current.members[2].where.to']);
+    expect(refused((d) => Object.assign(d.current.members[2], { where: { kind: 'way', from: a, to: b, mm: 0 }, route: [water] }))).toEqual(['invalid_state', 'current.members[2].route[0]']);
+    expect(refused((d) => (d.current.piles[0].hex = water))).toEqual(['invalid_state', 'current.piles[0].hex']);
+    expect(refused((d) => (d.current.members[0].job.claim = { hex: water, cargo: 'logs', amount: 1 }))).toEqual(['invalid_state', 'current.members[0].job.claim.hex']);
+    expect(refused((d) => (d.current.members[0].job.field = a))).toEqual(['invalid_state', 'current.members[0].job.field']);
+    expect(refused((d) => (d.current.members[6].order = { ...errand, target: water }))).toEqual(['invalid_state', 'current.members[6].order.target']);
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
+    // A zone's point may lie over water: only the land it takes in counts.
+    expect(refused((d) => (d.current.members[6].zone = centreOf(water)))).toBeNull();
+
+    // Point 4: the tick is bounded by what a campaign can reach.
+    expect(refused((d) => (d.current.tick = RT_TICK_LIMIT + SEASON_TICKS))).toEqual(['invalid_state', 'current.tick']);
+    // Well formed, but no play leads there.
+    expect(refused((d) => (d.current.talk = { stage: 'together', ends: c.current.tick + 10 }))).toEqual(['invalid_state', 'current.talk']);
+    expect(refused((d) => Object.assign(d.current, { disagreement: { a: 'shem', b: 'ham', variant: 0 }, talk: { stage: 'together', ends: c.current.tick + TALK_TICKS + 1 } }))).toEqual(['invalid_state', 'current.talk.ends']);
+    expect(refused((d) => Object.assign(d.current, { disagreement: { a: 'shem', b: 'ham', variant: 0 }, talk: { stage: 'together', ends: c.current.tick + TALK_TICKS } }))).toBeNull();
+    expect(refused((d) => Object.assign(d.current.routine, { stay: 'called', callDue: c.current.routine.dueSeason * SEASON_TICKS + 1 }))).toEqual(['invalid_state', 'current.routine.callDue']);
+    expect(refused((d) => Object.assign(d.current.routine, { stay: 'called', callDue: c.current.routine.dueSeason * SEASON_TICKS }))).toBeNull();
+    expect(refused((d) => (d.current.routine.dueSeason = season + 2 * COMING_HOME_SEASONS + 1))).toEqual(['invalid_state', 'current.routine.dueSeason']);
+    expect(refused((d) => (d.current.routine.stay = 'evening'))).toEqual(['invalid_state', 'current.routine.callDue']);
+    expect(refused((d) => (d.current.members[6].order = { ...errand, stage: 'there' }))).toEqual(['invalid_state', 'current.members[6].order.until']);
+    expect(refused((d) => (d.current.members[6].order = { ...errand, stage: 'waiting' }))).toEqual(['invalid_state', 'current.members[6].order.target']);
+    expect(refused((d) => (d.current.members[6].order = errand))).toBeNull();
+    expect(refused((d) => Object.assign(d.current.members[2], { where: { kind: 'way', from: a, to: b, mm: 0 }, route: [far] }))).toEqual(['invalid_state', 'current.members[2].route']);
+    expect(refused((d) => (d.current.members[2].route = [b]))).toEqual(['invalid_state', 'current.members[2].route']);
+    expect(refused((d) => (d.current.piles[1].hex = d.current.piles[0].hex))).toEqual(['invalid_state', 'current.piles[1].hex']);
+    expect(refused((d) => (d.current.regions[bend].changeAt = season - 1))).toEqual(['invalid_state', `current.regions[${bend}].changeAt`]);
+    expect(refused((d) => (d.current.regions[bend].changeAt = season + THREAT_WINDOW_SEASONS))).toEqual(['invalid_state', `current.regions[${bend}].changeAt`]);
+    expect(refused((d) => (d.current.alerts = []))).toEqual(['invalid_state', 'current.alerts']);
+    expect(refused((d) => d.current.alerts.push({ region: 'eastern_plain', members: [] }))).toEqual(['invalid_state', 'current.alerts']);
+    expect(refused((d) => (d.current.lamechDeathSeason = season + 1))).toEqual(['invalid_state', 'current.lamechDeathSeason']);
+    expect(refused((d) => (d.current.complete = true))).toEqual(['invalid_state', 'current.complete']);
+    // Restore points out of order, or later than the state played.
+    expect(c.seasonStarts.map((s) => s.tick)).toEqual([0, SEASON_TICKS]);
+    expect(refused((d) => d.seasonStarts.reverse())).toEqual(['invalid_state', 'seasonStarts[1].tick']);
+    expect(refused((d) => (d.current.tick = SEASON_TICKS - 1))).toEqual(['invalid_state', 'seasonStarts[1].tick']);
   });
 });

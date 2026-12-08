@@ -1,5 +1,10 @@
 import { DESIGN_PARAMETERS } from '../data/design.ts';
+import { STORES_TARGET } from '../data/food.ts';
+import { REGION_DEFS } from '../data/map.ts';
+import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, REST_TICKS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS, WARN_TICKS } from '../data/rt.ts';
 import { TOOL_FULL } from '../data/tools.ts';
+import { STAGE_EPSILON } from '../data/stages.ts';
+import { NAMED_UNSAFE_MAX_SEASONS, UNSAFE_MAX_SEASONS } from '../data/violence.ts';
 import { NAMED_EVENT_LEVELS } from '../data/violence.ts';
 import { HEX_COUNT, neighbours } from '../hex.ts';
 import {
@@ -29,6 +34,7 @@ import {
   WORSHIP_TOPICS,
 } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
+import { hexAt } from './geometry.ts';
 import { isZonePoint, stretchLength } from './zones.ts';
 
 /*
@@ -36,6 +42,17 @@ import { isZonePoint, stretchLength } from './zones.ts';
  * field, so that a broken or hand-edited save is refused when it is read instead of failing later.
  * Each check returns the path of the first field that is wrong (a field the state does not have
  * included), or null. The season engine's check (validate.ts) is left as it is.
+ *
+ * Since the review of step 21: every hex the state names that someone stands on or walks to is land
+ * (a place, both ends of a way, a route, a pile, a claim, an errand's target and the point it explores);
+ * the tick is at most RT_TICK_LIMIT; and a state that is well formed but cannot come about in play is
+ * refused too (`impossible`): a talk with no disagreement, a stay or a time together that ends further
+ * ahead than it lasts, a call due after the date it belongs to, a date further ahead than the calendar
+ * sets one, an order whose stage and fields do not agree, a route that is not a walk from hex to
+ * neighbouring hex, a region whose change is behind it or further ahead than its window or its unsafe
+ * time lasts, an alert for a region that is not threatened, a season of the past that lies ahead, a
+ * campaign complete before every section has passed and the stores are in (ark.ts).
+ * A zone's point may lie over water: only the land it takes in counts.
  */
 
 type Rec = Record<string, unknown>;
@@ -46,6 +63,8 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isAmount = (v: unknown): boolean => isNum(v) && v >= 0;
 const isHex = (v: unknown): v is number => isInt(v) && v >= 0 && v < HEX_COUNT;
+/** A hex that can be walked: on the map and not water. */
+const isLand = (v: unknown): v is number => isHex(v) && getMap().hexes[v]?.terrain !== 'water';
 const isIndex = (v: unknown): boolean => isInt(v) && v >= -1;
 const isBool = (v: unknown): boolean => typeof v === 'boolean';
 const oneOf =
@@ -103,9 +122,9 @@ const nullable =
 
 const where: Check = (v, path) => {
   if (!isRec(v)) return path;
-  if (v.kind === 'place') return record({ kind: value(() => true), hex: value(isHex) })(v, path);
+  if (v.kind === 'place') return record({ kind: value(() => true), hex: value(isLand) })(v, path);
   if (v.kind !== 'way') return `${path}.kind`;
-  const bad = record({ kind: value(() => true), from: value(isHex), to: value(isHex), mm: value(isInt) })(v, path);
+  const bad = record({ kind: value(() => true), from: value(isLand), to: value(isLand), mm: value(isInt) })(v, path);
   if (bad) return bad;
   const from = v.from as number;
   const to = v.to as number;
@@ -118,7 +137,10 @@ const order: Check = (v, path) => {
   const settlement = value((x) => isHex(x) && getMap().settlements.includes(x));
   if (v.kind === 'warn') return record({ kind: value(() => true), settlement })(v, path);
   if (v.kind === 'visit_smith') return record({ kind: value(() => true), settlement, sets: value((x) => ids(TOOL_SETS)(x, '') === null && (x as unknown[]).length > 0) })(v, path);
-  if (v.kind === 'explore') return record({ kind: value(() => true), x: value(isInt), y: value(isInt) })(v, path);
+  if (v.kind === 'explore') {
+    const bad = record({ kind: value(() => true), x: value(isInt), y: value(isInt) })(v, path);
+    return bad ?? (isLand(hexAt({ x: v.x as number, y: v.y as number })) ? null : `${path}.x`);
+  }
   return `${path}.kind`;
 };
 
@@ -126,14 +148,18 @@ const member: Check = record({
   id: value(oneOf(MEMBERS)),
   practice: keyed(PRACTICE_GROUPS, isAmount),
   where,
-  route: list(value(isHex)),
+  route: (v, path) => (Array.isArray(v) && v.length > HEX_COUNT ? path : list(value(isLand))(v, path)),
   role: value(orNull(oneOf(ROLES))),
   zone: value(orNull(isZonePoint)),
   doing: value(oneOf(MEMBER_DOINGS)),
   why: value(orNull(oneOf(IDLE_REASONS))),
   load: nullable(record({ cargo: value(oneOf(LOAD_CARGOS)), amount: value(isAmount) })),
-  job: record({ claim: nullable(record({ hex: value(isHex), cargo: value(oneOf(CARGOS)), amount: value(isAmount) })), walkTicks: value((x) => isInt(x) && x >= 0), field: value((x) => x === -1 || isHex(x)) }),
-  order: nullable(record({ order, stage: value(oneOf(ORDER_STAGES)), waits: value(orNull(oneOf(ORDER_WAITS))), target: value((x) => x === -1 || isHex(x)), until: value(isIndex), consent: ids(REGIONS) })),
+  job: record({
+    claim: nullable(record({ hex: value(isLand), cargo: value(oneOf(CARGOS)), amount: value(isAmount) })),
+    walkTicks: value((x) => isInt(x) && x >= 0),
+    field: value((x) => x === -1 || (isHex(x) && getMap().fields.includes(x))),
+  }),
+  order: nullable(record({ order, stage: value(oneOf(ORDER_STAGES)), waits: value(orNull(oneOf(ORDER_WAITS))), target: value((x) => x === -1 || isLand(x)), until: value(isIndex), consent: ids(REGIONS) })),
   repairs: ids(TOOL_SETS),
   lastWarnSeason: value(isIndex),
   consent: ids(REGIONS),
@@ -189,7 +215,7 @@ const design: Check = record(Object.fromEntries(DESIGN_PARAMETERS.map((p) => [p.
 /** The fields of a state in real time (types.ts, newgame.ts), each with its check. A state with any other field is refused. */
 const STATE: Readonly<Record<string, Check>> = {
   seed: value((x) => isInt(x) && x >= 0 && x <= 0xffffffff),
-  tick: value((x) => isInt(x) && x >= 0),
+  tick: value((x) => isInt(x) && x >= 0 && x <= RT_TICK_LIMIT),
   complete: value(isBool),
   members: (v, path) => {
     const bad = list(member, MEMBERS.length)(v, path);
@@ -199,7 +225,7 @@ const STATE: Readonly<Record<string, Check>> = {
   },
   stock: keyed(['logs', 'beams', 'rawTar', 'pitch', 'larder', 'stores'], isAmount),
   tools: keyed(TOOL_SETS, (x) => isAmount(x) && (x as number) <= TOOL_FULL),
-  piles: list(record({ hex: value(isHex), logs: value(isAmount), rawTar: value(isAmount) })),
+  piles: list(record({ hex: value(isLand), logs: value(isAmount), rawTar: value(isAmount) })),
   timber: value((x) => Array.isArray(x) && x.length === HEX_COUNT && x.every(isAmount)),
   fields: (v, path) => {
     const fields = getMap().fields;
@@ -246,9 +272,101 @@ const STATE: Readonly<Record<string, Check>> = {
 
 const state = record(STATE);
 
+/** The shape of a state, as `STATE` checks it. */
+type Shaped = {
+  readonly tick: number;
+  readonly members: readonly { readonly where: { readonly kind: string; readonly to?: number }; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
+  readonly piles: readonly { readonly hex: number }[];
+  readonly regions: readonly { readonly id: string; readonly status: string; readonly changeAt: number }[];
+  readonly alerts: readonly { readonly region: string }[];
+  readonly routine: {
+    readonly rotation: readonly { readonly format: string; readonly topic: string | null }[];
+    readonly next: number;
+    readonly stay: string;
+    readonly dueSeason: number;
+    readonly callDue: number;
+    readonly ends: number;
+    readonly lastSeason: number;
+  };
+  readonly disagreement: unknown;
+  readonly talk: { readonly stage: string; readonly ends: number } | null;
+  readonly comfort: { readonly stage: string; readonly ends: number } | null;
+  readonly lamechDeathSeason: number;
+  readonly lastWarnSeason: number;
+  readonly complete: boolean;
+  readonly passed: readonly string[];
+  readonly stock: { readonly stores: number };
+};
+
+/**
+ * The path of the first field of a well-formed state that cannot come about in play, or null. Each
+ * condition holds in every state the engine makes (tested over long random campaigns, validate.test.ts).
+ */
+function impossible(s: Shaped, path: string): string | null {
+  const t = s.tick;
+  const season = Math.floor(t / SEASON_TICKS);
+  if (s.complete && !(DESIGN_SECTIONS.every((x) => s.passed.includes(x)) && s.stock.stores >= STORES_TARGET - STAGE_EPSILON)) return `${path}.complete`;
+  for (const [i, m] of s.members.entries()) {
+    const at = `${path}.members[${i}]`;
+    if (m.where.kind === 'place' && m.route.length > 0) return `${at}.route`;
+    const walk = m.where.kind === 'way' ? [m.where.to as number, ...m.route] : [];
+    if (walk.some((h, k) => k > 0 && !neighbours(walk[k - 1] as number).includes(h))) return `${at}.route`;
+    if (m.lastWarnSeason > season) return `${at}.lastWarnSeason`;
+    const o = m.order;
+    if (o === null) continue;
+    if (o.stage !== 'waiting' && o.waits !== null) return `${at}.order.waits`;
+    if ((o.stage === 'waiting') !== (o.target === -1)) return `${at}.order.target`;
+    if (o.stage === 'there' ? o.until < t || o.until > t + WARN_TICKS : o.until !== -1) return `${at}.order.until`;
+  }
+  const piles = s.piles.map((p) => p.hex);
+  const twice = piles.findIndex((h, k) => piles.indexOf(h) !== k);
+  if (twice >= 0) return `${path}.piles[${twice}].hex`;
+  for (const [k, r] of s.regions.entries()) {
+    const at = `${path}.regions[${k}]`;
+    if (REGION_DEFS[r.id as keyof typeof REGION_DEFS].protected && r.status !== 'safe') return `${at}.status`;
+    // A threatened region turns unsafe at the end of its window, an unsafe one safe at the end of its time (season.ts).
+    const longest = r.status === 'threatened' ? THREAT_WINDOW_SEASONS : Math.max(UNSAFE_MAX_SEASONS, NAMED_UNSAFE_MAX_SEASONS);
+    if (r.status === 'safe' ? r.changeAt !== -1 : r.changeAt < season || r.changeAt > season - 1 + longest) return `${at}.changeAt`;
+    if ((r.status === 'threatened') !== (s.alerts.filter((a) => a.region === r.id).length === 1)) return `${path}.alerts`;
+  }
+  const alerted = s.alerts.map((a) => a.region);
+  if (new Set(alerted).size !== alerted.length) return `${path}.alerts`;
+  if (s.talk !== null) {
+    if (s.disagreement === null) return `${path}.talk`;
+    if (s.talk.stage === 'done') return `${path}.talk.stage`;
+    if (s.talk.stage === 'together' ? s.talk.ends < t || s.talk.ends > t + TALK_TICKS : s.talk.ends !== -1) return `${path}.talk.ends`;
+  }
+  if (s.comfort !== null) {
+    if (s.lamechDeathSeason < 0) return `${path}.comfort`;
+    const long = COMFORT_STAY_SEASONS * SEASON_TICKS;
+    const c = s.comfort;
+    if (c.stage === 'together' ? c.ends < t || c.ends > t + long : c.stage === 'done' ? c.ends < 0 || c.ends > t : c.ends !== -1) return `${path}.comfort.ends`;
+  }
+  if (s.lamechDeathSeason > season) return `${path}.lamechDeathSeason`;
+  if (s.lastWarnSeason > season) return `${path}.lastWarnSeason`;
+  const r = s.routine;
+  const at = `${path}.routine`;
+  if (r.lastSeason > season) return `${at}.lastSeason`;
+  // The calendar sets a coming home at most two of its cycles ahead (off the calendar, routine.ts `nextDue`).
+  if (r.dueSeason > season + 2 * COMING_HOME_SEASONS) return `${at}.dueSeason`;
+  const entries = r.rotation.map((e) => `${e.format}:${e.topic}`);
+  if (new Set(entries).size !== entries.length) return `${at}.rotation`;
+  if (r.rotation.length > 0 ? r.next >= r.rotation.length : r.next !== 0) return `${at}.next`;
+  if (r.stay === 'none') {
+    if (r.callDue !== -1) return `${at}.callDue`;
+    if (r.ends !== -1) return `${at}.ends`;
+    return null;
+  }
+  // A stay belongs to its date: due at it, or before it (called at once); never after it.
+  if (r.callDue < 0 || r.callDue > r.dueSeason * SEASON_TICKS) return `${at}.callDue`;
+  const lasts = r.stay === 'evening' ? EVENING_TICKS : r.stay === 'rest' ? REST_TICKS : null;
+  if (lasts === null ? r.ends !== -1 : r.ends < t || r.ends > t + lasts) return `${at}.ends`;
+  return null;
+}
+
 /** The path of the first field of `value` that a state in real time cannot have (under `path`), or null if it is one. */
 export function invalidRtStateField(input: unknown, path = 'state'): string | null {
-  return state(input, path);
+  return state(input, path) ?? impossible(input as Shaped, path);
 }
 
 /** The fields of a state in real time, in the order the core writes them. */
