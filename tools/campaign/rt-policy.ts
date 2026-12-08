@@ -467,9 +467,14 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   const pitchLeft = sum(stages.filter((s) => s.material === 'pitch').map((s) => Math.max(0, (s.amount ?? 0) - s.built)));
   const carried = (cargo: string) => sum(v.members.map((m) => (m.load?.cargo === cargo ? m.load.amount : 0)));
   const logsSite = v.stock.logs + carried('logs');
-  const logsPiles = sum(v.piles.map((p) => p.logs));
+  // Only piles at a wood or a tar pit count as work done. A load laid down on the way (where its carrier was given
+  // another role or called home) can lie there for good, and counting it held the work it stands for back (measured:
+  // seed 12 with faster work, an experiment, 11 raw tar on a pile 567 ticks from the site, no gatherer given, the
+  // coating 4 short of its 480 for 24 years).
+  const atSource = (hex: number) => sight.map.tarpits.includes(hex) || sight.map.forests.includes(hex);
+  const logsPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.logs));
   const rawSite = v.stock.rawTar + carried('raw_tar');
-  const rawPiles = sum(v.piles.map((p) => p.rawTar));
+  const rawPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.rawTar));
   const base = RULES.BASE_WORK;
   const work: Partial<Record<RtRoleId, number>> = {};
   const add = (role: RtRoleId, n: number) => {
