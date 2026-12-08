@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexAtWorld, hexPixelCentre, worldCentre } from '../../../src/art/hex.ts';
+import { hexPixelCentre, worldCentre } from '../../../src/art/hex.ts';
 import { cssColour, PALETTE } from '../../../src/art/palette.ts';
 import { groundModel, MAT, newSample, samplePlanning } from '../../../src/art/ground.ts';
 import { buildingGround } from '../../../src/art/site.ts';
@@ -70,8 +70,11 @@ describe('the planning view’s marks and building ground', () => {
     ];
     for (const kind of ['forest', 'hill'] as const) {
       const angles: number[] = [];
-      const hexes = map.hexes.filter((h) => h.terrain === kind);
+      const all = map.hexes.filter((h) => h.terrain === kind);
+      // A wood or a hill whose painted land has no room for its mark goes without (markPlaces): a few.
+      const hexes = all.filter((h) => markPlaces(map).has(h.index));
       expect(hexes.length).toBeGreaterThan(5);
+      expect(hexes.length).toBeGreaterThanOrEqual(all.length * 0.85);
       for (const h of hexes) {
         const c = hexPixelCentre(h.col, h.row, scale);
         // The mark of this hex: the nearest of its kind.
@@ -88,8 +91,10 @@ describe('the planning view’s marks and building ground', () => {
     }
   });
 
-  it('sets each mark up to 0.3 of a hex off, all of it on land of its own kind, clear of the others, and a little larger or smaller', () => {
+  it('sets each mark up to 0.3 of a hex off, all of it on its own land as painted, clear of the others, and a little larger or smaller', () => {
     const places = markPlaces(map);
+    const model = groundModel(map);
+    const s = newSample();
     const all = [...places.entries()].map(([i, p]) => {
       const h = map.hexes[i] as { col: number; row: number; terrain: string };
       const c = worldCentre(h.col, h.row);
@@ -101,8 +106,10 @@ describe('the planning view’s marks and building ground', () => {
       for (let j = 0; j < 24; j++) {
         const x = m.x + Math.cos((j / 24) * Math.PI * 2) * m.r * 0.98;
         const y = m.y + Math.sin((j / 24) * Math.PI * 2) * m.r * 0.98;
-        const { col, row } = hexAtWorld(x, y);
-        expect(map.hexes[row * map.cols + col]?.terrain, `mark of ${m.i} reaches onto other land`).toBe(m.kind);
+        // On its land as the planning picture paints it (a wood's or a hill's own mass, whose edge
+        // follows no hex): never under the building ground, the river, a field or other land.
+        samplePlanning(model, x, y, s);
+        expect(s.mat, `mark of ${m.i} reaches off its painted land`).toBe(m.kind === 'forest' ? MAT.forest : MAT.hill);
       }
       for (const q of all) if (q !== m) expect(Math.hypot(q.x - m.x, q.y - m.y), `marks of ${m.i} and ${q.i}`).toBeGreaterThanOrEqual(q.r + m.r);
     }

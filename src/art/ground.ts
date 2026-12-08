@@ -438,12 +438,14 @@ export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0)
  * which the flat picture shows as a step), with the land's wander without its finest octaves.
  */
 export function planningSiteEdge(g: BuildingGround, wx: number, wy: number): number {
-  const wander = edgeWander(wx, wy, PLANNING_SITE_WAVE);
+  // The land's wander is a few pixels at the planning view's scale, so the flat picture's edge would
+  // run ruler-straight: it wanders PLANNING_SITE_SWAY times as far here.
+  const wander = edgeWander(wx, wy, PLANNING_SITE_WAVE) * PLANNING_SITE_SWAY;
   const s = paintedStrip(g);
-  // The ground widened to the strip's ends, a little short of them, so the strip's own wandering end
-  // still makes the ground's end; the step where the ground stopped and the strip went on is gone.
-  const both = { x0: Math.min(g.x0, s.x0 + PLANNING_SITE_TUCK), x1: Math.max(g.x1, s.x1 - PLANNING_SITE_TUCK), y0: g.y0, y1: g.y1 };
-  return Math.min(edgeOf(g, wx, wy, wander, keepEdge(g, wx, wy, wander)), roundRectEdge(both, SITE_CORNER, wx, wy) + SITE_IN + wander);
+  // The ground widened to the strip's ends: one rounded rectangle, with no step where the ground
+  // stopped and the strip went on.
+  const both = { x0: Math.min(g.x0, s.x0), x1: Math.max(g.x1, s.x1), y0: g.y0, y1: g.y1 };
+  return softMin(roundRectEdge(both, SITE_CORNER, wx, wy) + SITE_IN + wander, keepEdge(g, wx, wy, wander));
 }
 
 /**
@@ -1084,8 +1086,8 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o + 3] = s.mat === MAT.bed ? PLANNING_WATER_ALPHA : 255;
 }
 
-/** How far short of the strip's ends the planning view's widened ground stops (world units). */
-const PLANNING_SITE_TUCK = 0.04;
+/** How much further the building ground's edge wanders in the planning view than on the land. */
+const PLANNING_SITE_SWAY = 2.5;
 /** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
 const PLANNING_SITE_WAVE = 0.5;
 
