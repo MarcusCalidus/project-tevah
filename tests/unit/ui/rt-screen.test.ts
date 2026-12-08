@@ -1275,3 +1275,40 @@ describe("the interface's memory of notices", () => {
     expect(threatened()?.dataset['notice']).toBe(name);
   });
 });
+
+/** Mounts the screen anew with the controller's event seam caught, so that a test can send events as the engine sends them. */
+async function mountWithSeam(map?: unknown): Promise<(events: readonly TickedEvent[]) => Promise<void>> {
+  dispose();
+  let send: ((events: readonly TickedEvent[]) => void) | null = null;
+  const subscribe = controller.subscribeEvents.bind(controller);
+  (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+    send = listener;
+    return subscribe(listener);
+  };
+  mount(map);
+  await closePanels();
+  return async (events) => {
+    (send as unknown as (events: readonly TickedEvent[]) => void)(events);
+    await settle();
+  };
+}
+
+describe('the member last opened', () => {
+  it("is whoever's panel was opened last, by a tile too: the worn tools' notice opens the smith's errand for Ham", async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    pressKey('Escape');
+    await settle();
+    expect(root.dataset['side']).toBe('');
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (the event names no member).
+    const view = controller.view() as RtView;
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    await deliver([worn]);
+    noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(q('.rt-side .rt-side-head .hud-h').textContent).toBe(t('member.ham'));
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+});

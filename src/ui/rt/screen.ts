@@ -391,6 +391,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (listShown !== '' && list !== listShown) map.cancelPick();
       listShown = list;
     }
+    // The member whose panel was opened last, by whatever way (a tile, a notice, the keyboard, a list): the worn tools' notice opens
+    // the smith's errand for them (the event names no member).
+    if (ui.side?.kind === 'member') ui.lastMember = ui.side.member;
     root.dataset['side'] = ui.side?.kind ?? '';
     root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['tick'] = String(view.tick);
