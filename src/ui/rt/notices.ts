@@ -13,7 +13,7 @@
  */
 import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
-import { memberKey, regionInKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
+import { memberKey, regionInKey, regionNameKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
 import type { MemberId, RegionId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
@@ -61,6 +61,8 @@ export interface NoticeModel {
   readonly line: Said | null;
   /** A second line: for an alert, when the region turns unsafe, in the calendar's words (rules section 11: never a count, never a bar). */
   readonly window?: Said;
+  /** The region an alert is about, by its name: the short copy in the side card on a phone names it in place of its line. */
+  readonly region?: Said;
   /** The members an alert names, each a button to their panel. */
   readonly named: readonly MemberId[];
   readonly actions: readonly { readonly action: NoticeAction; readonly label: Said; readonly primary?: boolean; readonly pressed?: boolean }[];
@@ -136,6 +138,7 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       title: said('ui.rt.event.region_threatened'),
       line: said('ui.report.region_threatened', { region_in: said(regionInKey(alert.region)) }),
       window: said('ui.rt.notice.unsafe_after', { season: said(seasonKey(alert.unsafeAfter.season)), year: alert.unsafeAfter.year }),
+      region: said(regionNameKey(alert.region)),
       named: alert.members,
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
@@ -214,6 +217,8 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     node.append(head);
     if (notice.line) node.append(h('p', 't', say(notice.line)));
     if (notice.window) node.append(h('p', 't rt-notice-window', say(notice.window)));
+    // Only the copy in the side card names the region apart; the style sheet shows it on a phone, where that copy is one short row.
+    if (notice.region && prefix !== 'notice:') node.append(h('b', 'rt-notice-region', say(notice.region)));
     if (notice.named.length > 0) {
       const names = h('div', 'rt-named');
       names.setAttribute('role', 'group');

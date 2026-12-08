@@ -251,6 +251,18 @@
   display: none;
 }
 
+/* The region's name stands only in the phone's short row, where the heading and the line are left out. */
+.rt-side-alerts .rt-notice-region {
+  display: none;
+}
+
+.rt-play[data-layout='phone'] .rt-side-alerts .rt-notice-region {
+  display: block;
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .rt-side-body {
   display: flex;
   flex-direction: column;

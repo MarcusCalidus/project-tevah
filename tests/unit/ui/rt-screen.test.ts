@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RtController, RtControllerAction } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
-import { seasonKey, unityKey } from '../../../src/i18n/keys.ts';
+import { seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
 import { zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
@@ -859,5 +859,66 @@ describe('a picking on the map', () => {
       pressKey('Escape');
       await settle();
     }
+  });
+});
+
+describe('text that must stand', () => {
+  it("an alert's notice says in words when the region turns unsafe", async () => {
+    await toAlert();
+    const alert = controller.view()?.alerts[0];
+    const window = q('.rt-notices .rt-notice[data-notice="alert:lower_river"] .rt-notice-window');
+    expect(window.textContent).toBe(t('ui.rt.notice.unsafe_after', { season: t(seasonKey(alert!.unsafeAfter.season)), year: alert!.unsafeAfter.year }));
+  });
+
+  it('on a phone, the short copy of each alert in the card names its region', async () => {
+    await toAlert();
+    await closePanels();
+    // Constructed: a second alert, along the upper river, naming Japheth (seed 12 brings one alert; the controller's view is rewritten).
+    const real = controller.view.bind(controller);
+    (controller as { view: RtController['view'] }).view = () => {
+      const view = real();
+      return view && { ...view, alerts: [...view.alerts, { region: 'upper_river', members: ['japheth'], unsafeAfter: { season: 'harvest', year: 2 } }] };
+    };
+    windowSize = { width: 844, height: 390 };
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    expect(root.dataset['layout']).toBe('phone');
+    expect(root.querySelectorAll('.rt-side .rt-side-alerts .rt-notice-region').map((node) => node.textContent)).toEqual([t('region.lower_river.name'), t('region.upper_river.name')]);
+    // Not at the edge, where the notice's line names it.
+    expect(root.querySelectorAll('.rt-notices .rt-notice-region')).toEqual([]);
+  });
+
+  it('after staying where a design that does not match took the game, the notice of the part to correct stands', async () => {
+    await ready();
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    // Constructed: seed 12 reaches no design failure in a short run, so the held failure is read as one of the design (the controller's
+    // answer rewritten here; nothing else changes).
+    const real = controller.failure.bind(controller);
+    (controller as { failure: RtController['failure'] }).failure = () => (real() ? { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] } : null);
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    expect(root.querySelector('.rt-notice[data-notice="design_fix:hull"]')).toBeNull();
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    const notice = q('.rt-notices .rt-notice[data-notice="design_fix:hull"]');
+    expect(notice.querySelector('.t')?.textContent).toBe(t('ui.rt.notice.design_fix_line', { section: t(sectionKey('hull')) }));
+  });
+
+  it('the live region says that the game runs once when it starts again, not on every change of the screen while it runs', async () => {
+    await ready();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    expect(live()).toBe(t('ui.rt.live.resumed'));
+    q('[data-live="rt"]').textContent = '';
+    // Changes of the screen while time runs: a speed, a tile, the drawer.
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    q('.rt-member[data-member="ham"]').click();
+    q('.rt-drawer-toggle').click();
+    h.advance(100);
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    expect(live()).toBe('');
   });
 });
