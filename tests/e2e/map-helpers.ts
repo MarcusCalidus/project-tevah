@@ -59,6 +59,33 @@ export async function touch(page: Page, paths: { x: number; y: number }[][], ste
   await session.detach();
 }
 
+/**
+ * Two fingers twisted round a point through the DevTools protocol: they stay `radius` from it on opposite sides and turn by `degrees`
+ * (positive: clockwise on the screen) in `steps` moves along the circle, so that their span never changes and nothing pinches.
+ */
+export async function twist(page: Page, at: { x: number; y: number }, radius: number, degrees: number, steps = 12): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const fingers = (k: number) => {
+    const a = (degrees * Math.PI * k) / 180 / steps;
+    const dx = Math.cos(a) * radius;
+    const dy = Math.sin(a) * radius;
+    return [
+      { x: at.x - dx, y: at.y - dy, id: 0 },
+      { x: at.x + dx, y: at.y + dy, id: 1 },
+    ];
+  };
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(0) });
+  for (let i = 1; i <= steps; i++) await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(i) });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await session.detach();
+}
+
+/** The signed angle of a `data-yaw` in degrees, in (-180, 180]: 350.0 is -10. */
+export function signedYaw(value: string): number {
+  const d = Number(value) % 360;
+  return d > 180 ? d - 360 : d <= -180 ? d + 360 : d;
+}
+
 /** As openFixture, for specs of projects where the map is never hidden: fails if it is not shown. */
 export async function openFixtureShown(page: Page, testInfo: TestInfo, query: string): Promise<void> {
   expect(await openFixture(page, testInfo, query), 'the map is shown in this project').toBe(true);

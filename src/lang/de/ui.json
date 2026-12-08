@@ -333,6 +333,7 @@
   "ui.complete.look": ["Die Arche ansehen", "4bbcbb54"],
   "ui.bar.back_to_closing": ["Zurück", "c2954bc2"],
   "ui.map.label_look": ["Die Karte mit der fertigen Arche. Mit den Pfeiltasten bewegst du die Ansicht, mit Plus und Minus zoomst du.", "5a6a9479"],
+  "ui.map.turn_north": ["Ansicht nach Norden drehen", "fe6f8a08"],
   "ui.forecast.no_worship": ["In dieser Jahreszeit ist kein Familienstudierabend geplant. Ohne ihn leidet die Einheit der Familie.", "84de7a0d"],
   "ui.forecast.no_rest": ["In dieser Jahreszeit sind keine Ruhetage geplant. Ohne Ruhe leidet die Einheit der Familie.", "1b46f0ca"],
   "ui.bar.stage_design_two": ["{stage}: Lege zuerst den Bauplan fest. Teile: {first} und {second}.", "3fd7b5a9"],

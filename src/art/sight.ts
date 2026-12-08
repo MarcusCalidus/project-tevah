@@ -52,11 +52,10 @@ const CROWN = 0.09;
  * be unexplored, so the gaps are not read: the cover is the hex's whole shape (decision 124).
  */
 export function treeCover(map: GameMap, view: PlayerView): TreePlace[] {
-  const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
   const out: TreePlace[] = [];
-  for (const f of map.forests) {
+  for (const f of coverHexes(map, view)) {
     const h = map.hexes[f];
-    if (!h || !shown(map, view, f) || timberLevel((timber.get(f) ?? 0) / (h.fullTimber || 1)) === 0) continue;
+    if (!h) continue;
     const c = worldCentre(h.col, h.row);
     for (let i = -5; i <= 5; i++) {
       for (let j = -5; j <= 5; j++) {
@@ -68,6 +67,23 @@ export function treeCover(map: GameMap, view: PlayerView): TreePlace[] {
     }
   }
   return out;
+}
+
+/** The forest hexes whose trees hide what stands behind them (`treeCover`): shown, with trees still standing. */
+function coverHexes(map: GameMap, view: PlayerView): number[] {
+  const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
+  return map.forests.filter((f) => {
+    const h = map.hexes[f];
+    return h !== undefined && shown(map, view, f) && timberLevel((timber.get(f) ?? 0) / (h.fullTimber || 1)) !== 0;
+  });
+}
+
+/**
+ * All that `hiddenByTrees` reads of a view: which woods stand in it. Two views with the same key
+ * hide the same places (for the building ground's layout cache, art/ark.ts `siteKey`).
+ */
+export function coverKey(map: GameMap, view: PlayerView): string {
+  return coverHexes(map, view).join(',');
 }
 
 function coverOf(map: GameMap, view: PlayerView): Cover {
