@@ -6,7 +6,7 @@
  * round the view. A field whose crop changes is repainted, nothing else.
  */
 
-import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RedFormat, RGBAFormat, SRGBColorSpace } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, RGBAFormat, SRGBColorSpace } from 'three';
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
@@ -28,7 +28,7 @@ const DETAIL_SCALE = 384;
 const DETAIL_SIZE = 3.6;
 /** Tile size in world units (about). */
 const TILE = 6;
-/** Pixels per hex width of the mask that keeps the grid off the river bed and paths. */
+/** Pixels per hex width of the pictures that say which photo detail lies where. */
 const MASK_SCALE = 16;
 /** Hollows: the radius (world units) of the land a vertex is compared with, and how much a hollow darkens. */
 const CAVITY_RADIUS = 0.22;
@@ -135,7 +135,6 @@ export class Terrain {
   private focus: { x: number; z: number } = { x: 0, z: 0 };
   private anisotropy = 4;
   private readonly changed: () => void;
-  private readonly mask: DataTexture;
   private cavity: Float32Array;
 
   constructor(map: GameMap, heights: HeightGrid, quality: Quality, queue: PaintQueue, overlayRect: Rect, changed: () => void) {
@@ -145,8 +144,7 @@ export class Terrain {
     this.queue = queue;
     this.changed = changed;
     this.group.name = 'terrain';
-    this.mask = this.gridMask(overlayRect);
-    shared.uGridMask.value = this.mask;
+    this.groundWeights(overlayRect);
     this.cavity = heights.cavity(CAVITY_RADIUS);
   }
 
@@ -155,8 +153,8 @@ export class Terrain {
   }
 
   /** The base for every painter call: the map, the scale, and the crop of each field as it is now. */
-  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; grid: boolean; shown: (index: number) => boolean } {
-    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', grid: false, shown: this.shown };
+  private base(scale: number): { map: GameMap; scale: number; fields: (index: number) => FieldLook; shown: (index: number) => boolean } {
+    return { map: this.map, scale, fields: (i) => this.looks.get(i) ?? 'bare', shown: this.shown };
   }
 
   /** Which hexes may be told (explored, home, the building ground): the others are painted in one plain tone. */
@@ -473,13 +471,13 @@ export class Terrain {
     }
   }
 
-  /** The mask that keeps the hex grid off the river bed and worn paths (where it would cross them). */
-  private gridMask(rect: Rect): DataTexture {
+  /** The pictures that say which photo detail lies where (assets.ts groundLayers), over `rect`. */
+  private groundWeights(rect: Rect): void {
     const model = groundModel(this.map);
     const s = newSample();
     const w = Math.ceil((rect.x1 - rect.x0) * MASK_SCALE);
     const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
-    const data = new Uint8Array(w * h);
+    shared.uWeightsRect.value.set(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0);
     // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
     // gravel, A rock; in the second picture R dry grass. Lush grass where none of them is.
     const layers = new Uint8Array(w * h * 4);
@@ -493,9 +491,6 @@ export class Terrain {
         const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
         const z = rect.z0 + ((j + 0.5) / h) * (rect.z1 - rect.z0);
         sampleGround(model, x, z, MASK_SCALE * 4, s);
-        // No grid over the river bed, a worn path, or the building ground (one place for orders, where
-        // the ark's outline would cross the hex edges).
-        data[j * w + i] = s.mat === MAT.bed || s.mat === MAT.site || s.wear > 0.35 ? 0 : 255;
         let soil = 0;
         let trodden = 0;
         let sand = 0;
@@ -533,11 +528,6 @@ export class Terrain {
     this.layerWeights.minFilter = LinearFilter;
     this.layerWeights.needsUpdate = true;
     shared.uGWeights.value = this.layerWeights;
-    const tex = new DataTexture(data, w, h, RedFormat);
-    tex.magFilter = LinearFilter;
-    tex.minFilter = LinearFilter;
-    tex.needsUpdate = true;
-    return tex;
   }
 
   private layerWeights: DataTexture | null = null;
@@ -586,7 +576,6 @@ export class Terrain {
     this.detail?.texture.dispose();
     this.casterMesh?.geometry.dispose();
     (this.casterMesh?.material as MeshBasicMaterial | undefined)?.dispose();
-    this.mask.dispose();
     this.layerWeights?.dispose();
     this.moreWeights?.dispose();
   }

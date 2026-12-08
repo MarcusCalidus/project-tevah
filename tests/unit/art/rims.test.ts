@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { edgeCorners, HEX_RADIUS, UNIT_CORNERS } from '../../../src/art/hex.ts';
-import { DASH_HALF, PLANNING_RIM_PX, rimCovers, THREAT_DASH, UNSAFE_LINE } from '../../../src/art/rims.ts';
+import { DASH_HALF, rimCovers, THREAT_DASH, UNSAFE_LINE } from '../../../src/art/rims.ts';
 import { PALETTE } from '../../../src/art/palette.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
-import { PLANNING_RIMS } from '../../../src/render/shaders.ts';
 
 /** Screen pixels per hex width in the planning view on the smallest screen (a phone held sideways, 844×390): about 25; 20 to be safe. */
 const PHONE_PLANNING_PX = 20;
@@ -34,6 +33,8 @@ function runs(status: 'threatened' | 'unsafe', edges: number, pxPerHex: number):
   return { on, off };
 }
 
+// The map draws no rims since step 24 (decision 156: regions are washes, tests/unit/render/fields.test.ts);
+// the art sheet still paints them, and these hold for its pictures.
 describe('the two region states differ in their rims’ pattern and lightness (colour-blind players)', () => {
   it('a threatened rim alternates dash and gap along its outline, each long enough to see in the planning view on a phone', () => {
     const r = runs('threatened', 6, PHONE_PLANNING_PX);
@@ -48,12 +49,6 @@ describe('the two region states differ in their rims’ pattern and lightness (c
     const r = runs('unsafe', 6, PHONE_PLANNING_PX);
     expect(r.on.length).toBe(1);
     expect(r.off.length).toBe(0);
-  });
-
-  it('the planning view draws them with the same dash, at a width of at least 2.5 screen pixels', () => {
-    expect(PLANNING_RIMS).toContain(DASH_HALF.toFixed(5));
-    expect(PLANNING_RIMS).toContain(PLANNING_RIM_PX.toFixed(2));
-    expect(PLANNING_RIM_PX).toBeGreaterThanOrEqual(2.5);
   });
 
   it('the dash is light and the solid line dark, and the dash stands out from the amber glow it lies on', () => {

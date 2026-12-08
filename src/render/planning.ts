@@ -1,13 +1,13 @@
 /**
- * The flat planning view at the farthest zoom: the art's planning picture (flat fills, one simple
- * mark per hex, the grid) with the ark's outline (filled as far as it is built) and the fog and
- * region overlays on it, seen from straight above. It fades
+ * The flat planning view at the farthest zoom: the art's planning picture (flat fills, simple marks,
+ * no hex lines) with the ark's outline (filled as far as it is built) and the same fields as on the
+ * land over it (the mist and the region washes, shaders.ts PLANNING_FIELDS), seen from straight
+ * above. It fades
  * in over the 3D map as the camera reaches the farthest zoom; once it is complete, nothing in 3D is
  * drawn at all.
  */
 
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, Vector4 } from 'three';
-import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { sceneColours } from '../art/palette.ts';
@@ -17,7 +17,7 @@ import { cellOf } from './coords.ts';
 import type { Rect } from './coords.ts';
 import { context2d, makeCanvas, PAINTERS, stripJob } from './painting.ts';
 import type { PaintJob, PaintQueue } from './painting.ts';
-import { PLANNING_RIMS, planningRimUniforms } from './shaders.ts';
+import { PLANNING_FIELDS, planningFieldUniforms } from './shaders.ts';
 
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -27,9 +27,9 @@ void main() {
 }`;
 
 const FRAGMENT = /* glsl */ `
-${PLANNING_RIMS}
+${PLANNING_FIELDS}
 uniform sampler2D uPlan;
-uniform sampler2D uOverlay;
+uniform vec4 uPlanRect;
 uniform float uAlpha;
 uniform vec4 uArk;
 uniform float uArkOn;
@@ -39,7 +39,6 @@ uniform vec3 uArkWood;
 varying vec2 vUv;
 void main() {
   vec4 p = texture2D(uPlan, vUv);
-  vec4 o = texture2D(uOverlay, vUv);
   vec3 c = p.rgb;
   if (uArkOn > 0.5) {
     // The ark's outline on the footprint, filled from the west as far as it is built.
@@ -53,10 +52,8 @@ void main() {
     c = mix(c, uArkWood, filled * 0.9);
     c = mix(c, uArkLine, edge);
   }
-  c = mix(c, o.rgb, o.a);
-  // The region rims again, at a width held in screen pixels, so they read on every screen.
-  vec4 rim = planningRim(vUv);
-  c = mix(c, rim.rgb, rim.a);
+  // The mist and the region washes, as on the land.
+  c = planningFields(uPlanRect.xy + vUv * uPlanRect.zw, c);
   gl_FragColor = vec4(c, uAlpha);
   #include <colorspace_fragment>
 }`;
@@ -79,7 +76,7 @@ export class Planning {
   private readonly changed: () => void;
   private readonly px: { x: number; y: number; width: number; height: number };
 
-  constructor(map: GameMap, rect: Rect, scale: number, overlay: Texture, queue: PaintQueue, changed: () => void) {
+  constructor(map: GameMap, rect: Rect, scale: number, queue: PaintQueue, changed: () => void) {
     this.map = map;
     this.rect = rect;
     this.scale = scale;
@@ -97,14 +94,14 @@ export class Planning {
     this.material = new ShaderMaterial({
       uniforms: {
         uPlan: { value: this.texture },
-        uOverlay: { value: overlay },
+        uPlanRect: { value: new Vector4(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0) },
         uAlpha: { value: 0 },
         uArk: { value: new Vector4(0, 0, 0, 0) },
         uArkOn: { value: 0 },
         uArkFill: { value: 0 },
         uArkLine: { value: new Vector3(...COLOURS.bark.deep.linear) },
         uArkWood: { value: new Vector3(...COLOURS.wood.shade.linear) },
-        ...planningRimUniforms(),
+        ...planningFieldUniforms(),
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,

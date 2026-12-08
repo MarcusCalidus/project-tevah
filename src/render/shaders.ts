@@ -4,39 +4,43 @@
  * relief and stays sharp at every zoom:
  *
  * - the ground: fine grain below the painted texture's resolution, the sharper picture round a
- *   close view, the painted overlays (fog, threatened, unsafe), the hex grid as a quiet line of
- *   constant width on screen (left out over the river bed and paths), and a mist where the map ends;
- * - objects: darkened in an unsafe region, the mist where the map ends, and for trees a fine
- *   break-up of the needles that fades before it could shimmer.
+ *   close view, the fields that lie over it (fields.ts, overlay.ts: the mist over unexplored land
+ *   with its slow drift, the washes of the regions under threat and unsafe), and a mist where the
+ *   map ends; no hex is drawn (decision 156);
+ * - objects: darkened in an unsafe region, misted while the mist still covers where they stand (only
+ *   while land comes out of it: explored.ts keeps everything else clear), the mist where the map
+ *   ends, and for trees a fine break-up of the needles that fades before it could shimmer.
  *
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector2, Vector3, Vector4 } from 'three';
-import { srgbToLinear } from '../art/palette.ts';
-import type { Rgb } from '../art/palette.ts';
-import { DASH_HALF, PLANNING_RIM_PX, THREAT_DASH, UNSAFE_LINE } from '../art/rims.ts';
+import { Color, Vector4 } from 'three';
+import { PLANNING_WASH_BOOST, THREAT_STRENGTH, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL } from './fields.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
 export const shared = {
-  uHexData: { value: null as Texture | null },
-  uHexSize: { value: new Vector2(1, 1) },
-  uOverlay: { value: null as Texture | null },
-  uOverlayRect: { value: new Vector4(0, 0, 1, 1) },
-  uGridMask: { value: null as Texture | null },
+  /** The fields over the ground as they were and as they are (overlay.ts), their mix, and the world rectangle they cover (x0, z0, width, depth). */
+  uFieldA: { value: null as Texture | null },
+  uFieldB: { value: null as Texture | null },
+  uFieldMix: { value: 1 },
+  uFieldRect: { value: new Vector4(0, 0, 1, 1) },
+  /** The mist's own clock, seconds: it runs only while motion is allowed (index.ts), so the drift stands still for reduced motion. */
+  uMistTime: { value: 0 },
+  /** Where the ground's photo-detail weights lie (terrain.ts). */
+  uWeightsRect: { value: new Vector4(0, 0, 1, 1) },
   uMapRect: { value: new Vector4(0, 0, 1, 1) },
   uDetail: { value: null as Texture | null },
   uDetailRect: { value: new Vector4(0, 0, 0, 0) },
   uDetailOn: { value: 0 },
-  uGrid: { value: new Color() },
-  /** The mist over unexplored land (linear), the border's width in CSS px, device pixels per CSS px. */
+  /** The mist over unexplored land and the two washes (linear). */
   uMist: { value: new Color() },
-  uLinePx: { value: 1.25 },
-  uPixelRatio: { value: 1 },
+  /** The one plain tone of hidden land (art/painter.ts), toward which the ground turns at the frontier. */
+  uPlain: { value: new Color() },
+  uThreat: { value: new Color() },
   uUnsafe: { value: new Color() },
   uEdge: { value: new Color() },
-  uZoom: { value: 0 },
   uTime: { value: 0 },
   /** The ground's photo detail (assets.ts groundLayers), where each layer lies, and whether to use it and its normals. */
   uGLayers: { value: null as Texture | null },
@@ -70,65 +74,45 @@ float edgeMist(vec2 p) {
 }
 `;
 
-const HEX = /* glsl */ `
-uniform sampler2D uHexData;
-uniform vec2 uHexSize;
-const float HEX_R = 0.5773503;
-// Axial (q, r) of the hex under a ground point (one unit is one hex width, pointy-top).
-vec2 hexRound(vec2 p) {
-  float r = p.y / (1.5 * HEX_R);
-  float q = p.x - r * 0.5;
-  vec3 c = vec3(q, r, -q - r);
-  vec3 rc = floor(c + 0.5);
-  vec3 d = abs(rc - c);
-  if (d.x > d.y && d.x > d.z) rc.x = -rc.y - rc.z; else if (d.y > d.z) rc.y = -rc.x - rc.z;
-  return rc.xy;
+/**
+ * The fields over the ground (fields.ts, overlay.ts), for every shader of the map. `fieldAt(p)` is
+ * the mix of the picture as it was and as it is; R holds the mist's value, G and B the washes.
+ * `mistDrift(p)` is the slow drift, never more than MIST_DRIFT either way (value noise lies in
+ * [0, 1)); `uMistTime` stands still for reduced motion. `mistCoverAt` draws the mist as fields.ts
+ * `mistCover` does; `reach` moves its edge that far further onto explored land. `plainAt` is
+ * fields.ts `plainCover`.
+ */
+const FIELD = /* glsl */ `
+uniform sampler2D uFieldA;
+uniform sampler2D uFieldB;
+uniform float uFieldMix;
+uniform vec4 uFieldRect;
+uniform float uMistTime;
+vec4 fieldAt(vec2 p) {
+  vec2 uv = (p - uFieldRect.xy) / uFieldRect.zw;
+  return mix(texture2D(uFieldA, uv), texture2D(uFieldB, uv), uFieldMix);
 }
-vec2 hexCentre(vec2 a) { return vec2(a.x + a.y * 0.5, 1.5 * HEX_R * a.y); }
-// R: region status (0 safe, 0.5 threatened, 1 unsafe); G: explored (1) or not (0). Off the map: safe,
-// and explored as the rim hex nearest in rows and columns is (explored.ts sideHex), so the mist over a
-// hidden rim hex goes on beyond the rim and nothing of the land or the river shows there.
-vec4 hexInfo(vec2 a) {
-  float row = a.y;
-  float col = a.x + (row - mod(row, 2.0)) * 0.5;
-  bool off = row < 0.0 || col < 0.0 || row > uHexSize.y - 1.0 || col > uHexSize.x - 1.0;
-  vec4 t = texelFetch(uHexData, ivec2(int(clamp(col, 0.0, uHexSize.x - 1.0)), int(clamp(row, 0.0, uHexSize.y - 1.0))), 0);
-  return off ? vec4(0.0, t.g, 0.0, 1.0) : t;
+float mistDrift(vec2 p) {
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  float t = uMistTime;
+  float n = vnoise(q * 1.25 + vec2(t * 0.045, -t * 0.03)) * 0.65 + vnoise(q * 2.7 + vec2(-t * 0.06, t * 0.05) + 7.3) * 0.35;
+  return (n * 2.0 - 1.0) * ${MIST_DRIFT.toFixed(4)};
 }
-// Distance from a local point (relative to the hex centre) to the hex's nearest edge; 0 on the edge.
-float hexEdge(vec2 l) {
-  float a = abs(l.x);
-  float b = abs(dot(l, vec2(0.5, 0.8660254)));
-  float c = abs(dot(l, vec2(-0.5, 0.8660254)));
-  return 0.5 - max(a, max(b, c));
+float frontierAt(vec4 f) {
+  return (f.r * 255.0 / 127.5 - 1.0) * ${MIST_RANGE.toFixed(4)};
 }
-// How much of the low mist over unexplored land lies on ground point p: 1 inside it (opaque), 0 on
-// explored land, with a soft and uneven edge that spills a little onto explored land (explored.ts
-// MIST_SPILL keeps everything that stands clear of it). The edge is measured to the borders a hex
-// shares with explored hexes. "reach" moves the whole edge that far further onto explored land
-// (world units): the river's water, which lies above the ground, uses it to be gone before the
-// ground's mist begins, so seen at a slant it never lies over the mist.
-float mistCover(vec2 p, float reach) {
-  vec2 a = hexRound(p);
-  vec2 l = p - hexCentre(a);
-  float toExplored = 9.0;
-  float toHidden = 9.0;
-  for (int i = 0; i < 6; i++) {
-    vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
-    vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
-    float d = 0.5 - dot(l, w);
-    if (hexInfo(a + dir).g > 0.5) toExplored = min(toExplored, d);
-    else toHidden = min(toHidden, d);
-  }
-  float wob = (vnoise(p * 2.7 + 5.0) - 0.5) * 0.12 + (vnoise(p * 8.0 + 1.0) - 0.5) * 0.04;
-  // Signed: negative inside the mist, positive on explored land.
-  float sd = (hexInfo(a).g < 0.5 ? -toExplored : toHidden) + wob - reach;
-  return 1.0 - smoothstep(-0.14, 0.12, sd);
+float mistCoverAt(vec2 p, vec4 f, float reach) {
+  return 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) + mistDrift(p) - reach);
+}
+// How plain the ground is (fields.ts plainCover): full on every hidden point, still.
+float plainAt(vec4 f, float reach) {
+  return 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach);
 }
 // The mist's lightness at p (a factor on its colour): broad, soft banks of cloud, lighter on their
-// crowns and a little darker between them, never lit from a side. Still: it does not move.
+// crowns and a little darker between them, never lit from a side; they drift with the edge.
 float mistTone(vec2 p) {
-  float banks = vnoise(p * 0.42 + 11.0) * 0.65 + vnoise(p * 1.05 + 3.7) * 0.35;
+  vec2 d = vec2(uMistTime * 0.012, uMistTime * 0.007);
+  float banks = vnoise((p + d) * 0.42 + 11.0) * 0.65 + vnoise((p - d) * 1.05 + 3.7) * 0.35;
   float soft = smoothstep(0.2, 0.8, banks);
   return 0.84 + 0.22 * soft;
 }
@@ -150,6 +134,37 @@ function patchVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <project_vertex>', VERTEX_WORLD);
 }
 
+/**
+ * The vertex part of an object: besides vWorld, the mist's cover and the unsafe wash where the thing
+ * stands, one value for the whole of an instanced or batched thing (its origin), so that a tree is
+ * never misted or darkened by halves. Everything else is placed where neither reaches (explored.ts
+ * `shownAt`, at every phase of the drift): the mist shows on a thing only while land comes out of it.
+ */
+const VERTEX_STAND = /* glsl */ `
+{
+  #if defined(USE_INSTANCING) || defined(USE_BATCHING)
+    vec4 o = vec4(0.0, 0.0, 0.0, 1.0);
+    #ifdef USE_BATCHING
+      o = batchingMatrix * o;
+    #endif
+    #ifdef USE_INSTANCING
+      o = instanceMatrix * o;
+    #endif
+    vec2 stand = (modelMatrix * o).xz;
+  #else
+    vec2 stand = vWorld.xz;
+  #endif
+  vec4 sf = fieldAt(stand);
+  vStandMist = mistCoverAt(stand, sf, 0.0);
+  vStandUnsafe = sf.b;
+}`;
+
+function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\n${NOISE}\n${FIELD}`)
+    .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
+}
+
 const END_MIST = /* glsl */ `
   #include <dithering_fragment>
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));
@@ -168,18 +183,15 @@ export function patchGround(material: Material): void {
         '#include <common>',
         /* glsl */ `#include <common>
 ${COMMON}
-${HEX}
-uniform sampler2D uOverlay;
-uniform vec4 uOverlayRect;
-uniform sampler2D uGridMask;
+${FIELD}
+uniform vec4 uWeightsRect;
 uniform sampler2D uDetail;
 uniform vec4 uDetailRect;
 uniform float uDetailOn;
-uniform vec3 uGrid;
 uniform vec3 uMist;
-uniform float uLinePx;
-uniform float uPixelRatio;
-uniform float uZoom;
+uniform vec3 uPlain;
+uniform vec3 uThreat;
+uniform vec3 uUnsafe;
 #ifdef TEVAH_RICH
 uniform highp sampler2DArray uGLayers;
 uniform highp sampler2DArray uGNormals;
@@ -214,10 +226,10 @@ vec4 gLayers(highp sampler2DArray s, vec2 p, float scale, float wg, vec4 lw, flo
         /* glsl */ `#include <map_fragment>
 float gDetailFade = 0.0;
 vec3 gDetailN = vec3(0.0, 0.0, 1.0);
-float gLine = 0.0;
 float gFogA = 0.0;
 float gFogTone = 1.0;
 float gRough = 1.0;
+float gPlain = 0.0;
 {
   vec2 p = vWorld.xz;
   // The sharper picture round a close view, faded in at its rim.
@@ -230,6 +242,11 @@ float gRough = 1.0;
       diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, k);
     }
   }
+  vec4 fld = fieldAt(p);
+  // Toward hidden land the ground turns to the one plain tone it is painted in there (fields.ts
+  // plainCover), smoothly, so the painted seam along the hexes' borders lies where both sides are plain.
+  gPlain = plainAt(fld, 0.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uPlain, gPlain);
   // Fine grain below the texture's resolution, faded out before it can shimmer.
   float px = length(fwidth(p));
   float g0 = vnoise(p * 21.0 + 3.0) - 0.5;
@@ -258,9 +275,12 @@ float gRough = 1.0;
   // them from shimmering.
   gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px));
   if (gDetailFade > 0.001) {
-    vec2 wuv = (p - uOverlayRect.xy) / uOverlayRect.zw;
+    vec2 wuv = (p - uWeightsRect.xy) / uWeightsRect.zw;
     vec4 lw = texture2D(uGWeights, wuv);
     float ld = texture2D(uGWeights2, wuv).r;
+    // The plain has lush grass only: the weights are made for all the land, hidden or not.
+    lw *= 1.0 - gPlain;
+    ld *= 1.0 - gPlain;
     // Ragged borders between the layers, not the weight picture's soft squares.
     float wob = vnoise(p * 9.0 + 17.0) - 0.5 + (vnoise(p * 31.0) - 0.5) * 0.5;
     lw = clamp(lw + wob * 0.35 * (lw * (1.0 - lw)) * 4.0, 0.0, 1.0);
@@ -299,29 +319,18 @@ float gRough = 1.0;
   }
 #endif
 
-  vec2 a = hexRound(p);
-  vec4 me = hexInfo(a);
-  float e = hexEdge(p - hexCentre(a));
-  float fe = max(fwidth(e), 1e-5);
-
-  // The hex grid: a thin line along every border, following the relief. Its width is held in screen
-  // pixels (uLinePx CSS px, times the device's pixel ratio), so it neither thickens close up nor
-  // breaks up far out; it is laid on after the light (below), a little darker than what it lies on,
-  // a little lighter over dark ground. Left out only where a worn path or the river bed crosses it.
-  float mask = texture2D(uGridMask, (p - uOverlayRect.xy) / uOverlayRect.zw).r;
-  float halfPx = 0.5 * uLinePx * uPixelRatio;
-  float onEdge = e / fe;
-  float cover = 1.0 - smoothstep(halfPx - 0.5, halfPx + 0.5, onEdge);
-  gLine = cover * mask * mix(0.78, 0.62, smoothstep(0.4, 0.85, uZoom));
-
   // Unexplored land lies under a bank of low cloud: unlit, a warm pale tone, opaque inside, with a
-  // soft and uneven edge (mistCover) and broad, still banks of lighter and darker cloud (mistTone).
-  gFogA = mistCover(p, 0.0);
+  // soft, slowly drifting edge that follows no hex (mistCoverAt) and broad banks of lighter and
+  // darker cloud (mistTone).
+  gFogA = mistCoverAt(p, fld, 0.0);
   if (gFogA > 0.0) gFogTone = mistTone(p);
-
-  // The painted region washes and rims (threatened, unsafe) lie on explored ground.
-  vec4 ov = texture2D(uOverlay, (p - uOverlayRect.xy) / uOverlayRect.zw);
-  if (me.g > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+  // The region washes (fields.ts): threatened light and in soft patches, unsafe dark and even.
+  diffuseColor.rgb = mix(diffuseColor.rgb, uThreat, fld.g * ${THREAT_STRENGTH.toFixed(3)});
+  if (fld.b > 0.0) {
+    float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), fld.b * ${UNSAFE_GREY.toFixed(3)});
+    diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, fld.b * ${UNSAFE_STRENGTH.toFixed(3)});
+  }
 }`,
       )
       .replace(
@@ -332,14 +341,10 @@ float gRough = 1.0;
       .replace(
         '#include <roughnessmap_fragment>',
         /* glsl */ `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(roughnessFactor * gRough, 0.25, 1.0);`,
+  roughnessFactor = mix(clamp(roughnessFactor * gRough, 0.25, 1.0), 1.0, gPlain);`,
       )
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   {
-    float lum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 darker = gl_FragColor.rgb * 0.5;
-    vec3 lighter = mix(gl_FragColor.rgb, vec3(0.86, 0.84, 0.76), 0.3);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(lighter, darker, smoothstep(0.12, 0.26, lum)), gLine);
     vec3 mist = sRGBTransferOETF(vec4(uMist * gFogTone, 1.0)).rgb;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, gFogA);
   }
@@ -369,9 +374,9 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
 #endif`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, { uMeanLum: { value: Math.max(0.02, meanLum ?? 1) } });
-    patchVertex(shader);
+    patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform vec3 uUnsafe;\nuniform float uMeanLum;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
@@ -388,14 +393,19 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
   diffuseColor.rgb *= 1.0 + ${fuzz.toFixed(2)} * ((n1 - 0.5) * 0.8 * near + (n2 - 0.5) * 0.6 * mid);`
       : ''
   }
-  vec4 me = hexInfo(hexRound(w.xz));
-  if (me.r > 0.75) {
+  // In an unsafe region (fields.ts: soft at its edge, the same for the whole thing): darker and duller.
+  if (vStandUnsafe > 0.0) {
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55 + uUnsafe * 0.35, 0.55);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55 + uUnsafe * 0.35, ${UNSAFE_DARKEN.toFixed(3)} * vStandUnsafe);
   }
 }`,
       )
-      .replace('#include <dithering_fragment>', END_MIST);
+      .replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(uMist, 1.0)).rgb, vStandMist);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));`,
+      );
   };
 }
 
@@ -406,13 +416,15 @@ export function patchWater(material: Material): void {
     Object.assign(shader.uniforms, shared);
     patchVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${HEX}\nuniform float uTime;`)
-      // Unexplored water lies under the mist like the land: it fades out by the same soft edge, a
-      // little ahead of the ground's mist (mistCover), so it never stands over the mist with a hard cut.
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${FIELD}\nuniform float uTime;`)
+      // Unexplored water is gone before the land's own look (plainAt, a little ahead: before any
+      // hidden point, and before the plain's level land rises through the water) and ahead of the
+      // ground's mist, so it never stands over either with a hard cut.
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-  float wMist = mistCover(vWorld.xz, 0.2);
+  vec4 wf = fieldAt(vWorld.xz);
+  float wMist = max(plainAt(wf, 0.2), mistCoverAt(vWorld.xz, wf, 0.2));
   if (wMist > 0.98) discard;
   diffuseColor.a *= 1.0 - wMist;`,
       )
@@ -434,64 +446,39 @@ export function patchWater(material: Material): void {
 }
 
 /**
- * The region rims of the planning view (planning.ts), drawn per pixel over its flat picture at a
- * width held in screen pixels (rims.ts PLANNING_RIM_PX), so that a threatened rim's dashes and gaps
- * and an unsafe rim's solid line stay clear on a phone as on a desktop, where the overlay picture's
- * rims (made for the 3D map) would be a pixel or less. The same rule as the overlay picture
- * (rims.ts): threatened one light dash in the middle of each outline edge, unsafe a solid dark line;
- * left out, like those, where a worn path or the river crosses them (the grid mask), so no line
- * crosses another. planningRim(uv) gives the colour (linear) and its cover, for the overlay's uv.
+ * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
+ * manner, over its picture. `planningFields(p, c)` lays them on the colour `c` (linear) at ground
+ * point `p`: the washes a little stronger than on the lit land (art/washes.ts PLANNING_WASH_BOOST),
+ * the mist in one flat tone.
  */
-export const PLANNING_RIMS = /* glsl */ `
-uniform vec4 uOverlayRect;
-uniform sampler2D uGridMask;
-uniform float uPixelRatio;
-uniform vec3 uRimThreat;
-uniform vec3 uRimUnsafe;
+export const PLANNING_FIELDS = /* glsl */ `
+uniform vec3 uMist;
+uniform vec3 uPlain;
+uniform vec3 uThreat;
+uniform vec3 uUnsafe;
 ${NOISE}
-${HEX}
-vec4 planningRim(vec2 uv) {
-  vec2 p = uOverlayRect.xy + uv * uOverlayRect.zw;
-  vec2 a = hexRound(p);
-  vec4 me = hexInfo(a);
-  if (me.g < 0.5 || me.r < 0.25) return vec4(0.0);
-  bool unsafe = me.r > 0.75;
-  // World units per screen pixel, and the rim's width.
-  float px = max(length(fwidth(p)) * 0.7071, 1e-6);
-  float width = ${PLANNING_RIM_PX.toFixed(2)} * uPixelRatio * px;
-  vec2 l = p - hexCentre(a);
-  float cover = 0.0;
-  for (int i = 0; i < 6; i++) {
-    vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(1.0, -1.0) : i == 2 ? vec2(0.0, -1.0) : i == 3 ? vec2(-1.0, 0.0) : i == 4 ? vec2(-1.0, 1.0) : vec2(0.0, 1.0);
-    // B holds the region (overlay.ts): the outline runs where it changes, and along the map's rim.
-    if (abs(hexInfo(a + dir).b - me.b) < 0.5 / 255.0) continue;
-    vec2 w = normalize(hexCentre(a + dir) - hexCentre(a));
-    float d = 0.5 - dot(l, w);
-    float line = clamp((width - d) / px + 0.5, 0.0, 1.0);
-    if (!unsafe) {
-      float along = abs(dot(l, vec2(-w.y, w.x)));
-      line *= clamp((${DASH_HALF.toFixed(5)} - along) / px + 0.5, 0.0, 1.0);
-    }
-    cover = max(cover, line);
-  }
-  cover *= smoothstep(0.35, 0.85, texture2D(uGridMask, uv).r);
-  return vec4(unsafe ? uRimUnsafe : uRimThreat, cover);
+${FIELD}
+vec3 planningFields(vec2 p, vec3 c) {
+  vec4 f = fieldAt(p);
+  c = mix(c, uPlain, plainAt(f, 0.0));
+  c = mix(c, uThreat, min(1.0, f.g * ${(THREAT_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}));
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), f.b * ${UNSAFE_GREY.toFixed(3)});
+  c = mix(c, uUnsafe, min(1.0, f.b * ${(UNSAFE_STRENGTH * PLANNING_WASH_BOOST).toFixed(3)}));
+  return mix(c, uMist, mistCoverAt(p, f, 0.0));
 }
 `;
 
-function linear(c: Rgb): Vector3 {
-  return new Vector3(srgbToLinear(((c >> 16) & 0xff) / 255), srgbToLinear(((c >> 8) & 0xff) / 255), srgbToLinear((c & 0xff) / 255));
-}
-
-/** The uniforms PLANNING_RIMS reads: the shared ones by reference, and the rims' colours (linear). */
-export function planningRimUniforms(): Record<string, { value: unknown }> {
+/** The uniforms PLANNING_FIELDS reads: the shared ones, by reference. */
+export function planningFieldUniforms(): Record<string, { value: unknown }> {
   return {
-    uHexData: shared.uHexData,
-    uHexSize: shared.uHexSize,
-    uOverlayRect: shared.uOverlayRect,
-    uGridMask: shared.uGridMask,
-    uPixelRatio: shared.uPixelRatio,
-    uRimThreat: { value: linear(THREAT_DASH) },
-    uRimUnsafe: { value: linear(UNSAFE_LINE) },
+    uFieldA: shared.uFieldA,
+    uFieldB: shared.uFieldB,
+    uFieldMix: shared.uFieldMix,
+    uFieldRect: shared.uFieldRect,
+    uMistTime: shared.uMistTime,
+    uMist: shared.uMist,
+    uPlain: shared.uPlain,
+    uThreat: shared.uThreat,
+    uUnsafe: shared.uUnsafe,
   };
 }

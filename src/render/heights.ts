@@ -77,8 +77,13 @@ export class HeightGrid {
  * rim hex.
    * Returns whether anything changed. Nothing of a hidden hex is read but the height on its border
    * with a shown one.
+   *
+   * `plain` (render/fields.ts plainCover at a point, 1 on every hidden point) lays the land toward
+   * the mist's level smoothly as it nears hidden land, so that its relief does not stop along a
+   * hex's border where the plain shows before the mist (decision 156). Where it is 1, nothing at all
+   * is read.
    */
-  reveal(map: Pick<GameMap, 'cols' | 'rows'>, shown: (hex: number) => boolean): boolean {
+  reveal(map: Pick<GameMap, 'cols' | 'rows'>, shown: (hex: number) => boolean, plain?: (x: number, z: number) => number): boolean {
     let changed = false;
     for (let j = 0; j < this.nz; j++) {
       const z = this.zAt(j);
@@ -106,13 +111,18 @@ export class HeightGrid {
               bz = z + wz * d;
             }
           }
-          if (best >= MIST_BLEND) v = MIST_LEVEL;
+          if (best >= MIST_BLEND || plain) v = MIST_LEVEL;
           else {
             const t = Math.max(0, best) / MIST_BLEND;
             const e = t * t * (3 - 2 * t);
             const edge = this.truthAt(bx, bz);
             v = edge + (MIST_LEVEL - edge) * e;
           }
+        }
+        if (plain) {
+          const e = plain(x, z);
+          if (e >= 1) v = MIST_LEVEL;
+          else if (e > 0) v += (MIST_LEVEL - v) * e;
         }
         if (this.data[k] !== v) {
           this.data[k] = v;

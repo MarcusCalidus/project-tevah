@@ -65,9 +65,12 @@
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
-import { MIST } from '../art/overlays.ts';
+import { MIST } from '../art/palette.ts';
+import { HIDDEN_GROUND } from '../art/painter.ts';
+import { plainOf } from './fields.ts';
+import { THREAT_WASH, UNSAFE_WASH } from '../art/washes.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
@@ -81,7 +84,7 @@ import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
 import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
-import { Overlay, rimCrossings } from './overlay.ts';
+import { Overlay } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
 import { groundHit, pickHex } from './pick.ts';
 import { Planning } from './planning.ts';
@@ -95,7 +98,7 @@ import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
 import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
-import { shownAt, shownHex } from './explored.ts';
+import { fieldsFor, shownAt, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
@@ -181,10 +184,15 @@ export interface MapView {
   setQuality(name: QualityName): void;
   /** What the family is shown doing: the day's work, the evening, or 'auto' (art/family.ts eveningShown). */
   setPhase(phase: Phase): void;
-  /** For tests: the opacity (0 to 1) of the region overlay's picture at a ground point (scene x, z). */
-  probeOverlay(x: number, z: number): number;
-  /** For tests: where a worn path or the river crosses a region's rim (world x, y), with the rim's edge. */
-  rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[];
+  /**
+   * For tests: the fields over the ground at a point (scene x, z) as the shaders read them now
+   * (fields.ts, overlay.ts): the mist's stored byte (0 to 1) and the two washes' strengths (0 to 1).
+   */
+  probeField(x: number, z: number): { mist: number; threatened: number; unsafe: number };
+  /** For tests: where a ground point (scene x, z, on the land as drawn) is on the screen, CSS pixels. */
+  screenOfPoint(x: number, z: number): { x: number; y: number; visible: boolean };
+  /** For tests: whether the mist's drift stands still (reduced motion, a still picture) and its clock now, seconds. */
+  readonly mistClock: { readonly still: boolean; readonly time: number };
   readonly quality: QualityName;
   onHexTapped(fn: (hex: number) => void): () => void;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
@@ -237,6 +245,8 @@ const FIGURE_FPS_LOW = 20;
 const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
 const SHIMMER_MS = 90;
+/** Interval of the frames that only move the mist's slow drift (where the level draws them), milliseconds. */
+const MIST_MS = 200;
 
 export function mountMap(container: HTMLElement, options: MapOptions = {}): MapView {
   const map = options.map ?? getMap();
@@ -279,10 +289,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const scene = new Scene();
   scene.background = haze;
   scene.fog = new Fog(haze, 10, 60);
-  shared.uGrid.value.copy(tone('border', 'base'));
   // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
   shared.uMist.value.set(MIST);
-  shared.uUnsafe.value.copy(tone('unsafe', 'base'));
+  // The one plain tone of hidden land, toward which the ground turns at the frontier (fields.ts).
+  shared.uPlain.value.set(HIDDEN_GROUND);
+  // The region washes (art/washes.ts).
+  shared.uThreat.value.set(THREAT_WASH);
+  shared.uUnsafe.value.set(UNSAFE_WASH);
   shared.uEdge.value.copy(haze);
   const rect = mapRect(map);
   shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
@@ -370,10 +383,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
-  const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
+  const overlay = new Overlay(map, invalidate);
+  overlay.set(fieldsFor(map, null), true);
   // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
   let shownNow = (hex: number): boolean => shownHex(map, null, hex);
-  heights.reveal(map, shownNow);
+  heights.reveal(map, shownNow, plainOf(fieldsFor(map, null)));
   const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
   terrain.setShown(shownNow, []);
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -396,7 +410,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   herds.setStill(still);
   ground.add(herds.group);
   scene.add(ground);
-  const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
+  // The planning picture reaches a little beyond the map's rim, as the view has always shown it.
+  const planning = new Planning(map, { x0: rect.x0 - 0.25, z0: rect.z0 - 0.25, x1: rect.x1 + 0.25, z1: rect.z1 + 0.25 }, quality.name === 'low' ? 40 : 56, queue, invalidate);
   planning.setShown(shownNow, []);
   planning.paint(30);
   scene.add(planning.mesh);
@@ -430,7 +445,6 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     height = Math.max(1, Math.round(r.height));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
     renderer.setSize(width, height, false);
-    shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
     // Until the camera has been moved, the opening view is set again for the new size.
     driver.set(opening.afterResize(driver.state));
@@ -502,8 +516,32 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   if (still) shared.uTime.value = 12.3;
+
+  // ----- The mist's drift -----
+  // The mist's clock runs only while motion is allowed, by the time between frames (never more than a
+  // tenth of a second at once), so its edge never jumps; for reduced motion and a still picture it
+  // stands still. Where the level allows (quality.mistFrames) and mist is in view, a few frames a
+  // second keep it drifting; elsewhere it drifts only in frames drawn for something else.
+  let mistTimer = 0;
+  let mistInView = false;
+  let mistPoints: Vector3[] = [];
+  const mistSphere = new Sphere(new Vector3(), 1);
+  const findMist = (): void => {
+    mistInView = mistPoints.some((p) => viewFrustum.intersectsSphere(mistSphere.set(p, 1.1)));
+  };
+  const mistWanted = (): boolean => quality.mistFrames && mistInView && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
+  const mistFrame = (): void => {
+    mistTimer = 0;
+    if (disposed || !mistWanted()) return;
+    invalidate();
+    mistTimer = window.setTimeout(mistFrame, MIST_MS);
+  };
+  const startMist = (): void => {
+    if (!mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
+  };
   const onMotion = (): void => {
     startShimmer();
+    startMist();
     invalidate();
   };
   motionQuery.addEventListener('change', onMotion);
@@ -596,14 +634,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
     if (groundDetail.step(dt)) moving = true;
+    // A change of the mist and the washes eases in (overlay.ts); the mist's clock runs while motion is allowed.
+    if (overlay.step(dt, reduced())) moving = true;
+    if (!reduced()) shared.uMistTime.value += dt;
     shared.uGOn.value = groundDetail.value;
     shared.uGNormalOn.value = groundDetail.value;
     applyLights();
     rig.place(cam);
     findWater();
+    findMist();
     const zoom = rig.zoomOf(cam.dist);
     const plan = planningAmount();
-    shared.uZoom.value = zoom;
     planning.setAmount(plan);
     marks.setPlanning(plan);
     ground.visible = plan < 1;
@@ -661,6 +702,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (moving) invalidate();
     else {
       startShimmer();
+      startMist();
       if (animating) nextFigureFrame();
     }
   }
@@ -789,6 +831,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   const viewApi: MapView = {
     setView(view: PlayerView, orders?: PlannedOrders | null): void {
+      // The first view is drawn as it is; later changes of the mist and the washes ease in.
+      const first = lastView === null;
       lastView = view;
       if (orders !== undefined) lastPlan = orders ? plannedOrders(orders) : null;
       // Exploration first: the land's shape and pictures, before anything is placed on it.
@@ -797,11 +841,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
       shownNow = next;
       if (opened.length > 0) {
-        if (heights.reveal(map, next)) terrain.reshape();
+        if (heights.reveal(map, next, plainOf(fieldsFor(map, view)))) terrain.reshape();
         terrain.setShown(next, opened);
         planning.setShown(next, opened);
       }
-      overlay.set(Overlay.looksOf(map, view));
+      overlay.set(fieldsFor(map, view), first || reduced());
+      mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
+        const c = hexCentre(map, h.index);
+        return new Vector3(c.x, 0, c.z);
+      });
       const looks = fieldLooks(view);
       const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
       prevLooks = looks;
@@ -891,26 +939,31 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       applyShadow();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
       renderer.setSize(width, height, false);
-      shared.uPixelRatio.value = renderer.getPixelRatio();
-      terrain.setQuality(quality);
+        terrain.setQuality(quality);
       figures.setQuality(quality);
       herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
-      overlay.setScale(quality.name === 'low' ? 48 : 72);
       // The light a fresh start at this level has, by a fade; a level that uses the sky loads it first.
       settleLights();
       if (quality.name !== 'low') fetchSky();
 
       startShimmer();
+      startMist();
       invalidate();
     },
-    probeOverlay(x: number, z: number): number {
-      return overlay.alphaAt(x, z);
+    probeField(x: number, z: number) {
+      return overlay.probe(x, z);
     },
-    rimCrossings() {
-      return lastView ? rimCrossings(map, Overlay.looksOf(map, lastView)) : [];
+    screenOfPoint(x: number, z: number): { x: number; y: number; visible: boolean } {
+      const plan = planningAmount();
+      rig.place(driver.state);
+      const p = rig.project(new Vector3(x, plan >= 1 ? 0 : heights.at(x, z), z));
+      return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
+    },
+    get mistClock() {
+      return { still: reduced(), time: shared.uMistTime.value };
     },
     setPhase(next: Phase): void {
       phase = next;
@@ -953,6 +1006,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     dispose(): void {
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      if (mistTimer) window.clearTimeout(mistTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
       herds.dispose();

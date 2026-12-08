@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hexAtWorld } from '../../../src/art/hex.ts';
-import { hexAtPoint, hexCentre } from '../../../src/render/coords.ts';
-import { MIST_SPILL, shownHex } from '../../../src/render/explored.ts';
+import { hexAtPoint } from '../../../src/render/coords.ts';
+import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
+import { MIST_DRIFT, mistCover, mistValue, signedBorderDistance } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three';
 import { boxOf, standInLibrary } from '../../../src/render/models.ts';
@@ -100,18 +100,19 @@ describe('nothing of an unexplored hex is drawn', () => {
   });
 });
 
-/** Every position lies on a shown hex, clear of the mist that spills over the border of every hidden neighbour. */
+/**
+ * Every position lies on a shown hex, where the mist as the shader draws it covers nothing at the
+ * worst phase of its drift, and never on hidden land's very edge. (Before step 24 the mist followed
+ * the hexes and this asked for 0.15 from a hidden hex's border; the smooth edge now passes a little
+ * inside the corners of hidden land, which lies there plain and level, so a thing may stand nearer one.)
+ */
 function expectClear(positions: readonly { x: number; z: number }[], view: ReturnType<typeof playerView>): void {
+  const fields = fieldsFor(map, view);
+  const shown = (h: number): boolean => shownHex(map, view, h);
   for (const p of positions) {
     const hex = hexAtPoint(map, p.x, p.z);
     expect(shownHex(map, view, hex)).toBe(true);
-    const c = hexCentre(map, hex);
-    for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3;
-      // Beyond the rim the rim hex nearest in rows and columns counts, as in the shader.
-      const { col, row } = hexAtWorld(c.x + Math.cos(a), c.z + Math.sin(a));
-      const n = Math.min(map.rows - 1, Math.max(0, row)) * map.cols + Math.min(map.cols - 1, Math.max(0, col));
-      if (!shownHex(map, view, n)) expect(0.5 - ((p.x - c.x) * Math.cos(a) + (p.z - c.z) * Math.sin(a))).toBeGreaterThanOrEqual(MIST_SPILL);
-    }
+    expect(mistCover(mistValue(fields, p.x, p.z) - MIST_DRIFT)).toBe(0);
+    expect(signedBorderDistance(map, shown, p.x, p.z)).toBeGreaterThanOrEqual(0.02);
   }
 }
