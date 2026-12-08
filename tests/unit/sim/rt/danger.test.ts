@@ -208,7 +208,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     expect(member(sent, 'japheth').consent).toEqual(['eastern_plain']);
     const s = run(sent, 50);
     expect(fittingLand(s, 'wood', second).every((h) => regionOf(h) === 'eastern_plain')).toBe(true);
-    expect(checkRole(s, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'] });
+    expect(checkRole(s, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['eastern_plain'] });
     expect(refusal(s, { type: 'set_zone', member: 'japheth', zone: second })).toBe('region_threatened');
     const moved = acting(s, { type: 'set_zone', member: 'japheth', zone: second, confirmed: true });
     expect(member(moved, 'japheth')).toMatchObject({ zone: second, consent: ['eastern_plain'] });
@@ -216,7 +216,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     // Standing in his first zone, inside the region, he needs no yes for land of the region he is in
     // (rules section 4): the new zone is taken unasked, and he fells there.
     const inside = withMembers(sent, { japheth: { where: at(21), route: [], doing: 'fell', why: null } });
-    expect(checkRole(inside, 'japheth', 'feller', second)).toEqual({ ok: true, notes: [] });
+    expect(checkRole(inside, 'japheth', 'feller', second)).toEqual({ ok: true, notes: [], consentFor: [] });
     const there = runUntil(acting(inside, { type: 'set_zone', member: 'japheth', zone: second }), (x) => member(x, 'japheth').doing === 'fell' && fittingLand(x, 'wood', second).includes(hexOf(x, 'japheth')), 100);
     expect(member(there, 'japheth').zone).toEqual(second);
   });
@@ -225,7 +225,7 @@ describe('rules section 4: a new role or zone in a threatened region asks for a 
     const ordered = acting(threatenedEast(), { type: 'order', member: 'japheth', order: { kind: 'explore', ...centreOf(21) }, confirmed: true });
     const going = run(ordered, 20);
     expect(member(going, 'japheth').order).toMatchObject({ stage: 'going', consent: ['eastern_plain'] });
-    expect(checkRole(going, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'] });
+    expect(checkRole(going, 'japheth', 'feller', second)).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['eastern_plain'] });
     expect(refusal(going, { type: 'set_role', member: 'japheth', role: 'feller', zone: second })).toBe('region_threatened');
     const given = acting(going, { type: 'set_role', member: 'japheth', role: 'feller', zone: second, confirmed: true });
     expect(member(given, 'japheth')).toMatchObject({ role: 'feller', zone: second, order: null, consent: ['eastern_plain'] });
@@ -238,8 +238,8 @@ describe('rules sections 4 to 6: nobody enters a threatened region unasked', () 
     const s0 = withRegions(base(), { river_bend: 'threatened' });
     const wood = woodIn(s0, 'river_bend');
     const give = (id: MemberId, confirmed?: boolean): RtAction => ({ type: 'set_role', member: id, role: 'feller', zone: centreOf(wood), ...(confirmed === undefined ? {} : { confirmed }) });
-    expect(checkRole(s0, 'shem', 'feller', centreOf(wood))).toEqual({ ok: true, notes: ['region_threatened'] });
-    expect(checkRole(s0, 'shem', 'feller', centreOf(woodIn(s0, 'home_valley')))).toEqual({ ok: true, notes: [] });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(wood))).toEqual({ ok: true, notes: ['region_threatened'], consentFor: ['river_bend'] });
+    expect(checkRole(s0, 'shem', 'feller', centreOf(woodIn(s0, 'home_valley')))).toEqual({ ok: true, notes: [], consentFor: [] });
     expect(checkRole(s0, 'shem', 'joiner', null)).toEqual({ ok: false, reason: 'skill_missing' });
     expect(refusal(s0, give('shem'))).toBe('region_threatened');
     expect(refusal(s0, give('shem', false))).toBe('region_threatened');
@@ -265,7 +265,7 @@ describe('rules sections 4 to 6: nobody enters a threatened region unasked', () 
     const s0 = withRegions(base(), { river_bend: 'threatened' });
     const smith = map.smiths.find((h) => regionOf(h) === 'river_bend') as number;
     const order = { kind: 'warn', settlement: smith } as const;
-    expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[] });
+    expect(checkOrder(s0, 'noah', order)).toEqual({ ok: true, notes: expect.arrayContaining(['region_threatened']) as unknown as string[], consentFor: ['river_bend'] });
     expect(refusal(s0, { type: 'order', member: 'noah', order })).toBe('region_threatened');
     const s = acting(s0, { type: 'order', member: 'noah', order, confirmed: true });
     // The yes is the order's (the lead's decision of 2026-12-08); the view shows it as the member's.

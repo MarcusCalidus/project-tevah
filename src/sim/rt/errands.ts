@@ -136,7 +136,8 @@ export function orderThreat(w: Working, m: WorkingMember, order: RtOrder): Regio
  * The note `several_warners`: a `warn` while another member is on that errand or has warned in this
  * season, and the household is not prepared for ridicule. Step 21, the note `region_threatened`: the
  * place lies in a `threatened` region that is not opened for the member (the way is looked for with
- * it opened); `act` takes such an order only with the player's yes (`confirmed`).
+ * it opened); `act` takes such an order only with the player's yes (`confirmed`). Step 22c: that region
+ * is named in `consentFor` (the region `orderThreat` gives the yes for).
  */
 export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderCheck {
   const map = getMap();
@@ -157,7 +158,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     const open = openFor(w, m);
     const threatened = w.status[h.region] === 'threatened' && !open.includes(h.region);
     if (exploreTarget(w, m, order, threatened ? [...open, h.region] : null) === null) return { ok: false, reason: 'no_way' };
-    return { ok: true, notes: threatened ? ['region_threatened'] : [] };
+    return { ok: true, notes: threatened ? ['region_threatened'] : [], consentFor: threatened ? [h.region] : [] };
   }
   if (!map.settlements.includes(order.settlement)) return { ok: false, reason: 'not_a_settlement' };
   if (order.kind === 'visit_smith') {
@@ -176,7 +177,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     if (another) notes.push('several_warners');
   }
   if (place.threatened !== null) notes.push('region_threatened');
-  return { ok: true, notes };
+  return { ok: true, notes, consentFor: place.threatened === null ? [] : [place.threatened] };
 }
 
 /**

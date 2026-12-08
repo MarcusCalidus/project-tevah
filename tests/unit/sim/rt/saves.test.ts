@@ -109,7 +109,7 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       ['japheth', 'hewer'],
       ['japheth_wife', 'hewer'],
     ]);
-    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [] });
+    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [], consentFor: [] });
     // The save itself is not changed, and the old text reads as before.
     expect(SAVE_3).toBe(readFileSync(new URL('../saves/format3-seed5-turn22.json', import.meta.url), 'utf8'));
   });
