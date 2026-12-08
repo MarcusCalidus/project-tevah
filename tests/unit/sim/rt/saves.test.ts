@@ -16,7 +16,7 @@ import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { fittingLand } from '../../../../src/sim/rt/zones.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import type { GameState } from '../../../../src/sim/types.ts';
-import { allExplored, asInPlay, careful, fedGame, patchRt, withRegions } from './helpers.ts';
+import { allExplored, asInPlay, careful, fedGame, withRegions } from './helpers.ts';
 
 /*
  * Step 21, rules section 18 (decision 175): saved campaigns in real time (format 6), and the saves of
@@ -122,10 +122,10 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     // enough for four meals before the next harvest. The larder runs out at the end of season 25
     // (measured; see the report of step 21), and the panel offers the start of this year and of year 6.
     // Decision 192 (a season of 600 ticks, walking as it was): the walks to the far field cost half as
-    // much of a season, and the larder no longer runs out (its lowest value 5.0, at the start of season
-    // 23); with no evening arranged and rest days off, unity is lost at the end of season 29 instead
-    // (measured), and the panel offers the start of year 8 and of year 7. (With rest days on, unity is
-    // lost at the end of season 34.)
+    // much of a season, and the larder no longer runs out; with no evening arranged and rest days off,
+    // unity is lost at the end of season 29 instead (measured), and the panel offers the start of year 8
+    // and of year 7. With the balance of step 22b and the lines of decision 193 too, the larder's lowest
+    // value on the way is 13.55, in season 22 (measured).
     const { campaign } = load(SAVE_3);
     let c = campaign;
     for (const a of [
@@ -137,6 +137,7 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     // The first action cleared the suggestions.
     expect(c.suggested).toEqual([]);
     for (const m of c.current.members) expect(m.role).not.toBeNull();
+    let lowestBefore = Infinity;
     let failed: Extract<ReturnType<typeof tickCampaign>, { failure: unknown }> | null = null;
     while (!failed) {
       c = { ...c, current: careful(c.current) };
@@ -144,24 +145,28 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       if (!r.ok && 'failure' in r) failed = r;
       else if (!r.ok) throw new Error('refused');
       else c = r.campaign;
+      lowestBefore = Math.min(lowestBefore, c.current.stock.larder);
       expect(c.current.tick).toBeLessThan(32 * SEASON_TICKS);
     }
     expect(c.current.tick).toBe(30 * SEASON_TICKS - 1);
     expect(failed.failure.id).toBe('unity_lost');
+    expect(lowestBefore).toBeGreaterThan(10);
     expect(failed.campaign.current.tick).toBe(29 * SEASON_TICKS);
     expect(failed.offers).toEqual([
       { kind: 'year', year: 8 },
       { kind: 'year', year: 7 },
     ]);
-    // Back at the start of year 6 (a carried restore point: turn 20, `sowing`). Whether the household
-    // of this save can feed itself in real time is the balance of step 22 (the farmers' walks between
-    // far fields and the calendar's comings home both cost a season's work here; see the report of
-    // step 21): the larder is filled, as in step 20's twenty-year run, so that five years show that
-    // the carried campaign runs on, with its routine, its regions and its restore points.
+    // Back at the start of year 6 (a carried restore point: turn 20, `sowing`). Until step 22b the
+    // larder was filled here, as in step 20's twenty-year run, because the household of this save could
+    // not feed itself in real time (the farmers' walks between far fields and the calendar's comings
+    // home both cost a season's work; see the report of step 21). Since decision 192, the balance of
+    // step 22b and decision 193 it feeds itself under this careful play: the larder is left as it was
+    // (33.6 at the start of year 6), its lowest value is 13.55 (measured), and five years show that the
+    // carried campaign runs on, with its routine, its regions and its restore points.
     let y = returnTo(failed.campaign, { kind: 'year', year: 6 }) as RtCampaign;
     expect(y.current.tick).toBe(20 * SEASON_TICKS);
     expect(y.yearStarts).toHaveLength(6);
-    y = { ...y, current: patchRt(y.current, { stock: { ...y.current.stock, larder: 1000000 } }) };
+    let lowest = Infinity;
     const frameThen = y.current.built.frame;
     // The nearest explored wood: a feller far away would keep the whole family waiting at each coming home.
     const wood = map.forests
@@ -186,8 +191,10 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       const r = tickCampaign(y);
       if (!r.ok) throw new Error(`at ${y.current.tick}: ${JSON.stringify('failure' in r ? r.failure : r.refusal)}`);
       y = r.campaign;
+      lowest = Math.min(lowest, y.current.stock.larder);
     }
     expect(y.current.tick).toBe(40 * SEASON_TICKS);
+    expect(lowest).toBeGreaterThan(10);
     expect(y.current.built.frame).toBeGreaterThan(frameThen);
     expect(returnYears(y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     // Every state the campaign holds is one the strict check of a save accepts.
