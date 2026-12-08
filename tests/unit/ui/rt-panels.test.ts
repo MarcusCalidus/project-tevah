@@ -204,6 +204,24 @@ describe('the question, when Yes is pressed', () => {
     expect((ui.question as { lines: unknown[] }).lines).toEqual([line('lower_river'), line('eastern_plain')]);
   });
 
+  it('the regions change twice: the question stands again each time, and the second Yes asks a third time and sends nothing', async () => {
+    const s = stub();
+    const ui = (s.ctx as { ui: { question: unknown } }).ui;
+    const answers = [asked(['lower_river', 'eastern_plain']), asked(['eastern_plain'])];
+    let calls = 0;
+    const again = () => answers[Math.min(calls++, answers.length - 1)] ?? null;
+    let parts = build(s, { kind: 'question', question: { ...asked(['lower_river']), again, plain } });
+    footButtons(parts)[0]?.click();
+    await settle();
+    expect((ui.question as { lines: unknown[] }).lines).toEqual([line('lower_river'), line('eastern_plain')]);
+    parts = build(s, { kind: 'question', question: ui.question });
+    footButtons(parts)[0]?.click();
+    await settle();
+    expect(calls).toBe(2);
+    expect(s.acts).toEqual([]);
+    expect((ui.question as { lines: unknown[] }).lines).toEqual([line('eastern_plain')]);
+  });
+
   it('nothing to ask now: the action goes as it is, without the yes', async () => {
     const s = stub();
     const footOf = build(s, { kind: 'question', question: { ...asked(['lower_river']), again: () => null, plain } });

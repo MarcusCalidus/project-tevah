@@ -223,6 +223,32 @@ for (const lang of languages) {
       await expect(southEast).toBeVisible();
     });
 
+    test("under a notice's text the pause key pauses and resumes, and the text says when the game stands", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Seed 12: by the end of the first year the yearly reminder stands among the notices, with its text to open.
+      await stepUntil(page, 4 * SEASON, 4 * SEASON);
+      await closeEvents(page);
+      const reminder = page.locator('.rt-notices .rt-notice[data-notice*=":warn_reminder:"]');
+      await expect(reminder).toHaveCount(1);
+      await reminder.locator('button').first().click();
+      const reading = panel(page, 'reading');
+      await expect(reading).toBeVisible();
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.resume'));
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeHidden();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.pause'));
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(true);
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // Space answered nothing: the text still stands.
+      await expect(reading).toBeVisible();
+      await expectLayout(page, `${lang}: a notice's text`);
+      await expectTargets(page, `${lang}: a notice's text`);
+    });
+
     test('an alert that names five stands its names in one column, with no plus-shaped gaps', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);

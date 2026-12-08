@@ -3,7 +3,7 @@ import type { RtController, RtControllerAction, TickedEvent } from '../../../src
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
-import { zonePlaces } from '../../../src/ui/rt/places.ts';
+import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -769,6 +769,10 @@ describe('the question on the way through a list', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', confirmed: true });
     expect(root.dataset['panel']).toBe('');
+    // The order given, the list closes as it does after a question asked once: Japheth's card stands without it.
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(root.querySelector('.rt-side [data-focus="list-title"]')).toBeNull();
+    expect(q('.rt-side [data-focus="order:explore"]').hidden).toBe(false);
   });
 
   it('gives the focus back where it was: the row under the question, then the list\'s button in the card', async () => {
@@ -1118,5 +1122,99 @@ describe("a pause's own panel over a question or a text (rules section 15: these
   it('the commission: neither Space nor Enter starts time under it', async () => {
     expect(root.dataset['panel']).toBe('commission');
     await keysStartNothing();
+  });
+});
+
+/** The notice at the edge whose id passes `which` (ids hold JSON, which a selector cannot name). */
+const noticeOf = (which: (id: string) => boolean): FakeElement => {
+  const node = root.querySelectorAll('.rt-notices .rt-notice').find((n) => which(n.dataset['notice'] ?? ''));
+  if (!node) throw new Error('no such notice');
+  return node;
+};
+
+describe('more of the way through a question', () => {
+  it('a pick of land to explore on the map asks before land under threat', async () => {
+    await toAlert();
+    const place = explorePlaces(controller.view() as RtView).find((p) => p.id === 'edge:se');
+    dispose();
+    mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(place?.point ?? null) });
+    await closePanels();
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()[0]).toBe(t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }));
+    expect(sent).toEqual([]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', order: { kind: 'explore' }, confirmed: true });
+  });
+
+  it("when the same member's list changes during a pick (the worn tools' notice opens the smith's list), the pick ends and a late one gives nothing", async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    dispose();
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount({ ...noMap(), canPick: true, pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)), cancelPick: () => cancelled++ });
+    await closePanels();
+    const sent = recordActions();
+    // Noah's list of woods, choosing on the map; the notice of worn tools then opens the smith's list for Noah (the member it falls to).
+    await openList('noah', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(picking).not.toBeNull();
+    const view = controller.view() as RtView;
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (seed 12 wears none so soon).
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([worn]);
+    await settle();
+    const go = noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0];
+    expect(go?.textContent).toBe(t('ui.rt.notice.tools_go'));
+    go?.click();
+    await settle();
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+    expect(cancelled).toBe(1);
+    (picking as unknown as (point: RtPoint | null) => void)(rt.centreOf(249));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+
+  it('Space under a notice\'s text pauses and resumes, and is the panel\'s alone; a key held down toggles once', async () => {
+    await toAlert();
+    await closePanels();
+    const reminder = noticeOf((id) => id.includes(':warn_reminder:'));
+    reminder.querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q('.rt-overlay [data-focus="panel-close"]').focus();
+    const first = pressKey(' ');
+    await settle();
+    expect(first.defaultPrevented).toBe(true);
+    expect(controller.clock().running).toBe(true);
+    expect(root.dataset['panel']).toBe('reading');
+    pressKey(' ', true);
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(root.dataset['panel']).toBe('reading');
+    // Outside every panel too, a key held down toggles once.
+    q(CLOSE).click();
+    await settle();
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    pressKey(' ', true);
+    pressKey(' ', true);
+    await settle();
+    expect(controller.clock().running).toBe(true);
   });
 });
