@@ -678,6 +678,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     returnYears: () => (campaign ? rtEngine.returnYears(campaign) : null),
     checkOrder: (member, order) => (campaign ? rtEngine.checkOrder(campaign.current, member, order) : null),
     checkRole: (member, role, zone) => (campaign ? rtEngine.checkRole(campaign.current, member, role, zone) : null),
+    outlook: (member, role, zone) => (campaign ? rtEngine.outlook(campaign.current, member, role, zone) : null),
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);

@@ -7,6 +7,7 @@ import type {
   RtEvent,
   RtOrder,
   RtOrderCheck,
+  RtOutlookResult,
   RtPoint,
   RtRestorePoint,
   RtRoleCheck,
@@ -259,6 +260,12 @@ export interface RtController {
   returnYears(): readonly number[] | null;
   checkOrder(member: MemberId, order: RtOrder): RtOrderCheck | null;
   checkRole(member: MemberId, role: RtRoleId | null, zone: RtPoint | null): RtRoleCheck | null;
+  /**
+   * Step 22c: what `role` with `zone` would bring the member in a season at the present pace, before it
+   * is given (`rtEngine.outlook`): the view's `brings` once the role is given, or the refusal `checkRole`
+   * gives; null without a campaign.
+   */
+  outlook(member: MemberId, role: RtRoleId | null, zone: RtPoint | null): RtOutlookResult | null;
 
   /** Called after anything changed but time alone (an action, a pause, the saving status, a notice, a loaded game). */
   subscribe(listener: () => void): () => void;

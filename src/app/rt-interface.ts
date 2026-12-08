@@ -35,6 +35,11 @@ export type {
   StepResult,
   TickedEvent,
 } from './rt/types.ts';
+/**
+ * Step 22c: the shapes of what a role brings in a season (the view's `brings`, the controller's
+ * `outlook`) and of the food forecast in the view, for the interface (re-exported from the simulation).
+ */
+export type { RtFoodForecast, RtOutlookAmount, RtOutlookResult, RtRoleOutlook } from '../sim/index.ts';
 /** Which events pause the game (rules section 15), for the interface to say why it stopped. */
 export { PAUSE_RULES } from './rt/pauses.ts';
 export type { PauseRule } from './rt/pauses.ts';
