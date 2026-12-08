@@ -11,12 +11,18 @@
 import type { MemberId } from '../../sim/index.ts';
 import { svg } from '../dom.ts';
 
+/**
+ * How a member's hair is worn, as the figure's model has it: the men short (Ham's in curls); Noah's wife drawn back into a knot at
+ * the nape; Shem's wife gathered into a tail over her right shoulder; Ham's wife open and wavy, falling behind both shoulders;
+ * Japheth's wife open and long behind, with one lock forward over her right shoulder. Nobody wears a veil or a head cloth.
+ */
+type Hair = 'short' | 'knot' | 'tail' | 'wavy' | 'lock';
+
 interface Look {
   readonly skin: string;
   readonly hair: string;
   readonly garment: string;
-  /** Open flowing hair (the wives) or short hair (the men). */
-  readonly longHair: boolean;
+  readonly style: Hair;
   /** A woven headband (clearly visible over the hair; only some of the men wear one) or none. */
   readonly band: string | null;
   readonly beard: boolean;
@@ -26,7 +32,7 @@ interface Look {
  * Where the head lies in every portrait, as fractions of the picture (left, top, right, bottom): hair, face, beard and
  * headband. All eight pictures are rendered with one camera, so one box serves. The numbers are the union of what was measured
  * on the eight pictures (the part of the picture that is not the flat green ground, from the crown down to 0.6 of the height: left
- * 0.289 (Japheth's wife's hair), right 0.758 (Japheth's hair), top 0.098; the lowest beard tip is at 0.74), widened a little. A test in tests/e2e/play.spec.ts measures
+ * 0.281 (Japheth's wife's hair), right 0.762 (Japheth's hair), top 0.098; the lowest beard tip is at 0.74), widened a little. A test in tests/e2e/play.spec.ts measures
  * the pictures again and fails when a head reaches outside this box. Nothing of the interface may cover it: the order's badge
  * hangs below it, at the tile's corner, and a second test measures the badge against this box.
  */
@@ -35,31 +41,53 @@ export const FACE_BOX = { x0: 0.24, y0: 0.08, x1: 0.77, y1: 0.74 } as const;
 const v = (name: string): string => `var(--tevah-${name})`;
 
 const LOOKS: Readonly<Record<MemberId, Look>> = {
-  noah: { skin: v('wall-light'), hair: v('paper'), garment: v('stone'), longHair: false, band: v('soil-shade'), beard: true },
-  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('sand'), longHair: true, band: null, beard: false },
-  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), longHair: false, band: v('sand'), beard: true },
-  shem_wife: { skin: v('wall'), hair: v('soil-shade'), garment: v('needle-light'), longHair: true, band: null, beard: false },
-  ham: { skin: v('soil-light'), hair: v('dusk'), garment: v('household'), longHair: false, band: null, beard: true },
-  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), longHair: true, band: null, beard: false },
-  japheth: { skin: v('wall-pale'), hair: v('household-shade'), garment: v('store'), longHair: false, band: null, beard: true },
-  japheth_wife: { skin: v('wall-pale'), hair: v('store'), garment: v('needle-shade'), longHair: true, band: null, beard: false },
+  noah: { skin: v('wall-light'), hair: v('paper'), garment: v('stone'), style: 'short', band: v('soil-shade'), beard: true },
+  noah_wife: { skin: v('wall-light'), hair: v('stone'), garment: v('sand'), style: 'knot', band: null, beard: false },
+  shem: { skin: v('wall'), hair: v('dusk'), garment: v('forest-floor'), style: 'short', band: v('sand'), beard: true },
+  shem_wife: { skin: v('wall'), hair: v('soil-shade'), garment: v('needle-light'), style: 'tail', band: null, beard: false },
+  ham: { skin: v('soil-light'), hair: v('dusk'), garment: v('household'), style: 'short', band: null, beard: true },
+  ham_wife: { skin: v('soil-light'), hair: v('dusk'), garment: v('household-shade'), style: 'wavy', band: null, beard: false },
+  japheth: { skin: v('wall-pale'), hair: v('household-shade'), garment: v('store'), style: 'short', band: null, beard: true },
+  japheth_wife: { skin: v('wall-pale'), hair: v('store'), garment: v('needle-shade'), style: 'lock', band: null, beard: false },
+};
+
+// The bust is seen from the front: the member's right is the picture's left. Hair that falls behind the shoulders is drawn
+// before the body, so the shoulders hide its ends; a lock or a tail brought forward is drawn over the body. No shape frames the
+// face: the back hair shows only beside the neck, in uneven locks, never as one outline round the head.
+const BACK: Readonly<Record<Hair, string>> = {
+  short: '',
+  knot: 'M39.5 31 C43.5 30 46.5 33 45.6 36.6 C44.8 39.6 41.4 40.6 39 38.6 Z',
+  tail: '',
+  wavy:
+    'M22 25 C18.6 30 17.6 37 18.8 43 C19.4 46 18.6 49 20.2 51.5 C21.8 49.6 23 50.6 24.6 48.4 C25.2 42 24.8 35 24 29 Z ' +
+    'M42 25 C45.4 30 46.4 37 45.2 43 C44.6 46 45.4 49 43.8 51.5 C42.2 49.6 41 50.6 39.4 48.4 C38.8 42 39.2 35 40 29 Z',
+  lock: 'M42 25 C45 31 45.6 38 45 44 C44.8 47 45.6 50 44.4 53 C42.8 51 41.6 52 40.2 49.6 C39.6 43 39.8 36 40.4 29 Z',
+};
+const FRONT: Readonly<Record<Hair, string>> = {
+  short: '',
+  knot: '',
+  tail: 'M22.6 26.5 C21 33 21.4 40 23.4 46 C24.6 50 24.2 54 23.4 58.5 C25.6 57.4 27 55.4 27.4 52 C27.8 47 26.4 41 25.6 35 C25.2 32 25.2 29.5 25.6 27.5 Z',
+  wavy: '',
+  lock: 'M22 25.5 C19.8 32.5 20.2 40 22 46.5 C23.2 51 22.6 56.5 23.6 62 L26.6 60.4 L28.6 62 C28 56 28.4 51 27.2 46 C25.8 40 25.2 33 25.4 27 Z',
 };
 
 function bust(look: Look): string {
+  const fill = (d: string, colour: string): string => (d ? `<path d="${d}" style="fill:${colour}"/>` : '');
   const body = `<path d="M6 64 C6 50 16 45 32 45 C48 45 58 50 58 64 Z" style="fill:${look.garment}"/>` +
     `<path d="M26 44 L38 44 L36 52 L28 52 Z" style="fill:${look.skin}"/>` +
     `<rect x="27" y="38" width="10" height="9" rx="3" style="fill:${look.skin}"/>`;
-  const backHair = look.longHair
-    ? `<path d="M19 48 C18 32 20 14 32 13 C44 14 46 32 45 48 L39 48 C41 38 41 28 39 24 C36 21 28 21 25 24 C23 28 23 38 25 48 Z" style="fill:${look.hair}"/>`
-    : '';
   const head = `<ellipse cx="32" cy="29" rx="10.5" ry="12.5" style="fill:${look.skin}"/>`;
-  const hair = `<path d="M21.5 27 C21 16 27 12.5 32 12.5 C38 12.5 43.5 16 42.5 27 C40 21 24 21 21.5 27 Z" style="fill:${look.hair}"/>`;
+  // the hair over the skull: the men's to the top of the ears, the women's a little lower over the ears
+  const cap = look.style === 'short'
+    ? 'M21.5 27 C21 16 27 12.5 32 12.5 C38 12.5 43.5 16 42.5 27 C40 21 24 21 21.5 27 Z'
+    : 'M21.4 30 C20.4 17 26.6 12.6 32 12.6 C38 12.6 43.8 17 42.6 30 C41.6 23 37 20 32.4 20.2 C27.4 20 22.6 23 21.4 30 Z';
   const beard = look.beard ? `<path d="M22.5 31 C23 42 28 45 32 45 C36 45 41 42 41.5 31 C38 36 26 36 22.5 31 Z" style="fill:${look.hair}"/>` : '';
   const band = look.band
     ? `<path d="M21 22.5 Q32 19.5 43 22.5 L42.5 25.5 Q32 22.5 21.5 25.5 Z" style="fill:${look.band}"/>`
     : '';
   const face = `<path d="M28 29.5 H29.6 M34.4 29.5 H36" style="stroke:${v('dusk')};stroke-width:1.4;stroke-linecap:round;fill:none"/>`;
-  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="portrait-bust" preserveAspectRatio="xMidYMax slice">${body}${backHair}${head}${face}${beard}${hair}${band}</svg>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="portrait-bust" preserveAspectRatio="xMidYMax slice">` +
+    `${fill(BACK[look.style], look.hair)}${body}${fill(FRONT[look.style], look.hair)}${head}${face}${beard}${fill(cap, look.hair)}${band}</svg>`;
 }
 
 /** Which rendered portraits have arrived (the browser then has them in memory). */
