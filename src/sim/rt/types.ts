@@ -48,12 +48,15 @@ export interface RtEvent {
 /**
  * Where a member is (rules section 2): at a place (home, the building ground, a piece of land in a
  * zone, a settlement's edge), named by the hex it lies in; or on a way, on the stretch from the
- * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it. A
- * direction is the two hexes, never an angle (rules section 16).
+ * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it; or
+ * (decision 193) on a line, straight across their zone from the centre of hex `from` to the centre of
+ * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts). A direction is the two
+ * hexes, never an angle (rules section 16).
  */
 export type RtWhere =
   | { readonly kind: 'place'; readonly hex: number }
-  | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number };
+  | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number }
+  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number };
 
 /** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
 export interface RtLoad {
@@ -116,10 +119,10 @@ export interface RtErrand {
 /** A member of the household (rules sections 2, 4, 5, 6 and 9). */
 export interface RtMember {
   readonly id: MemberId;
-  /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
+  /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ SEASON_TICKS a tick, so a value is a whole number of SEASON_TICKS-ths. */
   readonly practice: Readonly<Record<PracticeGroup, number>>;
   readonly where: RtWhere;
-  /** The hexes still to pass after `where.to`, down to the walk's target; empty at a place. */
+  /** The hexes still to pass after `where.to`, down to the walk's target, each a neighbour of the one before; empty at a place. */
   readonly route: readonly number[];
   /** The standing role (rules section 4), or null: the member stays at home. */
   readonly role: RoleId | null;
@@ -344,7 +347,7 @@ export interface RtState {
   readonly smithOfferTold: boolean;
   /** Tier 1 section 13: index of the season of the last warning visit; −1 if none. Not a count. Hidden. */
   readonly lastWarnSeason: number;
-  /** Learning points per skill. Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
+  /** Learning points per skill. Time at work adds 1 ÷ SEASON_TICKS a tick, so a value is a whole number of SEASON_TICKS-ths. */
   readonly skillPoints: Readonly<Record<SkillId, number>>;
   readonly learned: readonly SkillId[];
   /** The skill in focus (rules section 7, tier 1 section 6), or null. It is empty again once learned. */
@@ -412,12 +415,17 @@ export type ActResult = { readonly ok: true; readonly state: RtState } | { reado
 
 /**
  * Result of `checkOrder` (rules section 6, decision 64): the refusal, or the notes the game says
- * before it takes the order.
+ * before it takes the order. Step 22c: `consentFor`, the `threatened` regions the player's yes would be
+ * given for (with the note `region_threatened`; empty without it), in the regions' fixed order: for an
+ * order, the region its place lies in (an `explore` order's point, a settlement).
  */
-export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[] } | { readonly ok: false; readonly reason: OrderRefusal };
+export type OrderCheck = { readonly ok: true; readonly notes: readonly OrderNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: OrderRefusal };
 
 /**
  * Result of `checkRole` (step 21, rules section 4): the refusal, or the notes the game says before
- * it takes the role or zone (`region_threatened`: it is taken only with the player's yes).
+ * it takes the role or zone (`region_threatened`: it is taken only with the player's yes). Step 22c:
+ * `consentFor`, the `threatened` regions the yes would be given for (the regions the zone's land lies
+ * in, which need not be the region of the zone's point; empty without the note), in the regions'
+ * fixed order.
  */
-export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[] } | { readonly ok: false; readonly reason: RoleRefusal };
+export type RoleCheck = { readonly ok: true; readonly notes: readonly RoleNote[]; readonly consentFor: readonly RegionId[] } | { readonly ok: false; readonly reason: RoleRefusal };

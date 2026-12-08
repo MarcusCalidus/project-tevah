@@ -41,6 +41,8 @@ interface Stub {
   readonly acts: RtControllerAction[];
   done: number;
   after: number;
+  /** Whether the stub's clock runs. */
+  running: boolean;
 }
 function stub(view: Partial<RtView> = {}): Stub {
   const acts: RtControllerAction[] = [];
@@ -48,9 +50,14 @@ function stub(view: Partial<RtView> = {}): Stub {
     acts,
     done: 0,
     after: 0,
+    running: false,
     ctx: {
-      host: { view: () => ({ talkPossible: false, comfortPossible: false, ...view }), seasonEvents: () => ({ running: [], ended: [] }) },
-      ui: { side: null, commissionStep: 0 },
+      host: {
+        view: () => ({ talkPossible: false, comfortPossible: false, ...view }),
+        seasonEvents: () => ({ running: [], ended: [] }),
+        clock: () => ({ running: self.running, speed: 1, pausedBy: [], tick: 10 }),
+      },
+      ui: { side: null, commissionStep: 0, question: null },
       map: { canPick: false },
       act: (action: RtControllerAction) => {
         acts.push(action);
@@ -146,6 +153,62 @@ describe('the question', () => {
     expect(s.acts).toEqual([action]);
     expect(after).toBe(1);
     expect(s.done).toBe(1);
+  });
+});
+
+describe('the question, when Yes is pressed', () => {
+  const line = (region: string) => ({ key: 'ui.rt.confirm.region_under_threat', params: { region_in: { key: `region.${region}.in` } } });
+  const plain = { type: 'order', member: 'ham', order: { kind: 'explore', x: 1, y: 2 } } as RtControllerAction;
+  const asked = (regions: string[]) => ({ lines: regions.map(line), yes: { key: 'ui.rt.confirm.yes', params: { member: { key: 'member.ham' } } }, action: { ...plain, confirmed: true } as RtControllerAction });
+
+  it('asks the simulation again: the same question sends its action', async () => {
+    const s = stub();
+    const footOf = build(s, { kind: 'question', question: { ...asked(['lower_river']), again: () => asked(['lower_river']), plain } });
+    footButtons(footOf)[0]?.click();
+    await settle();
+    expect(s.acts).toEqual([{ ...plain, confirmed: true }]);
+    expect(s.done).toBe(1);
+  });
+
+  it('another question now: it stands again with its new lines, and nothing is sent', async () => {
+    const s = stub();
+    const ui = (s.ctx as { ui: { question: unknown } }).ui;
+    const footOf = build(s, { kind: 'question', question: { ...asked(['lower_river']), again: () => asked(['lower_river', 'eastern_plain']), plain } });
+    footButtons(footOf)[0]?.click();
+    await settle();
+    expect(s.acts).toEqual([]);
+    expect(s.done).toBe(0);
+    expect((ui.question as { lines: unknown[] }).lines).toEqual([line('lower_river'), line('eastern_plain')]);
+  });
+
+  it('nothing to ask now: the action goes as it is, without the yes', async () => {
+    const s = stub();
+    const footOf = build(s, { kind: 'question', question: { ...asked(['lower_river']), again: () => null, plain } });
+    footButtons(footOf)[0]?.click();
+    await settle();
+    expect(s.acts).toEqual([plain]);
+  });
+});
+
+const asked = () => ({ lines: [{ key: 'ui.rt.confirm.send', params: { member: { key: 'member.ham' } } }], yes: { key: 'ui.rt.confirm.yes', params: { member: { key: 'member.ham' } } }, action: { type: 'talk' } });
+
+describe('a question or a text, while time may run', () => {
+  it('says that the game stands only while it stands, and offers to pause or resume it', async () => {
+    for (const running of [false, true]) {
+      const s = stub();
+      s.running = running;
+      const parts = build(s, { kind: 'question', question: asked() });
+      const row = parts.nodes.flatMap((node) => node.querySelectorAll('.rt-panel-time'))[0];
+      expect(row?.querySelector('.rt-paused-note')?.hidden).toBe(running);
+      const toggle = row?.querySelector('[data-focus="panel-time"]');
+      expect(toggle?.textContent).toBe(t(running ? 'ui.rt.time.pause' : 'ui.rt.time.resume'));
+      toggle?.click();
+      await settle();
+      expect(s.acts).toEqual([{ type: running ? 'pause' : 'resume' }]);
+    }
+    const s = stub();
+    const parts = build(s, { kind: 'reading', event: { tick: 5, event: { id: 'smith_offer', params: {} } } });
+    expect(parts.nodes.flatMap((node) => node.querySelectorAll('.rt-panel-time .rt-paused-note'))).toHaveLength(1);
   });
 });
 

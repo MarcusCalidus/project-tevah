@@ -25,7 +25,9 @@ import { EVENT_IDS, getMap, rt } from '../../../src/sim/index.ts';
 import type { RtEvent, RtView, RtViewMember } from '../../../src/sim/index.ts';
 import { keysOf, pauseKey, rtControllerRefusalKey, savingLineKey, say } from '../../../src/ui/rt/keys.ts';
 import { eventLine, pauseLine, seasonLines, tileModel, timeModel } from '../../../src/ui/rt/logic.ts';
-import { explorePlaces, listHeading, settlementPlaces, workLine, workPlace, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { explorePlaces, listHeading, roleHasZone, settlementPlaces, workLine, workPlace, zoneOptional, zonePlaces } from '../../../src/ui/rt/places.ts';
+import type { ZoneQueries } from '../../../src/ui/rt/places.ts';
+import { readFileSync, readdirSync } from 'node:fs';
 import { harness, started } from '../app/rt/helpers.ts';
 
 /*
@@ -112,7 +114,7 @@ describe('a tile', () => {
 
   it('marks carrying, being called home, being cut off and being named in an open alert, each with its words', () => {
     const model = tileModel(member({ role: 'feller', doing: 'carry', why: null, load: { cargo: 'logs', amount: 3 } as RtViewMember['load'], recalled: true, cutOff: true }), {
-      alerts: [{ region: 'lower_river', members: ['shem'] }],
+      alerts: [{ region: 'lower_river', members: ['shem'], unsafeAfter: { season: 'growing', year: 2 } }],
     });
     expect(model.why).toBeNull();
     expect(model.marks.map((m) => m.id)).toEqual(['carrying', 'recalled', 'cut_off', 'alert']);
@@ -281,3 +283,83 @@ describe('where a member works, and the heading of a list', () => {
     for (const key of ['places_for', 'places_for_order']) expect(has(`ui.rt.member.${key}`)).toBe(false);
   });
 });
+
+describe('what a role takes is the simulation\'s answer', () => {
+  it('lists, headings and "works at" lines follow the three queries, even where they answer differently from today\'s rules', async () => {
+    const controller = await started(harness(), 12);
+    const view = controller.view() as RtView;
+    // A world where the feller works at home with no zone, the hewer must work in tar, and the storekeeper may fetch from any pile.
+    const fake: ZoneQueries = {
+      zoneRuleOf: (role) => (role === 'feller' ? 'none' : role === 'hewer' ? 'needed' : role === 'storekeeper' ? 'optional' : rt.zoneRuleOf(role)),
+      zoneKindOf: (role) => (role === 'feller' ? null : role === 'hewer' ? 'tar' : role === 'storekeeper' ? 'piles' : rt.zoneKindOf(role)),
+      workPlaceOf: (role) => (role === 'feller' ? getMap().home : role === 'hewer' || role === 'storekeeper' ? null : rt.workPlaceOf(role)),
+    };
+    expect([roleHasZone('feller', fake), roleHasZone('hewer', fake), zoneOptional('storekeeper', fake)]).toEqual([false, true, true]);
+    expect(zonePlaces(view, 'feller', fake)).toEqual([]);
+    expect(workLine('feller', null, fake).key).toBe('ui.rt.member.works_home');
+    expect(workPlace('feller', null, fake).key).toBe('ui.rt.place.home');
+    expect(listHeading({ kind: 'role', role: 'hewer' }, fake).key).toBe('ui.rt.member.list_tar_gatherer');
+    expect(zonePlaces(view, 'hewer', fake)).toEqual(zonePlaces(view, 'tar_gatherer'));
+    expect(zonePlaces(view, 'storekeeper', fake)[0]?.label.key).toBe('ui.rt.place.any_pile');
+    expect(workLine('storekeeper', null, fake).key).toBe('ui.rt.member.works_any_pile');
+  });
+
+  it('the interface holds no table of roles and their land: no role is named in its code but where the words of a role are looked up', () => {
+    const dir = new URL('../../../src/ui/rt/', import.meta.url);
+    const roles = rt.ROLES.map((role) => `'${role}'`);
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.ts'))) {
+      const text = readFileSync(new URL(file, dir), 'utf8');
+      for (const role of roles) expect(text.includes(role), `${file} names ${role}`).toBe(false);
+    }
+  });
+
+  it('nor as a key, an identifier, a property or inside a key: a role id stands nowhere in the code of the play screen, comments left out', () => {
+    const named = (source: string): string[] => {
+      const code = codeOf(source);
+      return rt.ROLES.filter((role) => new RegExp(`(?<![\\w$-])${role}(?![\\w$-])`).test(code));
+    };
+    // The scan itself: it finds a table keyed by roles, a property, a quoted id and an id inside a key, and leaves comments alone.
+    expect(named('const KINDS = { feller: 1, hauler: 2 };')).toEqual(['feller', 'hauler']);
+    expect(named('const x = zones.tar_gatherer;')).toEqual(['tar_gatherer']);
+    expect(named('const k = "ui.rt.role.joiner";')).toEqual(['joiner']);
+    expect(named('// a feller works the wood\n/* the hauler */ const list_farmer = 1;')).toEqual([]);
+    const dir = new URL('../../../src/ui/rt/', import.meta.url);
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.ts'))) {
+      expect(named(readFileSync(new URL(file, dir), 'utf8')), file).toEqual([]);
+    }
+  });
+});
+
+/** The source without its comments: strings and template literals are kept as they are, so that an id inside a key is still found. */
+function codeOf(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] ?? '';
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+      out += ' ';
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      out += c;
+      i++;
+      while (i < text.length && text[i] !== c) {
+        if (text[i] === '\\') out += text[i++] ?? '';
+        out += text[i++] ?? '';
+      }
+      out += c;
+      i++;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}

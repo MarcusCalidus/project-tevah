@@ -11,7 +11,24 @@ import { expectLayout } from './hud-helpers.ts';
 /** Helpers of the browser tests of the play screen of the game in real time (rt-play, rt-play-compact, rt-rotate). */
 
 export type Window = { __tevahRt?: RtHooks };
+/**
+ * The game every test plays. With the values of step 22b, seed 12 brings, for a household of four farmers with Ham exploring towards
+ * the lower river (hex 254) and a feller in its wood (hex 350), the threat of the lower river at the end of its sixth season (tick 3600),
+ * which names the feller; with nobody farming, its food runs out at the end of the fifth (tick 3000). Found through the hook: a survey of
+ * seeds 1 to 60 with that household over twelve seasons (seeds 5, 14, 28, 32, 33, 42, 51, 52, 57 bring the same alert, some sooner).
+ */
 export const SEED = 12;
+/** A season in ticks, and how far a test steps before it says that the seed no longer brings what it waits for. */
+export const SEASON = rt.SEASON_TICKS;
+export const ALERT_BY = 8 * rt.SEASON_TICKS;
+
+/** Steps to the alert that names members (see SEED); fails with a message that says so when the seed no longer brings it. */
+export async function stepToAlert(page: Page): Promise<number> {
+  const tick = await stepUntil(page, 'alert', ALERT_BY);
+  const named = await page.evaluate(() => (window as Window).__tevahRt?.view()?.alerts.some((a) => a.members.length > 0) ?? false);
+  expect(named, `seed ${SEED} no longer brings an alert that names a member by tick ${ALERT_BY} (it stopped at ${tick}): find another seed`).toBe(true);
+  return tick;
+}
 
 /** The text of a key in a language, from the interface's file or the content's (names, seasons, regions, the failure). */
 export function text(lang: Lang, key: string): string {
@@ -76,6 +93,25 @@ export async function stepUntil(page: Page, until: 'alert' | 'season_end' | 'fai
       return hooks.tick() ?? -1;
     },
     { until, max },
+  );
+}
+
+/** Steps the game through every pause until a region has the status, at most `max` ticks; returns the tick. */
+export async function stepUntilStatus(page: Page, region: string, status: string, max: number): Promise<number> {
+  return page.evaluate(
+    async ({ region: id, status: wanted, max: limit }) => {
+      const hooks = (window as Window).__tevahRt;
+      if (!hooks) return -1;
+      const reached = (): boolean => hooks.view()?.regions.find((r) => r.id === id)?.status === wanted;
+      let left = limit;
+      while (left > 0 && !reached()) {
+        const result = await hooks.step(Math.min(left, 50));
+        left -= result.ran;
+        if (result.ran === 0) break;
+      }
+      return hooks.tick() ?? -1;
+    },
+    { region, status, max },
   );
 }
 
@@ -167,7 +203,7 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await stepUntil(page, 200, 200);
   await closeEvents(page);
   expect(await dispatch(page, { type: 'set_role', member: 'japheth_wife', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
-  await stepUntil(page, 'alert', 3000);
+  await stepToAlert(page);
   await closeEvents(page);
   const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
   await expect(notice.locator('.rt-named-member')).toContainText([text(lang, 'member.japheth_wife')]);

@@ -120,13 +120,15 @@ export interface EventLine {
   /** The kind and what it is about: two events with the same `kind` are said once. */
   readonly kind: string;
   readonly line: Said;
+  /** The line is the event's heading (the event has no line of its own): a notice shows it once, as its heading. */
+  readonly titleOnly?: true;
 }
 
 type Builder = (event: RtEvent) => EventLine | null;
 
 const titled =
   (id: EventId | RtEventId): Builder =>
-  () => ({ kind: id, line: said(rtEventTitleKey(id)) });
+  () => ({ kind: id, line: said(rtEventTitleKey(id)), titleOnly: true });
 const fixed =
   (id: string, key: Said['key']): Builder =>
   () => ({ kind: id, line: said(key) });

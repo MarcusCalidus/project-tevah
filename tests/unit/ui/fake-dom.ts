@@ -249,6 +249,8 @@ export class FakeElement {
   insertBefore(node: FakeNode, before: FakeNode | null): void {
     const real = this.adopt(node);
     const at = before ? this.childNodes.indexOf(before) : -1;
+    // As the DOM does: a node to insert before that is not a child is an error (NotFoundError).
+    if (before && at < 0) throw new Error("Failed to execute 'insertBefore' on 'Node': the node before which the new node is to be inserted is not a child of this node.");
     if (at < 0) this.childNodes.push(real);
     else this.childNodes.splice(at, 0, real);
   }

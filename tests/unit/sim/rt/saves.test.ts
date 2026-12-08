@@ -16,7 +16,7 @@ import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { fittingLand } from '../../../../src/sim/rt/zones.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import type { GameState } from '../../../../src/sim/types.ts';
-import { allExplored, asInPlay, careful, fedGame, patchRt, withRegions } from './helpers.ts';
+import { allExplored, asInPlay, careful, fedGame, withRegions } from './helpers.ts';
 
 /*
  * Step 21, rules section 18 (decision 175): saved campaigns in real time (format 6), and the saves of
@@ -109,18 +109,24 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       ['japheth', 'hewer'],
       ['japheth_wife', 'hewer'],
     ]);
-    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [] });
+    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [], consentFor: [] });
     // The save itself is not changed, and the old text reads as before.
     expect(SAVE_3).toBe(readFileSync(new URL('../saves/format3-seed5-turn22.json', import.meta.url), 'utf8'));
   });
 
-  it('plays on from the carried-over format-3 save: its larder runs out by its own history, and from the offered start of year 6 the campaign runs five years', () => {
+  it('plays on from the carried-over format-3 save: it fails by its own history, and from the offered start of year 6 the campaign runs five years', () => {
     // The save stands at the start of a harvest (season 22) with 13.6 food in the larder and one field
     // sown, re-seated in format 4 farther from home than a walk there and back in one season. Played on
     // with the suggested roles, the entrance set, the disagreement talked through and rest days off
     // (so that the farmers reap the far field before the calendar's coming home), it reaps 19.5: not
     // enough for four meals before the next harvest. The larder runs out at the end of season 25
     // (measured; see the report of step 21), and the panel offers the start of this year and of year 6.
+    // Decision 192 (a season of 600 ticks, walking as it was): the walks to the far field cost half as
+    // much of a season, and the larder no longer runs out; with no evening arranged and rest days off,
+    // unity is lost at the end of season 29 instead (measured), and the panel offers the start of year 8
+    // and of year 7. The larder's lowest value on the way: 13.55 with the balance of step 22b and the
+    // lines of decision 193; since balance pass 4 (farming at tier 1's rate) 5.00, as it was with
+    // decision 192 alone (measured). It does not run out.
     const { campaign } = load(SAVE_3);
     let c = campaign;
     for (const a of [
@@ -132,6 +138,7 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     // The first action cleared the suggestions.
     expect(c.suggested).toEqual([]);
     for (const m of c.current.members) expect(m.role).not.toBeNull();
+    let lowestBefore = Infinity;
     let failed: Extract<ReturnType<typeof tickCampaign>, { failure: unknown }> | null = null;
     while (!failed) {
       c = { ...c, current: careful(c.current) };
@@ -139,24 +146,28 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       if (!r.ok && 'failure' in r) failed = r;
       else if (!r.ok) throw new Error('refused');
       else c = r.campaign;
-      expect(c.current.tick).toBeLessThan(30 * SEASON_TICKS);
+      lowestBefore = Math.min(lowestBefore, c.current.stock.larder);
+      expect(c.current.tick).toBeLessThan(32 * SEASON_TICKS);
     }
-    expect(c.current.tick).toBe(26 * SEASON_TICKS - 1);
-    expect(failed.failure.id).toBe('food_out');
-    expect(failed.campaign.current.tick).toBe(25 * SEASON_TICKS);
+    expect(c.current.tick).toBe(30 * SEASON_TICKS - 1);
+    expect(failed.failure.id).toBe('unity_lost');
+    expect(lowestBefore).toBeCloseTo(4.998, 3);
+    expect(failed.campaign.current.tick).toBe(29 * SEASON_TICKS);
     expect(failed.offers).toEqual([
+      { kind: 'year', year: 8 },
       { kind: 'year', year: 7 },
-      { kind: 'year', year: 6 },
     ]);
-    // Back at the start of year 6 (a carried restore point: turn 20, `sowing`). Whether the household
-    // of this save can feed itself in real time is the balance of step 22 (the farmers' walks between
-    // far fields and the calendar's comings home both cost a season's work here; see the report of
-    // step 21): the larder is filled, as in step 20's twenty-year run, so that five years show that
-    // the carried campaign runs on, with its routine, its regions and its restore points.
+    // Back at the start of year 6 (a carried restore point: turn 20, `sowing`). Until step 22b the
+    // larder was filled here, as in step 20's twenty-year run, because the household of this save could
+    // not feed itself in real time (the farmers' walks between far fields and the calendar's comings
+    // home both cost a season's work; see the report of step 21). Since decision 192, the balance of
+    // step 22b and decision 193 it feeds itself under this careful play: the larder is left as it was
+    // (33.6 at the start of year 6), its lowest value is 13.55 (measured), and five years show that the
+    // carried campaign runs on, with its routine, its regions and its restore points.
     let y = returnTo(failed.campaign, { kind: 'year', year: 6 }) as RtCampaign;
     expect(y.current.tick).toBe(20 * SEASON_TICKS);
     expect(y.yearStarts).toHaveLength(6);
-    y = { ...y, current: patchRt(y.current, { stock: { ...y.current.stock, larder: 1000000 } }) };
+    let lowest = Infinity;
     const frameThen = y.current.built.frame;
     // The nearest explored wood: a feller far away would keep the whole family waiting at each coming home.
     const wood = map.forests
@@ -181,8 +192,10 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       const r = tickCampaign(y);
       if (!r.ok) throw new Error(`at ${y.current.tick}: ${JSON.stringify('failure' in r ? r.failure : r.refusal)}`);
       y = r.campaign;
+      lowest = Math.min(lowest, y.current.stock.larder);
     }
     expect(y.current.tick).toBe(40 * SEASON_TICKS);
+    expect(lowest).toBeGreaterThan(10);
     expect(y.current.built.frame).toBeGreaterThan(frameThen);
     expect(returnYears(y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     // Every state the campaign holds is one the strict check of a save accepts.
@@ -271,7 +284,8 @@ describe('rules section 18: format 6', () => {
       { type: 'order', member: 'japheth', order: { kind: 'explore', ...centreOf(map.home) } },
     ];
     for (const a of actions) c = acted(c, a);
-    for (let k = 0; k < 400; k++) {
+    // Into the second season (400 ticks with a season of 300 ticks; decision 192).
+    for (let k = 0; k < SEASON_TICKS + 100; k++) {
       const r = tickCampaign(c);
       if (!r.ok) throw new Error(JSON.stringify(r));
       c = r.campaign;
@@ -367,7 +381,9 @@ describe('rules section 18: format 6', () => {
     expect(refused((d) => (d.current.members[0].job.claim = { hex: water, cargo: 'logs', amount: 1 }))).toEqual(['invalid_state', 'current.members[0].job.claim.hex']);
     expect(refused((d) => (d.current.members[0].job.field = a))).toEqual(['invalid_state', 'current.members[0].job.field']);
     expect(refused((d) => (d.current.members[6].order = { ...errand, target: water }))).toEqual(['invalid_state', 'current.members[6].order.target']);
-    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
+    // Step 22c: an `explore` order's point may lie over water (an order to land not explored never depends on its
+    // terrain); nobody walks to it: the errand's target, which is walked to, must be land (above).
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toBeNull();
     // A zone's point may lie over water: only the land it takes in counts.
     expect(refused((d) => (d.current.members[6].zone = centreOf(water)))).toBeNull();
 

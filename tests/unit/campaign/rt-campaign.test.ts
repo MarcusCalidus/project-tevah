@@ -25,9 +25,9 @@ const careless = (name: string): PolicyDef => {
 };
 
 describe('the driver goes back to the restore point a failure names, and the run goes on', () => {
-  // few_farmers on seed 1: food_out at the end of year 2's `growing` (tick 2099). Back at the start of that season the
-  // careful player cannot feed the household in time and fails again at the same tick; the run then takes the earliest
-  // point the panel offers (the start of year 1) and plays on.
+  // few_farmers on seed 1: food_out at the end of year 3's `harvest` (tick 5999; the values of candidate A, 2026-12-08).
+  // Back at the start of that season the careful player cannot feed the household in time and fails again at the same
+  // tick; the run then takes the earliest point the panel offers (the start of year 2) and plays on.
   let run: RunRecord;
   beforeAll(() => {
     run = playRun(tickRunDriver(careless('few_farmers')), 1, 12).record;
@@ -35,8 +35,8 @@ describe('the driver goes back to the restore point a failure names, and the run
 
   it('records the failure, its replay and the points it went back to', () => {
     expect(run.failures).toEqual([
-      { turn: 6, kind: 'food_out', step: 'plan', tick: 2099, back: 1800, unexpected: false },
-      { turn: 6, kind: 'food_out', step: 'restart', tick: 2099, back: 0, unexpected: false },
+      { turn: 9, kind: 'food_out', step: 'plan', tick: 5999, back: 5400, unexpected: false },
+      { turn: 9, kind: 'food_out', step: 'restart', tick: 5999, back: YEAR, unexpected: false },
     ]);
     expect(run.failureCounts.food_out).toBe(2);
     expect(run.stopReason).toBe('turn_limit');
@@ -48,8 +48,11 @@ describe('the driver goes back to the restore point a failure names, and the run
     expect(run.bands.reduce((sum, b) => sum + b.seasons, 0)).toBe(run.finishTurn);
     expect(run.finishTurn).toBe(12);
     expect(run.rt?.ticks).toBe(12 * SEASON);
-    // 2100 ticks to the failure, 300 from its season's start again, then the twelve seasons from tick 0.
-    expect(run.rt?.ticksPlayed).toBe(2100 + 300 + 12 * SEASON);
+    // The ticks to the failure, a season from its start again, then from the start of year 2 to the end of the twelve seasons.
+    const failed = (run.failures[0]?.tick ?? NaN) + 1;
+    const back = run.failures[1]?.back ?? NaN;
+    expect(back).toBe(YEAR);
+    expect(run.rt?.ticksPlayed).toBe(failed + SEASON + 12 * SEASON - back);
   });
 
   it('tells the policy of the failure once, at the restore point, with the view of the state returned to', () => {
@@ -67,15 +70,16 @@ describe('the driver goes back to the restore point a failure names, and the run
     };
     playRun(tickRunDriver(watching), 1, 12);
     expect(told).toEqual([
-      { tick: 1800, failure: 'food_out', triggers: ['failure'] },
-      { tick: 0, failure: 'food_out', triggers: ['failure'] },
+      { tick: 5400, failure: 'food_out', triggers: ['failure'] },
+      { tick: YEAR, failure: 'food_out', triggers: ['failure'] },
     ]);
   });
 });
 
 describe('the careful player answers every alert that lists somebody with a recall of its region', () => {
-  // Seed 5: at the end of tick 1499 lower_river comes under threat while Shem's wife and Japheth are in danger from it;
-  // it turns unsafe at the end of the second season after (tick 2099).
+  // Seed 14 (the values of candidate A, 2026-12-08; seeds 1 to 20 probed, 14 and 18 have such an alert in their first
+  // eight seasons): at the end of tick 3599 southern_hills comes under threat while Japheth's wife is in danger from it;
+  // it turns unsafe at the end of the second season after (tick 4799).
   const seen: { tick: number; event: RtEvent }[] = [];
   const acted: { tick: number; action: RtAction }[] = [];
   const states = new Map<number, RtState>();
@@ -85,32 +89,32 @@ describe('the careful player answers every alert that lists somebody with a reca
       tickRunDriver(CAREFUL, () => ({
         tick(before, after, events) {
           for (const event of events) seen.push({ tick: before.tick, event });
-          if (before.tick === 1499 || before.tick === 1500 || before.tick === 2099) states.set(before.tick, after);
+          if (before.tick === 3599 || before.tick === 3600 || before.tick === 4799) states.set(before.tick, after);
         },
         acted(before, _after, action) {
           acted.push({ tick: before.tick, action });
         },
       })),
-      5,
+      14,
       8,
     ).record;
   }, 120_000);
 
   it('the alert lists the two, and the next decision recalls its region', () => {
-    const alert = seen.find((e) => e.event.id === 'region_threatened' && e.event.params.region === 'lower_river');
-    expect(alert).toEqual({ tick: 1499, event: { id: 'region_threatened', params: { region: 'lower_river', concerns: true } } });
-    expect(states.get(1499)?.alerts.find((a) => a.region === 'lower_river')?.members).toEqual(['shem_wife', 'japheth']);
-    expect(acted.filter((a) => a.action.type === 'recall').slice(0, 1)).toEqual([{ tick: 1500, action: { type: 'recall', region: 'lower_river' } }]);
-    const after = states.get(1500);
-    for (const id of ['shem_wife', 'japheth'] as MemberId[]) expect({ id, recalled: after?.members.find((m) => m.id === id)?.recall !== null }).toEqual({ id, recalled: true });
+    const alert = seen.find((e) => e.event.id === 'region_threatened' && e.event.params.region === 'southern_hills');
+    expect(alert).toEqual({ tick: 3599, event: { id: 'region_threatened', params: { region: 'southern_hills', concerns: true } } });
+    expect(states.get(3599)?.alerts.find((a) => a.region === 'southern_hills')?.members).toEqual(['japheth_wife']);
+    expect(acted.filter((a) => a.action.type === 'recall').slice(0, 1)).toEqual([{ tick: 3600, action: { type: 'recall', region: 'southern_hills' } }]);
+    const after = states.get(3600);
+    for (const id of ['japheth_wife'] as MemberId[]) expect({ id, recalled: after?.members.find((m) => m.id === id)?.recall !== null }).toEqual({ id, recalled: true });
   });
 
   it('nobody is lost: the region turns unsafe with nobody in it, and the campaign plays on with no failure', () => {
-    expect(seen.some((e) => e.tick === 2099 && e.event.id === 'region_unsafe' && e.event.params.region === 'lower_river')).toBe(true);
-    const unsafe = states.get(2099);
+    expect(seen.some((e) => e.tick === 4799 && e.event.id === 'region_unsafe' && e.event.params.region === 'southern_hills')).toBe(true);
+    const unsafe = states.get(4799);
     const inside = unsafe?.members.filter((m) => {
       const hex = m.where.kind === 'place' ? m.where.hex : m.where.from;
-      return map.hexes[hex]?.region === 'lower_river';
+      return map.hexes[hex]?.region === 'southern_hills';
     });
     expect(inside).toEqual([]);
     expect(run.failures).toEqual([]);
@@ -118,14 +122,14 @@ describe('the careful player answers every alert that lists somebody with a reca
   });
 
   it('gives no role, zone or order to a member an alert lists, and no yes into a threatened region', () => {
-    const between = acted.filter((a) => a.tick >= 1499 && a.tick <= 2099);
+    const between = acted.filter((a) => a.tick >= 3599 && a.tick <= 4799);
     for (const { action } of between) {
       if (action.type === 'set_role' || action.type === 'set_zone' || action.type === 'order') {
         expect({ action, confirmed: 'confirmed' in action ? action.confirmed : undefined }).toEqual({ action, confirmed: undefined });
       }
     }
     // While the alert lists them, nobody gives them anything (they are on their way home).
-    const listedUntilHome = acted.filter((a) => a.tick > 1500 && a.tick < 1600 && 'member' in a.action && ['shem_wife', 'japheth'].includes(a.action.member));
+    const listedUntilHome = acted.filter((a) => a.tick > 3600 && a.tick < 3700 && 'member' in a.action && ['japheth_wife'].includes(a.action.member));
     expect(listedUntilHome).toEqual([]);
   });
 
@@ -143,9 +147,9 @@ describe('the careful player answers every alert that lists somebody with a reca
 });
 
 describe('each careless policy reaches its failure, and the campaign goes on after it as the careful player plays', () => {
-  // Rules section 19 asks that each such campaign can still be completed after its failure. With today's values no
-  // campaign completes (the balance pass has not set them), so this asserts what holds now: five years of play after
-  // the restore point with no failure of that kind again. Completion is owed once the values are decided.
+  // Rules section 19 asks that each such campaign can still be completed after its failure. Here: five years of play
+  // after the restore point with no failure of that kind again; a whole careless campaign to the finished ark is
+  // played by rt-complete.test.ts.
   it.each([
     ['careless_design', 3, 'design_mismatch'],
     ['ignore_threat', 1, 'member_in_danger'],

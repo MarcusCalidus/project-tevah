@@ -610,7 +610,7 @@
   "ui.rt.confirm.title": "One question first",
   "ui.rt.confirm.region_under_threat": "The land {region_in} is under threat.",
   "ui.rt.confirm.only_with_yes": "Nobody goes there unless you say yes.",
-  "ui.rt.confirm.send_there": "Send {member} there anyway?",
+  "ui.rt.confirm.send_there": "Send {member} there?",
   "ui.rt.confirm.send": "Send {member}?",
   "ui.rt.member.works_ark": "Works at the ark site.",
   "ui.rt.member.works_fields": "Works the household's fields.",
@@ -646,5 +646,6 @@
   "ui.rt.kept.newer": "A kept game from a newer version of the game.",
   "ui.rt.kept.delete": "Delete",
   "ui.rt.kept.ask_heading": "Delete this kept game?",
-  "ui.rt.kept.ask_line": "Its old save is deleted from this device and can't be brought back. The game you play in real time stays."
+  "ui.rt.kept.ask_line": "Its old save is deleted from this device and can't be brought back. The game you play in real time stays.",
+  "ui.rt.notice.unsafe_after": "It turns unsafe there at the end of {season}, year {year}."
 }

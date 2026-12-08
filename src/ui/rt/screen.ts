@@ -24,7 +24,7 @@ import { eventLine, pauseLine } from './logic.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
-import { buildPanel, failureId, panelFor, panelKey, pauseId } from './panels.ts';
+import { buildPanel, failureId, panelFor, panelKey, pauseId, syncPanelTime } from './panels.ts';
 import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { buildStrip } from './strip.ts';
@@ -121,6 +121,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     popover: null,
     question: null,
     refusal: null,
+    opened: new Set(),
     failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
@@ -141,6 +142,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     node.focus({ preventScroll: true });
     return true;
   };
+
+  /** True while `ctx.open` draws what it opened: a panel it opens has its opener pushed already. */
+  let openingFromCtx = false;
+  /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
+  let listShown = '';
 
   const ctx: RtCtx = {
     host: controller,
@@ -163,15 +169,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       const sideBefore = JSON.stringify(ui.side);
       openers.push(focusOf() ?? '');
       change();
+      // A panel that this opens (a question, a text) takes this opener as its own: it gives the focus back to it when it closes.
+      openingFromCtx = true;
       update(true);
+      openingFromCtx = false;
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
     openScreen: (screen, section) => deps.openScreen?.(screen, section),
     close: (change) => {
-      const listBefore = ui.side?.kind === 'member' ? ui.side.list : null;
       change();
-      // A list that closes ends a picking on the map that is under way (step 29b).
-      if (listBefore && !(ui.side?.kind === 'member' && ui.side.list)) map.cancelPick();
       update(true);
       const back = openers.pop();
       if (!focusOn(back)) {
@@ -214,6 +220,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         });
         return;
       case 'read':
+        ui.opened.add(notice.id);
         ctx.open(() => (ui.reading = action.event));
         return;
       case 'smith': {
@@ -263,7 +270,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       }
       return;
     }
-    if (opening) openers.push(focusOf() ?? '');
+    if (opening && !openingFromCtx) openers.push(focusOf() ?? '');
     const done = (): void => {
       if (panel.kind === 'failure') {
         // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it. For a design that
@@ -352,9 +359,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       dismissed: ui.dismissed,
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
+      opened: ui.opened,
     };
     // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
-    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused).map(eventNoticeId));
+    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused, ui.opened).map(eventNoticeId));
     ui.events = ui.events.filter((e) => standing.has(eventNoticeId(e)));
     return { ...inputs, events: ui.events };
   }
@@ -374,6 +382,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     map.setView(view);
     if (full && ui.side?.kind === 'member') map.markMember(ui.side.member);
     else if (full) map.markMember(null);
+    if (full) {
+      // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
+      const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
+      if (listShown !== '' && list !== listShown) map.cancelPick();
+      listShown = list;
+    }
     root.dataset['side'] = ui.side?.kind ?? '';
     root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['tick'] = String(view.tick);
@@ -385,6 +399,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
+    if (panelShown !== '') syncPanelTime(dialog, controller.clock().running);
     if (full) announceClock();
   }
 
@@ -416,6 +431,14 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ui.refusal = null;
         update(true);
       }
+      return;
+    }
+    // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
+    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through.
+    const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
+    if (underTime && event.key === ' ') {
+      event.preventDefault();
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
       return;
     }
     if (panelShown !== '') return;

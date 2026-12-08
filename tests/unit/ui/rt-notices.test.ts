@@ -1,8 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HeldFailure, TickedEvent } from '../../../src/app/rt-interface.ts';
-import { setLanguage } from '../../../src/i18n/index.ts';
+import { setLanguage, t } from '../../../src/i18n/index.ts';
+import { seasonKey } from '../../../src/i18n/keys.ts';
+import { say } from '../../../src/ui/rt/keys.ts';
+import type { Said } from '../../../src/ui/rt/keys.ts';
 import type { RtEvent, RtView } from '../../../src/sim/index.ts';
 import { installFakeDom } from './fake-dom.ts';
+import type { FakeElement } from './fake-dom.ts';
 
 /*
  * The notices at the edge of the play screen in real time (src/ui/rt/notices.ts), read as models: a notice stays until it is dismissed
@@ -12,6 +16,8 @@ import { installFakeDom } from './fake-dom.ts';
 interface Model {
   readonly id: string;
   readonly kind: string;
+  readonly title: Said;
+  readonly line: Said | null;
   readonly named: readonly string[];
   readonly actions: readonly { readonly action: { readonly kind: string; readonly set?: string } }[];
 }
@@ -26,7 +32,9 @@ interface NoticesModule {
     dismissed: ReadonlySet<string>;
     failureSeen: HeldFailure | null;
     focused: string | null;
+    opened?: ReadonlySet<string>;
   }): readonly Model[];
+  buildNotices(ctx: unknown, handle: () => void): { node: FakeElement; update(input: Parameters<NoticesModule['noticeModels']>[0], refusal: null): void };
 }
 const MODULE = '../../../src/ui/rt/notices.ts';
 let notices: NoticesModule;
@@ -71,6 +79,34 @@ describe('notices of events', () => {
     expect(ids.filter((id) => id !== notices.eventNoticeId(worn))).toHaveLength(notices.MAX_PLAIN);
   });
 
+  it('one with a text the player has not opened never gives way, however many plain ones come; once opened, it may', () => {
+    const offer = ticked(1, { id: 'smith_offer', params: {} });
+    const reminder = ticked(2, { id: 'warn_reminder', params: { ever_warned: true } });
+    const plain = Array.from({ length: notices.MAX_PLAIN + 4 }, (_, i) => learned(i + 3));
+    const ids = eventIds(models([offer, reminder, ...plain]));
+    expect(ids).toContain(notices.eventNoticeId(offer));
+    expect(ids).toContain(notices.eventNoticeId(reminder));
+    expect(ids.filter((id) => id !== notices.eventNoticeId(offer) && id !== notices.eventNoticeId(reminder))).toHaveLength(notices.MAX_PLAIN);
+    // Opened, the offer is a plain notice again, and the oldest gives way.
+    const opened = new Set([notices.eventNoticeId(offer)]);
+    const after = eventIds(models([offer, reminder, ...plain], { opened }));
+    expect(after).not.toContain(notices.eventNoticeId(offer));
+    expect(after).toContain(notices.eventNoticeId(reminder));
+  });
+
+  it('of an event with no line of its own shows its heading once, with no second line', () => {
+    const offer = ticked(1, { id: 'smith_offer', params: {} });
+    const reminder = ticked(2, { id: 'warn_reminder', params: { ever_warned: false } });
+    for (const model of models([offer, reminder]).filter((m) => m.kind === 'event')) {
+      expect(say(model.title)).not.toBe('');
+      expect(model.line, model.id).toBeNull();
+    }
+    // A notice with a line of its own keeps it, and it is not its heading.
+    const [skill] = models([learned(3)]).filter((m) => m.kind === 'event');
+    expect(skill?.line).not.toBeNull();
+    expect(say(skill!.line!)).not.toBe(say(skill!.title));
+  });
+
   it('go when no longer true: a region safe again, tools repaired, unity told in another word', () => {
     const unsafe = ticked(5, { id: 'region_unsafe', params: { region: 'upper_river' } });
     const worn = ticked(6, { id: 'tools_worn', params: { set: 'felling', condition: 'worn' } });
@@ -87,11 +123,26 @@ describe('notices of events', () => {
   });
 
   it('an alert never gives way, however many plain notices come', () => {
-    const view = { ...VIEW, alerts: [{ region: 'lower_river', members: ['shem', 'ham', 'japheth', 'ham_wife', 'japheth_wife'] }] } as unknown as RtView;
+    const view = { ...VIEW, alerts: [{ region: 'lower_river', members: ['shem', 'ham', 'japheth', 'ham_wife', 'japheth_wife'], unsafeAfter: { season: 'harvest', year: 3 } }] } as unknown as RtView;
     const many = Array.from({ length: notices.MAX_PLAIN * 2 }, (_, i) => learned(i + 1));
     const list = models(many, { view });
     expect(list[0]?.id).toBe('alert:lower_river');
     expect(list[0]?.named).toHaveLength(5);
+  });
+});
+
+describe("an alert's window", () => {
+  it('is told in the calendar\'s words, the season by name and the year, with no other number, in both languages', () => {
+    const view = { ...VIEW, alerts: [{ region: 'upper_river', members: [], unsafeAfter: { season: 'fallow', year: 7 } }] } as unknown as RtView;
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      const alert = models([], { view }).find((m) => m.kind === 'alert') as Model & { window?: { key: string } };
+      const line = say(alert.window as Said);
+      expect(line).toContain(t(seasonKey('fallow')));
+      expect(line.replace('7', '')).not.toMatch(/\d/);
+      expect(line).toMatch(/\b7\b/);
+    }
+    setLanguage('en');
   });
 });
 
@@ -100,5 +151,28 @@ describe('after a design that does not match', () => {
     const held: HeldFailure = { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] };
     expect(models([]).map((m) => m.kind)).not.toContain('design_fix');
     expect(models([], { failureSeen: held }).map((m) => m.id)).toContain('design_fix:hull');
+  });
+});
+
+describe('the column of notices', () => {
+  it('draws a notice whose words changed again in its place, first in the column too, and keeps the order', () => {
+    const built = notices.buildNotices({ ui: {}, close: () => undefined }, () => undefined);
+    // The first notice in the column is drawn again when the region's alert changes its names: here, an alert that loses its member.
+    const alertView = (members: string[]) => ({
+      view: { ...VIEW, focus: null, alerts: [{ region: 'lower_river', members, unsafeAfter: { season: 'fallow', year: 2 } }] } as unknown as RtView,
+      carried: false,
+      carriedPause: false,
+      events: [learned(2), learned(3)],
+      dismissed: new Set<string>(),
+      failureSeen: null,
+      focused: null,
+    });
+    built.update(alertView(['shem']), null);
+    const ids = () => built.node.querySelectorAll('[data-notice]').map((node) => node.dataset['notice']);
+    const before = ids();
+    expect(before[0]).toBe('alert:lower_river');
+    built.update(alertView([]), null);
+    expect(ids()).toEqual(before);
+    expect(built.node.querySelectorAll('.rt-named-member')).toEqual([]);
   });
 });
