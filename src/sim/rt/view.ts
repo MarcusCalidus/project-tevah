@@ -132,10 +132,11 @@ export interface RtView {
   readonly alerts: readonly RtViewAlert[];
   /** 1 where the hex is explored, by hex index. */
   readonly explored: readonly number[];
+  /** The piles on explored land (rules section 17: the view shows only explored land). */
   readonly piles: readonly Pile[];
-  /** The fields; `household` is false for a settlement's. */
+  /** The fields on explored land; `household` is false for a settlement's. */
   readonly fields: readonly (RtField & { readonly household: boolean })[];
-  /** Logs standing on each forest hex. */
+  /** Logs standing on each explored forest hex. */
   readonly timber: readonly { readonly hex: number; readonly logs: number }[];
   readonly stock: RtState['stock'];
   /** Each set of tools as its word; the condition's number is not shown. */
@@ -223,6 +224,9 @@ export function view(state: RtState): RtView {
   const missing = stage ? designMissingFor(state.design, stage) : [];
   const season = seasonIndexOf(state.tick);
   const w = working(state);
+  // Rules section 17: what lies on land that is not explored is not shown (the map's terrain and the
+  // regions are known; what stands, grows or lies on the land is seen only once it is explored).
+  const seen = (hex: number): boolean => state.explored[hex] === 1;
   return deepFreeze({
     tick: state.tick,
     season: seasonOfTick(state.tick),
@@ -249,9 +253,9 @@ export function view(state: RtState): RtView {
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
     alerts: state.alerts.map((a) => ({ region: a.region, members: [...a.members] })),
     explored: [...state.explored],
-    piles: state.piles.map((p) => ({ hex: p.hex, logs: p.logs, rawTar: p.rawTar })),
-    fields: state.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: f.reaped, bundled: f.bundled, household: !map.settlementFields.includes(f.hex) })),
-    timber: map.forests.map((hex) => ({ hex, logs: state.timber[hex] ?? 0 })),
+    piles: state.piles.filter((p) => seen(p.hex)).map((p) => ({ hex: p.hex, logs: p.logs, rawTar: p.rawTar })),
+    fields: state.fields.filter((f) => seen(f.hex)).map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: f.reaped, bundled: f.bundled, household: !map.settlementFields.includes(f.hex) })),
+    timber: map.forests.filter(seen).map((hex) => ({ hex, logs: state.timber[hex] ?? 0 })),
     stock: { ...state.stock },
     tools: Object.fromEntries(TOOL_SETS.map((set) => [set, toolWordOf(state.tools[set])])) as Record<ToolSet, ToolCondition>,
     design: { ...state.design },

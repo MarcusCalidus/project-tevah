@@ -5,7 +5,7 @@ import { getMap } from '../../../../src/sim/mapgen.ts';
 import { centreOf, distanceMm } from '../../../../src/sim/rt/geometry.ts';
 import { rtEngine } from '../../../../src/sim/rt/index.ts';
 import { pointOf, view } from '../../../../src/sim/rt/view.ts';
-import type { RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
 import { acting, allExplored, fedGame, patchRt, withRegions } from './helpers.ts';
 
 const map = getMap();
@@ -161,5 +161,71 @@ describe('rules section 17: what the player may see', () => {
     expect(isDeepFrozen(again)).toBe(true);
     expect(JSON.parse(JSON.stringify(again))).toEqual(again);
     expect(JSON.stringify(state)).toBe(before);
+  });
+});
+
+/**
+ * Every hex-bound entry of a view, by its path: a field named `hex`, `place`, `from` or `to` that holds
+ * a hex index, anywhere in it (piles, fields, timber, members' places and stretches, events), except the
+ * list of explored land itself. An order's settlement and a zone are the player's own choice and are
+ * not walked.
+ */
+function hexesOf(value: unknown, path = 'view', out: { path: string; hex: number }[] = []): { path: string; hex: number }[] {
+  if (value === null || typeof value !== 'object') return out;
+  for (const [k, v] of Object.entries(value)) {
+    if (k === 'explored' && path === 'view') continue;
+    const at = `${path}.${k}`;
+    if (['hex', 'place', 'from', 'to'].includes(k) && typeof v === 'number') out.push({ path: at, hex: v });
+    else hexesOf(v, at, out);
+  }
+  return out;
+}
+
+describe('rules section 17: the view shows only explored land', () => {
+  const unseen = (s: RtState) => hexesOf(view(s)).filter((e) => s.explored[e.hex] !== 1);
+
+  it('lists no pile, field, standing timber or member on land that is not explored, in a new game', () => {
+    const s = rtEngine.newRtGame(3);
+    expect(s.explored.some((e) => e === 0)).toBe(true);
+    // Forests and fields lie on land that is not explored yet: none of them is in the view.
+    expect(map.forests.some((h) => s.explored[h] !== 1)).toBe(true);
+    expect(map.fields.some((h) => s.explored[h] !== 1)).toBe(true);
+    const v = view(s);
+    expect(v.timber.length).toBe(map.forests.filter((h) => s.explored[h] === 1).length);
+    expect(v.fields.length).toBe(map.fields.filter((h) => s.explored[h] === 1).length);
+    expect(unseen(s)).toEqual([]);
+    // The walk finds what it should: in a view of a state with everything explored, every forest is there.
+    const all = allExplored(s);
+    expect(view(all).timber.length).toBe(map.forests.length);
+    expect(hexesOf(view(all)).length).toBeGreaterThan(map.forests.length);
+  });
+
+  it('lists nothing on land that is not explored at any point of a few years’ play, with piles and members far out', () => {
+    let c = rtEngine.newRtCampaign(5);
+    const actions: RtAction[] = [
+      { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(map.forests.find((h) => c.current.explored[h] === 1) as number) },
+      { type: 'set_role', member: 'shem', role: 'hauler' },
+      { type: 'set_role', member: 'ham', role: 'farmer' },
+      { type: 'order', member: 'japheth', order: { kind: 'explore', ...centreOf(map.hexes.findIndex((h, k) => c.current.explored[k] !== 1 && map.hexes[k]?.terrain === 'forest' && h.region === 'home_valley')) } },
+    ];
+    for (const a of actions) {
+      const r = rtEngine.actCampaign(c, a);
+      if (r.ok) c = r.campaign;
+    }
+    const s0 = patchRt(c.current, { stock: { ...c.current.stock, larder: 1e6 } });
+    let s = s0;
+    let walked = 0;
+    for (let i = 0; i < 6 * SEASON_TICKS; i++) {
+      if (i % 25 === 0) {
+        expect(unseen(s), `tick ${s.tick}`).toEqual([]);
+        walked += hexesOf(view(s)).length;
+      }
+      const r = rtEngine.tick(s);
+      if (!r.ok) throw new Error(JSON.stringify(r.failure));
+      s = r.state;
+    }
+    expect(walked).toBeGreaterThan(0);
+    // Land was explored on the way, and what lies on it came into the view.
+    expect(s.explored.filter((e) => e === 1).length).toBeGreaterThan(s0.explored.filter((e) => e === 1).length);
   });
 });
