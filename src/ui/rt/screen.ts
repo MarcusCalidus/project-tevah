@@ -475,7 +475,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (next === active) return;
       active = next;
       root.hidden = !next;
-      if (next) update(true);
+      if (!next) return;
+      // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
+      panelShown = '';
+      update(true);
     },
     setClosing: (closing) => {
       root.dataset['closing'] = String(closing);

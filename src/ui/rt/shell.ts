@@ -163,6 +163,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             host: designSource(controller),
             plan: deps.arkSketch,
             onClose: () => go('play'),
+            // Until the map is mounted under the game in real time, the design goes back to the game, not to a map.
+            ...(deps.map ? {} : { closeLabel: t('ui.menu.back') }),
             ...(designAt ? { open: designAt } : {}),
             ...(status === 'complete' ? { readOnly: true, readOnlyNote: false } : {}),
           }),
@@ -306,9 +308,13 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       else if (!wasActive && opener) {
         const key = opener;
         opener = undefined;
-        play.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+        // A row of the strip's "more" card is gone with the card: the focus goes to the button that opens it.
+        const target = play.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`) ?? (key.startsWith('more-') ? play.root.querySelector<HTMLElement>('[data-focus="more"]') : null);
+        target?.focus({ preventScroll: true });
       }
     } else {
+      // The play screen of a game stands under every other screen from the start (hidden), so that it is there, as it was, on return.
+      if (!play && status !== 'no_campaign') play = newPlay();
       play?.setActive(false);
       mountOther(screen);
     }
