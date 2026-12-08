@@ -216,6 +216,20 @@ function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stoc
   return larder + stores;
 }
 
+/** Whether larder and stores feed the household at the next `seasons` season ends, without anything carried in meanwhile. */
+function lasts(sight: Sight, seasons: number, from: number): boolean {
+  const rate = spoilage(sight);
+  let larder = from;
+  let stores = sight.view.stock.stores;
+  for (let k = 0; k < seasons; k++) {
+    if (larder + stores < RULES.FOOD_PER_SEASON) return false;
+    const fromLarder = Math.min(RULES.FOOD_PER_SEASON, larder);
+    larder = (larder - fromLarder) * (1 - rate.larder);
+    stores = (stores - (RULES.FOOD_PER_SEASON - fromLarder)) * (1 - rate.stores);
+  }
+  return true;
+}
+
 /** The food the larder must hold when a crop is in so that the household eats at the next `meals` season ends, the larder spoiling after each. */
 function needFor(sight: Sight, meals: number): number {
   const keep = 1 - spoilage(sight).larder;
@@ -391,9 +405,12 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   const farmersOn = new Map<number, number>();
   // After a coming home the crop of the year before still lies bundled at its fields as `sowing` begins: the field's
   // own work comes first (rules section 5), so such a field gets two farmers, who sow it full before the season ends
-  // and then fetch it.
+  // and then fetch it. The same where the larder alone does not feed the household until the next harvest: a lone
+  // farmer who cannot sow the field full in a season never gets to the bundle before `harvest` (measured: seed 22,
+  // year 10, 20 food bundled at a field through `sowing` and `growing`, and the household failed with `food_out`).
+  const bridged = lasts(sight, firstYear ? 2 : 3, v.stock.larder);
   for (const hex of [...keep]) {
-    farmersOn.set(hex, fromHome ? 2 : 1);
+    farmersOn.set(hex, fromHome || !bridged ? 2 : 1);
     want -= cropOf(hex, 1) * share;
   }
   for (const pass of homeYear ? [2] : [1, 2]) {
