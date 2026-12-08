@@ -3,7 +3,7 @@ import { PRODUCED_MIN } from '../data/household.ts';
 import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
-import type { Cargo, DoingId, MaterialId, RoleId, WhyId } from '../ids.ts';
+import type { Cargo, DoingId, MaterialId, WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { fieldAt, pileAmount } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
@@ -15,7 +15,7 @@ import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
 import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
-import { fittingLand, hexOfMember, tarGroups, withinReach, zoneKindOf, zoneLand } from './zones.ts';
+import { fittingLand, hexOfMember, tarGroups, withinReach, workPlaceOf, zoneKindOf, zoneLand } from './zones.ts';
 
 /*
  * Rules section 5: what a member does without being told. A member at a place decides the next step
@@ -255,15 +255,12 @@ function shortfallStep(shortfall: string | null, otherwise: WhyId): Step {
   return idle(otherwise);
 }
 
-/** The roles whose place of work is the building ground: they wait there. */
-const AT_THE_SITE: readonly RoleId[] = ['hewer', 'joiner', 'pitch_worker'];
-
 /**
  * The last line of a loop, idle (rules section 5): the member waits at the building ground if the
- * role's work is there, and otherwise at home, wherever they stand when the loop comes to it.
+ * role's work is there (`workPlaceOf`), and otherwise at home, wherever they stand when the loop comes to it.
  */
 function lastLine(m: WorkingMember, why: WhyId): Step {
-  return idle(why, m.role === null || !AT_THE_SITE.includes(m.role));
+  return idle(why, m.role === null || workPlaceOf(m.role) !== getMap().ark);
 }
 
 /**
