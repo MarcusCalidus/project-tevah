@@ -517,8 +517,8 @@ describe('rules sections 7 and 8 (the lead’s reading of 2026-12-08): a careful
     // sets out only for work that can begin before the season ends, and decides anew at a season's
     // first tick, so that the tending is no longer missed: 18.42 at the end of season 5.) Step 22 moved
     // the lowest value: the crop left bundled at the fields when the family was called home from the
-    // harvest of year 3 is no longer fetched first thing in the next sowing, which sowed 23.0 then and
-    // sows 28.8 now, but carried home in year 4's harvest, so the larder holds less until then; at the
+    // harvest of year 3 is no longer fetched first thing in the next sowing, which sowed about 23 then and
+    // sows about 29 now, but carried home in year 4's harvest, so the larder holds less until then; at the
     // end of every year from year 4 on it holds more than before.
     const m = sowingAndLarder();
     const { state, events } = play(carefulGame(1), 48 * SEASON_TICKS, {}, m.each);

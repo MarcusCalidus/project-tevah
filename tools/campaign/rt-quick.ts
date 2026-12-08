@@ -80,6 +80,16 @@ export function playPast(policy: PolicyDef, seed: number, yearsAfter: number, ye
   return { policy: policy.name, seed, failure: own, from, ticksAfter: from === null ? 0 : tickNow() - from, again, failures, status };
 }
 
+/**
+ * The failures of other kinds that a careless run met besides its own, for the check's detail line: the check asks
+ * only that the careless player's own failure does not come again, and a reader of the gate's output should still
+ * see what else happened on the way back (a late evening, for one, calls the family home in the farming year).
+ */
+function others(p: Past): string {
+  const rest = p.failures.filter((f) => p.failure !== null && f.kind !== p.failure.kind);
+  return rest.length === 0 ? '' : `, also ${rest.map((f) => `${f.kind} at ${f.tick}`).join(' and ')}`;
+}
+
 /** The determinism check: the careful player on a seed, twice, gives the same saved campaign. */
 export function sameTwice(seed: number, seasons: number): { readonly same: boolean; readonly bytes: number } {
   const a = playRun(tickRunDriver(CAREFUL), seed, seasons).serialized;
@@ -128,7 +138,7 @@ export function rtQuickChecks(options: Partial<RtQuickOptions> = {}): QuickCheck
         .map((p) =>
           p.failure === null
             ? `seed ${p.seed}: not within ${o.yearLimit} years`
-            : `seed ${p.seed}: at tick ${p.failure.tick}, on from ${p.from}, ${p.ticksAfter} ticks after, ${p.again.length} again${p.status === 'stuck' ? ', stuck' : ''}`,
+            : `seed ${p.seed}: at tick ${p.failure.tick}, on from ${p.from}, ${p.ticksAfter} ticks after, ${p.again.length} again${others(p)}${p.status === 'stuck' ? ', stuck' : ''}`,
         )
         .join('; '),
     });
