@@ -17,12 +17,13 @@ type MapInputCtor = new (el: unknown, target: InputTarget) => { dispose(): void 
 class FakePointer extends Event {
   readonly pointerId: number;
   readonly pointerType: string;
-  readonly button = 0;
+  readonly button: number;
   readonly clientX: number;
   readonly clientY: number;
   private readonly stamp: number;
-  constructor(type: string, at: { x: number; y: number; t: number; id?: number; kind?: string }) {
+  constructor(type: string, at: { x: number; y: number; t: number; id?: number; kind?: string; button?: number }) {
     super(type);
+    this.button = at.button ?? 0;
     this.pointerId = at.id ?? 1;
     this.pointerType = at.kind ?? 'touch';
     this.clientX = at.x;
@@ -48,21 +49,58 @@ class FakeCanvas extends EventTarget {
 /** The clock a handler could read: moved on by hand, to stand for a stall of the page. */
 let clock = 0;
 
-async function mount(): Promise<{ el: FakeCanvas; taps: { x: number; y: number }[] }> {
+/** A key event as the browser gives it on the window: its key, whether it repeats, its own time stamp. */
+class FakeKey extends Event {
+  readonly key: string;
+  readonly repeat: boolean;
+  readonly ctrlKey = false;
+  readonly metaKey = false;
+  readonly altKey = false;
+  private readonly stamp: number;
+  constructor(type: string, key: string, t: number, repeat = false) {
+    super(type, { cancelable: true });
+    this.key = key;
+    this.repeat = repeat;
+    this.stamp = t;
+  }
+  override get timeStamp(): number {
+    return this.stamp;
+  }
+}
+
+interface Mounted {
+  el: FakeCanvas;
+  taps: { x: number; y: number }[];
+  /** The camera's states set at once (gestures, and the keys' steps where motion is reduced). */
+  jumps: CameraState[];
+  /** The steady turns asked for: direction and time. */
+  spins: { dir: number; t: number }[];
+}
+
+async function mount(reduced = false): Promise<Mounted> {
   const { MapInput } = (await import(INPUT_MODULE)) as { MapInput: MapInputCtor };
   const el = new FakeCanvas();
   const taps: { x: number; y: number }[] = [];
-  const state: CameraState = { x: 0, z: 0, dist: 10 };
-  const rig = { clamp: (s: CameraState) => s, holding: (s: CameraState) => s } as unknown as CameraRig;
+  const jumps: CameraState[] = [];
+  const spins: { dir: number; t: number }[] = [];
+  const state: CameraState = { x: 0, z: 0, dist: 10, yaw: 0 };
+  const rig = {
+    clamp: (s: CameraState) => s,
+    holding: (s: CameraState) => s,
+    turn: (s: CameraState, d: number) => ({ ...s, yaw: (s.yaw ?? 0) + d }),
+    size: { width: 800, height: 600 },
+  } as unknown as CameraRig;
   new MapInput(el, {
     rig,
     state: () => state,
-    jump: () => {},
+    jump: (s) => jumps.push(s),
     glide: () => {},
     anchor: () => ({ x: 0, y: 0, z: 0 }) as Vector3,
     tap: (x, y) => taps.push({ x, y }),
+    reduced: () => reduced,
+    spin: (dir, t) => spins.push({ dir, t }),
   });
-  return { el, taps };
+  return { el, taps, jumps, spins };
 }
 
 beforeEach(() => {
@@ -115,6 +153,72 @@ describe('the map input, from DOM events', () => {
     el.dispatchEvent(new FakePointer('pointerup', { x: 105, y: 100, t: 10, kind: 'mouse' }));
     el.dispatchEvent(new FakePointer('lostpointercapture', { x: 105, y: 100, t: 10, kind: 'mouse' }));
     expect(el.rectReads).toBe(0);
+    expect(taps).toEqual([]);
+  });
+});
+
+describe('turning the view from the mouse and the keyboard', () => {
+  const key = (type: string, k: string, t: number, repeat = false): FakeKey => {
+    const e = new FakeKey(type, k, t, repeat);
+    (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
+    return e;
+  };
+
+  it('E held turns the view to the right and Q to the left, steadily, until let go; a repeat of a held key asks nothing new', async () => {
+    const { spins } = await mount();
+    const down = key('keydown', 'e', 100);
+    expect(down.defaultPrevented).toBe(true);
+    key('keydown', 'e', 130, true);
+    key('keyup', 'e', 400);
+    key('keydown', 'Q', 500);
+    key('keyup', 'q', 900);
+    expect(spins).toEqual([
+      { dir: 1, t: 100 },
+      { dir: 0, t: 400 },
+      { dir: -1, t: 500 },
+      { dir: 0, t: 900 },
+    ]);
+  });
+
+  it('both keys held cancel out; letting one go turns the other way; losing the focus stops the turn', async () => {
+    const { spins } = await mount();
+    key('keydown', 'q', 100);
+    key('keydown', 'e', 150);
+    key('keyup', 'q', 300);
+    clock = 450;
+    (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(new Event('blur'));
+    expect(spins.map((s) => s.dir)).toEqual([-1, 0, 1, 0]);
+  });
+
+  it('where motion is reduced each press turns the view by a step at once, and nothing turns steadily', async () => {
+    const { jumps, spins } = await mount(true);
+    key('keydown', 'e', 100);
+    key('keydown', 'e', 130, true);
+    key('keyup', 'e', 200);
+    key('keydown', 'q', 300);
+    expect(spins).toEqual([]);
+    expect(jumps.map((s) => Math.round(((s.yaw ?? 0) * 180) / Math.PI))).toEqual([15, 15, -15]);
+  });
+
+  it('the right mouse button turns the view by a drag and opens no context menu over the map', async () => {
+    const { el, jumps, taps } = await mount();
+    const menu = new Event('contextmenu', { cancelable: true });
+    el.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    el.dispatchEvent(new FakePointer('pointerdown', { x: 420, y: 310, t: 100, kind: 'mouse', button: 2 }));
+    el.dispatchEvent(new FakePointer('pointermove', { x: 470, y: 310, t: 120, kind: 'mouse', button: 2 }));
+    el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 310, t: 130, kind: 'mouse', button: 2 }));
+    expect(jumps).toHaveLength(1);
+    expect((jumps[0]?.yaw ?? 0) > 0).toBe(true);
+    expect(taps).toEqual([]);
+  });
+
+  it('the middle mouse button does nothing on the map', async () => {
+    const { el, jumps, taps } = await mount();
+    el.dispatchEvent(new FakePointer('pointerdown', { x: 420, y: 310, t: 100, kind: 'mouse', button: 1 }));
+    el.dispatchEvent(new FakePointer('pointermove', { x: 470, y: 310, t: 120, kind: 'mouse', button: 1 }));
+    el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 310, t: 130, kind: 'mouse', button: 1 }));
+    expect(jumps).toEqual([]);
     expect(taps).toEqual([]);
   });
 });

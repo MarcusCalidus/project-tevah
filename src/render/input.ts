@@ -5,14 +5,25 @@
  * - one finger or the mouse drags the map, keeping the grabbed ground point under the pointer;
  * - a short tap or click that does not move is a tap: it selects and never pans (judged in
  *   gesture.ts by the events' own time stamps and positions, never by when they are handled);
- * - arrow keys pan and + / - zoom, eased unless the device asks for reduced motion.
+ * - arrow keys pan and + / - zoom, eased unless the device asks for reduced motion;
+ * - the right mouse button dragged sideways, two fingers twisted, and Q and E turn the view round its
+ *   ground point (gesture.ts): Q to the left (the heading from north towards west), E to the right
+ *   (from north towards east), steadily while the key is held; for reduced motion each press (and
+ *   each repeat of a held key) turns it by KEY_TURN_STEP at once.
  * Every gesture on the map is kept from the page: pinching never zooms the page, and nothing
- * scrolls it (the canvas has `touch-action: none`; wheel and gesture events are cancelled).
+ * scrolls it (the canvas has `touch-action: none`; wheel and gesture events are cancelled), and a
+ * right-drag opens no context menu.
  */
 
 import type { CameraState } from './camera.ts';
 import { eventTime, Gestures } from './gesture.ts';
 import type { InputTarget, PointerAt } from './gesture.ts';
+
+/** How far a press of Q or E turns the view where motion is reduced (radians: 15 degrees). */
+export const KEY_TURN_STEP = (15 * Math.PI) / 180;
+
+/** The turning keys, by the letter they carry (either case: Shift does not change them). */
+const TURN_KEYS: Readonly<Record<string, -1 | 1>> = { q: -1, e: 1 };
 
 export class MapInput {
   private readonly el: HTMLElement;
@@ -20,6 +31,8 @@ export class MapInput {
   /** The pointers' gestures (gesture.ts): taps are judged there by the events' own time stamps and positions. */
   private readonly gestures: Gestures;
   private gestureScale = 1;
+  /** The turning keys held down now (Q, E). */
+  private readonly held = new Set<string>();
   private readonly off: (() => void)[] = [];
 
   constructor(el: HTMLElement, target: InputTarget) {
@@ -42,6 +55,9 @@ export class MapInput {
     on(el, 'gesturechange', (e) => this.gesture(e, 'change'), { passive: false });
     on(el, 'gestureend', (e) => this.gesture(e, 'end'), { passive: false });
     on(window, 'keydown', (e) => this.key(e as KeyboardEvent));
+    on(window, 'keyup', (e) => this.keyUp(e as KeyboardEvent));
+    // A key let go while the page had no focus sends no keyup: the steady turn stops with the focus.
+    on(window, 'blur', () => this.stopSpin(performance.now()));
   }
 
   private local(clientX: number, clientY: number): { x: number; y: number } {
@@ -52,7 +68,7 @@ export class MapInput {
   /** The event as the gestures read it: where it is in the view, and its own time stamp (when the finger did it, not when it is handled). */
   private at(e: PointerEvent): PointerAt {
     const p = this.local(e.clientX, e.clientY);
-    return { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, t: eventTime(e.timeStamp, performance.now()) };
+    return { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, t: eventTime(e.timeStamp, performance.now()), button: e.button };
   }
 
   /** Hands on an event of a pointer that is down on the map; a mouse that only hovers costs no layout read. */
@@ -61,7 +77,8 @@ export class MapInput {
   }
 
   private down(e: PointerEvent): void {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // The main button drags and taps, the right one turns the view; the others do nothing on the map.
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
     try {
       this.el.setPointerCapture(e.pointerId);
     } catch {
@@ -106,6 +123,19 @@ export class MapInput {
     const rig = this.target.rig;
     const s = this.target.state();
     const { width, height } = rig.size;
+    const turn = TURN_KEYS[e.key.toLowerCase()];
+    if (turn !== undefined) {
+      e.preventDefault();
+      if (this.target.reduced()) {
+        // No steady movement: each press, and each repeat of a held key, turns the view by a step at once.
+        this.target.jump(rig.turn(s, turn * KEY_TURN_STEP));
+        return;
+      }
+      if (e.repeat && this.held.has(e.key.toLowerCase())) return;
+      this.held.add(e.key.toLowerCase());
+      this.target.spin(this.spinDir(), eventTime(e.timeStamp, performance.now()));
+      return;
+    }
     let next: CameraState;
     switch (e.key) {
       case 'ArrowLeft':
@@ -135,7 +165,27 @@ export class MapInput {
     this.target.glide(next);
   }
 
+  /** Which way the held keys turn the view: both held cancel out. */
+  private spinDir(): -1 | 0 | 1 {
+    let d = 0;
+    for (const k of this.held) d += TURN_KEYS[k] ?? 0;
+    return d < 0 ? -1 : d > 0 ? 1 : 0;
+  }
+
+  private keyUp(e: KeyboardEvent): void {
+    const k = e.key.toLowerCase();
+    if (!this.held.delete(k)) return;
+    this.target.spin(this.spinDir(), eventTime(e.timeStamp, performance.now()));
+  }
+
+  private stopSpin(t: number): void {
+    if (this.held.size === 0) return;
+    this.held.clear();
+    this.target.spin(0, t);
+  }
+
   dispose(): void {
+    this.stopSpin(performance.now());
     for (const f of this.off) f();
     this.off.length = 0;
   }

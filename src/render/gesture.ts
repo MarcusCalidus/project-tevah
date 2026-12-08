@@ -2,7 +2,13 @@
  * What the pointers on the map do, without the DOM: the input module (input.ts) turns each pointer
  * event into a `PointerAt` and hands it here.
  * - one finger or the mouse drags the map, keeping the grabbed ground point under the pointer;
- * - two fingers zoom towards their midpoint and move with it;
+ * - two fingers move the map with their midpoint, zoom when they spread or close and turn the view
+ *   when they twist, each round the point between them. Neither the zoom nor the turn starts before
+ *   the fingers have done enough of it (PINCH_DEAD, TWIST_DEAD), so that a pinch does not turn the
+ *   view by accident and a twist does not zoom it; once one has started the other needs more
+ *   (PINCH_DEAD_LATE, TWIST_DEAD_LATE). What was done inside a dead zone before the last move is
+ *   dropped, so nothing jumps by more than one move;
+ * - the right mouse button held and dragged sideways turns the view round its ground point (TURN_PER_PX);
  * - a short tap or click that does not move is a tap: it selects and never pans.
  *
  * A tap is judged by what the finger or the mouse did: the distance between the events' own
@@ -18,6 +24,20 @@ import type { CameraRig, CameraState } from './camera.ts';
 export const TAP_SLOP_MOUSE = 6;
 export const TAP_SLOP_TOUCH = 12;
 export const TAP_TIME = 700;
+/**
+ * Two fingers: how much their span must change (as a share) before they zoom, and how far they must
+ * twist (radians) before they turn the view; the LATE values once the other has started.
+ */
+export const PINCH_DEAD = Math.log(1.08);
+export const PINCH_DEAD_LATE = Math.log(1.2);
+export const TWIST_DEAD = (12 * Math.PI) / 180;
+export const TWIST_DEAD_LATE = (25 * Math.PI) / 180;
+/**
+ * How far a right-drag turns the view per CSS pixel sideways (radians): a drag to the right turns the
+ * view's heading clockwise (north towards east), so that the land in front of the camera follows
+ * the mouse; 0.4 degrees a pixel, a whole turn for 900 pixels.
+ */
+export const TURN_PER_PX = (0.4 * Math.PI) / 180;
 
 export interface InputTarget {
   readonly rig: CameraRig;
@@ -29,15 +49,31 @@ export interface InputTarget {
   /** The ground point under a view pixel, if any. */
   anchor(px: number, py: number): Vector3 | null;
   tap(px: number, py: number): void;
+  /** Whether the device asks for reduced motion (or the map is still): the keys turn the view by steps then. */
+  reduced(): boolean;
+  /** A steady turn while a key is held: -1 to the left (Q), 1 to the right (E), 0 to stop; `t` the key event's time (ms). */
+  spin(dir: -1 | 0 | 1, t: number): void;
 }
 
-/** One pointer event: its pointer, its kind (`mouse`, `touch`, `pen`), where it is in the view and the event's own time stamp (ms). */
+/**
+ * One pointer event: its pointer, its kind (`mouse`, `touch`, `pen`), where it is in the view, the
+ * event's own time stamp (ms), and for a mouse the button pressed (0 the main one, 2 the right one).
+ */
 export interface PointerAt {
   readonly id: number;
   readonly type: string;
   readonly x: number;
   readonly y: number;
   readonly t: number;
+  readonly button?: number;
+}
+
+/** The shorter way from one angle to another, radians in (-π, π]. */
+function angleStep(from: number, to: number): number {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d <= -Math.PI) d += Math.PI * 2;
+  return d;
 }
 
 /**
@@ -57,10 +93,13 @@ interface Pointer {
 export class Gestures {
   private readonly target: InputTarget;
   private readonly pointers = new Map<number, Pointer>();
-  private mode: 'none' | 'press' | 'drag' | 'pinch' = 'none';
+  private mode: 'none' | 'press' | 'drag' | 'pinch' | 'turn' = 'none';
   private press = { x: 0, y: 0, t: 0, id: -1, type: 'mouse' };
   private anchor: Vector3 | null = null;
-  private pinch = { span: 1 };
+  /** Two fingers: their span and angle at the start and at the last move, and whether they zoom and turn yet. */
+  private pinch = { span0: 1, angle0: 0, span: 1, angle: 0, zoom: false, twist: false };
+  /** The right-drag: where the mouse was at the last move. */
+  private turnX = 0;
 
   constructor(target: InputTarget) {
     this.target = target;
@@ -77,6 +116,16 @@ export class Gestures {
   }
 
   down(e: PointerAt): void {
+    if (e.type === 'mouse' && e.button === 2) {
+      // The right button turns the view; never while another pointer is down.
+      if (this.pointers.size > 0) return;
+      this.pointers.set(e.id, { x: e.x, y: e.y });
+      this.mode = 'turn';
+      this.turnX = e.x;
+      this.anchor = null;
+      return;
+    }
+    if (this.mode === 'turn') return;
     this.pointers.set(e.id, { x: e.x, y: e.y });
     if (this.pointers.size === 1) {
       this.mode = 'press';
@@ -90,7 +139,9 @@ export class Gestures {
   private startPinch(): void {
     const [a, b] = [...this.pointers.values()] as [Pointer, Pointer];
     this.mode = 'pinch';
-    this.pinch = { span: Math.max(8, Math.hypot(a.x - b.x, a.y - b.y)) };
+    const span = Math.max(8, Math.hypot(a.x - b.x, a.y - b.y));
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    this.pinch = { span0: span, angle0: angle, span, angle, zoom: false, twist: false };
     this.anchor = this.target.anchor((a.x + b.x) / 2, (a.y + b.y) / 2);
   }
 
@@ -99,6 +150,12 @@ export class Gestures {
     if (!ptr) return;
     ptr.x = e.x;
     ptr.y = e.y;
+    if (this.mode === 'turn') {
+      const dx = e.x - this.turnX;
+      this.turnX = e.x;
+      if (dx !== 0) this.target.jump(this.target.rig.turn(this.target.state(), dx * TURN_PER_PX));
+      return;
+    }
     if (this.mode === 'press') {
       const slop = this.press.type === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH;
       if (Math.hypot(e.x - this.press.x, e.y - this.press.y) <= slop) return;
@@ -110,11 +167,25 @@ export class Gestures {
     } else if (this.mode === 'pinch' && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()] as [Pointer, Pointer];
       const span = Math.max(8, Math.hypot(a.x - b.x, a.y - b.y));
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const p = this.pinch;
+      // Each starts once the fingers have done enough of it since they came down; the other needs more then.
+      const zoom = p.zoom || Math.abs(Math.log(span / p.span0)) >= (p.twist ? PINCH_DEAD_LATE : PINCH_DEAD);
+      const twist = p.twist || Math.abs(angleStep(p.angle0, angle)) >= (p.zoom ? TWIST_DEAD_LATE : TWIST_DEAD);
       const s = this.target.state();
-      const dist = Math.min(rig.limits.max, Math.max(rig.limits.min, (s.dist * this.pinch.span) / span));
-      this.pinch.span = span;
+      // Only what the fingers did since the last move, once it has started: what lay inside the dead zone is dropped.
+      const factor = zoom ? p.span / span : 1;
+      // Fingers twisted clockwise on screen turn the land with them: the view's heading turns the other way.
+      const turned = twist ? -angleStep(p.angle, angle) : 0;
+      p.span = span;
+      p.angle = angle;
+      p.zoom = zoom;
+      p.twist = twist;
+      const yaw = (s.yaw ?? 0) + turned;
+      const limits = rig.limitsAt(yaw);
+      const dist = Math.min(limits.max, Math.max(limits.min, s.dist * factor));
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const next = { x: s.x, z: s.z, dist };
+      const next = rig.clamp({ x: s.x, z: s.z, dist, yaw });
       this.target.jump(rig.clamp(this.anchor ? rig.holding(next, this.anchor, mid.x, mid.y) : next));
     }
   }
@@ -123,6 +194,10 @@ export class Gestures {
   up(e: PointerAt, cancelled: boolean): void {
     if (!this.pointers.has(e.id)) return;
     this.pointers.delete(e.id);
+    if (this.mode === 'turn') {
+      this.mode = 'none';
+      return;
+    }
     if (this.mode === 'press' && !cancelled && e.id === this.press.id && e.t - this.press.t < TAP_TIME) {
       this.target.tap(e.x, e.y);
     }
