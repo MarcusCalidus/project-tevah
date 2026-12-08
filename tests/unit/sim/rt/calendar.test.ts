@@ -20,7 +20,8 @@ import { ACCOUNT, acting, allExplored, member, patchRt, PRAYER, PREPARE_RIDICULE
  * next date, whatever the switches; an errand that overran a date, or a talk or comfort under way at
  * it, does not move the date; only a member with no way home puts a coming home off; what is switched
  * off after the call is not held and counts as not held; rest counts as kept from the end of a whole
- * rest; from the first date on, rest counts only by rests taken.
+ * rest; from the first date on, rest counts only by rests taken, except that while a date's stay is
+ * called and waits for the last member, rest counts as it did before the date (the review of step 21).
  */
 
 const map = getMap();
@@ -302,16 +303,17 @@ describe('the lead’s decision of 2026-12-08 (third review of step 20): the cal
   const DUE = COMING_HOME_FIRST_SEASON * SEASON_TICKS;
   const NEXT = DUE + COMING_HOME_SEASONS * SEASON_TICKS;
 
-  it('counts the first date’s season as rest neglected when its rest ends after it, and a later date’s as kept meanwhile (rule G, a talk under way at each, rule D)', () => {
+  it('counts the first date’s season, like a later date’s, as rest kept meanwhile when its rest ends after it (rule G, a talk under way at each, rule D)', () => {
     // A talk taken 100 ticks before each of the first two dates: the stay follows when it is over, on
-    // its date's call. The first rest ends in season 12: season 11 counts rest as neglected (from the
-    // first date on, rest counts only by rests taken). The second ends in season 24: season 23 counts as
-    // kept, from the whole rest of the first. Neither date moved.
+    // its date's call. The first rest ends in season 12, the second in season 24. While a date's stay
+    // is called and waits for the last member, rest counts as it did before the date: season 11 by the
+    // switch (on), season 23 from the whole rest of the first (the lead's decision of 2026-12-08, the
+    // review of step 21: both alike; step 20 counted season 11 as neglected). Neither date moved.
     const talk = (s: RtState) => acting(patchRt(s, { disagreement: { a: 'noah', b: 'japheth', variant: 0 } }), { type: 'talk' });
     const { watch, changes } = course(household(SEED), NEXT + 2 * SEASON_TICKS, (s) => (s.tick === DUE - 100 || s.tick === NEXT - 100 ? talk(s) : s));
     expect(watch.evenings).toEqual([0, DUE + 200, NEXT + 200]);
     expect(watch.rests.map((x) => x.end)).toEqual([DUE + 200 + EVENING_TICKS + REST_TICKS, NEXT + 200 + EVENING_TICKS + REST_TICKS]);
-    expect(watch.restRun.slice(10, 25)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(watch.restRun.slice(10, 25)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(changes.filter(([, x]) => x === 'rest>none').map(([, , due]) => due)).toEqual([23, 35]);
   });
 

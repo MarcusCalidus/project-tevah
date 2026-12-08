@@ -760,9 +760,10 @@ describe('rules section 7 (the lead’s decision of 2026-12-08, third review of 
       [home + STAY, 'none', 23],
     ]);
     expect(events.filter((e) => e.event.id === 'worship').map((e) => e.tick)).toEqual([home, NEXT]);
-    // The evening counts as kept from its call; the first date passed without its rest, which ended
-    // in season 12: season 11 counts rest as neglected, season 12 as kept (rule G).
+    // The evening counts as kept from its call. The stay waited for her and its rest ended in season
+    // 12: season 11 counts rest as it did before the date (by the switch, on: kept), season 12 as kept
+    // from the whole rest (rule G, alike at every date: the lead's decision of 2026-12-08).
     expect(state.worshipNeglect).toBe(0);
-    expect([ends[10], ends[11], ends[12]]).toEqual([0, 1, 0]);
+    expect([ends[10], ends[11], ends[12]]).toEqual([0, 0, 0]);
   });
 });

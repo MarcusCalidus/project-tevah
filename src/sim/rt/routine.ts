@@ -329,10 +329,11 @@ export function routineStep(state: RtState): { readonly state: RtState; readonly
     } else {
       r.stay = 'called';
     }
-    // From the first date on, rest counts only by rests taken (the lead's decision of 2026-12-08):
-    // the first date passing without its rest leaves rest neglected from its season, unless the coming
-    // home is put off (a member cut off from home), while which the seasons count as before.
-    if (r.restKept === null && (r.stay === 'called' || r.stay === 'gathered') && t >= r.callDue && t >= COMING_HOME_FIRST_SEASON * SEASON_TICKS) r.restKept = false;
+    // Rule G, alike at every date (the lead's decision of 2026-12-08, the review of step 21): while a
+    // date's stay is called and waits for the last member, rest goes on counting as it did before the
+    // date (at the first date, by the switch), until the stay is held or given up; from then on by rules
+    // E to G (rest counts as kept from the end of a whole rest, and as neglected when the stay is held
+    // without its rest or not held at all).
   } else if (r.stay === 'evening' && t >= r.ends) {
     // Rest that is taken counts: whether the stay has its rest is settled by the switch now. The
     // evening of the start has no rest stay and leaves rest counted by the switch.
