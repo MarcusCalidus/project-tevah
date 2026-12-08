@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { playRandom } from './random-play.ts';
+
+/*
+ * Step 21, the lead's decision of 2026-12-08 after the review of step 21 (1d ii): in play, with fellers
+ * kept deep in eastern_plain and far_uplands (the land three closed regions can cut off) and every alert
+ * that concerns somebody answered by a recall in its tick, over 45 years: no member is ever in danger.
+ * This file: the reviewer's seeds 1, 2 and 4; the other seeds of the long runs are in fareast-b.test.ts.
+ */
+
+const YEARS = 45;
+const END = YEARS * 4 * SEASON_TICKS;
+
+describe('a recall is the way out, in play (review of step 21, 1d ii): the reviewer’s seeds 1, 2 and 4, fellers kept in the far east, 45 years', () => {
+  it.each([1, 2, 4])('seed %i: no member is ever in danger, nobody steps into a region not open to them, members stand behind closed land and recalled ones cross threatened land', (seed) => {
+    const play = playRandom(seed, YEARS, { farEast: true });
+    expect(play.failures).toEqual([]);
+    expect(play.trespasses).toEqual([]);
+    expect(play.campaign.current.tick).toBe(END);
+    // What the runs cover: members away with no way home over safe land, and alerts that concern them
+    // (24 to 42 a run since the alert's list is who is in danger now: the second review of step 21).
+    expect(play.sealedTicks).toBeGreaterThan(1000);
+    expect(play.alerts.filter((a) => a.concerns).length).toBeGreaterThan(20);
+  });
+});

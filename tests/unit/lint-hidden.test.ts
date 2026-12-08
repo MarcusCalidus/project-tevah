@@ -126,6 +126,11 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
       `export const a = async () => { const { rtEngine } = await import(${SIM}); return rtEngine; };`,
       `import type { RtState } from ${SIM};\nexport type A = RtState;`,
       `import * as sim from ${SIM};\nexport type A = sim.RtTickResult;`,
+      // Step 21: the campaign in real time with its restore points, and what carries it.
+      `import type { RtCampaign } from ${SIM};\nexport type A = RtCampaign;`,
+      `import * as sim from ${SIM};\nexport type A = sim.RtCampaignTickResult;`,
+      `import type { RtLoadResult as L } from ${SIM};\nexport type A = L;`,
+      `import { rtSaves } from ${SIM};\nexport const a = rtSaves.loadRtCampaign;`,
     ])('refuses rtEngine and the state in real time as it refuses newGame: %s', async (code) => {
       for (const path of LAYERS) expect((await hiddenIn(path, code)).length, path).toBeGreaterThan(0);
     });
@@ -133,9 +138,9 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     it('allows rt: the calendar, the geometry, the ways and the id list', async () => {
       const code = [
         `import { rt } from ${SIM};`,
-        `import type { RtPoint, RtEvent, RtAction } from ${SIM};`,
-        'export const a = [rt.SEASON_TICKS, rt.seasonOfTick(0), rt.yearOfTick(0), rt.centreOf(0), rt.hexAt({ x: 0, y: 0 }), rt.buildNetwork, rt.RT_EVENT_IDS];',
-        'export type B = [RtPoint, RtEvent, RtAction];',
+        `import type { RtPoint, RtEvent, RtAction, RtViewAlert, RtRestorePoint } from ${SIM};`,
+        'export const a = [rt.SEASON_TICKS, rt.seasonOfTick(0), rt.yearOfTick(0), rt.centreOf(0), rt.hexAt({ x: 0, y: 0 }), rt.buildNetwork, rt.RT_EVENT_IDS, rt.RECALL_REFUSALS];',
+        'export type B = [RtPoint, RtEvent, RtAction, RtViewAlert, RtRestorePoint];',
       ].join('\n');
       for (const path of LAYERS) expect(await hiddenIn(path, code), path).toEqual([]);
     });

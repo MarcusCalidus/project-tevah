@@ -122,20 +122,28 @@ export { skillStatus, stageStatus } from './api.ts';
 
 // The engine in real time (docs/rtwp-rules.md), beside the season engine until it carries a whole
 // campaign: two frozen objects and the types with the prefix `Rt`. `rtEngine` and the types that hold
-// the state (RtState, RtRegion, RtTickResult, RtActResult) hold the whole state, hidden values
-// included: the interface, the map, the art and the sound may not import them
+// the state (RtState, RtRegion, RtTickResult, RtActResult; step 21: RtCampaign and the results that
+// carry it, RtCampaignTickResult, RtCampaignActResult, RtLoadResult, and `rtSaves`) hold the whole
+// state, hidden values included: the interface, the map, the art and the sound may not import them
 // (tools/eslint-rules/hidden.ts, HOLDERS).
 /**
  * rt: the calendar (TICKS_PER_SECOND, SEASON_TICKS, seasonIndexOf, seasonOfTick, yearOfTick,
  * ticksIntoSeason, endsSeason), the ground (centreOf, hexAt, distanceMm), the ways (buildNetwork,
  * wayHome, wayBetween, wayTicks) and the engine's id lists (RT_EVENT_IDS, ROLES, MEMBER_DOINGS,
  * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS, FOCUS_REFUSALS, ORDER_KINDS, ORDER_STAGES, ORDER_WAITS,
- * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS). Nothing in it holds
- * or advances a state.
+ * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS, ROLE_NOTES,
+ * RECALL_REFUSALS). Nothing in it holds or advances a state.
  * rtEngine: newRtGame(seed), tick(state), act(state, action), checkOrder(state, member, order),
- * view(state). RtView, the view, holds no hidden value and may be read by every layer.
+ * checkRole(state, member, role, zone), view(state); step 21: newRtCampaign(seed),
+ * tickCampaign(campaign), actCampaign(campaign, action), returnTo(campaign, point),
+ * returnYears(campaign). RtView, the view, holds no hidden value and may be read by every layer; it
+ * has the open alerts (RtViewAlert).
+ * rtSaves (step 21): serializeRtCampaign(campaign), loadRtCampaign(text); apart from rtEngine because
+ * reading an old save runs through the season engine's loader (src/sim/rt/saves.ts).
  */
 export { rt, rtEngine } from './rt/index.ts';
+export { rtSaves } from './rt/saves.ts';
+export type { RtLoadResult } from './rt/saves.ts';
 export type {
   RtState,
   RtMember,
@@ -148,7 +156,9 @@ export type {
   RtViewMember,
   RtViewOrder,
   RtViewRoutine,
+  RtViewAlert,
   RtRegion,
+  RtAlert,
   RtEvent,
   RtAction,
   RtOrder,
@@ -156,10 +166,16 @@ export type {
   RtWorship,
   RtRoutine,
   RtGathering,
+  RtCampaign,
+  RtCampaignTickResult,
+  RtCampaignActResult,
+  RtRestorePoint,
+  RtSuggestion,
   ActRefusal as RtActRefusal,
   ActResult as RtActResult,
   TickResult as RtTickResult,
   OrderCheck as RtOrderCheck,
+  RoleCheck as RtRoleCheck,
   Point as RtPoint,
   Network as RtNetwork,
   RegionLike as RtRegionLike,
@@ -175,9 +191,11 @@ export type {
   OrderWait as RtOrderWait,
   OrderRefusal as RtOrderRefusal,
   OrderNote as RtOrderNote,
+  RoleNote as RtRoleNote,
   StayStage as RtStayStage,
   GatheringStage as RtGatheringStage,
   RoutineRefusal as RtRoutineRefusal,
+  RecallRefusal as RtRecallRefusal,
 } from './rt/index.ts';
 
 // Reference strategy and fixtures.

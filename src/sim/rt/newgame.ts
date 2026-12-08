@@ -10,7 +10,7 @@ import type { RtRegion, RtRoutine, RtState } from './types.ts';
  * it: an `unsafe` region turns safe at the end of the same season; a `threatened` one gets its whole
  * window, as if its alert had come at the end of the season before (rules sections 11 and 18).
  */
-function regionOf(r: RegionState, season: number): RtRegion {
+export function regionOf(r: RegionState, season: number): RtRegion {
   const changeAt = r.status === 'unsafe' ? r.safeAfter : r.status === 'threatened' ? season - 1 + THREAT_WINDOW_SEASONS : -1;
   return { id: r.id, status: r.status, changeAt, named: r.named };
 }
@@ -25,7 +25,7 @@ function regionOf(r: RegionState, season: number): RtRegion {
  * by the rest taken. The next coming home on the calendar is due at the start of the `fallow` season
  * of year 3.
  */
-function firstRoutine(nextTopic: number): RtRoutine {
+export function firstRoutine(nextTopic: number): RtRoutine {
   return {
     rotation: [],
     next: 0,
@@ -77,6 +77,8 @@ export function newRtGame(seed: number): RtState {
       order: null,
       repairs: [],
       lastWarnSeason: g.lastWarnTurn,
+      consent: [],
+      recall: null,
     })),
     stock: g.stock,
     tools: g.tools,
@@ -85,6 +87,8 @@ export function newRtGame(seed: number): RtState {
     fields: g.fields.map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: 0, bundled: 0 })),
     explored: g.explored,
     regions: g.regions.map((r) => regionOf(r, season)),
+    // Tier 1's new game has no region threatened, so no alert is open.
+    alerts: [],
     violence: g.violence,
     namedEvents: g.namedEvents,
     unity: g.unity,

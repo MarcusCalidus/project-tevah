@@ -306,8 +306,9 @@ export type EventId = (typeof EVENT_IDS)[number];
  * Events of the engine in real time (docs/rtwp-rules.md) that the season engine tells as report
  * entries instead, or does not tell. Kept apart from EVENT_IDS so that the season engine's list, and
  * the texts and tests built on it, stay as they are until the season engine is removed. Parameters:
- * - region_threatened {region}; region_unsafe {region}; region_safe {region}: a region changed its
- *   state at a season's end (rules section 11).
+ * - region_threatened {region, concerns}: a region became threatened at a season's end, and whether
+ *   its alert concerns a member (step 21, rules section 11; the members are in the view's alerts);
+ *   region_unsafe {region}; region_safe {region}: a region changed its state at a season's end.
  * - stage_finished {stage}; section_passed {section}: a stage reached its amount, a design section
  *   passed its check (rules section 10). design_needed {stage, section}: the current stage began to
  *   wait for a design section that is not set; `section` is the first one missing (also at a
@@ -362,7 +363,8 @@ export type RoleId = (typeof ROLES)[number];
  * - Step 20, the household at home (rules section 7): `worship`: at the family's worship evening;
  *   `rest`: resting at home after it; `talk`: one of the two couples sitting together to talk a
  *   disagreement through; `comfort`: the family together after Lamech's death.
- * Step 21 adds the recall.
+ * - Step 21, the recall (rules sections 6 and 11): `hurry_home`: a recalled member hurrying home; at
+ *   home a recalled member is `idle` with the reason `recalled`.
  */
 export const MEMBER_DOINGS = Object.freeze([
   'idle',
@@ -386,6 +388,7 @@ export const MEMBER_DOINGS = Object.freeze([
   'rest',
   'talk',
   'comfort',
+  'hurry_home',
 ] as const);
 export type DoingId = (typeof MEMBER_DOINGS)[number];
 
@@ -394,9 +397,10 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  * role's loop than the first (a feller who hauls because no timber is left: `no_timber`).
  * - `no_role`: no role; the member stays at home.
  * - `no_way`: no way leads to the place of work, or a load cannot be brought in from where they are.
- * - `no_way_out`: on a stretch whose both ends lie in land closed to the member (a region they were
- *   inside of when it became threatened, and are still inside of now that it is unsafe): they stand
- *   where they are. Step 21's safety check fails the season before a player can see it.
+ * - Step 21, `cut_off` (rules section 11): the member cannot come home without crossing land that is
+ *   `threatened` or `unsafe`; they wait where they are, in safety (working on if their work is
+ *   there), and come home unasked when a way is open. One rule for every walk that has no way home:
+ *   the role's, an errand's, coming home for the family, a talk or comfort, and a recall.
  * - `zone_unsafe`, `zone_threatened`: the zone's land lies in a region that is `unsafe`, or
  *   `threatened` while the member is not there; the member waits at home.
  * - `no_timber`: no standing timber left in a feller's zone; `no_pile`: no pile a hauler can fetch from.
@@ -411,11 +415,12 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  *   called home for its worship evening or its rest, and the member walks home or waits there for
  *   the others; `talk_called`: the two couples are called home to talk a disagreement through;
  *   `comfort_called`: the family is called home to comfort one another.
+ * - Step 21, `recalled` (rules section 6): recalled, the member waits at home (or hurries there, as
+ *   `hurry_home`) until the region they left is safe again or the player gives a role or an order.
  */
 export const IDLE_REASONS = Object.freeze([
   'no_role',
   'no_way',
-  'no_way_out',
   'zone_unsafe',
   'zone_threatened',
   'no_timber',
@@ -434,6 +439,8 @@ export const IDLE_REASONS = Object.freeze([
   'called_home',
   'talk_called',
   'comfort_called',
+  'cut_off',
+  'recalled',
 ] as const);
 export type WhyId = (typeof IDLE_REASONS)[number];
 
@@ -452,8 +459,8 @@ export type LoadCargo = (typeof LOAD_CARGOS)[number];
  *   that works at the building ground or at home.
  * - `zone_empty`: no land of the fitting kind lies within the zone's reach; `unexplored`: all of it
  *   is unexplored; `region_unsafe`: all that is explored lies in an `unsafe` region;
- *   `region_threatened`: all that is left lies in a `threatened` region the member is not in (step 21
- *   lets the interface ask and accept it).
+ *   `region_threatened`: all that is left lies in a `threatened` region the member is not in, and the
+ *   player's yes was not given with it (`confirmed`, step 21): the interface asks first.
  */
 export const ROLE_REFUSALS = Object.freeze([
   'invalid_value',
@@ -476,7 +483,7 @@ export type RoleRefusal = (typeof ROLE_REFUSALS)[number];
 export const FOCUS_REFUSALS = Object.freeze(['invalid_value', 'already_learned', 'earlier_skill_missing'] as const);
 export type FocusRefusal = (typeof FOCUS_REFUSALS)[number];
 
-/** docs/rtwp-rules.md section 6: the direct orders. The recall comes with step 21. */
+/** docs/rtwp-rules.md section 6: the direct orders. The recall is an action of its own (`recall`, step 21), not an order. */
 export const ORDER_KINDS = Object.freeze(['warn', 'visit_smith', 'explore'] as const);
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
@@ -513,8 +520,10 @@ export type OrderWait = (typeof ORDER_WAITS)[number];
  * - `water`: an `explore` point in water; `deep_unexplored`: an `explore` point with no explored land
  *   within one hex of it.
  * - `unexplored`: the settlement is not explored; `region_unsafe`, `region_threatened`: the place lies
- *   in an `unsafe` region, or in a `threatened` one (step 21 lets the interface ask and accept it);
- *   `no_way`: no way leads there from where the member is.
+ *   in an `unsafe` region, or in a `threatened` one and the player's yes was not given with the order
+ *   (`confirmed`, step 21: `checkOrder` gives the note `region_threatened`, and the interface asks);
+ *   `no_way`: no way leads there from where the member is (into a threatened place: with its region
+ *   opened for the member).
  */
 export const ORDER_REFUSALS = Object.freeze([
   'invalid_value',
@@ -534,10 +543,32 @@ export type OrderRefusal = (typeof ORDER_REFUSALS)[number];
 /**
  * docs/rtwp-rules.md section 6 (decision 64): what the game says before it takes an order that is
  * possible. `several_warners`: a member is sent to warn while another member is on that errand or
- * has warned in the same season, and the household is not prepared for ridicule.
+ * has warned in the same season, and the household is not prepared for ridicule. Step 21,
+ * `region_threatened` (rules sections 5 and 6): the place lies in a `threatened` region the member is
+ * not in; the interface asks, and the order is taken only with the player's yes (`confirmed`).
  */
-export const ORDER_NOTES = Object.freeze(['several_warners'] as const);
+export const ORDER_NOTES = Object.freeze(['several_warners', 'region_threatened'] as const);
 export type OrderNote = (typeof ORDER_NOTES)[number];
+
+/**
+ * docs/rtwp-rules.md sections 4 and 5, step 21: what the game says before it takes a role or a zone
+ * that is possible (`checkRole`). `region_threatened`: all the land the zone takes in lies in a
+ * `threatened` region the member is not in; the interface asks, and the role or zone is taken only
+ * with the player's yes (`confirmed`).
+ */
+export const ROLE_NOTES = Object.freeze(['region_threatened'] as const);
+export type RoleNote = (typeof ROLE_NOTES)[number];
+
+/**
+ * docs/rtwp-rules.md sections 6 and 11, step 21: why a recall is refused.
+ * - `invalid_value`: neither members nor a region named, or both; an unknown member or region; a
+ *   member named twice.
+ * - `no_alert`: a region with no open alert, or whose alert concerns nobody.
+ * - `at_home`: every member named (or every member the alert concerns) is at home and holds no yes
+ *   for a `threatened` region: nobody to bring home.
+ */
+export const RECALL_REFUSALS = Object.freeze(['invalid_value', 'no_alert', 'at_home'] as const);
+export type RecallRefusal = (typeof RECALL_REFUSALS)[number];
 
 /**
  * docs/rtwp-rules.md section 7: where the household's coming home stands.
@@ -553,9 +584,11 @@ export type StayStage = (typeof STAY_STAGES)[number];
 /**
  * docs/rtwp-rules.md section 7: where talking a disagreement through, or comforting one another,
  * stands once taken: `called` (coming home), `together` (sitting together at home), `done` (comfort
- * only: it was taken and can be taken no more).
+ * only: it was taken and can be taken no more). Step 21 (rules section 11): `put_off`: a member it
+ * calls is cut off from home; nobody is called or held, and it is called again once every member it
+ * calls has a way home.
  */
-export const GATHERING_STAGES = Object.freeze(['called', 'together', 'done'] as const);
+export const GATHERING_STAGES = Object.freeze(['called', 'together', 'done', 'put_off'] as const);
 export type GatheringStage = (typeof GATHERING_STAGES)[number];
 
 /**

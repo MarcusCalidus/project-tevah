@@ -12,7 +12,7 @@ import { loadSize } from './labour.ts';
 import { wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
-import { networkFor, openAt, targetOf } from './walk.ts';
+import { networkFor, openFor, targetOf } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
 import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 
@@ -24,8 +24,8 @@ import { hexOfMember, tarGroups, withinReach, zoneLand } from './zones.ts';
 
 /** The work done at a place in a tick. */
 export type WorkDoing = 'fell' | 'hew' | 'join' | 'gather_tar' | 'boil_tar' | 'coat' | 'sow' | 'tend' | 'reap' | 'store';
-/** What a member walks for. */
-export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand';
+/** What a member walks for (step 21: `hurry_home`, recalled). */
+export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand' | 'hurry_home';
 /** What a member does at a place that is no work (step 20): warning at a settlement, the family's time together at home. */
 export type StayDoing = 'warn' | 'worship' | 'rest' | 'talk' | 'comfort';
 
@@ -55,15 +55,16 @@ function zoneState(w: Working) {
 
 /**
  * Whether a member's own hex is land of the zone, without working the whole zone out: within the
- * reach, explored, and in a region that is neither `unsafe` nor `threatened` unless it is theirs. A
- * quick test for the member who goes on working where they stand.
+ * reach, explored, and in a region that is neither `unsafe` nor `threatened` unless it is opened for
+ * them (theirs, or one they were sent into). A quick test for the member who goes on working where
+ * they stand.
  */
-function standsInZone(w: Working, hex: number, kind: 'wood' | 'tar', point: Point): boolean {
+function standsInZone(w: Working, m: WorkingMember, hex: number, kind: 'wood' | 'tar', point: Point): boolean {
   const map = getMap();
   const h = map.hexes[hex];
   if (!h || w.explored[hex] !== 1) return false;
   const status = w.status[h.region];
-  if (status === 'unsafe' || (status === 'threatened' && !openAt(w, hex).includes(h.region))) return false;
+  if (status === 'unsafe' || (status === 'threatened' && !openFor(w, m).includes(h.region))) return false;
   if (kind === 'wood') return h.terrain === 'forest' && withinReach(hex, point, WOOD_ZONE_REACH_MM);
   const group = tarGroups().find((g) => g.includes(hex));
   return group !== undefined && group.some((p) => withinReach(p, point, TAR_ZONE_REACH_MM));
@@ -262,8 +263,8 @@ export function decide(w: Working, m: WorkingMember): Step {
 function feller(w: Working, m: WorkingMember, here: number): Step {
   const point = m.zone;
   if (!point) return idle('no_timber');
-  if (standsInZone(w, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
-  const zone = zoneLand(zoneState(w), 'wood', point, openAt(w, here));
+  if (standsInZone(w, m, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
+  const zone = zoneLand(zoneState(w), 'wood', point, openFor(w, m));
   if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_timber');
   if (zone.shortfall) return lastLine(m, 'no_timber');
   const timber = zone.land.filter((h) => (w.timber[h] ?? 0) > PRODUCED_MIN);
@@ -279,7 +280,7 @@ function feller(w: Working, m: WorkingMember, here: number): Step {
 function hauler(w: Working, m: WorkingMember, here: number): Step {
   let within: readonly number[] | null = null;
   if (m.zone) {
-    const zone = zoneLand(zoneState(w), 'piles', m.zone, openAt(w, here));
+    const zone = zoneLand(zoneState(w), 'piles', m.zone, openFor(w, m));
     if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_pile');
     within = zone.land;
   }
@@ -290,8 +291,8 @@ function hauler(w: Working, m: WorkingMember, here: number): Step {
 function tarGatherer(w: Working, m: WorkingMember, here: number): Step {
   const point = m.zone;
   if (!point) return idle('no_way');
-  if (standsInZone(w, here, 'tar', point)) return work('gather_tar');
-  const zone = zoneLand(zoneState(w), 'tar', point, openAt(w, here));
+  if (standsInZone(w, m, here, 'tar', point)) return work('gather_tar');
+  const zone = zoneLand(zoneState(w), 'tar', point, openFor(w, m));
   if (zone.shortfall) return shortfallStep(zone.shortfall, 'no_way');
   const nearest = nearestByWay(w, m, here, zone.land);
   return nearest === null ? idle('no_way') : go(nearest, 'walk_to_work');
@@ -367,12 +368,16 @@ export function cropLeft(w: Working, f: RtField): number {
  * In `fallow`, or when the fields need nothing: carry in what is bundled, then store if that is
  * possible, otherwise hew at the building ground, otherwise wait. In `fallow` no walk is begun that
  * could not be back at the fields when `sowing` begins, and the farmer goes to them in time.
+ * Step 21: the season's work belongs to its season. A farmer sets out only for a field whose work can
+ * begin before the season ends (the walk there takes fewer ticks than are left of it); when no field of
+ * the zone can be reached in time, the fields need nothing in this season. A farmer on the way decides
+ * anew at a season's first tick (members.ts).
  */
 function farmer(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
   const point = m.zone;
   if (!point) return idle('fields_need_nothing');
-  const zone = zoneLand(zoneState(w), 'fields', point, openAt(w, here));
+  const zone = zoneLand(zoneState(w), 'fields', point, openFor(w, m));
   if (zone.shortfall) return shortfallStep(zone.shortfall, 'fields_need_nothing');
   const fields = zone.land.map((h) => fieldAt(w, h)).filter((f): f is RtField => f !== undefined);
   const nearestOf = (list: readonly RtField[]) => nearestByWay(w, m, here, list.map((f) => f.hex));
@@ -383,7 +388,9 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   };
   const workAt = (list: readonly RtField[], doing: 'sow' | 'tend' | 'reap'): Step | null => {
     if (list.some((f) => f.hex === here)) return work(doing);
-    const target = nearestOf(list);
+    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+    const inTime = list.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) < left);
+    const target = nearestOf(inTime);
     return target === null ? null : go(target, 'walk_to_work');
   };
   const season = seasonOfTick(w.base.tick);
