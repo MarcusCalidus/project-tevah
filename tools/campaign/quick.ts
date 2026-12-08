@@ -1,7 +1,6 @@
-import { referenceTurn } from '../../src/sim/index.ts';
+import type { CampaignDriver } from './driver.ts';
 import { playRun } from './run.ts';
-import { strategyByName } from './strategies.ts';
-import type { Strategy } from './strategies.ts';
+import { SEASON_DRIVER } from './season-driver.ts';
 import type { RunRecord } from './types.ts';
 
 export interface QuickCheck {
@@ -16,40 +15,24 @@ export interface QuickOptions {
   readonly maxYear: number;
   readonly turnLimit: number;
   readonly play: typeof playRun;
+  /** The engine and its strategies. */
+  readonly driver: CampaignDriver;
 }
 
-export const QUICK_DEFAULTS: QuickOptions = { seeds: [1, 2, 3], maxYear: 60, turnLimit: 400, play: playRun };
+export const QUICK_DEFAULTS: QuickOptions = { seeds: [1, 2, 3], maxYear: 60, turnLimit: 400, play: playRun, driver: SEASON_DRIVER };
 
-function strategy(name: string) {
-  const s = strategyByName(name);
-  if (!s) throw new Error(`unknown strategy ${name}`);
-  return s;
-}
-
-/**
- * Too few farmers: the reference plan with all but one farm order turned into staying at home. The larder runs out
- * and the season fails with `food_out`. (One farmer fewer per field, `farmers: -1`, no longer starves a household on
- * the fixed seeds, and neglecting worship or rest ends in `unity_lost` before the larder is empty; hence this
- * plan edit.) Defined here and not in the list of strategies, so that the reports keep their list.
- */
-export const FARM_ORDERS_KEPT = 1;
-const tooFewFarmers: Strategy = {
-  name: 'too_few_farmers',
-  description: 'Only one farm order a season, the other farmers stay at home: the larder runs out (a check of the quick mode).',
-  options: {},
-  act(campaign) {
-    const turn = referenceTurn(campaign.current);
-    let farms = 0;
-    const orders = Object.fromEntries(Object.entries(turn.plan.orders).filter(([, order]) => order?.task !== 'farm' || farms++ < FARM_ORDERS_KEPT));
-    return { design: turn.design, plan: { ...turn.plan, orders } };
-  },
-};
+export { FARM_ORDERS_KEPT } from './season-driver.ts';
 
 const count = (runs: readonly RunRecord[], kind: 'member_in_danger' | 'design_mismatch' | 'food_out'): number => runs.reduce((sum, r) => sum + r.failureCounts[kind], 0);
 
 /** The checks of `--quick`: one result per check. */
 export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
   const o = { ...QUICK_DEFAULTS, ...options };
+  const strategy = (name: string) => {
+    const s = o.driver.byName(name);
+    if (!s) throw new Error(`unknown strategy ${name}`);
+    return s;
+  };
   const play = (name: string) => o.seeds.map((seed) => o.play(strategy(name), seed, o.turnLimit));
   const reference = play('reference');
   const careless = play('careless_design');
@@ -105,7 +88,7 @@ export function quickChecks(options: Partial<QuickOptions> = {}): QuickCheck[] {
     detail: o.seeds.map((seed, i) => `seed ${seed}: ${visits[i]} visits, never_smith turn ${neverSmith[i]?.record.finishTurn} against ${refRecords[i]?.finishTurn}`).join('; '),
   });
 
-  const farmers = o.seeds.map((seed) => o.play(tooFewFarmers, seed, o.turnLimit).record);
+  const farmers = o.seeds.map((seed) => o.play(strategy('too_few_farmers'), seed, o.turnLimit).record);
   checks.push({
     name: 'too few farmers produce a food_out',
     ok: count(farmers, 'food_out') > 0,

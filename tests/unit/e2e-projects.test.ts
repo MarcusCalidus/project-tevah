@@ -60,6 +60,10 @@ describe('which browser spec runs in which project', () => {
     }
   });
 
+  it('runs the controller of the game in real time (step 28) on the desktop only: it tests the controller, not a layout', () => {
+    expect(projectsOf('rt-controller.spec.ts')).toEqual(['desktop']);
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);

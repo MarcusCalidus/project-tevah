@@ -1,206 +1,71 @@
-import {
-  FAILURES,
-  MEMBERS,
-  STAGES,
-  changeDesign,
-  checkOrder,
-  endSeason,
-  forecast,
-  newCampaign,
-  restartSeason,
-  returnToYear,
-  serializeCampaign,
-  stageStatus,
-  unityWord,
-  yearOf,
-} from '../../src/sim/index.ts';
-import type { Campaign, FailureId, GameState, ReferenceTurn, SectionId, StageId, SeasonPlan } from '../../src/sim/index.ts';
-import { recoveryAction } from './strategies.ts';
+import { FAILURES, STAGES } from '../../src/sim/index.ts';
+import type { FailureId } from '../../src/sim/index.ts';
+import type { RunDriver, RunResult } from './driver.ts';
+import { seasonRunDriver } from './season-driver.ts';
 import type { Strategy } from './strategies.ts';
-import { emptyTasks, toBands } from './stats.ts';
-import type { FailureRecord, RefusalRecord, RunRecord, SeasonRecord, Stocks } from './types.ts';
+import { toBands } from './stats.ts';
+import type { AnyUnitRecord, FailureRecord, RefusalRecord, RunRecord } from './types.ts';
 
 export const DEFAULT_TURN_LIMIT = 400;
 
-export interface RunResult {
-  readonly record: RunRecord;
-  /** The campaign at the end of the run, for the determinism check. */
-  readonly campaign: Campaign;
-  readonly serialized: string;
-}
-
-interface Played {
-  readonly ok: true;
-  readonly campaign: Campaign;
-  readonly season: SeasonRecord;
-}
-interface NotPlayed {
-  readonly ok: false;
-  readonly kind: FailureId;
-  readonly section: SectionId | undefined;
-}
-/** The simulation refused the season without a failure: the campaign is complete. Recorded as what it is. */
-interface Refused {
-  readonly ok: false;
-  readonly refusal: 'campaign_complete';
-}
-
-function stocksOf(state: GameState): Stocks {
-  return {
-    logsPiles: state.piles.reduce((sum, p) => sum + p.logs, 0),
-    logsSite: state.stock.logs,
-    beams: state.stock.beams,
-    rawTarPiles: state.piles.reduce((sum, p) => sum + p.rawTar, 0),
-    rawTarSite: state.stock.rawTar,
-    pitch: state.stock.pitch,
-    larder: state.stock.larder,
-    stores: state.stock.stores,
-  };
-}
-
-function stageSets(state: GameState): { started: StageId[]; finished: StageId[] } {
-  const status = stageStatus(state);
-  return {
-    started: status.filter((s) => s.built > 0).map((s) => s.stage),
-    finished: status.filter((s) => s.finished).map((s) => s.stage),
-  };
-}
-
-/** Plays one season: the design changes, then the plan. Records the season when it resolves. */
-export function playAction(campaign: Campaign, action: ReferenceTurn): Played | NotPlayed | Refused {
-  let c = campaign;
-  for (const change of action.design) {
-    const result = changeDesign(c, change.section, change.values);
-    if (result.ok) c = result.campaign;
-  }
-  const before = c.current;
-  const plan: SeasonPlan = action.plan;
-  const short = forecast(before, plan).foodSeasons < 2;
-  const result = endSeason(c, plan);
-  if (!result.ok) {
-    if ('failure' in result) {
-      const section = result.failure.params.section;
-      return { ok: false, kind: result.failure.id, section: typeof section === 'string' ? (section as SectionId) : undefined };
-    }
-    return { ok: false, refusal: result.refusal };
-  }
-  const after = result.campaign.current;
-  const refused = new Set(result.report.filter((r) => r.id === 'order_refused').map((r) => r.params.member));
-  const tasks = emptyTasks();
-  let maxHaulCost = 0;
-  for (const member of MEMBERS) {
-    const order = plan.orders[member];
-    tasks[!order || refused.has(member) ? 'stay' : order.task] += 1;
-    if (order?.task === 'haul' && !refused.has(member)) {
-      const check = checkOrder(before, member, order);
-      if (check.ok) maxHaulCost = Math.max(maxHaulCost, check.cost);
-    }
-  }
-  const was = stageSets(before);
-  const now = stageSets(after);
-  const season: SeasonRecord = {
-    turn: before.turn,
-    tasks,
-    stocks: stocksOf(after),
-    unity: unityWord(after),
-    regionsThreatened: after.regions.filter((r) => r.status === 'threatened').length,
-    regionsUnsafe: after.regions.filter((r) => r.status === 'unsafe').length,
-    maxHaulCost,
-    larderShort: short,
-    started: now.started.filter((s) => !was.started.includes(s)),
-    finished: now.finished.filter((s) => !was.finished.includes(s)),
-    learned: after.learned.filter((s) => !before.learned.includes(s)),
-  };
-  return { ok: true, campaign: result.campaign, season };
-}
+// The functions that play one unit of the season engine live in the season driver; the tests import this one from here.
+export { playAction } from './season-driver.ts';
+export type { RunResult } from './driver.ts';
 
 function emptyCounts(): Record<FailureId, number> {
   return Object.fromEntries(FAILURES.map((f) => [f, 0])) as Record<FailureId, number>;
 }
 
 /**
- * Plays one seeded campaign with a strategy. On a failure the season is restarted and played as
- * the reference would (with the failed design section as commanded); if that fails too, the run
- * returns to the start of the year once and plays the reference until it is past the failed
- * turn; if that fails, the run is stuck. A run also stops at the turn limit.
+ * Plays one seeded campaign through a driver and records it: the failures, the refusals, the stages, the skills and the
+ * five-year bands. Names no engine. A season `Strategy` is accepted as it always was and is wrapped in the season driver.
  */
-export function playRun(strategy: Strategy, seed: number, turnLimit: number = DEFAULT_TURN_LIMIT): RunResult {
-  let campaign = newCampaign(seed);
-  let seasons: SeasonRecord[] = [];
+export function playRun(driver: RunDriver | Strategy, seed: number, turnLimit: number = DEFAULT_TURN_LIMIT): RunResult {
+  const run = 'open' in driver ? driver : seasonRunDriver(driver);
+  const session = run.open(seed, turnLimit);
+  let units: AnyUnitRecord[] = [];
   const failures: FailureRecord[] = [];
   const refusals: RefusalRecord[] = [];
-  let correctedUntil = -1;
-  let returnedAt = -1;
   let stuck: RunRecord['stuck'] = null;
-  let attempts = 0;
-  const maxAttempts = turnLimit * 8 + 100;
-
-  while (!campaign.current.complete && campaign.current.turn < turnLimit && stuck === null) {
-    if (++attempts > maxAttempts) {
-      stuck = { kind: failures[failures.length - 1]?.kind ?? 'unity_lost', turn: campaign.current.turn };
-      break;
-    }
-    const turn = campaign.current.turn;
-    const corrected = turn <= correctedUntil;
-    let played = playAction(campaign, corrected ? recoveryAction(campaign, null) : strategy.act(campaign));
-    if (!played.ok && 'refusal' in played) {
-      refusals.push({ turn, reason: played.refusal });
-      break;
-    }
-    if (!played.ok) {
-      failures.push({ turn, kind: played.kind, step: 'plan' });
-      const restarted = restartSeason(campaign);
-      played = playAction(restarted, recoveryAction(restarted, played));
-      if (!played.ok && 'refusal' in played) {
-        refusals.push({ turn, reason: played.refusal });
-        break;
-      }
-      if (!played.ok) {
-        failures.push({ turn, kind: played.kind, step: 'restart' });
-        if (returnedAt === turn) {
-          stuck = { kind: played.kind, turn };
-        } else {
-          const back = returnToYear(campaign, yearOf(turn));
-          if (back === null) stuck = { kind: played.kind, turn };
-          else {
-            campaign = back;
-            seasons = seasons.filter((s) => s.turn < back.current.turn);
-            correctedUntil = turn;
-            returnedAt = turn;
-          }
-        }
-        continue;
-      }
-    }
-    campaign = played.campaign;
-    seasons.push(played.season);
+  for (;;) {
+    const step = session.advance();
+    failures.push(...step.failures);
+    const rollbackTo = step.rollbackTo;
+    if (rollbackTo !== null) units = units.filter((u) => u.turn < rollbackTo);
+    if (step.unit) units.push(step.unit);
+    if (step.refusal) refusals.push(step.refusal);
+    if (step.stuck) stuck = step.stuck;
+    if (step.status !== 'playing') break;
   }
 
-  const completed = campaign.current.complete;
-  const finishTurn = campaign.current.turn;
+  const completed = session.completed();
+  const finish = session.position();
   const stages: RunRecord['stages'] = {};
   for (const stage of STAGES) {
-    const started = seasons.find((s) => s.started.includes(stage));
-    const finished = seasons.find((s) => s.finished.includes(stage));
+    const started = units.find((s) => s.started.includes(stage));
+    const finished = units.find((s) => s.finished.includes(stage));
     if (started || finished) stages[stage] = { started: started?.turn ?? null, finished: finished?.turn ?? null };
   }
   const failureCounts = emptyCounts();
   for (const f of failures) failureCounts[f.kind] += 1;
   const record: RunRecord = {
-    strategy: strategy.name,
+    strategy: run.name,
     seed,
     completed,
     stopReason: completed ? 'complete' : refusals.length > 0 ? 'refused' : stuck ? 'stuck' : 'turn_limit',
     stuck,
-    finishTurn,
-    finishYear: yearOf(Math.max(0, finishTurn - 1)),
+    finishTurn: finish.turn,
+    finishYear: finish.year,
     failures,
     refusals,
     failureCounts,
     stages,
-    skills: seasons.flatMap((s) => s.learned.map((skill) => ({ skill, turn: s.turn }))),
-    larderShortTurns: seasons.filter((s) => s.larderShort).map((s) => s.turn),
-    bands: toBands(seasons),
+    skills: units.flatMap((s) => s.learned.map((skill) => ({ skill, turn: s.turn }))),
+    larderShortTurns: units.filter((s) => s.larderShort).map((s) => s.turn),
+    bands: toBands(units),
   };
-  return { record, campaign, serialized: serializeCampaign(campaign) };
+  // An engine's own part of the run follows the shared record (the season engine has none: its records keep their bytes).
+  const own = session.own?.();
+  if (own) return { record: { ...record, rt: own }, serialized: session.serialize() };
+  return { record, serialized: session.serialize() };
 }

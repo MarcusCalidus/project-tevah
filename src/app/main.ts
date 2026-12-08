@@ -22,6 +22,7 @@ import { mountShell } from '../ui/shell.ts';
 import { withDesignMismatch, withRefusals } from './forced-failure.ts';
 import { settleFonts } from './fonts.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
+import { startRt } from './rt/page.ts';
 import './style.css';
 
 /**
@@ -50,6 +51,12 @@ function optionsStorage(): OptionsStorage | undefined {
  * opens the design screen first; `still=1`, `quality=`, `hex=` and `zoom=` go to the map.
  */
 async function start(app: HTMLElement): Promise<void> {
+  // `?rt=1`: the game in real time on a bare screen (src/app/rt/page.ts), started only then; without it nothing below changes.
+  // Imported statically: a chunk of its own would make the published and the test build differ in two scripts (two-builds.test.ts).
+  if (hooks.rt) {
+    await startRt(app, hooks, optionsStorage);
+    return;
+  }
   // The typefaces are asked for at once and settled before anything is drawn (src/app/fonts.ts), so that no text changes face in view.
   const fonts = settleFonts();
   // The sound: one audio object, made now; it makes no AudioContext and no sound until the player's first tap, click or key press.
@@ -124,6 +131,7 @@ async function start(app: HTMLElement): Promise<void> {
       const view: MapView = mountMap(container, {
         quality: mapHooks.quality ?? 'auto',
         still: mapHooks.still,
+        turn: mapHooks.turn,
         start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
       });
       // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).

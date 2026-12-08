@@ -1,0 +1,502 @@
+import { SOWN_MAX, STORES_TARGET } from '../data/food.ts';
+import { PRODUCED_MIN } from '../data/household.ts';
+import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
+import { FIELD_CARE_FACTOR } from '../data/skills.ts';
+import { STAGE_DEFS } from '../data/stages.ts';
+import type { Cargo, DoingId, MaterialId, RoleId, WhyId } from '../ids.ts';
+import { getMap } from '../mapgen.ts';
+import { fieldAt, pileAmount } from './draft.ts';
+import type { Working, WorkingMember } from './draft.ts';
+import type { Point } from './geometry.ts';
+import { loadSize } from './labour.ts';
+import { lineHexes } from './line.ts';
+import { entryCost, wayBetween, wayTicks } from './network.ts';
+import { seasonOfTick, ticksIntoSeason } from './time.ts';
+import type { RtClaim, RtField } from './types.ts';
+import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
+import { currentOf, factsOf, isFinished } from './stages.ts';
+import { fittingLand, hexOfMember, tarGroups, withinReach, zoneKindOf, zoneLand } from './zones.ts';
+
+/*
+ * Rules section 5: what a member does without being told. A member at a place decides the next step
+ * from their role's loop: the first line that is possible is done. A decision is a step, which
+ * members.ts carries out.
+ */
+
+/** The work done at a place in a tick. */
+export type WorkDoing = 'fell' | 'hew' | 'join' | 'gather_tar' | 'boil_tar' | 'coat' | 'sow' | 'tend' | 'reap' | 'store';
+/** What a member walks for (step 21: `hurry_home`, recalled). */
+export type WalkDoing = 'walk_home' | 'walk_to_work' | 'walk_to_pile' | 'carry' | 'walk_to_errand' | 'hurry_home';
+/** What a member does at a place that is no work (step 20): warning at a settlement, the family's time together at home. */
+export type StayDoing = 'warn' | 'worship' | 'rest' | 'talk' | 'comfort';
+
+/**
+ * A member's next step:
+ * - `work`: work at the place where they stand, this tick;
+ * - `go`: walk to `target` (with `claim`, the load a hauler speaks for on setting out);
+ * - `idle`: wait where they stand, or with `home` at home (walking there first);
+ * - `stay`: be at the place where they stand for something that is no work (step 20).
+ * `why` is the reason for an idle step, or for a later line of the loop than the first.
+ */
+export type Step =
+  | { readonly kind: 'work'; readonly doing: WorkDoing; readonly why: WhyId | null }
+  | { readonly kind: 'go'; readonly target: number; readonly doing: WalkDoing; readonly why: WhyId | null; readonly claim: RtClaim | null }
+  | { readonly kind: 'idle'; readonly why: WhyId; readonly home: boolean }
+  | { readonly kind: 'stay'; readonly doing: StayDoing; readonly why: null };
+
+export const go = (target: number, doing: WalkDoing, why: WhyId | null = null, claim: RtClaim | null = null): Step => ({ kind: 'go', target, doing, why, claim });
+export const idle = (why: WhyId, home = false): Step => ({ kind: 'idle', why, home });
+const work = (doing: WorkDoing, why: WhyId | null = null): Step => ({ kind: 'work', doing, why });
+export const stay = (doing: StayDoing): Step => ({ kind: 'stay', doing, why: null });
+
+/** The state that the zones read, from the working copy. */
+function zoneState(w: Working) {
+  return { timber: w.timber, piles: w.piles, explored: w.explored, regions: w.base.regions };
+}
+
+/**
+ * Whether a member's own hex is land of the zone, without working the whole zone out: within the
+ * reach, explored, and in a region that is neither `unsafe` nor `threatened` unless it is opened for
+ * them (theirs, or one they were sent into). A quick test for the member who goes on working where
+ * they stand.
+ */
+function standsInZone(w: Working, m: WorkingMember, hex: number, kind: 'wood' | 'tar', point: Point): boolean {
+  const map = getMap();
+  const h = map.hexes[hex];
+  if (!h || w.explored[hex] !== 1) return false;
+  const status = w.status[h.region];
+  if (status === 'unsafe' || (status === 'threatened' && !openFor(w, m).includes(h.region))) return false;
+  if (kind === 'wood') return h.terrain === 'forest' && withinReach(hex, point, WOOD_ZONE_REACH_MM);
+  const group = tarGroups().find((g) => g.includes(hex));
+  return group !== undefined && group.some((p) => withinReach(p, point, TAR_ZONE_REACH_MM));
+}
+
+/**
+ * The pieces of a member's work zone between which its role walks straight across (decision 193): a
+ * feller's wood within the zone's reach (also a piece felled bare: the feller stands there), a tar
+ * gatherer's pits, a farmer's fields; null for a role without a zone, a zone not given, and a hauler's,
+ * whose trips to a pile and to the site stay on the ways. Whether a piece is explored and open to the
+ * member is the line's own test (`straightTicks`).
+ */
+export function straightLand(w: Working, m: WorkingMember): readonly number[] | null {
+  if (m.role === null || m.zone === null) return null;
+  const kind = zoneKindOf(m.role);
+  if (kind === null || kind === 'piles') return null;
+  const point = m.zone;
+  return kind === 'wood' ? getMap().forests.filter((h) => withinReach(h, point, WOOD_ZONE_REACH_MM)) : fittingLand(zoneState(w), kind, point);
+}
+
+/**
+ * Decision 193 (rules sections 3 and 5): the ticks of the straight line from `here` to `target`, or
+ * null where the member walks the ways. A member at a piece of their zone's land (`land`) whom their
+ * role sends to another piece of it walks straight across where every hex the line touches is land
+ * they could walk now (explored, not water: the river is crossed only at fords and on the ways; not
+ * `unsafe`, and not `threatened` unless it is opened for them), where the ways lead there too, and
+ * where the line is quicker than the way (both counted as walked, at their pace). Never home or the
+ * building ground, never on an errand or after a recall.
+ */
+export function straightTicks(w: Working, m: WorkingMember, here: number, target: number, land: readonly number[] | null): number | null {
+  if (land === null || here === target || m.recall !== null || (m.order !== null && m.order.stage !== 'waiting')) return null;
+  const kind = m.role === null ? null : zoneKindOf(m.role);
+  if (kind === null || kind === 'piles') return null;
+  const map = getMap();
+  if (here === map.home || here === map.ark || target === map.home || target === map.ark) return null;
+  if (!land.includes(here) || !land.includes(target)) return null;
+  for (const h of lineHexes(here, target)) if (w.explored[h] !== 1 || entryCost(h) === null || closedFor(w, m, h)) return null;
+  const way = wayBetween(networkFor(w, m), here, target);
+  if (!way) return null;
+  const loaded = m.load !== null;
+  const line = lineWalk(here, target, 0, loaded).ticks;
+  return line < ticksAlong(way, 0, loaded) ? line : null;
+}
+
+/** Decision 193: whether a member walks straight from `here` to `target` (`straightTicks`). */
+export function straightTo(w: Working, m: WorkingMember, here: number, target: number): boolean {
+  return straightTicks(w, m, here, target, straightLand(w, m)) !== null;
+}
+
+/**
+ * Among `candidates`, the one nearest to `here` by the ticks of the way in the member's network, or of
+ * the straight line across the zone where the member would walk it (decision 193); on equal ticks the
+ * lower hex. `null` when no way leads to any.
+ */
+function nearestByWay(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): number | null {
+  return nearestWithTicks(w, m, here, candidates)?.hex ?? null;
+}
+
+function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
+  const net = networkFor(w, m);
+  const land = straightLand(w, m);
+  let best: { hex: number; ticks: number } | null = null;
+  for (const h of [...candidates].sort((a, b) => a - b)) {
+    const way = wayBetween(net, here, h);
+    if (!way) continue;
+    const ticks = Math.min(wayTicks(way), straightTicks(w, m, here, h, land) ?? Infinity);
+    if (!best || ticks < best.ticks) best = { hex: h, ticks };
+  }
+  return best;
+}
+
+/** The ticks of the way between two hexes in a member's network (or of the line across the zone, decision 193), or null where none leads. */
+function ticksBetween(w: Working, m: WorkingMember, a: number, b: number): number | null {
+  const way = wayBetween(networkFor(w, m), a, b);
+  return way ? Math.min(wayTicks(way), straightTicks(w, m, a, b, straightLand(w, m)) ?? Infinity) : null;
+}
+
+/** What the current stage and the next one still need of a material (rules section 5, the hauler's rule). A stage whose amount is not yet set needs nothing. */
+function stillNeeded(w: Working, material: MaterialId): number {
+  const state = w.base;
+  const facts = factsOf(state.design);
+  const current = currentOf(state);
+  if (current === null) return 0;
+  const k = facts.list.indexOf(current);
+  let need = 0;
+  for (const stage of facts.list.slice(k, k + 2)) {
+    if (STAGE_DEFS[stage].material !== material) continue;
+    need += Math.max(0, (facts.amount[stage] ?? 0) - state.built[stage]);
+  }
+  return need;
+}
+
+/**
+ * Rules section 5, the hauler's rule: which cargo to fetch first. Raw tar only once `tar_boiling` is
+ * learned. The site lacks a material while it holds less of it (logs and beams for timber, raw tar and
+ * pitch for tar) than the current stage and the next one still need; of two that are lacking, the one
+ * covered less comes first; logs when nothing is lacking. The other cargo follows, for when no pile of
+ * the first can be reached (the lead's reading: a hauler does not idle while a pile of the other can).
+ */
+export function cargoOrder(w: Working): Cargo[] {
+  const tar = w.base.learned.includes('tar_boiling');
+  if (!tar) return ['logs'];
+  const s = w.stock;
+  const needTimber = stillNeeded(w, 'beams');
+  const needTar = stillNeeded(w, 'pitch');
+  const heldTimber = s.logs + s.beams;
+  const heldTar = s.rawTar + s.pitch;
+  const timberLacks = heldTimber < needTimber - PRODUCED_MIN;
+  const tarLacks = heldTar < needTar - PRODUCED_MIN;
+  // Covered less: heldTar ÷ needTar < heldTimber ÷ needTimber, multiplied out (both needs are above 0 here).
+  const tarFirst = tarLacks && (!timberLacks || heldTar * needTimber < heldTimber * needTar);
+  return tarFirst ? ['raw_tar', 'logs'] : ['logs', 'raw_tar'];
+}
+
+/** What other members have spoken for of a pile's cargo. */
+export function claimedByOthers(w: Working, self: WorkingMember, hex: number, cargo: Cargo): number {
+  let sum = 0;
+  for (const o of w.members) {
+    if (o === self) continue;
+    const c = o.job.claim;
+    if (c && c.hex === hex && c.cargo === cargo) sum += c.amount;
+  }
+  return sum;
+}
+
+/**
+ * Whether somebody is adding to the pile on a hex: a member at work on that piece of land (felling,
+ * gathering tar), or on the way to work there.
+ */
+function beingAdded(w: Working, self: WorkingMember, hex: number): boolean {
+  return w.members.some((o) => {
+    if (o === self) return false;
+    if ((o.doing === 'fell' || o.doing === 'gather_tar') && o.where.kind === 'place' && o.where.hex === hex) return true;
+    return o.doing === 'walk_to_work' && (o.role === 'feller' || o.role === 'tar_gatherer') && targetOf(o) === hex;
+  });
+}
+
+/**
+ * Rules section 5, the hauler's rule: among the piles that can be reached (in `within` when it is
+ * given: a hauler's own zone, or a feller's), the one that gives the most for the walk: what it holds
+ * and is not yet spoken for, up to one load, divided by the time there and back (from where the
+ * member stands to the pile, and loaded from the pile to the site). On equal value the lower hex. A
+ * pile from which no way leads to the site is not one that can be reached. The step speaks for the
+ * load.
+ *
+ * A hauler sets out only for a pile that holds a full load for it not yet spoken for, or for the last
+ * part of a load: what a pile holds when nobody is adding to it any more (the lead's reading of
+ * 2026-12-07), so that nobody walks for the first log of a feller who has just begun.
+ *
+ * Near a due moment of the coming home (`w.backBy`, step 20), only a pile is taken from which the
+ * load can be brought to the site and the member be home by then.
+ */
+export function haulStep(w: Working, m: WorkingMember, here: number, within: readonly number[] | null, why: WhyId | null): Step | null {
+  const map = getMap();
+  const site = map.ark;
+  const net = networkFor(w, m);
+  const load = loadSize(w.base, m.practice);
+  const siteHome = w.backBy === null ? 0 : wayTicks(wayBetween(net, site, map.home) ?? [site]);
+  const left = w.backBy === null ? Infinity : w.backBy - w.base.tick - siteHome;
+  for (const cargo of cargoOrder(w)) {
+    let best: { hex: number; amount: number; time: number } | null = null;
+    for (const p of w.piles) {
+      if (within && !within.includes(p.hex)) continue;
+      const free = pileAmount(w.piles, p.hex, cargo) - claimedByOthers(w, m, p.hex, cargo);
+      if (free <= PRODUCED_MIN) continue;
+      if (free < load - PRODUCED_MIN && beingAdded(w, m, p.hex)) continue;
+      const there = wayBetween(net, here, p.hex);
+      const back = there ? wayBetween(net, p.hex, site) : null;
+      if (!there || !back) continue;
+      // Decision 193: a feller who hauls from the zone's piles walks straight to one where it is quicker.
+      const straight = within === null ? null : straightTicks(w, m, here, p.hex, within);
+      const time = Math.min(wayTicks(there), straight ?? Infinity) + wayTicks(back, LOADED_PACE);
+      if (time > left) continue;
+      const amount = Math.min(free, load);
+      // amount ÷ time > best.amount ÷ best.time, multiplied out (a time may be 0).
+      if (!best || amount * best.time > best.amount * time) best = { hex: p.hex, amount, time };
+    }
+    if (best) return go(best.hex, 'walk_to_pile', why, { hex: best.hex, cargo, amount: best.amount });
+  }
+  return null;
+}
+
+/** The step of a member whose zone took in nothing: wait at home where its land is closed by a region, otherwise where they stand. */
+function shortfallStep(shortfall: string | null, otherwise: WhyId): Step {
+  if (shortfall === 'region_unsafe') return idle('zone_unsafe', true);
+  if (shortfall === 'region_threatened') return idle('zone_threatened', true);
+  return idle(otherwise);
+}
+
+/** The roles whose place of work is the building ground: they wait there. */
+const AT_THE_SITE: readonly RoleId[] = ['hewer', 'joiner', 'pitch_worker'];
+
+/**
+ * The last line of a loop, idle (rules section 5): the member waits at the building ground if the
+ * role's work is there, and otherwise at home, wherever they stand when the loop comes to it.
+ */
+function lastLine(m: WorkingMember, why: WhyId): Step {
+  return idle(why, m.role === null || !AT_THE_SITE.includes(m.role));
+}
+
+/**
+ * Rules section 5: the next step of a member's role, for a member who stands at a place: a load is
+ * brought in first, then the role's loop. What comes before the role (comforting, talking, an errand,
+ * coming home) is `nextStep`'s (priority.ts).
+ */
+export function decide(w: Working, m: WorkingMember): Step {
+  const map = getMap();
+  const here = hexOfMember(m);
+  // A load is brought in first: logs and raw tar to the site, the crop home. A feller who carries
+  // does so because no timber is left in the zone (the third line of its loop).
+  if (m.load) return m.load.cargo === 'food' ? go(map.home, 'carry') : go(map.ark, 'carry', m.role === 'feller' ? 'no_timber' : null);
+  switch (m.role) {
+    case null:
+      return idle('no_role', true);
+    case 'feller':
+      return feller(w, m, here);
+    case 'hauler':
+      return hauler(w, m, here);
+    case 'hewer':
+      if (here !== map.ark) return go(map.ark, 'walk_to_work');
+      return w.stock.logs > PRODUCED_MIN ? work('hew') : idle('no_logs');
+    case 'joiner':
+      return joiner(w, here);
+    case 'tar_gatherer':
+      return tarGatherer(w, m, here);
+    case 'pitch_worker':
+      return pitchWorker(w, here);
+    case 'farmer':
+      return farmer(w, m, here);
+    case 'storekeeper': {
+      if (here !== map.home) return go(map.home, 'walk_to_work');
+      const blocked = storeBlocked(w);
+      return blocked ? idle(blocked) : work('store');
+    }
+  }
+}
+
+/**
+ * `feller`: walk to the zone; fell standing timber and lay the logs on a pile there; when the zone has
+ * none left, haul from its piles; then idle. The lead's reading of 2026-12-07: a feller goes to the
+ * nearest piece of the zone that holds at least FELL_MIN_LOGS and stays there until it is felled
+ * bare; when no piece holds that much, to the nearest with any timber.
+ */
+function feller(w: Working, m: WorkingMember, here: number): Step {
+  const point = m.zone;
+  if (!point) return idle('no_timber');
+  if (standsInZone(w, m, here, 'wood', point) && (w.timber[here] ?? 0) > PRODUCED_MIN) return work('fell');
+  const zone = zoneLand(zoneState(w), 'wood', point, openFor(w, m));
+  if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_timber');
+  if (zone.shortfall) return lastLine(m, 'no_timber');
+  const timber = zone.land.filter((h) => (w.timber[h] ?? 0) > PRODUCED_MIN);
+  if (timber.length > 0) {
+    const full = timber.filter((h) => (w.timber[h] ?? 0) >= FELL_MIN_LOGS - PRODUCED_MIN);
+    const nearest = (full.length > 0 ? nearestByWay(w, m, here, full) : null) ?? nearestByWay(w, m, here, timber);
+    return nearest === null ? idle('no_way') : go(nearest, 'walk_to_work');
+  }
+  return haulStep(w, m, here, zone.land, 'no_timber') ?? lastLine(m, 'no_timber');
+}
+
+/** `hauler`: fetch one load from a pile and bring it to the site, by the hauler's rule; with no pile to fetch from, idle at home. */
+function hauler(w: Working, m: WorkingMember, here: number): Step {
+  let within: readonly number[] | null = null;
+  if (m.zone) {
+    const zone = zoneLand(zoneState(w), 'piles', m.zone, openFor(w, m));
+    if (zone.shortfall === 'region_unsafe' || zone.shortfall === 'region_threatened') return shortfallStep(zone.shortfall, 'no_pile');
+    within = zone.land;
+  }
+  return haulStep(w, m, here, within, null) ?? idle('no_pile', true);
+}
+
+/** `tar_gatherer`: gather at the nearest pit of the zone's group and lay the raw tar on a pile there. */
+function tarGatherer(w: Working, m: WorkingMember, here: number): Step {
+  const point = m.zone;
+  if (!point) return idle('no_way');
+  if (standsInZone(w, m, here, 'tar', point)) return work('gather_tar');
+  const zone = zoneLand(zoneState(w), 'tar', point, openFor(w, m));
+  if (zone.shortfall) return shortfallStep(zone.shortfall, 'no_way');
+  const nearest = nearestByWay(w, m, here, zone.land);
+  return nearest === null ? idle('no_way') : go(nearest, 'walk_to_work');
+}
+
+/**
+ * Why beams cannot be built into the current stage now, or null when they can (tier 1 sections 5 and
+ * 8): it is a timber stage, every design section it waits for is set, its skill is learned, and beams
+ * are at hand. In that order.
+ */
+export function joinBlocked(w: Working): WhyId | null {
+  const stage = currentOf(w.base);
+  if (stage === null || STAGE_DEFS[stage].material !== 'beams') return 'not_timber_stage';
+  if (!factsOf(w.base.design).ready[stage]) return 'design_not_set';
+  if (!w.base.learned.includes(STAGE_DEFS[stage].skill)) return 'skill_missing';
+  return w.stock.beams > PRODUCED_MIN ? null : 'no_beams';
+}
+
+/** Why pitch cannot be applied to the coating now, or null when it can: the coating is the current stage, its design is set, `hull_coating` is learned, pitch is at hand. */
+export function coatBlocked(w: Working): WhyId | null {
+  const stage = currentOf(w.base);
+  if (stage === null || STAGE_DEFS[stage].material !== 'pitch') return 'not_coating_stage';
+  if (!factsOf(w.base.design).ready[stage]) return 'design_not_set';
+  if (!w.base.learned.includes(STAGE_DEFS[stage].skill)) return 'skill_missing';
+  return w.stock.pitch > PRODUCED_MIN ? null : 'no_pitch';
+}
+
+/**
+ * Why food cannot be stored now (tier 1 sections 5 and 9, rules section 5), or null: the stores hold
+ * their target (with tier 1's tolerance), or the larder holds no more than STORE_RESERVE. Whether
+ * storing is allowed at all (food_drying, the compartments) is the role's or `storeAllowed`'s test.
+ */
+export function storeBlocked(w: Working): WhyId | null {
+  if (w.stock.stores >= STORES_TARGET - PRODUCED_MIN) return 'stores_full';
+  return w.stock.larder > STORE_RESERVE + PRODUCED_MIN ? null : 'larder_low';
+}
+
+/** Tier 1 section 9 (decision 51): food can go into the ark once `food_drying` is learned and the compartments are finished and checked. */
+export function storeAllowed(w: Working): boolean {
+  const s = w.base;
+  return s.learned.includes('food_drying') && s.passed.includes('compartments') && isFinished(s, 'compartments');
+}
+
+/** `joiner`: build beams into the current stage when that is possible; otherwise hew; then wait at the site with the reason. */
+function joiner(w: Working, here: number): Step {
+  if (here !== getMap().ark) return go(getMap().ark, 'walk_to_work');
+  const blocked = joinBlocked(w);
+  if (blocked === null) return work('join');
+  return w.stock.logs > PRODUCED_MIN ? work('hew', blocked) : idle('no_logs');
+}
+
+/** `pitch_worker`: coat when that is possible; otherwise boil raw tar into pitch; with no raw tar, wait at the site. */
+function pitchWorker(w: Working, here: number): Step {
+  if (here !== getMap().ark) return go(getMap().ark, 'walk_to_work');
+  const blocked = coatBlocked(w);
+  if (blocked === null) return work('coat');
+  return w.stock.rawTar > PRODUCED_MIN ? work('boil_tar', blocked) : idle('no_raw_tar');
+}
+
+/** Tier 1 section 9: the crop of a field, less what was reaped of it this harvest. */
+export function cropLeft(w: Working, f: RtField): number {
+  if (f.sown <= 0) return 0;
+  const fertility = getMap().hexes[f.hex]?.fertility ?? 0;
+  const care = w.base.learned.includes('field_care') ? FIELD_CARE_FACTOR : 1;
+  return Math.max(0, f.sown * (1 + f.tended / f.sown) * fertility * care - f.reaped);
+}
+
+/**
+ * `farmer` (rules sections 5 and 8). Among the fields of the zone the farmer works the nearest one
+ * that still needs the season's work: `sowing` sow (up to SOWN_MAX), `growing` tend (up to what is
+ * sown), `harvest` reap. What is reaped lies bundled at the field; in `harvest` the farmer carries a
+ * crop load home whenever one lies bundled, and when nothing is left to reap carries in what is left.
+ * In `fallow`, or when the fields need nothing: carry in what is bundled, then store if that is
+ * possible, otherwise hew at the building ground, otherwise wait (at home in `harvest` and `fallow`, at
+ * the fields in `sowing` and `growing`).
+ * Step 21: the season's work belongs to its season. A farmer sets out only for a field whose work can
+ * begin before the season ends (the walk there takes fewer ticks than are left of it); when no field of
+ * the zone can be reached in time, the fields need nothing in this season. A farmer on the way decides
+ * anew at a season's first tick (members.ts).
+ * Step 22 (the lead's decision of 2026-12-08), in every season but `harvest`: no walk is begun that
+ * could not be back at the fields when the next season begins, and the farmer goes to them in time
+ * (until step 22 this held in `fallow` only). A crop that lies bundled is safe, so the field's own work
+ * comes first: outside `harvest` it is fetched only when the walk to it, home with it at the loaded
+ * pace and back to the fields fits before the next season begins.
+ */
+function farmer(w: Working, m: WorkingMember, here: number): Step {
+  const map = getMap();
+  const point = m.zone;
+  if (!point) return idle('fields_need_nothing');
+  const zone = zoneLand(zoneState(w), 'fields', point, openFor(w, m));
+  if (zone.shortfall) return shortfallStep(zone.shortfall, 'fields_need_nothing');
+  const fields = zone.land.map((h) => fieldAt(w, h)).filter((f): f is RtField => f !== undefined);
+  const nearestOf = (list: readonly RtField[]) => nearestByWay(w, m, here, list.map((f) => f.hex));
+  const fetchCrop = (list: readonly RtField[]): Step | null => {
+    if (list.some((f) => f.hex === here)) return go(here, 'walk_to_pile', 'fields_need_nothing');
+    const target = nearestOf(list);
+    return target === null ? null : go(target, 'walk_to_pile');
+  };
+  const workAt = (list: readonly RtField[], doing: 'sow' | 'tend' | 'reap'): Step | null => {
+    if (list.some((f) => f.hex === here)) return work(doing);
+    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+    const inTime = list.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) < left);
+    const target = nearestOf(inTime);
+    return target === null ? null : go(target, 'walk_to_work');
+  };
+  const season = seasonOfTick(w.base.tick);
+  if (season === 'sowing') {
+    const step = workAt(fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN), 'sow');
+    if (step) return step;
+  } else if (season === 'growing') {
+    const step = workAt(fields.filter((f) => f.tended < f.sown - PRODUCED_MIN), 'tend');
+    if (step) return step;
+  } else if (season === 'harvest') {
+    const full = fetchCrop(fields.filter((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN));
+    if (full) return withWhy(full, null);
+    const step = workAt(fields.filter((f) => cropLeft(w, f) > PRODUCED_MIN), 'reap');
+    if (step) return step;
+  }
+  // Fallow, or the fields need nothing.
+  const bundledFields = fields.filter((f) => f.bundled > PRODUCED_MIN);
+  if (season === 'harvest') {
+    // Harvest is followed by fallow, which has no work at the fields: nothing to be back for.
+    const bundled = fetchCrop(bundledFields);
+    if (bundled) return withWhy(bundled, 'fields_need_nothing');
+    if (storeAllowed(w) && storeBlocked(w) === null) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+    if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
+    return idle('fields_need_nothing', true);
+  }
+  // Step 22, in every season but harvest: back at the fields when the next season begins. The walk
+  // there, and any walk begun, must fit in what is left of the season.
+  const fieldHexes = fields.map((f) => f.hex);
+  const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+  const toFields = nearestWithTicks(w, m, here, fieldHexes);
+  const backTo = (place: number): number => nearestWithTicks(w, m, place, fieldHexes)?.ticks ?? Infinity;
+  const fits = (place: number) => (ticksBetween(w, m, here, place) ?? Infinity) + backTo(place) < left;
+  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', 'fields_need_nothing'));
+  if (toFields && toFields.ticks + 1 >= left) return toTheFields();
+  // Step 22: a crop that lies bundled is safe, so it is fetched only when the walk to it, home with it
+  // at the loaded pace, and back to the fields fits in what is left of the season.
+  const loadedHome = (hex: number): number => {
+    const way = wayBetween(networkFor(w, m), hex, map.home);
+    return way ? wayTicks(way, LOADED_PACE) : Infinity;
+  };
+  const crop = fetchCrop(bundledFields.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) + loadedHome(f.hex) + backTo(map.home) < left));
+  if (crop) return withWhy(crop, 'fields_need_nothing');
+  if (storeAllowed(w) && storeBlocked(w) === null && fits(map.home)) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+  if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
+  // In fallow the farmer waits at home while the walk there and back fits; in sowing and growing at the fields.
+  if (season === 'fallow' && fits(map.home)) return idle('fields_need_nothing', true);
+  return toTheFields();
+}
+
+function withWhy(step: Step, why: WhyId | null): Step {
+  return { ...step, why } as Step;
+}
+
+/** The work doings, for the work part of a tick. */
+export const WORK_DOINGS: readonly DoingId[] = ['fell', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat', 'sow', 'tend', 'reap', 'store'];

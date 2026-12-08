@@ -652,26 +652,6 @@
       "sha256": "500af2b7bedc86525a53f279de65ee22f2b4837cf51a927c307b29baebf87a77"
     },
     {
-      "path": "assets/models/fence_end.glb",
-      "kind": "model",
-      "title": "Low wattle fence, end piece",
-      "source": "tools/blender/models_buildings.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "9b5c6e253636f9b691d7da41143193075f0aa54a67d55ad5e68b994ef6923ba4"
-    },
-    {
-      "path": "assets/models/fence_gap.glb",
-      "kind": "model",
-      "title": "Low wattle fence with a gap",
-      "source": "tools/blender/models_buildings.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "e4b58f564fb5be510c625e20b1f24847818f28fc332b18054eac6e860633309c"
-    },
-    {
       "path": "assets/models/fence_straight.glb",
       "kind": "model",
       "title": "Low wattle fence, 4 m",
@@ -2706,26 +2686,6 @@
       ],
       "date": "2026-12-05",
       "sha256": "9975dedbbc2e0f09a3cc7bdfc34a41caffb5df5419074ed40cb57fac9c29eed8"
-    },
-    {
-      "path": "assets/models/wall_end.glb",
-      "kind": "model",
-      "title": "Low settlement wall, end piece",
-      "source": "tools/blender/models_buildings.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "d1998ab696887b3efef5331aedcc61c551ee3dbd9ea14082b70c5bc4cfea926f"
-    },
-    {
-      "path": "assets/models/wall_gap.glb",
-      "kind": "model",
-      "title": "Low settlement wall with a gap",
-      "source": "tools/blender/models_buildings.py",
-      "author": "Project Tevah (own Blender script)",
-      "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "458a509fb6a4a417b5c4cb0eeaae343f42fd413e039deb748c17d0045af8fd41"
     },
     {
       "path": "assets/models/wall_straight.glb",
