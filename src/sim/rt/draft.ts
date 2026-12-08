@@ -4,8 +4,8 @@ import type { Pile } from '../types.ts';
 import { isSealed } from '../world.ts';
 import { buildNetwork } from './network.ts';
 import type { Network } from './network.ts';
-import { regionStatuses } from './zones.ts';
-import type { RtField, RtMember, RtState } from './types.ts';
+import { hexOfMember, regionStatuses } from './zones.ts';
+import type { RtEvent, RtField, RtMember, RtState } from './types.ts';
 
 /*
  * The working copy of one tick (or of one action). A tick changes the members on every tick, and the
@@ -33,6 +33,24 @@ export interface Working {
   fields: readonly RtField[];
   /** The state of each region; regions change only at a season's end, never during the members' part of a tick. */
   readonly status: Readonly<Record<RegionId, RegionStatus>>;
+  /**
+   * Step 20: true in the members' part of a tick, false for an action of the player. An errand
+   * arrives only in a tick, so that what it tells is never lost: an action tells nothing.
+   */
+  ticking: boolean;
+  /**
+   * Step 20 (rules section 7): while a member's role is decided near a due moment of the coming home,
+   * the tick by which a walk begun now must be back home; null otherwise. The hauler's rule then takes
+   * only a pile it can fetch from and be home by then (loops.ts).
+   */
+  backBy: number | null;
+  /** Step 20: the events the members' part of a tick tells (an errand that arrived), in the order they happen. */
+  readonly events: RtEvent[];
+  /** Step 20: the season of the last warning visit, whether one met ridicule this season, whether a member worked near a settlement, whether the smith's offer was told. */
+  lastWarnSeason: number;
+  ridiculed: boolean;
+  nearSettlement: boolean;
+  smithOfferTold: boolean;
 }
 
 export function working(base: RtState): Working {
@@ -49,6 +67,13 @@ export function working(base: RtState): Working {
     piles: base.piles,
     fields: base.fields,
     status: regionStatuses(base.regions),
+    ticking: false,
+    backBy: null,
+    events: [],
+    lastWarnSeason: base.lastWarnSeason,
+    ridiculed: base.ridiculed,
+    nearSettlement: base.nearSettlement,
+    smithOfferTold: base.smithOfferTold,
   };
 }
 
@@ -73,7 +98,19 @@ export function stateOf(w: Working): RtState {
     timber: w.timber,
     piles: w.piles,
     fields: w.fields,
+    lastWarnSeason: w.lastWarnSeason,
+    ridiculed: w.ridiculed,
+    nearSettlement: w.nearSettlement,
+    smithOfferTold: w.smithOfferTold,
   };
+}
+
+/** Lays a member's load of logs or raw tar on a pile where they stand (rules section 6, "A load is never lost"). The crop is never laid down here. */
+export function layDown(w: Working, m: WorkingMember): void {
+  const load = m.load;
+  if (!load || load.cargo === 'food') return;
+  changePile(w, hexOfMember(m), load.cargo, load.amount);
+  m.load = null;
 }
 
 /** The field on a hex, or undefined. */

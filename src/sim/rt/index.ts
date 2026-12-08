@@ -10,8 +10,25 @@
  */
 
 import { SEASON_TICKS, TICKS_PER_SECOND } from '../data/rt.ts';
-import { FOCUS_REFUSALS, IDLE_REASONS, LOAD_CARGOS, MEMBER_DOINGS, ROLE_REFUSALS, ROLES, RT_EVENT_IDS } from '../ids.ts';
+import {
+  FOCUS_REFUSALS,
+  GATHERING_STAGES,
+  IDLE_REASONS,
+  LOAD_CARGOS,
+  MEMBER_DOINGS,
+  ORDER_KINDS,
+  ORDER_NOTES,
+  ORDER_REFUSALS,
+  ORDER_STAGES,
+  ORDER_WAITS,
+  ROLE_REFUSALS,
+  ROLES,
+  ROUTINE_REFUSALS,
+  RT_EVENT_IDS,
+  STAY_STAGES,
+} from '../ids.ts';
 import { act } from './act.ts';
+import { checkOrder } from './errands.ts';
 import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
 import { newRtGame } from './newgame.ts';
@@ -19,12 +36,48 @@ import { tick } from './tick.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import { view } from './view.ts';
 
-/** The state, its members and regions, the events, the player's actions and the results. */
-export type { RtState, RtMember, RtWhere, RtLoad, RtClaim, RtJob, RtField, RtRegion, RtEvent, RtAction, ActRefusal, ActResult, TickResult } from './types.ts';
-export type { RtView, RtViewMember } from './view.ts';
+/** The state, its members and regions, the routine, the events, the player's actions and the results. */
+export type {
+  RtState,
+  RtMember,
+  RtWhere,
+  RtLoad,
+  RtClaim,
+  RtJob,
+  RtField,
+  RtRegion,
+  RtEvent,
+  RtAction,
+  RtOrder,
+  RtErrand,
+  RtWorship,
+  RtRoutine,
+  RtGathering,
+  ActRefusal,
+  ActResult,
+  TickResult,
+  OrderCheck,
+} from './types.ts';
+export type { RtView, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
-export type { RtEventId, RoleId, DoingId, WhyId, LoadCargo, RoleRefusal, FocusRefusal } from '../ids.ts';
+export type {
+  RtEventId,
+  RoleId,
+  DoingId,
+  WhyId,
+  LoadCargo,
+  RoleRefusal,
+  FocusRefusal,
+  OrderKind,
+  OrderStage,
+  OrderWait,
+  OrderRefusal,
+  OrderNote,
+  StayStage,
+  GatheringStage,
+  RoutineRefusal,
+} from '../ids.ts';
 
 /**
  * What every layer may use: nothing in it holds or advances a state.
@@ -35,8 +88,11 @@ export type { RtEventId, RoleId, DoingId, WhyId, LoadCargo, RoleRefusal, FocusRe
  * - The ways (rules section 3): buildNetwork(explored, regions, open?), wayHome, wayBetween, wayTicks.
  * - The id lists of this engine: RT_EVENT_IDS (the events it tells that the season engine has as
  *   report entries), ROLES, MEMBER_DOINGS (what a member is doing), IDLE_REASONS (why a member is
- *   idle or waiting), LOAD_CARGOS, ROLE_REFUSALS (why a role or a zone is refused) and
- *   FOCUS_REFUSALS (why a skill cannot be the focus).
+ *   idle or waiting), LOAD_CARGOS, ROLE_REFUSALS (why a role or a zone is refused),
+ *   FOCUS_REFUSALS (why a skill cannot be the focus); step 20: ORDER_KINDS, ORDER_STAGES (how far an
+ *   order has come), ORDER_WAITS (why it waits), ORDER_REFUSALS, ORDER_NOTES (what is said before an
+ *   order is taken), STAY_STAGES (where the coming home stands), GATHERING_STAGES (talking,
+ *   comforting) and ROUTINE_REFUSALS.
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -60,14 +116,26 @@ export const rt = Object.freeze({
   LOAD_CARGOS,
   ROLE_REFUSALS,
   FOCUS_REFUSALS,
+  ORDER_KINDS,
+  ORDER_STAGES,
+  ORDER_WAITS,
+  ORDER_REFUSALS,
+  ORDER_NOTES,
+  STAY_STAGES,
+  GATHERING_STAGES,
+  ROUTINE_REFUSALS,
 });
 
 /**
  * What makes and advances the whole state, hidden values included; only `src/app` and the tools hold it.
- * - newRtGame(seed): the state at tick 0, everybody at home; the commission is in `lastEvents`.
+ * - newRtGame(seed): the state at tick 0, everybody at home and gathered for the first coming home;
+ *   the commission is in `lastEvents`.
  * - tick(state): pure; the state one tick later with the events it tells, or a failure and no state.
  * - act(state, action): pure; carries out one action of the player at once, without advancing time:
- *   a design change, a member's role and zone, the skill in focus.
+ *   a design change, a member's role and zone, the skill in focus, a direct order, the routine
+ *   (the worship evening's rotation, rest days, talking a disagreement through, comforting).
+ * - checkOrder(state, member, order): pure; whether a direct order can be given (or its refusal) and
+ *   the notes to say before it is taken (decision 64). The controller asks it for the interface.
  * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen.
  */
-export const rtEngine = Object.freeze({ newRtGame, tick, act, view });
+export const rtEngine = Object.freeze({ newRtGame, tick, act, checkOrder, view });

@@ -1,53 +1,71 @@
 import { HARVEST_FACTOR, SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, STORE_RESERVE } from '../data/rt.ts';
+import { CROP_LOAD, SETTLEMENT_NEAR_MM, STORE_RESERVE } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
 import { BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
+import { HEX_COUNT } from '../hex.ts';
 import type { WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
-import { changeField, changePile, fieldAt, pileAmount, stateOf, takeTimber, working } from './draft.ts';
+import { changeField, changePile, fieldAt, layDown, pileAmount, stateOf, takeTimber, working } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
+import { arriveHome, errandArrive } from './errands.ts';
+import { centreOf } from './geometry.ts';
 import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick } from './labour.ts';
-import { claimedByOthers, cropLeft, decide, WORK_DOINGS } from './loops.ts';
+import { claimedByOthers, cropLeft, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
-import type { RtJob, RtState } from './types.ts';
+import { headHome, nextStep } from './priority.ts';
+import type { RtEvent, RtJob, RtState } from './types.ts';
 import { setOff, walkTick } from './walk.ts';
 import { currentOf, factsOf } from './stages.ts';
-import { hexOfMember } from './zones.ts';
+import { hexOfMember, withinReach } from './zones.ts';
+
+export { layDown } from './draft.ts';
 
 /*
  * Rules section 14, "One tick", step 2: each member in the fixed order of the household decides the
- * next step if the last is done, walks, and works; land near the member is explored as they walk
- * (walk.ts). The work of the tick is added after every member has decided and walked, so that a
- * team (rules section 9: the members doing the same task at the same place in this tick) is known
- * before anyone's work is added.
+ * next step if the last is done (by what comes first: `nextStep`, priority.ts), walks, and works; land
+ * near the member is explored as they walk (walk.ts); an errand that arrives is carried out. The work
+ * of the tick is added after every member has decided and walked, so that a team (rules section 9:
+ * the members doing the same task at the same place in this tick) is known before anyone's work is
+ * added.
  */
 
 const NO_JOB: RtJob = { claim: null, walkTicks: 0, field: -1 };
 
-/** The members' part of one tick: the state with every member's step, walk and work done. */
-export function membersTick(base: RtState): RtState {
+/** The members' part of one tick: the state with every member's step, walk and work done, and the events it tells (errands that arrived). */
+export function membersStep(base: RtState): { readonly state: RtState; readonly events: readonly RtEvent[] } {
   const w = working(base);
+  w.ticking = true;
   const moved = new Set<WorkingMember>();
   for (const m of w.members) {
     if (m.where.kind === 'way') {
+      headHome(w, m);
       moved.add(m);
       moveOn(w, m);
     } else {
-      carryOut(w, m, decide(w, m), true, moved);
+      carryOut(w, m, nextStep(w, m), true, moved);
     }
   }
   workAll(w, moved);
-  return stateOf(w);
+  return { state: stateOf(w), events: w.events };
 }
 
-/** Lays a member's load of logs or raw tar on a pile where they stand (rules section 6, "A load is never lost"). */
-export function layDown(w: Working, m: WorkingMember): void {
-  const load = m.load;
-  if (!load || load.cargo === 'food') return;
-  changePile(w, hexOfMember(m), load.cargo, load.amount);
-  m.load = null;
+/** `membersStep` without its events: the state only. */
+export function membersTick(base: RtState): RtState {
+  return membersStep(base).state;
+}
+
+/** Rules section 12: the hexes whose centre lies within SETTLEMENT_NEAR_MM of a settlement's centre. Computed once. */
+let near: ReadonlySet<number> | null = null;
+function nearSettlement(hex: number): boolean {
+  if (!near) {
+    const settlements = getMap().settlements;
+    const out = new Set<number>();
+    for (let h = 0; h < HEX_COUNT; h++) if (settlements.some((s) => withinReach(h, centreOf(s), SETTLEMENT_NEAR_MM))) out.add(h);
+    near = out;
+  }
+  return near.has(hex);
 }
 
 /**
@@ -65,7 +83,7 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
   const hauling = step.kind === 'go' && (step.doing === 'walk_to_pile' || step.doing === 'carry');
   const walkTicks = hauling ? m.job.walkTicks : 0;
   if (m.job.claim !== null || m.job.walkTicks !== walkTicks) m.job = { ...m.job, claim: null, walkTicks };
-  if (step.kind === 'work') {
+  if (step.kind === 'work' || step.kind === 'stay') {
     m.doing = step.doing;
     return;
   }
@@ -87,7 +105,7 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
   if (step.kind === 'go' && step.claim) m.job = { ...m.job, claim: step.claim };
   if (result === 'here') {
     arrive(w, m);
-    if (again) carryOut(w, m, decide(w, m), walk, moved, false);
+    if (again) carryOut(w, m, nextStep(w, m), walk, moved, false);
     return;
   }
   if (walk) {
@@ -116,14 +134,16 @@ function moveOn(w: Working, m: WorkingMember): void {
   }
   // At the end of a walk the member decides the next step at once and sets off, so that what they
   // are doing is told right; they walk on in the next tick.
-  carryOut(w, m, decide(w, m), false, new Set());
+  carryOut(w, m, nextStep(w, m), false, new Set());
 }
 
 /**
- * What happens when a walk reaches its target: a hauler picks up its load (rules section 5); a farmer
- * picks up a crop load at the field (rules section 8); a load arrives at the site and joins its stock,
- * and the ticks walked for it count as practice in `haul` and as learning for a skill in focus that
- * `haul` teaches (rules section 9); the crop arrives home and goes into the larder.
+ * What happens when a walk reaches its target: an errand arrives at its place, and at home the sets of
+ * tools from the smith are full again and an errand ends (rules section 6, errands.ts); a hauler picks
+ * up its load (rules section 5); a farmer picks up a crop load at the field (rules section 8); a load
+ * arrives at the site and joins its stock, and the ticks walked for it count as practice in `haul` and
+ * as learning for a skill in focus that `haul` teaches (rules section 9); the crop arrives home and
+ * goes into the larder.
  *
  * The rules say that a hauler speaks for its load on setting out and do not say what is picked up.
  * The reading built here (the lead's of 2026-12-07): on arrival, up to one load of what the pile holds
@@ -134,6 +154,9 @@ function arrive(w: Working, m: WorkingMember): void {
   const map = getMap();
   if (m.where.kind !== 'place') return;
   const here = m.where.hex;
+  // Step 20: an errand at its place; at home, the sets brought from the smith and an errand's end.
+  errandArrive(w, m);
+  if (here === map.home) arriveHome(w, m);
   const claim = m.job.claim;
   if (m.doing === 'walk_to_pile' && claim && claim.hex === here) {
     const free = pileAmount(w.piles, here, claim.cargo) - claimedByOthers(w, m, here, claim.cargo);
@@ -156,8 +179,10 @@ function arrive(w: Working, m: WorkingMember): void {
     m.job = { ...m.job, field: here };
     return;
   }
+  // A load arrives wherever its walk ends at its place, also when the member came home for the family
+  // with it, or turned there: logs and raw tar at the site, the crop at home.
   const load = m.load;
-  if (m.doing !== 'carry' || !load) return;
+  if (!load) return;
   if (load.cargo !== 'food' && here === map.ark) {
     if (load.cargo === 'logs') w.stock.logs += load.amount;
     else w.stock.rawTar += load.amount;
@@ -217,6 +242,8 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
     const task = TASK_OF[doing];
     if (!task) continue;
     const here = hexOfMember(m);
+    // Rules section 12: work within 40 m of a settlement, for the season's yes or no.
+    if (nearSettlement(here)) w.nearSettlement = true;
     const rate = workPerTick(factors, m.practice, task, teams.get(key(m)) ?? 1);
     let produced = 0;
     switch (doing) {

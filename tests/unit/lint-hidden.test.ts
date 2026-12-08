@@ -16,7 +16,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
   });
 
   it('lists the hidden properties of the two full states and the names the maintainer named', () => {
-    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['changeAt', 'lastWarnSeason', 'lastWarnTurn', 'preparedUntil', 'safeAfter']);
+    expect([...HIDDEN_PROPERTIES].sort()).toEqual(['changeAt', 'lastWarnSeason', 'lastWarnTurn', 'nearSettlement', 'preparedUntil', 'restNeglect', 'safeAfter', 'worshipNeglect']);
     for (const name of ['GameState', 'Campaign', 'resolveSeason', 'endSeason', 'newGame', 'newCampaign', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
   });
 
@@ -81,7 +81,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
     // Each file for its own names, as a field (a comment that names one does not count).
     const own: Record<string, readonly string[]> = {
       'src/sim/types.ts': ['safeAfter', 'preparedUntil', 'lastWarnTurn'],
-      'src/sim/rt/types.ts': ['changeAt', 'lastWarnSeason'],
+      'src/sim/rt/types.ts': ['changeAt', 'lastWarnSeason', 'worshipNeglect', 'restNeglect', 'nearSettlement'],
     };
     expect(Object.values(own).flat().sort()).toEqual([...HIDDEN_PROPERTIES].sort());
     for (const [file, names] of Object.entries(own)) {

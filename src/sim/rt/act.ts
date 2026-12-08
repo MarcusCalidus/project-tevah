@@ -1,15 +1,18 @@
 import { ROLE_SKILL, ROLE_ZONE } from '../data/rt.ts';
 import { setDesign, stageFinished } from '../design.ts';
 import { MEMBERS, ROLES, SKILLS } from '../ids.ts';
-import type { FocusRefusal, MemberId, RoleId, RoleRefusal, SkillId } from '../ids.ts';
+import type { FocusRefusal, MemberId, OrderRefusal, RoleId, RoleRefusal, RoutineRefusal, SkillId } from '../ids.ts';
 import { canFocus } from '../work.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
-import { stateOf, working } from './draft.ts';
+import { layDown, stateOf, working } from './draft.ts';
+import type { Working } from './draft.ts';
+import { checkOrderIn, errandOf, orderOf } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
-import { decide } from './loops.ts';
-import { carryOut, layDown } from './members.ts';
+import { carryOut } from './members.ts';
+import { headHome, nextStep } from './priority.ts';
+import { setRest, setWorship, takeComfort, takeTalk } from './routine.ts';
 import type { ActResult, RtAction, RtState } from './types.ts';
 import { openAt } from './walk.ts';
 import { factsOf, isFinished } from './stages.ts';
@@ -21,9 +24,13 @@ import { hexOfMember, isZonePoint, zoneKindOf, zoneLand } from './zones.ts';
  * out, or the reason it was refused and no state.
  *
  * - `set_design`: a design change by the rules of tier 1 section 8 (`setDesign`).
- * - `set_role`, `set_zone`: a member's standing role and its zone (rules section 4).
+ * - `set_role`, `set_zone`: a member's standing role and its zone (rules section 4); either ends a
+ *   direct order under way.
  * - `set_focus`: the skill in focus (rules section 7, tier 1 section 6), refused as `canFocus` refuses.
- * Direct orders and the rest of the routine come with step 20.
+ * - `order`: a direct order (rules section 6), refused as `checkOrder` refuses; `null` ends one.
+ * - `set_worship`, `set_rest`, `talk`, `comfort`: the standing routine (rules section 7).
+ * After a change to the routine, to talking or comforting, everybody's next step is decided at once,
+ * so that the view shows who sets off home while the game is paused; no time passes.
  */
 export function act(input: RtState, action: RtAction): ActResult {
   const state = owned(input);
@@ -46,13 +53,72 @@ export function act(input: RtState, action: RtAction): ActResult {
     }
     case 'set_focus':
       return deepFreeze(setFocus(state, action.skill));
+    case 'order':
+      return deepFreeze(giveOrder(state, action.member, action.order));
+    case 'set_worship':
+      return deepFreeze(settled(state, setWorship(state, action.rotation)));
+    case 'set_rest':
+      return deepFreeze(settled(state, setRest(state, action.on)));
+    case 'talk':
+      return deepFreeze(settled(state, takeTalk(state)));
+    case 'comfort':
+      return deepFreeze(settled(state, takeComfort(state)));
   }
   // An action of a kind the core does not know is a programming error, never a refusal.
   throw new Error('unknown_action');
 }
 
-function refuse(reason: RoleRefusal | FocusRefusal): ActResult {
+function refuse(reason: RoleRefusal | FocusRefusal | OrderRefusal | RoutineRefusal): ActResult {
   return { ok: false, reason };
+}
+
+/**
+ * Each member's next step decided at once: at a place, carried out without walking; on a way, turned
+ * home at the stretch's end where something calls them there. A member who has set off and not moved
+ * yet (no millimetre along the stretch) still stands where they set off: so an evening arranged at
+ * tick 0 after the roles were given finds all eight at home, as at the start.
+ */
+function settle(w: Working): void {
+  for (const m of w.members) {
+    if (m.where.kind === 'way' && m.where.mm === 0) {
+      m.where = { kind: 'place', hex: m.where.from };
+      m.route = [];
+    }
+    if (m.where.kind === 'place') carryOut(w, m, nextStep(w, m), false, new Set());
+    else headHome(w, m);
+  }
+}
+
+/** A routine action's result with everybody's next step settled. */
+function settled(before: RtState, result: { readonly ok: true; readonly state: RtState } | { readonly ok: false; readonly reason: RoutineRefusal }): ActResult {
+  if (!result.ok || result.state === before) return result;
+  const w = working(deepFreeze(result.state));
+  settle(w);
+  return { ok: true, state: stateOf(w) };
+}
+
+/**
+ * Rules section 6: a direct order for a member, refused as `checkOrder` refuses; or `null`, which ends
+ * the order under way (the member takes the role up again from where they are). A new order replaces
+ * the one under way. It waits or begins as `nextStep` finds; a member on a way finishes the stretch
+ * first. Sets already paid for at the smith's stay with the member until they are home.
+ */
+function giveOrder(state: RtState, id: MemberId, given: unknown): ActResult {
+  const index = MEMBERS.includes(id) ? state.members.findIndex((m) => m.id === id) : -1;
+  if (index < 0) return refuse('invalid_value');
+  if (given !== null) {
+    const check = checkOrderIn(working(state), id, given);
+    if (!check.ok) return refuse(check.reason);
+  }
+  const order = given === null ? null : orderOf(given);
+  const w = working(state);
+  const m = w.members[index];
+  if (!m) return refuse('invalid_value');
+  if (order === null && m.order === null) return { ok: true, state };
+  m.order = order === null ? null : errandOf(order);
+  if (m.where.kind === 'way') m.route = [];
+  else carryOut(w, m, nextStep(w, m), false, new Set());
+  return { ok: true, state: stateOf(w) };
 }
 
 /**
@@ -102,14 +168,17 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
       if (land.shortfall) return refuse(land.shortfall);
     }
   }
-  if (m.role === role && sameZone(m.zone, zone)) return { ok: true, state };
+  // Rules section 6: giving a role ends a direct order under way, also the role the member has.
+  const errand = m.order !== null;
+  if (m.role === role && sameZone(m.zone, zone) && !errand) return { ok: true, state };
+  m.order = null;
   const sameTask = m.role === role;
   if (sameTask && m.load !== null) {
     // Rules section 6: a new zone for the same role is not another task. A member who carries keeps
     // the load, brings it in, and goes to the new zone after; a hauler's claim on a pile is dropped.
     m.zone = zone;
     m.job = { ...m.job, claim: null };
-    if (m.where.kind === 'place') carryOut(w, m, decide(w, m), false, new Set());
+    if (m.where.kind === 'place') carryOut(w, m, nextStep(w, m), false, new Set());
     return { ok: true, state: stateOf(w) };
   }
   // Rules section 6: a load is never lost. Given another task, a member lays logs and raw tar on a
@@ -126,7 +195,7 @@ function setRole(state: RtState, id: MemberId, role: RoleId | null, given: Point
     m.why = role === null ? 'no_role' : null;
   } else {
     // The next step is decided at once, so that the view shows it while the game is paused; no time passes.
-    carryOut(w, m, decide(w, m), false, new Set());
+    carryOut(w, m, nextStep(w, m), false, new Set());
   }
   return { ok: true, state: stateOf(w) };
 }
