@@ -1402,7 +1402,7 @@ const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: strin
   ham: { y: 0.67, sha256: '631d4f20af42a00a78a75063da0a560878d34487991da5c956ce6fac766c5fda' },
   ham_wife: { y: 0.55, sha256: '81270c7a1accb6240650ac3d7358d203df208736e6948e4a990a9483441d8e7b' },
   japheth: { y: 0.74, sha256: '7ee5655947eb7228425c5fae6836ada1428fb261a85f47e2b115112ee7905a38' },
-  japheth_wife: { y: 0.57, sha256: '0dd71f8cb8c0d912d94c6fbbf507b5ceeb7e33a30fe95534c3e2baab186a9140' },
+  japheth_wife: { y: 0.57, sha256: '1fb6089e3f850295eb7a5201d2b304522efe53292ab09d9a920f1861cf03d644' },
 };
 
 test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {

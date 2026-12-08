@@ -288,9 +288,10 @@ FIGURES = {
     "ham_wife": dict(sex="female", height=1.58, wide=1.05, deep=1.04, skin="skin_warm", hair="hair_black", hair_style="wavy", parting=-14.0,
                      sleeve_s=0.64, garment="cloth_madder_light", trim="cloth_walnut", sash="cloth_ochre", head="none", head_col="cloth_earth",
                      age=0.0, vest="cloth_walnut", vest_belted=True),
-    "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_light", hair="hair_blonde", hair_style="long", parting=12.0,
+    "japheth_wife": dict(sex="female", height=1.64, wide=0.94, deep=0.95, skin="skin_light", hair="hair_blonde", hair_style="long", parting=12.0, one_lock="r",
+                         hair_line="swept",
                          sleeve_s=0.64, garment="cloth_teal_dull", trim="cloth_dark", sash="cloth_earth", head="none", head_col="cloth_olive",
-                         age=0.0, shawl="cloth_madder_light", shawl_side="r"),
+                         age=0.0, shawl="cloth_madder_light", shawl_side="l"),
 }
 # The people of the settlements (decision 77): the same body, head and garment scripts with other
 # parameters; plainer and a little duller than the family; some men in a short tunic for work, some
@@ -1823,6 +1824,8 @@ MALE_LINE_CURLY = [(0, 62), (28, 63), (48, 71), (64, 85), (78, 99), (92, 96), (1
 # the women's hairline round the face; behind the ears the line where the hair leaves the skull
 # (open hair hangs from under it) or, for hair drawn back, the nape
 FEMALE_LINE_OPEN = [(0, 57), (20, 59), (40, 66), (56, 81), (70, 100), (90, 104), (120, 106), (180, 108)]
+# swept back over the temples and behind the ears, so the cheek's outline stays free
+FEMALE_LINE_SWEPT = [(0, 57), (20, 59), (40, 66), (56, 78), (70, 88), (86, 94), (100, 101), (120, 106), (180, 108)]
 FEMALE_LINE_BACK = [(0, 57), (20, 59), (40, 66), (56, 81), (70, 98), (90, 103), (120, 113), (150, 121), (180, 125)]
 
 
@@ -1864,7 +1867,7 @@ def _hair_spec(cfg):
         s["over_band"] = cfg.get("over_band", False)
     else:
         back = style in ("knot", "tail")
-        s["line"] = FEMALE_LINE_BACK if back else FEMALE_LINE_OPEN
+        s["line"] = FEMALE_LINE_SWEPT if cfg.get("hair_line") == "swept" else (FEMALE_LINE_BACK if back else FEMALE_LINE_OPEN)
         s["tips"] = [(0, 0), (40, 2), (70, 8), (100, 10), (140, 5), (180, 3.5)] if style == "wavy" else [(0, 0), (40, 1), (80, 2.5), (180, 3.5)]
         s["thick"] = {"wavy": (0.023, 0.033, 0.031), "knot": (0.015, 0.02, 0.019)}.get(style, (0.017, 0.025, 0.024))
         s["lip"] = [(0, 0.12), (40, 0.2), (70, 0.5), (180, 0.6)]
@@ -2131,41 +2134,36 @@ def _sheets(cfg, spec):
     `rest` says where each column comes to lie on the shoulders, as an angle round the body)."""
     style = spec["style"]
     back_rest = lambda narrow: (lambda a, u: math.pi + (a - math.pi) * (1.0 - narrow))
-    def front(drop, t, lo=68, hi=104, wave=0.004, tip=0.16):
-        # beside each cheek: from the temple down over the front of the shoulder onto the chest,
-        # lying on the cloth
-        out = []
-        for sgn in (1.0, -1.0):
-            a0, a1 = (lo, hi) if sgn > 0 else (-hi, -lo)
-            rest = (lambda s_: (lambda a, u: s_ * math.radians(30.0 + 0.3 * (abs(math.degrees(a)) - lo))))(sgn)
-            out.append(dict(a0=a0, a1=a1, nu=5, rows=(0.0, 0.14, 0.36, 0.6, 0.82, 1.0), rest=rest, drop=drop, t=t, wave=wave, waves=1.0, rise=0.0, tip=tip, side=sgn))
-        return out
+    if style == "long" and cfg.get("one_lock"):
+        # open hair that leaves the face and the neck free: it leaves the head behind the ears and
+        # falls down the back; one broad lock comes forward over one shoulder (the one the shawl
+        # leaves free) and lies on the body from the collarbone down. Never round the face.
+        sg = 1.0 if cfg["one_lock"] == "l" else -1.0
 
-    if style == "long" and cfg.get("front_locks", True):
-        # one mass: broad locks beside the face come forward over the front of the shoulders onto
-        # the chest, the hair over the top of the shoulders is short, and the rest falls down the back
-        def fold(a):
+        def side(a):
+            # the angle measured from the lock's side of the face (98 = behind that ear)
             b = math.degrees(a) % 360.0
-            return (b, 1.0) if b <= 180.0 else (360.0 - b, -1.0)
+            return b if sg > 0 else 360.0 - b
 
         def rest(a, u):
-            b, s_ = fold(a)
-            if b <= 100.0:
-                r = 8.0 + 18.0 * (b - 58.0) / 42.0
-            elif b <= 126.0:
-                r = 26.0 + 109.0 * smoothstep(100.0, 126.0, b)
+            b = side(a)
+            if b <= 130.0:
+                r = 24.0 + 12.0 * (b - 98.0) / 32.0
+            elif b <= 156.0:
+                r = 36.0 + (170.0 - 36.0) * smoothstep(130.0, 156.0, b)
             else:
-                r = 135.0 + 45.0 * (b - 126.0) / 54.0
+                r = 180.0 + (b - 180.0) * 0.42
             r = math.radians(r)
-            return r if s_ > 0 else 2 * math.pi - r
+            return r if sg > 0 else 2 * math.pi - r
 
         def drop(a):
-            b, _s = fold(a)
-            short = smoothstep(94.0, 104.0, b) * (1.0 - smoothstep(120.0, 132.0, b))
-            long_ = 0.2 + 0.12 * smoothstep(110.0, 140.0, b)
-            return long_ + (-0.055 - long_) * short
+            b = side(a)
+            short = smoothstep(124.0, 131.0, b) * (1.0 - smoothstep(150.0, 158.0, b))
+            long_ = 0.22 + 0.04 * smoothstep(140.0, 170.0, b)
+            return long_ + (-0.065 - long_) * short
 
-        return [dict(a0=58, a1=302, nu=19, rest=rest, drop=0.32, drop_fn=drop, hold=0.06, t=0.018, wave=0.004, waves=1.2, rise=0.0, tip=0.08)]
+        a0, a1 = (98, 262) if sg > 0 else (-262, -98)
+        return [dict(a0=a0, a1=a1, nu=15, rest=rest, drop=0.32, drop_fn=drop, t=0.022, wave=0.006, waves=1.2, rise=0.0, tip=0.08)]
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1)]
     if style == "wavy":
