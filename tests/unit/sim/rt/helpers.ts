@@ -19,12 +19,13 @@ export function patchRt(state: RtState, changes: Partial<RtState>): RtState {
 /**
  * The standing routine set aside (step 20), for the tests of what lies below it in a member's order of
  * what comes first (the roles' loops, walking, work): nothing is arranged, nobody is called, no coming
- * home falls due in any test's run, and the evening and rest count as kept (+1 a season, since no
- * format differs), so that unity stays `close`. The routine has tests of its own (routine.test.ts).
+ * home falls due in any test's run, rest days are on (rest is counted by its switch) and the evening
+ * counts as kept (+1 a season, since no format differs), so that unity stays `close`. The routine has
+ * tests of its own (routine.test.ts).
  */
 export function withoutRoutine(state: RtState): RtState {
   return patchRt(state, {
-    routine: { ...state.routine, rotation: [], rest: false, stay: 'none', callDue: -1, ends: -1, evening: null, withRest: false, dueSeason: 1_000_000, worshipKept: true, restKept: true },
+    routine: { ...state.routine, rotation: [], rest: true, stay: 'none', callDue: -1, ends: -1, evening: null, withRest: false, dueSeason: 1_000_000, worshipKept: true },
   });
 }
 

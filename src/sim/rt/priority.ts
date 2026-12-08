@@ -21,6 +21,10 @@ import { hexOfMember } from './zones.ts';
  *   6. coming home for the evening and the rest;
  *   7. the role (loops.ts), which ends in
  *   8. idling.
+ * The lead's decisions of 2026-12-08 set two things before 3 to 5: while the family's evening or its
+ * rest is under way, every member at home takes part in it, whatever else is waiting for them (a talk
+ * or comfort waits until the stay is over, routine.ts); and an errand on its way that comforting or
+ * talking breaks off goes back to waiting, to begin again when all of that is over (errands.ts).
  * A member at a place asks `nextStep`; a member on a way asks `headHome` on every tick, which turns
  * them home at the end of the stretch they are on when something above the role calls them there.
  */
@@ -105,15 +109,23 @@ function comingHome(w: Working, m: WorkingMember, here: number): Step | null {
 export function nextStep(w: Working, m: WorkingMember): Step {
   const here = hexOfMember(m);
   // 1. Step 21: the recall comes first of all, here.
-  // 3 and 4. Comforting, then talking. Their time together at home ends an errand's time there.
+  // The family's evening and its rest: everybody at home takes part (all eight are home then).
+  const r = w.base.routine;
+  if ((r.stay === 'evening' || r.stay === 'rest') && here === getMap().home) {
+    if (m.order?.stage === 'waiting' && m.order.waits !== 'family_home') m.order = { ...m.order, waits: 'family_home' };
+    return stay(r.stay === 'evening' ? 'worship' : 'rest');
+  }
+  // 3 and 4. Comforting, then talking. They end an errand's time there (the warning is cut short);
+  // an errand still on its way goes back to waiting.
   const gathering = gatheringFor(w.base, m.id);
   if (gathering) {
     const e = m.order;
     if (e && e.stage === 'there') m.order = { ...e, stage: 'returning', until: -1 };
+    else if (e && e.stage === 'going') m.order = { ...e, stage: 'waiting', waits: 'family_home', target: -1 };
     return toHome(here, gathering.together ? gathering.kind : null, gathering.kind === 'comfort' ? 'comfort_called' : 'talk_called');
   }
-  // 5. An errand under way; an order that waits lets the member go on below. Coming home comes after
-  // it: the family waits at home for an errand (when that wait can be long: routine.ts, routineStep).
+  // 5. An errand under way; an order that waits lets the member go on below. The family is never
+  // called while an errand is under way, so coming home never waits for one (routine.ts).
   const errand = errandStep(w, m, here);
   if (errand) return errand;
   // 6. Coming home.

@@ -129,7 +129,7 @@ function end(state: RtState): TickResult {
   }
 
   // Step 2: unity.
-  // The worship evening and rest, as counted from the evenings held (rules section 7, decision 169).
+  // The worship evening, as counted from the evenings held (rules section 7, decision 169).
   const r = state.routine;
   if (r.worshipKept) {
     delta += WORSHIP_GAIN + (r.different ? WORSHIP_VARIETY_GAIN : 0);
@@ -138,7 +138,9 @@ function end(state: RtState): TickResult {
     delta -= WORSHIP_NEGLECT[Math.min(state.worshipNeglect, WORSHIP_NEGLECT.length - 1)] ?? 0;
     s.worshipNeglect = state.worshipNeglect + 1;
   }
-  if (r.restKept) {
+  // Rest is counted season by season by its switch, as tier 1 counts it (the lead's decision of
+  // 2026-12-08): on at the season's end, kept; off, neglected by the run.
+  if (r.rest) {
     delta += REST_GAIN;
     s.restNeglect = 0;
   } else {

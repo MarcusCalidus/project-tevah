@@ -45,7 +45,7 @@ function pair(start: Start): { game: GameState; rt: RtState } {
       ...shared,
       fields: fields.map((f, k) => ({ ...f, reaped: k % 3, bundled: (k * 5) % 7 })),
       tick: lastTickOf(start.season),
-      routine: { ...r.routine, stay: 'none', callDue: -1, dueSeason: start.season + 6, worshipKept: true, different: true, restKept: true, last: { format: 'account', topic: null }, lastSeason: start.season - 1 },
+      routine: { ...r.routine, stay: 'none', callDue: -1, dueSeason: start.season + 6, worshipKept: true, different: true, rest: true, last: { format: 'account', topic: null }, lastSeason: start.season - 1 },
     }),
   };
 }

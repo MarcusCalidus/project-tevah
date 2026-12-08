@@ -20,9 +20,9 @@ function regionOf(r: RegionState, season: number): RtRegion {
  * rest days on, no worship evening arranged, all eight at home and nobody held there: work begins at
  * the first tick. An evening arranged at tick 0 is held at once, for its 12 seconds, with no rest stay
  * after it (the family has not worked yet); one arranged later calls the family at once. Until an
- * evening is arranged the seasons count as worship neglected, from the first; with rest days on, rest
- * counts as kept from the first season without any stay. The next coming home on the calendar is due
- * at the start of the `fallow` season of year 3.
+ * evening is arranged the seasons count as worship neglected, from the first; rest is counted by its
+ * switch, season by season (kept while it is on). The next coming home on the calendar is due at the
+ * start of the `fallow` season of year 3.
  */
 function firstRoutine(nextTopic: number): RtRoutine {
   return {
@@ -41,7 +41,6 @@ function firstRoutine(nextTopic: number): RtRoutine {
     lastSeason: -1,
     different: false,
     worshipKept: false,
-    restKept: true,
   };
 }
 

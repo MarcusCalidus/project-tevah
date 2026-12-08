@@ -16,7 +16,7 @@ import { centreOf, hexAt } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { go, stay } from './loops.ts';
 import type { Step } from './loops.ts';
-import { gatheringFor } from './routine.ts';
+import { gatheringUnderWay } from './routine.ts';
 import { seasonIndexOf } from './time.ts';
 import type { OrderCheck, RtErrand, RtMember, RtOrder, RtState } from './types.ts';
 import { networkFor, openAt, ticksTo } from './walk.ts';
@@ -136,8 +136,10 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
   if (!map.settlements.includes(order.settlement)) return { ok: false, reason: 'not_a_settlement' };
   if (order.kind === 'visit_smith') {
     if (!map.smiths.includes(order.settlement)) return { ok: false, reason: 'no_smith' };
-    if (!order.sets.some((set) => w.tools[set] < TOOL_FULL)) return { ok: false, reason: 'nothing_to_repair' };
-    if (w.members.some((o) => o !== m && setsAway(o).some((set) => order.sets.includes(set)))) return { ok: false, reason: 'set_on_its_way' };
+    // A set the member has paid for and brings home is repaired already: it counts as full here, and as on its way.
+    if (!order.sets.some((set) => w.tools[set] < TOOL_FULL && !m.repairs.includes(set))) return { ok: false, reason: 'nothing_to_repair' };
+    const away = (set: ToolSet) => m.repairs.includes(set) || w.members.some((o) => o !== m && setsAway(o).includes(set));
+    if (order.sets.some(away)) return { ok: false, reason: 'set_on_its_way' };
   }
   const refusal = placeRefusal(w, m, order.settlement);
   if (refusal) return { ok: false, reason: refusal };
@@ -152,7 +154,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
 
 /**
  * Rules sections 5 and 7: why an order that waits cannot begin now, or null when it can: the family is
- * called home or together (the evening, rest, talking or comforting that calls this member), no way
+ * called home or together (the evening, rest, or a talk or comfort under way), no way
  * leads to its place, or the walk there, the time there and the walk home could not be done before
  * the next coming home is due (when one will be called: an evening arranged or rest days on; a coming
  * home put off is due already).
@@ -160,7 +162,9 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
 function waitsFor(w: Working, m: WorkingMember, order: RtOrder): OrderWait | null {
   const s = w.base;
   const r = s.routine;
-  if ((r.stay !== 'none' && r.stay !== 'put_off') || gatheringFor(s, m.id)) return 'family_home';
+  // No errand begins or resumes while the family is called, at home together, at its evening or its
+  // rest, or while a talk or comfort is under way (the lead's decision of 2026-12-08).
+  if ((r.stay !== 'none' && r.stay !== 'put_off') || gatheringUnderWay(s)) return 'family_home';
   const target = targetFor(w, m, order);
   if (target === null) return 'no_way';
   const there = ticksTo(w, m, target, false);
@@ -247,7 +251,9 @@ export function errandArrive(w: Working, m: WorkingMember): void {
       return;
     }
     case 'visit_smith': {
-      const due = order.sets.filter((set) => w.tools[set] < TOOL_FULL).sort((a, b) => w.tools[a] - w.tools[b] || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b));
+      // A set already paid for and on its way home (with this member or another) is not paid for again.
+      const paid = (set: ToolSet) => w.members.some((o) => o.repairs.includes(set));
+      const due = order.sets.filter((set) => w.tools[set] < TOOL_FULL && !paid(set)).sort((a, b) => w.tools[a] - w.tools[b] || TOOL_SETS.indexOf(a) - TOOL_SETS.indexOf(b));
       for (const set of due) {
         if (w.stock.larder - FOOD_PER_SEASON < SMITH_PRICE - PRODUCED_MIN) {
           w.events.push({ id: 'tools_unpaid', params: { member: m.id, set, price: SMITH_PRICE } });

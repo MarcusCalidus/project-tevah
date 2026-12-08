@@ -145,7 +145,7 @@ export interface RtWorship {
  * The household's standing routine and where its coming home stands (rules section 7). It keeps no
  * count of evenings: only the places in the two cycles, the season the next coming home is due, the
  * last evening held (its format and season, for the different format and for being prepared) and
- * whether the worship evening and rest are kept since the last coming home.
+ * whether the worship evening is kept since the last coming home. Rest is counted by its switch.
  */
 export interface RtRoutine {
   /** The worship evening's rotation; empty: no evening is arranged. */
@@ -186,8 +186,6 @@ export interface RtRoutine {
   readonly different: boolean;
   /** Whether the seasons count as a worship evening kept (rules section 7): from the season an evening is called until a coming home is due without one. */
   readonly worshipKept: boolean;
-  /** Whether the seasons count as rest kept: by the season in which the family is called home, and neglected from the season a coming home would have been due when none is. */
-  readonly restKept: boolean;
 }
 
 /** Talking a disagreement through, or comforting one another, once taken (rules section 7). */
