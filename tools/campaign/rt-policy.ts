@@ -348,10 +348,11 @@ function cropShare(memory: Memory): number {
 /**
  * The farming year, decided before it: at the start, and then at the start of each `fallow` for the year after it, so
  * that every farmer is at its field when `sowing` begins (rules section 5). One farmer to a field: alone on a field a
- * farmer sows the whole of `sowing` and tends the whole of `growing` (SOWN_MAX is not reached by a season's work at `farm`), so
- * nobody leaves the field before the season turns and walks on into the next (measured on the bench: two farmers on
- * one field sow it full before the season ends, walk off and come back late to tend; one farmer brings home what tier 1
- * gives). The fields are taken by the crop one farmer gets from them (its fertility, and in a year that starts from
+ * farmer sows the whole of `sowing` and tends the whole of `growing` (SOWN_MAX is not reached by a season's work at
+ * `farm`), so nobody leaves the field before the season turns and walks on into the next (measured on the bench of step
+ * 22: two farmers on one field sowed it full before the season ended and walked off; on the bench of 2026-12-08, after
+ * the farmer's rules of U53, two tend it full and bring home what tier 1 gives, one brings home half as much again).
+ * The fields are taken by the crop one farmer gets from them (its fertility, and in a year that starts from
  * home its walk), each with a zone of its own (`fieldPoints`), until the crop covers the year: the food until the
  * next crop (four meals, `needFor`) with the season engine's careful margin (REFERENCE_FOOD_MARGIN), less what will
  * still be in the larder and the stores when it is in, the crop counted at the share the careful player measured
@@ -389,11 +390,15 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   if (homeYear) aim += needFor(sight, SEASONS_PER_YEAR + 1) - needFor(sight, SEASONS_PER_YEAR);
   const cropOf = (hex: number, farmers: number) => {
     const rate = sowRate(sight, hex, firstYear, fromHome);
-    // A second farmer sows the field full, but measured on the bench two tend only about three quarters of it.
-    const sown = Math.min(RULES.SOWN_MAX, farmers * rate);
-    const crop = 2 * sown * (sight.map.hexes[hex]?.fertility ?? 0) * care * (farmers > 1 ? 0.75 : 1);
-    if (!homeYear || farmers === 0) return crop;
+    // Sowing and tending are the same work, with the team factor, up to SOWN_MAX and up to what is sown (tier 1 section
+    // 9). Measured on the bench of 2026-12-08 (a season's work at `farm` 15): one farmer brings home 1.5 times tier 1's
+    // 19.8 food a year, two on one field exactly tier 1's (the field sown and tended full). The bench of step 22 (10 a
+    // season) had two farmers tend about three quarters of it, which this estimate took as a factor of 0.75; with 15 a
+    // season that factor counted a second farmer as adding nothing.
     const team = Math.min(RULES.TEAM_MAX, 1 + RULES.TEAM_STEP * (farmers - 1));
+    const sown = Math.min(RULES.SOWN_MAX, farmers * team * rate);
+    const crop = 2 * sown * (sight.map.hexes[hex]?.fertility ?? 0) * care;
+    if (!homeYear || farmers === 0) return crop;
     // They reap from the start of `harvest` (a farmer whose fields need nothing stays within reach of them until the
     // next season begins: rules section 5) until they must set off home.
     const reapTicks = Math.max(0, SEASON_TICKS - walkOf(hex));
