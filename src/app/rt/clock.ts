@@ -19,8 +19,13 @@ export type Speed = (typeof SPEEDS)[number];
  * of the game running a burst of ticks after a stall (a busy machine, a debugger, a frame that came
  * late), and no rule is ever skipped to keep up (docs/rtwp-plan.md section 4, "Cost"). Eight ticks are
  * a fifth of a second of real time at 4×: down to five frames a second the game keeps its pace at
- * every speed; below that it runs slower. A tick costs about 7 µs in the median and a few
- * milliseconds at worst (a garbage collection), so eight never hold up a frame.
+ * every speed; below that it runs slower. Measured under Node on a desktop Mac under heavy load
+ * (2026-12-08, `tickCampaign` alone, 2000 ticks each from a new campaign and from carried-over
+ * campaigns early, in the middle and late): a tick costs 24 to 42 µs in the median, 33 to 60 µs on
+ * average, up to about 0.5 ms at the 99th percentile, and a few milliseconds, once 13 ms, at worst (a
+ * garbage collection); a late campaign costs no more than an early one. Eight ticks are then about
+ * 0.3 to 0.5 ms of a frame's 16 ms, and a frame that meets a collection is late once; the cap holds that
+ * to eight ticks. A save at a save moment costs more (rules section 18, measured with the saves).
  */
 export const MAX_TICKS_PER_FRAME = 8;
 
