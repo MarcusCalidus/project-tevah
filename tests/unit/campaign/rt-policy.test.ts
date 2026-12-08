@@ -146,6 +146,26 @@ describe('while pitch workers are planned, one hauler has a zone at the tar pit'
     expect(zoned.map((m) => m.zone)).toEqual([rt.centreOf(pit)]);
   });
 
+  it('raw tar on a pile at another pit that can be reached: the hauler’s zone is there', () => {
+    const sight = sightOf(state);
+    const other = map.tarpits.find((h) => h !== pit && sight.safe(h) && sight.roundTrip(h) !== null) as number;
+    expect(other).toBeDefined();
+    const piled: RtState = { ...state, piles: [{ hex: other, logs: 0, rawTar: 60 }] };
+    const zoned = decide(piled).now.members.filter((m) => m.role === 'hauler' && m.zone !== null);
+    expect(zoned.map((m) => m.zone)).toEqual([rt.centreOf(other)]);
+  });
+
+  it('raw tar on a pile in land that is not safe is not counted as gathered', () => {
+    const sight = sightOf(state);
+    const other = map.tarpits.find((h) => h !== pit && sight.safe(h) && sight.roundTrip(h) !== null && map.hexes[h]?.region !== map.hexes[pit]?.region) as number;
+    const region = map.hexes[other]?.region;
+    const piled: RtState = { ...state, piles: [{ hex: other, logs: 0, rawTar: 60 }] };
+    const cut: RtState = { ...piled, regions: piled.regions.map((r) => (r.id === region ? { ...r, status: 'unsafe' } : r)) };
+    const gather = (s: RtState) => internals.workLeft(sightOf(s), 1, null, null).work.tar_gatherer ?? 0;
+    expect(gather(piled)).toBeLessThan(gather(state));
+    expect(gather(cut)).toBeCloseTo(gather(state), 6);
+  });
+
   it('with no pitch left to boil, no hauler keeps a zone', () => {
     const { now } = decide(state);
     const coated: RtState = { ...now, stock: { ...now.stock, pitch: 480 } };

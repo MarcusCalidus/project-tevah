@@ -556,8 +556,9 @@ interface Needs {
   readonly work: Partial<Record<RtRoleId, number>>;
   readonly wood: RtPoint | null;
   readonly pit: number | null;
-  /** Of the haulers' work, the member-seasons of raw tar from the chosen pit. */
+  /** Of the haulers' work, the member-seasons of raw tar, and the pit it is fetched from. */
   readonly tarHaul: number;
+  readonly tarFrom: number | null;
 }
 
 /**
@@ -590,10 +591,17 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
   const atSource = (hex: number) => sight.map.tarpits.includes(hex) || sight.map.forests.includes(hex);
   const logsPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.logs));
   const rawSite = v.stock.rawTar + carried('raw_tar');
-  const rawPiles = sum(v.piles.filter((p) => atSource(p.hex)).map((p) => p.rawTar));
+  // Raw tar on a pile counts as gathered only where it can be fetched now (its land safe and a way to it), and is
+  // hauled from where it lies (`tarFrom`): the fullest such pile at a pit, else the chosen pit. Counted wherever it lay,
+  // 30 raw tar on a pile at a pit of the far uplands, unsafe or cut off for years at a time, stood for the coating's
+  // last 30 pitch: nobody gathered anew, the one hauler had a zone at the chosen pit, and the coating waited 30 years
+  // (measured: seed 38, after the cures of 2026-12-08, years 37 to 67).
+  const fetchable = v.piles.filter((p) => sight.map.tarpits.includes(p.hex) && p.rawTar > 0.01 && sight.safe(p.hex) && sight.roundTrip(p.hex) !== null);
+  const rawPiles = sum(fetchable.map((p) => p.rawTar));
   const base = seasonWork;
   const work: Partial<Record<RtRoleId, number>> = {};
   let tarHaul = 0;
+  let tarFrom: number | null = null;
   const add = (role: RtRoleId, n: number) => {
     if (n > 0) work[role] = (work[role] ?? 0) + n;
   };
@@ -629,7 +637,8 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
     if (tarKnown) {
       const coating = v.currentStage === 'coating' && sight.learned('hull_coating');
       atLeast('pitch_worker', (Math.max(0, pitchLeft - v.stock.pitch) / (base('boil_tar') * RULES.BOIL_FACTOR) + (coating ? pitchLeft / (base('coat') * RULES.COAT_FACTOR) : 0)) / LINE_SHARE.pitch_worker);
-      const perTarHaul = perHaul(chosenPit);
+      tarFrom = [...fetchable].sort((a, b) => b.rawTar - a.rawTar || a.hex - b.hex)[0]?.hex ?? chosenPit;
+      const perTarHaul = perHaul(tarFrom);
       if (perTarHaul !== null) {
         tarHaul = Math.max(practise ? 1 : 0, Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
         atLeast('hauler', Math.max(0, pitchLeft - v.stock.pitch - rawSite) / perTarHaul);
@@ -638,7 +647,7 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
     if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR * LINE_SHARE.tar_gatherer));
   }
   if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
-  return { work, wood, pit, tarHaul };
+  return { work, wood, pit, tarHaul, tarFrom };
 }
 
 /**
@@ -1070,7 +1079,7 @@ class Player {
       // `tarHauler`), on top of a hauler for the logs while logs are to be hauled; the member comes from the line with
       // the most members for its work.
       const logHaul = (needs.work.hauler ?? 0) - needs.tarHaul > 0 ? 1 : 0;
-      if (target.pitch_worker > 0 && needs.tarHaul > 0 && needs.pit !== null && target.hauler < logHaul + 1) {
+      if (target.pitch_worker > 0 && needs.tarHaul > 0 && needs.tarFrom !== null && target.hauler < logHaul + 1) {
         const from = ROLE_ORDER.filter((r) => r !== 'farmer' && r !== 'hauler' && target[r] > 1).sort((a, b) => target[b] / (needs.work[b] ?? 1) - target[a] / (needs.work[a] ?? 1))[0];
         if (from !== undefined) {
           target[from] -= 1;
@@ -1147,10 +1156,11 @@ class Player {
     // P4 of the fourth pass: pitch workers waited for raw tar while it lay on piles at the pit (the hauler's rule fetches
     // logs first until the coating is next; measured: the middle campaign of the third pass, raw tar on piles of 140 to
     // 330 from year 4 to 16, pitch workers waiting 37 % of their time). A player gives one hauler a zone at the pit (a
-    // zone may say where from: rules section 4) while pitch workers are planned and raw tar is to be hauled from it:
-    // the hauler who has it already, else the last hauler in the family's order.
+    // zone may say where from: rules section 4) while pitch workers are planned and raw tar is to be hauled from it
+    // (`Needs.tarFrom`: where the raw tar lies): the hauler who has it already, else the last hauler in the family's
+    // order.
     const haulers = MEMBERS.filter((id) => planned[id] === 'hauler' && !busy.has(id));
-    const pitPoint = pit === null ? null : rt.centreOf(pit);
+    const pitPoint = needs.tarFrom === null ? null : rt.centreOf(needs.tarFrom);
     const atPit = (m: RtViewMember | undefined) => m?.zone !== null && m?.zone !== undefined && pitPoint !== null && m.zone.x === pitPoint.x && m.zone.y === pitPoint.y;
     const tarHauler =
       pitPoint !== null && needs.tarHaul > 0 && MEMBERS.some((id) => planned[id] === 'pitch_worker')
