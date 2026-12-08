@@ -6,7 +6,7 @@
  * sends actions to it.
  */
 import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
-import type { RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
+import type { Pause, RtController, RtControllerAction, RtControllerRefusal, TickedEvent } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
 import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
@@ -350,31 +350,53 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     return { ...inputs, events: ui.events };
   }
 
-  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), the notices of what came later are gone. */
+  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), what the interface keeps of later goes. */
   let lastTick = -1;
-  /** The loaded or carried-over game last seen (its pause's name): another one is another game. */
-  let loadedAs: string | null = null;
   /**
-   * What the interface keeps by a notice's or a pause's name (the texts opened, the notices dismissed, the pauses whose panels were
-   * closed) is dropped for the state's future when the game goes back, and wholly when another game is loaded: a notice or a pause that
-   * comes again at the same tick has the same name, and must not stay hidden. (After a reload the running season's notices come back
-   * unopened; the interface keeps nothing across a reload.)
+   * The pause that began the game shown: a new game's start, a load, a carried-over game. The controller makes a new one each time it
+   * begins to play a game, and keeps that same one while it stands (`pausedBy` keeps its entries until the player resumes): another one is
+   * another game, also at the same tick and with the same name (a second load of the same save, a new game while the first one's start
+   * stands). This is the one sign the controller gives of another game; it gives no campaign's name and no count of loads.
+   */
+  let begunBy: Pause | null = null;
+  const BEGINS: ReadonlySet<string> = new Set(['start', 'loaded', 'carried_over']);
+  /**
+   * What the interface keeps by a name that can come again: the texts opened, the notices dismissed and the pauses whose panels were closed
+   * (each named with its tick), the failure seen, how far the commission was read, the events a notice tells, a text being read and a
+   * question. A notice or a pause that comes again comes with the same name, and must not stay hidden:
+   * - another game drops all of it;
+   * - when the game goes back to tick T, what lies after T goes: an event is named by the tick it was told in, the tick that leads from
+   *   it to the next, so one told at T or later comes again; a pause is named by the tick after it, so one at T came before T and does
+   *   not come again. What lies before T stays, unopened notices too.
+   * (The failure seen goes once no failure is held: `update`.)
    */
   function forgetTheFuture(tick: number): void {
-    const loaded = controller.clock().pausedBy.find((pause) => pause.cause === 'loaded' || pause.cause === 'carried_over');
-    const load = loaded ? pauseId(loaded) : null;
-    // A load is another game when its pause was not standing at the last update (the first update of the screen excepted).
-    const another = load !== null && load !== loadedAs && lastTick >= 0;
-    loadedAs = load;
-    if (tick >= lastTick && !another) return;
-    ui.events = [];
+    const begun = controller.clock().pausedBy.find((pause) => BEGINS.has(pause.cause)) ?? null;
+    // Another game: a beginning that was not standing at the last update (the first update of the screen excepted).
+    const another = begun !== null && begun !== begunBy && lastTick >= 0;
+    begunBy = begun;
+    if (another) {
+      ui.events = [];
+      ui.opened.clear();
+      ui.closed.clear();
+      ui.dismissed.clear();
+      ui.failureSeen = null;
+      ui.commissionStep = 0;
+      ui.reading = null;
+      ui.question = null;
+      ui.refusal = null;
+      spokenPauses = new Set();
+      return;
+    }
+    if (tick >= lastTick) return;
     // A name holds its tick second: `event:<tick>:...` for a notice, `<cause>:<tick>:...` for a pause.
-    const later = (name: string): boolean => {
-      const at = Number(name.split(':')[1]);
-      return another || (Number.isFinite(at) && at > tick);
-    };
-    for (const set of [ui.opened, ui.closed]) for (const name of [...set]) if (later(name)) set.delete(name);
-    for (const name of [...ui.dismissed]) if (name.startsWith('event:') && later(name)) ui.dismissed.delete(name);
+    const at = (name: string): number => Number(name.split(':')[1]);
+    const eventLater = (name: string): boolean => name.startsWith('event:') && at(name) >= tick;
+    ui.events = ui.events.filter((e) => e.tick < tick);
+    if (ui.reading && ui.reading.tick >= tick) ui.reading = null;
+    for (const name of [...ui.opened]) if (eventLater(name)) ui.opened.delete(name);
+    for (const name of [...ui.dismissed]) if (eventLater(name)) ui.dismissed.delete(name);
+    for (const name of [...ui.closed]) if (at(name) > tick) ui.closed.delete(name);
   }
   function update(full: boolean): void {
     const view = controller.view();

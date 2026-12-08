@@ -1450,3 +1450,119 @@ describe("the interface's memory of notices, when another game is loaded", () =>
     expect(root.dataset['panel']).toBe('season');
   });
 });
+
+describe("the interface's memory, when another game begins in the same screen", () => {
+  it('a new game shows its commission from its first step, though the last game\'s commission was read to its end or half way', async () => {
+    const firstStep = q('.rt-overlay').textContent;
+    expect(root.dataset['panel']).toBe('commission');
+    // Read to the end: the start's pause is closed, by the name a new game's start has too.
+    await closePanels();
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(root.dataset['panel']).toBe('commission');
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // Read one step on, and another new game while this one's start still stands.
+    q('.rt-overlay [data-focus="commission-next"]').click();
+    await settle();
+    expect(q('.rt-overlay').textContent).not.toBe(firstStep);
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // A question asked and a refusal told in this game: neither stands in the next one.
+    await ready();
+    const dispatch = controller.dispatch.bind(controller);
+    (controller as { dispatch: RtController['dispatch'] }).dispatch = () => {
+      (controller as { dispatch: RtController['dispatch'] }).dispatch = dispatch;
+      return Promise.resolve({ ok: false, reason: 'campaign_complete' });
+    };
+    q('[data-focus="time-toggle"]').click();
+    await settle();
+    expect(q('.rt-refusal').hidden).toBe(false);
+    await askAboutWarners('japheth');
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(q('.rt-refusal').hidden).toBe(true);
+  });
+
+  it('a second load of the same save, at the same tick and while the first load still stands, keeps nothing of the first', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season, a save moment.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const word: TickedEvent = { tick: tick - 1, event: { id: 'unity_word', params: { word: controller.view()!.unity } } };
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => n.dataset['notice'] === eventNoticeId(word));
+    const loadAndDismiss = async (): Promise<void> => {
+      expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+      await settle();
+      // Nothing of the game before stands over the screen, and the load is said.
+      expect(root.dataset['panel']).toBe('');
+      expect(live()).toContain(t('ui.rt.paused.loaded'));
+      expect(controller.view()?.tick).toBe(tick);
+      expect(controller.clock().pausedBy.some((pause) => pause.cause === 'loaded')).toBe(true);
+      await deliver([word]);
+      expect(unity()).toBeDefined();
+      unity()?.querySelectorAll('button').at(-1)?.click();
+      await settle();
+      expect(unity()).toBeUndefined();
+    };
+    await loadAndDismiss();
+    // A notice of the first load's game, left standing.
+    const learned: TickedEvent = { tick: tick - 1, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    await deliver([learned]);
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(true);
+    // The second load: the first one's pause still stood (nothing resumed), with the same name as the second's. Nothing of the first
+    // game's notices stands, and what was dismissed in it stands again when told.
+    // And a text of the first game being read.
+    const offer: TickedEvent = { tick: tick - 1, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    await loadAndDismiss();
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(false);
+  });
+});
+
+describe("the interface's memory after a return to the start of a year", () => {
+  it('keeps the unopened notices from before it, drops those after it, and a notice told at that very tick stands again though dismissed', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    const YEAR_2 = 4 * rt.SEASON_TICKS;
+    await stepThrough(controller, YEAR_2 + 100 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    // Constructed through the seam, at ticks the state has passed: an offer told before the year's start (unopened), a skill learned at
+    // its first tick (dismissed), and one after it.
+    const offer: TickedEvent = { tick: YEAR_2 - 1, event: { id: 'smith_offer', params: {} } };
+    const atStart: TickedEvent = { tick: YEAR_2, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    const after: TickedEvent = { tick: YEAR_2 + 50, event: { id: 'skill_learned', params: { skill: 'tar_boiling' } } };
+    await deliver([offer, atStart, after]);
+    const standing = (e: TickedEvent): boolean => root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(e));
+    expect([offer, atStart, after].map(standing)).toEqual([true, true, true]);
+    noticeOf((id) => id === eventNoticeId(atStart)).querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(standing(atStart)).toBe(false);
+    // Seed 12 with nobody at work: the food runs out, and the failure offers the start of year 2.
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year2 = offers.findIndex((point) => point.kind === 'year' && point.year === 2);
+    expect(year2).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year2}"]`).click();
+    await settle();
+    expect(controller.view()?.tick).toBe(YEAR_2);
+    // Before the point: still there, unopened. After it: gone.
+    expect(standing(offer)).toBe(true);
+    expect(standing(after)).toBe(false);
+    // Told again by the tick from the point on, with the same name: it stands.
+    await deliver([atStart]);
+    expect(standing(atStart)).toBe(true);
+  });
+});
