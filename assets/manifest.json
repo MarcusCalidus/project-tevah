@@ -3531,5 +3531,112 @@
       "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). The originals are not kept in the repository.",
       "sha256": "21316b8a994cc2e649f9134efcf7fc65ea67d8a74f21e2490e6334c3469a3dd1"
     }
+  ],
+  "credits": [
+    {
+      "page": "https://ambientcg.com/a/Grass004",
+      "work": "Grass004",
+      "by": "ambientCG"
+    },
+    {
+      "page": "https://bigsoundbank.com/forest-4-s2749.html",
+      "work": "Forest #4",
+      "by": "Joseph SARDIN"
+    },
+    {
+      "page": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
+      "work": "Outdoor Market #1",
+      "by": "Joseph SARDIN"
+    },
+    {
+      "page": "https://freesound.org/people/bruno.auzet/sounds/718411/",
+      "work": "sweet wind in automn foliage",
+      "by": "bruno.auzet"
+    },
+    {
+      "page": "https://freesound.org/people/gadesound/sounds/653597/",
+      "work": "Forest stream",
+      "by": "gadesound"
+    },
+    {
+      "page": "https://freesound.org/people/swiftoid/sounds/182508/",
+      "work": "Sheep Herd",
+      "by": "swiftoid"
+    },
+    {
+      "page": "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R",
+      "work": "Source Sans 3",
+      "by": "Paul D. Hunt, Adobe"
+    },
+    {
+      "page": "https://github.com/googlefonts/literata/releases/tag/3.103",
+      "work": "Literata",
+      "by": "TypeTogether"
+    },
+    {
+      "page": "https://opengameart.org/content/2-human-head-basemeshes",
+      "work": "2 Human Head Basemeshes",
+      "by": "pistachio"
+    },
+    {
+      "page": "https://opengameart.org/content/human-basemeshes",
+      "work": "Human Basemeshes",
+      "by": "pistachio"
+    },
+    {
+      "page": "https://polyhaven.com/a/farm_soil",
+      "work": "Farm Soil",
+      "by": "Amal Kumar (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/grass_ground",
+      "work": "Grass Ground",
+      "by": "Charlotte Baglioni (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/gravelly_sand",
+      "work": "Gravelly Sand",
+      "by": "Dario Barresi (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "work": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "by": "Greg Zaal (Original), Jarod Guest (Sky edits)"
+    },
+    {
+      "page": "https://polyhaven.com/a/park_dirt",
+      "work": "Park Dirt",
+      "by": "Christopher Melani (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/pine_bark",
+      "work": "Pine Bark",
+      "by": "Dimitrios Savva (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/reed_roof_04",
+      "work": "Reed Roof 04",
+      "by": "Rob Tuytel (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/rock_boulder_dry",
+      "work": "Rock Boulder Dry",
+      "by": "Dimitrios Savva (Photography), Rico Cilliers (Processing)"
+    },
+    {
+      "page": "https://polyhaven.com/a/rough_wood",
+      "work": "Rough Wood",
+      "by": "Rob Tuytel (All)"
+    },
+    {
+      "page": "https://polyhaven.com/a/white_plaster_rough_01",
+      "work": "White Plaster Rough 01",
+      "by": "Rob Tuytel (All)"
+    },
+    {
+      "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "work": "Ultimate Animated Animal Pack",
+      "by": "Quaternius"
+    }
   ]
 }

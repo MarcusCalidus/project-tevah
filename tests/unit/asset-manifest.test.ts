@@ -326,7 +326,9 @@ describe('asset check: all parts together', () => {
   });
 
   it('passes on a clean small repository', () => {
-    const root = repo({ 'assets/a.glb': 'x', 'dist/a.glb': 'x', 'dist/index.html': '', 'src/a.ts': 'export const a = 1;' }, withFiles([entry('assets/a.glb', 'x')]));
+    // Its third-party file has the record of what the credits screen shows of its work (step 29e, tools/assets/credits.ts).
+    const manifest = { ...withFiles([entry('assets/a.glb', 'x')]), credits: [{ page: entry('assets/a.glb', 'x').source, work: 'Thing', by: 'A. Maker' }] };
+    const root = repo({ 'assets/a.glb': 'x', 'dist/a.glb': 'x', 'dist/index.html': '', 'src/a.ts': 'export const a = 1;' }, manifest);
     // The credits page (decision 63) and the credits screen's module (step 29e) are generated, and both are missing here.
     expect(checkAssets(root)).toEqual([expect.stringContaining('docs/assets.md'), expect.stringContaining(CREDITS_MODULE_PATH)]);
     writeFileSync(join(root, 'docs', 'assets.md'), renderCredits(root));
