@@ -27,10 +27,21 @@ import type { MotionTime } from './rt-motion.ts';
 
 /** Scene units per metre. */
 const M = 1 / 20;
+/** How fast a figure turns, radians a real second (a calm turn). */
+const TURN_RATE = 3;
+
+const wrap = (a: number): number => {
+  let r = a % (Math.PI * 2);
+  if (r > Math.PI) r -= Math.PI * 2;
+  if (r < -Math.PI) r += Math.PI * 2;
+  return r;
+};
 /** Two hexes: never nearer to a member than this (scene units). */
 export const NEVER = 40 * M;
 /** A place is taken only this far from every member. */
 export const SAFE = 80 * M;
+/** A member nearer than this makes a figure keep still, turned so that it does not face them (a little beyond SAFE, so that it stops before they are within it). */
+export const WATCH = 84 * M;
 /** A member nearer than this makes the figure go elsewhere. */
 export const GIVE = 70 * M;
 /** A member nearer than this (and no way away) makes the figure fade away: at 4× a hurrying member covers under 11 m while it fades. */
@@ -178,6 +189,20 @@ export class NephilimMotion {
             this.counts.gaveWay++;
           }
         }
+        // On its way to another place, a member who comes near ahead of it: another place, or it fades.
+        if (f.goal && near < SAFE && this.towards(f, members) > 0.3) {
+          const s = this.wayAway(reg.spots, f, members, input.shown);
+          if (s >= 0 && s !== f.spot) {
+            const q = reg.spots[s] as PersonPlace;
+            f.spot = s;
+            f.goal = { x: q.x, y: q.y };
+            this.counts.gaveWay++;
+          } else {
+            f.alphaGoal = 0;
+            f.goal = null;
+            this.counts.faded++;
+          }
+        }
         if (near < GO && (!f.goal || nearest(f.goal.x, f.goal.y) < SAFE)) {
           f.alphaGoal = 0;
           f.goal = null;
@@ -204,7 +229,23 @@ export class NephilimMotion {
       let px = f.x;
       let py = f.y;
       const p = f.spot >= 0 ? reg.spots[f.spot] : undefined;
-      if (!f.goal && p?.route && p.route.length >= 2 && !this.reduced) {
+      // With a member within WATCH it keeps still (no to and fro), turned so that it does not face them.
+      const watched = Math.min(nearest(f.x, f.y), d.alpha > 0 ? nearest(d.x, d.y) : Infinity) < WATCH;
+      if (!f.goal && watched) {
+        if (p?.route && p.route.length >= 2) {
+          // Where its to and fro had got to: it stops there.
+          const a = p.route[0] as { x: number; y: number };
+          const b = p.route[1] as { x: number; y: number };
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          const t = f.walked % (2 * len);
+          const k = (t > len ? 2 * len - t : t) / (len || 1);
+          px = a.x + (b.x - a.x) * k;
+          py = a.y + (b.y - a.y) * k;
+        }
+        d.move = 'stand_heavy';
+        d.rate = 1;
+        d.rotation = this.turnFrom(d.rotation, px, py, members, dt);
+      } else if (!f.goal && p?.route && p.route.length >= 2 && !this.reduced) {
         // The to and fro of today, in real time like the village people's life.
         const a = p.route[0] as { x: number; y: number };
         const b = p.route[1] as { x: number; y: number };
@@ -236,7 +277,8 @@ export class NephilimMotion {
         f.goal = null;
         this.counts.cut++;
       }
-      if (d.alpha !== f.alphaGoal) {
+      // Paused, nothing comes in (a figure that must go still fades away).
+      if (d.alpha !== f.alphaGoal && (running || this.reduced || f.alphaGoal < d.alpha)) {
         moving = true;
         d.alpha = this.reduced ? f.alphaGoal : Math.min(1, Math.max(0, d.alpha + Math.sign(f.alphaGoal - d.alpha) * (dt / FADE_S)));
       }
@@ -247,6 +289,53 @@ export class NephilimMotion {
       }
     }
     return moving;
+  }
+
+  /**
+   * A rotation eased towards one that does not face the nearest member: kept where it faces them less
+   * than half (dot product below 0.3), else turned to stand side-on to them, on the side nearer to it.
+   */
+  private turnFrom(rotation: number, x: number, y: number, members: readonly Near[], dt: number): number {
+    let near: Near | null = null;
+    let best = Infinity;
+    for (const m of members) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (d < best) {
+        best = d;
+        near = m;
+      }
+    }
+    if (!near || best < 1e-9) return rotation;
+    const tx = (near.x - x) / best;
+    const ty = (near.y - y) / best;
+    if (Math.sin(rotation) * tx + Math.cos(rotation) * ty < 0.3) return rotation;
+    const toward = Math.atan2(tx, ty);
+    const left = toward + Math.PI / 2;
+    const right = toward - Math.PI / 2;
+    const want = Math.abs(wrap(left - rotation)) < Math.abs(wrap(right - rotation)) ? left : right;
+    if (this.reduced) return wrap(want);
+    const most = TURN_RATE * dt;
+    const delta = wrap(want - rotation);
+    return wrap(rotation + Math.max(-most, Math.min(most, delta)));
+  }
+
+  /** How much a figure's way to its goal leads towards the member nearest to it (the dot product of the two directions). */
+  private towards(f: Figure, members: readonly Near[]): number {
+    if (!f.goal) return -1;
+    const gx = f.goal.x - f.x;
+    const gy = f.goal.y - f.y;
+    const g = Math.hypot(gx, gy);
+    if (g < 1e-9) return -1;
+    let best = Infinity;
+    let dot = -1;
+    for (const m of members) {
+      const d = Math.hypot(m.x - f.x, m.y - f.y);
+      if (d < best && d > 1e-9) {
+        best = d;
+        dot = ((m.x - f.x) * gx + (m.y - f.y) * gy) / (d * g);
+      }
+    }
+    return dot;
   }
 
   /** Whether a place is clear: shown, farther than SAFE from every member, and no other figure's. */

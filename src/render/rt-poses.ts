@@ -34,8 +34,9 @@ import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
 import { shownAtFor, shownKey } from './explored.ts';
+import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
-import { findPath, openLine, pointAt } from './rt-paths.ts';
+import { directionAt, findPath, openLine, pointAt } from './rt-paths.ts';
 import type { Path } from './rt-paths.ts';
 
 const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
@@ -110,7 +111,9 @@ export class RtPoses {
     const h = up ? this.site.hull : null;
     this.hull = h ? { x0: h.x0 - HULL_KEEP, x1: h.x1 + HULL_KEEP, y0: h.y0 - HULL_KEEP, y1: h.y1 + HULL_KEEP } : null;
     const sameHull = (hullBefore === null) === (this.hull === null) && (!hullBefore || !this.hull || (hullBefore.x0 === this.hull.x0 && hullBefore.x1 === this.hull.x1 && hullBefore.y0 === this.hull.y0 && hullBefore.y1 === this.hull.y1));
-    return before !== this.siteKeyNow || !sameHull;
+    const changed = before !== this.siteKeyNow || !sameHull;
+    if (changed) this.siteChanged();
+    return changed;
   }
 
   /** The building ground's layout for the ground as it is now (the gear's stations are added by `busy`). */
@@ -358,12 +361,6 @@ export class RtPoses {
    * point, so that a figure waits there while the game's point is inside a house or the hull.
    */
   wayOf(from: number, to: number): WayLine {
-    if (this.waysFor !== `${this.siteKeyNow}|${this.hull ? 1 : 0}`) {
-      // The building ground changed: the lines near it are sought again, the others stay.
-      for (const [k, w] of this.ways) if (this.pathNearSite(w.path)) this.ways.delete(k);
-      this.knownSite.clear();
-      this.waysFor = `${this.siteKeyNow}|${this.hull ? 1 : 0}`;
-    }
     const key = `${from}>${to}`;
     const hit = this.ways.get(key);
     if (hit) return hit;
@@ -375,10 +372,34 @@ export class RtPoses {
     const a1 = this.openNear(a.x, a.z, b.x - a.x, b.z - a.z);
     const b1 = this.openNear(b.x, b.z, a.x - b.x, a.z - b.z);
     const path = this.findPath(a1.x, a1.y, b1.x, b1.y);
-    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...this.openEnds(path) };
+    const ends = this.openEnds(path);
+    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...ends, room: this.roomOf(path, ends.s0, ends.s1) };
     this.counts.ways++;
     this.ways.set(key, way);
     return way;
+  }
+
+  /** The building ground changed: the lines near it are sought again, the others stay; the costs near it are asked anew. */
+  private siteChanged(): void {
+    for (const [k, w] of this.ways) if (this.pathNearSite(w.path)) this.ways.delete(k);
+    this.knownSite.clear();
+    this.blocks.clear();
+    this.nearBlocks.clear();
+    this.waysFor = `${this.siteKeyNow}|${this.hull ? 1 : 0}`;
+  }
+
+  /** How far to the right of a path the land is open, at every ROOM_STEP from `s0` to `s1` (rt-motion.ts `WayLine.room`). */
+  private roomOf(path: Path, s0: number, s1: number): Float32Array {
+    const n = Math.max(1, Math.ceil((s1 - s0) / ROOM_STEP) + 1);
+    const room = new Float32Array(n);
+    const at = { x: 0, y: 0, dx: 0, dy: 0 };
+    for (let k = 0; k < n; k++) {
+      directionAt(path, Math.min(s1, s0 + k * ROOM_STEP), TURN_HALF, at);
+      let r = 0;
+      while (r < ROOM_MOST && this.cost(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
+      room[k] = r;
+    }
+    return room;
   }
 
   /** The nearest open point to a point (itself where it is open), looked for in rings, the side towards `(tx, ty)` first. */
@@ -452,7 +473,7 @@ export class RtPoses {
       if (this.sample.mat === MAT.tar) return COST_ROWS;
     }
     if (!this.soilNear(hex)) return 1;
-    const rows = onRows(this.map, x, y);
+    const rows = onRows(this.map, x, y, pad / 2);
     return rows === 'rows' ? COST_ROWS : rows === 'bank' ? COST_BANK : 1;
   }
 }
@@ -462,9 +483,9 @@ export class RtPoses {
  * two pieces (`bank`: crossed, not walked along), or on open land, a piece's bound or its headland
  * (null). As art/placement.ts `onFieldEdge` reads it; the one place this module reads the field's pieces.
  */
-function onRows(map: GameMap, x: number, y: number): 'rows' | 'bank' | null {
+function onRows(map: GameMap, x: number, y: number, pad = 0): 'rows' | 'bank' | null {
   if (!plotAt(map, x, y, rowPoint)) return null;
-  if (rowPoint.edge >= rowPoint.bound + HEADLAND) return 'rows';
+  if (rowPoint.edge >= rowPoint.bound + HEADLAND - pad) return 'rows';
   return onFieldEdge(map, x, y) ? null : 'bank';
 }
 const rowPoint = newPlotPoint();

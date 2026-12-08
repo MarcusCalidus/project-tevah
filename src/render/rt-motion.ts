@@ -1,4 +1,4 @@
-import { directionAt, pointAt } from './rt-paths.ts';
+import { directionAt, pointAt, WALLED } from './rt-paths.ts';
 import type { Path } from './rt-paths.ts';
 
 /**
@@ -52,12 +52,12 @@ export const FADE_S = 0.45;
  */
 export const RATE_MIN = 0.6;
 export const RATE_MAX = 2.2;
+/** How much faster than walking a push aside eases in (two figures that come together part before they overlap). */
+const PUSH_EASE = 4;
 /** Below this distance from its goal a figure counts as there, scene units (4 cm). */
 const THERE = 0.04 * M;
 /** How far ahead on a way's line a lane is checked for open land, scene units (5 m: more than the widest lane, so that a lane narrows before it is needed). */
 const LANE_AHEAD = 5 * M;
-/** Over how much of a way's line on either side its direction is smoothed, scene units (2 m). */
-const TURN_HALF = 2 * M;
 /** How long one tick lasts at 1×, real seconds (10 ticks a second). */
 const TICK_S = 0.1;
 
@@ -69,7 +69,18 @@ export interface WayLine {
   readonly path: Path;
   readonly s0: number;
   readonly s1: number;
+  /**
+   * How far to the right of the line the land is open, at every `ROOM_STEP` of it from `s0` (as far as
+   * `ROOM_MOST`): a figure keeps a lane no wider than the room here and a little ahead.
+   */
+  readonly room: Float32Array;
 }
+
+/** The step along a way's line at which its room is known, and the widest room looked for, scene units. */
+export const ROOM_STEP = 0.01;
+export const ROOM_MOST = 0.2;
+/** Over how much of a way's line on either side its direction is smoothed, scene units (2 m). */
+export const TURN_HALF = 2 * M;
 
 /** What the view says of one member, in scene units, as rt-poses.ts makes it. */
 export interface MemberTarget {
@@ -172,6 +183,9 @@ interface Mover {
   walked: number;
   /** Whether it walked in the last frame. */
   walking: boolean;
+  /** How far it is pushed aside from its own point (eased), scene units. */
+  ox: number;
+  oy: number;
   drawn: DrawnMember;
   alphaGoal: number;
 }
@@ -357,7 +371,7 @@ export class FamilyMotion {
       d.calm = !running;
       if (step > 0) moving = true;
     }
-    this.settle();
+    this.settle(dt, !running);
     // The land under each figure: shown, or the figure fades away.
     for (const m of this.movers.values()) {
       const d = m.drawn;
@@ -455,15 +469,13 @@ export class FamilyMotion {
   /** The lane a member keeps at a point of a way's line: its own where the land beside the line is open here and a little ahead, else less, else none. */
   private laneFor(way: WayLine, s: number, index: number): number {
     const full = laneOf(index);
-    for (const lane of [full, full / 2, LANE_FIRST, 0]) {
-      if (lane === 0) return 0;
-      let open = true;
-      for (let k = 0; k <= 4 && open; k++) {
-        const p = this.wayPoint(way, Math.min(way.s1, s + (LANE_AHEAD * k) / 4), lane, index);
-        open = this.ground.cost(p.x, p.y) <= 1;
-      }
-      if (open) return lane;
-    }
+    // The least room from here to a little ahead (and a step behind, where the figure is now).
+    const n = way.room.length;
+    const from = Math.max(0, Math.floor((Math.max(way.s0, s) - way.s0) / ROOM_STEP) - 1);
+    const to = Math.min(n - 1, Math.ceil((Math.min(way.s1, s + LANE_AHEAD) - way.s0) / ROOM_STEP) + 1);
+    let room = ROOM_MOST;
+    for (let k = from; k <= to; k++) room = Math.min(room, way.room[k] as number);
+    for (const lane of [full, full / 2, LANE_FIRST]) if (lane <= room) return lane;
     return 0;
   }
 
@@ -472,6 +484,19 @@ export class FamilyMotion {
     void index;
     directionAt(way.path, Math.min(way.s1, Math.max(way.s0, s)), TURN_HALF, scratch);
     return { x: scratch.x - scratch.dy * lane, y: scratch.y + scratch.dx * lane };
+  }
+
+  /** The direction a figure goes (along its way's line or its route), or faces where it stands. */
+  private directionOf(m: Mover): { x: number; y: number } {
+    if (m.mode === 'route' && m.route && m.route.length > 0) {
+      pointAt(m.route, m.routeS, scratch);
+      return { x: scratch.dx, y: scratch.dy };
+    }
+    if (m.mode === 'way' && m.target.way) {
+      directionAt(m.target.way.path, m.s, TURN_HALF, scratch);
+      return { x: scratch.dx, y: scratch.dy };
+    }
+    return { x: Math.sin(m.drawn.rotation), y: Math.cos(m.drawn.rotation) };
   }
 
   /** Sets a figure walking the line to a point (straight where it is open). */
@@ -516,7 +541,7 @@ export class FamilyMotion {
 
   private make(t: MemberTarget): Mover {
     const drawn: DrawnMember = { key: t.key, x: t.x, y: t.y, rotation: 0, move: 'stand', rate: 1, calm: !this.time.running || this.reduced, alpha: 1, phase: t.phase, goalX: t.x, goalY: t.y };
-    const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, drawn, alphaGoal: 1 };
+    const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, ox: 0, oy: 0, drawn, alphaGoal: 1 };
     this.place(m, t);
     // A figure that comes on land the map does not show is not drawn there (first view: at once).
     drawn.alpha = this.ground.shown(m.x, m.y) ? 1 : 0;
@@ -549,7 +574,16 @@ export class FamilyMotion {
     }
     d.goalX = m.x;
     d.goalY = m.y;
-    if (t.onWay) {
+    // Drawn there at once (the next frame pushes it apart from the others, as it does any figure placed).
+    m.ox = 0;
+    m.oy = 0;
+    d.x = m.x;
+    d.y = m.y;
+    if (t.onWay && t.way) {
+      // Facing along the line drawn for the stretch where it stands on it.
+      directionAt(t.way.path, m.s, TURN_HALF, scratch);
+      d.rotation = Math.atan2(scratch.dx, scratch.dy);
+    } else if (t.onWay) {
       if (t.dx !== 0 || t.dy !== 0) d.rotation = Math.atan2(t.dx, t.dy);
     } else d.rotation = t.rotation;
     // Placed while paused or for reduced motion: a walker holds its walk's calm frame, a worker its work's.
@@ -562,11 +596,11 @@ export class FamilyMotion {
    * Where each figure is drawn: its own point, pushed apart from the others (a figure at rest gives
    * way less than one that walks) where the land there is open, across their line or else along it.
    */
-  private settle(): void {
+  private settle(dt: number, snap: boolean): void {
     const list = [...this.movers.values()].sort((a, b) => a.target.index - b.target.index);
     const pts = list.map((m) => ({ x: m.x, y: m.y, w: m.walking ? 1 : 0.35 }));
     const cost = (x: number, y: number): number => this.ground.cost(x, y);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 6; round++) {
       for (let i = 0; i < pts.length; i++) {
         for (let j = i + 1; j < pts.length; j++) {
           const a = pts[i] as { x: number; y: number; w: number };
@@ -576,34 +610,59 @@ export class FamilyMotion {
           const d0 = Math.hypot(dx0, dy0);
           if (d0 >= APART) continue;
           const mi = list[i] as Mover;
-          const heading = mi.drawn.rotation;
-          // Apart along the line between them; on one point across the first one's heading.
-          const dirs = d0 > 1e-9 ? [{ x: dx0 / d0, y: dy0 / d0 }] : [{ x: Math.cos(heading), y: -Math.sin(heading) }];
-          // Where the land there is not open: along the first one's heading instead (one behind the other).
-          dirs.push({ x: Math.sin(heading), y: Math.cos(heading) });
+          const along = this.directionOf(mi);
+          // Apart along the line between them, or across the way they go; where the land there is not
+          // open, along it instead (one behind the other, as two walk on a narrow bound).
+          const dirs: { x: number; y: number }[] = [];
+          if (d0 > 1e-9) dirs.push({ x: dx0 / d0, y: dy0 / d0 });
+          dirs.push({ x: -along.y, y: along.x }, along);
+          // Each pushed half way, else one of them the whole way: where neither lands on walled
+          // ground, a field's rows or tar.
+          const ok = (x: number, y: number, from: { x: number; y: number }): boolean => {
+            const c = cost(x, y);
+            return c < WALLED || c <= cost(from.x, from.y);
+          };
+          let moved = false;
           for (const dir of dirs) {
-            const along = dx0 * dir.x + dy0 * dir.y;
-            const sign = along >= 0 ? 1 : -1;
-            const push = APART - Math.min(Math.abs(along), APART);
+            const proj = dx0 * dir.x + dy0 * dir.y;
+            const sign = proj >= 0 ? 1 : -1;
+            const push = APART - Math.min(Math.abs(proj), APART);
             const wa = a.w / (a.w + b.w);
-            const ax = a.x - dir.x * sign * push * wa;
-            const ay = a.y - dir.y * sign * push * wa;
-            const bx = b.x + dir.x * sign * push * (1 - wa);
-            const by = b.y + dir.y * sign * push * (1 - wa);
-            if (cost(ax, ay) > Math.max(1, cost(a.x, a.y)) || cost(bx, by) > Math.max(1, cost(b.x, b.y))) continue;
-            a.x = ax;
-            a.y = ay;
-            b.x = bx;
-            b.y = by;
-            break;
+            for (const share of [wa, 1, 0]) {
+              const ax = a.x - dir.x * sign * push * share;
+              const ay = a.y - dir.y * sign * push * share;
+              const bx = b.x + dir.x * sign * push * (1 - share);
+              const by = b.y + dir.y * sign * push * (1 - share);
+              if (!ok(ax, ay, a) || !ok(bx, by, b)) continue;
+              a.x = ax;
+              a.y = ay;
+              b.x = bx;
+              b.y = by;
+              moved = true;
+              break;
+            }
+            if (moved) break;
           }
         }
       }
     }
+    // The push eases in and out (never a jump): at most as far a frame as a figure walks in it, at least a little.
+    const most = Math.max(WALK_PACE * this.time.speed, WALK_PACE) * dt * PUSH_EASE;
     list.forEach((m, i) => {
       const p = pts[i] as { x: number; y: number };
-      m.drawn.x = p.x;
-      m.drawn.y = p.y;
+      if (snap) {
+        m.ox = p.x - m.x;
+        m.oy = p.y - m.y;
+      } else {
+        const wx = p.x - m.x - m.ox;
+        const wy = p.y - m.y - m.oy;
+        const d = Math.hypot(wx, wy);
+        const k = d > most ? most / d : 1;
+        m.ox += wx * k;
+        m.oy += wy * k;
+      }
+      m.drawn.x = m.x + m.ox;
+      m.drawn.y = m.y + m.oy;
       if (m.mode !== 'way') {
         m.drawn.goalX = m.target.onWay ? m.drawn.goalX : m.target.x;
         m.drawn.goalY = m.target.onWay ? m.drawn.goalY : m.target.y;

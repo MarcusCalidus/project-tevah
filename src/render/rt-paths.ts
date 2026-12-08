@@ -196,6 +196,8 @@ function search(cost: Cost, ax: number, ay: number, bx: number, by: number, cell
   // Whether a cell is reached from the start without leaving the walled ground the start lies in.
   const inside = new Uint8Array(cells);
   inside[start] = costAt(start) >= WALLED ? 1 : 0;
+  // A goal that lies in walled ground (just inside it) is reached through it from as near as LEAVE.
+  const goalWalled = costAt(goal) >= WALLED;
   f[start] = GREED * Math.hypot((start % w) - gi, Math.floor(start / w) - gj);
   push(start);
   while (heap.length > 0) {
@@ -215,7 +217,7 @@ function search(cost: Cost, ax: number, ay: number, bx: number, by: number, cell
         if (done[n]) continue;
         // A line that starts inside walled ground (a figure stood where the hull has just risen) leaves
         // it by the shortest way; once out, it does not go in again but at its very end.
-        if (walls && costAt(n) >= WALLED && !(inside[c] === 1) && Math.hypot(x0 + ni * cell - bx, y0 + nj * cell - by) > LEAVE) continue;
+        if (walls && costAt(n) >= WALLED && !(inside[c] === 1) && !(goalWalled && Math.hypot(x0 + ni * cell - bx, y0 + nj * cell - by) <= LEAVE)) continue;
         const step = (di !== 0 && dj !== 0 ? Math.SQRT2 : 1) * (costAt(c) + costAt(n)) * 0.5;
         const ng = (g[c] as number) + step;
         if (ng < (g[n] as number)) {
