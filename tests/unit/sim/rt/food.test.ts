@@ -11,7 +11,8 @@ import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import type { SeasonPlan } from '../../../../src/sim/types.ts';
-import { fedGame, patchRt, withMembers } from './helpers.ts';
+import type { MemberId, ToolSet } from '../../../../src/sim/ids.ts';
+import { acting, allExplored, fedGame, patchRt, withMembers } from './helpers.ts';
 
 /*
  * Step 22c (rules sections 8 and 17): the food forecast in the view of the game in real time, from the
@@ -79,28 +80,71 @@ describe('step 22c: the food forecast of the view', () => {
 
   it('counts the crop not yet home only in what the crop brings: still to reap, bundled, carried', () => {
     const field = map.householdFields[0] as number;
-    const base = patchRt(fedGame(1, 20), { tick: 2 * SEASON_TICKS + 5 });
+    // 15 in the larder in harvest: one meal; five more at home would make it two, so the bundled 3 and the carried 2 would show.
+    const base = patchRt(fedGame(1, 15), { tick: 2 * SEASON_TICKS + 5 });
     const fields = base.fields.map((f) => (f.hex === field ? { ...f, sown: 10, tended: 10, reaped: 4, bundled: 3 } : f));
     const s = withMembers(patchRt(base, { fields }), { noah: { load: { cargo: 'food', amount: 2 } } });
     const food = view(s).food;
     const crop = 10 * 2 * (map.hexes[field]?.fertility ?? 0) - 4;
     expect(food.expectedCrop).toBeCloseTo(crop + 3 + 2, 9);
     expect(food.foodSeasons).toBe(view(patchRt(base, { fields: base.fields })).food.foodSeasons);
+    expect(view(patchRt(base, { stock: { ...base.stock, larder: 15 + 3 + 2 } })).food.foodSeasons).toBeGreaterThan(food.foodSeasons);
     expect(food.foodSeasonsWithCrop).toBeGreaterThan(food.foodSeasons);
   });
+
+  const visit = (s: RtState, member: MemberId, settlement: number, sets: readonly ToolSet[]) =>
+    withMembers(s, { [member]: { order: { order: { kind: 'visit_smith', settlement, sets }, stage: 'going', waits: null, target: settlement, until: -1, consent: [] } } });
 
   it('counts the smith’s price of a visit under way at the season’s end that leaves the food lasting least', () => {
     // 30 in the larder: three meals without the price; with the price paid before the first season's end, two.
     const s = patchRt(fedGame(1, 30), { tick: 3 * SEASON_TICKS + 3 });
-    const order = { kind: 'visit_smith', settlement: map.smiths[0] as number, sets: ['felling'] } as const;
-    const visiting = withMembers(s, { ham: { order: { order, stage: 'going', waits: null, target: map.smiths[0] as number, until: -1, consent: [] } } });
-    const without = view(s).food.foodSeasons;
-    const withVisit = view(visiting).food.foodSeasons;
+    const visiting = visit(s, 'ham', map.smiths[0] as number, ['felling']);
     expect(SMITH_PRICE).toBe(6);
-    expect([without, withVisit]).toEqual([3, 2]);
-    // Paid only from what the larder holds beyond the season's meal: a larder that holds less is not counted as paid.
-    const poor = patchRt(visiting, { stock: { ...visiting.stock, larder: 12 } });
-    expect(view(poor).food.foodSeasons).toBe(view(patchRt(s, { stock: { ...s.stock, larder: 12 } })).food.foodSeasons);
+    expect([view(s).food.foodSeasons, view(visiting).food.foodSeasons]).toEqual([3, 2]);
+    // 23.1 and 8.5: three meals with the price paid before the first season's end, two with it paid before the second's.
+    const later = (v: RtState) => patchRt(v, { stock: { ...v.stock, larder: 23.1, stores: 8.5 } });
+    expect([view(later(s)).food.foodSeasons, view(later(visiting)).food.foodSeasons]).toEqual([3, 2]);
+  });
+
+  it('counts the price as paid even when the larder alone does not hold it beyond the meal: food coming home may make it payable', () => {
+    // 12 and 8: two meals; food that comes home before the member arrives lets the smith take the larder down to the meal: one.
+    const s = patchRt(fedGame(1, 12), { tick: 3 * SEASON_TICKS + 3, stock: { ...fedGame(1, 12).stock, larder: 12, stores: 8 } });
+    expect(view(s).food.foodSeasons).toBe(2);
+    expect(view(visit(s, 'ham', map.smiths[0] as number, ['felling'])).food.foodSeasons).toBe(1);
+  });
+
+  it('counts two visits under way each by itself, in any seasons: the reviewer’s 29.6 and 8.5 say two meals', () => {
+    const s = patchRt(fedGame(1, 29.6), { tick: 3 * SEASON_TICKS + 3, stock: { ...fedGame(1).stock, larder: 29.6, stores: 8.5 } });
+    const two = visit(visit(s, 'ham', map.smiths[0] as number, ['felling']), 'japheth', map.smiths[1] as number, ['shaping']);
+    // Four meals without the prices; paid before the first and the second season's ends, or both before the second's, two.
+    expect([view(s).food.foodSeasons, view(two).food.foodSeasons]).toEqual([4, 2]);
+  });
+
+  it.each([1, 2, 3, 4, 5])('seed %i: the reviewer’s case, a load of crop home before the smith takes his price, is not said to last (B1)', (seed) => {
+    // Sowing of year 2, 13.9 in the larder and 5 in the stores; every field sown, one with 0.5 bundled; Shem farms, Ham goes to the smith.
+    let s = allExplored(fedGame(seed));
+    s = patchRt(s, { tick: 4 * SEASON_TICKS, stock: { ...s.stock, larder: 13.9, stores: 5 }, tools: { ...s.tools, felling: 50 } });
+    const first = map.householdFields[0] as number;
+    s = patchRt(s, { fields: s.fields.map((f) => (map.householdFields.includes(f.hex) ? { ...f, sown: 20, tended: 0, reaped: 0, bundled: f.hex === first ? 0.5 : 0 } : f)) });
+    s = acting(s, { type: 'set_role', member: 'shem', role: 'farmer' }, { type: 'order', member: 'ham', order: { kind: 'visit_smith', settlement: map.smiths[0] as number, sets: ['felling'] } });
+    const food = view(s).food;
+    expect(food).toMatchObject({ seasonsToHarvest: 2, foodLastsToHarvest: false });
+    expect(food.foodSeasons).toBeLessThan(2);
+    // The engine: the load comes home, the smith is paid, and the food runs out at the end of growing.
+    const events: string[] = [];
+    let at = s;
+    let out: { tick: number; id: string } | null = null;
+    while (at.tick < s.tick + 2 * SEASON_TICKS) {
+      const r = tick(at);
+      if (!r.ok) {
+        out = { tick: at.tick, id: r.failure.id };
+        break;
+      }
+      for (const e of r.events) if (e.id === 'tools_repaired') events.push(e.id);
+      at = r.state;
+    }
+    expect(events).toEqual(['tools_repaired']);
+    expect(out).toEqual({ tick: 6 * SEASON_TICKS - 1, id: 'food_out' });
   });
 
   it('is the same for two states that differ only in hidden values', () => {

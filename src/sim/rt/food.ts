@@ -28,8 +28,14 @@ import { seasonOfTick } from './time.ts';
  *   start the food lasts only if the larder and the stores alone cover the year. `fallow` 3.
  * - The smith's price is not food eaten, but a visit to the smith that is under way may still take it
  *   from the larder when the member arrives (rules section 6: only what the larder holds beyond that
- *   season's meal). Where it arrives is not certain, so every set the visit names is counted as paid at
- *   whichever season's end leaves the food lasting least.
+ *   season's meal). When it arrives is not certain, and food that comes home before it (a crop load)
+ *   can make the price payable when the larder alone could not pay it. So each visit under way is
+ *   counted as paid at whichever season's end leaves the food lasting least (two visits each by
+ *   itself), whatever the larder holds now: the full price where the larder holds it beyond the meal,
+ *   and otherwise all of the larder beyond the meal (`afterPrice`). The forecast may say too little;
+ *   it never says too much.
+ * - Nothing else takes food from home: storing moves it into the stores, which spoil less; learning
+ *   `store_keeping` makes both spoil less. Neither is counted, and both leave more food than counted.
  */
 
 /** Rules sections 8 and 17: the food forecast in the player's view, the food part of tier 1's `Forecast`. */
@@ -60,36 +66,60 @@ function seasonsToHarvestOf(tick: number): number {
 }
 
 /**
- * Season ends the food lasts from this season's end on, as season.ts eats and spoils it: `crop` comes
- * into the larder before the meal of season end `cropAt` (1 = this one; 0: never), and `price` (the
- * smith's, one entry for each set) is taken from the larder before the meal of season end `paidAt`,
- * each set only if the larder holds it beyond that meal.
+ * The larder after the smith's price `price` may have been paid from it, at the least (step 22c, the
+ * review's B1). The engine pays when the member arrives, if the larder then holds the price beyond the
+ * season's meal (errands.ts); food that comes home first (a crop load) can make it payable. The food at
+ * home that is counted here, `larder`, is never more than the larder then holds, so the price is taken
+ * whenever that could happen: in full where the larder holds it beyond the meal, and otherwise down to
+ * the meal at the most, which is what is left after a payment that food coming home made possible.
  */
-function lasts(w: Working, crop: number, cropAt: number, price: readonly number[], paidAt: number): number {
-  const kept = w.base.learned.includes('store_keeping');
-  let larder = w.stock.larder;
-  let stores = w.stock.stores;
-  let seasons = 0;
-  while (seasons < FORECAST_MAX_SEASONS) {
-    if (seasons + 1 === cropAt) larder += crop;
-    if (seasons + 1 === paidAt) for (const p of price) if (larder - FOOD_PER_SEASON >= p - PRODUCED_MIN) larder -= p;
-    if (larder + stores < FOOD_PER_SEASON - 1e-9) break;
-    const fromLarder = Math.min(FOOD_PER_SEASON, larder);
-    larder -= fromLarder;
-    stores = Math.max(0, stores - (FOOD_PER_SEASON - fromLarder));
-    larder -= larder * (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
-    stores -= stores * (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
-    seasons++;
-  }
-  return seasons;
+function afterPrice(larder: number, price: number): number {
+  return Math.min(larder, Math.max(larder - price, FOOD_PER_SEASON - PRODUCED_MIN));
 }
 
-/** The fewest season ends the food lasts, whichever season's end the smith's price is paid before (none when no visit is under way). */
-function lastsLeast(w: Working, crop: number, cropAt: number, price: readonly number[]): number {
-  let least = lasts(w, crop, cropAt, [], 0);
-  if (price.length === 0) return least;
-  for (let at = 1; at <= least + 1; at++) least = Math.min(least, lasts(w, crop, cropAt, price, at));
-  return least;
+/**
+ * The fewest season ends the food lasts from this season's end on, as season.ts eats and spoils it:
+ * `crop` comes into the larder before the meal of season end `cropAt` (1 = this one; 0: never), and each
+ * visit to the smith under way (`visits`: the prices of the sets it names; a member pays every set they
+ * carry at one arrival, two members may pay in different seasons) pays before the meal of whichever
+ * season end leaves the food lasting least, or never. Season by season, for every set of visits still to
+ * pay, the lowest larder and the lowest stores any order of payments leaves (each by itself, so a little
+ * lower than any one order may leave): eating, spoiling and `afterPrice` never give more for less, so
+ * the first season end at which one of them runs out is never later than the engine's.
+ */
+function lastsLeast(w: Working, crop: number, cropAt: number, visits: readonly (readonly number[])[]): number {
+  const kept = w.base.learned.includes('store_keeping');
+  const all = (1 << visits.length) - 1;
+  // By the set of visits still to pay (a bit for each): the larder and the stores before this season end, or null.
+  let stocks: ({ larder: number; stores: number } | null)[] = Array.from({ length: all + 1 }, () => null);
+  stocks[all] = { larder: w.stock.larder, stores: w.stock.stores };
+  for (let seasons = 0; seasons < FORECAST_MAX_SEASONS; seasons++) {
+    const next: ({ larder: number; stores: number } | null)[] = Array.from({ length: all + 1 }, () => null);
+    for (let left = 0; left <= all; left++) {
+      const at = stocks[left];
+      if (!at) continue;
+      // Each set of the visits still to pay that pays before this meal, down to none.
+      for (let paying = left; ; paying = (paying - 1) & left) {
+        let larder = at.larder + (seasons + 1 === cropAt ? crop : 0);
+        let stores = at.stores;
+        visits.forEach((prices, k) => {
+          if (paying & (1 << k)) for (const p of prices) larder = afterPrice(larder, p);
+        });
+        if (larder + stores < FOOD_PER_SEASON - 1e-9) return seasons;
+        const fromLarder = Math.min(FOOD_PER_SEASON, larder);
+        larder -= fromLarder;
+        stores = Math.max(0, stores - (FOOD_PER_SEASON - fromLarder));
+        larder -= larder * (kept ? LARDER_SPOILAGE_KEPT : LARDER_SPOILAGE);
+        stores -= stores * (kept ? STORES_SPOILAGE_KEPT : STORES_SPOILAGE);
+        const rest = left & ~paying;
+        const was = next[rest];
+        next[rest] = was ? { larder: Math.min(was.larder, larder), stores: Math.min(was.stores, stores) } : { larder, stores };
+        if (paying === 0) break;
+      }
+    }
+    stocks = next;
+  }
+  return FORECAST_MAX_SEASONS;
 }
 
 /**
@@ -108,11 +138,11 @@ export function foodForecast(w: Working): RtFoodForecast {
   const bundled = fields.reduce((sum, f) => sum + f.bundled, 0);
   const carried = w.members.reduce((sum, m) => sum + (m.load?.cargo === 'food' ? m.load.amount : 0), 0);
   const expectedCrop = growing + bundled + carried;
-  // Every set a visit to the smith under way names, not paid yet (it is paid on arrival: rules section 6).
+  // Every visit to the smith under way, with a price for each set it names, not paid yet (it is paid on arrival: rules section 6).
   const price = w.members.flatMap((m) => {
     const e = m.order;
     if (!e || e.order.kind !== 'visit_smith' || (e.stage !== 'waiting' && e.stage !== 'going')) return [];
-    return e.order.sets.map(() => SMITH_PRICE);
+    return [e.order.sets.map(() => SMITH_PRICE)];
   });
   const foodSeasons = lastsLeast(w, 0, 0, price);
   const cropAt = season === 'harvest' ? 1 : seasonsToHarvest + 1;
