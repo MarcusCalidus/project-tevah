@@ -241,6 +241,26 @@ describe('step 22e: a recalled member leaves a line where he stands', () => {
     expect(member(s, 'shem').where).toMatchObject({ kind: 'way', from: 42 });
   });
 
+  it('reaches the middle in the very tick the rest of the walk off the line runs out, where it is an exact multiple of the pace (fails under M8)', () => {
+    const speed = speedInto(42, false, true);
+    // Three paces short of the middle: two ticks on the walk, and in the third he is at the middle and on.
+    const start = recalled();
+    const shem = member(start, 'shem');
+    let s = withMembers(start, { shem: { where: { kind: 'off_line', lineFrom: from, lineTo: to, at: mm, gone: length - 3 * speed }, route: shem.route } });
+    const valid = (x: RtState): void => expect(invalidRtStateField(JSON.parse(JSON.stringify(asInPlay(x))) as unknown), `tick ${x.tick}`).toBeNull();
+    valid(s);
+    for (const gone of [length - 2 * speed, length - speed]) {
+      s = run(s, 1);
+      valid(s);
+      expect(member(s, 'shem').where).toEqual({ kind: 'off_line', lineFrom: from, lineTo: to, at: mm, gone });
+    }
+    s = run(s, 1);
+    valid(s);
+    // With nothing of the tick left he stands at the start of the way on from 42.
+    expect(member(s, 'shem').where).toMatchObject({ kind: 'way', from: 42, mm: 0 });
+    expect(member(s, 'shem').route.length).toBe(shem.route.length - 1);
+  });
+
   it('gives the same states through a JSON round trip in the middle of the walk off the line', () => {
     const start = recalled();
     const mid = run(start, 3);
