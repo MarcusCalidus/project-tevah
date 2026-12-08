@@ -163,16 +163,22 @@ export interface RenderStats {
 }
 
 export interface MapView {
-  /** The view, and the plan's orders if given (otherwise the last ones given stay). */
+  /**
+   * The view, and the plan's orders if given (otherwise the last ones given stay). The view is the
+   * whole state: its ark wins over an earlier `setArk`, also when its stages are older.
+   */
   setView(view: PlayerView, plan?: PlannedOrders | null): void;
   /**
    * Only the ark, from what is built (the design and the stages' progress: `arkInputOf` makes it of
    * either engine's view); the gear and everything else stay as the last view set them. Only the
-   * pieces that changed are placed, and a piece set while the player watches comes up in place.
+   * pieces that changed are placed, and a piece set while the player watches comes up in place. It
+   * wins over the last view's ark until the next `setView`: `setPlan` and the kit's arrival keep it.
    */
   setArk(input: ArkInput): void;
   /** The orders given so far this season (the plan's `orders`), or null: the family is drawn at the work they name. */
   setPlan(plan: PlannedOrders | null): void;
+  /** The ark's next change stands at once, however small: call before the view of a loaded game, a new campaign or a return to an earlier year. */
+  arkStandsNext(): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
@@ -736,7 +742,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
-      if (lastView) ark.update(lastView, lastPlan);
+      // The kit built the newest ark it was given (a setArk after the last view included); the gear follows the last view.
+      if (lastView) ark.updateGear(lastView, lastPlan);
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
@@ -841,13 +848,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       arkToPlanning();
       if (changed || planningAmount() > 0) invalidate();
     },
+    arkStandsNext(): void {
+      ark.standNext();
+    },
     setPlan(orders: PlannedOrders | null): void {
       lastPlan = orders ? plannedOrders(orders) : null;
       if (!lastView) return;
       // Only the family and the work's stations follow the plan: the figures whose place changed are
       // moved, a station is set up or cleared away; nothing else is rebuilt.
       figures.update(lastView, lastPlan);
-      ark.update(lastView, lastPlan);
+      ark.updateGear(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
       invalidate();
     },

@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Object3D } from 'three';
+import type { Camera, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
@@ -32,6 +32,10 @@ export interface Drawn {
 /** The part of src/render/ark.ts's ArkLayer the tests use. */
 export interface ArkLayer {
   update(view: PlayerView, orders?: PlannedOrders | null): void;
+  updateGear(view: PlayerView, orders?: PlannedOrders | null): void;
+  standNext(): void;
+  drawOrder(camera: Camera): string[][];
+  readonly hashed: string[];
   grow(input: ArkView): boolean;
   step(dt: number): boolean;
   setStill(still: boolean): void;
@@ -73,9 +77,14 @@ export async function kitFile(name: string): Promise<Object3D | null> {
   return (await new GLTFLoader().parseAsync(bytes.slice(0), '')).scene;
 }
 
-/** An ark layer on flat land with the kit loaded. */
-export async function arkLayer(quality: QualityName = 'high'): Promise<ArkLayer> {
-  const layer = new ark.ArkLayer(getMap(), new HeightGrid({ x0: -50, z0: -50, x1: 50, z1: 50 }, 1), QUALITIES[quality]);
+/** An ark layer with the kit not yet loaded, on flat land or on land of the given height. */
+export function bareLayer(quality: QualityName = 'high', land?: (x: number, z: number) => number): ArkLayer {
+  return new ark.ArkLayer(getMap(), new HeightGrid({ x0: -50, z0: -50, x1: 50, z1: 50 }, land ? 0.2 : 1, undefined, land), QUALITIES[quality]);
+}
+
+/** An ark layer on flat land (or on land of the given height) with the kit loaded. */
+export async function arkLayer(quality: QualityName = 'high', land?: (x: number, z: number) => number): Promise<ArkLayer> {
+  const layer = bareLayer(quality, land);
   await layer.loadKit(kitFile, async () => undefined);
   return layer;
 }
