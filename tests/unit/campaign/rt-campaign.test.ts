@@ -147,9 +147,9 @@ describe('the careful player answers every alert that lists somebody with a reca
 });
 
 describe('each careless policy reaches its failure, and the campaign goes on after it as the careful player plays', () => {
-  // Rules section 19 asks that each such campaign can still be completed after its failure. With today's values no
-  // campaign completes (the balance pass has not set them), so this asserts what holds now: five years of play after
-  // the restore point with no failure of that kind again. Completion is owed once the values are decided.
+  // Rules section 19 asks that each such campaign can still be completed after its failure. Here: five years of play
+  // after the restore point with no failure of that kind again; a whole careless campaign to the finished ark is
+  // played by rt-complete.test.ts.
   it.each([
     ['careless_design', 3, 'design_mismatch'],
     ['ignore_threat', 1, 'member_in_danger'],
