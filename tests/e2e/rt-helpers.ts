@@ -4,14 +4,31 @@ import { resolve } from 'node:path';
 import type { RtControllerAction } from '../../src/app/rt-interface.ts';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { rt } from '../../src/sim/index.ts';
-import { expect } from './fixtures.ts';
+import { expect, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
 
-/** Helpers of the browser tests of the play screen of the game in real time (rt-play, rt-play-compact, rt-rotate). */
+/** Helpers of the browser tests of the game in real time (rt-play, rt-play-compact, rt-rotate, rt-screens). */
 
 export type Window = { __tevahRt?: RtHooks };
+/**
+ * The game every test plays. With the values of step 22b, seed 12 brings, for a household of four farmers with Ham exploring towards
+ * the lower river (hex 254) and a feller in its wood (hex 350), the threat of the lower river at the end of its sixth season (tick 3600),
+ * which names the feller; with nobody farming, its food runs out at the end of the fifth (tick 3000). Found through the hook: a survey of
+ * seeds 1 to 60 with that household over twelve seasons (seeds 5, 14, 28, 32, 33, 42, 51, 52, 57 bring the same alert, some sooner).
+ */
 export const SEED = 12;
+/** A season in ticks, and how far a test steps before it says that the seed no longer brings what it waits for. */
+export const SEASON = rt.SEASON_TICKS;
+export const ALERT_BY = 8 * rt.SEASON_TICKS;
+
+/** Steps to the alert that names members (see SEED); fails with a message that says so when the seed no longer brings it. */
+export async function stepToAlert(page: Page): Promise<number> {
+  const tick = await stepUntil(page, 'alert', ALERT_BY);
+  const named = await page.evaluate(() => (window as Window).__tevahRt?.view()?.alerts.some((a) => a.members.length > 0) ?? false);
+  expect(named, `seed ${SEED} no longer brings an alert that names a member by tick ${ALERT_BY} (it stopped at ${tick}): find another seed`).toBe(true);
+  return tick;
+}
 
 /** The text of a key in a language, from the interface's file or the content's (names, seasons, regions, the failure). */
 export function text(lang: Lang, key: string): string {
@@ -76,6 +93,25 @@ export async function stepUntil(page: Page, until: 'alert' | 'season_end' | 'fai
       return hooks.tick() ?? -1;
     },
     { until, max },
+  );
+}
+
+/** Steps the game through every pause until a region has the status, at most `max` ticks; returns the tick. */
+export async function stepUntilStatus(page: Page, region: string, status: string, max: number): Promise<number> {
+  return page.evaluate(
+    async ({ region: id, status: wanted, max: limit }) => {
+      const hooks = (window as Window).__tevahRt;
+      if (!hooks) return -1;
+      const reached = (): boolean => hooks.view()?.regions.find((r) => r.id === id)?.status === wanted;
+      let left = limit;
+      while (left > 0 && !reached()) {
+        const result = await hooks.step(Math.min(left, 50));
+        left -= result.ran;
+        if (result.ran === 0) break;
+      }
+      return hooks.tick() ?? -1;
+    },
+    { region, status, max },
   );
 }
 
@@ -167,7 +203,7 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await stepUntil(page, 200, 200);
   await closeEvents(page);
   expect(await dispatch(page, { type: 'set_role', member: 'japheth_wife', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
-  await stepUntil(page, 'alert', 3000);
+  await stepToAlert(page);
   await closeEvents(page);
   const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
   await expect(notice.locator('.rt-named-member')).toContainText([text(lang, 'member.japheth_wife')]);
@@ -179,4 +215,72 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await expectLayout(page, `${lang}: the call home with the longest name`);
   await expectTargets(page, `${lang}: the call home with the longest name`);
   await expectTimeBarFree(page, `${lang}: the call home with the longest name`);
+}
+
+// ---- Step 29c: the other screens of the game in real time.
+
+/** Problems with the boxes of a screen over the play screen: nothing wider than its box or outside the window, every control 44 px. */
+export async function measureScreen(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
+    if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
+    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen *, .design-screen *')) {
+      if (node.closest('svg')) continue;
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX === 'visible' && node.clientWidth > 0) out.push(`${node.className || node.tagName} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && (r.right > window.innerWidth + 0.5 || r.left < -0.5)) out.push(`${node.className || node.tagName} is outside the window sideways`);
+    }
+    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen button, .aside-screen a, .design-screen button, .design-screen a')) {
+      const r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.width < 43.5 || r.height < 43.5) out.push(`${node.className} "${(node.textContent ?? '').slice(0, 20)}" is ${Math.round(r.width)} x ${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+
+export async function expectScreenFits(page: Page, where: string): Promise<void> {
+  expect(await measureScreen(page), where).toEqual([]);
+  expect(await withWideFont(page, () => measureScreen(page)), `${where}, wide font`).toEqual([]);
+}
+
+/** The strip's round button for a screen, or the row of its "more" card where the window has no room for it. */
+export async function openFromStrip(page: Page, name: 'design' | 'skills' | 'notes' | 'years' | 'menu'): Promise<void> {
+  const round = page.locator(`.rt-strip .hud-buttons [data-focus="${name}"]`);
+  if (await round.isVisible()) {
+    await round.click();
+    return;
+  }
+  const more = page.locator('.rt-strip .hud-buttons [data-focus="more"]');
+  if (await more.isVisible()) {
+    await more.click();
+    await page.locator(`[data-focus="more-${name}"]`).click();
+    return;
+  }
+  // The phone has the earlier years in the menu.
+  expect(name).toBe('years');
+  await openFromStrip(page, 'menu');
+  await page.locator('.aside-screen[data-screen="title"]').locator('[data-role="restore"]').click();
+}
+
+/**
+ * Nothing under the strip is cut by it: the family, the side card and the notices (and the family's heading) begin below the strip's
+ * lower edge (a pixel of its rim allowed), in the layouts where they stand apart from it (in the narrow layout they follow it in one
+ * column).
+ */
+export async function expectBelowStrip(page: Page, where: string): Promise<void> {
+  const cut = await page.evaluate(() => {
+    const strip = document.querySelector('.rt-head')?.getBoundingClientRect().bottom ?? 0;
+    const found: string[] = [];
+    for (const selector of ['.rt-roster', '.rt-roster .hud-h', '.rt-side', '.rt-notices']) {
+      const node = document.querySelector<HTMLElement>(selector);
+      if (!node || node.closest('[hidden]') || getComputedStyle(node).display === 'none') continue;
+      const top = node.getBoundingClientRect().top;
+      if (top < strip - 1) found.push(`${selector} at ${top} under the strip's edge at ${strip}`);
+    }
+    return found;
+  });
+  expect(cut, where).toEqual([]);
 }

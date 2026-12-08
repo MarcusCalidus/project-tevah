@@ -13,7 +13,7 @@
  */
 import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
-import { memberKey, regionInKey, sectionKey } from '../../i18n/keys.ts';
+import { memberKey, regionInKey, regionNameKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
 import type { MemberId, RegionId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
@@ -60,6 +60,10 @@ export interface NoticeModel {
   readonly kind: 'alert' | 'carried' | 'design' | 'design_fix' | 'focus' | 'event';
   readonly title: Said;
   readonly line: Said | null;
+  /** A second line: for an alert, when the region turns unsafe, in the calendar's words (rules section 11: never a count, never a bar). */
+  readonly window?: Said;
+  /** The region an alert is about, by its name: the short copy in the side card on a phone names it in place of its line. */
+  readonly region?: Said;
   /** The members an alert names, each a button to their panel. */
   readonly named: readonly MemberId[];
   readonly actions: readonly { readonly action: NoticeAction; readonly label: Said; readonly primary?: boolean; readonly pressed?: boolean }[];
@@ -84,18 +88,57 @@ function stillTrue(view: RtView, e: TickedEvent): boolean {
   }
 }
 
-/** Whether an event's notice asks the player for something (and so never gives way to newer ones). */
-const asks = (e: TickedEvent): boolean => e.event.id === 'tools_worn';
+/**
+ * The kind of a text, for "only the newest unopened one of its kind stands": two texts are of one kind when the newer tells what the older
+ * told, so that nothing is lost when the older gives way. A response to a warning is its settlement's (`hex`): another settlement's
+ * response does not tell how this one answered. A peace made is its two couples' (`couple_a`, `couple_b`): another pair's does not tell
+ * it. The yearly reminder, the ridicule of a season, the smith's offer (told once) and a worship evening's text are kinds of their own
+ * (an evening's text replaced by the next evening's years later is the lead's reading, step 29a's fifth round).
+ */
+export function textKind(event: { readonly id: string; readonly params: Readonly<Record<string, unknown>> }): string {
+  switch (event.id) {
+    case 'warn_response':
+      return `warn_response:${String(event.params['hex'])}`;
+    case 'disagreement_resolved':
+      return `disagreement_resolved:${String(event.params['couple_a'])}:${String(event.params['couple_b'])}`;
+    default:
+      return event.id;
+  }
+}
+
+/**
+ * Whether an event's notice holds its place whatever comes after it: one that asks the player for something (worn tools), and one that
+ * carries a text the player has not opened yet (the lead's reading U60). It stays until it is opened or dismissed, or until a newer one
+ * of its kind comes (`eventNotices`).
+ */
+const holds = (e: TickedEvent, opened: ReadonlySet<string>): boolean => e.event.id === 'tools_worn' || (isTextEvent(e.event) && !opened.has(eventNoticeId(e)));
 
 /**
  * The events whose notices stand, in order: those of the kinds told in a notice that are not dismissed and still true; beyond `MAX_PLAIN`
- * plain ones, the oldest plain ones give way, except the one that holds the focus.
+ * plain ones, the oldest plain ones give way, except the one that holds the focus. `opened` holds the notices whose text was opened.
  */
-export function eventNotices(view: RtView, events: readonly TickedEvent[], dismissed: ReadonlySet<string>, focused: string | null = null): readonly TickedEvent[] {
-  const standing = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
-  let over = standing.filter((e) => !asks(e)).length - MAX_PLAIN;
+export function eventNotices(
+  view: RtView,
+  events: readonly TickedEvent[],
+  dismissed: ReadonlySet<string>,
+  focused: string | null = null,
+  opened: ReadonlySet<string> = new Set(),
+): readonly TickedEvent[] {
+  const told = events.filter((e) => EVENT_NOTICES.has(e.event.id) && !dismissed.has(eventNoticeId(e)) && stillTrue(view, e));
+  // Of each kind of text (`textKind`: the yearly reminder, a settlement's response to a warning, the smith's offer, ...), only the newest
+  // unopened notice stands: an older unopened one of the same kind gives way to it (the lead's reading, step 29a's fourth round).
+  // Different kinds never push each other out. So the column holds at most `MAX_PLAIN` plain notices, one unopened text of each kind
+  // (a response for each settlement warned, a peace for each pair of couples), up to two of worn tools (one for each set) and the one
+  // with the focus.
+  const newest = new Map<string, string>();
+  for (const e of told) if (isTextEvent(e.event) && !opened.has(eventNoticeId(e))) newest.set(textKind(e.event), eventNoticeId(e));
+  const standing = told.filter((e) => {
+    const id = eventNoticeId(e);
+    return !isTextEvent(e.event) || opened.has(id) || newest.get(textKind(e.event)) === id || id === focused;
+  });
+  let over = standing.filter((e) => !holds(e, opened)).length - MAX_PLAIN;
   return standing.filter((e) => {
-    if (over <= 0 || asks(e) || eventNoticeId(e) === focused) return true;
+    if (over <= 0 || holds(e, opened) || eventNoticeId(e) === focused) return true;
     over--;
     return false;
   });
@@ -111,6 +154,10 @@ export interface NoticeInputs {
   readonly failureSeen: HeldFailure | null;
   /** The id of the notice that holds the focus, if one does. */
   readonly focused: string | null;
+  /** The notices whose text the player has opened; none when left out. */
+  readonly opened?: ReadonlySet<string>;
+  /** Whether the shell would show a screen now (step 29c): a button that opens one stands only while it would. All, when left out. */
+  readonly opens?: (screen: 'design' | 'skills') => boolean;
 }
 
 export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
@@ -123,6 +170,8 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       kind: 'alert',
       title: said('ui.rt.event.region_threatened'),
       line: said('ui.report.region_threatened', { region_in: said(regionInKey(alert.region)) }),
+      window: said('ui.rt.notice.unsafe_after', { season: said(seasonKey(alert.unsafeAfter.season)), year: alert.unsafeAfter.year }),
+      region: said(regionNameKey(alert.region)),
       named: alert.members,
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
@@ -157,16 +206,18 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
     list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [{ action: { kind: 'open', screen: 'skills' }, label: said('ui.rt.notice.open_skills') }, dismiss] });
   }
-  for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused)) {
+  for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused, input.opened)) {
     const found = eventLine(ticked.event);
     if (!found) continue;
     const actions: NoticeModel['actions'][number][] = [];
     if (isTextEvent(ticked.event)) actions.push({ action: { kind: 'read', event: ticked }, label: said('ui.rt.notice.open_text') });
     if (ticked.event.id === 'tools_worn') actions.push({ action: { kind: 'smith', set: ticked.event.params['set'] as ToolSet }, label: said('ui.rt.notice.tools_go') });
     actions.push(dismiss);
-    list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.line, named: [], actions });
+    // An event with no line of its own (the yearly reminder, the smith's offer) shows its heading once, and no second line.
+    list.push({ id: eventNoticeId(ticked), kind: 'event', title: said(rtEventTitleKey(ticked.event.id)), line: found.titleOnly ? null : found.line, named: [], actions });
   }
-  return list;
+  const opens = input.opens;
+  return opens ? list.map((notice) => ({ ...notice, actions: notice.actions.filter(({ action }) => action.kind !== 'open' || opens(action.screen)) })) : list;
 }
 
 export interface Notices {
@@ -199,6 +250,9 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     head.append(icon, h('b', undefined, say(notice.title)));
     node.append(head);
     if (notice.line) node.append(h('p', 't', say(notice.line)));
+    if (notice.window) node.append(h('p', 't rt-notice-window', say(notice.window)));
+    // Only the copy in the side card names the region apart; the style sheet shows it on a phone, where that copy is one short row.
+    if (notice.region && prefix !== 'notice:') node.append(h('b', 'rt-notice-region', say(notice.region)));
     if (notice.named.length > 0) {
       const names = h('div', 'rt-named');
       names.setAttribute('role', 'group');
@@ -233,12 +287,16 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     }
     let before: Node | null = host.firstChild;
     for (const model of models) {
-      const key = JSON.stringify([getLanguage(), model.title, model.line, model.named, model.actions.map((a) => [a.label, a.pressed])]);
+      const key = JSON.stringify([getLanguage(), model.title, model.line, model.window, model.named, model.actions.map((a) => [a.label, a.pressed])]);
       let entry = shownHere.get(model.id);
       if (!entry || entry.key !== key) {
         const node = render(model, prefix);
         const focused = entry && document.activeElement instanceof HTMLElement && entry.node.contains(document.activeElement) ? document.activeElement.dataset['focus'] : undefined;
-        if (entry) entry.node.replaceWith(node);
+        if (entry) {
+          // The node drawn again takes the old one's place, also as the place the next notice goes before.
+          if (before === entry.node) before = node;
+          entry.node.replaceWith(node);
+        }
         entry = { node, key };
         shownHere.set(model.id, entry);
         if (focused) node.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });

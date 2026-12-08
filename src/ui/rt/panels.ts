@@ -22,7 +22,7 @@ import { textPanel } from '../play/report.ts';
 import type { Question, RtCtx } from './ctx.ts';
 import { said, say } from './keys.ts';
 import type { Said } from './keys.ts';
-import { eventLine, isTextEvent, seasonLines } from './logic.ts';
+import { eventLine, isTextEvent, latestPause, pauseLine, seasonLines } from './logic.ts';
 
 export type Panel =
   | { readonly kind: 'failure'; readonly held: HeldFailure }
@@ -42,8 +42,12 @@ export function failureId(held: HeldFailure, clock: ClockView): string {
 }
 
 /**
- * The panel that stands now, or null: a failure first (until the player closes it by staying where the game went back to), then a
- * question, a text being read, then the first pause not yet closed.
+ * The panel that stands now, or null: a failure first (until the player closes it by staying where the game went back to), then the
+ * first pause not yet closed that has a panel of its own (the commission, an event that always pauses, the season in a few lines), then
+ * a question, then a text being read. It goes by what stands paused (`pausedBy`, empty while time runs), never by whether the clock runs:
+ * a pause that comes while a question or a text stands is shown over it at once, and the question or the text stands again once the
+ * pause's panel is closed. The other pauses have no panel (the player's own, a hidden page, an alert, a loaded or carried-over game, the
+ * ark complete): the time bar says why, and a question or a text over it says why too (`panelTime`).
  */
 export function panelFor(
   clock: ClockView,
@@ -54,15 +58,14 @@ export function panelFor(
   failureSeen: string | null = null,
 ): Panel | null {
   if (failure && failureId(failure, clock) !== failureSeen) return { kind: 'failure', held: failure };
-  if (question) return { kind: 'question', question };
-  if (reading) return { kind: 'reading', event: reading };
-  if (clock.running) return null;
   for (const pause of clock.pausedBy) {
     if (closed.has(pauseId(pause))) continue;
     if (pause.cause === 'start' && pause.event?.id === 'commission') return { kind: 'commission', pause };
     if (pause.cause === 'event' && pause.event) return { kind: 'event', pause, event: pause.event };
     if (pause.cause === 'season_end') return { kind: 'season', pause };
   }
+  if (question) return { kind: 'question', question };
+  if (reading) return { kind: 'reading', event: reading };
   return null;
 }
 
@@ -142,6 +145,42 @@ function foot(...nodes: Node[]): HTMLElement {
 
 const pausedNote = (): HTMLElement => h('p', 'rt-paused-note', t('ui.rt.panel.paused_note'));
 
+/**
+ * Under a question or a text, time may run (neither pauses the game, and only these two panels can stand while it runs): the panel
+ * says why the game stands (the time bar's line, which the panel covers) and that it stays paused, while it stands, and offers to pause
+ * or resume it, since the time bar lies under the panel. A pause that has a panel of its own is shown over the question or the text at
+ * once (`panelFor`), so this toggle never starts time past a pause the player has not seen. The screen keeps it in step (`syncPanelTime`).
+ */
+function panelTime(ctx: RtCtx): HTMLElement {
+  const row = h('div', 'rt-panel-time');
+  const why = h('p', 'rt-panel-why');
+  const note = pausedNote();
+  const toggle = button('', () => void ctx.act({ type: ctx.host.clock().running ? 'pause' : 'resume' }), { className: 'btn rt-panel-toggle', focus: 'panel-time' });
+  const words = h('div', 'rt-panel-time-words');
+  words.append(why, note);
+  row.append(words, toggle);
+  syncPanelTime(row, ctx.host.clock());
+  return row;
+}
+
+/** Says why the game stands and that it stays paused, while it stands, and names the toggle by what it does now. */
+export function syncPanelTime(root: { querySelector(selector: string): Element | null }, clock: ClockView): void {
+  const why = root.querySelector('.rt-panel-why');
+  const note = root.querySelector('.rt-panel-time .rt-paused-note');
+  const toggle = root.querySelector('.rt-panel-toggle');
+  const pause = latestPause(clock);
+  if (why instanceof HTMLElement) {
+    why.hidden = pause === null;
+    const text = pause ? say(pauseLine(pause)) : '';
+    if (why.textContent !== text) why.textContent = text;
+  }
+  if (note instanceof HTMLElement) note.hidden = clock.running;
+  if (toggle instanceof HTMLElement) {
+    const text = t(clock.running ? 'ui.rt.time.pause' : 'ui.rt.time.resume');
+    if (toggle.textContent !== text) toggle.textContent = text;
+  }
+}
+
 /** The way that stays where the game went back to: for a design that does not match, on to the design that must be corrected. */
 export function stayLine(held: HeldFailure): Said {
   return said(held.failure.id === 'design_mismatch' ? 'ui.rt.failure.to_design' : 'ui.rt.failure.stay');
@@ -164,7 +203,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       body.push(pausedNote());
       // The game has gone back already (rules section 13): the first way stays there; the others are the earlier points the controller
       // offers. They stand as equals: none is marked as the one to take.
-      const stay = button(say(stayLine(panel.held)), done, { className: 'btn rt-restore rt-stay', focus: 'restore:stay' });
+      const stay = button(say(stayLine(panel.held)), done, { className: 'btn rt-restore rt-restore-here', focus: 'restore:stay' });
       const offers = panel.held.offers.map((point, index) =>
         button(say(restoreLine(point)), () => void ctx.act({ type: 'return_to', point }), { className: 'btn rt-restore', focus: `restore:${index}` }),
       );
@@ -172,11 +211,22 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
     }
     case 'question': {
       const q = panel.question;
-      const body = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      const body: Node[] = q.lines.map((line) => h('p', 'rt-question-line', say(line)));
+      body.push(panelTime(ctx));
       // Yes and No stand as equals: the question never tells which is wise.
       const yes = button(say(q.yes), () => {
+        // Time may have run on while the question stood: the simulation is asked again. Where it would now ask something else, the
+        // question stands again with its new lines and nothing is sent; where it would ask nothing, the action goes without the yes.
+        const fresh = q.again ? q.again() : q;
+        if (fresh && JSON.stringify([fresh.lines, fresh.action]) !== JSON.stringify([q.lines, q.action])) {
+          const again = q.again;
+          ctx.ui.question = { ...fresh, ...(q.after ? { after: q.after } : {}), ...(again ? { again } : {}) };
+          ctx.refresh();
+          ctx.announce?.(t('ui.rt.confirm.changed'));
+          return;
+        }
         done();
-        void ctx.act(q.action).then((ok) => {
+        void ctx.act(fresh ? fresh.action : (q.plain ?? q.action)).then((ok) => {
           if (ok) q.after?.();
           ctx.refresh();
         });
@@ -188,7 +238,7 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       const event = panel.event.event;
       const block = isTextEvent(event) ? textPanel(textBlockOf(event)) : h('p', undefined, say(eventLine(event)?.line ?? said(rtEventTitleKey(event.id))));
       const close = button(t('ui.rt.panel.close'), done, { className: 'btn btn-primary', focus: 'panel-close' });
-      return { nodes: [head(t(rtEventTitleKey(event.id))), sheet([block]), foot(close)], focus: 'panel-close', escape: done };
+      return { nodes: [head(t(rtEventTitleKey(event.id))), sheet([block, panelTime(ctx)]), foot(close)], focus: 'panel-close', escape: done };
     }
     case 'commission': {
       const steps = commissionSteps();

@@ -86,6 +86,13 @@ export interface Question {
   readonly action: RtControllerAction;
   /** What follows once the action was taken (the list of places closes). */
   readonly after?: () => void;
+  /**
+   * The question as a fresh check of the simulation would ask it now, or null where nothing is to be asked now: asked again when Yes is
+   * pressed, because time may have run on while the question stood.
+   */
+  readonly again?: () => Question | null;
+  /** The action as it is sent where nothing is to be asked (without the yes). */
+  readonly plain?: RtControllerAction;
 }
 
 /** The interface's own state. Nothing of the game. */
@@ -95,7 +102,9 @@ export interface RtUiState {
   question: Question | null;
   /** The last refusal in words, shown at the edge until it is dismissed (kept as keys, so that it follows a change of language). */
   refusal: Said | null;
-  /** The failure whose panel the player closed by staying where the game went back to (`failureId`); it stays held until time runs again. */
+  /** The notices of a text the player has opened (`eventNoticeId`): until then such a notice never gives way to newer ones. */
+  opened: Set<string>;
+  /** The failure whose panel the player closed by staying where the game went back to (`failureId`), while it is held: forgotten once it is not. */
   failureSeen: string | null;
   /** The pause panels that were closed, by the pause they belong to (`pauseId`). */
   readonly closed: Set<string>;
@@ -127,4 +136,6 @@ export interface RtCtx {
   close(change: () => void): void;
   /** Opens another screen over the play screen (the shell's, step 29c; the design at a section where one is named). Without a shell, nothing. */
   openScreen(screen: RtScreenName, section?: SectionId): void;
+  /** Says a line to a screen reader, through the screen's live region (left out where there is none, as in a panel's own tests). */
+  announce?(text: string): void;
 }

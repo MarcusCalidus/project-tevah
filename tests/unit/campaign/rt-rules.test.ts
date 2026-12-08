@@ -8,7 +8,7 @@ import * as strategy from '../../../src/sim/data/strategy.ts';
 import * as tools from '../../../src/sim/data/tools.ts';
 import * as warning from '../../../src/sim/data/warning.ts';
 import * as work from '../../../src/sim/data/work.ts';
-import { ROLE_TASKS, RULES, SKILL_PRACTICE } from '../../../tools/campaign/rt-rules.ts';
+import { ROLE_TASKS, RT_WORK_FACTOR, RULES, SKILL_PRACTICE, seasonWork } from '../../../tools/campaign/rt-rules.ts';
 
 /*
  * The careful player's copy of the rule values (tools/campaign/rt-rules.ts) is held to src/sim/data: when the balance
@@ -55,6 +55,15 @@ describe('the careful player of the engine in ticks reasons with the rules as th
   it('every mirrored rule value equals its source', () => {
     expect(Object.keys(RULES).sort()).toEqual(Object.keys(SOURCE).sort());
     for (const key of Object.keys(SOURCE) as (keyof typeof RULES)[]) expect({ key, value: RULES[key] }).toEqual({ key, value: SOURCE[key] });
+  });
+
+  it("the tick engine's factor on each task's work equals its source, and a season's work is BASE_WORK times it", () => {
+    expect(RT_WORK_FACTOR).toEqual(rtData.RT_WORK_FACTOR);
+    for (const task of Object.keys(rtData.RT_WORK_FACTOR) as (keyof typeof rtData.RT_WORK_FACTOR)[]) {
+      expect({ task, work: seasonWork(task) }).toEqual({ task, work: work.BASE_WORK * rtData.RT_WORK_FACTOR[task] });
+    }
+    // FELL_MIN_LOGS (data/rt.ts) is a season's felling for one member: the policy's season of felling is the same.
+    expect(seasonWork('fell') * RULES.FELL_FACTOR).toBe(rtData.FELL_MIN_LOGS);
   });
 
   it("every skill's practice tasks are those of SKILL_DEFS", () => {

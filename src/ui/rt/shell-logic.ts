@@ -11,7 +11,7 @@ import type { RaisedNoticeId, SavingStatus, Stored } from '../../app/controller-
 import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
 import type { KeptGame, RtController, RtControllerAction, RtControllerRefusal, RtOption, RtRefusal, RtSavingStatus, RtStatus, RtStored } from '../../app/rt-interface.ts';
 import { DESIGN_REFUSALS, rt } from '../../sim/index.ts';
-import type { DesignRefusal, SkillId, SkillInfo } from '../../sim/index.ts';
+import type { DesignRefusal, SeasonId, SkillId, SkillInfo } from '../../sim/index.ts';
 import type { DesignHost, DesignView } from '../design/host.ts';
 import type { Layout } from '../play/logic.ts';
 import type { AnyRefusal } from '../refusal.ts';
@@ -254,19 +254,31 @@ export function skillsSource(controller: RtController): SkillsSource {
 }
 
 export interface RestoreSource {
+  /**
+   * The start of this season (rules section 13: "the start of this season or of any earlier year"): the controller keeps it for every game
+   * (`return_to` with `{ kind: 'season' }`), and the view says which season the game is in. Null without a game.
+   */
+  readonly season: { readonly year: number; readonly season: SeasonId } | null;
   readonly years: readonly number[];
   /** The token of the stored game while the campaign is complete: the return writes over the completed game, so it carries the consent. */
   readonly token: string | undefined;
   onRestore(year: number, token: string | undefined): Promise<{ readonly ok: true } | { readonly ok: false; readonly refusal: AnyRefusal }>;
+  onSeason(token: string | undefined): Promise<{ readonly ok: true } | { readonly ok: false; readonly refusal: AnyRefusal }>;
 }
 
 export function restoreSource(controller: RtController): RestoreSource {
   const stored = controller.stored();
+  const view = controller.view();
   return {
+    season: view ? { year: view.year, season: view.season } : null,
     years: controller.returnYears() ?? [],
     token: controller.view()?.complete === true && stored.state === 'present' ? stored.token : undefined,
     onRestore: async (year, token) => {
       const result = await controller.dispatch({ type: 'return_to', point: { kind: 'year', year }, token });
+      return result.ok ? { ok: true } : { ok: false, refusal: asTurnRefusal(result.reason) };
+    },
+    onSeason: async (token) => {
+      const result = await controller.dispatch({ type: 'return_to', point: { kind: 'season' }, token });
       return result.ok ? { ok: true } : { ok: false, refusal: asTurnRefusal(result.reason) };
     },
   };

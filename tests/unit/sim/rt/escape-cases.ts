@@ -14,19 +14,25 @@ import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { ticksAlong } from '../../../../src/sim/rt/walk.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import { acting, allExplored, at, fedGame, member, patchRt, withMembers } from './helpers.ts';
+import { cutOffBy, statusesOf } from './way-home.ts';
 
 /*
  * Step 21, the lead's decision of 2026-12-08 after the review of step 21 (blocker 1, proof 1d i): the
  * exhaustive check that a recall is the way out, everywhere on the map. Every state of the seven regions
  * that can change (each `safe` or `unsafe`), every non-empty set of the safe ones turning `threatened`
- * at once with whole windows, every walkable hex that had a way home over safe land before: a member
- * recalled there in that tick is out of every threatened region before its window ends, on their way
- * home or to safe land, never over unsafe land. A member is recalled standing at the centre of every
- * piece of land they can stand on (the planner's own measure); the engine plays the slowest of these
- * cases, and a sample of the others, tick by tick (the second review of step 21). The 2059 states of
- * the regions are cut into PART_COUNT parts of about equal work, one test file each (escape-a to
- * escape-h.test.ts), so that every part takes a few seconds and they run side by side; each part checks
- * its own counts, and escape.test.ts checks that the parts add up to the whole.
+ * at once with whole windows that the rule of decision 194 lets come under threat (no land is ever cut
+ * off: `admitted`), every walkable hex that had a way home over safe land before: a member recalled
+ * there in that tick is out of every threatened region before its window ends, on their way home or to
+ * safe land, never over unsafe land. Since decision 194 no case is lost. A member is recalled standing at
+ * the centre of every piece of land they can stand on (the planner's own measure); the engine plays the
+ * slowest of these cases, and a sample of the others, tick by tick (the second review of step 21). The
+ * states of the regions are cut into PART_COUNT parts of about equal work, one test file each (escape-a
+ * to escape-h.test.ts), so that every part takes a few seconds and they run side by side; each part
+ * checks its own counts, and escape.test.ts checks that the parts add up to the whole.
+ *
+ * The counts follow the window's length (WINDOW): they are pinned for a window of 600 ticks (a season of
+ * 300) and of 1200 ticks (a season of 600, decision 192), both measured on 2026-12-08 with the same
+ * walking, the second with the threatened regions' window set four seasons of 300 ticks long.
  */
 
 export const map = getMap();
@@ -34,14 +40,17 @@ export const map = getMap();
 export const CHANGEABLE = REGIONS.filter((r) => !REGION_DEFS[r].protected);
 /** The recall comes at the start of season 7, at the alert of the end of season 6: the window ends at the end of season 8. */
 export const START = 7 * SEASON_TICKS;
-const CHANGE_AT = 6 + THREAT_WINDOW_SEASONS;
+export const CHANGE_AT = 6 + THREAT_WINDOW_SEASONS;
+/** The window in ticks: 600 with a season of 300 ticks, 1200 with one of 600 (decision 192). */
 export const WINDOW = windowEnd({ changeAt: CHANGE_AT }) - START;
+/** The window that ends at the end of season `changeAt`, in ticks from the recall. */
+export const windowOf = (changeAt: number): number => windowEnd({ changeAt }) - START;
 export const LAND = map.hexes.map((_, k) => k).filter((k) => map.hexes[k]?.terrain !== 'water');
 export const base = allExplored(fedGame(7, 1e6));
 
-/** The state of the regions: `unsafe` ones until season 27, `threatened` ones with whole windows from season 6. */
-export function regionsOf(unsafe: readonly RegionId[], threatened: readonly RegionId[]) {
-  return base.regions.map((r) => (unsafe.includes(r.id) ? { ...r, status: 'unsafe' as const, changeAt: 27 } : threatened.includes(r.id) ? { ...r, status: 'threatened' as const, changeAt: CHANGE_AT } : r));
+/** The state of the regions: `unsafe` ones until season 27, `threatened` ones with whole windows from season 6 (by default). */
+export function regionsOf(unsafe: readonly RegionId[], threatened: readonly RegionId[], changeAt = CHANGE_AT) {
+  return base.regions.map((r) => (unsafe.includes(r.id) ? { ...r, status: 'unsafe' as const, changeAt: 27 } : threatened.includes(r.id) ? { ...r, status: 'threatened' as const, changeAt } : r));
 }
 
 /** What a plan gives when walked exactly (`ticksAlong`, the arithmetic of `walkTick`): the ticks until it is out of every threatened region it crosses, and until it ends. */
@@ -70,9 +79,25 @@ export const STARTS: readonly (readonly number[])[] = Array.from({ length: 1 << 
 });
 
 /** Every state of the regions, in order: masks upwards, and within a mask the threatened sets upwards. */
-export const ASSIGNMENTS: readonly Assignment[] = Array.from({ length: 1 << CHANGEABLE.length }, (_, mask) =>
+export const EVERY_ASSIGNMENT: readonly Assignment[] = Array.from({ length: 1 << CHANGEABLE.length }, (_, mask) =>
   Array.from({ length: (1 << safeOf(mask).length) - 1 }, (_, k) => ({ mask, sub: k + 1 })),
 ).flat();
+
+/**
+ * Decision 194 (no land is ever cut off): whether the rule lets the regions of `sub` come under threat
+ * together, with those of `mask` unsafe and the others safe: no land that has a way home before has
+ * none after (told in the tests' own way, way-home.ts). Judged one after another, each with those
+ * before it applied, they come under threat exactly when this holds of them all together: a threat only
+ * ever takes ways away, so a set that cuts nothing off has no member that does.
+ */
+export function admitted(a: Assignment): boolean {
+  const before = statusesOf(regionsOf(unsafeOf(a.mask), []));
+  const after = statusesOf(regionsOf(unsafeOf(a.mask), threatenedOf(a)));
+  return cutOffBy(before, after).length === 0;
+}
+
+/** Every state of the regions that the rule lets come about at an alert's tick: the cases of the check. */
+export const ASSIGNMENTS: readonly Assignment[] = EVERY_ASSIGNMENT.filter(admitted);
 
 /** How many parts (and test files) the check is cut into. */
 export const PART_COUNT = 8;
@@ -94,11 +119,11 @@ export interface Tally {
   readonly cases: number;
   readonly home: number;
   readonly safe: number;
-  /** The most ticks from the recall until out of every threatened region (the window is 600). */
+  /** The most ticks from the recall until out of every threatened region (of the window, WINDOW). */
   readonly worstOut: number;
   /** The most ticks from the recall until home. */
   readonly worstHome: number;
-  /** The cases with no way out in time, as `unsafe|threatened|hex`. */
+  /** The cases with no way out in time, as `unsafe|threatened|hex`: since decision 194, none. */
   readonly lost: readonly string[];
   /** The cases whose way out takes SLOW_OUT ticks or more (the review's choice), as [mask, sub, hex]. */
   readonly slow: readonly SlowCase[];
@@ -107,20 +132,24 @@ export interface Tally {
 /** A case by its state of the regions and its hex. */
 export type SlowCase = readonly [mask: number, sub: number, hex: number];
 
-/** The second review of step 21: every case whose way out takes this many ticks or more is played through the engine (escape-slow-*.test.ts). */
-export const SLOW_OUT = 575;
+/**
+ * The second review of step 21: the slowest ways out are played through the engine (escape-slow-*.test.ts).
+ * It chose those of 575 ticks or more, 25 short of the window; since decision 194 the slowest takes 334,
+ * so it is every case from 330 ticks on, at any length of the window.
+ */
+export const SLOW_OUT = 330;
 
 export const caseName = (unsafe: readonly RegionId[], threatened: readonly RegionId[], hex: number): string => `${unsafe.join(',')}|${threatened.join(',')}|${hex}`;
 
 /**
- * The cases with no way out in time, by name, reported to the lead (decided 2026-12-08: nothing is
- * built for them; rules section 11, "How far the window reaches"): two corners of the far east, when two
- * of the three river regions are unsafe and the third turns threatened together with eastern_plain and
- * far_uplands, the hills in any state. The quickest way out there takes 712 to 751 ticks.
+ * The 135 cases that were lost before decision 194 (step 21, `docs/progress.md` U49): two corners of the
+ * far east, when two of the three river regions are unsafe and the third turns threatened together with
+ * eastern_plain and far_uplands, the hills in any state. The quickest way out there took 712 to 751
+ * ticks. The rule lets none of these 18 states of the regions come about (escape.test.ts).
  */
 export const NORTH_EAST = [19, 20, 21, 22, 23, 43, 44, 45, 46, 47];
 export const SOUTH_EAST = [379, 380, 381, 382, 383];
-export function namedLost(a: Assignment): string[] {
+export function formerlyLost(a: Assignment): string[] {
   const unsafe = unsafeOf(a.mask);
   const threatened = threatenedOf(a);
   const plain = (list: readonly RegionId[]): string => list.filter((r) => r !== 'northern_hills' && r !== 'southern_hills').sort().join(',');
@@ -128,8 +157,9 @@ export function namedLost(a: Assignment): string[] {
   return [...corner('river_bend,upper_river', 'eastern_plain,far_uplands,lower_river', NORTH_EAST), ...corner('lower_river,river_bend', 'eastern_plain,far_uplands,upper_river', SOUTH_EAST)];
 }
 
-/** Checks every case of the given states of the regions (with `expect`) and counts them. */
-export function examine(assignments: readonly Assignment[]): Tally {
+/** Checks every case of the given states of the regions (with `expect`) and counts them, with the threatened regions' window ending at the end of season `changeAt`. */
+export function examine(assignments: readonly Assignment[], changeAt = CHANGE_AT): Tally {
+  const window = windowOf(changeAt);
   let cases = 0;
   let home = 0;
   let safe = 0;
@@ -141,7 +171,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
     const unsafe = unsafeOf(a.mask);
     const threatened = threatenedOf(a);
     const stillSafe = [...safeOf(a.mask).filter((r) => !threatened.includes(r)), 'home_valley', 'western_woods'];
-    const s = withMembers(patchRt(base, { tick: START, regions: regionsOf(unsafe, threatened) }), { japheth: { recall: { from: [] } } });
+    const s = withMembers(patchRt(base, { tick: START, regions: regionsOf(unsafe, threatened, changeAt) }), { japheth: { recall: { from: [] } } });
     const w = working(s);
     const m = w.members.find((x) => x.id === 'japheth') as WorkingMember;
     for (const h of STARTS[a.mask] as readonly number[]) {
@@ -157,7 +187,7 @@ export function examine(assignments: readonly Assignment[]): Tally {
       }
       const times = walked(out, threatened);
       // Out in time, by the exact arithmetic of the walk, and never over unsafe land.
-      if (times.out > WINDOW) expect(times.out, caseName(unsafe, threatened, h)).toBeLessThanOrEqual(WINDOW);
+      if (times.out > window) expect(times.out, caseName(unsafe, threatened, h)).toBeLessThanOrEqual(window);
       if (out.way.some((k) => unsafe.includes(map.hexes[k]?.region as RegionId))) expect(out.way, caseName(unsafe, threatened, h)).toEqual('no unsafe land');
       worstOut = Math.max(worstOut, times.out);
       if (times.out >= SLOW_OUT) slow.push([a.mask, a.sub, h]);
@@ -175,53 +205,75 @@ export function examine(assignments: readonly Assignment[]): Tally {
 }
 
 /**
- * The counts of each part, as found when the check was cut up (2026-12-08). Their sums are the whole
- * check's: 598,870 cases, 598,330 home in time, 405 in safe land in time, 135 lost; the worst time out of
- * threatened land 589 ticks of the window's 600, the worst walk home 751 (escape.test.ts).
+ * The counts of each part, as found when the rule of decision 194 was built (2026-12-08). Their sums are
+ * the whole check's: 385,066 cases, every one home in time, none in safe land, none lost; the worst time
+ * out of threatened land 334 ticks, the worst walk home 751 (escape.test.ts). Measured with a window of
+ * 600 ticks and of 1200 ticks, the same: every way out is out of threatened land within 334 ticks, so the
+ * window's length chooses nothing. Before decision 194 the check had 598,870 cases (every state of the
+ * regions), 598,330 home, 405 in safe land and 135 lost (`formerlyLost`), the worst out 589 ticks.
+ * Measured again with a season of 600 ticks (decision 192) and the walk's arithmetic of decision 193
+ * (`ticksAlong` carries what is left of a tick into the next stretch), at the window of 1200 ticks: the
+ * same counts, the same worst times, the same slow cases.
  */
-export const PINNED: readonly Omit<Tally, 'lost' | 'slow'>[] = [
-  { cases: 74942, home: 74942, safe: 0, worstOut: 489, worstHome: 751 },
-  { cases: 75090, home: 75090, safe: 0, worstOut: 523, worstHome: 751 },
-  { cases: 74612, home: 74612, safe: 0, worstOut: 523, worstHome: 751 },
-  { cases: 75000, home: 74460, safe: 405, worstOut: 589, worstHome: 751 },
-  { cases: 74708, home: 74708, safe: 0, worstOut: 523, worstHome: 589 },
-  { cases: 75028, home: 75028, safe: 0, worstOut: 523, worstHome: 589 },
-  { cases: 74752, home: 74752, safe: 0, worstOut: 489, worstHome: 557 },
-  { cases: 74738, home: 74738, safe: 0, worstOut: 457, worstHome: 557 },
+const PINNED_COUNTS: readonly Omit<Tally, 'lost' | 'slow'>[] = [
+  { cases: 48405, home: 48405, safe: 0, worstOut: 334, worstHome: 751 },
+  { cases: 47910, home: 47910, safe: 0, worstOut: 334, worstHome: 751 },
+  { cases: 48180, home: 48180, safe: 0, worstOut: 334, worstHome: 751 },
+  { cases: 48201, home: 48201, safe: 0, worstOut: 334, worstHome: 751 },
+  { cases: 48234, home: 48234, safe: 0, worstOut: 334, worstHome: 589 },
+  { cases: 48030, home: 48030, safe: 0, worstOut: 334, worstHome: 557 },
+  { cases: 48264, home: 48264, safe: 0, worstOut: 334, worstHome: 557 },
+  { cases: 47842, home: 47842, safe: 0, worstOut: 334, worstHome: 529 },
 ];
+export const PINNED_BY_WINDOW: Readonly<Record<number, readonly Omit<Tally, 'lost' | 'slow'>[]>> = { 600: PINNED_COUNTS, 1200: PINNED_COUNTS };
+export const PINNED: readonly Omit<Tally, 'lost' | 'slow'>[] = PINNED_BY_WINDOW[WINDOW] ?? [];
 
 /**
- * The cases whose way out takes SLOW_OUT ticks or more, as found when they were first counted
- * (2026-12-08): 360, all in part 4, five hexes in each of 72 states of the regions. Each part checks that
- * it finds exactly its own of them; escape-slow-a to escape-slow-d.test.ts play them all.
+ * The cases whose way out takes SLOW_OUT ticks or more, as found when the rule of decision 194 was built
+ * (2026-12-08), the same with a window of 600 and of 1200 ticks: 489, all at hex 2 (the north-west corner
+ * of northern_hills, under threat), each 334 ticks, in 489 states of the regions (64 sets of unsafe ones). For each mask of
+ * the unsafe regions, the sets of threatened ones (`sub`). Each part checks that it finds exactly its own
+ * of them; escape-slow-a to escape-slow-d.test.ts play them all.
  */
-const SLOW_GROUPS: readonly { readonly mask: number; readonly subs: readonly number[]; readonly hexes: readonly number[] }[] = (() => {
-  const west = [67, 68, 69, 70, 71];
-  const east = [355, 356, 357, 358, 359];
-  const sixteen = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
-  const eight = [2, 3, 6, 7, 10, 11, 14, 15];
-  const four = [1, 3, 5, 7];
-  return [
-    { mask: 20, subs: sixteen, hexes: west },
-    { mask: 21, subs: eight, hexes: west },
-    { mask: 22, subs: eight, hexes: west },
-    { mask: 23, subs: four, hexes: west },
-    { mask: 24, subs: sixteen, hexes: east },
-    { mask: 25, subs: eight, hexes: east },
-    { mask: 26, subs: eight, hexes: east },
-    { mask: 27, subs: four, hexes: east },
-  ];
-})();
-export const SLOW_CASES: readonly SlowCase[] = SLOW_GROUPS.flatMap((g) => g.subs.flatMap((sub) => g.hexes.map((hex): SlowCase => [g.mask, sub, hex])));
+const SLOW_GROUPS: readonly { readonly masks: readonly number[]; readonly subs: readonly number[] }[] = [
+  { masks: [0], subs: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55, 65, 67, 69, 71, 73, 75, 77, 79, 81, 83, 89, 91, 97, 99, 101, 103, 105, 107, 109, 111, 113, 115] },
+  { masks: [2], subs: [1, 3, 5, 7, 9, 11, 13, 17, 19, 21, 23, 25, 27, 33, 35, 37, 39, 41, 45, 49, 51, 53, 55, 57] },
+  { masks: [4], subs: [1, 3, 5, 7, 9, 11, 17, 19, 21, 23, 25, 27, 33, 35, 37, 39, 49, 51, 53, 55] },
+  { masks: [6], subs: [1, 3, 5, 9, 11, 13, 17, 19, 25, 27] },
+  { masks: [8], subs: [1, 3, 5, 7, 9, 11, 17, 19, 21, 23, 33, 35, 37, 39, 41, 43, 49, 51, 53, 55] },
+  { masks: [10], subs: [1, 3, 5, 9, 11, 17, 19, 21, 25, 27] },
+  { masks: [12, 80], subs: [1, 3, 9, 11, 17, 19, 25, 27] },
+  { masks: [14, 82], subs: [1, 5, 9, 13] },
+  { masks: [16], subs: [1, 3, 5, 7, 9, 11, 17, 19, 21, 23, 33, 35, 41, 43, 49, 51] },
+  { masks: [18], subs: [1, 3, 5, 9, 11, 17, 21, 25] },
+  { masks: [20, 42, 44, 50, 52, 70, 76, 88], subs: [1, 3, 9, 11] },
+  { masks: [22, 46, 54, 78, 90], subs: [1, 5] },
+  { masks: [24], subs: [1, 3, 17, 19] },
+  { masks: [26], subs: [1, 9] },
+  { masks: [28, 56, 84, 98, 100, 104, 112], subs: [1, 3, 5, 7, 9, 11, 13, 15] },
+  { masks: [30, 58, 60, 86, 92, 102, 106, 108, 114, 116, 120], subs: [1, 3, 5, 7] },
+  { masks: [32], subs: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55] },
+  { masks: [34, 36, 72], subs: [1, 3, 5, 7, 9, 11, 17, 19, 21, 23, 25, 27] },
+  { masks: [38, 74], subs: [1, 3, 5, 9, 11, 13] },
+  { masks: [40, 48, 68], subs: [1, 3, 5, 7, 17, 19, 21, 23] },
+  { masks: [62, 94, 110, 118, 122, 124], subs: [1, 3] },
+  { masks: [64], subs: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 25, 27, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 57, 59] },
+  { masks: [66], subs: [1, 3, 5, 7, 9, 13, 17, 19, 21, 23, 25, 29] },
+  { masks: [96], subs: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31] },
+  { masks: [126], subs: [1] },
+];
+export const SLOW_CASES: readonly SlowCase[] = SLOW_GROUPS.flatMap((g) => g.masks.flatMap((mask) => g.subs.map((sub) => [mask, sub, 2] as const)))
+  .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  .map((c): SlowCase => [c[0], c[1], c[2]]);
 
-/** The test of part `p` (one per file, escape-a to escape-h.test.ts): its counts as pinned, its lost cases those named, its slow cases those pinned. */
+/** The test of part `p` (one per file, escape-a to escape-h.test.ts): its counts as pinned, no case lost, its slow cases those pinned. */
 export function describePart(p: number): void {
-  describe(`the lead’s decision of 2026-12-08 (review of step 21, 1d i): a recall is the way out, from the centre of every piece of land a member can stand on, part ${p + 1} of ${PART_COUNT}`, () => {
-    it('brings a member recalled at the centre of any hex that had a way home over safe land out of every threatened region before its window ends, home or to safe land, but for the cases named', () => {
+  describe(`the lead’s decision of 2026-12-08 (review of step 21, 1d i) and decision 194: a recall is the way out, from the centre of every piece of land a member can stand on, part ${p + 1} of ${PART_COUNT}`, () => {
+    it('brings a member recalled at the centre of any hex that had a way home over safe land out of every threatened region before its window ends, home or to safe land, in every case', () => {
       const part = partOf(p);
       const { lost, slow, ...counts } = examine(part);
       expect(counts).toEqual(PINNED[p]);
-      expect([...lost].sort()).toEqual(part.flatMap(namedLost).sort());
+      expect(lost).toEqual([]);
       const mine = SLOW_CASES.filter(([mask, sub]) => part.some((a) => a.mask === mask && a.sub === sub));
       expect(slow).toEqual(mine);
     });

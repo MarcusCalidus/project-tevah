@@ -6,7 +6,7 @@
  * sends actions to it.
  */
 import { RT_CONTROLLER_REFUSALS } from '../../app/rt-interface.ts';
-import type { RtController, RtControllerAction, RtControllerRefusal, ShortSound, TickedEvent } from '../../app/rt-interface.ts';
+import type { Pause, RtController, RtControllerAction, RtControllerRefusal, ShortSound, TickedEvent } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { rtActRefusalKey } from '../../i18n/rt-keys.ts';
 import type { RtRefusalTable } from '../../i18n/rt-keys.ts';
@@ -24,7 +24,7 @@ import { eventLine, pauseLine } from './logic.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
-import { buildPanel, failureId, panelFor, panelKey, pauseId } from './panels.ts';
+import { buildPanel, failureId, panelFor, panelKey, pauseId, syncPanelTime } from './panels.ts';
 import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { orderStroke, panelTexts } from './sound.ts';
@@ -44,6 +44,8 @@ export interface RtScreenDeps {
   readonly onUpdate?: () => void;
   /** A short sound for something that happened here (the stroke for an order taken). */
   readonly sound?: (id: ShortSound) => void;
+  /** Whether `openScreen` would show that screen now (the shell's table); a button that opens a screen stands only while it would. */
+  readonly canOpen?: (screen: RtScreenName) => boolean;
 }
 
 export interface RtScreen {
@@ -91,10 +93,15 @@ export function refusalText(action: RtControllerAction, reason: string): Said {
   return said(table ? rtActRefusalKey(table, reason) : 'ui.controller_refusal.internal');
 }
 
+/** Whether a field to type in takes every key (the screen has none today). */
+function textTakes(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+}
+
 /** Whether a key press belongs to the control that has the focus (a button takes Space, a field takes digits). */
 function controlTakes(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target.closest('input, textarea, select')) return true;
+  if (textTakes(target)) return true;
   if (key === ' ') return target.closest('button, a[href], summary, [role="button"], [role="switch"], [role="checkbox"]') !== null;
   return false;
 }
@@ -128,6 +135,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     popover: null,
     question: null,
     refusal: null,
+    opened: new Set(),
     failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
@@ -149,6 +157,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     return true;
   };
 
+  /** True while `ctx.open` draws what it opened: a panel it opens has its opener pushed already. */
+  let openingFromCtx = false;
+  /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
+  let listShown = '';
+
   const ctx: RtCtx = {
     host: controller,
     map,
@@ -169,19 +182,20 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       update(true);
       return result.ok;
     },
+    announce: (text) => announce(text, 'state'),
     open: (change) => {
       const sideBefore = JSON.stringify(ui.side);
       openers.push(focusOf() ?? '');
       change();
+      // A panel that this opens (a question, a text) takes this opener as its own: it gives the focus back to it when it closes.
+      openingFromCtx = true;
       update(true);
+      openingFromCtx = false;
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
     openScreen: (screen, section) => deps.openScreen?.(screen, section),
     close: (change) => {
-      const listBefore = ui.side?.kind === 'member' ? ui.side.list : null;
       change();
-      // A list that closes ends a picking on the map that is under way (step 29b).
-      if (listBefore && !(ui.side?.kind === 'member' && ui.side.list)) map.cancelPick();
       update(true);
       const back = openers.pop();
       if (!focusOn(back)) {
@@ -208,9 +222,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     dock.append(roster.node, side.node);
     // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
     hud.replaceChildren(head, dock, notices.node, timebar.node);
-    return { strip, roster, notices, side, timebar };
+    return { strip, roster, notices, side, timebar, head };
   }
-  let { strip, roster, notices, side, timebar } = buildParts();
+  let { strip, roster, notices, side, timebar, head } = buildParts();
 
   function onNotice(notice: NoticeModel, action: NoticeAction): void {
     switch (action.kind) {
@@ -224,6 +238,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         });
         return;
       case 'read':
+        ui.opened.add(notice.id);
         ctx.open(() => (ui.reading = action.event));
         return;
       case 'smith': {
@@ -276,7 +291,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       }
       return;
     }
-    if (opening) openers.push(focusOf() ?? '');
+    if (opening && !openingFromCtx) openers.push(focusOf() ?? '');
     const done = (): void => {
       if (panel.kind === 'failure') {
         // Staying where the game went back to: the failure stays held, the game paused, until the player resumes it. For a design that
@@ -284,7 +299,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         ui.failureSeen = failureId(panel.held, clock);
         announceWhere();
         const section = panel.held.failure.id === 'design_mismatch' ? (panel.held.failure.params['section'] as SectionId | undefined) : undefined;
-        if (section !== undefined && deps.openScreen) {
+        if (section !== undefined && deps.openScreen && (deps.canOpen?.('design') ?? true)) {
           update(true);
           deps.openScreen('design', section);
           return;
@@ -365,28 +380,89 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       dismissed: ui.dismissed,
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
+      opened: ui.opened,
+      ...(deps.canOpen ? { opens: deps.canOpen } : {}),
     };
     // What no longer stands is forgotten: the list of events stays as long as the notices it holds.
-    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused).map(eventNoticeId));
+    const standing = new Set(eventNotices(view, ui.events, ui.dismissed, inputs.focused, ui.opened).map(eventNoticeId));
     ui.events = ui.events.filter((e) => standing.has(eventNoticeId(e)));
     return { ...inputs, events: ui.events };
   }
 
-  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), the notices of what came later are gone. */
+  /** The last tick shown: when the game goes back (a failure, a return to an earlier point), what the interface keeps of later goes. */
   let lastTick = -1;
+  /**
+   * The pause that began the game shown: a new game's start, a load, a carried-over game. The controller makes a new one each time it
+   * begins to play a game, and keeps that same one while it stands (`pausedBy` keeps its entries until the player resumes): another one is
+   * another game, also at the same tick and with the same name (a second load of the same save, a new game while the first one's start
+   * stands). This is the one sign the controller gives of another game; it gives no campaign's name and no count of loads.
+   */
+  let begunBy: Pause | null = null;
+  const BEGINS: ReadonlySet<string> = new Set(['start', 'loaded', 'carried_over']);
+  /**
+   * What the interface keeps by a name that can come again: the texts opened, the notices dismissed and the pauses whose panels were closed
+   * (each named with its tick), the failure seen, how far the commission was read, the events a notice tells, a text being read and a
+   * question. A notice or a pause that comes again comes with the same name, and must not stay hidden:
+   * - another game drops all of it;
+   * - when the game goes back to tick T, what lies after T goes: an event is named by the tick it was told in, the tick that leads from
+   *   it to the next, so one told at T or later comes again; a pause is named by the tick after it, so one at T came before T and does
+   *   not come again. What lies before T stays, unopened notices too.
+   * (The failure seen goes once no failure is held: `update`.)
+   */
+  function forgetTheFuture(tick: number): void {
+    const begun = controller.clock().pausedBy.find((pause) => BEGINS.has(pause.cause)) ?? null;
+    // Another game: a beginning that was not standing at the last update (the first update of the screen excepted).
+    const another = begun !== null && begun !== begunBy && lastTick >= 0;
+    begunBy = begun;
+    if (another) {
+      ui.events = [];
+      ui.opened.clear();
+      ui.closed.clear();
+      ui.dismissed.clear();
+      ui.failureSeen = null;
+      ui.commissionStep = 0;
+      ui.reading = null;
+      ui.question = null;
+      ui.refusal = null;
+      spokenPauses = new Set();
+      return;
+    }
+    if (tick >= lastTick) return;
+    // A name holds its tick second: `event:<tick>:...` for a notice, `<cause>:<tick>:...` for a pause.
+    const at = (name: string): number => Number(name.split(':')[1]);
+    const eventLater = (name: string): boolean => name.startsWith('event:') && at(name) >= tick;
+    ui.events = ui.events.filter((e) => e.tick < tick);
+    if (ui.reading && ui.reading.tick >= tick) ui.reading = null;
+    for (const name of [...ui.opened]) if (eventLater(name)) ui.opened.delete(name);
+    for (const name of [...ui.dismissed]) if (eventLater(name)) ui.dismissed.delete(name);
+    for (const name of [...ui.closed]) if (at(name) > tick) ui.closed.delete(name);
+  }
   function update(full: boolean): void {
     const view = controller.view();
     if (!view) return;
-    if (view.tick < lastTick) ui.events = [];
+    forgetTheFuture(view.tick);
     lastTick = view.tick;
+    // A failure is seen only while it stands: once time ran again (or the game went back, or another came), the same failure that comes
+    // again at the same tick, with the same name, shows its panel again (rules section 13).
+    if (!controller.failure()) ui.failureSeen = null;
     const nextLayout = layoutFor(size().width, size().height);
     if (nextLayout !== layout) {
       layout = nextLayout;
       root.dataset['layout'] = layout;
+      fitUnderStrip();
     }
     map.setView(view);
     if (full && ui.side?.kind === 'member') map.markMember(ui.side.member);
     else if (full) map.markMember(null);
+    if (full) {
+      // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
+      const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
+      if (listShown !== '' && list !== listShown) map.cancelPick();
+      listShown = list;
+    }
+    // The member whose panel was opened last, by whatever way (a tile, a notice, the keyboard, a list): the worn tools' notice opens
+    // the smith's errand for them (the event names no member).
+    if (ui.side?.kind === 'member') ui.lastMember = ui.side.member;
     root.dataset['side'] = ui.side?.kind ?? '';
     root.dataset['popover'] = String(ui.popover !== null);
     root.dataset['tick'] = String(view.tick);
@@ -398,14 +474,30 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
     renderPanel();
+    // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
+    if (panelShown !== '' && ui.popover !== null) {
+      ui.popover = null;
+      root.dataset['popover'] = 'false';
+      strip.update(view);
+    }
+    if (panelShown !== '') syncPanelTime(dialog, controller.clock());
     if (full) announceClock();
     deps.onUpdate?.();
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
+  /**
+   * A key held down presses once: the repeats of Enter and Space press nothing on this screen (no button, no row of a list, no pause key),
+   * so that a held key that pressed a panel's button cannot go on to the button the focus returns to and start time. Taken before
+   * anything else sees the key (the capturing phase); `onKey` then leaves it, as it leaves every key already taken. Nothing on the screen
+   * needs a held key: a list's row is chosen with one press. A field to type in would keep its repeats; the screen has none.
+   */
+  function holdOnce(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ') && !textTakes(event.target)) event.preventDefault();
+  }
   function onKey(event: KeyboardEvent): void {
     // Under another screen the play screen takes no key: that screen has its own.
-    if (!active || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!active || underClosing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') {
       if (panelShown !== '') {
         if (panelEscape) {
@@ -432,6 +524,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       }
       return;
     }
+    // Under a question or a text, time may run: the pause key works there too, whatever holds the focus (the focus always lies on one
+    // of the panel's buttons, and Space must not answer the question); Enter still presses the button. Nothing else gets through. Under
+    // a pause's own panel (a failure, the commission, an event, the season in a few lines) nothing starts time but the panel's buttons.
+    const underTime = panelShown !== '' && (dialog.dataset['kind'] === 'question' || dialog.dataset['kind'] === 'reading');
+    if (underTime && event.key === ' ') {
+      event.preventDefault();
+      void ctx.act({ type: controller.clock().running ? 'pause' : 'resume' });
+      return;
+    }
     if (panelShown !== '') return;
     if (event.key === ' ' && !controlTakes(event.target, ' ')) {
       event.preventDefault();
@@ -444,9 +545,28 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       void ctx.act({ type: 'set_speed', speed });
     }
   }
+  document.addEventListener('keydown', holdOnce, true);
   document.addEventListener('keydown', onKey);
-  const onResize = (): void => update(true);
+  const onResize = (): void => {
+    update(true);
+    fitUnderStrip();
+  };
   window.addEventListener('resize', onResize);
+
+  /**
+   * The family, the card and the notices stand 10 px under `--rt-strip`, which each layout sets for its strip. Where the strip has grown
+   * past it (it wraps to two rows in the mid layout, and its lines are longer in German), they move down with it, so that nothing is
+   * cut under the strip. Measured when the layout or the window changes, and whenever the strip's size changes.
+   */
+  function fitUnderStrip(): void {
+    if (typeof getComputedStyle !== 'function') return;
+    root.style.removeProperty('--rt-strip');
+    const bottom = head.getBoundingClientRect().bottom - root.getBoundingClientRect().top;
+    const strip = parseFloat(getComputedStyle(root).getPropertyValue('--rt-strip'));
+    if (bottom > 0 && Number.isFinite(strip) && bottom > strip + 11) root.style.setProperty('--rt-strip', `${Math.ceil(bottom - 6)}px`);
+  }
+  const stripWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitUnderStrip()) : null;
+  stripWatch?.observe(head);
 
   const stops = [
     controller.subscribe(() => update(true)),
@@ -471,8 +591,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   ];
 
   let active = true;
+  /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
+  let underClosing = false;
   update(true);
   root.dataset['layout'] = layout;
+  fitUnderStrip();
   root.dataset['ready'] = '1';
 
   return {
@@ -480,9 +603,13 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     refresh: () => {
       // Everything the parts wrote is in the old language: they are built again, and what is open (the interface's state) stays.
       const focused = focusOf();
-      ({ strip, roster, notices, side, timebar } = buildParts());
+      // The strip's box is a new node: its size is watched there from now on, and the parts under it are fitted to it again.
+      stripWatch?.unobserve(head);
+      ({ strip, roster, notices, side, timebar, head } = buildParts());
+      stripWatch?.observe(head);
       panelShown = '';
       update(true);
+      fitUnderStrip();
       focusOn(focused);
     },
     setActive: (next) => {
@@ -493,13 +620,18 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
       update(true);
+      // The strip may have changed while the screen was hidden (another language, another window): hidden, it could not be measured.
+      fitUnderStrip();
     },
-    setClosing: (closing) => {
-      root.dataset['closing'] = String(closing);
+    setClosing: (next) => {
+      underClosing = next;
+      root.dataset['closing'] = String(next);
     },
     texts: () => shownTexts,
     dispose: () => {
       for (const stop of stops) stop();
+      stripWatch?.disconnect();
+      document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
       map.dispose();

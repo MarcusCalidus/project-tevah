@@ -16,9 +16,12 @@ export class FakeEvent {
   readonly altKey = false;
   readonly ctrlKey = false;
   readonly metaKey = false;
-  constructor(type: string, init: { key?: string } = {}) {
+  /** A key held down sends its keydown again with `repeat` set. */
+  readonly repeat: boolean;
+  constructor(type: string, init: { key?: string; repeat?: boolean } = {}) {
     this.type = type;
     this.key = init.key ?? '';
+    this.repeat = init.repeat ?? false;
   }
   preventDefault(): void {
     this.defaultPrevented = true;
@@ -249,6 +252,8 @@ export class FakeElement {
   insertBefore(node: FakeNode, before: FakeNode | null): void {
     const real = this.adopt(node);
     const at = before ? this.childNodes.indexOf(before) : -1;
+    // As the DOM does: a node to insert before that is not a child is an error (NotFoundError).
+    if (before && at < 0) throw new Error("Failed to execute 'insertBefore' on 'Node': the node before which the new node is to be inserted is not a child of this node.");
     if (at < 0) this.childNodes.push(real);
     else this.childNodes.splice(at, 0, real);
   }
@@ -405,8 +410,8 @@ export function removeFakeDom(): void {
 }
 
 /** A key pressed with the focus where it is. */
-export function pressKey(key: string): FakeEvent {
-  const event = new FakeEvent('keydown', { key });
+export function pressKey(key: string, repeat = false): FakeEvent {
+  const event = new FakeEvent('keydown', { key, repeat });
   event.target = fakeDocument.activeElement;
   fakeDocument.dispatchEvent(event);
   return event;

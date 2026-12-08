@@ -3,6 +3,7 @@ import { rt, rtEngine } from '../../../src/sim/index.ts';
 import { auditMarkdown, auditRun } from '../../../tools/campaign/rt-audit.ts';
 import { CAREFUL, internals, newMemory } from '../../../tools/campaign/rt-policy.ts';
 import { benchCases, benchMarkdown, bestCase, bestCaseMarkdown, runBench } from '../../../tools/campaign/rt-bench.ts';
+import { LINE_SHARE, RULES, seasonWork } from '../../../tools/campaign/rt-rules.ts';
 
 /*
  * The bench without a policy (tools/campaign/rt-bench.ts) and the audit of the careful player against it
@@ -68,4 +69,28 @@ describe('the audit', () => {
     const md = auditMarkdown([a], { feller: 7, hauler: 30, hewer: 9, joiner: 7, tar_gatherer: 4, pitch_worker: 7, farmer: 4.7 }, 'Audit');
     expect(md).toContain('## Fields year by year, seed 1');
   });
+});
+
+describe('the careful player’s share of a season’s work for each line is what the bench measures', () => {
+  // The bench's own cases and length (16 seasons): `node tools/campaign/bench.ts` gives the same numbers.
+  const full = benchCases();
+  const caseOf = (prefix: string) => {
+    const c = full.find((k) => k.name.startsWith(prefix));
+    if (!c) throw new Error(prefix);
+    return c;
+  };
+  const rows = [
+    { role: 'feller', prefix: 'timber: feller, hauler, hewer, near wood', made: 'felled', base: seasonWork('fell') * RULES.FELL_FACTOR },
+    { role: 'hewer', prefix: 'timber: a hewer alone', made: 'hewn', base: seasonWork('hew') * RULES.HEW_FACTOR },
+    { role: 'joiner', prefix: 'joining: a joiner alone', made: 'joined', base: seasonWork('join') * RULES.JOIN_FACTOR },
+    { role: 'tar_gatherer', prefix: 'tar: gatherer, hauler, pitch worker', made: 'gathered', base: seasonWork('gather_tar') * RULES.GATHER_FACTOR },
+    { role: 'pitch_worker', prefix: 'tar: a pitch worker alone', made: 'boiled', base: seasonWork('boil_tar') * RULES.BOIL_FACTOR },
+  ] as const;
+  for (const row of rows) {
+    it(`${row.role}: LINE_SHARE ${LINE_SHARE[row.role]}`, { timeout: 120_000 }, () => {
+      const r = runBench(caseOf(row.prefix));
+      const perSeason = r.made[row.made] / (r.ticks / rt.SEASON_TICKS);
+      expect(Math.abs(perSeason / row.base - LINE_SHARE[row.role])).toBeLessThanOrEqual(0.01);
+    });
+  }
 });

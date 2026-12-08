@@ -1,7 +1,7 @@
 import { DESIGN_PARAMETERS } from '../data/design.ts';
 import { STORES_TARGET } from '../data/food.ts';
 import { REGION_DEFS } from '../data/map.ts';
-import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, REST_TICKS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS, WARN_TICKS } from '../data/rt.ts';
+import { COMFORT_STAY_SEASONS, COMING_HOME_SEASONS, EVENING_TICKS, LINE_MAX_MM, REST_TICKS, RT_TICK_LIMIT, SEASON_TICKS, TALK_TICKS, THREAT_WINDOW_SEASONS, WARN_TICKS, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { TOOL_FULL } from '../data/tools.ts';
 import { STAGE_EPSILON } from '../data/stages.ts';
 import { NAMED_UNSAFE_MAX_SEASONS, UNSAFE_MAX_SEASONS } from '../data/violence.ts';
@@ -35,6 +35,7 @@ import {
 } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { hexAt } from './geometry.ts';
+import { lineHexes, lineLength } from './line.ts';
 import { isZonePoint, stretchLength } from './zones.ts';
 
 /*
@@ -44,7 +45,8 @@ import { isZonePoint, stretchLength } from './zones.ts';
  * included), or null. The season engine's check (validate.ts) is left as it is.
  *
  * Since the review of step 21: every hex the state names that someone stands on or walks to is land
- * (a place, both ends of a way, a route, a pile, a claim, an errand's target and the point it explores);
+ * (a place, both ends of a way, a route, a pile, a claim, an errand's target); the point an `explore`
+ * order explores is a hex of the map, which may be water (step 22c);
  * the tick is at most RT_TICK_LIMIT; and a state that is well formed but cannot come about in play is
  * refused too (`impossible`): a talk with no disagreement, a stay or a time together that ends further
  * ahead than it lasts, a call due after the date it belongs to, a date further ahead than the calendar
@@ -120,15 +122,32 @@ const nullable =
   (v, path) =>
     v === null ? null : check(v, path);
 
+/**
+ * Decision 193 (the review of step 22b, point 5): the two ends of a line are pieces of land one zone can
+ * take in, as the line's walker (loops.ts `straightLand`, `straightTicks`) has them: two pieces of wood no
+ * farther apart than a wood's zone reaches across, two tar pits, or two of the household's fields; never
+ * home or the building ground. Whether the walker's present role or zone still takes them in, and
+ * whether the land under the line is `unsafe` now, cannot be told from the state: a role or zone given on
+ * a line waits for its end, and a region may turn `unsafe` while a member stands on a line beside it.
+ */
+function oneZone(from: number, to: number): boolean {
+  const map = getMap();
+  if (from === map.home || to === map.home || from === map.ark || to === map.ark) return false;
+  const both = (list: readonly number[]): boolean => list.includes(from) && list.includes(to);
+  return (both(map.forests) && lineLength(from, to) <= 2 * WOOD_ZONE_REACH_MM) || both(map.tarpits) || both(map.householdFields);
+}
+
 const where: Check = (v, path) => {
   if (!isRec(v)) return path;
   if (v.kind === 'place') return record({ kind: value(() => true), hex: value(isLand) })(v, path);
-  if (v.kind !== 'way') return `${path}.kind`;
+  if (v.kind !== 'way' && v.kind !== 'line') return `${path}.kind`;
   const bad = record({ kind: value(() => true), from: value(isLand), to: value(isLand), mm: value(isInt) })(v, path);
   if (bad) return bad;
   const from = v.from as number;
   const to = v.to as number;
-  if (!neighbours(from).includes(to)) return `${path}.to`;
+  if (v.kind === 'way' && !neighbours(from).includes(to)) return `${path}.to`;
+  // Decision 193: a line joins two hexes of a zone, no farther apart than a zone reaches, over land.
+  if (v.kind === 'line' && (from === to || lineLength(from, to) > LINE_MAX_MM || !lineHexes(from, to).every(isLand) || !oneZone(from, to))) return `${path}.to`;
   return (v.mm as number) >= 0 && (v.mm as number) < stretchLength(from, to) ? null : `${path}.mm`;
 };
 
@@ -139,7 +158,9 @@ const order: Check = (v, path) => {
   if (v.kind === 'visit_smith') return record({ kind: value(() => true), settlement, sets: value((x) => ids(TOOL_SETS)(x, '') === null && (x as unknown[]).length > 0) })(v, path);
   if (v.kind === 'explore') {
     const bad = record({ kind: value(() => true), x: value(isInt), y: value(isInt) })(v, path);
-    return bad ?? (isLand(hexAt({ x: v.x as number, y: v.y as number })) ? null : `${path}.x`);
+    // Step 22c: the point of an `explore` order is any hex of the map, water too (an order may be given to
+    // land that is not explored, whatever it is); nobody walks to it: the errand's target is land.
+    return bad ?? (isHex(hexAt({ x: v.x as number, y: v.y as number })) ? null : `${path}.x`);
   }
   return `${path}.kind`;
 };
@@ -275,7 +296,8 @@ const state = record(STATE);
 /** The shape of a state, as `STATE` checks it. */
 type Shaped = {
   readonly tick: number;
-  readonly members: readonly { readonly where: { readonly kind: string; readonly to?: number }; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
+  readonly explored: readonly number[];
+  readonly members: readonly { readonly where: { readonly kind: string; readonly from?: number; readonly to?: number }; readonly load: unknown; readonly route: readonly number[]; readonly lastWarnSeason: number; readonly order: { readonly stage: string; readonly waits: string | null; readonly target: number; readonly until: number } | null }[];
   readonly piles: readonly { readonly hex: number }[];
   readonly regions: readonly { readonly id: string; readonly status: string; readonly changeAt: number }[];
   readonly alerts: readonly { readonly region: string }[];
@@ -309,7 +331,13 @@ function impossible(s: Shaped, path: string): string | null {
   for (const [i, m] of s.members.entries()) {
     const at = `${path}.members[${i}]`;
     if (m.where.kind === 'place' && m.route.length > 0) return `${at}.route`;
-    const walk = m.where.kind === 'way' ? [m.where.to as number, ...m.route] : [];
+    const walk = m.where.kind === 'place' ? [] : [m.where.to as number, ...m.route];
+    // Decision 193: a line is walked only over explored land.
+    if (m.where.kind === 'line' && !lineHexes(m.where.from as number, m.where.to as number).every((h) => s.explored[h] === 1)) return `${at}.where`;
+    // Decision 193: nobody carries on a line. A load is taken up only at a place (on arrival), and a
+    // member with a load brings it in first, on the ways (loops.ts, `decide`); the walks that may be
+    // lines, to work and to a pile, are never begun with a load.
+    if (m.where.kind === 'line' && m.load !== null) return `${at}.load`;
     if (walk.some((h, k) => k > 0 && !neighbours(walk[k - 1] as number).includes(h))) return `${at}.route`;
     if (m.lastWarnSeason > season) return `${at}.lastWarnSeason`;
     const o = m.order;
