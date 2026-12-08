@@ -1,4 +1,4 @@
-import type { RoleId, SkillId, TerrainId } from '../ids.ts';
+import type { RoleId, SkillId, TaskId, TerrainId } from '../ids.ts';
 import { PREPARED_SEASONS } from './unity.ts';
 import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
@@ -9,9 +9,16 @@ import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
 /** Section 1: the simulation advances in ticks of one tenth of a second of game time. */
 export const TICKS_PER_SECOND = 10;
-/** Section 1 (decision 168): a season lasts 30 seconds at 1×. */
-export const SEASON_SECONDS = 30;
-/** Section 1: the ticks of one season (300), from the two values above. */
+/**
+ * Section 1 (decision 192, which replaces the 30 seconds of decision 168): a season lasts 60 seconds at
+ * 1×, a year four minutes. What the rules give for a season (a member's work, sowing, growth, meals,
+ * spoilage, wear, practice, regrowth) stays the same for a season and so is half as much a tick; what
+ * they give in seasons (the alert's window, the calendar of comings home, the comfort's stay, how long a
+ * region stays unsafe, the restore points) stays in seasons; what they give in seconds (walking, a
+ * warning, the evening, the rest, a talk) stays in seconds.
+ */
+export const SEASON_SECONDS = 60;
+/** Section 1: the ticks of one season (600), from the two values above. */
 export const SEASON_TICKS = TICKS_PER_SECOND * SEASON_SECONDS;
 
 /** Section 2: a hex is 20 m across (flat side to flat side), in millimetres. */
@@ -72,6 +79,13 @@ export const TAR_ZONE_REACH_MM = 50000;
  */
 export const HAUL_ZONE_REACH_MM = 50000;
 
+/**
+ * Decision 193 (section 3): the longest line a member walks straight across a zone. Both ends lie in
+ * the zone, so no farther apart than twice the largest reach of a zone with land of its own (wood, tar,
+ * fields: a hauler walks the ways); a saved line longer than this is refused.
+ */
+export const LINE_MAX_MM = 2 * Math.max(WOOD_ZONE_REACH_MM, TAR_ZONE_REACH_MM, FIELD_ZONE_REACH_MM);
+
 /** Section 4: whether a role works in a zone: `needed`, `optional` (the hauler), `fields` (the farmer, the household's fields when none is given), or `none`. */
 export const ROLE_ZONE: Readonly<Record<RoleId, 'needed' | 'optional' | 'fields' | 'none'>> = {
   feller: 'needed',
@@ -96,8 +110,41 @@ export const ROLE_SKILL: Readonly<Record<RoleId, SkillId | null>> = {
   storekeeper: 'food_drying',
 };
 
-/** Section 9: a load is 30 logs or 30 raw tar, times the factors for practice, unity and `log_sledges`; it has no team factor. */
-export const HAUL_LOAD = 30;
+/**
+ * Section 9 (the lead's balance of step 22b): the tick engine's own factor on the work of a task at a
+ * place, on top of tier 1 section 5's rate: a member who works a whole season does this many times
+ * what tier 1 gives for a season. 1.5 for every task but farming, which stays at tier 1's rate, so
+ * that one farmer brings tier 1's crop and the household needs its farmers (balance pass 4,
+ * `docs/balance/2026-12-08-fourth-pass-proposals.md`: with 3 for the tar's tasks all the pitch was
+ * boiled before the coating's skill could be learned, and with 1.5 for farming the build ran short).
+ * Only the tasks worked at a place read it (`fell`, `hew`, `join`, `gather_tar`, `boil_tar`, `coat`,
+ * `farm`, `store`); a hauler's load is HAUL_LOAD, and an errand is no work. Each value is exact in
+ * binary, so the work of a season stays exact.
+ * The entries for `haul`, `explore`, `warn`, `visit_smith` and `stay` are read by no rule: they stand
+ * because the table is keyed by every task (a narrower key would need its own type of task), and the
+ * campaign harness's copy (tools/campaign/rt-rules.ts) and its test compare the whole table.
+ */
+export const RT_WORK_FACTOR: Readonly<Record<TaskId, number>> = {
+  fell: 1.5,
+  haul: 1.5,
+  hew: 1.5,
+  join: 1.5,
+  gather_tar: 1.5,
+  boil_tar: 1.5,
+  coat: 1.5,
+  farm: 1,
+  store: 1.5,
+  explore: 1.5,
+  warn: 1.5,
+  visit_smith: 1.5,
+  stay: 1.5,
+};
+
+/**
+ * Section 9: a load is 45 logs or 45 raw tar, times the factors for practice, unity and `log_sledges`;
+ * it has no team factor (30 until the lead's balance of step 22b).
+ */
+export const HAUL_LOAD = 45;
 /** Section 8 (the lead's contract for step 19): what a farmer carries home from the bundled crop in one walk. */
 export const CROP_LOAD = 30;
 /** Section 5: the food a storekeeper (and a farmer who stores) keeps in the larder for the household's meal and the smith. */
@@ -106,16 +153,16 @@ export const STORE_RESERVE = 20;
 /**
  * Section 5 (the lead's reading of 2026-12-07): a feller goes first to the nearest piece of its zone
  * that holds at least a season's work for one member without practice (tier 1 section 5:
- * BASE_WORK × FELL_FACTOR logs, so it follows the balance pass), and stays there until it is felled
- * bare; only when no piece holds that much, to the nearest with any timber. So a feller does not walk
- * for the regrowth of a log or two.
+ * BASE_WORK × FELL_FACTOR logs, times the tick engine's factor for `fell`, so it follows the balance
+ * pass), and stays there until it is felled bare; only when no piece holds that much, to the nearest
+ * with any timber. So a feller does not walk for the regrowth of a log or two.
  */
-export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR;
+export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR * RT_WORK_FACTOR.fell;
 
 /**
  * Section 9: a set of tools' condition is kept on a grid of 1 ÷ 3000 of a point, so that a tick's wear
  * (tier 1 section 22: 1 or 0.8 a season, divided by the ticks of a season) is a whole number of steps
- * and a season's wear comes out exactly.
+ * (5 and 4 at 600 ticks a season) and a season's wear comes out exactly.
  */
 export const WEAR_GRID = 3000;
 
@@ -145,8 +192,10 @@ export const COMING_HOME_GAP_SEASONS = 4;
 export const EVENING_TICKS = 12 * TICKS_PER_SECOND;
 /**
  * Section 7 (decision 171; the lead's reading of 2026-12-08): with rest days on, the family rests at
- * home for 17 seconds after the evening, so that the evening and the rest together (290 ticks) end a
- * second before the `sowing` season begins when the evening began on time at the start of `fallow`.
+ * home for 17 seconds after the evening, so that the evening and the rest together (290 ticks) end
+ * before the `sowing` season begins when the evening began on time at the start of `fallow`. In
+ * seconds, by decision 192 ("what the rules give in seconds stays"): a season of 600 ticks leaves 310
+ * ticks of `fallow` after the stay.
  */
 export const REST_TICKS = 17 * TICKS_PER_SECOND;
 /** Section 7 (decision 173): the two couples sit together for 20 seconds to talk a disagreement through. */

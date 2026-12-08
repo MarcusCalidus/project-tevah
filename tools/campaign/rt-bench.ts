@@ -1,6 +1,6 @@
 import { MEMBERS, getMap, rt, rtEngine } from '../../src/sim/index.ts';
 import type { MemberId, RtAction, RtField, RtMember, RtPoint, RtRoleId, RtState, SkillId } from '../../src/sim/index.ts';
-import { RULES } from './rt-rules.ts';
+import { RULES, seasonWork } from './rt-rules.ts';
 import { internals } from './rt-policy.ts';
 
 /*
@@ -645,8 +645,9 @@ export function bestCase(results: readonly BenchResult[], seed = 1): BestCase {
   const gather = rate('tar: gatherer, hauler, pitch worker', 'gathered');
   const haulTar = rate('tar: a hauler alone', 'raw_tar');
   const boil = rate('pitch worker alone', 'boiled');
-  // Coating is not on the bench (it needs every stage before it built): the site's loss of the joiner and the boiler, applied to tier 1's coat.
-  const coat = RULES.BASE_WORK * RULES.COAT_FACTOR * (join / (RULES.BASE_WORK * RULES.JOIN_FACTOR));
+  // Coating is not on the bench (it needs every stage before it built): the joiner's share of a season's work at the
+  // site, applied to a season's work at `coat` (each with the tick engine's own factor by task, RT_WORK_FACTOR).
+  const coat = seasonWork('coat') * RULES.COAT_FACTOR * (join / (seasonWork('join') * RULES.JOIN_FACTOR));
   // The woods nearest the site first, each with its standing timber and one regrowth to half its full amount.
   const forests = map.forests
     .map((h) => ({ d: p.ticks(map.ark, h), logs: (s0.timber[h] ?? 0) + 0.5 * (map.hexes[h]?.fullTimber ?? 0) }))
