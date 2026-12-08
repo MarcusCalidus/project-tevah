@@ -22,8 +22,10 @@ export interface CompassPort {
 }
 
 /** Where the compass stands in a layout: hung beside the tracker's column (the three landscape layouts), or in the head's flow under the tracker (the two upright ones). */
+const PLACES: Readonly<Record<Layout, 'tracker' | 'head'>> = { full: 'tracker', compact: 'tracker', phone: 'tracker', mid: 'head', narrow: 'head' };
+
 export function compassPlace(layout: Layout): 'tracker' | 'head' {
-  return layout === 'mid' || layout === 'narrow' ? 'head' : 'tracker';
+  return PLACES[layout];
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
