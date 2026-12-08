@@ -1,6 +1,5 @@
-import { SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, SETTLEMENT_NEAR_MM, STORE_RESERVE } from '../data/rt.ts';
+import { CROP_LOAD, SETTLEMENT_NEAR_MM } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
 import { TASK_GROUP } from '../data/work.ts';
@@ -12,7 +11,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick, yieldOf } from './labour.ts';
-import { claimedByOthers, cropLeft, straightTo, WORK_DOINGS } from './loops.ts';
+import { claimedByOthers, cropLeft, fieldRoom, stageRoom, storeRoom, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
@@ -284,10 +283,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   const factors = { learned: base.learned, tools: base.tools, unity: base.unity };
   const stage = currentOf(base);
   const facts = factsOf(base.design);
-  const room = (): number => {
-    const amount = stage && facts.ready[stage] ? (facts.amount[stage] ?? null) : null;
-    return stage && amount !== null ? Math.max(0, amount - w.built[stage]) : 0;
-  };
+  const room = (): number => stageRoom(w, stage, facts);
   for (const m of workers) {
     const doing = m.doing as WorkDoing;
     const task = TASK_OF[doing];
@@ -334,10 +330,10 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         if (!field) break;
         const work = yieldOf(doing, rate);
         if (doing === 'sow') {
-          produced = Math.max(0, Math.min(work, SOWN_MAX - field.sown));
+          produced = Math.max(0, Math.min(work, fieldRoom(field, 'sow')));
           changeField(w, here, { sown: field.sown + produced });
         } else if (doing === 'tend') {
-          produced = Math.max(0, Math.min(work, field.sown - field.tended));
+          produced = Math.max(0, Math.min(work, fieldRoom(field, 'tend')));
           changeField(w, here, { tended: field.tended + produced });
         } else {
           // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop (`yieldOf`); here it is reaped and bundled.
@@ -346,11 +342,13 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         }
         break;
       }
-      case 'store':
-        produced = Math.max(0, Math.min(yieldOf('store', rate), w.stock.larder - STORE_RESERVE, STORES_TARGET - w.stock.stores));
+      case 'store': {
+        const room = storeRoom(w.stock);
+        produced = Math.max(0, Math.min(yieldOf('store', rate), room.larder, room.stores));
         w.stock.larder -= produced;
         w.stock.stores += produced;
         break;
+      }
     }
     const group = TASK_GROUP[task];
     if (produced > PRODUCED_MIN && group) {
