@@ -12,9 +12,9 @@
 import type { GroundView } from '../art/ground-view.ts';
 import type { GameMap } from '../sim/index.ts';
 import { HEX_RADIUS } from '../art/hex.ts';
-import { clearOfMist, decodeMist, FIELD_RES, groundFields, MIST_CLEAR, MIST_DRIFT, STAND_MARGIN, TONGUE_SCALE } from './fields.ts';
+import { clearOfMist, decodeMist, FIELD_RES, groundFieldsWork, MIST_CLEAR, MIST_DRIFT, STAND_MARGIN, TONGUE_SCALE } from './fields.ts';
 import { riverCourse } from '../art/placement.ts';
-import type { GroundFields } from './fields.ts';
+import type { FieldsWork, GroundFields } from './fields.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 
 /** Whether things on hex `hex` are drawn for this view (no view yet: only home and the building ground). */
@@ -25,7 +25,7 @@ export function shownHex(map: GameMap, view: GroundView | null, hex: number): bo
 }
 
 /** A region's state as the map shows it on a hex of this view. */
-function stateOf(map: GameMap, view: GroundView | null): (hex: number) => 'safe' | 'threatened' | 'unsafe' {
+export function stateOf(map: GameMap, view: GroundView | null): (hex: number) => 'safe' | 'threatened' | 'unsafe' {
   const status = new Map<string, 'safe' | 'threatened' | 'unsafe'>((view?.regions ?? []).map((r) => [r.id, r.status]));
   return (hex) => status.get(map.hexes[hex]?.region ?? '') ?? 'safe';
 }
@@ -41,6 +41,8 @@ function flagsKey(map: GameMap, view: GroundView | null): string {
 /** The last few fields made, newest last (views change often and come back: an earlier year, a test going through fixtures). */
 const made = new WeakMap<GameMap, { key: string; fields: GroundFields }[]>();
 const KEEP = 6;
+/** The grids of the last picture made, to make the next from (fields.ts `groundFieldsWork`). */
+const lastWork = new WeakMap<GameMap, FieldsWork>();
 
 /** The fields last found for a view object (a view is plain data that is not changed once made). */
 const byView = new WeakMap<GameMap, WeakMap<GroundView, GroundFields>>();
@@ -64,7 +66,10 @@ function fieldsForFlags(map: GameMap, view: GroundView | null): GroundFields {
   if (hit) return hit.fields;
   const state = stateOf(map, view);
   const rivers = riverCourse(map).rivers;
-  const fields = groundFields(map, { shown: (h) => shownHex(map, view, h), state, rivers });
+  // Made from the last picture where few hexes changed (land opening while the clock runs): the same bytes.
+  const work = groundFieldsWork(map, { shown: (h) => shownHex(map, view, h), state, rivers }, lastWork.get(map) ?? null);
+  lastWork.set(map, work);
+  const fields = work.fields;
   list.push({ key, fields });
   if (list.length > KEEP) list.shift();
   return fields;

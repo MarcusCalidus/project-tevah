@@ -253,30 +253,57 @@ export function signedBorderDistance(map: Pick<GameMap, 'cols' | 'rows'>, shown:
   return own ? best : -best;
 }
 
-/** A separable Gaussian blur of a grid of numbers (edges held), in place. */
-function blur(values: Float32Array, nx: number, nz: number, sigma: number): void {
+/** A window of the grid: columns i0 to i1 and rows j0 to j1, both included. */
+interface Win {
+  readonly i0: number;
+  readonly i1: number;
+  readonly j0: number;
+  readonly j1: number;
+}
+
+/** The whole grid as a window. */
+const wholeOf = (nx: number, nz: number): Win => ({ i0: 0, i1: nx - 1, j0: 0, j1: nz - 1 });
+
+/** The blur's kernel and radius in grid points for a sigma. */
+function kernelOf(sigma: number): { kernel: Float32Array; radius: number } {
   const s = sigma * FIELD_RES;
   const radius = Math.ceil(3 * s);
   const kernel = new Float32Array(2 * radius + 1);
   let sum = 0;
   for (let k = -radius; k <= radius; k++) sum += kernel[k + radius] = Math.exp(-(k * k) / (2 * s * s));
   for (let k = 0; k < kernel.length; k++) kernel[k] = (kernel[k] as number) / sum;
-  const tmp = new Float32Array(values.length);
-  for (let j = 0; j < nz; j++) {
+  return { kernel, radius };
+}
+
+/**
+ * A separable Gaussian blur of a grid of numbers (edges held), where the values in window `w` changed:
+ * the first pass (`tmp`, along the rows) again over the window widened along the rows by the radius,
+ * the second (`out`, along the columns) over that widened along the columns too; every value worked out
+ * as the whole blur works it out (the same sums in the same order), the rest kept. Returns the window of
+ * `out` that was worked out.
+ */
+function blurIn(values: Float32Array, tmp: Float32Array, out: Float32Array, nx: number, nz: number, sigma: number, w: Win): Win {
+  const { kernel, radius } = kernelOf(sigma);
+  const i0 = Math.max(0, w.i0 - radius);
+  const i1 = Math.min(nx - 1, w.i1 + radius);
+  for (let j = w.j0; j <= w.j1; j++) {
     const row = j * nx;
-    for (let i = 0; i < nx; i++) {
+    for (let i = i0; i <= i1; i++) {
       let acc = 0;
       for (let k = -radius; k <= radius; k++) acc += (kernel[k + radius] as number) * (values[row + Math.min(nx - 1, Math.max(0, i + k))] as number);
       tmp[row + i] = acc;
     }
   }
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
+  const j0 = Math.max(0, w.j0 - radius);
+  const j1 = Math.min(nz - 1, w.j1 + radius);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
       let acc = 0;
       for (let k = -radius; k <= radius; k++) acc += (kernel[k + radius] as number) * (tmp[Math.min(nz - 1, Math.max(0, j + k)) * nx + i] as number);
-      values[j * nx + i] = acc;
+      out[j * nx + i] = acc;
     }
   }
+  return { i0, i1, j0, j1 };
 }
 
 /** A smooth noise in [−1, 1] at a world point, `cells` lattice cells per world unit, its lattice turned off the map's axes. */
@@ -322,8 +349,28 @@ export function decodeMist(b: number): number {
  * steps lie on the same side are held at once (most of the map).
  */
 export function blurredBorder(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: number) => boolean, sigma: number): Float32Array {
+  return borderWork(map, inSet, sigma, null, null).out;
+}
+
+/** A blurred border's grids: before the blur, after its first pass, and blurred. */
+interface BorderWork {
+  readonly raw: Float32Array;
+  readonly tmp: Float32Array;
+  readonly out: Float32Array;
+}
+
+/**
+ * `blurredBorder` with its grids; with the grids of the set as it was (`before`) and the window of the
+ * grid whose hexes may have changed sides (`w`), only what that can move is worked out again: every
+ * value as `blurredBorder` works it out, the rest taken from `before`. Returns the grids, and the
+ * window of `out` that was worked out.
+ */
+function borderWork(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: number) => boolean, sigma: number, before: BorderWork | null, w: Win | null): BorderWork & { readonly done: Win } {
   const { rect, nx, nz } = fieldGrid(map);
-  const out = new Float32Array(nx * nz);
+  const raw = before ? before.raw.slice() : new Float32Array(nx * nz);
+  const tmp = before ? before.tmp.slice() : new Float32Array(nx * nz);
+  const out = before ? before.out.slice() : new Float32Array(nx * nz);
+  const win = before && w ? w : wholeOf(nx, nz);
   const flags = new Map<number, boolean>();
   const has = (hex: number): boolean => {
     let s = flags.get(hex);
@@ -346,23 +393,68 @@ export function blurredBorder(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: 
     }
     return u;
   };
-  for (let j = 0; j < nz; j++) {
+  for (let j = win.j0; j <= win.j1; j++) {
     const z = rect.z0 + (j + 0.5) / FIELD_RES;
-    for (let i = 0; i < nx; i++) {
+    for (let i = win.i0; i <= win.i1; i++) {
       const x = rect.x0 + (i + 0.5) / FIELD_RES;
       const { col, row } = hexAtWorld(x, z);
-      out[j * nx + i] = isUniform(col, row) ? (has(sideIndex(map, col, row)) ? MIST_REACH : -MIST_REACH) : signedBorderDistance(map, has, x, z);
+      raw[j * nx + i] = isUniform(col, row) ? (has(sideIndex(map, col, row)) ? MIST_REACH : -MIST_REACH) : signedBorderDistance(map, has, x, z);
     }
   }
-  blur(out, nx, nz, sigma);
-  return out;
+  const done = blurIn(raw, tmp, out, nx, nz, sigma, win);
+  return { raw, tmp, out, done };
 }
+
+/**
+ * The window of the grid whose points may read hex `hex` (its own hex or one within two steps, and
+ * beyond the rim the rim hex they continue): its centre ± 3 world units, to the grid's edge on the
+ * side of the rim the hex lies on.
+ */
+function windowOfHex(map: Pick<GameMap, 'cols' | 'rows'>, hex: number): Win {
+  const { rect, nx, nz } = fieldGrid(map);
+  const col = hex % map.cols;
+  const row = Math.floor(hex / map.cols);
+  const c = worldCentre(col, row);
+  const at = (v: number, v0: number): number => Math.floor((v - v0) * FIELD_RES - 0.5);
+  return {
+    i0: col === 0 ? 0 : Math.max(0, at(c.x - 3, rect.x0)),
+    i1: col === map.cols - 1 ? nx - 1 : Math.min(nx - 1, at(c.x + 3, rect.x0) + 1),
+    j0: row === 0 ? 0 : Math.max(0, at(c.y - 3, rect.z0)),
+    j1: row === map.rows - 1 ? nz - 1 : Math.min(nz - 1, at(c.y + 3, rect.z0) + 1),
+  };
+}
+
+/** The smallest window holding two (either may be null). */
+const join = (a: Win | null, b: Win | null): Win | null => (!a ? b : !b ? a : { i0: Math.min(a.i0, b.i0), i1: Math.max(a.i1, b.i1), j0: Math.min(a.j0, b.j0), j1: Math.max(a.j1, b.j1) });
 
 /** The fields for a map and its flags. */
 export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldInput): GroundFields {
+  return groundFieldsWork(map, input, null).fields;
+}
+
+/** A field picture with the grids it was made with and its flags per hex ('.' hidden, else 's', 't' or 'u'), for the next. */
+export interface FieldsWork {
+  readonly flags: string;
+  readonly fields: GroundFields;
+  readonly mist: BorderWork;
+  readonly threat: BorderWork | null;
+  readonly unsafe: BorderWork | null;
+  /** Whether it was made from another (for the tests). */
+  readonly fromBefore: boolean;
+}
+
+/** At most this many hexes changed for a field picture to be made from the one before. */
+const FROM_BEFORE_MOST = 24;
+
+/**
+ * `groundFields` with its grids; given the picture made before for other flags of the same map (and
+ * the same rivers, with the tongue's own shape), only what the hexes that changed can move is worked
+ * out again (step 25b, round 2: when land opens while the clock runs), byte for byte the picture
+ * `groundFields` makes.
+ */
+export function groundFieldsWork(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldInput, before: FieldsWork | null): FieldsWork {
   const { rect, nx, nz } = fieldGrid(map);
   const n = nx * nz;
-  const mist = blurredBorder(map, input.shown, MIST_SIGMA);
   // Only shown land is washed: nothing is told of a region's land under the mist.
   const states = new Map<number, 'safe' | 'threatened' | 'unsafe'>();
   const state = (hex: number): 'safe' | 'threatened' | 'unsafe' => {
@@ -372,34 +464,70 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
   };
   let anyThreat = false;
   let anyUnsafe = false;
+  let flags = '';
   for (let h = 0; h < map.cols * map.rows; h++) {
     const s = state(h);
     if (s === 'threatened') anyThreat = true;
     else if (s === 'unsafe') anyUnsafe = true;
+    flags += input.shown(h) ? s[0] : '.';
   }
-  const threat = anyThreat ? blurredBorder(map, (h) => state(h) === 'threatened', WASH_SIGMA) : null;
-  const unsafe = anyUnsafe ? blurredBorder(map, (h) => state(h) === 'unsafe', WASH_SIGMA) : null;
-  const data = new Uint8Array(n * 4);
+  // From the picture before: only where few hexes changed, and the washes there still are or are not.
+  let from = before && !input.tongue && before.flags.length === flags.length && (before.threat !== null) === anyThreat && (before.unsafe !== null) === anyUnsafe ? before : null;
+  let wMist: Win | null = null;
+  let wThreat: Win | null = null;
+  let wUnsafe: Win | null = null;
+  if (from) {
+    let changed = 0;
+    for (let h = 0; h < flags.length; h++) {
+      const a = from.flags[h] as string;
+      const b = flags[h] as string;
+      if (a === b) continue;
+      changed++;
+      const w = windowOfHex(map, h);
+      if ((a === '.') !== (b === '.')) wMist = join(wMist, w);
+      if ((a === 't') !== (b === 't')) wThreat = join(wThreat, w);
+      if ((a === 'u') !== (b === 'u')) wUnsafe = join(wUnsafe, w);
+    }
+    if (changed > FROM_BEFORE_MOST) from = null;
+  }
+  const part = (inSet: (hex: number) => boolean, sigma: number, was: BorderWork | null, w: Win | null): BorderWork & { done: Win | null } => {
+    if (from && was && !w) return { ...was, done: null };
+    return borderWork(map, inSet, sigma, from ? was : null, w);
+  };
+  const mistW = part(input.shown, MIST_SIGMA, from?.mist ?? null, wMist);
+  const threatW = anyThreat ? part((h) => state(h) === 'threatened', WASH_SIGMA, from?.threat ?? null, wThreat) : null;
+  const unsafeW = anyUnsafe ? part((h) => state(h) === 'unsafe', WASH_SIGMA, from?.unsafe ?? null, wUnsafe) : null;
+  const mist = mistW.out;
+  const threat = threatW ? threatW.out : null;
+  const unsafe = unsafeW ? unsafeW.out : null;
+  const data = from ? from.fields.data.slice() : new Uint8Array(n * 4);
   const crossings = riverCrossings(map, input.shown, input.rivers);
   const T: TongueShape = { ...TONGUE, ...input.tongue };
   const reach = 3 * Math.max(T.sigma, T.sigmaAcross) + T.inset;
   const hidden = new Uint8Array(map.cols * map.rows);
   for (let h = 0; h < hidden.length; h++) hidden[h] = input.shown(h) ? 0 : 255;
+  // The mist and the washes where they were worked out again (all of it when made afresh); the tongue everywhere.
+  const win = from ? join(join(mistW.done, threatW?.done ?? null), unsafeW?.done ?? null) : wholeOf(nx, nz);
   for (let j = 0; j < nz; j++) {
     const z = rect.z0 + (j + 0.5) / FIELD_RES;
+    const rowIn = win !== null && j >= win.j0 && j <= win.j1;
     for (let i = 0; i < nx; i++) {
       const x = rect.x0 + (i + 0.5) / FIELD_RES;
       const k = j * nx + i;
-      data[k * 4] = encodeMist((mist[k] as number) + mistWobble(x, z));
-      const t = threat ? (threat[k] as number) : -MIST_REACH;
-      const u = unsafe ? (unsafe[k] as number) : -MIST_REACH;
-      const near = -WASH_UNDER_MIST - WASH_WOBBLE;
-      const ww = t > near || u > near ? washWobble(x, z) : 0;
-      // How far the wash spills: little between shown regions, more where hidden land lies (the
-      // mist's own field, blurred: no step where the two meet).
-      const spill = t > near || u > near ? washSpill(mist[k] as number) : WASH_SPILL;
-      if (t > near) data[k * 4 + 1] = Math.round(washEdge(t + ww, spill) * threatPatch(x, z) * 255);
-      if (u > near) data[k * 4 + 2] = Math.round(washEdge(u + ww, spill) * 255);
+      if (rowIn && win && i >= win.i0 && i <= win.i1) {
+        data[k * 4] = encodeMist((mist[k] as number) + mistWobble(x, z));
+        data[k * 4 + 1] = 0;
+        data[k * 4 + 2] = 0;
+        const t = threat ? (threat[k] as number) : -MIST_REACH;
+        const u = unsafe ? (unsafe[k] as number) : -MIST_REACH;
+        const near = -WASH_UNDER_MIST - WASH_WOBBLE;
+        const ww = t > near || u > near ? washWobble(x, z) : 0;
+        // How far the wash spills: little between shown regions, more where hidden land lies (the
+        // mist's own field, blurred: no step where the two meet).
+        const spill = t > near || u > near ? washSpill(mist[k] as number) : WASH_SPILL;
+        if (t > near) data[k * 4 + 1] = Math.round(washEdge(t + ww, spill) * threatPatch(x, z) * 255);
+        if (u > near) data[k * 4 + 2] = Math.round(washEdge(u + ww, spill) * 255);
+      }
       let bump = 0;
       for (const c of crossings) {
         if (Math.abs(x - c.x) > reach || Math.abs(z - c.z) > reach) continue;
@@ -411,7 +539,15 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
     }
   }
   const rivers = (input.rivers ?? []).map((r) => r.map((p) => ({ x: p.x, y: p.y, half: p.width / 2 })));
-  return { rect, nx, nz, data, cols: map.cols, rows: map.rows, hidden, rivers };
+  const strip = (b: BorderWork & { done: Win | null }): BorderWork => ({ raw: b.raw, tmp: b.tmp, out: b.out });
+  return {
+    flags,
+    fields: { rect, nx, nz, data, cols: map.cols, rows: map.rows, hidden, rivers },
+    mist: strip(mistW),
+    threat: threatW ? strip(threatW) : null,
+    unsafe: unsafeW ? strip(unsafeW) : null,
+    fromBefore: from !== null,
+  };
 }
 
 /** Whether a world point lies on hidden land (the side rule: off the map, the nearest rim hex). */
