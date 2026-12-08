@@ -629,7 +629,7 @@
   "ui.rt.notice.open_skills": "Choose a skill",
   "ui.rt.options.title": "Options",
   "ui.rt.options.pause_on_alert": "Pause when danger concerns the family",
-  "ui.rt.options.pause_on_alert_line": "The game pauses when a region comes under threat while someone of the family is in it, on the way there, or would be cut off beyond it. Otherwise a notice appears at the edge.",
+  "ui.rt.options.pause_on_alert_line": "The game pauses when a region comes under threat while someone of the family is in it or on the way into it. Otherwise a notice appears at the edge.",
   "ui.rt.options.pause_at_season_end_line": "When a season ends, the game pauses and shows that season in a few lines. Time goes on once you resume.",
   "ui.rt.menu.delete_saved": "Delete the saved game",
   "ui.rt.menu.delete_heading": "Delete the saved game?",
