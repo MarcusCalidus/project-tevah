@@ -85,11 +85,13 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
   });
 
   it('does not leave for logs to hew at a building ground too far away to be back in time, and waits at the field', () => {
-    // Field 131 is 200 ticks from the building ground: there and back takes longer than a season.
+    // Field 131 is 200 ticks from the building ground: there and back takes longer than the half of
+    // sowing that is left when the test begins. (Until decision 192 it began at the season's start, and
+    // there and back took longer than a whole season of 300 ticks; a season of 600 ticks leaves time.)
     const base = onlyField(131);
-    expect(ticksOf(base, 131, map.ark) * 2).toBeGreaterThan(SEASON_TICKS);
+    expect(ticksOf(base, 131, map.ark) * 2).toBeGreaterThan(SEASON_TICKS / 2);
     const fields = base.fields.map((f) => (f.hex === 131 ? { ...f, sown: SOWN_MAX - 2 } : f));
-    const start = farmersAt(patchRt(base, { fields, stock: { ...base.stock, logs: 500 } }), 131, ['noah']);
+    const start = farmersAt(patchRt(base, { tick: SEASON_TICKS / 2, fields, stock: { ...base.stock, logs: 500 } }), 131, ['noah']);
     let waited = 0;
     const atGrowing = runWatching(start, SEASON_TICKS, (s) => {
       const noah = member(s, 'noah');
@@ -99,9 +101,10 @@ describe('rules sections 5 and 8 (step 22): a farmer stays within reach of the f
         waited++;
       }
     });
-    // The two left to sow take about 60 ticks; then he waits at the field for the rest of the season.
+    // The two left to sow take about 120 ticks (60 with a season of 300 ticks: sowing is given per
+    // season); then he waits at the field for the rest of the season (measured: 180 ticks).
     expect(field(atGrowing, 131).sown).toBeCloseTo(SOWN_MAX, 9);
-    expect(waited).toBeGreaterThan(SEASON_TICKS / 2);
+    expect(waited).toBeGreaterThan(SEASON_TICKS / 4);
     const next = runWatching(atGrowing, SEASON_TICKS + 1, () => undefined);
     expect(member(next, 'noah').doing).toBe('tend');
   });
@@ -138,6 +141,9 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
     // Seed 1, the household's routine arranged at tick 0 (the family comes home at the start of
     // `fallow` in seasons 11 and 23, called home from the harvest before it); Shem the only farmer,
     // on the farthest field, hex 131, the household's only field; the larder full, the regions still.
+    // Since decision 192 (a season of 600 ticks) he reaps the crop of his own sowing and carries it home
+    // before the call: so that some is left at the field when the family is called home, the field is
+    // sown and tended full at the start of the harvests of seasons 10 and 22.
     const fresh = newRtGame(1);
     const base = stillRegions(patchRt(fresh, { stock: { ...fresh.stock, larder: 1e6 }, fields: fresh.fields.filter((f) => !map.householdFields.includes(f.hex) || f.hex === 131) }));
     let s = acting(base, { type: 'set_worship', rotation: [ACCOUNT, PRAYER] }, { type: 'set_role', member: 'shem', role: 'farmer', zone: centreOf(131) });
@@ -146,6 +152,7 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
     const fetchedIn: Record<number, number> = {};
     const home: { tick: number; amount: number }[] = [];
     while (s.tick < 28 * SEASON_TICKS) {
+      if (s.tick === 10 * SEASON_TICKS || s.tick === 22 * SEASON_TICKS) s = patchRt(s, { fields: s.fields.map((f) => (f.hex === 131 ? { ...f, sown: SOWN_MAX, tended: SOWN_MAX } : f)) });
       const r = tick(s);
       if (!r.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(r.failure)}`);
       const after = r.state;
@@ -167,12 +174,13 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
       }
       s = after;
     }
-    // Measured: called home from the harvests of seasons 10 and 22, Shem leaves 17.25 bundled at the
-    // field each time. Before step 22 he set out for it at the end of the stay, walked through the
-    // first half of the next sowing to fetch it and sowed nothing that year (the harness's bench).
-    // Now it lies at the field through the next sowing and growing, in which he sows 6.13 and 6.69
-    // (he comes from the stay at home: a normal year sows 10 to 11.5), and he carries it home in the
-    // next harvest with that year's crop (29.03 at tick 4469, 30 and 0.1 at ticks 8065 and 8382).
+    // Measured: called home from the harvests of seasons 10 and 22, Shem leaves 25.88 and 29.25
+    // bundled at the field (17.25 each time with a season of 300 ticks and his own crop). Before step 22
+    // he set out for it at the end of the stay, walked through the first half of the next sowing to
+    // fetch it and sowed nothing that year (the harness's bench). Now it lies at the field through the
+    // next sowing and growing, in which he sows 11.5 and 13 (6.13 and 6.69 with a season of 300 ticks),
+    // and he carries it home in the next harvest with that year's crop and in the fallow after it
+    // (30 and 12.15 at ticks 8638 and 9166; 30 and 17.65 at ticks 15778 and 16366).
     for (const [called, next] of [
       [10, 14],
       [22, 26],
@@ -188,7 +196,8 @@ describe('rules section 8 (step 22): a crop that lies bundled is safe, so the fi
       const there = home.filter((h) => h.tick >= next * SEASON_TICKS && h.tick < (next + 2) * SEASON_TICKS).reduce((a, h) => a + h.amount, 0);
       expect(there).toBeGreaterThanOrEqual(left);
     }
-    expect(leftAt[14]).toBe(0);
+    // Until decision 192 everything was home by the end of season 14; now by the end of season 15.
+    expect(leftAt[15]).toBe(0);
     expect(outside(s)).toBe(0);
   });
 });

@@ -96,16 +96,16 @@ describe('a new campaign in real time', () => {
 });
 
 describe('rules section 14: one tick', () => {
-  it('ends exactly one season in 300 ticks from a new game', () => {
+  it('ends exactly one season in 600 ticks from a new game', () => {
     const start = newRtGame(3);
     const before = run(start, SEASON_TICKS - 1);
-    expect(before.tick).toBe(299);
+    expect(before.tick).toBe(599);
     expect(before.stock.larder).toBe(60);
     expect(before.violence).toBe(10);
     const result = tick(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.state.tick).toBe(300);
+    expect(result.state.tick).toBe(600);
     // The household ate 8 and the larder lost a tenth: (60 − 8) × 0.9.
     expect(result.state.stock.larder).toBeCloseTo(46.8, 10);
     expect(result.state.violence).toBe(10.35);
@@ -173,25 +173,25 @@ function replay(start: RtState, actions: Readonly<Record<number, readonly RtActi
 const homeWood = map.forests.find((h) => newRtGame(1).explored[h] === 1 && map.hexes[h]?.region === 'home_valley') as number;
 const southernPit = map.tarpits.find((h) => map.hexes[h]?.region === 'southern_hills') as number;
 
-/** Roles for the household at set ticks: two fellers, two haulers, two hewers, a tar gatherer. */
+/** Roles for the household at set ticks over eight seasons: two fellers, two haulers, two hewers, a tar gatherer. */
 const ROLES_AT: Readonly<Record<number, readonly RtAction[]>> = {
   0: [
     { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(homeWood) },
     { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(homeWood) },
     { type: 'set_role', member: 'ham', role: 'hauler' },
   ],
-  150: [{ type: 'set_role', member: 'japheth', role: 'hewer' }],
-  400: [{ type: 'set_role', member: 'ham_wife', role: 'tar_gatherer', zone: centreOf(southernPit) }],
-  1000: [{ type: 'set_role', member: 'shem_wife', role: 'hauler' }],
-  1800: [{ type: 'set_role', member: 'shem', role: 'hewer' }],
+  [SEASON_TICKS / 2]: [{ type: 'set_role', member: 'japheth', role: 'hewer' }],
+  [(4 * SEASON_TICKS) / 3]: [{ type: 'set_role', member: 'ham_wife', role: 'tar_gatherer', zone: centreOf(southernPit) }],
+  [(10 * SEASON_TICKS) / 3]: [{ type: 'set_role', member: 'shem_wife', role: 'hauler' }],
+  [6 * SEASON_TICKS]: [{ type: 'set_role', member: 'shem', role: 'hewer' }],
 };
 
 describe('rules section 16: the same seed and the same actions give the same game, on every machine', () => {
   const played = (seed: number) => replay(allExplored(fedGame(seed, 2000)), ROLES_AT, 8 * SEASON_TICKS).state;
 
-  it('keeps a state of 2,400 ticks with the household at work plain data that survives a JSON round trip', () => {
+  it('keeps a state of eight seasons with the household at work plain data that survives a JSON round trip', () => {
     const state = played(7);
-    expect(state.tick).toBe(2400);
+    expect(state.tick).toBe(8 * SEASON_TICKS);
     expect(state.stock.beams).toBeGreaterThan(0);
     expect(isPlainJson(state)).toBe(true);
     expect(JSON.parse(JSON.stringify(state))).toEqual(state);
@@ -224,7 +224,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
     const actions: Record<number, readonly RtAction[]> = {
       ...ROLES_AT,
       0: [{ type: 'set_worship', rotation: [{ format: 'account', topic: null }, { format: 'prayer', topic: null }] }, ...(ROLES_AT[0] ?? []), { type: 'set_role', member: 'noah_wife', role: 'feller', zone: centreOf(map.forests[0] as number) }],
-      600: [{ type: 'set_role', member: 'japheth_wife', role: 'hewer' }],
+      [2 * SEASON_TICKS]: [{ type: 'set_role', member: 'japheth_wife', role: 'hewer' }],
     };
     let s = start;
     const words: string[] = [];
@@ -253,7 +253,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
       s = played.state;
       for (const e of played.events) if (e.event.id === 'unity_word') words.push(String(e.event.params.word));
     }
-    expect(s.tick).toBe(24000);
+    expect(s.tick).toBe(80 * SEASON_TICKS);
     // The thresholds are set from what this run gives (measured 2026-12-08, with the routine of step 20,
     // its calendar, and step 21's alerts answered by a recall, the recalled given their role again at
     // the next season's start where it needs no yes: beams 752; practice in fell 34.8 for noah, haul
@@ -277,13 +277,17 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // compartments' end, with the hull, the entrance and the decks passed and the coating and window
     // not yet set; larder and stores filled; some woods felled; the fields sown and tended; the land
     // south of the ark explored; the shaping tools just above `worn` and the felling tools just above
-    // `blunt`. 4,300 ticks (three years and a half). Before the first tick the worship evening is
-    // arranged (prepare for violence, then account) and every role given: two joiners, a feller, a
-    // hauler, two farmers (one becomes the storekeeper at tick 900), a pitch worker and a tar gatherer;
-    // the coating is set at tick 600. At tick 1500 a hauler is sent to the smith with both sets, a
-    // joiner to explore north of home, the pitch worker to warn at the smith's settlement; a disagreement is
-    // talked through and comfort is taken at the first season's start that offers them; at tick 3550,
-    // during the second evening, the tar gatherer is sent to explore, and waits.
+    // `blunt`. Fourteen seasons and a third (three years and a half). Before the first tick the worship
+    // evening is arranged (prepare for violence, then account) and every role given: two joiners, a
+    // feller, a hauler, two farmers (one becomes the storekeeper at the start of the fourth season), a
+    // pitch worker and a tar gatherer; the coating is set at the start of the third season. At the start
+    // of the seventh season a hauler is sent to the smith with both sets, a joiner to explore north of
+    // home, the pitch worker to warn at the smith's settlement; a disagreement is talked through and
+    // comfort is taken at the first season's start that offers them; 50 ticks into the second evening
+    // (season 11) the tar gatherer is sent to explore, and waits. Since decision 192 a season is 600
+    // ticks: the times of the actions are the same seasons as before, but the errands moved from the
+    // sixth season's start to the seventh's, so that the smith's visit falls in a season whose draw
+    // brings ridicule near a settlement.
     // What the run tells, and the test asserts each (step 20, with the calendar of 2026-12-08): the
     // evening of the start at tick 0, in `prepare` for violence, with no rest stay, and work from tick
     // 120; the compartments finished and passed, the coating told as needed and current, Lamech's
@@ -292,7 +296,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // ridicule near a settlement (the smith's visit counts); the yearly reminder, before any warning
     // and after; the disagreement at the end of the tenth season, talked through when all four are
     // home; the family called before the coming home due at the start of `fallow` in year 3 (tick
-    // 3300), the evening (account) put off by the talk until it ends at tick 3500, then the rest; the
+    // 6600), the talk ended before it (at tick 6550; until decision 192 it put the evening off), the
+    // evening (account) on time, then the rest; the
     // next coming home the next on the calendar (season 23); the order given during the evening
     // waiting until the stay is over and then begun; the unity word told as it changes. Step 18 and 19's: the named
     // event (the level is 18) threatens the eastern plain at the end of the first season, unsafe at the
@@ -335,14 +340,14 @@ describe('rules section 16: the same seed and the same actions give the same gam
         { type: 'set_role', member: 'japheth', role: 'pitch_worker' },
         { type: 'set_role', member: 'japheth_wife', role: 'tar_gatherer', zone: centreOf(southernPit) },
       ],
-      600: [{ type: 'set_design', section: 'coating', values: { coating_sides: 'both' } }],
-      900: [{ type: 'set_role', member: 'ham_wife', role: 'storekeeper' }],
-      1500: [
+      [2 * SEASON_TICKS]: [{ type: 'set_design', section: 'coating', values: { coating_sides: 'both' } }],
+      [3 * SEASON_TICKS]: [{ type: 'set_role', member: 'ham_wife', role: 'storekeeper' }],
+      [6 * SEASON_TICKS]: [
         { type: 'order', member: 'shem_wife', order: { kind: 'visit_smith', settlement: smithy, sets: ['felling', 'shaping'] } },
         { type: 'order', member: 'noah_wife', order: { kind: 'explore', ...centreOf(north) } },
         { type: 'order', member: 'japheth', order: { kind: 'warn', settlement: smithy } },
       ],
-      3550: [{ type: 'order', member: 'japheth_wife', order: { kind: 'explore', ...centreOf(west) } }],
+      [11 * SEASON_TICKS + 50]: [{ type: 'order', member: 'japheth_wife', order: { kind: 'explore', ...centreOf(west) } }],
     };
     const doings = new Set<string>();
     const seasonEnds: { before: number; after: number; fromStores: number }[] = [];
@@ -353,7 +358,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
     let cleared = 0;
     let s = start;
     const events: { tick: number; event: RtEvent }[] = [];
-    while (s.tick < 4300) {
+    while (s.tick < (43 * SEASON_TICKS) / 3) {
       // Talking and comfort taken at the first season's start that offers them.
       const offered: RtAction[] = [];
       if (s.tick % SEASON_TICKS === 0 && s.disagreement && s.talk === null) offered.push({ type: 'talk' });
@@ -384,22 +389,22 @@ describe('rules section 16: the same seed and the same actions give the same gam
     }
     const told = (id: string) => events.filter((e) => e.event.id === id).map((e) => [e.tick, ...Object.values(e.event.params)]);
     // Step 20: the routine. The evening of the start at tick 0 with no rest stay, work from 120; the
-    // coming home due at tick 3300 called before it, its evening put off by the talk until 3500.
+    // coming home due at tick 6600 called before it, its evening on time after the talk.
     expect(told('worship')).toEqual([
       [0, 'prepare', 'violence'],
-      [3500, 'account', 'creation'],
+      [6600, 'account', 'creation'],
     ]);
     expect(stays.filter(([t]) => t < 400)).toEqual([
       [0, 'evening'],
       [120, 'none'],
     ]);
-    const called = stays.find(([t, x]) => t > 2000 && x === 'called')?.[0] as number;
-    expect(called).toBeLessThan(3300);
-    expect(told('disagreement_resolved').map((e) => e[0])).toEqual([3500]);
-    expect(stays.filter(([t]) => t >= 3300)).toEqual([
-      [3500, 'evening'],
-      [3620, 'rest'],
-      [3790, 'none'],
+    const called = stays.find(([t, x]) => t > 4000 && x === 'called')?.[0] as number;
+    expect(called).toBeLessThan(6600);
+    expect(told('disagreement_resolved').map((e) => e[0])).toEqual([6550]);
+    expect(stays.filter(([t]) => t >= 6600)).toEqual([
+      [6600, 'evening'],
+      [6720, 'rest'],
+      [6890, 'none'],
     ]);
     expect(s.routine.dueSeason).toBe(23);
     // The order given during the evening waited until the stay was over, then began.
@@ -408,7 +413,7 @@ describe('rules section 16: the same seed and the same actions give the same gam
       [null, 'going'],
       [null, 'returning'],
     ]);
-    expect(waits[1]?.[0]).toBe(3790);
+    expect(waits[1]?.[0]).toBe(6890);
     // The ark, Lamech's death at the end of the season the coating became current, comfort taken.
     expect(told('stage_finished').map((e) => e[1])).toEqual(['compartments']);
     expect(told('section_passed').map((e) => e[1])).toEqual(['compartments']);
@@ -428,16 +433,16 @@ describe('rules section 16: the same seed and the same actions give the same gam
     expect(told('settlement_ridicule').length).toBeGreaterThanOrEqual(1);
     expect(told('warn_reminder').map((e) => e[1])).toEqual([false, true]);
     // The disagreement at the end of the tenth season, talked through before the evening.
-    expect(told('disagreement').map((e) => e[0])).toEqual([2999]);
+    expect(told('disagreement').map((e) => e[0])).toEqual([5999]);
     expect(told('unity_word').length).toBeGreaterThanOrEqual(2);
     // Step 18 and 19: the named event, and one region's whole course.
-    expect(told('nephilim_event_1')).toEqual([[299, 'eastern_plain']]);
+    expect(told('nephilim_event_1')).toEqual([[599, 'eastern_plain']]);
     const course = events.filter((e) => e.event.id.startsWith('region_')).map((e) => [e.tick, e.event.id, e.event.params.region]);
     expect(course).toEqual([
-      [299, 'region_threatened', 'eastern_plain'],
-      [899, 'region_unsafe', 'eastern_plain'],
-      [3599, 'region_safe', 'eastern_plain'],
-      [3899, 'region_threatened', 'eastern_plain'],
+      [599, 'region_threatened', 'eastern_plain'],
+      [1799, 'region_unsafe', 'eastern_plain'],
+      [7199, 'region_safe', 'eastern_plain'],
+      [7799, 'region_threatened', 'eastern_plain'],
     ]);
     // The tools worn to new words, once each (then repaired); the skill in focus learned, the focus empty after.
     expect(told('tools_worn').map((e) => e.slice(1)).sort()).toEqual([['felling', 'blunt'], ['shaping', 'worn']]);
@@ -479,7 +484,8 @@ describe('rules section 16: the same seed and the same actions give the same gam
     // order is the order's since the review of step 21 (each order has a `consent`); with it left out,
     // the text still gives e31419ca. Step 22 changed the run (81fa9f44 before): a farmer whose fields
     // need nothing begins no walk in `sowing` or `growing` that could not be back at the fields when
-    // the next season begins (until then this held in `fallow` only).
-    expect(fnv1a(JSON.stringify(s))).toBe('14a6407a');
+    // the next season begins (until then this held in `fallow` only). Decision 192 changed the run
+    // (14a6407a before): a season of 600 ticks, and the actions at the same seasons' ticks.
+    expect(fnv1a(JSON.stringify(s))).toBe('ef7ae5e6');
   });
 });

@@ -116,7 +116,7 @@ export interface RtErrand {
 /** A member of the household (rules sections 2, 4, 5, 6 and 9). */
 export interface RtMember {
   readonly id: MemberId;
-  /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
+  /** Practice points per group (tier 1 section 3). Time at work adds 1 ÷ SEASON_TICKS a tick, so a value is a whole number of SEASON_TICKS-ths. */
   readonly practice: Readonly<Record<PracticeGroup, number>>;
   readonly where: RtWhere;
   /** The hexes still to pass after `where.to`, down to the walk's target; empty at a place. */
@@ -344,7 +344,7 @@ export interface RtState {
   readonly smithOfferTold: boolean;
   /** Tier 1 section 13: index of the season of the last warning visit; −1 if none. Not a count. Hidden. */
   readonly lastWarnSeason: number;
-  /** Learning points per skill. Time at work adds 1 ÷ 300 a tick, so a value is a whole number of three-hundredths. */
+  /** Learning points per skill. Time at work adds 1 ÷ SEASON_TICKS a tick, so a value is a whole number of SEASON_TICKS-ths. */
   readonly skillPoints: Readonly<Record<SkillId, number>>;
   readonly learned: readonly SkillId[];
   /** The skill in focus (rules section 7, tier 1 section 6), or null. It is empty again once learned. */

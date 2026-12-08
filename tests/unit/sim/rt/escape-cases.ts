@@ -94,7 +94,7 @@ export interface Tally {
   readonly cases: number;
   readonly home: number;
   readonly safe: number;
-  /** The most ticks from the recall until out of every threatened region (the window is 600). */
+  /** The most ticks from the recall until out of every threatened region (the window is 1200 since decision 192; 600 before). */
   readonly worstOut: number;
   /** The most ticks from the recall until home. */
   readonly worstHome: number;
@@ -113,19 +113,17 @@ export const SLOW_OUT = 575;
 export const caseName = (unsafe: readonly RegionId[], threatened: readonly RegionId[], hex: number): string => `${unsafe.join(',')}|${threatened.join(',')}|${hex}`;
 
 /**
- * The cases with no way out in time, by name, reported to the lead (decided 2026-12-08: nothing is
- * built for them; rules section 11, "How far the window reaches"): two corners of the far east, when two
- * of the three river regions are unsafe and the third turns threatened together with eastern_plain and
- * far_uplands, the hills in any state. The quickest way out there takes 712 to 751 ticks.
+ * The cases with no way out in time, by name. With a window of 600 ticks (a season of 300) there were
+ * 135, in two corners of the far east, when two of the three river regions are unsafe and the third
+ * turns threatened together with eastern_plain and far_uplands, the hills in any state: their quickest
+ * way home takes 712 to 751 ticks. Since decision 192 (a season of 600 ticks, a window of 1200) none is
+ * left: every one of them, and the 405 who waited in safe land before, comes home in time. The two
+ * corners stay named, as the slowest of the slow cases.
  */
 export const NORTH_EAST = [19, 20, 21, 22, 23, 43, 44, 45, 46, 47];
 export const SOUTH_EAST = [379, 380, 381, 382, 383];
-export function namedLost(a: Assignment): string[] {
-  const unsafe = unsafeOf(a.mask);
-  const threatened = threatenedOf(a);
-  const plain = (list: readonly RegionId[]): string => list.filter((r) => r !== 'northern_hills' && r !== 'southern_hills').sort().join(',');
-  const corner = (u: string, t: string, hexes: readonly number[]): string[] => (plain(unsafe) === u && plain(threatened) === t ? hexes.map((h) => caseName(unsafe, threatened, h)) : []);
-  return [...corner('river_bend,upper_river', 'eastern_plain,far_uplands,lower_river', NORTH_EAST), ...corner('lower_river,river_bend', 'eastern_plain,far_uplands,upper_river', SOUTH_EAST)];
+export function namedLost(): string[] {
+  return [];
 }
 
 /** Checks every case of the given states of the regions (with `expect`) and counts them. */
@@ -175,15 +173,16 @@ export function examine(assignments: readonly Assignment[]): Tally {
 }
 
 /**
- * The counts of each part, as found when the check was cut up (2026-12-08). Their sums are the whole
- * check's: 598,870 cases, 598,330 home in time, 405 in safe land in time, 135 lost; the worst time out of
- * threatened land 589 ticks of the window's 600, the worst walk home 751 (escape.test.ts).
+ * The counts of each part, as found when the check was cut up (2026-12-08), and part 4 again with a
+ * season of 600 ticks (decision 192; before: 74,460 home, 405 in safe land, 135 lost, the worst time out
+ * 589). Their sums are the whole check's: 598,870 cases, all home in time; the worst time out of
+ * threatened land 651 ticks of the window's 1200, the worst walk home 751 (escape.test.ts).
  */
 export const PINNED: readonly Omit<Tally, 'lost' | 'slow'>[] = [
   { cases: 74942, home: 74942, safe: 0, worstOut: 489, worstHome: 751 },
   { cases: 75090, home: 75090, safe: 0, worstOut: 523, worstHome: 751 },
   { cases: 74612, home: 74612, safe: 0, worstOut: 523, worstHome: 751 },
-  { cases: 75000, home: 74460, safe: 405, worstOut: 589, worstHome: 751 },
+  { cases: 75000, home: 75000, safe: 0, worstOut: 651, worstHome: 751 },
   { cases: 74708, home: 74708, safe: 0, worstOut: 523, worstHome: 589 },
   { cases: 75028, home: 75028, safe: 0, worstOut: 523, worstHome: 589 },
   { cases: 74752, home: 74752, safe: 0, worstOut: 489, worstHome: 557 },
@@ -192,12 +191,15 @@ export const PINNED: readonly Omit<Tally, 'lost' | 'slow'>[] = [
 
 /**
  * The cases whose way out takes SLOW_OUT ticks or more, as found when they were first counted
- * (2026-12-08): 360, all in part 4, five hexes in each of 72 states of the regions. Each part checks that
- * it finds exactly its own of them; escape-slow-a to escape-slow-d.test.ts play them all.
+ * (2026-12-08): 360, all in part 4, five hexes in each of 72 states of the regions. Since decision 192
+ * the cases that were lost or waited in safe land come home too, with ways out of 575 ticks or more: the
+ * two corners of the far east join them, ten hexes in each of the 36 northern states and five in each of
+ * the 36 southern ones, 900 in all. Each part checks that it finds exactly its own of them;
+ * escape-slow-a to escape-slow-d.test.ts play them all.
  */
 const SLOW_GROUPS: readonly { readonly mask: number; readonly subs: readonly number[]; readonly hexes: readonly number[] }[] = (() => {
-  const west = [67, 68, 69, 70, 71];
-  const east = [355, 356, 357, 358, 359];
+  const west = [...NORTH_EAST, 67, 68, 69, 70, 71];
+  const east = [355, 356, 357, 358, 359, ...SOUTH_EAST];
   const sixteen = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
   const eight = [2, 3, 6, 7, 10, 11, 14, 15];
   const four = [1, 3, 5, 7];

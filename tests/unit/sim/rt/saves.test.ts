@@ -114,13 +114,18 @@ describe('rules section 18: a save of the season engine is carried over (decisio
     expect(SAVE_3).toBe(readFileSync(new URL('../saves/format3-seed5-turn22.json', import.meta.url), 'utf8'));
   });
 
-  it('plays on from the carried-over format-3 save: its larder runs out by its own history, and from the offered start of year 6 the campaign runs five years', () => {
+  it('plays on from the carried-over format-3 save: it fails by its own history, and from the offered start of year 6 the campaign runs five years', () => {
     // The save stands at the start of a harvest (season 22) with 13.6 food in the larder and one field
     // sown, re-seated in format 4 farther from home than a walk there and back in one season. Played on
     // with the suggested roles, the entrance set, the disagreement talked through and rest days off
     // (so that the farmers reap the far field before the calendar's coming home), it reaps 19.5: not
     // enough for four meals before the next harvest. The larder runs out at the end of season 25
     // (measured; see the report of step 21), and the panel offers the start of this year and of year 6.
+    // Decision 192 (a season of 600 ticks, walking as it was): the walks to the far field cost half as
+    // much of a season, and the larder no longer runs out (its lowest value 5.0, at the start of season
+    // 23); with no evening arranged and rest days off, unity is lost at the end of season 29 instead
+    // (measured), and the panel offers the start of year 8 and of year 7. (With rest days on, unity is
+    // lost at the end of season 34.)
     const { campaign } = load(SAVE_3);
     let c = campaign;
     for (const a of [
@@ -139,14 +144,14 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       if (!r.ok && 'failure' in r) failed = r;
       else if (!r.ok) throw new Error('refused');
       else c = r.campaign;
-      expect(c.current.tick).toBeLessThan(30 * SEASON_TICKS);
+      expect(c.current.tick).toBeLessThan(32 * SEASON_TICKS);
     }
-    expect(c.current.tick).toBe(26 * SEASON_TICKS - 1);
-    expect(failed.failure.id).toBe('food_out');
-    expect(failed.campaign.current.tick).toBe(25 * SEASON_TICKS);
+    expect(c.current.tick).toBe(30 * SEASON_TICKS - 1);
+    expect(failed.failure.id).toBe('unity_lost');
+    expect(failed.campaign.current.tick).toBe(29 * SEASON_TICKS);
     expect(failed.offers).toEqual([
+      { kind: 'year', year: 8 },
       { kind: 'year', year: 7 },
-      { kind: 'year', year: 6 },
     ]);
     // Back at the start of year 6 (a carried restore point: turn 20, `sowing`). Whether the household
     // of this save can feed itself in real time is the balance of step 22 (the farmers' walks between
@@ -271,7 +276,8 @@ describe('rules section 18: format 6', () => {
       { type: 'order', member: 'japheth', order: { kind: 'explore', ...centreOf(map.home) } },
     ];
     for (const a of actions) c = acted(c, a);
-    for (let k = 0; k < 400; k++) {
+    // Into the second season (400 ticks with a season of 300 ticks; decision 192).
+    for (let k = 0; k < SEASON_TICKS + 100; k++) {
       const r = tickCampaign(c);
       if (!r.ok) throw new Error(JSON.stringify(r));
       c = r.campaign;

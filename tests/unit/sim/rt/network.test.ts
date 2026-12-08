@@ -174,7 +174,8 @@ describe('rules sections 3 and 5: the network of ways', () => {
 
     it('(b) a hurrying member is out of every region within four fifths of the threat window (section 11, "The recall")', () => {
       const limit = (4 / 5) * THREAT_WINDOW_SEASONS * SEASON_TICKS;
-      expect(limit).toBe(480);
+      // 960 ticks since decision 192 (a season of 600 ticks); 480 with a season of 300, which held too.
+      expect(limit).toBe(960);
       for (const region of unprotected) {
         const net = buildNetwork(everything, statuses({ [region]: 'threatened' }), [region]);
         let worst = 0;

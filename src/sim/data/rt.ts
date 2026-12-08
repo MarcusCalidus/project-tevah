@@ -9,9 +9,16 @@ import { BASE_WORK, FELL_FACTOR } from './work.ts';
 
 /** Section 1: the simulation advances in ticks of one tenth of a second of game time. */
 export const TICKS_PER_SECOND = 10;
-/** Section 1 (decision 168): a season lasts 30 seconds at 1×. */
-export const SEASON_SECONDS = 30;
-/** Section 1: the ticks of one season (300), from the two values above. */
+/**
+ * Section 1 (decision 192, which replaces the 30 seconds of decision 168): a season lasts 60 seconds at
+ * 1×, a year four minutes. What the rules give for a season (a member's work, sowing, growth, meals,
+ * spoilage, wear, practice, regrowth) stays the same for a season and so is half as much a tick; what
+ * they give in seasons (the alert's window, the calendar of comings home, the comfort's stay, how long a
+ * region stays unsafe, the restore points) stays in seasons; what they give in seconds (walking, a
+ * warning, the evening, the rest, a talk) stays in seconds.
+ */
+export const SEASON_SECONDS = 60;
+/** Section 1: the ticks of one season (600), from the two values above. */
 export const SEASON_TICKS = TICKS_PER_SECOND * SEASON_SECONDS;
 
 /** Section 2: a hex is 20 m across (flat side to flat side), in millimetres. */
@@ -115,7 +122,7 @@ export const FELL_MIN_LOGS = BASE_WORK * FELL_FACTOR;
 /**
  * Section 9: a set of tools' condition is kept on a grid of 1 ÷ 3000 of a point, so that a tick's wear
  * (tier 1 section 22: 1 or 0.8 a season, divided by the ticks of a season) is a whole number of steps
- * and a season's wear comes out exactly.
+ * (5 and 4 at 600 ticks a season) and a season's wear comes out exactly.
  */
 export const WEAR_GRID = 3000;
 
@@ -145,8 +152,10 @@ export const COMING_HOME_GAP_SEASONS = 4;
 export const EVENING_TICKS = 12 * TICKS_PER_SECOND;
 /**
  * Section 7 (decision 171; the lead's reading of 2026-12-08): with rest days on, the family rests at
- * home for 17 seconds after the evening, so that the evening and the rest together (290 ticks) end a
- * second before the `sowing` season begins when the evening began on time at the start of `fallow`.
+ * home for 17 seconds after the evening, so that the evening and the rest together (290 ticks) end
+ * before the `sowing` season begins when the evening began on time at the start of `fallow`. In
+ * seconds, by decision 192 ("what the rules give in seconds stays"): a season of 600 ticks leaves 310
+ * ticks of `fallow` after the stay.
  */
 export const REST_TICKS = 17 * TICKS_PER_SECOND;
 /** Section 7 (decision 173): the two couples sit together for 20 seconds to talk a disagreement through. */

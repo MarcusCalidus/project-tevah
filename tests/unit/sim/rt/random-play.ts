@@ -111,8 +111,8 @@ function randomActions(s: RtState, retry: number, withYes: boolean, farEast = fa
   const out: RtAction[] = [];
   if (s.disagreement && s.talk === null) out.push({ type: 'talk' });
   if (comfortPossible(s)) out.push({ type: 'comfort' });
-  if (s.tick % 100 !== 0) return out;
-  // Three times a season: one member is given a role (and zone) drawn at random; the reckless player now and then sends one into a threatened region.
+  if (s.tick % (SEASON_TICKS / 3) !== 0) return out;
+  // Three times a season (every 100 ticks until decision 192 made a season 600 ticks): one member is given a role (and zone) drawn at random; the reckless player now and then sends one into a threatened region.
   const m = pick(MEMBERS, s, 'member', 0, retry) as MemberId;
   const role = pick(ROLES, s, 'role', 0, retry) as RoleId;
   const yes = withYes && draw(s, 'yes', 0, retry, 0, 1) === 0;

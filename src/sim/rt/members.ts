@@ -264,9 +264,10 @@ const NOTHING: Readonly<Record<WorkDoing, WhyId>> = {
  * those of the tick's start (the tools' condition included). Joining and coating build into the stage
  * that was current at the tick's start, never past its amount or the stock (tier 1 section 5); the
  * stage is closed and checked after the work (rules section 14, step 3). Work that produced something
- * gives, for each tick: 1 ÷ 300 of a practice point in the task's group, 1 ÷ 300 of a learning point
- * to the skill in focus when the task is one of its practice tasks, and the wear of the set of tools
- * the task uses (tier 1 section 22) divided by 300.
+ * gives, for each tick: 1 ÷ SEASON_TICKS of a practice point in the task's group, 1 ÷ SEASON_TICKS of
+ * a learning point to the skill in focus when the task is one of its practice tasks, and the wear of
+ * the set of tools the task uses (tier 1 section 22) divided by SEASON_TICKS: what tier 1 gives for a
+ * season, for a season's worth of ticks.
  */
 function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   const workers = w.members.filter((m) => !moved.has(m) && m.where.kind === 'place' && WORK_DOINGS.includes(m.doing));

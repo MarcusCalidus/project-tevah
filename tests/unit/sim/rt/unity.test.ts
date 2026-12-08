@@ -153,13 +153,13 @@ describe('rules section 7: prepared for the 48 seasons after a `prepare` evening
   it('halves ridicule after a warning while prepared for ridicule, and no longer', () => {
     // Seed 2968: no disagreement, and river_bend, where the settlement is, stays safe; shem's warnings
     // there meet ridicule in seasons 45 and 50 (the first sent so that he is back before the evening of
-    // season 47 is due). Rotation: prepare for ridicule (0), account (11), retell (23), prayer (35),
+    // season 47 is due; each sent 450 ticks before its season begins, so that he is there early in it). Rotation: prepare for ridicule (0), account (11), retell (23), prayer (35),
     // prepare for violence (47): prepared for ridicule in seasons 1 to 48. All different: +2.
     // The named event at 23: −5 (not prepared for violence). Ridicule in 45: −1; in 50: −3.
     // From 1: 47 at the end of 22; 44 at 23; 86 at 44; 87 at 45; 95 at 49; 94 at 50.
     const warn: RtAction = { type: 'order', member: 'shem', order: { kind: 'warn', settlement: 187 } };
     const start = household(1, [PREPARE_RIDICULE, ACCOUNT, RETELL, PRAYER, PREPARE_VIOLENCE], true, 2968, ['river_bend']);
-    const { unity, failed, events } = seasons(start, 51, { 13050: [warn], 14600: [warn] });
+    const { unity, failed, events } = seasons(start, 51, { [45 * SEASON_TICKS - 450]: [warn], [50 * SEASON_TICKS - 450]: [warn] });
     expect(failed).toBeNull();
     const responses = events.filter((e) => e.event.id === 'warn_response').map((e) => [Math.floor(e.tick / SEASON_TICKS), e.event.params.kind, e.event.params.member]);
     expect(responses).toEqual([
